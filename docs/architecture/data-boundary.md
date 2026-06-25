@@ -53,3 +53,23 @@ No data ingestion is built in this slice.
 No AI memory writes are built in this slice.
 
 No dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+Data boundaries remain planned/static.
+
+No database is built.
+
+No schema migration is built.
+
+No auth runtime is built.
+
+No live data store is connected.
+
+No memory write system is built.
+
+No embeddings or vector store is built.
+
+No local model update or training data pipeline is built.
+
+Future data work requires later Thor-approved slices.

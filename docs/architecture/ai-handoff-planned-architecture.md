@@ -69,3 +69,41 @@ No approval decisions are built in this slice.
 No local model updates are built in this slice.
 
 No dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+The locked AI handoff flow remains:
+
+```text
+Local -> Master -> Lab -> Thor Approve -> Master -> Local Model
+```
+
+The flow is documentation-only in this slice.
+
+No handoff runtime is built.
+
+No AI tool call flow is built.
+
+No local model update flow is built.
+
+Future handoff work requires later Thor-approved slices.
+
+## v011-p1-s3 AI Documentation Update
+
+The locked AI handoff flow remains:
+
+```text
+Local -> Master -> Lab -> Thor Approve -> Master -> Local Model
+```
+
+The handoff flow remains documentation-only in this slice.
+
+Thor approval remains required before Master can update Local Model.
+
+No AI handoff runtime is built in this slice.
+
+No queue is built in this slice.
+
+No model update flow is built in this slice.
+
+No autonomous handoff is built in this slice.

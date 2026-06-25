@@ -144,6 +144,90 @@ CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "v0.1.0 is not rel
 CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "No dangerous automation is built in this slice"
 CheckText "docs\smoke\v011-p0-s5-thor-approval-to-begin-check.md" "Thor approval to begin gate recorded"
 CheckText "docs\smoke\v011-p0-s5-thor-approval-to-begin-check.md" "No runtime behavior is built in this slice"
+CheckText "README.md" "## v011-p1-s1 README Update"
+CheckText "README.md" "Master System is Thor's private owner/developer-only command system for the Market Manager Platform"
+CheckText "README.md" "Master System is platform-level, not Roadside-only"
+CheckText "README.md" "Roadside Market Manager is not the whole platform"
+CheckText "README.md" "v0.1.0 is not released in this slice"
+CheckText "README.md" "The current foundation does not contain a runtime server"
+CheckText "README.md" "The current foundation does not contain an API listener"
+CheckText "README.md" "The current foundation does not contain AI execution"
+CheckText "README.md" "Passing checks alone does not approve work"
+CheckText "README.md" "The next phase does not begin automatically"
+CheckText "docs\reviews\v011-p1-s1-readme-update-review.md" "README updated"
+CheckText "docs\reviews\v011-p1-s1-readme-update-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p1-s1-readme-update-check.md" "README updated"
+CheckText "docs\architecture\master-system-overview.md" "## v011-p1-s2 Architecture Update"
+CheckText "docs\architecture\master-system-overview.md" "Master System remains platform-level, not Roadside-only"
+CheckText "docs\architecture\environment-boundaries.md" "Development and live environments remain separated"
+CheckText "docs\architecture\client-server-boundary.md" "No runtime server is built"
+CheckText "docs\architecture\client-server-boundary.md" "No API listener is built"
+CheckText "docs\architecture\data-boundary.md" "No database is built"
+CheckText "docs\architecture\safety-and-approval-boundary.md" "Passing checks alone does not approve work"
+CheckText "docs\architecture\edge-watchdog-boundary.md" "No monitoring runtime is built"
+CheckText "docs\architecture\master-ai-planned-architecture.md" "No Master AI execution is built"
+CheckText "docs\architecture\lab-ai-planned-architecture.md" "No Lab AI execution is built"
+CheckText "docs\architecture\local-model-planned-architecture.md" "No local model is called"
+CheckText "docs\architecture\ai-handoff-planned-architecture.md" "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model"
+CheckText "docs\architecture\ai-risk-and-rollback-planned-architecture.md" "No dangerous automation is built"
+CheckText "docs\reviews\v011-p1-s2-architecture-update-review.md" "Architecture docs updated"
+CheckText "docs\reviews\v011-p1-s2-architecture-update-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p1-s2-architecture-update-check.md" "Architecture docs updated"
+CheckText "docs\ai\master-ai-boundary.md" "Master AI must not approve itself"
+CheckText "docs\ai\master-ai-boundary.md" "No Master AI execution is built"
+CheckText "docs\ai\lab-ai-boundary.md" "Lab AI must not approve itself"
+CheckText "docs\ai\lab-ai-boundary.md" "No Lab AI execution is built"
+CheckText "docs\ai\local-model-boundary.md" "Local models must not be silently changed"
+CheckText "docs\ai\local-model-boundary.md" "No local model is updated"
+CheckText "docs\ai\ai-handoff-boundary.md" "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model"
+CheckText "docs\ai\ai-handoff-boundary.md" "Thor approval is required before Master can update Local Model"
+CheckText "docs\ai\ai-risk-rollback-boundary.md" "AI changes must be reversible before live use"
+CheckText "docs\ai\ai-risk-rollback-boundary.md" "No dangerous automation is built"
+CheckText "docs\architecture\master-ai-planned-architecture.md" "No Master AI execution is built in this slice"
+CheckText "docs\architecture\lab-ai-planned-architecture.md" "No Lab AI execution is built in this slice"
+CheckText "docs\architecture\local-model-planned-architecture.md" "No local model is updated in this slice"
+CheckText "docs\reviews\v011-p1-s3-ai-docs-update-review.md" "AI docs updated"
+CheckText "docs\reviews\v011-p1-s3-ai-docs-update-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p1-s3-ai-docs-update-check.md" "AI docs updated"
+CheckText "docs\architecture\edge-watchdog-boundary.md" "## v011-p1-s4 Edge Node Documentation Update"
+CheckText "docs\architecture\edge-watchdog-boundary.md" "master-edge-node-01 is not the Master System"
+CheckText "docs\architecture\edge-watchdog-boundary.md" "No monitoring runtime is built in this slice"
+CheckText "docs\edge\edge-node-boundary.md" "Edge node work is planned only"
+CheckText "docs\edge\edge-node-boundary.md" "No edge watchdog runtime is built"
+CheckText "docs\edge\master-edge-node-01-boundary.md" "master-edge-node-01 is not the Master System"
+CheckText "docs\edge\master-edge-node-01-boundary.md" "Raspberry Pi 2 candidate"
+CheckText "docs\edge\master-edge-node-01-boundary.md" "No Pi service is built"
+CheckText "docs\edge\outage-alert-boundary.md" "Master System down detection must not rely only on the Master System"
+CheckText "docs\edge\outage-alert-boundary.md" "No alert runtime is built"
+CheckText "docs\edge\restart-and-self-healing-boundary.md" "No restart service is built"
+CheckText "docs\edge\restart-and-self-healing-boundary.md" "No self-healing service is built"
+CheckText "docs\reviews\v011-p1-s4-edge-node-docs-update-review.md" "Edge node docs updated"
+CheckText "docs\reviews\v011-p1-s4-edge-node-docs-update-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p1-s4-edge-node-docs-update-check.md" "Edge node docs updated"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "v011-p1-s5 - Update roadmap docs"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "Roadmap docs are source-of-truth planning docs, not runtime behavior"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "Roadmap entries are not permission to build"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "Next slices do not begin automatically"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "v0.1.0 is not released in this slice"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "No runtime server is built in this slice"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "No API listener is built in this slice"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "No AI execution is built in this slice"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "No edge watchdog runtime is built in this slice"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v011-p1-s5-roadmap-docs-update-review.md" "Roadmap docs updated"
+CheckText "docs\reviews\v011-p1-s5-roadmap-docs-update-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p1-s5-roadmap-docs-update-check.md" "Roadmap docs updated"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1-s6 - Phase 1 approval lock"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1 is locked complete through v011-p1-s5"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v0.1.0 is not released in this slice"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No API listener is built in this slice"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No AI execution is built in this slice"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No edge watchdog runtime is built in this slice"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v011-p1-s6-phase-1-approval-lock-review.md" "Phase 1 approval lock recorded"
+CheckText "docs\smoke\v011-p1-s6-phase-1-approval-lock-check.md" "v011-p1 Phase 1 approval lock recorded"
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -193,10 +277,10 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p0-s4"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v011-p0-s5"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p1-s5"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v011-p1-s6"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
-CheckJsonText "full-roadmap.json" '"current_phase": "v011-p0"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v011-p1"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
 CheckJsonText "full-roadmap.json" '"missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md"'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md"'
@@ -226,12 +310,39 @@ CheckJsonText "full-roadmap.json" '"v011_p0_thor_approval_to_begin_gate": true'
 CheckJsonText "full-roadmap.json" '"next_phase_started": false'
 CheckJsonText "full-roadmap.json" '"runtime_work_started": false'
 CheckJsonText "full-roadmap.json" '"v011_p0_thor_approval_to_begin_gate": "docs/governance/v011-p0-thor-approval-to-begin.md"'
+CheckJsonText "full-roadmap.json" '"readme_updated_v011_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"architecture_docs_updated_v011_p1_s2": true'
+CheckJsonText "full-roadmap.json" '"ai_docs_updated_v011_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"edge_node_docs_updated_v011_p1_s4": true'
+CheckJsonText "full-roadmap.json" '"roadmap_docs_updated_v011_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"v011_p1_phase_1_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v011_p1_complete_through": "v011-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"v011_p1_phase_1_approval_lock": "docs/governance/v011-p1-phase-1-approval-lock.md"'
+CheckJsonText "full-roadmap.json" '"roadmap_entries_are_permission_to_build": false'
+CheckJsonText "full-roadmap.json" '"next_slices_begin_automatically": false'
+CheckJsonText "full-roadmap.json" '"v011_roadmap_docs_update": "docs/roadmap/v011-roadmap-docs-update.md"'
+CheckJsonText "full-roadmap.json" '"edge_watchdog_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"monitoring_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"alert_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"pi_service_built": false'
+CheckJsonText "full-roadmap.json" '"outage_detection_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"service_restart_built": false'
+CheckJsonText "full-roadmap.json" '"self_healing_built": false'
+CheckJsonText "full-roadmap.json" '"v011_p1_s4_edge_node_docs_update_review": "docs/reviews/v011-p1-s4-edge-node-docs-update-review.md"'
+CheckJsonText "full-roadmap.json" '"ai_execution_built": false'
+CheckJsonText "full-roadmap.json" '"model_calls_built": false'
+CheckJsonText "full-roadmap.json" '"memory_writes_built": false'
+CheckJsonText "full-roadmap.json" '"local_model_updates_built": false'
+CheckJsonText "full-roadmap.json" '"v011_p1_s3_ai_docs_update_review": "docs/reviews/v011-p1-s3-ai-docs-update-review.md"'
+CheckJsonText "full-roadmap.json" '"v011_p1_s2_architecture_update_review": "docs/reviews/v011-p1-s2-architecture-update-review.md"'
+CheckJsonText "full-roadmap.json" '"v011_p1_s1_readme_update_review": "docs/reviews/v011-p1-s1-readme-update-review.md"'
 
 Write-Host ""
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v011-p0-s5"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v011-p0-s4"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v011-p1-s6"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v011-p1-s5"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""
@@ -251,3 +362,32 @@ if ($issues -eq 0) {
   Write-Host ("RESULT: FAIL (" + $issues + " issue(s))")
   exit 1
 }
+
+CheckPath "docs\\architecture\\master-system-overview.md"
+CheckPath "docs\\architecture\\environment-boundaries.md"
+CheckPath "docs\\architecture\\client-server-boundary.md"
+CheckPath "docs\\architecture\\data-boundary.md"
+CheckPath "docs\\architecture\\safety-and-approval-boundary.md"
+CheckPath "docs\\architecture\\edge-watchdog-boundary.md"
+CheckPath "docs\\architecture\\master-ai-planned-architecture.md"
+CheckPath "docs\\architecture\\lab-ai-planned-architecture.md"
+CheckPath "docs\\architecture\\local-model-planned-architecture.md"
+CheckPath "docs\\architecture\\ai-handoff-planned-architecture.md"
+CheckPath "docs\\architecture\\ai-risk-and-rollback-planned-architecture.md"
+
+CheckPath "docs\architecture\master-ai-planned-architecture.md"
+CheckPath "docs\architecture\lab-ai-planned-architecture.md"
+CheckPath "docs\architecture\local-model-planned-architecture.md"
+CheckPath "docs\architecture\ai-handoff-planned-architecture.md"
+CheckPath "docs\architecture\ai-risk-and-rollback-planned-architecture.md"
+CheckPath "docs\ai\master-ai-boundary.md"
+CheckPath "docs\ai\lab-ai-boundary.md"
+CheckPath "docs\ai\local-model-boundary.md"
+CheckPath "docs\ai\ai-handoff-boundary.md"
+CheckPath "docs\ai\ai-risk-rollback-boundary.md"
+
+CheckPath "docs\architecture\edge-watchdog-boundary.md"
+CheckPath "docs\edge\edge-node-boundary.md"
+CheckPath "docs\edge\master-edge-node-01-boundary.md"
+CheckPath "docs\edge\outage-alert-boundary.md"
+CheckPath "docs\edge\restart-and-self-healing-boundary.md"

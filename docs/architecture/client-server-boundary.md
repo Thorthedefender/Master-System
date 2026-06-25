@@ -51,3 +51,23 @@ No API listener is built in this slice.
 No write action is built in this slice.
 
 No dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+The current foundation remains static and documentation-first.
+
+Client and server boundaries are planned boundaries only.
+
+No runtime server is built.
+
+No API listener is built.
+
+No client connection runtime is built.
+
+No Windows client runtime connection is built.
+
+No Android client runtime connection is built.
+
+No browser production runtime connection is built.
+
+Future client/server work requires later Thor-approved slices.

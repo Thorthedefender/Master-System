@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v011-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v011-p0-s5"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p0-s4"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v011-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v011-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p1-s5"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -176,6 +176,53 @@ CheckPath "docs\reviews\v0.1.0-wording-gaps.md"
 CheckPath "docs\reviews\platform-level-naming-confirmation.md"
 CheckPath "docs\reviews\no-roadside-only-wording-confirmation.md"
 CheckPath "docs\governance\v011-p0-thor-approval-to-begin.md"
+CheckText "README.md" "## v011-p1-s1 README Update"
+CheckText "docs\architecture\master-system-overview.md" "## v011-p1-s2 Architecture Update"
+CheckText "docs\ai\master-ai-boundary.md" "Master AI must not approve itself"
+CheckText "docs\edge\master-edge-node-01-boundary.md" "master-edge-node-01 is not the Master System"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "v011-p1-s5 - Update roadmap docs"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1-s6 - Phase 1 approval lock"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1 is locked complete through v011-p1-s5"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"v011_p1_phase_1_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v011_p1_complete_through": "v011-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "Roadmap entries are not permission to build"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "Next slices do not begin automatically"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"roadmap_docs_updated_v011_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"roadmap_entries_are_permission_to_build": false'
+CheckJsonText "full-roadmap.json" '"next_slices_begin_automatically": false'
+CheckText "docs\edge\master-edge-node-01-boundary.md" "Raspberry Pi 2 candidate"
+CheckText "docs\edge\outage-alert-boundary.md" "Master System down detection must not rely only on the Master System"
+CheckText "docs\edge\restart-and-self-healing-boundary.md" "No self-healing service is built"
+CheckJsonText "full-roadmap.json" '"edge_node_docs_updated_v011_p1_s4": true'
+CheckJsonText "full-roadmap.json" '"edge_watchdog_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"monitoring_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"alert_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"pi_service_built": false'
+CheckJsonText "full-roadmap.json" '"service_restart_built": false'
+CheckJsonText "full-roadmap.json" '"self_healing_built": false'
+CheckText "docs\ai\lab-ai-boundary.md" "Lab AI must not approve itself"
+CheckText "docs\ai\local-model-boundary.md" "Local models must not be silently changed"
+CheckText "docs\ai\ai-handoff-boundary.md" "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model"
+CheckText "docs\ai\ai-risk-rollback-boundary.md" "No dangerous automation is built"
+CheckJsonText "full-roadmap.json" '"ai_docs_updated_v011_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"ai_execution_built": false'
+CheckJsonText "full-roadmap.json" '"model_calls_built": false'
+CheckJsonText "full-roadmap.json" '"memory_writes_built": false'
+CheckJsonText "full-roadmap.json" '"local_model_updates_built": false'
+CheckText "docs\architecture\master-system-overview.md" "Master System remains platform-level, not Roadside-only"
+CheckText "docs\architecture\client-server-boundary.md" "No runtime server is built"
+CheckText "docs\architecture\data-boundary.md" "No database is built"
+CheckText "docs\architecture\master-ai-planned-architecture.md" "No Master AI execution is built"
+CheckJsonText "full-roadmap.json" '"architecture_docs_updated_v011_p1_s2": true'
+CheckText "README.md" "Master System is platform-level, not Roadside-only"
+CheckText "README.md" "Roadside Market Manager is not the whole platform"
+CheckText "README.md" "v0.1.0 is not released in this slice"
+CheckText "README.md" "The current foundation does not contain a runtime server"
+CheckJsonText "full-roadmap.json" '"readme_updated_v011_p1_s1": true'
 CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "v011-p0-s5 - Thor approval to begin"
 CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Thor approval is required before beginning the next v011 phase"
 CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Passing checks alone does not begin the next phase"

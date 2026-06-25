@@ -120,3 +120,284 @@ docs/documentation-index.md
 ```
 
 The documentation set includes architecture, release notes, migrations, acceptance tests, dev prompts, AI planning, planning/deferred items, and progress evidence.
+
+## v011-p1-s1 README Update
+
+Status: v011-p1-s1 baseline
+
+Classification: MY EYES ONLY
+
+Audience: Thor owner/developer only
+
+### Current Foundation Summary
+
+Master System is Thor's private owner/developer-only command system for the Market Manager Platform.
+
+Master System is platform-level, not Roadside-only.
+
+Market Manager Platform is the overall platform/family name.
+
+Roadside Market Manager is the first app inside the Market Manager Platform family.
+
+Roadside Market Manager is not the whole platform.
+
+### Current Version Boundary
+
+v010 is complete through v010-p7-s6.
+
+v011 review/preflight is complete through v011-p0-s5.
+
+v011-p1-s1 updates README documentation only.
+
+v0.1.0 is not released in this slice.
+
+No Git tag is created in this slice.
+
+No release is published in this slice.
+
+No push to GitHub is performed in this slice.
+
+No deployment is performed in this slice.
+
+### Current Build Boundary
+
+The current foundation contains static shells, static placeholder contracts, architecture documentation, approval locks, smoke/evidence checks, review docs, and owner gates.
+
+The current foundation does not contain a runtime server.
+
+The current foundation does not contain an API listener.
+
+The current foundation does not contain a database.
+
+The current foundation does not contain auth runtime.
+
+The current foundation does not contain monitoring runtime.
+
+The current foundation does not contain alert runtime.
+
+The current foundation does not contain AI execution.
+
+The current foundation does not contain Master AI execution.
+
+The current foundation does not contain Lab AI execution.
+
+The current foundation does not contain model calls.
+
+The current foundation does not contain local model updates.
+
+The current foundation does not contain edge watchdog runtime.
+
+The current foundation does not contain self-healing.
+
+The current foundation does not contain dangerous automation.
+
+### Current Approval Boundary
+
+Thor approval is required before moving from one owner-gated slice to the next.
+
+Passing checks alone does not approve work.
+
+The next phase does not begin automatically.
+
+A real v0.1.0 tag/release still requires later explicit owner approval.
+
+### Current Check Commands
+
+```cmd
+.\scripts\master_system_v011_p1_s1_check.cmd
+.\scripts\master_system_smoke_check.cmd
+.\scripts\master_system_v01_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+### Next Slice
+
+```text
+v011-p1-s2 - Update architecture docs
+```
+
+## v011-p1-s2 Architecture Docs Update
+
+Updated architecture docs:
+
+```text
+docs/architecture/master-system-overview.md
+docs/architecture/environment-boundaries.md
+docs/architecture/client-server-boundary.md
+docs/architecture/data-boundary.md
+docs/architecture/safety-and-approval-boundary.md
+docs/architecture/edge-watchdog-boundary.md
+docs/architecture/master-ai-planned-architecture.md
+docs/architecture/lab-ai-planned-architecture.md
+docs/architecture/local-model-planned-architecture.md
+docs/architecture/ai-handoff-planned-architecture.md
+docs/architecture/ai-risk-and-rollback-planned-architecture.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p1_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice updates architecture documentation only.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p1-s3 - Update AI docs
+```
+
+## v011-p1-s3 AI Docs Update
+
+Updated AI docs:
+
+```text
+docs/architecture/master-ai-planned-architecture.md
+docs/architecture/lab-ai-planned-architecture.md
+docs/architecture/local-model-planned-architecture.md
+docs/architecture/ai-handoff-planned-architecture.md
+docs/architecture/ai-risk-and-rollback-planned-architecture.md
+docs/ai/master-ai-boundary.md
+docs/ai/lab-ai-boundary.md
+docs/ai/local-model-boundary.md
+docs/ai/ai-handoff-boundary.md
+docs/ai/ai-risk-rollback-boundary.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p1_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice updates AI documentation only.
+
+No AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory reads, memory writes, local model updates, local model training, embeddings, vector store, runtime server, API listener, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p1-s4 - Update edge node docs
+```
+
+## v011-p1-s4 Edge Node Docs Update
+
+Updated edge node/watchdog docs:
+
+```text
+docs/architecture/edge-watchdog-boundary.md
+docs/edge/edge-node-boundary.md
+docs/edge/master-edge-node-01-boundary.md
+docs/edge/outage-alert-boundary.md
+docs/edge/restart-and-self-healing-boundary.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p1_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice updates edge documentation only.
+
+No monitoring runtime, alert runtime, outage detection runtime, Pi service, edge watchdog runtime, service restart, self-healing, runtime server, API listener, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p1-s5 - Update roadmap docs
+```
+
+## v011-p1-s5 Roadmap Docs Update
+
+Updated roadmap docs:
+
+```text
+full-roadmap.md
+full-roadmap.json
+docs/roadmap/v011-roadmap-docs-update.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p1_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice updates roadmap documentation only.
+
+Roadmap entries are not permission to build, and next slices do not begin automatically.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, outage detection runtime, Pi service, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+OWNER_DECISION_REQUIRED - Stop and ask Thor before extending v011-p1
+```
+
+## v011-p1-s6 Phase 1 Approval Lock
+
+Recorded the v011 Phase 1 approval lock:
+
+```text
+docs/governance/v011-p1-phase-1-approval-lock.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p1_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records the Phase 1 approval lock only.
+
+v011-p1 is locked complete through v011-p1-s5.
+
+The next phase does not begin automatically.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, outage detection runtime, Pi service, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v011-p2-s1 - Run doc smoke checks
+```

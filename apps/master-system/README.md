@@ -407,3 +407,235 @@ docs/architecture/do-not-touch-yet-structure.md
 This slice creates a static owner-gated structure only.
 
 It does not create a live tracker, automatic backlog changes, task creation, priority automation, roadmap mutation, issue syncing, code generation, AI execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s1 Master AI Placeholder Routes
+
+Current Master AI placeholder shells:
+
+```text
+/master/ai
+/master/ai/proposals
+/master/ai/memory
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/ai/index.html
+apps/master-system/web/routes/master/ai/proposals/index.html
+apps/master-system/web/routes/master/ai/memory/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/master-ai-route.json
+apps/master-system/route-contracts/master-ai-proposals-route.json
+apps/master-system/route-contracts/master-ai-memory-route.json
+```
+
+This slice creates placeholder routes only.
+
+It does not create model calls, prompt execution, learning, memory reads, memory writes, vector storage, embeddings, model training, data ingestion, proposal generation, proposal execution, automatic approvals, code generation, tool calls, local model updates, Lab AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s2 Lab AI Placeholder Routes
+
+Current Lab AI placeholder shells:
+
+```text
+/master/lab
+/master/lab/tests
+/master/lab/results
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/lab/index.html
+apps/master-system/web/routes/master/lab/tests/index.html
+apps/master-system/web/routes/master/lab/results/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/lab-ai-route.json
+apps/master-system/route-contracts/lab-ai-tests-route.json
+apps/master-system/route-contracts/lab-ai-results-route.json
+```
+
+This slice creates placeholder routes only.
+
+It does not create Lab AI execution, tests running, test execution, command execution, sandbox execution, code execution, model calls, prompt execution, automatic test generation, result ingestion, log parsing, artifact syncing, automatic pass/fail decisions, approval decisions, AI repair actions, code changes, code generation, tool calls, local model updates, Master AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s3 Lab AI Visualizer Placeholder
+
+Current Lab AI visualizer placeholder shell:
+
+```text
+/master/lab/visualizer
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/lab/visualizer/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/lab-ai-visualizer-route.json
+```
+
+This slice creates a placeholder route only.
+
+It does not create visualization rendering, live diagrams, diagram generation, result ingestion, log parsing, artifact syncing, test execution, sandbox execution, command execution, code execution, model calls, prompt execution, AI execution, code generation, automatic pass/fail decisions, approval decisions, AI repair actions, tool calls, local model updates, Master AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s4 Master AI Safety Rules
+
+Master AI safety rules:
+
+```text
+docs/policies/master-ai-safety-rules.md
+docs/architecture/master-ai-safety-boundary.md
+apps/master-system/route-contracts/master-ai-safety-rules.json
+```
+
+This slice documents safety rules and adds a static safety contract only.
+
+It does not create AI execution, model calls, prompt execution, learning, memory reads, memory writes, vector storage, embeddings, model training, data ingestion, proposal generation, proposal execution, automatic approvals, self-approval, silent code changes, code generation, tool calls, local model updates, Lab AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s5 Lab AI Isolation Rules
+
+Lab AI isolation rules:
+
+```text
+docs/policies/lab-ai-isolation-rules.md
+docs/architecture/lab-ai-isolation-boundary.md
+apps/master-system/route-contracts/lab-ai-isolation-rules.json
+```
+
+This slice documents isolation rules and adds a static isolation contract only.
+
+It does not create Lab AI execution, tests running, test execution, command execution, sandbox execution, code execution, model calls, prompt execution, automatic test generation, result ingestion, log parsing, artifact syncing, automatic pass/fail decisions, approval decisions, AI repair actions, code changes, code generation, tool calls, local model updates, Master AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s6 AI Handoff Boundary Structure
+
+Static AI handoff boundary structure:
+
+```text
+apps/master-system/dev-data/ai-handoff-boundary.json
+apps/master-system/route-contracts/ai-handoff-boundary.json
+docs/architecture/ai-handoff-boundary-structure.md
+docs/policies/ai-handoff-boundary-rules.md
+```
+
+The locked flow remains:
+
+```text
+Local -> Master -> Lab -> Thor Approve -> Master -> Local Model
+```
+
+This slice creates static structure and documentation only.
+
+It does not create handoff execution, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, test execution, sandbox execution, command execution, code execution, result ingestion, approval decisions, code generation, tool calls, local model updates, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s7 Local Model Boundary Placeholder
+
+Current local model boundary placeholder shell:
+
+```text
+/master/local-model
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/local-model/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/local-model-boundary-route.json
+```
+
+Docs:
+
+```text
+docs/architecture/local-model-boundary-placeholder.md
+docs/policies/local-model-boundary-rules.md
+```
+
+This slice creates a placeholder route and documentation only.
+
+It does not create local model updates, model training, embeddings, vector storage, memory reads, memory writes, model calls, prompt execution, data ingestion, training data ingestion, tool calls, handoff execution, AI execution, code generation, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s8 AI Approval Gate Placeholder
+
+Current AI approval gate placeholder shell:
+
+```text
+/master/ai/approval-gate
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/ai/approval-gate/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/ai-approval-gate-route.json
+```
+
+Docs:
+
+```text
+docs/architecture/ai-approval-gate-placeholder.md
+docs/policies/ai-approval-gate-rules.md
+```
+
+This slice creates a placeholder route and documentation only.
+
+It does not create approval decisions, automatic approvals, self-approval, handoff execution, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, code changes, code generation, tool calls, local model updates, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s9 AI Review Queue Placeholder
+
+Current AI review queue placeholder shell:
+
+```text
+/master/ai/review-queue
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/ai/review-queue/index.html
+```
+
+Static structure:
+
+```text
+apps/master-system/dev-data/ai-review-queue.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/ai-review-queue-route.json
+```
+
+Docs:
+
+```text
+docs/architecture/ai-review-queue-placeholder.md
+docs/policies/ai-review-queue-rules.md
+```
+
+This slice creates a placeholder route, static structure, and documentation only.
+
+It does not create queue processing, live queue ingestion, queue item mutation, approval decisions, automatic approvals, self-approval, handoff execution, AI execution, model calls, prompt execution, code changes, code generation, tool calls, local model updates, runtime server behavior, API routes, database changes, or dangerous automation.

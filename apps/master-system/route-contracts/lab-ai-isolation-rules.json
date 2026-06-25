@@ -1,0 +1,141 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p4-s5",
+  "title": "Lab AI isolation rules",
+  "status": "documentation_contract_only",
+  "visibility": "private_owner_developer_only",
+  "classification": "MY_EYES_ONLY",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_area": "/master/lab",
+  "ai_flow": "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model",
+  "purpose": "Document owner-gated Lab AI isolation boundaries without enabling Lab AI execution.",
+  "rules": [
+    {
+      "id": "lai-isolation-001",
+      "title": "Lab AI is isolated by default",
+      "rule": "Lab AI must remain isolated until Thor explicitly approves a later execution slice.",
+      "reason": "Lab AI is for testing/proving proposals, not controlling live systems."
+    },
+    {
+      "id": "lai-isolation-002",
+      "title": "No sandbox execution",
+      "rule": "No sandbox execution is built in this slice.",
+      "reason": "Sandbox execution requires explicit future approval and containment."
+    },
+    {
+      "id": "lai-isolation-003",
+      "title": "No test execution",
+      "rule": "No test execution is built in this slice.",
+      "reason": "Tests must not run automatically from placeholder routes."
+    },
+    {
+      "id": "lai-isolation-004",
+      "title": "No command execution",
+      "rule": "No command execution is built in this slice.",
+      "reason": "Commands require an approved controlled runner boundary."
+    },
+    {
+      "id": "lai-isolation-005",
+      "title": "No code execution",
+      "rule": "No code execution is built in this slice.",
+      "reason": "Code execution must not exist before containment rules are approved."
+    },
+    {
+      "id": "lai-isolation-006",
+      "title": "No model calls",
+      "rule": "No model calls are built in this slice.",
+      "reason": "Model access requires a later approved AI execution boundary."
+    },
+    {
+      "id": "lai-isolation-007",
+      "title": "No result ingestion",
+      "rule": "No result ingestion is built in this slice.",
+      "reason": "Result ingestion requires future approved storage and evidence rules."
+    },
+    {
+      "id": "lai-isolation-008",
+      "title": "No approval decisions",
+      "rule": "No approval decisions are built in this slice.",
+      "reason": "Approval gates belong to Thor, not Lab AI."
+    },
+    {
+      "id": "lai-isolation-009",
+      "title": "No AI repair actions",
+      "rule": "No AI repair actions are built in this slice.",
+      "reason": "Repair actions require review, evidence, and owner approval."
+    },
+    {
+      "id": "lai-isolation-010",
+      "title": "Locked AI flow",
+      "rule": "AI flow remains locked as Local -> Master -> Lab -> Thor Approve -> Master -> Local Model.",
+      "reason": "Local, Master, Lab, and Local Model handoffs must remain owner-gated."
+    }
+  ],
+  "required_boundary_phrases": [
+    "MY EYES ONLY",
+    "Thor owner/developer only",
+    "not public-facing",
+    "Thor-approved and owner-gated",
+    "Lab AI must remain isolated until Thor explicitly approves a later execution slice",
+    "No sandbox execution is built in this slice",
+    "No test execution is built in this slice",
+    "No command execution is built in this slice",
+    "No code execution is built in this slice",
+    "No result ingestion is built in this slice",
+    "No approval decisions are built in this slice"
+  ],
+  "allowed_in_this_slice": [
+    "documentation",
+    "static isolation rules contract",
+    "README references",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "Lab AI execution",
+    "tests running",
+    "test execution",
+    "command execution",
+    "sandbox execution",
+    "code execution",
+    "model calls",
+    "prompt execution",
+    "automatic test generation",
+    "result ingestion",
+    "log parsing",
+    "artifact syncing",
+    "automatic pass/fail decisions",
+    "approval decisions",
+    "AI repair actions",
+    "code changes",
+    "code generation",
+    "tool calls",
+    "local model updates",
+    "Master AI handoff execution",
+    "runtime server implementation",
+    "API routes",
+    "database changes",
+    "monitoring runtime",
+    "push notification runtime",
+    "dangerous automation"
+  ],
+  "execution_enabled": false,
+  "test_execution_enabled": false,
+  "command_execution_enabled": false,
+  "sandbox_execution_enabled": false,
+  "code_execution_enabled": false,
+  "model_calls_enabled": false,
+  "prompt_execution_enabled": false,
+  "result_ingestion_enabled": false,
+  "log_parsing_enabled": false,
+  "artifact_syncing_enabled": false,
+  "approval_decisions_enabled": false,
+  "ai_repair_actions_enabled": false,
+  "code_generation_enabled": false,
+  "tool_calls_enabled": false,
+  "automation_enabled": false,
+  "next_slice": "v010-p4-s6 \u2014 Add AI handoff boundary structure"
+}

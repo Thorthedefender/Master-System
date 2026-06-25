@@ -1,0 +1,209 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p4-s6",
+  "title": "AI handoff boundary structure",
+  "status": "planned_structure_only",
+  "classification": "MY_EYES_ONLY",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "owner": "Thor",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "ai_flow": "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model",
+  "purpose": "Static owner-gated structure for documenting future Local, Master AI, Lab AI, Thor approval, Master return, and Local Model handoff boundaries.",
+  "rules": [
+    "AI handoffs must remain Thor-approved and owner-gated.",
+    "No handoff execution is built in this slice.",
+    "No model calls are built in this slice.",
+    "No prompt execution is built in this slice.",
+    "No Lab AI execution is built in this slice.",
+    "No test execution is built in this slice.",
+    "No code generation is built in this slice.",
+    "No local model updates are built in this slice.",
+    "No automation is built in this slice."
+  ],
+  "handoff_steps": [
+    {
+      "id": "ai-handoff-001",
+      "name": "Local to Master",
+      "from": "Local",
+      "to": "Master AI",
+      "status": "planned_only",
+      "purpose": "Future local context request or proposal intake boundary.",
+      "required_gate": "Thor approval before execution is ever enabled",
+      "allowed_now": [
+        "documentation",
+        "static structure",
+        "placeholder route references"
+      ],
+      "not_allowed_now": [
+        "prompt execution",
+        "model calls",
+        "data ingestion",
+        "memory writes",
+        "tool calls"
+      ]
+    },
+    {
+      "id": "ai-handoff-002",
+      "name": "Master to Lab",
+      "from": "Master AI",
+      "to": "Lab AI",
+      "status": "planned_only",
+      "purpose": "Future proposal-to-proof handoff boundary.",
+      "required_gate": "Thor approval before Lab handoff execution is ever enabled",
+      "allowed_now": [
+        "documentation",
+        "static structure",
+        "risk notes placeholder"
+      ],
+      "not_allowed_now": [
+        "Lab AI execution",
+        "test execution",
+        "sandbox execution",
+        "code execution",
+        "automatic approvals"
+      ]
+    },
+    {
+      "id": "ai-handoff-003",
+      "name": "Lab to Thor Approve",
+      "from": "Lab AI",
+      "to": "Thor Approve",
+      "status": "planned_only",
+      "purpose": "Future evidence review boundary before approval.",
+      "required_gate": "Thor remains final approval authority",
+      "allowed_now": [
+        "documentation",
+        "static structure",
+        "evidence placeholder references"
+      ],
+      "not_allowed_now": [
+        "result ingestion",
+        "log parsing",
+        "artifact syncing",
+        "automatic pass/fail decisions",
+        "approval decisions"
+      ]
+    },
+    {
+      "id": "ai-handoff-004",
+      "name": "Thor Approve to Master",
+      "from": "Thor Approve",
+      "to": "Master AI",
+      "status": "planned_only",
+      "purpose": "Future approved instruction return boundary.",
+      "required_gate": "Explicit Thor approval phrase or later approved gate",
+      "allowed_now": [
+        "documentation",
+        "static structure",
+        "approval boundary notes"
+      ],
+      "not_allowed_now": [
+        "automatic approvals",
+        "self-approval",
+        "silent code changes",
+        "tool calls",
+        "automation"
+      ]
+    },
+    {
+      "id": "ai-handoff-005",
+      "name": "Master to Local Model",
+      "from": "Master AI",
+      "to": "Local Model",
+      "status": "planned_only",
+      "purpose": "Future local model update or instruction handoff boundary.",
+      "required_gate": "Thor approval plus later local model boundary approval",
+      "allowed_now": [
+        "documentation",
+        "static structure",
+        "local model boundary placeholder"
+      ],
+      "not_allowed_now": [
+        "local model updates",
+        "model training",
+        "embeddings",
+        "vector storage",
+        "memory writes"
+      ]
+    }
+  ],
+  "entry_template": {
+    "id": "ai-handoff-000",
+    "name": "Short handoff name",
+    "from": "Source boundary",
+    "to": "Destination boundary",
+    "status": "planned_only",
+    "purpose": "Why the handoff may exist later",
+    "required_gate": "Thor approval requirement",
+    "allowed_now": [
+      "documentation only",
+      "static structure only"
+    ],
+    "not_allowed_now": [
+      "handoff execution",
+      "AI execution",
+      "automation"
+    ]
+  },
+  "not_allowed_in_this_slice": [
+    "handoff execution",
+    "AI execution",
+    "Master AI execution",
+    "Lab AI execution",
+    "model calls",
+    "prompt execution",
+    "memory reads",
+    "memory writes",
+    "test execution",
+    "sandbox execution",
+    "command execution",
+    "code execution",
+    "result ingestion",
+    "automatic approvals",
+    "self-approval",
+    "code generation",
+    "tool calls",
+    "local model updates",
+    "runtime server implementation",
+    "API routes",
+    "database changes",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p4-s10 \u2014 Add AI evidence bundle placeholder",
+  "local_model_boundary_placeholder": {
+    "route": "/master/local-model",
+    "shell": "apps/master-system/web/routes/master/local-model/index.html",
+    "contract": "apps/master-system/route-contracts/local-model-boundary-route.json",
+    "status": "placeholder_shell",
+    "local_model_updates_enabled": false,
+    "model_training_enabled": false,
+    "embeddings_enabled": false,
+    "memory_writes_enabled": false,
+    "model_calls_enabled": false
+  },
+  "ai_approval_gate_placeholder": {
+    "route": "/master/ai/approval-gate",
+    "shell": "apps/master-system/web/routes/master/ai/approval-gate/index.html",
+    "contract": "apps/master-system/route-contracts/ai-approval-gate-route.json",
+    "status": "placeholder_shell",
+    "approval_decisions_enabled": false,
+    "automatic_approvals_enabled": false,
+    "self_approval_enabled": false,
+    "handoff_execution_enabled": false,
+    "ai_execution_enabled": false
+  },
+  "ai_review_queue_placeholder": {
+    "route": "/master/ai/review-queue",
+    "shell": "apps/master-system/web/routes/master/ai/review-queue/index.html",
+    "contract": "apps/master-system/route-contracts/ai-review-queue-route.json",
+    "data_file": "apps/master-system/dev-data/ai-review-queue.json",
+    "status": "placeholder_shell",
+    "queue_processing_enabled": false,
+    "live_queue_ingestion_enabled": false,
+    "approval_decisions_enabled": false,
+    "handoff_execution_enabled": false,
+    "ai_execution_enabled": false
+  }
+}

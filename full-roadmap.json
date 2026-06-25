@@ -267,7 +267,7 @@
             {
               "id": "v010-p3",
               "title": "Dev Console Placeholder Routes",
-              "status": "locked",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -308,10 +308,12 @@
                 {
                   "id": "v010-p3-s6",
                   "title": "v0.1 Phase 3 approval lock",
-                  "status": "ready_for_thor_review",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p4",
@@ -322,30 +324,68 @@
                 {
                   "id": "v010-p4-s1",
                   "title": "Add Master AI placeholder routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s2",
                   "title": "Add Lab AI placeholder routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s3",
                   "title": "Add Lab AI visualizer placeholder",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s4",
                   "title": "Document Master AI safety rules",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s5",
                   "title": "Document Lab AI isolation rules",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s6",
+                  "title": "Add AI handoff boundary structure",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s7",
+                  "title": "Add local model boundary placeholder",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s8",
+                  "title": "Add AI approval gate placeholder",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s9",
+                  "title": "Add AI review queue placeholder",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true
+                },
+                {
+                  "id": "v010-p4-s10",
+                  "title": "Add AI evidence bundle placeholder",
                   "status": "locked",
                   "requires_thor_approval": true
                 }
@@ -8235,14 +8275,14 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p3-s5",
-    "current_slice": "v010-p3-s6",
+    "last_approved_slice": "v010-p4-s8",
+    "current_slice": "v010-p4-s9",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v010-p4-s1",
-    "phase_lock_candidate": "v010-p3",
-    "current_phase": "v010-p3",
-    "current_phase_title": "Dev Console Placeholder Routes"
+    "next_slice": "v010-p4-s10",
+    "phase_lock_candidate": null,
+    "current_phase": "v010-p4",
+    "current_phase_title": "Master AI and Lab AI Placeholders"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8324,6 +8364,46 @@
     "v010_p3_approval_lock": "docs/progress/v010-p3-approval-lock.md",
     "v010_p3_phase_lock_notes": "docs/releases/v0.1.0-phase-3-lock.md",
     "phase_3_lock_summary": "docs/planning/phase-3-lock-summary.md",
-    "next_phase_preview_v010_p4": "docs/planning/next-phase-preview-v010-p4.md"
+    "next_phase_preview_v010_p4": "docs/planning/next-phase-preview-v010-p4.md",
+    "master_ai_route_contract": "apps/master-system/route-contracts/master-ai-route.json",
+    "master_ai_route_shell": "apps/master-system/web/routes/master/ai/index.html",
+    "master_ai_proposals_route_contract": "apps/master-system/route-contracts/master-ai-proposals-route.json",
+    "master_ai_proposals_route_shell": "apps/master-system/web/routes/master/ai/proposals/index.html",
+    "master_ai_memory_route_contract": "apps/master-system/route-contracts/master-ai-memory-route.json",
+    "master_ai_memory_route_shell": "apps/master-system/web/routes/master/ai/memory/index.html",
+    "master_ai_placeholder_routes_doc": "docs/architecture/master-ai-placeholder-routes.md",
+    "lab_ai_route_contract": "apps/master-system/route-contracts/lab-ai-route.json",
+    "lab_ai_route_shell": "apps/master-system/web/routes/master/lab/index.html",
+    "lab_ai_tests_route_contract": "apps/master-system/route-contracts/lab-ai-tests-route.json",
+    "lab_ai_tests_route_shell": "apps/master-system/web/routes/master/lab/tests/index.html",
+    "lab_ai_results_route_contract": "apps/master-system/route-contracts/lab-ai-results-route.json",
+    "lab_ai_results_route_shell": "apps/master-system/web/routes/master/lab/results/index.html",
+    "lab_ai_placeholder_routes_doc": "docs/architecture/lab-ai-placeholder-routes.md",
+    "lab_ai_visualizer_route_contract": "apps/master-system/route-contracts/lab-ai-visualizer-route.json",
+    "lab_ai_visualizer_route_shell": "apps/master-system/web/routes/master/lab/visualizer/index.html",
+    "lab_ai_visualizer_doc": "docs/architecture/lab-ai-visualizer-placeholder.md",
+    "master_ai_safety_rules_contract": "apps/master-system/route-contracts/master-ai-safety-rules.json",
+    "master_ai_safety_rules_policy": "docs/policies/master-ai-safety-rules.md",
+    "master_ai_safety_boundary_doc": "docs/architecture/master-ai-safety-boundary.md",
+    "lab_ai_isolation_rules_contract": "apps/master-system/route-contracts/lab-ai-isolation-rules.json",
+    "lab_ai_isolation_rules_policy": "docs/policies/lab-ai-isolation-rules.md",
+    "lab_ai_isolation_boundary_doc": "docs/architecture/lab-ai-isolation-boundary.md",
+    "ai_handoff_boundary_data": "apps/master-system/dev-data/ai-handoff-boundary.json",
+    "ai_handoff_boundary_contract": "apps/master-system/route-contracts/ai-handoff-boundary.json",
+    "ai_handoff_boundary_architecture_doc": "docs/architecture/ai-handoff-boundary-structure.md",
+    "ai_handoff_boundary_rules_policy": "docs/policies/ai-handoff-boundary-rules.md",
+    "local_model_boundary_route_shell": "apps/master-system/web/routes/master/local-model/index.html",
+    "local_model_boundary_route_contract": "apps/master-system/route-contracts/local-model-boundary-route.json",
+    "local_model_boundary_architecture_doc": "docs/architecture/local-model-boundary-placeholder.md",
+    "local_model_boundary_rules_policy": "docs/policies/local-model-boundary-rules.md",
+    "ai_approval_gate_route_shell": "apps/master-system/web/routes/master/ai/approval-gate/index.html",
+    "ai_approval_gate_route_contract": "apps/master-system/route-contracts/ai-approval-gate-route.json",
+    "ai_approval_gate_architecture_doc": "docs/architecture/ai-approval-gate-placeholder.md",
+    "ai_approval_gate_rules_policy": "docs/policies/ai-approval-gate-rules.md",
+    "ai_review_queue_route_shell": "apps/master-system/web/routes/master/ai/review-queue/index.html",
+    "ai_review_queue_data": "apps/master-system/dev-data/ai-review-queue.json",
+    "ai_review_queue_route_contract": "apps/master-system/route-contracts/ai-review-queue-route.json",
+    "ai_review_queue_architecture_doc": "docs/architecture/ai-review-queue-placeholder.md",
+    "ai_review_queue_rules_policy": "docs/policies/ai-review-queue-rules.md"
   }
 }

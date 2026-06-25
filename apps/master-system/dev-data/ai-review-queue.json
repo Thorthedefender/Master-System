@@ -1,0 +1,160 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p4-s9",
+  "title": "AI review queue placeholder structure",
+  "status": "planned_structure_only",
+  "classification": "MY_EYES_ONLY",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "owner": "Thor",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "ai_flow": "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model",
+  "purpose": "Static owner-gated structure for future AI review queue records without enabling queue processing.",
+  "entry_template": {
+    "id": "ai-review-000",
+    "title": "Short review item title",
+    "source": "Master AI | Lab AI | Approval Gate | Local Model Boundary",
+    "status": "placeholder_only",
+    "review_type": "proposal | evidence | risk | rollback | handoff",
+    "summary": "What Thor would review later",
+    "evidence_needed": [],
+    "risk_notes": [],
+    "rollback_notes": [],
+    "required_gate": "Thor approval required",
+    "allowed_now": [
+      "documentation",
+      "static structure",
+      "placeholder route"
+    ],
+    "not_allowed_now": [
+      "queue processing",
+      "approval decisions",
+      "AI execution",
+      "automation"
+    ]
+  },
+  "placeholder_entries": [
+    {
+      "id": "ai-review-001",
+      "title": "Master AI proposal review placeholder",
+      "source": "Master AI",
+      "status": "placeholder_only",
+      "review_type": "proposal",
+      "summary": "Future review item for a Master AI proposal before Lab AI testing.",
+      "evidence_needed": [
+        "future proposal summary",
+        "future risk note"
+      ],
+      "risk_notes": [
+        "must not execute automatically"
+      ],
+      "rollback_notes": [
+        "not applicable in placeholder phase"
+      ],
+      "required_gate": "Thor approval required before any Lab AI handoff",
+      "allowed_now": [
+        "documentation",
+        "static structure"
+      ],
+      "not_allowed_now": [
+        "proposal execution",
+        "handoff execution",
+        "approval decisions"
+      ]
+    },
+    {
+      "id": "ai-review-002",
+      "title": "Lab AI evidence review placeholder",
+      "source": "Lab AI",
+      "status": "placeholder_only",
+      "review_type": "evidence",
+      "summary": "Future review item for Lab AI evidence before approval.",
+      "evidence_needed": [
+        "future test summary",
+        "future result notes"
+      ],
+      "risk_notes": [
+        "must not ingest results automatically"
+      ],
+      "rollback_notes": [
+        "future rollback notes required before live action"
+      ],
+      "required_gate": "Thor approval required before any Master return",
+      "allowed_now": [
+        "documentation",
+        "static structure"
+      ],
+      "not_allowed_now": [
+        "result ingestion",
+        "automatic pass/fail decisions",
+        "approval decisions"
+      ]
+    },
+    {
+      "id": "ai-review-003",
+      "title": "Local model handoff review placeholder",
+      "source": "Local Model Boundary",
+      "status": "placeholder_only",
+      "review_type": "handoff",
+      "summary": "Future review item for local model update candidates.",
+      "evidence_needed": [
+        "future approved input",
+        "future rollback plan"
+      ],
+      "risk_notes": [
+        "must not update local model automatically"
+      ],
+      "rollback_notes": [
+        "future rollback requirement placeholder"
+      ],
+      "required_gate": "Thor approval required before any local model update",
+      "allowed_now": [
+        "documentation",
+        "static structure"
+      ],
+      "not_allowed_now": [
+        "local model updates",
+        "model training",
+        "memory writes"
+      ]
+    }
+  ],
+  "rules": [
+    "AI review queue must remain Thor-approved and owner-gated.",
+    "No queue processing is built in this slice.",
+    "No live queue ingestion is built in this slice.",
+    "No approval decisions are built in this slice.",
+    "No automatic approvals are built in this slice.",
+    "No self-approval is built in this slice.",
+    "No handoff execution is built in this slice.",
+    "No AI execution is built in this slice.",
+    "No code changes are built in this slice.",
+    "No automation is built in this slice."
+  ],
+  "not_allowed_in_this_slice": [
+    "queue processing",
+    "live queue ingestion",
+    "queue item mutation",
+    "approval decisions",
+    "automatic approvals",
+    "self-approval",
+    "handoff execution",
+    "AI execution",
+    "Master AI execution",
+    "Lab AI execution",
+    "model calls",
+    "prompt execution",
+    "test execution",
+    "result ingestion",
+    "code changes",
+    "code generation",
+    "tool calls",
+    "local model updates",
+    "runtime server implementation",
+    "API routes",
+    "database changes",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p4-s10 \u2014 Add AI evidence bundle placeholder"
+}

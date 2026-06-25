@@ -103,6 +103,47 @@ CheckText "docs\governance\phase-7-approval-lock.md" "No release is published in
 CheckText "docs\governance\phase-7-approval-lock.md" "No push to GitHub is performed in this slice"
 CheckText "docs\governance\phase-7-approval-lock.md" "No deployment is performed in this slice"
 CheckText "docs\governance\phase-7-approval-lock.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v011-p0-s1 - Review v0.1.0 docs"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 docs reviewed"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 is not released in this slice"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "No Git tag is created in this slice"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p0-s1-doc-review-check.md" "v0.1.0 docs reviewed"
+CheckText "docs\smoke\v011-p0-s1-doc-review-check.md" "Phase 7 approval lock is carried forward as approved"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "v011-p0-s2 - Identify wording gaps"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "Wording gaps identified"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "No wording fixes are applied in this slice"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "No phase extension is approved by this slice"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "v0.1.0 is not released in this slice"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p0-s2-wording-gaps-check.md" "Wording gaps identified"
+CheckText "docs\smoke\v011-p0-s2-wording-gaps-check.md" "No wording fixes are applied in this slice"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "v011-p0-s3 - Confirm platform-level naming"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Market Manager Platform is the overall platform/family name"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Master System is platform-level, not Roadside-only"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Roadside Market Manager is the first app inside the Market Manager Platform family"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Roadside Market Manager is not the whole platform"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "No naming fixes are applied in this slice"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "No file renames are applied in this slice"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p0-s3-platform-naming-check.md" "Platform-level naming confirmed"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "v011-p0-s4 - Confirm no Roadside-only wording"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "No Roadside-only Master System wording confirmed"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "Master System must be described as platform-level"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "Master System must not be described as Roadside-only"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "Roadside Market Manager must not be described as the whole platform"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "No Roadside-only scope change is applied in this slice"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "No wording fixes are applied in this slice"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p0-s4-no-roadside-only-check.md" "No Roadside-only Master System wording confirmed"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "v011-p0-s5 - Thor approval to begin"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Thor approval is required before beginning the next v011 phase"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Passing checks alone does not begin the next phase"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "v0.1.0 is not released in this slice"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v011-p0-s5-thor-approval-to-begin-check.md" "Thor approval to begin gate recorded"
+CheckText "docs\smoke\v011-p0-s5-thor-approval-to-begin-check.md" "No runtime behavior is built in this slice"
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -152,10 +193,10 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v010-p7-s5"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p0-s4"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v011-p0-s5"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
-CheckJsonText "full-roadmap.json" '"current_phase": "v010-p7"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v011-p0"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
 CheckJsonText "full-roadmap.json" '"missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md"'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md"'
@@ -167,12 +208,30 @@ CheckJsonText "full-roadmap.json" '"phase_7_extended": false'
 CheckJsonText "full-roadmap.json" '"phase_7_complete_through": "v010-p7-s5"'
 CheckJsonText "full-roadmap.json" '"phase_7_lock_candidate": "v010-p7-s6"'
 CheckJsonText "full-roadmap.json" '"phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md"'
+CheckJsonText "full-roadmap.json" '"current_version": "v011"'
+CheckJsonText "full-roadmap.json" '"v010_complete_through": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"v0_1_0_docs_reviewed": true'
+CheckJsonText "full-roadmap.json" '"v0_1_0_doc_review_v011_p0_s1": "docs/reviews/v0.1.0-doc-review.md"'
+CheckJsonText "full-roadmap.json" '"v0_1_0_wording_gaps_identified": true'
+CheckJsonText "full-roadmap.json" '"wording_fixes_applied": false'
+CheckJsonText "full-roadmap.json" '"v0_1_0_wording_gaps_v011_p0_s2": "docs/reviews/v0.1.0-wording-gaps.md"'
+CheckJsonText "full-roadmap.json" '"platform_level_naming_confirmed": true'
+CheckJsonText "full-roadmap.json" '"naming_fixes_applied": false'
+CheckJsonText "full-roadmap.json" '"file_renames_applied": false'
+CheckJsonText "full-roadmap.json" '"platform_level_naming_confirmation_v011_p0_s3": "docs/reviews/platform-level-naming-confirmation.md"'
+CheckJsonText "full-roadmap.json" '"no_roadside_only_wording_confirmed": true'
+CheckJsonText "full-roadmap.json" '"roadside_only_scope_change_applied": false'
+CheckJsonText "full-roadmap.json" '"no_roadside_only_wording_confirmation_v011_p0_s4": "docs/reviews/no-roadside-only-wording-confirmation.md"'
+CheckJsonText "full-roadmap.json" '"v011_p0_thor_approval_to_begin_gate": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_work_started": false'
+CheckJsonText "full-roadmap.json" '"v011_p0_thor_approval_to_begin_gate": "docs/governance/v011-p0-thor-approval-to-begin.md"'
 
 Write-Host ""
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v010-p7-s6"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v010-p7-s5"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v011-p0-s5"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v011-p0-s4"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""

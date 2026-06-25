@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v010-p7"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v010-p7-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v010-p7-s5"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v011-p0"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v011-p0-s5"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p0-s4"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -171,6 +171,42 @@ CheckPath "scripts\master_system_v01_check.ps1"
 CheckPath "scripts\master_system_smoke_check.cmd"
 CheckPath "scripts\master_system_smoke_check.ps1"
 CheckPath "docs\governance\phase-7-approval-lock.md"
+CheckPath "docs\reviews\v0.1.0-doc-review.md"
+CheckPath "docs\reviews\v0.1.0-wording-gaps.md"
+CheckPath "docs\reviews\platform-level-naming-confirmation.md"
+CheckPath "docs\reviews\no-roadside-only-wording-confirmation.md"
+CheckPath "docs\governance\v011-p0-thor-approval-to-begin.md"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "v011-p0-s5 - Thor approval to begin"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Thor approval is required before beginning the next v011 phase"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Passing checks alone does not begin the next phase"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "The next phase does not begin automatically"
+CheckJsonText "full-roadmap.json" '"v011_p0_thor_approval_to_begin_gate": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_work_started": false'
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "v011-p0-s4 - Confirm no Roadside-only wording"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "No Roadside-only Master System wording confirmed"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "Master System must not be described as Roadside-only"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "Roadside Market Manager must not be described as the whole platform"
+CheckJsonText "full-roadmap.json" '"no_roadside_only_wording_confirmed": true'
+CheckJsonText "full-roadmap.json" '"roadside_only_scope_change_applied": false'
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "v011-p0-s3 - Confirm platform-level naming"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Market Manager Platform is the overall platform/family name"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Master System is platform-level, not Roadside-only"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Roadside Market Manager is not the whole platform"
+CheckJsonText "full-roadmap.json" '"platform_level_naming_confirmed": true'
+CheckJsonText "full-roadmap.json" '"naming_fixes_applied": false'
+CheckJsonText "full-roadmap.json" '"file_renames_applied": false'
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "v011-p0-s2 - Identify wording gaps"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "Wording gaps identified"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "No wording fixes are applied in this slice"
+CheckJsonText "full-roadmap.json" '"v0_1_0_wording_gaps_identified": true'
+CheckJsonText "full-roadmap.json" '"wording_fixes_applied": false'
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v011-p0-s1 - Review v0.1.0 docs"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 docs reviewed"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 is not released in this slice"
+CheckJsonText "full-roadmap.json" '"current_version": "v011"'
+CheckJsonText "full-roadmap.json" '"v010_complete_through": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"v0_1_0_docs_reviewed": true'
 CheckText "docs\governance\phase-7-approval-lock.md" "Phase 7 is complete through v010-p7-s5"
 CheckText "docs\governance\phase-7-approval-lock.md" "v0.1.0 is not released by this lock slice"
 CheckJsonText "full-roadmap.json" '"phase_7_extended": false'

@@ -1293,3 +1293,176 @@ Next valid slice:
 ```text
 v011-p0-s1 - Review v0.1.0 docs
 ```
+
+## v011-p0-s1 v0.1.0 Documentation Review
+
+Started the v011 roadmap track with a v0.1.0 documentation review:
+
+```text
+docs/reviews/v0.1.0-doc-review.md
+docs/smoke/v011-p0-s1-doc-review-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p0_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice reviews v0.1.0 documentation only.
+
+v0.1.0 is not released in this slice.
+
+No Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p0-s2 - Identify wording gaps
+```
+
+## v011-p0-s2 Wording Gaps Review
+
+Added v0.1.0 wording gaps review:
+
+```text
+docs/reviews/v0.1.0-wording-gaps.md
+docs/smoke/v011-p0-s2-wording-gaps-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p0_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice identifies wording gaps only.
+
+No wording fixes, documentation rewrites, scope changes, phase extensions, Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p0-s3 - Confirm platform-level naming
+```
+
+## v011-p0-s3 Platform-Level Naming Confirmation
+
+Added platform-level naming confirmation:
+
+```text
+docs/reviews/platform-level-naming-confirmation.md
+docs/smoke/v011-p0-s3-platform-naming-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p0_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Confirmed hierarchy:
+
+```text
+Market Manager Platform -> Master System -> Master Console / Dev Console / Master AI / Lab AI
+Market Manager Platform -> Apps -> Roadside Market Manager / future apps
+```
+
+No naming fixes, file renames, documentation rewrites, scope changes, phase extensions, Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p0-s4 - Confirm no Roadside-only wording
+```
+
+## v011-p0-s4 No Roadside-Only Wording Confirmation
+
+Added no-Roadside-only wording confirmation:
+
+```text
+docs/reviews/no-roadside-only-wording-confirmation.md
+docs/smoke/v011-p0-s4-no-roadside-only-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p0_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Confirmed:
+
+```text
+Master System is platform-level, not Roadside-only.
+Roadside Market Manager is one app inside the Market Manager Platform family.
+Roadside Market Manager is not the whole platform.
+```
+
+No Roadside-only scope change, wording fixes, file renames, documentation rewrites, scope changes, phase extensions, Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p0-s5 - Thor approval to begin
+```
+
+## v011-p0-s5 Thor Approval To Begin Gate
+
+Added Thor approval-to-begin gate:
+
+```text
+docs/governance/v011-p0-thor-approval-to-begin.md
+docs/smoke/v011-p0-s5-thor-approval-to-begin-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p0_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records the owner gate before beginning the next v011 phase.
+
+The next phase does not begin automatically in this slice.
+
+No next phase start, runtime work, Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p1-s1 - Update README
+```
+
+
+The next phase does not begin automatically.

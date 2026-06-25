@@ -536,7 +536,7 @@
             {
               "id": "v010-p7",
               "title": "v0.1.0 Approval Lock",
-              "status": "lock_candidate",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -581,14 +581,15 @@
                 {
                   "id": "v010-p7-s6",
                   "title": "Phase 7 approval lock",
-                  "status": "ready_for_thor_review",
+                  "status": "approved",
                   "requires_thor_approval": true,
                   "locks_phase": "v010-p7",
                   "phase_7_extended": false,
                   "next_valid_slice": "v011-p0-s1",
                   "git_tag_created": false,
                   "release_published": false,
-                  "deployment_performed": false
+                  "deployment_performed": false,
+                  "approved_by": "Thor"
                 }
               ],
               "current_slice": "v010-p7-s6",
@@ -609,9 +610,10 @@
               "release_published": false,
               "deployment_performed": false,
               "phase_7_extended": false,
-              "complete_through": "v010-p7-s5",
+              "complete_through": "v010-p7-s6",
               "lock_slice": "v010-p7-s6",
-              "next_valid_slice": "v011-p0-s1"
+              "next_valid_slice": "v011-p0-s1",
+              "approved_by": "Thor"
             }
           ]
         },
@@ -624,40 +626,48 @@
             {
               "id": "v011-p0",
               "title": "Planning",
-              "status": "locked",
+              "status": "begin_gate",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v011-p0-s1",
                   "title": "Review v0.1.0 docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s2",
                   "title": "Identify wording gaps",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s3",
                   "title": "Confirm platform-level naming",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s4",
                   "title": "Confirm no Roadside-only wording",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s5",
                   "title": "Thor approval to begin",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true,
+                  "next_phase_started": false
                 }
-              ]
+              ],
+              "current_slice": "v011-p0-s5",
+              "thor_approval_to_begin_gate": true,
+              "next_phase_started": false
             },
             {
               "id": "v011-p1",
@@ -8383,23 +8393,23 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p7-s5",
-    "current_slice": "v010-p7-s6",
+    "last_approved_slice": "v011-p0-s4",
+    "current_slice": "v011-p0-s5",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v011-p0-s1",
+    "next_slice": "v011-p1-s1",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v010-p7",
-    "current_phase_title": "v0.1.0 Approval Lock",
-    "next_title": "Review v0.1.0 docs",
+    "current_phase": "v011-p0",
+    "current_phase_title": "Planning",
+    "next_title": "Update README",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
     "drifted_slice": "v010-p4-s9",
     "invalid_next_slice_removed": "v010-p4-s10",
     "owner_decision": "Phase 4 is not extended.",
-    "next_phase": "v011-p0",
-    "next_phase_title": "Planning",
+    "next_phase": "v011-p1",
+    "next_phase_title": "Documentation Updates",
     "phase_5_extended": false,
     "phase_5_complete_through": "v010-p5-s5",
     "phase_5_lock_candidate": "v010-p5-s6",
@@ -8421,7 +8431,22 @@
     "deployment_performed": false,
     "phase_7_extended": false,
     "phase_7_complete_through": "v010-p7-s5",
-    "phase_7_lock_candidate": "v010-p7-s6"
+    "phase_7_lock_candidate": "v010-p7-s6",
+    "current_version": "v011",
+    "current_version_title": "v0.1.1",
+    "v010_complete_through": "v010-p7-s6",
+    "v0_1_0_docs_reviewed": true,
+    "v0_1_0_wording_gaps_identified": true,
+    "wording_fixes_applied": false,
+    "platform_level_naming_confirmed": true,
+    "naming_fixes_applied": false,
+    "file_renames_applied": false,
+    "no_roadside_only_wording_confirmed": true,
+    "roadside_only_scope_change_applied": false,
+    "v011_p0_thor_approval_to_begin_gate": true,
+    "v011_p0_complete_through": "v011-p0-s4",
+    "next_phase_started": false,
+    "runtime_work_started": false
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8608,6 +8633,16 @@
     "tag_release_plan_v010_p7_s5": "docs/releases/v0.1.0-tag-release-plan.md",
     "release_gate_review_v010_p7_s5": "docs/smoke/v010-p7-s5-release-gate-review.md",
     "phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md",
-    "phase_7_lock_evidence": "docs/progress/v010-p7-s6-evidence.md"
+    "phase_7_lock_evidence": "docs/progress/v010-p7-s6-evidence.md",
+    "v0_1_0_doc_review_v011_p0_s1": "docs/reviews/v0.1.0-doc-review.md",
+    "v011_p0_s1_doc_review_check": "docs/smoke/v011-p0-s1-doc-review-check.md",
+    "v0_1_0_wording_gaps_v011_p0_s2": "docs/reviews/v0.1.0-wording-gaps.md",
+    "v011_p0_s2_wording_gaps_check": "docs/smoke/v011-p0-s2-wording-gaps-check.md",
+    "platform_level_naming_confirmation_v011_p0_s3": "docs/reviews/platform-level-naming-confirmation.md",
+    "v011_p0_s3_platform_naming_check": "docs/smoke/v011-p0-s3-platform-naming-check.md",
+    "no_roadside_only_wording_confirmation_v011_p0_s4": "docs/reviews/no-roadside-only-wording-confirmation.md",
+    "v011_p0_s4_no_roadside_only_check": "docs/smoke/v011-p0-s4-no-roadside-only-check.md",
+    "v011_p0_thor_approval_to_begin_gate": "docs/governance/v011-p0-thor-approval-to-begin.md",
+    "v011_p0_s5_thor_approval_to_begin_check": "docs/smoke/v011-p0-s5-thor-approval-to-begin-check.md"
   }
 }

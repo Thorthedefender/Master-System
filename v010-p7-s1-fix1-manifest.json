@@ -1,0 +1,44 @@
+{
+  "slice": "v010-p7-s1-fix1",
+  "title": "Smoke check top-level checker alignment fix",
+  "status": "ready_for_thor_review",
+  "base": "v010-p7-s1",
+  "fixes": "v010-p7-s1",
+  "functional_changes": false,
+  "scope": [
+    "Update top-level v0.1 checker stale current_phase expectation from v010-p6 to v010-p7",
+    "Add fix wrapper that reruns the smoke check",
+    "Record fix evidence and release note",
+    "Keep full-roadmap current_slice as v010-p7-s1"
+  ],
+  "changed_files": [
+    "scripts/master_system_v01_check.ps1",
+    "scripts/master_system_v010_p7_s1_fix1_check.cmd",
+    "scripts/master_system_v010_p7_s1_fix1_check.ps1",
+    "docs/progress/v010-p7-s1-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "apps/master-system/README.md",
+    "full-roadmap.json",
+    "v010-p7-s1-fix1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p7_s1_fix1_check.cmd",
+  "alternate_run": ".\\scripts\\master_system_smoke_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p7-s2 - Record evidence",
+  "safety": [
+    "Checker alignment fix only",
+    "No runtime server",
+    "No API listener",
+    "No network calls",
+    "No live health checks",
+    "No live status checks",
+    "No database",
+    "No AI execution",
+    "No monitoring runtime",
+    "No alerts",
+    "No edge watchdog runtime",
+    "No service restart",
+    "No self-healing",
+    "No dangerous automation"
+  ]
+}

@@ -1060,3 +1060,236 @@ Next valid slice:
 ```text
 v010-p7-s1 - Run smoke check
 ```
+
+## v010-p7-s1 Smoke Check
+
+Added static repository smoke check:
+
+```text
+scripts/master_system_smoke_check.cmd
+scripts/master_system_smoke_check.ps1
+scripts/master_system_v010_p7_s1_check.cmd
+scripts/master_system_v010_p7_s1_check.ps1
+docs/smoke/v010-p7-s1-smoke-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_smoke_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This is a static repository smoke check only.
+
+It does not start a runtime server, start an API listener, make network calls, perform live health checks, perform live status checks, build a database, build auth runtime, perform live control actions, create monitoring runtime, create alerts, execute AI, execute Lab AI, make model calls, execute prompts, write memory, update local models, run edge watchdog runtime, restart services, self-heal, or enable dangerous automation.
+
+Next slice:
+
+```text
+v010-p7-s2 - Record evidence
+```
+
+
+## v010-p7-s1-fix1 Checker Alignment
+
+Fixed one stale top-level v0.1 checker expectation.
+
+The checker now expects the active phase:
+
+```text
+"current_phase": "v010-p7"
+```
+
+This is a checker alignment fix only. No runtime behavior, API listener, network call, live check, AI execution, monitoring, alerts, service restart, self-healing, or dangerous automation was added.
+
+## v010-p7-s2 Smoke Evidence
+
+Recorded Phase 7 smoke-check evidence:
+
+```text
+docs/smoke/v010-p7-s2-smoke-evidence.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This is evidence documentation and static checker alignment only.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p7-s3 - Review missing/deferred tracker
+```
+
+## v010-p7-s3 Missing/Deferred Tracker
+
+Added missing/deferred tracker and review record:
+
+```text
+docs/tracking/missing-deferred-tracker.md
+docs/smoke/v010-p7-s3-missing-deferred-review.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records missing/deferred items only.
+
+A listed item is not permission to build it.
+
+No phase extension is approved by this slice.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p7-s4 - Thor approval gate
+```
+
+## v010-p7-s4 Thor Approval Gate
+
+Added Thor approval gate documentation and review record:
+
+```text
+docs/governance/thor-approval-gate.md
+docs/smoke/v010-p7-s4-thor-approval-gate-review.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval remains manual, owner-only, evidence-based, and explicit from Thor.
+
+Passing smoke checks must not approve work by themselves.
+
+No runtime approval engine or automated gate enforcement is built in this slice.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p7-s5 - Tag/release v0.1.0 only after approval
+```
+
+## v010-p7-s5 Release Gate
+
+Added v0.1.0 release gate and future tag/release plan:
+
+```text
+docs/releases/v0.1.0-release-gate.md
+docs/releases/v0.1.0-tag-release-plan.md
+docs/smoke/v010-p7-s5-release-gate-review.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice does not create a Git tag, publish a release, push to GitHub, or deploy anything.
+
+A real future tag/release requires later explicit owner approval.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 7
+```
+
+## v010-p7-s6 Phase 7 Approval Lock
+
+Phase 7 is complete through v010-p7-s5.
+
+Phase 7 is not extended in this slice.
+
+Approved Phase 7 slices:
+
+```text
+v010-p7-s1 - Run smoke check
+v010-p7-s2 - Record evidence
+v010-p7-s3 - Review missing/deferred tracker
+v010-p7-s4 - Thor approval gate
+v010-p7-s5 - Tag/release v0.1.0 only after approval
+```
+
+Governance doc:
+
+```text
+docs/governance/phase-7-approval-lock.md
+```
+
+Release boundary:
+
+```text
+v010-p7-s5 approved the release gate documentation only.
+v0.1.0 is not released by this lock slice.
+A real v0.1.0 tag/release still requires later explicit owner approval.
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice is a lock only.
+
+It does not create a Git tag, publish a release, push to GitHub, deploy anything, create runtime server behavior, API listener behavior, database behavior, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation.
+
+Next valid slice:
+
+```text
+v011-p0-s1 - Review v0.1.0 docs
+```

@@ -3328,3 +3328,168 @@ Top-level check:
 Next:
 - v010-p7-s1 - Run smoke check
 ```
+
+## Current Linear Development Progress - v010-p7-s1
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+
+Current:
+- v010-p7-s1 - Run smoke check
+
+Checks:
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s2 - Record evidence
+```
+
+## Current Linear Development Progress - v010-p7-s2
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+
+Current:
+- v010-p7-s2 - Record evidence
+
+Evidence:
+- docs/smoke/v010-p7-s2-smoke-evidence.md
+
+Checks:
+- scripts/master_system_v010_p7_s2_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s3 - Review missing/deferred tracker
+```
+
+## Current Linear Development Progress - v010-p7-s3
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+
+Current:
+- v010-p7-s3 - Review missing/deferred tracker
+
+Tracker:
+- docs/tracking/missing-deferred-tracker.md
+
+Checks:
+- scripts/master_system_v010_p7_s3_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s4 - Thor approval gate
+```
+
+## Current Linear Development Progress - v010-p7-s4
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+- v010-p7-s3
+
+Current:
+- v010-p7-s4 - Thor approval gate
+
+Gate:
+- docs/governance/thor-approval-gate.md
+
+Checks:
+- scripts/master_system_v010_p7_s4_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s5 - Tag/release v0.1.0 only after approval
+```
+
+## Current Linear Development Progress - v010-p7-s5
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+- v010-p7-s3
+- v010-p7-s4
+
+Current:
+- v010-p7-s5 - Tag/release v0.1.0 only after approval
+
+Release gate:
+- docs/releases/v0.1.0-release-gate.md
+- docs/releases/v0.1.0-tag-release-plan.md
+
+Checks:
+- scripts/master_system_v010_p7_s5_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 7
+```
+
+## Current Linear Development Progress - v010-p7-s6
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+- v010-p7-s3
+- v010-p7-s4
+- v010-p7-s5
+
+Current:
+- v010-p7-s6 - Phase 7 approval lock
+
+Phase 7:
+- complete through v010-p7-s5
+- not extended in this slice
+- lock candidate: v010-p7-s6
+
+Release boundary:
+- v0.1.0 is not released by this lock slice
+- no Git tag created
+- no release published
+- no push to GitHub
+- no deployment
+
+Checks:
+- scripts/master_system_v010_p7_s6_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v011-p0-s1 - Review v0.1.0 docs
+```

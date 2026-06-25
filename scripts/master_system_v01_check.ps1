@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v010-p6"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v010-p6-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v010-p6-s5"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v010-p7"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v010-p7-s5"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -168,6 +168,16 @@ Write-Host ""
 Write-Host "Checking v0.1 checker files"
 CheckPath "scripts\master_system_v01_check.cmd"
 CheckPath "scripts\master_system_v01_check.ps1"
+CheckPath "scripts\master_system_smoke_check.cmd"
+CheckPath "scripts\master_system_smoke_check.ps1"
+CheckPath "docs\governance\phase-7-approval-lock.md"
+CheckText "docs\governance\phase-7-approval-lock.md" "Phase 7 is complete through v010-p7-s5"
+CheckText "docs\governance\phase-7-approval-lock.md" "v0.1.0 is not released by this lock slice"
+CheckJsonText "full-roadmap.json" '"phase_7_extended": false'
+CheckJsonText "full-roadmap.json" '"phase_7_complete_through": "v010-p7-s5"'
+CheckJsonText "full-roadmap.json" '"phase_7_lock_candidate": "v010-p7-s6"'
+CheckPath "docs\smoke\v010-p7-s1-smoke-check.md"
+CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
 CheckPath "docs\governance\phase-6-approval-lock.md"
 CheckText "docs\governance\phase-6-approval-lock.md" "Phase 6 is complete through v010-p6-s5"
 CheckText "docs\governance\phase-6-approval-lock.md" "Phase 6 is not extended in this slice"

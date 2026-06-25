@@ -477,7 +477,7 @@
             {
               "id": "v010-p6",
               "title": "Docs, Acceptance, and Smoke Check",
-              "status": "lock_candidate",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -518,56 +518,100 @@
                 {
                   "id": "v010-p6-s6",
                   "title": "Phase 6 approval lock",
-                  "status": "ready_for_thor_review",
+                  "status": "approved",
                   "requires_thor_approval": true,
                   "locks_phase": "v010-p6",
                   "phase_6_extended": false,
-                  "next_valid_slice": "v010-p7-s1"
+                  "next_valid_slice": "v010-p7-s1",
+                  "approved_by": "Thor"
                 }
               ],
               "current_slice": "v010-p6-s6",
               "phase_6_extended": false,
-              "complete_through": "v010-p6-s5",
+              "complete_through": "v010-p6-s6",
               "lock_slice": "v010-p6-s6",
-              "next_valid_slice": "v010-p7-s1"
+              "next_valid_slice": "v010-p7-s1",
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p7",
               "title": "v0.1.0 Approval Lock",
-              "status": "locked",
+              "status": "lock_candidate",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p7-s1",
                   "title": "Run smoke check",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor",
+                  "fix1_carried_forward": true
                 },
                 {
                   "id": "v010-p7-s2",
                   "title": "Record evidence",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p7-s3",
                   "title": "Review missing/deferred tracker",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p7-s4",
                   "title": "Thor approval gate",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p7-s5",
                   "title": "Tag/release v0.1.0 only after approval",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "git_tag_created": false,
+                  "release_published": false,
+                  "deployment_performed": false,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p7-s6",
+                  "title": "Phase 7 approval lock",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p7",
+                  "phase_7_extended": false,
+                  "next_valid_slice": "v011-p0-s1",
+                  "git_tag_created": false,
+                  "release_published": false,
+                  "deployment_performed": false
                 }
-              ]
+              ],
+              "current_slice": "v010-p7-s6",
+              "fix_history": [
+                {
+                  "id": "v010-p7-s1-fix1",
+                  "title": "Checker alignment fix",
+                  "status": "ready_for_thor_review",
+                  "fixes": "v010-p7-s1",
+                  "functional_changes": false
+                }
+              ],
+              "p7_s1_fix1_carried_forward": true,
+              "thor_approval_gate_slice": "v010-p7-s4",
+              "runtime_approval_engine_built": false,
+              "release_gate_slice": "v010-p7-s5",
+              "git_tag_created": false,
+              "release_published": false,
+              "deployment_performed": false,
+              "phase_7_extended": false,
+              "complete_through": "v010-p7-s5",
+              "lock_slice": "v010-p7-s6",
+              "next_valid_slice": "v011-p0-s1"
             }
           ]
         },
@@ -8339,23 +8383,23 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p6-s5",
-    "current_slice": "v010-p6-s6",
+    "last_approved_slice": "v010-p7-s5",
+    "current_slice": "v010-p7-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v010-p7-s1",
+    "next_slice": "v011-p0-s1",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v010-p6",
-    "current_phase_title": "Docs, Acceptance, and Smoke Check",
-    "next_title": "Run smoke check",
+    "current_phase": "v010-p7",
+    "current_phase_title": "v0.1.0 Approval Lock",
+    "next_title": "Review v0.1.0 docs",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
     "drifted_slice": "v010-p4-s9",
     "invalid_next_slice_removed": "v010-p4-s10",
     "owner_decision": "Phase 4 is not extended.",
-    "next_phase": "v010-p7",
-    "next_phase_title": "v0.1.0 Approval Lock",
+    "next_phase": "v011-p0",
+    "next_phase_title": "Planning",
     "phase_5_extended": false,
     "phase_5_complete_through": "v010-p5-s5",
     "phase_5_lock_candidate": "v010-p5-s6",
@@ -8364,7 +8408,20 @@
     "phase_5_fix2_note": "Restored current_slice to v010-p5-s6 so the original Phase 5 approval-lock checker passes.",
     "phase_6_extended": false,
     "phase_6_complete_through": "v010-p6-s5",
-    "phase_6_lock_candidate": "v010-p6-s6"
+    "phase_6_lock_candidate": "v010-p6-s6",
+    "p7_s1_fix1_applied": true,
+    "p7_s1_fix1_note": "Updated top-level v0.1 checker stale current_phase expectation from v010-p6 to v010-p7.",
+    "p7_s1_fix1_carried_forward": true,
+    "thor_approval_gate_slice": "v010-p7-s4",
+    "runtime_approval_engine_built": false,
+    "release_gate_slice": "v010-p7-s5",
+    "release_version": "v0.1.0",
+    "git_tag_created": false,
+    "release_published": false,
+    "deployment_performed": false,
+    "phase_7_extended": false,
+    "phase_7_complete_through": "v010-p7-s5",
+    "phase_7_lock_candidate": "v010-p7-s6"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8536,6 +8593,21 @@
     "master_system_v01_check_cmd": "scripts/master_system_v01_check.cmd",
     "master_system_v01_check_ps1": "scripts/master_system_v01_check.ps1",
     "phase_6_approval_lock": "docs/governance/phase-6-approval-lock.md",
-    "phase_6_lock_evidence": "docs/progress/v010-p6-s6-evidence.md"
+    "phase_6_lock_evidence": "docs/progress/v010-p6-s6-evidence.md",
+    "master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd",
+    "master_system_smoke_check_ps1": "scripts/master_system_smoke_check.ps1",
+    "smoke_check_plan_v010_p7_s1": "docs/smoke/v010-p7-s1-smoke-check.md",
+    "p7_s1_fix1_checker_alignment": "scripts/master_system_v01_check.ps1",
+    "smoke_evidence_v010_p7_s2": "docs/smoke/v010-p7-s2-smoke-evidence.md",
+    "progress_evidence_v010_p7_s2": "docs/progress/v010-p7-s2-evidence.md",
+    "missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md",
+    "missing_deferred_review_v010_p7_s3": "docs/smoke/v010-p7-s3-missing-deferred-review.md",
+    "thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md",
+    "thor_approval_gate_review_v010_p7_s4": "docs/smoke/v010-p7-s4-thor-approval-gate-review.md",
+    "release_gate_v010_p7_s5": "docs/releases/v0.1.0-release-gate.md",
+    "tag_release_plan_v010_p7_s5": "docs/releases/v0.1.0-tag-release-plan.md",
+    "release_gate_review_v010_p7_s5": "docs/smoke/v010-p7-s5-release-gate-review.md",
+    "phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md",
+    "phase_7_lock_evidence": "docs/progress/v010-p7-s6-evidence.md"
   }
 }

@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p3-s2",
+  "route": "/master/dev/cycles",
+  "title": "Master System Dev Cycles",
+  "page_role": "dev_console_cycles",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master/dev",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "planned_areas": [
+    "Current cycle placeholder",
+    "Current phase placeholder",
+    "Current slice placeholder",
+    "Approval history placeholder",
+    "Next locked slice placeholder"
+  ],
+  "rules": [
+    "Cycle tracking must be Thor-approved",
+    "Phase advancement must remain owner-gated",
+    "Slice advancement must remain owner-gated",
+    "The Dev Console must not approve itself"
+  ],
+  "allowed_in_this_slice": [
+    "static/private Dev Console subpage shell",
+    "route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live cycle tracking",
+    "slice automation",
+    "phase advancement",
+    "approval automation",
+    "self-approval",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p3-s3 \u2014 Add blockers/bugs/evidence pages"
+}

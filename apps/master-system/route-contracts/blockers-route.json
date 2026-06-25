@@ -1,0 +1,60 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p3-s3",
+  "route": "/master/dev/blockers",
+  "title": "Master System Dev Blockers",
+  "page_role": "dev_console_blockers",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master/dev",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "planned_areas": [
+    "Current blocker placeholder",
+    "Blocked slice placeholder",
+    "Needed evidence placeholder",
+    "Owner decision needed placeholder",
+    "Safe next action placeholder"
+  ],
+  "rules": [
+    "Blockers must not silently change development focus",
+    "Blockers must not bypass Thor approval gates",
+    "Blocker resolution must be owner-gated",
+    "Blocker data must not trigger code changes"
+  ],
+  "allowed_in_this_slice": [
+    "static/private Dev Console subpage shell",
+    "route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live blocker feeds",
+    "issue syncing",
+    "automated triage",
+    "priority automation",
+    "AI planning",
+    "code changes",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p3-s4 \u2014 Add prompts/deferred pages"
+}

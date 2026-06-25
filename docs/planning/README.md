@@ -67,3 +67,12 @@ Phase 2 lock and next phase planning files:
 docs/planning/phase-2-lock-summary.md
 docs/planning/next-phase-preview-v010-p3.md
 ```
+
+## v010-p3-s6 Phase 3 Lock Planning
+
+Phase 3 lock and next phase planning files:
+
+```text
+docs/planning/phase-3-lock-summary.md
+docs/planning/next-phase-preview-v010-p4.md
+```

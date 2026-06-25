@@ -1,0 +1,72 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p3-s4",
+  "route": "/master/dev/deferred",
+  "title": "Master System Dev Deferred",
+  "page_role": "dev_console_deferred",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master/dev",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "planned_areas": [
+    "Deferred feature placeholder",
+    "Future-version candidate placeholder",
+    "Blocked idea placeholder",
+    "Do-not-build-yet boundary placeholder",
+    "Revisit trigger placeholder"
+  ],
+  "rules": [
+    "Deferred work must not silently change roadmap priority",
+    "Deferred work must not create tasks automatically",
+    "Deferred work must not mutate roadmap files automatically",
+    "Deferred work must remain Thor-reviewed before reactivation"
+  ],
+  "allowed_in_this_slice": [
+    "static/private Dev Console subpage shell",
+    "route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live deferred trackers",
+    "automatic backlog changes",
+    "task creation",
+    "priority automation",
+    "issue syncing",
+    "roadmap mutation",
+    "runtime server implementation",
+    "dangerous automation",
+    "live do-not-touch tracker",
+    "code generation",
+    "AI execution"
+  ],
+  "next_slice": "v010-p3-s5 \u2014 Add do-not-touch-yet list structure",
+  "do_not_touch_yet_structure": {
+    "status": "planned_structure_only",
+    "data_file": "apps/master-system/dev-data/do-not-touch-yet.json",
+    "contract": "apps/master-system/route-contracts/do-not-touch-yet-structure.json",
+    "live_tracker_enabled": false,
+    "task_creation_enabled": false,
+    "roadmap_mutation_enabled": false,
+    "ai_execution_enabled": false
+  }
+}

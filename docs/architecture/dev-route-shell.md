@@ -111,3 +111,17 @@ Thor-approved and owner-gated
 ```
 
 It is not for customers, vendors, suppliers, employees, clients, outside users, or general operators.
+
+## v010-p3-s1 Dev Console Landing Page
+
+The `/master/dev` shell now acts as the Dev Console landing page shell.
+
+It remains static and private.
+
+No live roadmap tracking, dynamic progress data, blocker feeds, evidence feeds, code generation, AI execution, self-approval, push updates, or runtime server behavior is built in this slice.
+
+Next slice:
+
+```text
+v010-p3-s2 — Add focus/cycles/modules pages
+```

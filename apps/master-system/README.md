@@ -266,3 +266,144 @@ docs/architecture/push-updates-disabled.md
 ```
 
 This slice does not create push update execution, repo writes, script execution, deployment automation, live patching, production rollouts, AI-executed updates, self-approved updates, or dangerous automation.
+
+## v010-p3-s1 Dev Console Landing Page
+
+Current Dev Console landing shell:
+
+```text
+/master/dev
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/dev/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/dev-route.json
+```
+
+This slice updates the existing `/master/dev` shell into the Dev Console landing page shell.
+
+It does not create live roadmap tracking, dynamic progress data, blocker feeds, evidence feeds, child app dashboard connections, code generation, AI execution, self-approval, push updates, or runtime server behavior.
+
+## v010-p3-s2 Focus, Cycles, and Modules Pages
+
+Current Dev Console subpage shells:
+
+```text
+/master/dev/focus
+/master/dev/cycles
+/master/dev/modules
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/dev/focus/index.html
+apps/master-system/web/routes/master/dev/cycles/index.html
+apps/master-system/web/routes/master/dev/modules/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/focus-route.json
+apps/master-system/route-contracts/cycles-route.json
+apps/master-system/route-contracts/modules-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create live focus tracking, live cycle tracking, live module registry, task assignment, slice automation, phase advancement, approval automation, dependency scanning, code loading, code generation, AI execution, or runtime server behavior.
+
+## v010-p3-s3 Blockers, Bugs, and Evidence Pages
+
+Current Dev Console subpage shells:
+
+```text
+/master/dev/blockers
+/master/dev/bugs
+/master/dev/evidence
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/dev/blockers/index.html
+apps/master-system/web/routes/master/dev/bugs/index.html
+apps/master-system/web/routes/master/dev/evidence/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/blockers-route.json
+apps/master-system/route-contracts/bugs-route.json
+apps/master-system/route-contracts/evidence-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create live blocker feeds, live bug feeds, live evidence feeds, issue syncing, automated triage, automated bug fixing, file indexing, test log ingestion, artifact syncing, automatic approval decisions, code changes, test execution, AI execution, or runtime server behavior.
+
+## v010-p3-s4 Prompts and Deferred Pages
+
+Current Dev Console subpage shells:
+
+```text
+/master/dev/prompts
+/master/dev/deferred
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/dev/prompts/index.html
+apps/master-system/web/routes/master/dev/deferred/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/prompts-route.json
+apps/master-system/route-contracts/deferred-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create live prompt feeds, prompt execution, AI execution, model actions, code generation, automatic prompt sending, live deferred trackers, automatic backlog changes, task creation, priority automation, issue syncing, roadmap mutation, or runtime server behavior.
+
+## v010-p3-s5 Do-Not-Touch-Yet List Structure
+
+Static structure:
+
+```text
+apps/master-system/dev-data/do-not-touch-yet.json
+```
+
+Contract:
+
+```text
+apps/master-system/route-contracts/do-not-touch-yet-structure.json
+```
+
+Planning doc:
+
+```text
+docs/planning/do-not-touch-yet-list.md
+```
+
+Architecture doc:
+
+```text
+docs/architecture/do-not-touch-yet-structure.md
+```
+
+This slice creates a static owner-gated structure only.
+
+It does not create a live tracker, automatic backlog changes, task creation, priority automation, roadmap mutation, issue syncing, code generation, AI execution, runtime server behavior, or dangerous automation.

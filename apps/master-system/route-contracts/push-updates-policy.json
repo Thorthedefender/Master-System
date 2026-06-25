@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s5",
+  "title": "Push updates disabled/planned-only policy",
+  "status": "disabled_planned_only",
+  "scope": "Master System updates and releases surfaces",
+  "platform": "Market Manager Platform",
+  "classification": "MY_EYES_ONLY",
+  "public_facing": false,
+  "policy": {
+    "push_updates_enabled": false,
+    "push_update_execution_enabled": false,
+    "automatic_deployments_enabled": false,
+    "repo_writes_enabled": false,
+    "script_execution_enabled": false,
+    "production_rollout_enabled": false,
+    "self_approval_enabled": false,
+    "ai_executed_updates_enabled": false
+  },
+  "required_language": [
+    "Push updates are disabled and planned only",
+    "No push update execution is built in this slice",
+    "No repo writes are built in this slice",
+    "No deployment automation is built in this slice",
+    "Future push/update actions must be Thor-approved and owner-gated"
+  ],
+  "applies_to_routes": [
+    "/master/updates",
+    "/master/releases"
+  ],
+  "not_allowed_in_this_slice": [
+    "push update execution",
+    "automatic deployments",
+    "repo writes",
+    "script execution",
+    "live patching",
+    "production rollouts",
+    "AI-executed updates",
+    "self-approved updates",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p2-s6 \u2014 v0.1 Phase 2 approval lock"
+}

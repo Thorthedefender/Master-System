@@ -1,0 +1,57 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s1",
+  "route": "/master/environments",
+  "title": "Master System Environments",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "parent_route": "/master",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "environment_direction": "self-hosted-first / local-backup / cloud-host-future",
+  "required_environment_split": [
+    "Development = build/test",
+    "Live = approved stable operation only"
+  ],
+  "planned_environment_areas": [
+    "Development environment placeholder",
+    "Live environment placeholder",
+    "Local backup placeholder",
+    "Self-hosted server placeholder",
+    "Cloud-future placeholder"
+  ],
+  "allowed_in_this_slice": [
+    "static/private environments page shell",
+    "environments route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live environment data",
+    "server connections",
+    "restart actions",
+    "deployment controls",
+    "backup execution",
+    "restore execution",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p2-s2 \u2014 Add backups/restores pages"
+}

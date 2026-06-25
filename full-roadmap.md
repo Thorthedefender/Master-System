@@ -2291,3 +2291,162 @@ Current:
 Next:
 - v010-p2-s1 — Add apps/environments pages
 ```
+
+## Current Linear Development Progress — v010-p2-s1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+
+Current:
+- v010-p2-s1 — Add apps/environments pages
+
+Next:
+- v010-p2-s2 — Add backups/restores pages
+```
+
+## Current Linear Development Progress — v010-p2-s2
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+
+Current:
+- v010-p2-s2 — Add backups/restores pages
+
+Next:
+- v010-p2-s3 — Add updates/releases pages
+```
+
+## Current Linear Development Progress — v010-p2-s3
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+
+Current:
+- v010-p2-s3 — Add updates/releases pages
+
+Next:
+- v010-p2-s4 — Add migrations/settings/audit pages
+```
+
+## Current Linear Development Progress — v010-p2-s4
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+
+Current:
+- v010-p2-s4 — Add migrations/settings/audit pages
+
+Next:
+- v010-p2-s5 — Mark push updates as disabled/planned only
+```
+
+## Current Linear Development Progress — v010-p2-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+
+Current:
+- v010-p2-s5 — Mark push updates as disabled/planned only
+
+Next:
+- v010-p2-s6 — v0.1 Phase 2 approval lock
+```
+
+## Current Linear Development Progress — v010-p2-s6
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+
+Current:
+- v010-p2-s6 — v0.1 Phase 2 approval lock
+
+Next:
+- v010-p3-s1 — Add Dev Console landing page
+```

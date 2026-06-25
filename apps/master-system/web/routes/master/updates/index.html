@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Master System Updates</title>
+</head>
+<body>
+  <main data-route="/master/updates" data-slice="v010-p2-s3">
+    <h1>Master System Updates</h1>
+
+    <p>
+      Private owner/developer updates page shell for the Market Manager Platform.
+    </p>
+
+    <section aria-labelledby="status-heading">
+      <h2 id="status-heading">Updates Page Status</h2>
+      <p>
+        v010-p2-s3 updates page shell only. Update execution, deployment actions,
+        package installation, repo writes, script execution, live patching,
+        and production changes are not active in this slice.
+      </p>
+    </section>
+
+    <section aria-labelledby="scope-heading">
+      <h2 id="scope-heading">Update Scope</h2>
+      <p>This updates page is platform-level, not Roadside-only.</p>
+      <p>Updates must eventually remain Thor-approved, evidence-based, reversible where possible, and rollback-aware.</p>
+      <p>Master System updates and child app updates must stay gated and separated by app/version boundaries.</p>
+    </section>
+
+    <section aria-labelledby="planned-heading">
+      <h2 id="planned-heading">Planned Update Areas</h2>
+      <ul>
+        <li>Pending update placeholder</li>
+        <li>Approved update placeholder</li>
+        <li>Rollback plan placeholder</li>
+        <li>Update evidence placeholder</li>
+        <li>Child app update boundary placeholder</li>
+        <li>Manual owner approval placeholder</li>
+      </ul>
+      <p>These are planned placeholders only. No update execution is built in this slice.</p>
+    </section>
+
+    <section aria-labelledby="private-boundary-heading" data-boundary="private-owner-developer-only">
+      <h2 id="private-boundary-heading">Private Owner/Developer Boundary</h2>
+      <p>MY EYES ONLY. This Master System surface is for Thor as owner/developer only.</p>
+      <p>It is not public-facing and is not for customers, vendors, suppliers, employees, clients, outside users, or general operators.</p>
+      <p>Access, review, control, AI actions, and future automation must remain Thor-approved and owner-gated.</p>
+    </section>
+
+
+    <section aria-labelledby="push-update-boundary-heading" data-boundary="push-updates-disabled-planned-only">
+      <h2 id="push-update-boundary-heading">Push Update Boundary</h2>
+      <p>
+        Push updates are disabled and planned only.
+      </p>
+      <p>
+        No push update execution is built in this slice. No repo writes are built
+        in this slice. No deployment automation is built in this slice.
+      </p>
+      <p>
+        Future push/update actions must be Thor-approved and owner-gated.
+      </p>
+    </section>
+  </main>
+</body>
+</html>

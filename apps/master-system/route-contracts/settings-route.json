@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s4",
+  "route": "/master/settings",
+  "title": "Master System Settings",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "settings_rules": [
+    "Settings changes must be Thor-approved",
+    "Settings changes must be logged",
+    "Settings changes must be reversible where possible",
+    "Development and Live settings must stay separated"
+  ],
+  "planned_settings_areas": [
+    "Master System settings placeholder",
+    "Environment settings placeholder",
+    "AI toggle placeholder",
+    "Notification settings placeholder",
+    "Security boundary placeholder",
+    "Owner approval placeholder"
+  ],
+  "not_allowed_in_this_slice": [
+    "settings writes",
+    "secrets management",
+    "environment changes",
+    "permission changes",
+    "AI toggles",
+    "production configuration changes",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p2-s5 \u2014 Mark push updates as disabled/planned only"
+}

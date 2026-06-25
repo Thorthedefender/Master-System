@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s3",
+  "route": "/master/updates",
+  "title": "Master System Updates",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "update_rules": [
+    "Updates must be Thor-approved",
+    "Updates must be evidence-based",
+    "Updates must be reversible where possible",
+    "Updates must be rollback-aware",
+    "Master System and child app update boundaries must remain separated"
+  ],
+  "planned_update_areas": [
+    "Pending update placeholder",
+    "Approved update placeholder",
+    "Rollback plan placeholder",
+    "Update evidence placeholder",
+    "Child app update boundary placeholder",
+    "Manual owner approval placeholder"
+  ],
+  "allowed_in_this_slice": [
+    "static/private updates page shell",
+    "updates route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "update execution",
+    "deployment actions",
+    "package installation",
+    "repo writes",
+    "script execution",
+    "live patching",
+    "production changes",
+    "runtime server implementation",
+    "dangerous automation",
+    "push update execution",
+    "automatic deployments",
+    "production rollouts",
+    "AI-executed updates",
+    "self-approved updates"
+  ],
+  "next_slice": "v010-p2-s4 \u2014 Add migrations/settings/audit pages",
+  "push_updates": {
+    "status": "disabled_planned_only",
+    "push_updates_enabled": false,
+    "push_update_execution_enabled": false,
+    "automatic_deployments_enabled": false,
+    "repo_writes_enabled": false,
+    "script_execution_enabled": false,
+    "production_rollout_enabled": false,
+    "self_approval_enabled": false,
+    "ai_executed_updates_enabled": false,
+    "policy_contract": "apps/master-system/route-contracts/push-updates-policy.json"
+  }
+}

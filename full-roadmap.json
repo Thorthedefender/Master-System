@@ -165,7 +165,7 @@
             {
               "id": "v010-p1",
               "title": "Private Master System Shell",
-              "status": "locked",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -206,10 +206,12 @@
                 {
                   "id": "v010-p1-s6",
                   "title": "v0.1 Phase 1 approval lock",
-                  "status": "ready_for_thor_review",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p2",
@@ -220,31 +222,42 @@
                 {
                   "id": "v010-p2-s1",
                   "title": "Add apps/environments pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s2",
                   "title": "Add backups/restores pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s3",
                   "title": "Add updates/releases pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s4",
                   "title": "Add migrations/settings/audit pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s5",
                   "title": "Mark push updates as disabled/planned only",
-                  "status": "locked",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p2-s6",
+                  "title": "v0.1 Phase 2 approval lock",
+                  "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 }
               ]
@@ -8209,14 +8222,14 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p1-s5",
-    "current_slice": "v010-p1-s6",
+    "last_approved_slice": "v010-p2-s5",
+    "current_slice": "v010-p2-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v010-p2-s1",
-    "phase_lock_candidate": "v010-p1",
-    "current_phase": "v010-p1",
-    "current_phase_title": "Private Master System Shell"
+    "next_slice": "v010-p3-s1",
+    "phase_lock_candidate": "v010-p2",
+    "current_phase": "v010-p2",
+    "current_phase_title": "Master Console Placeholder Routes"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8241,6 +8254,34 @@
     "v010_p1_approval_lock": "docs/progress/v010-p1-approval-lock.md",
     "v010_p1_phase_lock_notes": "docs/releases/v0.1.0-phase-1-lock.md",
     "phase_1_lock_summary": "docs/planning/phase-1-lock-summary.md",
-    "next_phase_preview_v010_p2": "docs/planning/next-phase-preview-v010-p2.md"
+    "next_phase_preview_v010_p2": "docs/planning/next-phase-preview-v010-p2.md",
+    "apps_route_contract": "apps/master-system/route-contracts/apps-route.json",
+    "apps_route_shell": "apps/master-system/web/routes/master/apps/index.html",
+    "environments_route_contract": "apps/master-system/route-contracts/environments-route.json",
+    "environments_route_shell": "apps/master-system/web/routes/master/environments/index.html",
+    "apps_environments_pages_doc": "docs/architecture/apps-environments-pages.md",
+    "backups_route_contract": "apps/master-system/route-contracts/backups-route.json",
+    "backups_route_shell": "apps/master-system/web/routes/master/backups/index.html",
+    "restores_route_contract": "apps/master-system/route-contracts/restores-route.json",
+    "restores_route_shell": "apps/master-system/web/routes/master/restores/index.html",
+    "backups_restores_pages_doc": "docs/architecture/backups-restores-pages.md",
+    "updates_route_contract": "apps/master-system/route-contracts/updates-route.json",
+    "updates_route_shell": "apps/master-system/web/routes/master/updates/index.html",
+    "releases_route_contract": "apps/master-system/route-contracts/releases-route.json",
+    "releases_route_shell": "apps/master-system/web/routes/master/releases/index.html",
+    "updates_releases_pages_doc": "docs/architecture/updates-releases-pages.md",
+    "migrations_route_contract": "apps/master-system/route-contracts/migrations-route.json",
+    "migrations_route_shell": "apps/master-system/web/routes/master/migrations/index.html",
+    "settings_route_contract": "apps/master-system/route-contracts/settings-route.json",
+    "settings_route_shell": "apps/master-system/web/routes/master/settings/index.html",
+    "audit_route_contract": "apps/master-system/route-contracts/audit-route.json",
+    "audit_route_shell": "apps/master-system/web/routes/master/audit/index.html",
+    "migrations_settings_audit_pages_doc": "docs/architecture/migrations-settings-audit-pages.md",
+    "push_updates_policy": "apps/master-system/route-contracts/push-updates-policy.json",
+    "push_updates_disabled_doc": "docs/architecture/push-updates-disabled.md",
+    "v010_p2_approval_lock": "docs/progress/v010-p2-approval-lock.md",
+    "v010_p2_phase_lock_notes": "docs/releases/v0.1.0-phase-2-lock.md",
+    "phase_2_lock_summary": "docs/planning/phase-2-lock-summary.md",
+    "next_phase_preview_v010_p3": "docs/planning/next-phase-preview-v010-p3.md"
   }
 }

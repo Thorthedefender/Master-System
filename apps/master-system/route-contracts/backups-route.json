@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s2",
+  "route": "/master/backups",
+  "title": "Master System Backups",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "architecture_direction": "self-hosted-first / local-backup / cloud-host-future",
+  "planned_backup_areas": [
+    "Master System backup placeholder",
+    "Roadside Market Manager backup placeholder",
+    "Local backup target placeholder",
+    "External/offline backup placeholder",
+    "Cloud-future backup placeholder",
+    "Backup verification placeholder"
+  ],
+  "allowed_in_this_slice": [
+    "static/private backups page shell",
+    "backups route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live backup jobs",
+    "backup schedules",
+    "backup execution",
+    "backup deletion",
+    "backup storage mounting",
+    "backup verification runtime",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p2-s3 \u2014 Add updates/releases pages"
+}

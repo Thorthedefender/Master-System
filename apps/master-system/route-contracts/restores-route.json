@@ -1,0 +1,61 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s2",
+  "route": "/master/restores",
+  "title": "Master System Restores",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "restore_rules": [
+    "Restores must be evidence-based",
+    "Restores must be reversible where possible",
+    "Live restore operations must be Thor-approved",
+    "Live restore operations must never be silent or self-approved"
+  ],
+  "planned_restore_areas": [
+    "Master System restore placeholder",
+    "Roadside Market Manager restore placeholder",
+    "Local restore target placeholder",
+    "Rollback plan placeholder",
+    "Restore evidence placeholder",
+    "Disaster recovery checklist placeholder"
+  ],
+  "allowed_in_this_slice": [
+    "static/private restores page shell",
+    "restores route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live restore jobs",
+    "restore execution",
+    "rollback execution",
+    "database overwrites",
+    "file overwrites",
+    "production restore actions",
+    "disaster recovery automation",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p2-s3 \u2014 Add updates/releases pages"
+}

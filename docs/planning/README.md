@@ -40,3 +40,12 @@ docs/planning/missing-deferred-v0.2-plus.json
 docs/planning/deferred-item-template.md
 docs/planning/future-work-index.md
 ```
+
+## v010-p0-s6 Phase Lock Planning
+
+Phase lock and next phase planning files:
+
+```text
+docs/planning/phase-lock-rules.md
+docs/planning/next-phase-preview-v010-p1.md
+```

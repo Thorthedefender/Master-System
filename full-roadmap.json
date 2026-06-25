@@ -148,6 +148,13 @@
                 {
                   "id": "v010-p0-s5",
                   "title": "Add v0.2+ missing/deferred tracker",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p0-s6",
+                  "title": "v0.1 Phase 0 approval lock",
                   "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 }
@@ -8189,14 +8196,18 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p0-s4",
-    "current_slice": "v010-p0-s5",
+    "last_approved_slice": "v010-p0-s5",
+    "current_slice": "v010-p0-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v010-p0-s6"
+    "next_slice": "v010-p1-s1",
+    "phase_lock_candidate": "v010-p0"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
-    "missing_deferred_v0_2_plus_json": "docs/planning/missing-deferred-v0.2-plus.json"
+    "missing_deferred_v0_2_plus_json": "docs/planning/missing-deferred-v0.2-plus.json",
+    "phase_lock_rules": "docs/planning/phase-lock-rules.md",
+    "v010_p0_approval_lock": "docs/progress/v010-p0-approval-lock.md",
+    "next_phase_preview_v010_p1": "docs/planning/next-phase-preview-v010-p1.md"
   }
 }

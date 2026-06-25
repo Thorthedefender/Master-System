@@ -1,0 +1,47 @@
+{
+  "slice": "v010-p0-s6",
+  "title": "v0.1 Phase 0 approval lock",
+  "status": "ready_for_thor_review",
+  "base": "v010-p0-s5 approved",
+  "linear_development": true,
+  "phase_lock_candidate": "v010-p0",
+  "scope": [
+    "Record Phase 0 approval-lock candidate",
+    "Summarize v010-p0-s1 through v010-p0-s5 as approved inputs",
+    "Add phase lock rules",
+    "Add next-phase preview for v010-p1",
+    "Update release notes",
+    "Update roadmap progress metadata",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script"
+  ],
+  "changed_files": [
+    "docs/progress/v010-p0-approval-lock.md",
+    "docs/releases/v0.1.0-phase-0-lock.md",
+    "docs/planning/phase-lock-rules.md",
+    "docs/planning/next-phase-preview-v010-p1.md",
+    "docs/planning/README.md",
+    "docs/acceptance-tests/v010-p0-s6.md",
+    "docs/progress/v010-p0-s6-evidence.md",
+    "docs/dev-prompts/v010-p0-s6.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p0_s6_check.cmd",
+    "scripts/master_system_v010_p0_s6_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p0-s6-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p0_s6_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice_after_approval": "v010-p1-s1 \u2014 Create /master route shell",
+  "safety": [
+    "No runtime feature work",
+    "No server routes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation",
+    "Does not authorize v010-p1 until Thor approves v010-p0-s6"
+  ]
+}

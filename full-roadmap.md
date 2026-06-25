@@ -2168,3 +2168,126 @@ Current:
 Next:
 - v010-p1-s1 — Create /master route shell
 ```
+
+## Current Linear Development Progress — v010-p1-s1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+
+Current:
+- v010-p1-s1 — Create /master route shell
+
+Next:
+- v010-p1-s2 — Create /master/dashboard route shell
+```
+
+## Current Linear Development Progress — v010-p1-s2
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+
+Current:
+- v010-p1-s2 — Create /master/dashboard route shell
+
+Next:
+- v010-p1-s3 — Create /master/control route shell
+```
+
+## Current Linear Development Progress — v010-p1-s3
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+
+Current:
+- v010-p1-s3 — Create /master/control route shell
+
+Next:
+- v010-p1-s4 — Create /master/dev route shell
+```
+
+## Current Linear Development Progress — v010-p1-s4
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+
+Current:
+- v010-p1-s4 — Create /master/dev route shell
+
+Next:
+- v010-p1-s5 — Add private owner/developer-only language
+```
+
+## Current Linear Development Progress — v010-p1-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+
+Current:
+- v010-p1-s5 — Add private owner/developer-only language
+
+Next:
+- v010-p1-s6 — v0.1 Phase 1 approval lock
+```
+
+## Current Linear Development Progress — v010-p1-s6
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+
+Current:
+- v010-p1-s6 — v0.1 Phase 1 approval lock
+
+Next:
+- v010-p2-s1 — Add apps/environments pages
+```

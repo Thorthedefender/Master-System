@@ -107,7 +107,7 @@
             {
               "id": "v010-p0",
               "title": "Repo and Architecture Foundation",
-              "status": "in_progress",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -155,10 +155,12 @@
                 {
                   "id": "v010-p0-s6",
                   "title": "v0.1 Phase 0 approval lock",
-                  "status": "ready_for_thor_review",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p1",
@@ -169,31 +171,42 @@
                 {
                   "id": "v010-p1-s1",
                   "title": "Create /master route shell",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s2",
-                  "title": "Create /master/dashboard",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Create /master/dashboard route shell",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s3",
-                  "title": "Create /master/control",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Create /master/control route shell",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s4",
-                  "title": "Create /master/dev",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Create /master/dev route shell",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s5",
                   "title": "Add private owner/developer-only language",
-                  "status": "locked",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p1-s6",
+                  "title": "v0.1 Phase 1 approval lock",
+                  "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 }
               ]
@@ -8196,18 +8209,38 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p0-s5",
-    "current_slice": "v010-p0-s6",
+    "last_approved_slice": "v010-p1-s5",
+    "current_slice": "v010-p1-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v010-p1-s1",
-    "phase_lock_candidate": "v010-p0"
+    "next_slice": "v010-p2-s1",
+    "phase_lock_candidate": "v010-p1",
+    "current_phase": "v010-p1",
+    "current_phase_title": "Private Master System Shell"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
     "missing_deferred_v0_2_plus_json": "docs/planning/missing-deferred-v0.2-plus.json",
     "phase_lock_rules": "docs/planning/phase-lock-rules.md",
     "v010_p0_approval_lock": "docs/progress/v010-p0-approval-lock.md",
-    "next_phase_preview_v010_p1": "docs/planning/next-phase-preview-v010-p1.md"
+    "next_phase_preview_v010_p1": "docs/planning/next-phase-preview-v010-p1.md",
+    "master_route_contract": "apps/master-system/route-contracts/master-route.json",
+    "master_route_shell": "apps/master-system/web/routes/master/index.html",
+    "master_route_doc": "docs/architecture/master-route-shell.md",
+    "dashboard_route_contract": "apps/master-system/route-contracts/dashboard-route.json",
+    "dashboard_route_shell": "apps/master-system/web/routes/master/dashboard/index.html",
+    "dashboard_route_doc": "docs/architecture/dashboard-route-shell.md",
+    "control_route_contract": "apps/master-system/route-contracts/control-route.json",
+    "control_route_shell": "apps/master-system/web/routes/master/control/index.html",
+    "control_route_doc": "docs/architecture/control-route-shell.md",
+    "dev_route_contract": "apps/master-system/route-contracts/dev-route.json",
+    "dev_route_shell": "apps/master-system/web/routes/master/dev/index.html",
+    "dev_route_doc": "docs/architecture/dev-route-shell.md",
+    "private_access_policy": "apps/master-system/route-contracts/private-access-policy.json",
+    "private_access_boundary_doc": "docs/architecture/private-access-boundary.md",
+    "v010_p1_approval_lock": "docs/progress/v010-p1-approval-lock.md",
+    "v010_p1_phase_lock_notes": "docs/releases/v0.1.0-phase-1-lock.md",
+    "phase_1_lock_summary": "docs/planning/phase-1-lock-summary.md",
+    "next_phase_preview_v010_p2": "docs/planning/next-phase-preview-v010-p2.md"
   }
 }

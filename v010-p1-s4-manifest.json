@@ -1,0 +1,51 @@
+{
+  "slice": "v010-p1-s4",
+  "title": "Create /master/dev route shell",
+  "status": "ready_for_thor_review",
+  "base": "v010-p1-s3 approved",
+  "linear_development": true,
+  "phase": "v010-p1",
+  "scope": [
+    "Create private /master/dev route shell",
+    "Add dev route contract",
+    "Document dev route shell",
+    "Update Master System app README",
+    "Update v010-p1-s3 checker for forward compatibility",
+    "Update release notes",
+    "Update roadmap progress metadata",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script"
+  ],
+  "changed_files": [
+    "apps/master-system/web/routes/master/dev/index.html",
+    "apps/master-system/route-contracts/dev-route.json",
+    "apps/master-system/README.md",
+    "docs/architecture/dev-route-shell.md",
+    "docs/acceptance-tests/v010-p1-s4.md",
+    "docs/progress/v010-p1-s4-evidence.md",
+    "docs/dev-prompts/v010-p1-s4.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p1_s3_check.ps1",
+    "scripts/master_system_v010_p1_s4_check.cmd",
+    "scripts/master_system_v010_p1_s4_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p1-s4-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p1_s4_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p1-s5 \u2014 Add private owner/developer-only language",
+  "safety": [
+    "No live Dev Dashboard logic",
+    "No child app dashboard hooks",
+    "No dynamic progress tracking",
+    "No runtime server",
+    "No API routes",
+    "No database changes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

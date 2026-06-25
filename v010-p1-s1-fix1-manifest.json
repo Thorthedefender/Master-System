@@ -1,0 +1,22 @@
+{
+  "slice": "v010-p1-s1-fix1",
+  "base_slice": "v010-p1-s1",
+  "status": "ready_for_thor_review",
+  "purpose": "Fix exact-text mismatch in docs/architecture/master-route-shell.md.",
+  "changed_files": [
+    "docs/architecture/master-route-shell.md",
+    "docs/progress/v010-p1-s1-fix1-evidence.md",
+    "v010-p1-s1-fix1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p1_s1_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "safety": [
+    "Fix-only patch",
+    "No runtime feature work",
+    "No server routes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

@@ -49,3 +49,12 @@ Phase lock and next phase planning files:
 docs/planning/phase-lock-rules.md
 docs/planning/next-phase-preview-v010-p1.md
 ```
+
+## v010-p1-s6 Phase 1 Lock Planning
+
+Phase 1 lock and next phase planning files:
+
+```text
+docs/planning/phase-1-lock-summary.md
+docs/planning/next-phase-preview-v010-p2.md
+```

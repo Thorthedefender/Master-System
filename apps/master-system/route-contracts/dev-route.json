@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p1-s4",
+  "route": "/master/dev",
+  "title": "Master System Dev Console",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "first_child_app": "Roadside Market Manager",
+  "parent_route": "/master",
+  "planned_dev_console_areas": [
+    "Current version placeholder",
+    "Current phase/slice placeholder",
+    "Blockers and bugs placeholder",
+    "Evidence links placeholder",
+    "Child app dashboard hook placeholder",
+    "Deferred tracker placeholder",
+    "Thor approval gate placeholder"
+  ],
+  "safety_boundary": [
+    "No live roadmap tracking in this slice",
+    "No dynamic progress logic in this slice",
+    "No child app dashboard connection in this slice",
+    "No AI execution in this slice",
+    "No Lab AI execution in this slice",
+    "No self-approval in this slice",
+    "No code-changing automation in this slice"
+  ],
+  "allowed_in_this_slice": [
+    "static/private dev route shell",
+    "dev route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script",
+    "forward-compatible verifier maintenance"
+  ],
+  "not_allowed_in_this_slice": [
+    "live Dev Dashboard logic",
+    "runtime server implementation",
+    "Master AI execution",
+    "Lab AI execution",
+    "watchdog runtime",
+    "push notification runtime",
+    "controlled update execution",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p1-s5 \u2014 Add private owner/developer-only language",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "public_facing": false
+}

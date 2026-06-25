@@ -1,0 +1,47 @@
+{
+  "slice": "v010-p1-s1",
+  "title": "Create /master route shell",
+  "status": "ready_for_thor_review",
+  "base": "v010-p0-s6 approved / Phase 0 locked",
+  "linear_development": true,
+  "phase": "v010-p1",
+  "scope": [
+    "Create private /master route shell",
+    "Add /master route contract",
+    "Document /master route shell",
+    "Update Master System app README",
+    "Update release notes",
+    "Update roadmap progress metadata",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script"
+  ],
+  "changed_files": [
+    "apps/master-system/web/routes/master/index.html",
+    "apps/master-system/route-contracts/master-route.json",
+    "apps/master-system/README.md",
+    "docs/architecture/master-route-shell.md",
+    "docs/acceptance-tests/v010-p1-s1.md",
+    "docs/progress/v010-p1-s1-evidence.md",
+    "docs/dev-prompts/v010-p1-s1.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p1_s1_check.cmd",
+    "scripts/master_system_v010_p1_s1_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p1-s1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p1_s1_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p1-s2 \u2014 Create /master/dashboard route shell",
+  "safety": [
+    "No dashboard/control/dev subroutes",
+    "No runtime server",
+    "No API routes",
+    "No database changes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

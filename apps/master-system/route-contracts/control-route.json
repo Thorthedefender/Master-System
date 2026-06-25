@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p1-s3",
+  "route": "/master/control",
+  "title": "Master System Control",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "first_child_app": "Roadside Market Manager",
+  "parent_route": "/master",
+  "planned_control_areas": [
+    "App registry control placeholder",
+    "Environment control placeholder",
+    "Backup and restore control placeholder",
+    "Release and update control placeholder",
+    "Migration control placeholder",
+    "Audit and settings control placeholder"
+  ],
+  "safety_boundary": [
+    "No real controls in this slice",
+    "No server commands in this slice",
+    "No update execution in this slice",
+    "No migration execution in this slice",
+    "No backup/restore execution in this slice",
+    "No AI actions in this slice",
+    "Dangerous automation remains disabled/stubbed/approval-gated"
+  ],
+  "allowed_in_this_slice": [
+    "static/private control route shell",
+    "control route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script",
+    "forward-compatible verifier maintenance"
+  ],
+  "not_allowed_in_this_slice": [
+    "real control actions",
+    "runtime server implementation",
+    "dev subroute",
+    "Master AI execution",
+    "Lab AI execution",
+    "watchdog runtime",
+    "push notification runtime",
+    "controlled update execution",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p1-s4 \u2014 Create /master/dev route shell",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "public_facing": false
+}

@@ -1,0 +1,26 @@
+{
+  "slice": "v010-p1-s6-fix1",
+  "base_slice": "v010-p1-s6",
+  "status": "ready_for_thor_review",
+  "purpose": "Fix PowerShell parser failure in v010-p1-s6 check script.",
+  "changed_files": [
+    "scripts/master_system_v010_p1_s6_check.ps1",
+    "docs/progress/v010-p1-s6-fix1-evidence.md",
+    "v010-p1-s6-fix1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p1_s6_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "safety": [
+    "Fix-only patch",
+    "No runtime feature work",
+    "No server routes",
+    "No API routes",
+    "No database changes",
+    "No authentication runtime",
+    "No authorization runtime",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p1-s1",
+  "route": "/master",
+  "title": "Master System",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "first_child_app": "Roadside Market Manager",
+  "allowed_in_this_slice": [
+    "static/private route shell",
+    "route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "runtime server implementation",
+    "dashboard subroute",
+    "control subroute",
+    "dev subroute",
+    "Master AI execution",
+    "Lab AI execution",
+    "watchdog runtime",
+    "push notification runtime",
+    "controlled update execution",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p1-s2 \u2014 Create /master/dashboard route shell",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "public_facing": false
+}

@@ -406,7 +406,7 @@
             {
               "id": "v010-p5",
               "title": "API Placeholder Layer",
-              "status": "lock_candidate",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -447,17 +447,18 @@
                 {
                   "id": "v010-p5-s6",
                   "title": "Phase 5 approval lock",
-                  "status": "ready_for_thor_review",
+                  "status": "approved",
                   "requires_thor_approval": true,
                   "locks_phase": "v010-p5",
                   "phase_5_extended": false,
                   "next_valid_slice": "v010-p6-s1",
-                  "fix2_applied": true
+                  "fix2_applied": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s6-fix1",
                   "title": "Phase 5 approval-lock checker text fix",
-                  "status": "superseded_by_fix2",
+                  "status": "superseded_fix_history",
                   "requires_thor_approval": true,
                   "fixes_slice": "v010-p5-s6",
                   "functional_changes": false,
@@ -467,48 +468,68 @@
               ],
               "current_slice": "v010-p5-s6",
               "phase_5_extended": false,
-              "complete_through": "v010-p5-s5",
+              "complete_through": "v010-p5-s6",
               "lock_slice": "v010-p5-s6",
               "next_valid_slice": "v010-p6-s1",
-              "fix2_applied": true
+              "fix2_applied": true,
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p6",
               "title": "Docs, Acceptance, and Smoke Check",
-              "status": "locked",
+              "status": "lock_candidate",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p6-s1",
                   "title": "Add architecture docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s2",
                   "title": "Add AI planned architecture docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s3",
                   "title": "Add release note",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s4",
                   "title": "Add acceptance checklist",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s5",
                   "title": "Add master_system_v01_check.cmd",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p6-s6",
+                  "title": "Phase 6 approval lock",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p6",
+                  "phase_6_extended": false,
+                  "next_valid_slice": "v010-p7-s1"
                 }
-              ]
+              ],
+              "current_slice": "v010-p6-s6",
+              "phase_6_extended": false,
+              "complete_through": "v010-p6-s5",
+              "lock_slice": "v010-p6-s6",
+              "next_valid_slice": "v010-p7-s1"
             },
             {
               "id": "v010-p7",
@@ -8318,29 +8339,32 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p5-s5",
-    "current_slice": "v010-p5-s6",
+    "last_approved_slice": "v010-p6-s5",
+    "current_slice": "v010-p6-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v010-p6-s1",
+    "next_slice": "v010-p7-s1",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v010-p5",
-    "current_phase_title": "API Placeholder Layer",
-    "next_title": "Add architecture docs",
+    "current_phase": "v010-p6",
+    "current_phase_title": "Docs, Acceptance, and Smoke Check",
+    "next_title": "Run smoke check",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
     "drifted_slice": "v010-p4-s9",
     "invalid_next_slice_removed": "v010-p4-s10",
     "owner_decision": "Phase 4 is not extended.",
-    "next_phase": "v010-p6",
-    "next_phase_title": "Docs, Acceptance, and Smoke Check",
+    "next_phase": "v010-p7",
+    "next_phase_title": "v0.1.0 Approval Lock",
     "phase_5_extended": false,
     "phase_5_complete_through": "v010-p5-s5",
     "phase_5_lock_candidate": "v010-p5-s6",
     "fixes_slice": "v010-p5-s6",
     "phase_5_fix2_applied": true,
-    "phase_5_fix2_note": "Restored current_slice to v010-p5-s6 so the original Phase 5 approval-lock checker passes."
+    "phase_5_fix2_note": "Restored current_slice to v010-p5-s6 so the original Phase 5 approval-lock checker passes.",
+    "phase_6_extended": false,
+    "phase_6_complete_through": "v010-p6-s5",
+    "phase_6_lock_candidate": "v010-p6-s6"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8495,6 +8519,23 @@
     "ai_lab_edge_api_doc": "docs/api/ai-lab-edge-placeholder-routes.md",
     "phase_5_approval_lock": "docs/governance/phase-5-approval-lock.md",
     "phase_5_lock_evidence": "docs/progress/v010-p5-s6-evidence.md",
-    "phase_5_approval_lock_fix1": "docs/governance/phase-5-approval-lock.md"
+    "phase_5_approval_lock_fix1": "docs/governance/phase-5-approval-lock.md",
+    "architecture_master_system_overview": "docs/architecture/master-system-overview.md",
+    "architecture_environment_boundaries": "docs/architecture/environment-boundaries.md",
+    "architecture_client_server_boundary": "docs/architecture/client-server-boundary.md",
+    "architecture_data_boundary": "docs/architecture/data-boundary.md",
+    "architecture_safety_approval_boundary": "docs/architecture/safety-and-approval-boundary.md",
+    "architecture_edge_watchdog_boundary": "docs/architecture/edge-watchdog-boundary.md",
+    "architecture_master_ai_planned": "docs/architecture/master-ai-planned-architecture.md",
+    "architecture_lab_ai_planned": "docs/architecture/lab-ai-planned-architecture.md",
+    "architecture_local_model_planned": "docs/architecture/local-model-planned-architecture.md",
+    "architecture_ai_handoff_planned": "docs/architecture/ai-handoff-planned-architecture.md",
+    "architecture_ai_risk_rollback_planned": "docs/architecture/ai-risk-and-rollback-planned-architecture.md",
+    "release_note_v010_p6_s3": "docs/releases/v010-p6-s3-release-note.md",
+    "phase_6_architecture_acceptance_checklist": "docs/acceptance-tests/phase-6-architecture-acceptance-checklist.md",
+    "master_system_v01_check_cmd": "scripts/master_system_v01_check.cmd",
+    "master_system_v01_check_ps1": "scripts/master_system_v01_check.ps1",
+    "phase_6_approval_lock": "docs/governance/phase-6-approval-lock.md",
+    "phase_6_lock_evidence": "docs/progress/v010-p6-s6-evidence.md"
   }
 }

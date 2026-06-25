@@ -886,3 +886,177 @@ Next valid slice:
 ```text
 v010-p6-s1 - Add architecture docs
 ```
+
+## v010-p6-s1 Architecture Docs
+
+Phase 6 starts architecture documentation.
+
+Added architecture docs:
+
+```text
+docs/architecture/master-system-overview.md
+docs/architecture/environment-boundaries.md
+docs/architecture/client-server-boundary.md
+docs/architecture/data-boundary.md
+docs/architecture/safety-and-approval-boundary.md
+docs/architecture/edge-watchdog-boundary.md
+```
+
+This slice adds architecture documentation only.
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s2 - Add AI planned architecture docs
+```
+
+## v010-p6-s2 AI Planned Architecture Docs
+
+Added AI planned architecture documentation:
+
+```text
+docs/architecture/master-ai-planned-architecture.md
+docs/architecture/lab-ai-planned-architecture.md
+docs/architecture/local-model-planned-architecture.md
+docs/architecture/ai-handoff-planned-architecture.md
+docs/architecture/ai-risk-and-rollback-planned-architecture.md
+```
+
+This slice adds documentation only.
+
+No AI execution, Lab AI execution, model calls, prompt execution, memory reads, memory writes, learning, code generation, proposal execution, handoff execution, local model updates, model training, embeddings, vector storage, result ingestion, approval decisions, tool calls, live system changes, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s3 - Add release note
+```
+
+## v010-p6-s3 Release Note
+
+Added release note:
+
+```text
+docs/releases/v010-p6-s3-release-note.md
+```
+
+This is a documentation-only release note slice.
+
+It summarizes the Phase 5 API Placeholder Layer lock and Phase 6 architecture documentation through v010-p6-s2.
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s4 - Add acceptance checklist
+```
+
+## v010-p6-s4 Acceptance Checklist
+
+Added Phase 6 architecture acceptance checklist:
+
+```text
+docs/acceptance-tests/phase-6-architecture-acceptance-checklist.md
+```
+
+This is a documentation-only acceptance checklist slice.
+
+It covers:
+
+```text
+Master System identity
+environment boundaries
+client/server boundaries
+data boundaries
+AI boundaries
+locked AI flow
+edge watchdog boundaries
+release documentation
+not-built safety checks
+```
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s5 - Add master_system_v01_check.cmd
+```
+
+## v010-p6-s5 v0.1 Foundation Checker
+
+Added top-level v0.1 foundation checker:
+
+```text
+scripts/master_system_v01_check.cmd
+scripts/master_system_v01_check.ps1
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v01_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This checker verifies foundation identity, Phase 1 shell routes, Phase 2 console placeholders, Phase 3 Dev Console placeholders, Phase 4 AI placeholders and roadmap correction, Phase 5 API placeholder layer and approval lock, Phase 6 architecture documentation, JSON contracts, and roadmap current state.
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 6
+```
+
+## v010-p6-s6 Phase 6 Approval Lock
+
+Phase 6 is complete through v010-p6-s5.
+
+Phase 6 is not extended in this slice.
+
+Approved Phase 6 slices:
+
+```text
+v010-p6-s1 - Add architecture docs
+v010-p6-s2 - Add AI planned architecture docs
+v010-p6-s3 - Add release note
+v010-p6-s4 - Add acceptance checklist
+v010-p6-s5 - Add master_system_v01_check.cmd
+```
+
+Governance doc:
+
+```text
+docs/governance/phase-6-approval-lock.md
+```
+
+The top-level v0.1 checker is carried forward for the Phase 6 lock state:
+
+```cmd
+.\scripts\master_system_v01_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice is a lock only.
+
+It does not create runtime server behavior, API listener behavior, database behavior, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation.
+
+Next valid slice:
+
+```text
+v010-p7-s1 - Run smoke check
+```

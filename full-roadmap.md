@@ -3207,3 +3207,124 @@ No functional behavior added:
 Next after approval:
 - v010-p6-s1 - Add architecture docs
 ```
+
+## Current Linear Development Progress - v010-p6-s1
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+- v010-p5-s4
+- v010-p5-s5
+- v010-p5-s6
+
+Current:
+- v010-p6-s1 - Add architecture docs
+
+Next:
+- v010-p6-s2 - Add AI planned architecture docs
+```
+
+## Current Linear Development Progress - v010-p6-s2
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+
+Current:
+- v010-p6-s2 - Add AI planned architecture docs
+
+Next:
+- v010-p6-s3 - Add release note
+```
+
+## Current Linear Development Progress - v010-p6-s3
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+
+Current:
+- v010-p6-s3 - Add release note
+
+Next:
+- v010-p6-s4 - Add acceptance checklist
+```
+
+## Current Linear Development Progress - v010-p6-s4
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+- v010-p6-s3
+
+Current:
+- v010-p6-s4 - Add acceptance checklist
+
+Next:
+- v010-p6-s5 - Add master_system_v01_check.cmd
+```
+
+## Current Linear Development Progress - v010-p6-s5
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+- v010-p6-s3
+- v010-p6-s4
+
+Current:
+- v010-p6-s5 - Add master_system_v01_check.cmd
+
+Current top-level check:
+- scripts/master_system_v01_check.cmd
+
+Next:
+- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 6
+```
+
+## Current Linear Development Progress - v010-p6-s6
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+- v010-p6-s3
+- v010-p6-s4
+- v010-p6-s5
+
+Current:
+- v010-p6-s6 - Phase 6 approval lock
+
+Phase 6:
+- complete through v010-p6-s5
+- not extended in this slice
+- lock candidate: v010-p6-s6
+
+Top-level check:
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s1 - Run smoke check
+```

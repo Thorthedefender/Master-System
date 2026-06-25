@@ -1,0 +1,25 @@
+{
+  "slice": "v010-p0-s1",
+  "title": "Confirm Market Manager Platform naming rules",
+  "status": "ready_for_thor_review",
+  "changed_files": [
+    "README.md",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "docs/architecture/market-manager-platform.md",
+    "docs/acceptance-tests/v010-p0-s1.md",
+    "docs/progress/v010-p0-s1-evidence.md",
+    "scripts/master_system_v010_p0_s1_check.cmd",
+    "scripts/master_system_v010_p0_s1_check.ps1"
+  ],
+  "checks": {
+    "python_simulated_check": "PASS",
+    "windows_check_command": ".\\scripts\\master_system_v010_p0_s1_check.cmd"
+  },
+  "next_slice": "v010-p0-s2 \u2014 Create/adapt base repo structure",
+  "approval_phrase": "APPROVED: v010-p0-s1",
+  "artifacts": {
+    "patch_zip": "/mnt/data/master-system-v010-p0-s1-output/master-system-v010-p0-s1-patch.zip",
+    "full_repo_zip": "/mnt/data/master-system-v010-p0-s1-output/Master-System-dev-v010-p0-s1.zip"
+  }
+}

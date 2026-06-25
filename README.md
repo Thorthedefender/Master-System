@@ -2,6 +2,15 @@
 
 Status: Planning / repo prep
 
+## Current Linear Development Slice
+
+```text
+Current slice: v010-p0-s1
+Title: Confirm Market Manager Platform naming rules
+Status: Ready for Thor review
+Next required action: Run .\scripts\master_system_v010_p0_s1_check.cmd and approve or reject the slice
+```
+
 The **Master System** is Thor’s private owner/developer command system for the entire **Market Manager Platform**.
 
 Roadside Market Manager is the first app controlled by it.
@@ -82,3 +91,32 @@ APPROVED: Master System full roadmap
 ```text
 v2.0.0 — Mature Platform Command System
 ```
+
+## Repository Structure
+
+The repo now includes the approved v010-p0-s2 base structure:
+
+```text
+apps/
+services/
+packages/
+deploy/
+docs/
+scripts/
+```
+
+Detailed structure documentation:
+
+```text
+docs/architecture/repo-structure.md
+```
+
+## Documentation
+
+Primary documentation index:
+
+```text
+docs/documentation-index.md
+```
+
+The documentation set includes architecture, release notes, migrations, acceptance tests, dev prompts, AI planning, planning/deferred items, and progress evidence.

@@ -1,0 +1,52 @@
+{
+  "slice": "v010-p0-s3",
+  "title": "Add Master System documentation folders",
+  "status": "ready_for_thor_review",
+  "base": "v010-p0-s2 approved",
+  "linear_development": true,
+  "scope": [
+    "Add README.md baseline files for required docs folders",
+    "Add documentation index",
+    "Add deferred tracker baseline",
+    "Add v0.1.0 release notes baseline",
+    "Add dev prompt for this slice",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script",
+    "Update README docs reference",
+    "Update full-roadmap.json progress metadata"
+  ],
+  "changed_files": [
+    "README.md",
+    "docs/README.md",
+    "docs/documentation-index.md",
+    "docs/architecture/README.md",
+    "docs/releases/README.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/migrations/README.md",
+    "docs/acceptance-tests/README.md",
+    "docs/acceptance-tests/v010-p0-s3.md",
+    "docs/dev-prompts/README.md",
+    "docs/dev-prompts/v010-p0-s3.md",
+    "docs/ai/README.md",
+    "docs/planning/README.md",
+    "docs/planning/deferred-tracker.md",
+    "docs/progress/README.md",
+    "docs/progress/v010-p0-s3-evidence.md",
+    "scripts/master_system_v010_p0_s3_check.cmd",
+    "scripts/master_system_v010_p0_s3_check.ps1",
+    "full-roadmap.json",
+    "v010-p0-s3-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p0_s3_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p0-s4 \u2014 Add roadmap/planning docs",
+  "safety": [
+    "No runtime feature work",
+    "No server routes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

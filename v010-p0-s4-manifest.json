@@ -1,0 +1,49 @@
+{
+  "slice": "v010-p0-s4",
+  "title": "Add roadmap/planning docs",
+  "status": "ready_for_thor_review",
+  "base": "v010-p0-s3 approved",
+  "linear_development": true,
+  "scope": [
+    "Add roadmap index",
+    "Add versioning rules",
+    "Add approval gates",
+    "Add missing/deferred v0.2+ tracker",
+    "Add linear development document",
+    "Update deferred tracker",
+    "Update planning README",
+    "Update full-roadmap progress metadata",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script"
+  ],
+  "changed_files": [
+    "docs/planning/roadmap-index.md",
+    "docs/planning/versioning-rules.md",
+    "docs/planning/approval-gates.md",
+    "docs/planning/missing-deferred-v0.2-plus.md",
+    "docs/planning/linear-development.md",
+    "docs/planning/deferred-tracker.md",
+    "docs/planning/README.md",
+    "docs/acceptance-tests/v010-p0-s4.md",
+    "docs/progress/v010-p0-s4-evidence.md",
+    "docs/dev-prompts/v010-p0-s4.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p0_s4_check.cmd",
+    "scripts/master_system_v010_p0_s4_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p0-s4-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p0_s4_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p0-s5 \u2014 Add v0.2+ missing/deferred tracker",
+  "safety": [
+    "No runtime feature work",
+    "No server routes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

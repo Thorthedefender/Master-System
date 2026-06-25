@@ -3,7 +3,7 @@
   "generated_on": "2026-06-25",
   "platform": "Market Manager Platform",
   "system": "Master System",
-  "status": "planning",
+  "status": "linear_development_started",
   "build_trigger": "Roadside Market Manager v0.8.0 completed / approved",
   "approval_phrase": "APPROVED: Master System full roadmap",
   "current_planning_horizon": "v2.0.0",
@@ -107,37 +107,48 @@
             {
               "id": "v010-p0",
               "title": "Repo and Architecture Foundation",
-              "status": "locked",
+              "status": "in_progress",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p0-s1",
                   "title": "Confirm Market Manager Platform naming rules",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "evidence": [
+                    "docs/architecture/market-manager-platform.md",
+                    "docs/acceptance-tests/v010-p0-s1.md",
+                    "docs/progress/v010-p0-s1-evidence.md",
+                    "scripts/master_system_v010_p0_s1_check.cmd"
+                  ],
+                  "next_required_action": "Thor review and approval.",
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s2",
                   "title": "Create/adapt base repo structure",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s3",
                   "title": "Add Master System documentation folders",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s4",
                   "title": "Add Master System roadmap/planning docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s5",
                   "title": "Add v0.2+ missing/deferred tracker",
-                  "status": "locked",
+                  "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 }
               ]
@@ -8166,5 +8177,26 @@
         }
       ]
     }
-  ]
+  ],
+  "current_work": {
+    "major_version": "v0.1.0",
+    "dev_cycle": "v0.1.0",
+    "phase": "v010-p0",
+    "slice": "v010-p0-s1",
+    "title": "Confirm Market Manager Platform naming rules",
+    "status": "ready_for_thor_review",
+    "next_required_action": "Run .\\scripts\\master_system_v010_p0_s1_check.cmd and approve or reject the slice.",
+    "approval_phrase": "APPROVED: v010-p0-s1"
+  },
+  "progress": {
+    "last_approved_slice": "v010-p0-s4",
+    "current_slice": "v010-p0-s5",
+    "current_status": "ready_for_thor_review",
+    "linear_development": true,
+    "next_slice": "v010-p0-s6"
+  },
+  "tracking_files": {
+    "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
+    "missing_deferred_v0_2_plus_json": "docs/planning/missing-deferred-v0.2-plus.json"
+  }
 }

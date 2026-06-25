@@ -8,6 +8,15 @@ Build trigger: **Roadside Market Manager v0.8.0 completed / approved**
 
 Approval phrase: `APPROVED: Master System full roadmap`
 
+## Current Linear Development Slice
+
+```text
+Current slice: v010-p0-s1
+Title: Confirm Market Manager Platform naming rules
+Status: Ready for Thor review
+Next required action: Run .\scripts\master_system_v010_p0_s1_check.cmd and approve or reject the slice
+```
+
 ## Platform Hierarchy
 
 ```text
@@ -2111,3 +2120,34 @@ A version is not complete until:
 8. Thor approves the version.
 
 No version may mark itself complete. Thor approval is always required.
+
+## Current Linear Development Progress
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+
+Current:
+- v010-p0-s4 — Add roadmap/planning docs
+
+Next:
+- v010-p0-s5 — Add v0.2+ missing/deferred tracker
+```
+
+## Current Linear Development Progress — v010-p0-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+
+Current:
+- v010-p0-s5 — Add v0.2+ missing/deferred tracker
+
+Next:
+- v010-p0-s6 — v0.1 Phase 0 approval lock
+```

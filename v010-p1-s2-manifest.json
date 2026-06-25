@@ -1,0 +1,50 @@
+{
+  "slice": "v010-p1-s2",
+  "title": "Create /master/dashboard route shell",
+  "status": "ready_for_thor_review",
+  "base": "v010-p1-s1 approved + fix1 applied",
+  "linear_development": true,
+  "phase": "v010-p1",
+  "scope": [
+    "Create private /master/dashboard route shell",
+    "Add dashboard route contract",
+    "Document dashboard route shell",
+    "Update Master System app README",
+    "Update v010-p1-s1 checker for forward compatibility",
+    "Update release notes",
+    "Update roadmap progress metadata",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script"
+  ],
+  "changed_files": [
+    "apps/master-system/web/routes/master/dashboard/index.html",
+    "apps/master-system/route-contracts/dashboard-route.json",
+    "apps/master-system/README.md",
+    "docs/architecture/dashboard-route-shell.md",
+    "docs/acceptance-tests/v010-p1-s2.md",
+    "docs/progress/v010-p1-s2-evidence.md",
+    "docs/dev-prompts/v010-p1-s2.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p1_s1_check.ps1",
+    "scripts/master_system_v010_p1_s2_check.cmd",
+    "scripts/master_system_v010_p1_s2_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p1-s2-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p1_s2_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p1-s3 \u2014 Create /master/control route shell",
+  "safety": [
+    "No control/dev subroutes",
+    "No live dashboard data",
+    "No runtime server",
+    "No API routes",
+    "No database changes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

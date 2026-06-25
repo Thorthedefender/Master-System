@@ -1,0 +1,201 @@
+$ErrorActionPreference = "Stop"
+
+Write-Host "Master System v0.1 foundation check"
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
+Write-Host "Repo root: $RepoRoot"
+
+$issues = 0
+
+function Pass($msg) {
+  Write-Host "PASS $msg"
+}
+
+function Fail($msg) {
+  Write-Host "FAIL $msg"
+  $script:issues += 1
+}
+
+function CheckPath($rel) {
+  $path = Join-Path $RepoRoot $rel
+  if (Test-Path $path) {
+    Pass "$rel exists"
+  } else {
+    Fail "$rel missing"
+  }
+}
+
+function CheckText($rel, $needle) {
+  $path = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $path)) {
+    Fail "$rel missing"
+    return
+  }
+  $text = Get-Content $path -Raw
+  if ($text.Contains($needle)) {
+    Pass "$rel contains [$needle]"
+  } else {
+    Fail "missing text [$needle] in $rel"
+  }
+}
+
+function CheckJsonText($rel, $needle) {
+  $path = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $path)) {
+    Fail "$rel missing"
+    return
+  }
+  try {
+    $raw = Get-Content $path -Raw
+    $null = $raw | ConvertFrom-Json
+    if ($raw.Contains($needle)) {
+      Pass "$rel valid JSON and contains [$needle]"
+    } else {
+      Fail "missing JSON text [$needle] in $rel"
+    }
+  } catch {
+    Fail "$rel is not valid JSON"
+  }
+}
+
+Write-Host ""
+Write-Host "Checking foundation identity"
+CheckPath "README.md"
+CheckPath "full-roadmap.md"
+CheckPath "full-roadmap.json"
+CheckPath "apps\master-system\README.md"
+CheckText "apps\master-system\README.md" "MY EYES ONLY"
+CheckText "apps\master-system\README.md" "Thor owner/developer only"
+CheckText "apps\master-system\README.md" "not public-facing"
+
+Write-Host ""
+Write-Host "Checking Phase 1 shell routes"
+CheckPath "apps\master-system\web\routes\master\index.html"
+CheckPath "apps\master-system\web\routes\master\dashboard\index.html"
+CheckPath "apps\master-system\web\routes\master\control\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\index.html"
+
+Write-Host ""
+Write-Host "Checking Phase 2 console placeholders"
+CheckPath "apps\master-system\web\routes\master\apps\index.html"
+CheckPath "apps\master-system\web\routes\master\environments\index.html"
+CheckPath "apps\master-system\web\routes\master\backups\index.html"
+CheckPath "apps\master-system\web\routes\master\restores\index.html"
+CheckPath "apps\master-system\web\routes\master\updates\index.html"
+CheckPath "apps\master-system\web\routes\master\releases\index.html"
+CheckPath "apps\master-system\web\routes\master\migrations\index.html"
+CheckPath "apps\master-system\web\routes\master\settings\index.html"
+CheckPath "apps\master-system\web\routes\master\audit\index.html"
+
+Write-Host ""
+Write-Host "Checking Phase 3 Dev Console placeholders"
+CheckPath "apps\master-system\web\routes\master\dev\focus\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\cycles\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\modules\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\blockers\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\bugs\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\evidence\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\prompts\index.html"
+CheckPath "apps\master-system\web\routes\master\dev\deferred\index.html"
+
+Write-Host ""
+Write-Host "Checking Phase 4 AI placeholders"
+CheckPath "apps\master-system\web\routes\master\ai\index.html"
+CheckPath "apps\master-system\web\routes\master\ai\proposals\index.html"
+CheckPath "apps\master-system\web\routes\master\ai\memory\index.html"
+CheckPath "apps\master-system\web\routes\master\lab\index.html"
+CheckPath "apps\master-system\web\routes\master\lab\tests\index.html"
+CheckPath "apps\master-system\web\routes\master\lab\results\index.html"
+CheckPath "apps\master-system\web\routes\master\lab\visualizer\index.html"
+CheckPath "apps\master-system\web\routes\master\local-model\index.html"
+CheckPath "apps\master-system\web\routes\master\ai\approval-gate\index.html"
+CheckPath "docs\governance\phase-4-roadmap-correction.md"
+CheckText "docs\governance\phase-4-roadmap-correction.md" "Phase 4 is not extended"
+
+Write-Host ""
+Write-Host "Checking Phase 5 API placeholder layer"
+CheckPath "apps\master-system\api\routes\health\response.json"
+CheckPath "apps\master-system\api\routes\master\status\response.json"
+CheckPath "apps\master-system\api\routes\master\console\response.json"
+CheckPath "apps\master-system\api\routes\master\console\status\response.json"
+CheckPath "apps\master-system\api\routes\master\console\actions\response.json"
+CheckPath "apps\master-system\api\routes\master\dev\response.json"
+CheckPath "apps\master-system\api\routes\master\dev\status\response.json"
+CheckPath "apps\master-system\api\routes\master\dev\roadmap\response.json"
+CheckPath "apps\master-system\api\routes\master\dev\evidence\response.json"
+CheckPath "apps\master-system\api\routes\master\ai\response.json"
+CheckPath "apps\master-system\api\routes\master\ai\status\response.json"
+CheckPath "apps\master-system\api\routes\master\lab\response.json"
+CheckPath "apps\master-system\api\routes\master\lab\status\response.json"
+CheckPath "apps\master-system\api\routes\master\edge\response.json"
+CheckPath "apps\master-system\api\routes\master\edge\status\response.json"
+CheckPath "docs\governance\phase-5-approval-lock.md"
+CheckText "docs\governance\phase-5-approval-lock.md" "Phase 5 is complete through v010-p5-s5"
+CheckText "docs\governance\phase-5-approval-lock.md" "Phase 5 is not extended in this slice"
+CheckText "docs\governance\phase-5-approval-lock.md" "No runtime server"
+CheckText "docs\governance\phase-5-approval-lock.md" "No API listener"
+CheckText "docs\governance\phase-5-approval-lock.md" "No AI execution"
+CheckText "docs\governance\phase-5-approval-lock.md" "No dangerous automation"
+
+Write-Host ""
+Write-Host "Checking Phase 6 architecture documentation"
+CheckPath "docs\architecture\master-system-overview.md"
+CheckPath "docs\architecture\environment-boundaries.md"
+CheckPath "docs\architecture\client-server-boundary.md"
+CheckPath "docs\architecture\data-boundary.md"
+CheckPath "docs\architecture\safety-and-approval-boundary.md"
+CheckPath "docs\architecture\edge-watchdog-boundary.md"
+CheckPath "docs\architecture\master-ai-planned-architecture.md"
+CheckPath "docs\architecture\lab-ai-planned-architecture.md"
+CheckPath "docs\architecture\local-model-planned-architecture.md"
+CheckPath "docs\architecture\ai-handoff-planned-architecture.md"
+CheckPath "docs\architecture\ai-risk-and-rollback-planned-architecture.md"
+CheckPath "docs\releases\v010-p6-s3-release-note.md"
+CheckPath "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md"
+CheckText "docs\architecture\master-system-overview.md" "Master System is platform-level, not Roadside-only"
+CheckText "docs\architecture\safety-and-approval-boundary.md" "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model"
+CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "No dangerous automation is built in this slice"
+
+Write-Host ""
+Write-Host "Checking JSON contracts and roadmap"
+CheckJsonText "full-roadmap.json" '"current_phase": "v010-p7"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v010-p7-s5"'
+CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
+CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
+CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
+
+Write-Host ""
+Write-Host "Checking v0.1 checker files"
+CheckPath "scripts\master_system_v01_check.cmd"
+CheckPath "scripts\master_system_v01_check.ps1"
+CheckPath "scripts\master_system_smoke_check.cmd"
+CheckPath "scripts\master_system_smoke_check.ps1"
+CheckPath "docs\governance\phase-7-approval-lock.md"
+CheckText "docs\governance\phase-7-approval-lock.md" "Phase 7 is complete through v010-p7-s5"
+CheckText "docs\governance\phase-7-approval-lock.md" "v0.1.0 is not released by this lock slice"
+CheckJsonText "full-roadmap.json" '"phase_7_extended": false'
+CheckJsonText "full-roadmap.json" '"phase_7_complete_through": "v010-p7-s5"'
+CheckJsonText "full-roadmap.json" '"phase_7_lock_candidate": "v010-p7-s6"'
+CheckPath "docs\smoke\v010-p7-s1-smoke-check.md"
+CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
+CheckPath "docs\governance\phase-6-approval-lock.md"
+CheckText "docs\governance\phase-6-approval-lock.md" "Phase 6 is complete through v010-p6-s5"
+CheckText "docs\governance\phase-6-approval-lock.md" "Phase 6 is not extended in this slice"
+CheckText "docs\governance\phase-6-approval-lock.md" "No runtime server is built in this slice"
+CheckText "docs\governance\phase-6-approval-lock.md" "No API listener is built in this slice"
+CheckText "docs\governance\phase-6-approval-lock.md" "No AI execution is built in this slice"
+CheckText "docs\governance\phase-6-approval-lock.md" "No dangerous automation is built in this slice"
+CheckJsonText "full-roadmap.json" '"phase_6_extended": false'
+CheckJsonText "full-roadmap.json" '"phase_6_complete_through": "v010-p6-s5"'
+CheckJsonText "full-roadmap.json" '"phase_6_lock_candidate": "v010-p6-s6"'
+CheckText "docs\progress\v010-p6-s5-evidence.md" "RESULT: PASS"
+
+if ($issues -eq 0) {
+  Write-Host ""
+  Write-Host "RESULT: PASS"
+  exit 0
+} else {
+  Write-Host ""
+  Write-Host ("RESULT: FAIL (" + $issues + " issue(s))")
+  exit 1
+}

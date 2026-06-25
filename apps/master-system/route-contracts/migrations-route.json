@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s4",
+  "route": "/master/migrations",
+  "title": "Master System Migrations",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "migration_rules": [
+    "Migrations must be Thor-approved",
+    "Migrations must be evidence-based",
+    "Migrations must be reversible where possible",
+    "Live migration operations must never be silent or self-approved"
+  ],
+  "planned_migration_areas": [
+    "Pending migration placeholder",
+    "Migration evidence placeholder",
+    "Rollback plan placeholder",
+    "Schema change placeholder",
+    "Data transform placeholder",
+    "Thor approval placeholder"
+  ],
+  "not_allowed_in_this_slice": [
+    "migration execution",
+    "schema changes",
+    "data transforms",
+    "database writes",
+    "rollback execution",
+    "production migration actions",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p2-s5 \u2014 Mark push updates as disabled/planned only"
+}

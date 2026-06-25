@@ -1,0 +1,59 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p3-s2",
+  "route": "/master/dev/focus",
+  "title": "Master System Dev Focus",
+  "page_role": "dev_console_focus",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master/dev",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "planned_areas": [
+    "Current owner-approved focus placeholder",
+    "Do-not-touch boundary placeholder",
+    "Active blocker placeholder",
+    "Next approval gate placeholder",
+    "Evidence needed placeholder"
+  ],
+  "rules": [
+    "Focus tracking must be Thor-approved",
+    "Focus state must not silently assign work",
+    "Focus state must not override current approval gates",
+    "Focus state must not trigger code generation"
+  ],
+  "allowed_in_this_slice": [
+    "static/private Dev Console subpage shell",
+    "route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live focus tracking",
+    "task assignment",
+    "priority automation",
+    "AI planning",
+    "code generation",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p3-s3 \u2014 Add blockers/bugs/evidence pages"
+}

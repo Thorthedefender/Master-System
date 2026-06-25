@@ -8,6 +8,15 @@ Build trigger: **Roadside Market Manager v0.8.0 completed / approved**
 
 Approval phrase: `APPROVED: Master System full roadmap`
 
+## Current Linear Development Slice
+
+```text
+Current slice: v010-p0-s1
+Title: Confirm Market Manager Platform naming rules
+Status: Ready for Thor review
+Next required action: Run .\scripts\master_system_v010_p0_s1_check.cmd and approve or reject the slice
+```
+
 ## Platform Hierarchy
 
 ```text
@@ -2111,3 +2120,1376 @@ A version is not complete until:
 8. Thor approves the version.
 
 No version may mark itself complete. Thor approval is always required.
+
+## Current Linear Development Progress
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+
+Current:
+- v010-p0-s4 — Add roadmap/planning docs
+
+Next:
+- v010-p0-s5 — Add v0.2+ missing/deferred tracker
+```
+
+## Current Linear Development Progress — v010-p0-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+
+Current:
+- v010-p0-s5 — Add v0.2+ missing/deferred tracker
+
+Next:
+- v010-p0-s6 — v0.1 Phase 0 approval lock
+```
+
+## Current Linear Development Progress — v010-p0-s6
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+
+Current:
+- v010-p0-s6 — v0.1 Phase 0 approval lock
+
+Next:
+- v010-p1-s1 — Create /master route shell
+```
+
+## Current Linear Development Progress — v010-p1-s1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+
+Current:
+- v010-p1-s1 — Create /master route shell
+
+Next:
+- v010-p1-s2 — Create /master/dashboard route shell
+```
+
+## Current Linear Development Progress — v010-p1-s2
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+
+Current:
+- v010-p1-s2 — Create /master/dashboard route shell
+
+Next:
+- v010-p1-s3 — Create /master/control route shell
+```
+
+## Current Linear Development Progress — v010-p1-s3
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+
+Current:
+- v010-p1-s3 — Create /master/control route shell
+
+Next:
+- v010-p1-s4 — Create /master/dev route shell
+```
+
+## Current Linear Development Progress — v010-p1-s4
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+
+Current:
+- v010-p1-s4 — Create /master/dev route shell
+
+Next:
+- v010-p1-s5 — Add private owner/developer-only language
+```
+
+## Current Linear Development Progress — v010-p1-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+
+Current:
+- v010-p1-s5 — Add private owner/developer-only language
+
+Next:
+- v010-p1-s6 — v0.1 Phase 1 approval lock
+```
+
+## Current Linear Development Progress — v010-p1-s6
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+
+Current:
+- v010-p1-s6 — v0.1 Phase 1 approval lock
+
+Next:
+- v010-p2-s1 — Add apps/environments pages
+```
+
+## Current Linear Development Progress — v010-p2-s1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+
+Current:
+- v010-p2-s1 — Add apps/environments pages
+
+Next:
+- v010-p2-s2 — Add backups/restores pages
+```
+
+## Current Linear Development Progress — v010-p2-s2
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+
+Current:
+- v010-p2-s2 — Add backups/restores pages
+
+Next:
+- v010-p2-s3 — Add updates/releases pages
+```
+
+## Current Linear Development Progress — v010-p2-s3
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+
+Current:
+- v010-p2-s3 — Add updates/releases pages
+
+Next:
+- v010-p2-s4 — Add migrations/settings/audit pages
+```
+
+## Current Linear Development Progress — v010-p2-s4
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+
+Current:
+- v010-p2-s4 — Add migrations/settings/audit pages
+
+Next:
+- v010-p2-s5 — Mark push updates as disabled/planned only
+```
+
+## Current Linear Development Progress — v010-p2-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+
+Current:
+- v010-p2-s5 — Mark push updates as disabled/planned only
+
+Next:
+- v010-p2-s6 — v0.1 Phase 2 approval lock
+```
+
+## Current Linear Development Progress — v010-p2-s6
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+
+Current:
+- v010-p2-s6 — v0.1 Phase 2 approval lock
+
+Next:
+- v010-p3-s1 — Add Dev Console landing page
+```
+
+## Current Linear Development Progress — v010-p3-s1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+
+Current:
+- v010-p3-s1 — Add Dev Console landing page
+
+Next:
+- v010-p3-s2 — Add focus/cycles/modules pages
+```
+
+## Current Linear Development Progress — v010-p3-s2
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+
+Current:
+- v010-p3-s2 — Add focus/cycles/modules pages
+
+Next:
+- v010-p3-s3 — Add blockers/bugs/evidence pages
+```
+
+## Current Linear Development Progress — v010-p3-s3
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+
+Current:
+- v010-p3-s3 — Add blockers/bugs/evidence pages
+
+Next:
+- v010-p3-s4 — Add prompts/deferred pages
+```
+
+## Current Linear Development Progress — v010-p3-s4
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+
+Current:
+- v010-p3-s4 — Add prompts/deferred pages
+
+Next:
+- v010-p3-s5 — Add do-not-touch-yet list structure
+```
+
+## Current Linear Development Progress — v010-p3-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+
+Current:
+- v010-p3-s5 — Add do-not-touch-yet list structure
+
+Next:
+- v010-p3-s6 — v0.1 Phase 3 approval lock
+```
+
+## Current Linear Development Progress — v010-p3-s6
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+
+Current:
+- v010-p3-s6 — v0.1 Phase 3 approval lock
+
+Next:
+- v010-p4-s1 — Add Master AI placeholder routes
+```
+
+## Current Linear Development Progress — v010-p4-s1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+
+Current:
+- v010-p4-s1 — Add Master AI placeholder routes
+
+Next:
+- v010-p4-s2 — Add Lab AI placeholder routes
+```
+
+## Current Linear Development Progress — v010-p4-s2
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+
+Current:
+- v010-p4-s2 — Add Lab AI placeholder routes
+
+Next:
+- v010-p4-s3 — Add Lab AI visualizer placeholder
+```
+
+## Current Linear Development Progress — v010-p4-s3
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+
+Current:
+- v010-p4-s3 — Add Lab AI visualizer placeholder
+
+Next:
+- v010-p4-s4 — Document Master AI safety rules
+```
+
+## Current Linear Development Progress — v010-p4-s4
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+
+Current:
+- v010-p4-s4 — Document Master AI safety rules
+
+Next:
+- v010-p4-s5 — Document Lab AI isolation rules
+```
+
+## Current Linear Development Progress — v010-p4-s5
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+- v010-p4-s4
+
+Current:
+- v010-p4-s5 — Document Lab AI isolation rules
+
+Next:
+- v010-p4-s6 — Add AI handoff boundary structure
+```
+
+## Current Linear Development Progress — v010-p4-s6
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+- v010-p4-s4
+- v010-p4-s5
+
+Current:
+- v010-p4-s6 — Add AI handoff boundary structure
+
+Next:
+- v010-p4-s7 — Add local model boundary placeholder
+```
+
+## Current Linear Development Progress — v010-p4-s7
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+- v010-p4-s4
+- v010-p4-s5
+- v010-p4-s6
+
+Current:
+- v010-p4-s7 — Add local model boundary placeholder
+
+Next:
+- v010-p4-s8 — Add AI approval gate placeholder
+```
+
+## Current Linear Development Progress — v010-p4-s8
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+- v010-p4-s4
+- v010-p4-s5
+- v010-p4-s6
+- v010-p4-s7
+
+Current:
+- v010-p4-s8 — Add AI approval gate placeholder
+
+Next:
+- v010-p4-s9 — Add AI review queue placeholder
+```
+
+## Current Linear Development Progress — v010-p4-s9
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+- v010-p4-s4
+- v010-p4-s5
+- v010-p4-s6
+- v010-p4-s7
+- v010-p4-s8
+
+Current:
+- v010-p4-s9 — Add AI review queue placeholder
+
+Next:
+- v010-p4-s10 — Add AI evidence bundle placeholder
+```
+
+## Current Linear Development Progress - v010-p4-s9-fix1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+- v010-p4-s4
+- v010-p4-s5
+- v010-p4-s6
+- v010-p4-s7
+- v010-p4-s8
+
+Correction:
+- v010-p4-s9 was owner-questioned as roadmap drift
+- v010-p4-s9 is deferred and not approved as active Phase 4 scope
+- v010-p4-s10 is not valid next work
+- Phase 4 is not extended
+- Phase 4 is complete through v010-p4-s8
+
+Current:
+- v010-p4-s9-fix1 - Phase 4 roadmap correction and approval lock
+
+Next:
+- v010-p5-s1 - Add /health
+```
+
+## Current Linear Development Progress - v010-p5-s1
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+
+Phase 4:
+- not extended
+- complete through v010-p4-s8
+- correction locked by v010-p4-s9-fix1
+
+Current:
+- v010-p5-s1 - Add /health
+
+Next:
+- v010-p5-s2 - Add /master/status
+```
+
+## Current Linear Development Progress - v010-p5-s2
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+
+Current:
+- v010-p5-s2 - Add /master/status
+
+Next:
+- v010-p5-s3 - Add Master Console placeholder API routes
+```
+
+## Current Linear Development Progress - v010-p5-s3
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+
+Current:
+- v010-p5-s3 - Add Master Console placeholder API routes
+
+Next:
+- v010-p5-s4 - Add Dev Console placeholder API routes
+```
+
+## Current Linear Development Progress - v010-p5-s4
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+
+Current:
+- v010-p5-s4 - Add Dev Console placeholder API routes
+
+Next:
+- v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
+```
+
+## Current Linear Development Progress - v010-p5-s5
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+- v010-p5-s4
+
+Current:
+- v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
+
+Next:
+- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 5
+```
+
+## Current Linear Development Progress - v010-p5-s6
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+- v010-p5-s4
+- v010-p5-s5
+
+Current:
+- v010-p5-s6 - Phase 5 approval lock
+
+Phase 5:
+- complete through v010-p5-s5
+- not extended in this slice
+- lock candidate: v010-p5-s6
+
+Next:
+- v010-p6-s1 - Add architecture docs
+```
+
+
+## Current Linear Development Progress - v010-p5-s6-fix1
+
+```text
+Fix:
+- v010-p5-s6-fix1 - Phase 5 approval-lock checker text fix
+
+Purpose:
+- Add exact checker-required safety phrases to docs/governance/phase-5-approval-lock.md
+
+No functional behavior added:
+- No runtime server
+- No API listener
+- No AI execution
+- No dangerous automation
+
+Next after approval:
+- v010-p6-s1 - Add architecture docs
+```
+
+
+## Current Linear Development Progress - v010-p5-s6-fix2
+
+```text
+Fix:
+- v010-p5-s6-fix2 - Restore Phase 5 lock current_slice metadata
+
+Purpose:
+- Restore full-roadmap.json current_slice to v010-p5-s6
+- Keep fix1 safety phrase text
+- Allow original v010-p5-s6 checker to pass
+
+No functional behavior added:
+- No runtime server
+- No API listener
+- No AI execution
+- No dangerous automation
+
+Next after approval:
+- v010-p6-s1 - Add architecture docs
+```
+
+## Current Linear Development Progress - v010-p6-s1
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+- v010-p5-s4
+- v010-p5-s5
+- v010-p5-s6
+
+Current:
+- v010-p6-s1 - Add architecture docs
+
+Next:
+- v010-p6-s2 - Add AI planned architecture docs
+```
+
+## Current Linear Development Progress - v010-p6-s2
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+
+Current:
+- v010-p6-s2 - Add AI planned architecture docs
+
+Next:
+- v010-p6-s3 - Add release note
+```
+
+## Current Linear Development Progress - v010-p6-s3
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+
+Current:
+- v010-p6-s3 - Add release note
+
+Next:
+- v010-p6-s4 - Add acceptance checklist
+```
+
+## Current Linear Development Progress - v010-p6-s4
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+- v010-p6-s3
+
+Current:
+- v010-p6-s4 - Add acceptance checklist
+
+Next:
+- v010-p6-s5 - Add master_system_v01_check.cmd
+```
+
+## Current Linear Development Progress - v010-p6-s5
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+- v010-p6-s3
+- v010-p6-s4
+
+Current:
+- v010-p6-s5 - Add master_system_v01_check.cmd
+
+Current top-level check:
+- scripts/master_system_v01_check.cmd
+
+Next:
+- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 6
+```
+
+## Current Linear Development Progress - v010-p6-s6
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1
+- v010-p6-s2
+- v010-p6-s3
+- v010-p6-s4
+- v010-p6-s5
+
+Current:
+- v010-p6-s6 - Phase 6 approval lock
+
+Phase 6:
+- complete through v010-p6-s5
+- not extended in this slice
+- lock candidate: v010-p6-s6
+
+Top-level check:
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s1 - Run smoke check
+```
+
+## Current Linear Development Progress - v010-p7-s1
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+
+Current:
+- v010-p7-s1 - Run smoke check
+
+Checks:
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s2 - Record evidence
+```
+
+## Current Linear Development Progress - v010-p7-s2
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+
+Current:
+- v010-p7-s2 - Record evidence
+
+Evidence:
+- docs/smoke/v010-p7-s2-smoke-evidence.md
+
+Checks:
+- scripts/master_system_v010_p7_s2_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s3 - Review missing/deferred tracker
+```
+
+## Current Linear Development Progress - v010-p7-s3
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+
+Current:
+- v010-p7-s3 - Review missing/deferred tracker
+
+Tracker:
+- docs/tracking/missing-deferred-tracker.md
+
+Checks:
+- scripts/master_system_v010_p7_s3_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s4 - Thor approval gate
+```
+
+## Current Linear Development Progress - v010-p7-s4
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+- v010-p7-s3
+
+Current:
+- v010-p7-s4 - Thor approval gate
+
+Gate:
+- docs/governance/thor-approval-gate.md
+
+Checks:
+- scripts/master_system_v010_p7_s4_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v010-p7-s5 - Tag/release v0.1.0 only after approval
+```
+
+## Current Linear Development Progress - v010-p7-s5
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+- v010-p7-s3
+- v010-p7-s4
+
+Current:
+- v010-p7-s5 - Tag/release v0.1.0 only after approval
+
+Release gate:
+- docs/releases/v0.1.0-release-gate.md
+- docs/releases/v0.1.0-tag-release-plan.md
+
+Checks:
+- scripts/master_system_v010_p7_s5_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 7
+```
+
+## Current Linear Development Progress - v010-p7-s6
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1 through v010-p5-s6
+- v010-p6-s1 through v010-p6-s6
+- v010-p7-s1
+- v010-p7-s2
+- v010-p7-s3
+- v010-p7-s4
+- v010-p7-s5
+
+Current:
+- v010-p7-s6 - Phase 7 approval lock
+
+Phase 7:
+- complete through v010-p7-s5
+- not extended in this slice
+- lock candidate: v010-p7-s6
+
+Release boundary:
+- v0.1.0 is not released by this lock slice
+- no Git tag created
+- no release published
+- no push to GitHub
+- no deployment
+
+Checks:
+- scripts/master_system_v010_p7_s6_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v011-p0-s1 - Review v0.1.0 docs
+```

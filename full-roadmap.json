@@ -3,7 +3,7 @@
   "generated_on": "2026-06-25",
   "platform": "Market Manager Platform",
   "system": "Master System",
-  "status": "planning",
+  "status": "linear_development_started",
   "build_trigger": "Roadside Market Manager v0.8.0 completed / approved",
   "approval_phrase": "APPROVED: Master System full roadmap",
   "current_planning_horizon": "v2.0.0",
@@ -107,306 +107,511 @@
             {
               "id": "v010-p0",
               "title": "Repo and Architecture Foundation",
-              "status": "locked",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p0-s1",
                   "title": "Confirm Market Manager Platform naming rules",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "evidence": [
+                    "docs/architecture/market-manager-platform.md",
+                    "docs/acceptance-tests/v010-p0-s1.md",
+                    "docs/progress/v010-p0-s1-evidence.md",
+                    "scripts/master_system_v010_p0_s1_check.cmd"
+                  ],
+                  "next_required_action": "Thor review and approval.",
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s2",
                   "title": "Create/adapt base repo structure",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s3",
                   "title": "Add Master System documentation folders",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s4",
                   "title": "Add Master System roadmap/planning docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p0-s5",
                   "title": "Add v0.2+ missing/deferred tracker",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p0-s6",
+                  "title": "v0.1 Phase 0 approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p1",
               "title": "Private Master System Shell",
-              "status": "locked",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p1-s1",
                   "title": "Create /master route shell",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s2",
-                  "title": "Create /master/dashboard",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Create /master/dashboard route shell",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s3",
-                  "title": "Create /master/control",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Create /master/control route shell",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s4",
-                  "title": "Create /master/dev",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Create /master/dev route shell",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p1-s5",
                   "title": "Add private owner/developer-only language",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p1-s6",
+                  "title": "v0.1 Phase 1 approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p2",
               "title": "Master Console Placeholder Routes",
-              "status": "locked",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p2-s1",
                   "title": "Add apps/environments pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s2",
                   "title": "Add backups/restores pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s3",
                   "title": "Add updates/releases pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s4",
                   "title": "Add migrations/settings/audit pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p2-s5",
                   "title": "Mark push updates as disabled/planned only",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p2-s6",
+                  "title": "v0.1 Phase 2 approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p3",
               "title": "Dev Console Placeholder Routes",
-              "status": "locked",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p3-s1",
                   "title": "Add Dev Console landing page",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p3-s2",
                   "title": "Add focus/cycles/modules pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p3-s3",
                   "title": "Add blockers/bugs/evidence pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p3-s4",
                   "title": "Add prompts/deferred pages",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p3-s5",
                   "title": "Add do-not-touch-yet list structure",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p3-s6",
+                  "title": "v0.1 Phase 3 approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p4",
               "title": "Master AI and Lab AI Placeholders",
-              "status": "locked",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p4-s1",
                   "title": "Add Master AI placeholder routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s2",
                   "title": "Add Lab AI placeholder routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s3",
                   "title": "Add Lab AI visualizer placeholder",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s4",
                   "title": "Document Master AI safety rules",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p4-s5",
                   "title": "Document Lab AI isolation rules",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s6",
+                  "title": "Add AI handoff boundary structure",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s7",
+                  "title": "Add local model boundary placeholder",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s8",
+                  "title": "Add AI approval gate placeholder",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p4-s9",
+                  "title": "Add AI review queue placeholder",
+                  "status": "deferred_roadmap_drift",
+                  "requires_thor_approval": true,
+                  "owner_note": "Deferred by v010-p4-s9-fix1 because Phase 4 is not extended.",
+                  "requires_owner_reapproval": true
+                },
+                {
+                  "id": "v010-p4-s9-fix1",
+                  "title": "Phase 4 roadmap correction and approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p4",
+                  "phase_4_extended": false,
+                  "next_valid_slice": "v010-p5-s1",
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "phase_4_extended": false,
+              "complete_through": "v010-p4-s8",
+              "lock_slice": "v010-p4-s9-fix1",
+              "next_valid_slice": "v010-p5-s1",
+              "roadmap_drift_corrected": true,
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p5",
               "title": "API Placeholder Layer",
-              "status": "locked",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p5-s1",
                   "title": "Add /health",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s2",
                   "title": "Add /master/status",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s3",
                   "title": "Add Master Console placeholder API routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s4",
                   "title": "Add Dev Console placeholder API routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s5",
                   "title": "Add AI/Lab/Edge placeholder API routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p5-s6",
+                  "title": "Phase 5 approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p5",
+                  "phase_5_extended": false,
+                  "next_valid_slice": "v010-p6-s1",
+                  "fix2_applied": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p5-s6-fix1",
+                  "title": "Phase 5 approval-lock checker text fix",
+                  "status": "superseded_fix_history",
+                  "requires_thor_approval": true,
+                  "fixes_slice": "v010-p5-s6",
+                  "functional_changes": false,
+                  "superseded_by": "v010-p5-s6-fix2",
+                  "note": "Fix1 text changes kept, but current_slice restored to v010-p5-s6 for original checker compatibility."
                 }
-              ]
+              ],
+              "current_slice": "v010-p5-s6",
+              "phase_5_extended": false,
+              "complete_through": "v010-p5-s6",
+              "lock_slice": "v010-p5-s6",
+              "next_valid_slice": "v010-p6-s1",
+              "fix2_applied": true,
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p6",
               "title": "Docs, Acceptance, and Smoke Check",
-              "status": "locked",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p6-s1",
                   "title": "Add architecture docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s2",
                   "title": "Add AI planned architecture docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s3",
                   "title": "Add release note",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s4",
                   "title": "Add acceptance checklist",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p6-s5",
                   "title": "Add master_system_v01_check.cmd",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p6-s6",
+                  "title": "Phase 6 approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p6",
+                  "phase_6_extended": false,
+                  "next_valid_slice": "v010-p7-s1",
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "current_slice": "v010-p6-s6",
+              "phase_6_extended": false,
+              "complete_through": "v010-p6-s6",
+              "lock_slice": "v010-p6-s6",
+              "next_valid_slice": "v010-p7-s1",
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p7",
               "title": "v0.1.0 Approval Lock",
-              "status": "locked",
+              "status": "lock_candidate",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p7-s1",
                   "title": "Run smoke check",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor",
+                  "fix1_carried_forward": true
                 },
                 {
                   "id": "v010-p7-s2",
                   "title": "Record evidence",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p7-s3",
                   "title": "Review missing/deferred tracker",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p7-s4",
                   "title": "Thor approval gate",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p7-s5",
                   "title": "Tag/release v0.1.0 only after approval",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "git_tag_created": false,
+                  "release_published": false,
+                  "deployment_performed": false,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p7-s6",
+                  "title": "Phase 7 approval lock",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p7",
+                  "phase_7_extended": false,
+                  "next_valid_slice": "v011-p0-s1",
+                  "git_tag_created": false,
+                  "release_published": false,
+                  "deployment_performed": false
                 }
-              ]
+              ],
+              "current_slice": "v010-p7-s6",
+              "fix_history": [
+                {
+                  "id": "v010-p7-s1-fix1",
+                  "title": "Checker alignment fix",
+                  "status": "ready_for_thor_review",
+                  "fixes": "v010-p7-s1",
+                  "functional_changes": false
+                }
+              ],
+              "p7_s1_fix1_carried_forward": true,
+              "thor_approval_gate_slice": "v010-p7-s4",
+              "runtime_approval_engine_built": false,
+              "release_gate_slice": "v010-p7-s5",
+              "git_tag_created": false,
+              "release_published": false,
+              "deployment_performed": false,
+              "phase_7_extended": false,
+              "complete_through": "v010-p7-s5",
+              "lock_slice": "v010-p7-s6",
+              "next_valid_slice": "v011-p0-s1"
             }
           ]
         },
@@ -8166,5 +8371,243 @@
         }
       ]
     }
-  ]
+  ],
+  "current_work": {
+    "major_version": "v0.1.0",
+    "dev_cycle": "v0.1.0",
+    "phase": "v010-p0",
+    "slice": "v010-p0-s1",
+    "title": "Confirm Market Manager Platform naming rules",
+    "status": "ready_for_thor_review",
+    "next_required_action": "Run .\\scripts\\master_system_v010_p0_s1_check.cmd and approve or reject the slice.",
+    "approval_phrase": "APPROVED: v010-p0-s1"
+  },
+  "progress": {
+    "last_approved_slice": "v010-p7-s5",
+    "current_slice": "v010-p7-s6",
+    "current_status": "ready_for_thor_review",
+    "linear_development": true,
+    "next_slice": "v011-p0-s1",
+    "phase_lock_candidate": "v010-p4-s9-fix1",
+    "current_phase": "v010-p7",
+    "current_phase_title": "v0.1.0 Approval Lock",
+    "next_title": "Review v0.1.0 docs",
+    "phase_4_extended": false,
+    "phase_4_complete_through": "v010-p4-s8",
+    "roadmap_drift_corrected": true,
+    "drifted_slice": "v010-p4-s9",
+    "invalid_next_slice_removed": "v010-p4-s10",
+    "owner_decision": "Phase 4 is not extended.",
+    "next_phase": "v011-p0",
+    "next_phase_title": "Planning",
+    "phase_5_extended": false,
+    "phase_5_complete_through": "v010-p5-s5",
+    "phase_5_lock_candidate": "v010-p5-s6",
+    "fixes_slice": "v010-p5-s6",
+    "phase_5_fix2_applied": true,
+    "phase_5_fix2_note": "Restored current_slice to v010-p5-s6 so the original Phase 5 approval-lock checker passes.",
+    "phase_6_extended": false,
+    "phase_6_complete_through": "v010-p6-s5",
+    "phase_6_lock_candidate": "v010-p6-s6",
+    "p7_s1_fix1_applied": true,
+    "p7_s1_fix1_note": "Updated top-level v0.1 checker stale current_phase expectation from v010-p6 to v010-p7.",
+    "p7_s1_fix1_carried_forward": true,
+    "thor_approval_gate_slice": "v010-p7-s4",
+    "runtime_approval_engine_built": false,
+    "release_gate_slice": "v010-p7-s5",
+    "release_version": "v0.1.0",
+    "git_tag_created": false,
+    "release_published": false,
+    "deployment_performed": false,
+    "phase_7_extended": false,
+    "phase_7_complete_through": "v010-p7-s5",
+    "phase_7_lock_candidate": "v010-p7-s6"
+  },
+  "tracking_files": {
+    "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
+    "missing_deferred_v0_2_plus_json": "docs/planning/missing-deferred-v0.2-plus.json",
+    "phase_lock_rules": "docs/planning/phase-lock-rules.md",
+    "v010_p0_approval_lock": "docs/progress/v010-p0-approval-lock.md",
+    "next_phase_preview_v010_p1": "docs/planning/next-phase-preview-v010-p1.md",
+    "master_route_contract": "apps/master-system/route-contracts/master-route.json",
+    "master_route_shell": "apps/master-system/web/routes/master/index.html",
+    "master_route_doc": "docs/architecture/master-route-shell.md",
+    "dashboard_route_contract": "apps/master-system/route-contracts/dashboard-route.json",
+    "dashboard_route_shell": "apps/master-system/web/routes/master/dashboard/index.html",
+    "dashboard_route_doc": "docs/architecture/dashboard-route-shell.md",
+    "control_route_contract": "apps/master-system/route-contracts/control-route.json",
+    "control_route_shell": "apps/master-system/web/routes/master/control/index.html",
+    "control_route_doc": "docs/architecture/control-route-shell.md",
+    "dev_route_contract": "apps/master-system/route-contracts/dev-route.json",
+    "dev_route_shell": "apps/master-system/web/routes/master/dev/index.html",
+    "dev_route_doc": "docs/architecture/dev-route-shell.md",
+    "private_access_policy": "apps/master-system/route-contracts/private-access-policy.json",
+    "private_access_boundary_doc": "docs/architecture/private-access-boundary.md",
+    "v010_p1_approval_lock": "docs/progress/v010-p1-approval-lock.md",
+    "v010_p1_phase_lock_notes": "docs/releases/v0.1.0-phase-1-lock.md",
+    "phase_1_lock_summary": "docs/planning/phase-1-lock-summary.md",
+    "next_phase_preview_v010_p2": "docs/planning/next-phase-preview-v010-p2.md",
+    "apps_route_contract": "apps/master-system/route-contracts/apps-route.json",
+    "apps_route_shell": "apps/master-system/web/routes/master/apps/index.html",
+    "environments_route_contract": "apps/master-system/route-contracts/environments-route.json",
+    "environments_route_shell": "apps/master-system/web/routes/master/environments/index.html",
+    "apps_environments_pages_doc": "docs/architecture/apps-environments-pages.md",
+    "backups_route_contract": "apps/master-system/route-contracts/backups-route.json",
+    "backups_route_shell": "apps/master-system/web/routes/master/backups/index.html",
+    "restores_route_contract": "apps/master-system/route-contracts/restores-route.json",
+    "restores_route_shell": "apps/master-system/web/routes/master/restores/index.html",
+    "backups_restores_pages_doc": "docs/architecture/backups-restores-pages.md",
+    "updates_route_contract": "apps/master-system/route-contracts/updates-route.json",
+    "updates_route_shell": "apps/master-system/web/routes/master/updates/index.html",
+    "releases_route_contract": "apps/master-system/route-contracts/releases-route.json",
+    "releases_route_shell": "apps/master-system/web/routes/master/releases/index.html",
+    "updates_releases_pages_doc": "docs/architecture/updates-releases-pages.md",
+    "migrations_route_contract": "apps/master-system/route-contracts/migrations-route.json",
+    "migrations_route_shell": "apps/master-system/web/routes/master/migrations/index.html",
+    "settings_route_contract": "apps/master-system/route-contracts/settings-route.json",
+    "settings_route_shell": "apps/master-system/web/routes/master/settings/index.html",
+    "audit_route_contract": "apps/master-system/route-contracts/audit-route.json",
+    "audit_route_shell": "apps/master-system/web/routes/master/audit/index.html",
+    "migrations_settings_audit_pages_doc": "docs/architecture/migrations-settings-audit-pages.md",
+    "push_updates_policy": "apps/master-system/route-contracts/push-updates-policy.json",
+    "push_updates_disabled_doc": "docs/architecture/push-updates-disabled.md",
+    "v010_p2_approval_lock": "docs/progress/v010-p2-approval-lock.md",
+    "v010_p2_phase_lock_notes": "docs/releases/v0.1.0-phase-2-lock.md",
+    "phase_2_lock_summary": "docs/planning/phase-2-lock-summary.md",
+    "next_phase_preview_v010_p3": "docs/planning/next-phase-preview-v010-p3.md",
+    "dev_console_landing_shell": "apps/master-system/web/routes/master/dev/index.html",
+    "dev_console_landing_doc": "docs/architecture/dev-console-landing-page.md",
+    "dev_focus_route_contract": "apps/master-system/route-contracts/focus-route.json",
+    "dev_focus_route_shell": "apps/master-system/web/routes/master/dev/focus/index.html",
+    "dev_cycles_route_contract": "apps/master-system/route-contracts/cycles-route.json",
+    "dev_cycles_route_shell": "apps/master-system/web/routes/master/dev/cycles/index.html",
+    "dev_modules_route_contract": "apps/master-system/route-contracts/modules-route.json",
+    "dev_modules_route_shell": "apps/master-system/web/routes/master/dev/modules/index.html",
+    "dev_focus_cycles_modules_doc": "docs/architecture/dev-console-focus-cycles-modules-pages.md",
+    "dev_blockers_route_contract": "apps/master-system/route-contracts/blockers-route.json",
+    "dev_blockers_route_shell": "apps/master-system/web/routes/master/dev/blockers/index.html",
+    "dev_bugs_route_contract": "apps/master-system/route-contracts/bugs-route.json",
+    "dev_bugs_route_shell": "apps/master-system/web/routes/master/dev/bugs/index.html",
+    "dev_evidence_route_contract": "apps/master-system/route-contracts/evidence-route.json",
+    "dev_evidence_route_shell": "apps/master-system/web/routes/master/dev/evidence/index.html",
+    "dev_blockers_bugs_evidence_doc": "docs/architecture/dev-console-blockers-bugs-evidence-pages.md",
+    "dev_prompts_route_contract": "apps/master-system/route-contracts/prompts-route.json",
+    "dev_prompts_route_shell": "apps/master-system/web/routes/master/dev/prompts/index.html",
+    "dev_deferred_route_contract": "apps/master-system/route-contracts/deferred-route.json",
+    "dev_deferred_route_shell": "apps/master-system/web/routes/master/dev/deferred/index.html",
+    "dev_prompts_deferred_doc": "docs/architecture/dev-console-prompts-deferred-pages.md",
+    "do_not_touch_yet_data": "apps/master-system/dev-data/do-not-touch-yet.json",
+    "do_not_touch_yet_contract": "apps/master-system/route-contracts/do-not-touch-yet-structure.json",
+    "do_not_touch_yet_planning_doc": "docs/planning/do-not-touch-yet-list.md",
+    "do_not_touch_yet_architecture_doc": "docs/architecture/do-not-touch-yet-structure.md",
+    "v010_p3_approval_lock": "docs/progress/v010-p3-approval-lock.md",
+    "v010_p3_phase_lock_notes": "docs/releases/v0.1.0-phase-3-lock.md",
+    "phase_3_lock_summary": "docs/planning/phase-3-lock-summary.md",
+    "next_phase_preview_v010_p4": "docs/planning/next-phase-preview-v010-p4.md",
+    "master_ai_route_contract": "apps/master-system/route-contracts/master-ai-route.json",
+    "master_ai_route_shell": "apps/master-system/web/routes/master/ai/index.html",
+    "master_ai_proposals_route_contract": "apps/master-system/route-contracts/master-ai-proposals-route.json",
+    "master_ai_proposals_route_shell": "apps/master-system/web/routes/master/ai/proposals/index.html",
+    "master_ai_memory_route_contract": "apps/master-system/route-contracts/master-ai-memory-route.json",
+    "master_ai_memory_route_shell": "apps/master-system/web/routes/master/ai/memory/index.html",
+    "master_ai_placeholder_routes_doc": "docs/architecture/master-ai-placeholder-routes.md",
+    "lab_ai_route_contract": "apps/master-system/route-contracts/lab-ai-route.json",
+    "lab_ai_route_shell": "apps/master-system/web/routes/master/lab/index.html",
+    "lab_ai_tests_route_contract": "apps/master-system/route-contracts/lab-ai-tests-route.json",
+    "lab_ai_tests_route_shell": "apps/master-system/web/routes/master/lab/tests/index.html",
+    "lab_ai_results_route_contract": "apps/master-system/route-contracts/lab-ai-results-route.json",
+    "lab_ai_results_route_shell": "apps/master-system/web/routes/master/lab/results/index.html",
+    "lab_ai_placeholder_routes_doc": "docs/architecture/lab-ai-placeholder-routes.md",
+    "lab_ai_visualizer_route_contract": "apps/master-system/route-contracts/lab-ai-visualizer-route.json",
+    "lab_ai_visualizer_route_shell": "apps/master-system/web/routes/master/lab/visualizer/index.html",
+    "lab_ai_visualizer_doc": "docs/architecture/lab-ai-visualizer-placeholder.md",
+    "master_ai_safety_rules_contract": "apps/master-system/route-contracts/master-ai-safety-rules.json",
+    "master_ai_safety_rules_policy": "docs/policies/master-ai-safety-rules.md",
+    "master_ai_safety_boundary_doc": "docs/architecture/master-ai-safety-boundary.md",
+    "lab_ai_isolation_rules_contract": "apps/master-system/route-contracts/lab-ai-isolation-rules.json",
+    "lab_ai_isolation_rules_policy": "docs/policies/lab-ai-isolation-rules.md",
+    "lab_ai_isolation_boundary_doc": "docs/architecture/lab-ai-isolation-boundary.md",
+    "ai_handoff_boundary_data": "apps/master-system/dev-data/ai-handoff-boundary.json",
+    "ai_handoff_boundary_contract": "apps/master-system/route-contracts/ai-handoff-boundary.json",
+    "ai_handoff_boundary_architecture_doc": "docs/architecture/ai-handoff-boundary-structure.md",
+    "ai_handoff_boundary_rules_policy": "docs/policies/ai-handoff-boundary-rules.md",
+    "local_model_boundary_route_shell": "apps/master-system/web/routes/master/local-model/index.html",
+    "local_model_boundary_route_contract": "apps/master-system/route-contracts/local-model-boundary-route.json",
+    "local_model_boundary_architecture_doc": "docs/architecture/local-model-boundary-placeholder.md",
+    "local_model_boundary_rules_policy": "docs/policies/local-model-boundary-rules.md",
+    "ai_approval_gate_route_shell": "apps/master-system/web/routes/master/ai/approval-gate/index.html",
+    "ai_approval_gate_route_contract": "apps/master-system/route-contracts/ai-approval-gate-route.json",
+    "ai_approval_gate_architecture_doc": "docs/architecture/ai-approval-gate-placeholder.md",
+    "ai_approval_gate_rules_policy": "docs/policies/ai-approval-gate-rules.md",
+    "ai_review_queue_route_shell": "apps/master-system/web/routes/master/ai/review-queue/index.html",
+    "ai_review_queue_data": "apps/master-system/dev-data/ai-review-queue.json",
+    "ai_review_queue_route_contract": "apps/master-system/route-contracts/ai-review-queue-route.json",
+    "ai_review_queue_architecture_doc": "docs/architecture/ai-review-queue-placeholder.md",
+    "ai_review_queue_rules_policy": "docs/policies/ai-review-queue-rules.md",
+    "phase_4_roadmap_correction": "docs/governance/phase-4-roadmap-correction.md",
+    "phase_4_correction_evidence": "docs/progress/v010-p4-s9-fix1-evidence.md",
+    "ai_review_queue_deferred_data": "apps/master-system/dev-data/ai-review-queue.json",
+    "ai_review_queue_deferred_contract": "apps/master-system/route-contracts/ai-review-queue-route.json",
+    "health_api_response": "apps/master-system/api/routes/health/response.json",
+    "health_api_route_contract": "apps/master-system/route-contracts/health-api-route.json",
+    "health_api_doc": "docs/api/health-placeholder.md",
+    "api_placeholder_layer_doc": "docs/architecture/api-placeholder-layer.md",
+    "master_status_api_response": "apps/master-system/api/routes/master/status/response.json",
+    "master_status_api_route_contract": "apps/master-system/route-contracts/master-status-api-route.json",
+    "master_status_api_doc": "docs/api/master-status-placeholder.md",
+    "master_console_api_response": "apps/master-system/api/routes/master/console/response.json",
+    "master_console_status_api_response": "apps/master-system/api/routes/master/console/status/response.json",
+    "master_console_actions_api_response": "apps/master-system/api/routes/master/console/actions/response.json",
+    "master_console_api_route_contract": "apps/master-system/route-contracts/master-console-api-routes.json",
+    "master_console_api_doc": "docs/api/master-console-placeholder-routes.md",
+    "dev_console_api_response": "apps/master-system/api/routes/master/dev/response.json",
+    "dev_console_status_api_response": "apps/master-system/api/routes/master/dev/status/response.json",
+    "dev_console_roadmap_api_response": "apps/master-system/api/routes/master/dev/roadmap/response.json",
+    "dev_console_evidence_api_response": "apps/master-system/api/routes/master/dev/evidence/response.json",
+    "dev_console_api_route_contract": "apps/master-system/route-contracts/dev-console-api-routes.json",
+    "dev_console_api_doc": "docs/api/dev-console-placeholder-routes.md",
+    "ai_lab_edge_api_route_contract": "apps/master-system/route-contracts/ai-lab-edge-api-routes.json",
+    "master_ai_api_response": "apps/master-system/api/routes/master/ai/response.json",
+    "master_ai_status_api_response": "apps/master-system/api/routes/master/ai/status/response.json",
+    "lab_ai_api_response": "apps/master-system/api/routes/master/lab/response.json",
+    "lab_ai_status_api_response": "apps/master-system/api/routes/master/lab/status/response.json",
+    "edge_api_response": "apps/master-system/api/routes/master/edge/response.json",
+    "edge_status_api_response": "apps/master-system/api/routes/master/edge/status/response.json",
+    "ai_lab_edge_api_doc": "docs/api/ai-lab-edge-placeholder-routes.md",
+    "phase_5_approval_lock": "docs/governance/phase-5-approval-lock.md",
+    "phase_5_lock_evidence": "docs/progress/v010-p5-s6-evidence.md",
+    "phase_5_approval_lock_fix1": "docs/governance/phase-5-approval-lock.md",
+    "architecture_master_system_overview": "docs/architecture/master-system-overview.md",
+    "architecture_environment_boundaries": "docs/architecture/environment-boundaries.md",
+    "architecture_client_server_boundary": "docs/architecture/client-server-boundary.md",
+    "architecture_data_boundary": "docs/architecture/data-boundary.md",
+    "architecture_safety_approval_boundary": "docs/architecture/safety-and-approval-boundary.md",
+    "architecture_edge_watchdog_boundary": "docs/architecture/edge-watchdog-boundary.md",
+    "architecture_master_ai_planned": "docs/architecture/master-ai-planned-architecture.md",
+    "architecture_lab_ai_planned": "docs/architecture/lab-ai-planned-architecture.md",
+    "architecture_local_model_planned": "docs/architecture/local-model-planned-architecture.md",
+    "architecture_ai_handoff_planned": "docs/architecture/ai-handoff-planned-architecture.md",
+    "architecture_ai_risk_rollback_planned": "docs/architecture/ai-risk-and-rollback-planned-architecture.md",
+    "release_note_v010_p6_s3": "docs/releases/v010-p6-s3-release-note.md",
+    "phase_6_architecture_acceptance_checklist": "docs/acceptance-tests/phase-6-architecture-acceptance-checklist.md",
+    "master_system_v01_check_cmd": "scripts/master_system_v01_check.cmd",
+    "master_system_v01_check_ps1": "scripts/master_system_v01_check.ps1",
+    "phase_6_approval_lock": "docs/governance/phase-6-approval-lock.md",
+    "phase_6_lock_evidence": "docs/progress/v010-p6-s6-evidence.md",
+    "master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd",
+    "master_system_smoke_check_ps1": "scripts/master_system_smoke_check.ps1",
+    "smoke_check_plan_v010_p7_s1": "docs/smoke/v010-p7-s1-smoke-check.md",
+    "p7_s1_fix1_checker_alignment": "scripts/master_system_v01_check.ps1",
+    "smoke_evidence_v010_p7_s2": "docs/smoke/v010-p7-s2-smoke-evidence.md",
+    "progress_evidence_v010_p7_s2": "docs/progress/v010-p7-s2-evidence.md",
+    "missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md",
+    "missing_deferred_review_v010_p7_s3": "docs/smoke/v010-p7-s3-missing-deferred-review.md",
+    "thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md",
+    "thor_approval_gate_review_v010_p7_s4": "docs/smoke/v010-p7-s4-thor-approval-gate-review.md",
+    "release_gate_v010_p7_s5": "docs/releases/v0.1.0-release-gate.md",
+    "tag_release_plan_v010_p7_s5": "docs/releases/v0.1.0-tag-release-plan.md",
+    "release_gate_review_v010_p7_s5": "docs/smoke/v010-p7-s5-release-gate-review.md",
+    "phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md",
+    "phase_7_lock_evidence": "docs/progress/v010-p7-s6-evidence.md"
+  }
 }

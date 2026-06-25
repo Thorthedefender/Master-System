@@ -1,0 +1,42 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p1-s5",
+  "title": "Private owner/developer-only language policy",
+  "classification": "MY_EYES_ONLY",
+  "scope": "Master System surfaces and contracts",
+  "platform": "Market Manager Platform",
+  "audience": "Thor owner/developer only",
+  "public_facing": false,
+  "not_for": [
+    "customers",
+    "vendors",
+    "suppliers",
+    "employees",
+    "clients",
+    "outside users",
+    "general operators"
+  ],
+  "required_language": [
+    "MY EYES ONLY",
+    "Thor owner/developer only",
+    "not public-facing",
+    "not for customers, vendors, suppliers, employees, clients, outside users, or general operators",
+    "Thor-approved and owner-gated"
+  ],
+  "applies_to_routes": [
+    "/master",
+    "/master/dashboard",
+    "/master/control",
+    "/master/dev"
+  ],
+  "not_allowed_in_this_slice": [
+    "authentication runtime",
+    "authorization runtime",
+    "public user roles",
+    "customer/vendor/supplier access",
+    "employee/operator access",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p1-s6 \u2014 v0.1 Phase 1 approval lock"
+}

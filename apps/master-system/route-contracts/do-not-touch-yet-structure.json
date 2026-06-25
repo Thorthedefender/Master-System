@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p3-s5",
+  "title": "Do-not-touch-yet list structure contract",
+  "status": "planned_structure_only",
+  "visibility": "private_owner_developer_only",
+  "classification": "MY_EYES_ONLY",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_area": "/master/dev/deferred",
+  "data_file": "apps/master-system/dev-data/do-not-touch-yet.json",
+  "required_entry_fields": [
+    "id",
+    "title",
+    "category",
+    "reason",
+    "blocked_until",
+    "allowed_now",
+    "not_allowed_now",
+    "revisit_trigger",
+    "owner_decision_required",
+    "status"
+  ],
+  "rules": [
+    "Do-not-touch-yet entries must remain locked until Thor explicitly approves a later slice.",
+    "The structure must not create tasks automatically.",
+    "The structure must not mutate roadmap files automatically.",
+    "The structure must not trigger code generation.",
+    "The structure must not trigger AI execution.",
+    "The structure must not alter live systems."
+  ],
+  "allowed_in_this_slice": [
+    "static JSON structure",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live do-not-touch tracker",
+    "automatic backlog changes",
+    "task creation",
+    "priority automation",
+    "roadmap mutation",
+    "issue syncing",
+    "code generation",
+    "AI execution",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p3-s6 \u2014 v0.1 Phase 3 approval lock"
+}

@@ -1,0 +1,29 @@
+{
+  "slice": "v010-p4-s1-fix1",
+  "base_slice": "v010-p4-s1",
+  "status": "ready_for_thor_review",
+  "purpose": "Fix exact text-match failure for lowercase model calls phrase in Master AI placeholder page.",
+  "changed_files": [
+    "apps/master-system/web/routes/master/ai/index.html",
+    "docs/progress/v010-p4-s1-fix1-evidence.md",
+    "v010-p4-s1-fix1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p4_s1_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "safety": [
+    "Fix-only patch",
+    "No model calls",
+    "No prompt execution",
+    "No learning",
+    "No memory reads",
+    "No memory writes",
+    "No proposal execution",
+    "No code generation",
+    "No tool calls",
+    "No Lab AI handoff execution",
+    "No runtime server",
+    "No API routes",
+    "No monitoring runtime",
+    "No dangerous automation"
+  ]
+}

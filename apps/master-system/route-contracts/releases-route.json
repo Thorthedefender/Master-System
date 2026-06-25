@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s3",
+  "route": "/master/releases",
+  "title": "Master System Releases",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_route": "/master",
+  "release_rules": [
+    "Releases must be Thor-approved",
+    "Releases must keep app version tracks separated",
+    "Roadside Market Manager must keep its own version track",
+    "Future apps must start from their own v0.x/v0.1 baselines",
+    "Future apps must not inherit Roadside version numbers"
+  ],
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "planned_release_areas": [
+    "Master System release placeholder",
+    "Roadside Market Manager release placeholder",
+    "Future child app release placeholder",
+    "Release notes placeholder",
+    "Approval gate placeholder",
+    "Rollback readiness placeholder"
+  ],
+  "allowed_in_this_slice": [
+    "static/private releases page shell",
+    "releases route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "release publishing",
+    "release promotion",
+    "version tagging",
+    "deployment actions",
+    "changelog publishing",
+    "production rollout automation",
+    "runtime server implementation",
+    "dangerous automation",
+    "push update execution",
+    "automatic deployments",
+    "repo writes",
+    "script execution",
+    "live patching",
+    "production rollouts",
+    "AI-executed updates",
+    "self-approved updates"
+  ],
+  "next_slice": "v010-p2-s4 \u2014 Add migrations/settings/audit pages",
+  "push_updates": {
+    "status": "disabled_planned_only",
+    "push_updates_enabled": false,
+    "push_update_execution_enabled": false,
+    "automatic_deployments_enabled": false,
+    "repo_writes_enabled": false,
+    "script_execution_enabled": false,
+    "production_rollout_enabled": false,
+    "self_approval_enabled": false,
+    "ai_executed_updates_enabled": false,
+    "policy_contract": "apps/master-system/route-contracts/push-updates-policy.json"
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p3-s1",
+  "route": "/master/dev",
+  "title": "Master System Dev Console",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "first_child_app": "Roadside Market Manager",
+  "parent_route": "/master",
+  "planned_dev_console_areas": [
+    "Current version summary placeholder",
+    "Current phase/slice summary placeholder",
+    "Approval gate placeholder",
+    "Blockers and bugs placeholder",
+    "Evidence links placeholder",
+    "Child app progress placeholder",
+    "Deferred tracker placeholder",
+    "AI/Lab proposal status placeholder"
+  ],
+  "safety_boundary": [
+    "No live roadmap tracking in this slice",
+    "No dynamic progress logic in this slice",
+    "No child app dashboard connection in this slice",
+    "No AI execution in this slice",
+    "No Lab AI execution in this slice",
+    "No self-approval in this slice",
+    "No code-changing automation in this slice"
+  ],
+  "allowed_in_this_slice": [
+    "static/private Dev Console landing page shell",
+    "dev route contract update",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live roadmap tracking",
+    "dynamic progress data",
+    "blocker feeds",
+    "evidence feeds",
+    "code generation",
+    "AI execution",
+    "Lab AI execution",
+    "self-approval",
+    "push updates",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p3-s2 \u2014 Add focus/cycles/modules pages",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "public_facing": false,
+  "page_role": "dev_console_landing",
+  "dev_console_rules": [
+    "Dev Console may track development only after later approved slices",
+    "Dev Console must not silently change code",
+    "Dev Console must not approve itself",
+    "Dev Console must not bypass Thor approval gates",
+    "Dev Console must not push updates",
+    "Dev Console must not execute AI actions",
+    "Dev Console must not alter live systems"
+  ]
+}

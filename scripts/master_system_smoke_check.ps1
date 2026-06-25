@@ -1,0 +1,194 @@
+$ErrorActionPreference = "Stop"
+
+Write-Host "Master System smoke check"
+$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
+Write-Host "Repo root: $RepoRoot"
+
+$issues = 0
+
+function Pass($msg) {
+  Write-Host "PASS $msg"
+}
+
+function Fail($msg) {
+  Write-Host "FAIL $msg"
+  $script:issues += 1
+}
+
+function CheckPath($rel) {
+  $path = Join-Path $RepoRoot $rel
+  if (Test-Path $path) {
+    Pass "$rel exists"
+  } else {
+    Fail "$rel missing"
+  }
+}
+
+function CheckText($rel, $needle) {
+  $path = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $path)) {
+    Fail "$rel missing"
+    return
+  }
+  $text = Get-Content $path -Raw
+  if ($text.Contains($needle)) {
+    Pass "$rel contains [$needle]"
+  } else {
+    Fail "missing text [$needle] in $rel"
+  }
+}
+
+function CheckJsonText($rel, $needle) {
+  $path = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $path)) {
+    Fail "$rel missing"
+    return
+  }
+  try {
+    $raw = Get-Content $path -Raw
+    $null = $raw | ConvertFrom-Json
+    if ($raw.Contains($needle)) {
+      Pass "$rel valid JSON and contains [$needle]"
+    } else {
+      Fail "missing JSON text [$needle] in $rel"
+    }
+  } catch {
+    Fail "$rel is not valid JSON"
+  }
+}
+
+Write-Host ""
+Write-Host "Smoke boundary"
+CheckText "docs\smoke\v010-p7-s1-smoke-check.md" "Static repository smoke check only"
+CheckText "docs\smoke\v010-p7-s1-smoke-check.md" "No runtime server is started in this slice"
+CheckText "docs\smoke\v010-p7-s1-smoke-check.md" "No API listener is started in this slice"
+CheckText "docs\smoke\v010-p7-s1-smoke-check.md" "No network call is made in this slice"
+CheckText "docs\smoke\v010-p7-s1-smoke-check.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v010-p7-s2-smoke-evidence.md" "v010-p7-s2 - Record evidence"
+CheckText "docs\smoke\v010-p7-s2-smoke-evidence.md" "Smoke evidence recorded"
+CheckText "docs\smoke\v010-p7-s2-smoke-evidence.md" "No runtime server is started in this slice"
+CheckText "docs\smoke\v010-p7-s2-smoke-evidence.md" "No network call is made in this slice"
+CheckText "docs\tracking\missing-deferred-tracker.md" "v010-p7-s3 - Review missing/deferred tracker"
+CheckText "docs\tracking\missing-deferred-tracker.md" "A listed item is not permission to build it"
+CheckText "docs\tracking\missing-deferred-tracker.md" "No missing or deferred item is being built in this slice"
+CheckText "docs\tracking\missing-deferred-tracker.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v010-p7-s3-missing-deferred-review.md" "Missing/deferred tracker reviewed"
+CheckText "docs\smoke\v010-p7-s3-missing-deferred-review.md" "No phase extension is approved by this slice"
+CheckText "docs\governance\thor-approval-gate.md" "v010-p7-s4 - Thor approval gate"
+CheckText "docs\governance\thor-approval-gate.md" "Thor approval is required before moving from one owner-gated slice to the next"
+CheckText "docs\governance\thor-approval-gate.md" "Approval must be explicit from Thor"
+CheckText "docs\governance\thor-approval-gate.md" "Passing smoke checks must not approve work by themselves"
+CheckText "docs\governance\thor-approval-gate.md" "No runtime approval engine is built in this slice"
+CheckText "docs\governance\thor-approval-gate.md" "No dangerous automation is built in this slice"
+CheckText "docs\smoke\v010-p7-s4-thor-approval-gate-review.md" "Thor approval gate reviewed"
+CheckText "docs\smoke\v010-p7-s4-thor-approval-gate-review.md" "No automated gate enforcement is built in this slice"
+CheckText "docs\releases\v0.1.0-release-gate.md" "v010-p7-s5 - Tag/release v0.1.0 only after approval"
+CheckText "docs\releases\v0.1.0-release-gate.md" "Do not create a Git tag in this slice"
+CheckText "docs\releases\v0.1.0-release-gate.md" "Do not publish a release in this slice"
+CheckText "docs\releases\v0.1.0-release-gate.md" "Do not push to GitHub in this slice"
+CheckText "docs\releases\v0.1.0-release-gate.md" "Do not deploy anything in this slice"
+CheckText "docs\releases\v0.1.0-release-gate.md" "APPROVED: create v0.1.0 tag/release"
+CheckText "docs\releases\v0.1.0-tag-release-plan.md" "Those commands are not run by this slice"
+CheckText "docs\releases\v0.1.0-tag-release-plan.md" "Those commands are not automated by this slice"
+CheckText "docs\smoke\v010-p7-s5-release-gate-review.md" "Release gate reviewed"
+CheckText "docs\smoke\v010-p7-s5-release-gate-review.md" "No Git tag is created in this slice"
+CheckText "docs\governance\phase-7-approval-lock.md" "v010-p7-s6 - Phase 7 approval lock"
+CheckText "docs\governance\phase-7-approval-lock.md" "Phase 7 is complete through v010-p7-s5"
+CheckText "docs\governance\phase-7-approval-lock.md" "Phase 7 is not extended in this slice"
+CheckText "docs\governance\phase-7-approval-lock.md" "v010-p7-s5 approved the release gate documentation only"
+CheckText "docs\governance\phase-7-approval-lock.md" "v0.1.0 is not released by this lock slice"
+CheckText "docs\governance\phase-7-approval-lock.md" "APPROVED: create v0.1.0 tag/release"
+CheckText "docs\governance\phase-7-approval-lock.md" "No Git tag is created in this slice"
+CheckText "docs\governance\phase-7-approval-lock.md" "No release is published in this slice"
+CheckText "docs\governance\phase-7-approval-lock.md" "No push to GitHub is performed in this slice"
+CheckText "docs\governance\phase-7-approval-lock.md" "No deployment is performed in this slice"
+CheckText "docs\governance\phase-7-approval-lock.md" "No dangerous automation is built in this slice"
+
+Write-Host ""
+Write-Host "Foundation files"
+CheckPath "README.md"
+CheckPath "full-roadmap.md"
+CheckPath "full-roadmap.json"
+CheckPath "apps\master-system\README.md"
+CheckPath "scripts\master_system_v01_check.cmd"
+CheckPath "scripts\master_system_v01_check.ps1"
+
+Write-Host ""
+Write-Host "Phase locks"
+CheckPath "docs\governance\phase-5-approval-lock.md"
+CheckPath "docs\governance\phase-6-approval-lock.md"
+CheckText "docs\governance\phase-5-approval-lock.md" "Phase 5 is not extended in this slice"
+CheckText "docs\governance\phase-6-approval-lock.md" "Phase 6 is not extended in this slice"
+
+Write-Host ""
+Write-Host "Core API placeholder contracts"
+CheckPath "apps\master-system\api\routes\health\response.json"
+CheckPath "apps\master-system\api\routes\master\status\response.json"
+CheckPath "apps\master-system\api\routes\master\console\response.json"
+CheckPath "apps\master-system\api\routes\master\dev\response.json"
+CheckPath "apps\master-system\api\routes\master\ai\response.json"
+CheckPath "apps\master-system\api\routes\master\lab\response.json"
+CheckPath "apps\master-system\api\routes\master\edge\response.json"
+CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
+CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
+CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"lab_ai_execution_enabled": false'
+CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
+
+Write-Host ""
+Write-Host "Architecture docs"
+CheckPath "docs\architecture\master-system-overview.md"
+CheckPath "docs\architecture\environment-boundaries.md"
+CheckPath "docs\architecture\client-server-boundary.md"
+CheckPath "docs\architecture\data-boundary.md"
+CheckPath "docs\architecture\safety-and-approval-boundary.md"
+CheckPath "docs\architecture\edge-watchdog-boundary.md"
+CheckPath "docs\architecture\master-ai-planned-architecture.md"
+CheckPath "docs\architecture\lab-ai-planned-architecture.md"
+CheckPath "docs\architecture\local-model-planned-architecture.md"
+CheckPath "docs\architecture\ai-handoff-planned-architecture.md"
+CheckPath "docs\architecture\ai-risk-and-rollback-planned-architecture.md"
+CheckText "docs\architecture\safety-and-approval-boundary.md" "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model"
+CheckText "docs\architecture\master-system-overview.md" "Master System is platform-level, not Roadside-only"
+
+Write-Host ""
+Write-Host "Current roadmap state"
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v010-p7-s5"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v010-p7"'
+CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
+CheckJsonText "full-roadmap.json" '"missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md"'
+CheckJsonText "full-roadmap.json" '"thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md"'
+CheckJsonText "full-roadmap.json" '"release_gate_v010_p7_s5": "docs/releases/v0.1.0-release-gate.md"'
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'
+CheckJsonText "full-roadmap.json" '"release_published": false'
+CheckJsonText "full-roadmap.json" '"deployment_performed": false'
+CheckJsonText "full-roadmap.json" '"phase_7_extended": false'
+CheckJsonText "full-roadmap.json" '"phase_7_complete_through": "v010-p7-s5"'
+CheckJsonText "full-roadmap.json" '"phase_7_lock_candidate": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md"'
+
+Write-Host ""
+Write-Host "Top-level v0.1 checker static inspection"
+CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v010-p7-s6"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v010-p7-s5"'
+CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
+
+Write-Host ""
+Write-Host "Running top-level v0.1 foundation checker..."
+$TopLevel = Join-Path $PSScriptRoot "master_system_v01_check.ps1"
+& powershell -NoProfile -ExecutionPolicy Bypass -File $TopLevel
+if ($LASTEXITCODE -ne 0) {
+  Fail "top-level v0.1 foundation checker failed"
+}
+
+if ($issues -eq 0) {
+  Write-Host ""
+  Write-Host "RESULT: PASS"
+  exit 0
+} else {
+  Write-Host ""
+  Write-Host ("RESULT: FAIL (" + $issues + " issue(s))")
+  exit 1
+}

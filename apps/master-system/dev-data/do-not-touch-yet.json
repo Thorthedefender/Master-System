@@ -1,0 +1,166 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p3-s5",
+  "title": "Do-not-touch-yet list structure",
+  "status": "planned_structure_only",
+  "classification": "MY_EYES_ONLY",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "owner": "Thor",
+  "purpose": "Static owner-gated structure for recording areas that must not be built, changed, connected, automated, or activated yet.",
+  "rules": [
+    "Do-not-touch-yet entries must be treated as locked until Thor explicitly approves a later slice.",
+    "Do-not-touch-yet entries must not create tasks automatically.",
+    "Do-not-touch-yet entries must not mutate roadmap files automatically.",
+    "Do-not-touch-yet entries must not trigger code generation.",
+    "Do-not-touch-yet entries must not trigger AI execution.",
+    "Do-not-touch-yet entries must not alter live systems."
+  ],
+  "entry_template": {
+    "id": "dnt-000",
+    "title": "Short blocked/deferred area name",
+    "category": "runtime | ai | automation | integration | access | data | infrastructure | child-app | other",
+    "reason": "Why this must not be touched yet",
+    "blocked_until": "Thor approves a later named slice",
+    "allowed_now": [
+      "documentation only",
+      "static placeholder only",
+      "route contract only"
+    ],
+    "not_allowed_now": [
+      "runtime behavior",
+      "API routes",
+      "database writes",
+      "AI execution",
+      "automation",
+      "live system changes"
+    ],
+    "revisit_trigger": "Specific future approval gate or version",
+    "owner_decision_required": true,
+    "status": "do_not_touch_yet"
+  },
+  "initial_entries": [
+    {
+      "id": "dnt-001",
+      "title": "Runtime server behavior",
+      "category": "runtime",
+      "reason": "Foundation shell work is not yet ready for live server behavior.",
+      "blocked_until": "Thor approves a later runtime/API phase.",
+      "allowed_now": [
+        "documentation only",
+        "static shell references only",
+        "route contracts only"
+      ],
+      "not_allowed_now": [
+        "runtime server implementation",
+        "API routes",
+        "background services",
+        "live system changes"
+      ],
+      "revisit_trigger": "approved runtime foundation phase",
+      "owner_decision_required": true,
+      "status": "do_not_touch_yet"
+    },
+    {
+      "id": "dnt-002",
+      "title": "Master AI and Lab AI execution",
+      "category": "ai",
+      "reason": "AI flow is locked as Local \u2192 Master \u2192 Lab \u2192 Thor Approve \u2192 Master \u2192 Local Model and must not execute before approved gates.",
+      "blocked_until": "Thor approves a later AI foundation/control phase.",
+      "allowed_now": [
+        "planning docs",
+        "static AI boundary placeholders",
+        "route contracts"
+      ],
+      "not_allowed_now": [
+        "model calls",
+        "prompt execution",
+        "AI-generated code execution",
+        "AI self-approval",
+        "AI changes to live systems"
+      ],
+      "revisit_trigger": "approved Master AI/Lab AI boundary phase",
+      "owner_decision_required": true,
+      "status": "do_not_touch_yet"
+    },
+    {
+      "id": "dnt-003",
+      "title": "Push updates and deployment automation",
+      "category": "automation",
+      "reason": "Push updates are disabled and planned only.",
+      "blocked_until": "Thor approves a later controlled update phase.",
+      "allowed_now": [
+        "disabled/planned-only policy docs",
+        "static shell references",
+        "route contracts"
+      ],
+      "not_allowed_now": [
+        "push update execution",
+        "repo writes",
+        "script execution",
+        "deployment automation",
+        "production rollouts"
+      ],
+      "revisit_trigger": "approved controlled update phase",
+      "owner_decision_required": true,
+      "status": "do_not_touch_yet"
+    },
+    {
+      "id": "dnt-004",
+      "title": "Public-facing access and non-owner roles",
+      "category": "access",
+      "reason": "Master System is MY EYES ONLY and Thor owner/developer only.",
+      "blocked_until": "Thor explicitly approves a later access model, if ever.",
+      "allowed_now": [
+        "private owner/developer language",
+        "static access policy contracts"
+      ],
+      "not_allowed_now": [
+        "customer access",
+        "vendor access",
+        "supplier access",
+        "employee access",
+        "client access",
+        "public roles"
+      ],
+      "revisit_trigger": "explicit Thor access-model approval",
+      "owner_decision_required": true,
+      "status": "do_not_touch_yet"
+    },
+    {
+      "id": "dnt-005",
+      "title": "Live app registry and child app controls",
+      "category": "child-app",
+      "reason": "Phase 2 added static app shell pages only; live registry/control is not approved yet.",
+      "blocked_until": "Thor approves a later app registry/control phase.",
+      "allowed_now": [
+        "static child app placeholders",
+        "documentation",
+        "route contracts"
+      ],
+      "not_allowed_now": [
+        "live app registry",
+        "child app connections",
+        "child app controls",
+        "child app deployments",
+        "live health checks"
+      ],
+      "revisit_trigger": "approved app registry phase",
+      "owner_decision_required": true,
+      "status": "do_not_touch_yet"
+    }
+  ],
+  "not_allowed_in_this_slice": [
+    "live do-not-touch tracker",
+    "automatic backlog changes",
+    "task creation",
+    "priority automation",
+    "roadmap mutation",
+    "issue syncing",
+    "code generation",
+    "AI execution",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p3-s6 \u2014 v0.1 Phase 3 approval lock"
+}

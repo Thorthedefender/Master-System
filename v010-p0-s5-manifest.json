@@ -1,0 +1,48 @@
+{
+  "slice": "v010-p0-s5",
+  "title": "Add v0.2+ missing/deferred tracker",
+  "status": "ready_for_thor_review",
+  "base": "v010-p0-s4 approved",
+  "linear_development": true,
+  "scope": [
+    "Upgrade v0.2+ missing/deferred tracker",
+    "Add machine-readable deferred tracker JSON",
+    "Add deferred item template",
+    "Add future work index",
+    "Record approved alert and watchdog requirements as deferred runtime work",
+    "Update planning README",
+    "Update deferred tracker",
+    "Update full-roadmap progress metadata",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script"
+  ],
+  "changed_files": [
+    "docs/planning/missing-deferred-v0.2-plus.md",
+    "docs/planning/missing-deferred-v0.2-plus.json",
+    "docs/planning/deferred-item-template.md",
+    "docs/planning/future-work-index.md",
+    "docs/planning/README.md",
+    "docs/planning/deferred-tracker.md",
+    "docs/acceptance-tests/v010-p0-s5.md",
+    "docs/progress/v010-p0-s5-evidence.md",
+    "docs/dev-prompts/v010-p0-s5.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p0_s5_check.cmd",
+    "scripts/master_system_v010_p0_s5_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p0-s5-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p0_s5_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p0-s6 \u2014 v0.1 Phase 0 approval lock",
+  "safety": [
+    "No runtime feature work",
+    "No server routes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

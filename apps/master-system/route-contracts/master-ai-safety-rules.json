@@ -1,0 +1,135 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p4-s4",
+  "title": "Master AI safety rules",
+  "status": "documentation_contract_only",
+  "visibility": "private_owner_developer_only",
+  "classification": "MY_EYES_ONLY",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "parent_area": "/master/ai",
+  "ai_flow": "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model",
+  "purpose": "Document owner-gated Master AI safety boundaries without enabling Master AI execution.",
+  "rules": [
+    {
+      "id": "mai-safety-001",
+      "title": "Owner approval required",
+      "rule": "Master AI must remain Thor-approved and owner-gated.",
+      "reason": "The Master System is MY EYES ONLY and may not approve itself."
+    },
+    {
+      "id": "mai-safety-002",
+      "title": "No self-approval",
+      "rule": "Master AI must not approve itself.",
+      "reason": "Approval gates belong to Thor, not to AI."
+    },
+    {
+      "id": "mai-safety-003",
+      "title": "No silent code changes",
+      "rule": "Master AI must not silently change code.",
+      "reason": "Code changes require explicit owner approval and review."
+    },
+    {
+      "id": "mai-safety-004",
+      "title": "No model calls in v0.1 placeholder phase",
+      "rule": "No model calls are built in this slice.",
+      "reason": "This phase documents boundaries only."
+    },
+    {
+      "id": "mai-safety-005",
+      "title": "No prompt execution",
+      "rule": "No prompt execution is built in this slice.",
+      "reason": "Prompts must not be executed until later owner-approved slices."
+    },
+    {
+      "id": "mai-safety-006",
+      "title": "No memory writes",
+      "rule": "No memory writes are built in this slice.",
+      "reason": "Master AI memory requires explicit boundary approval."
+    },
+    {
+      "id": "mai-safety-007",
+      "title": "No learning",
+      "rule": "No learning is built in this slice.",
+      "reason": "Learning requires a future controlled approval flow."
+    },
+    {
+      "id": "mai-safety-008",
+      "title": "No code generation",
+      "rule": "No code generation is built in this slice.",
+      "reason": "Generated code must remain gated and reviewable."
+    },
+    {
+      "id": "mai-safety-009",
+      "title": "No tool calls",
+      "rule": "No tool calls are built in this slice.",
+      "reason": "Tool access requires a later approved execution boundary."
+    },
+    {
+      "id": "mai-safety-010",
+      "title": "Locked AI flow",
+      "rule": "AI flow remains locked as Local -> Master -> Lab -> Thor Approve -> Master -> Local Model.",
+      "reason": "Local, Master, Lab, and Local Model handoffs must be owner-gated."
+    }
+  ],
+  "required_boundary_phrases": [
+    "MY EYES ONLY",
+    "Thor owner/developer only",
+    "not public-facing",
+    "Thor-approved and owner-gated",
+    "Master AI must not approve itself",
+    "Master AI must not silently change code",
+    "No model calls are built in this slice",
+    "No prompt execution is built in this slice",
+    "No memory writes are built in this slice",
+    "No code generation is built in this slice"
+  ],
+  "allowed_in_this_slice": [
+    "documentation",
+    "static safety rules contract",
+    "README references",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "AI execution",
+    "model calls",
+    "prompt execution",
+    "learning",
+    "memory reads",
+    "memory writes",
+    "vector storage",
+    "embeddings",
+    "model training",
+    "data ingestion",
+    "proposal generation",
+    "proposal execution",
+    "automatic approvals",
+    "self-approval",
+    "silent code changes",
+    "code generation",
+    "tool calls",
+    "local model updates",
+    "Lab AI handoff execution",
+    "runtime server implementation",
+    "API routes",
+    "database changes",
+    "monitoring runtime",
+    "push notification runtime",
+    "dangerous automation"
+  ],
+  "execution_enabled": false,
+  "model_calls_enabled": false,
+  "prompt_execution_enabled": false,
+  "memory_reads_enabled": false,
+  "memory_writes_enabled": false,
+  "learning_enabled": false,
+  "code_generation_enabled": false,
+  "tool_calls_enabled": false,
+  "proposal_execution_enabled": false,
+  "self_approval_enabled": false,
+  "automation_enabled": false,
+  "next_slice": "v010-p4-s5 \u2014 Document Lab AI isolation rules"
+}

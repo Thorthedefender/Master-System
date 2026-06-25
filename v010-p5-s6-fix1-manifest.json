@@ -1,0 +1,35 @@
+{
+  "slice": "v010-p5-s6-fix1",
+  "title": "Phase 5 approval-lock checker text fix",
+  "status": "ready_for_thor_review",
+  "base": "v010-p5-s6",
+  "fixes": "v010-p5-s6",
+  "functional_changes": false,
+  "scope": [
+    "Add exact checker-required safety phrases to docs/governance/phase-5-approval-lock.md",
+    "Add fix evidence note",
+    "Add fix check wrapper that runs the original v010-p5-s6 check",
+    "Update release notes and roadmap metadata"
+  ],
+  "changed_files": [
+    "docs/governance/phase-5-approval-lock.md",
+    "docs/progress/v010-p5-s6-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p5_s6_fix1_check.cmd",
+    "scripts/master_system_v010_p5_s6_fix1_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p5-s6-fix1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p5_s6_fix1_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p6-s1 - Add architecture docs",
+  "safety": [
+    "Documentation text-match fix only",
+    "No runtime server",
+    "No API listener",
+    "No AI execution",
+    "No dangerous automation",
+    "No functional behavior added"
+  ]
+}

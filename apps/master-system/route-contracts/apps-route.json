@@ -1,0 +1,54 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "v010-p2-s1",
+  "route": "/master/apps",
+  "title": "Master System Apps",
+  "status": "shell",
+  "visibility": "private_owner_developer_only",
+  "public_facing": false,
+  "scope": "platform_level",
+  "platform": "Market Manager Platform",
+  "not_roadside_only": true,
+  "first_child_app": "Roadside Market Manager",
+  "parent_route": "/master",
+  "access_policy": {
+    "classification": "MY_EYES_ONLY",
+    "audience": "Thor owner/developer only",
+    "not_for": [
+      "customers",
+      "vendors",
+      "suppliers",
+      "employees",
+      "clients",
+      "outside users",
+      "general operators"
+    ],
+    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
+    "public_facing": false
+  },
+  "planned_app_areas": [
+    "Roadside Market Manager placeholder",
+    "Future vendor portal placeholder",
+    "Future supplier portal placeholder",
+    "Future customer app placeholder",
+    "Future child app registry placeholder"
+  ],
+  "allowed_in_this_slice": [
+    "static/private apps page shell",
+    "apps route contract",
+    "documentation",
+    "acceptance evidence",
+    "check script"
+  ],
+  "not_allowed_in_this_slice": [
+    "live app registry",
+    "child app connections",
+    "app health runtime",
+    "app controls",
+    "deployments",
+    "update actions",
+    "runtime server implementation",
+    "dangerous automation"
+  ],
+  "next_slice": "v010-p2-s2 \u2014 Add backups/restores pages"
+}

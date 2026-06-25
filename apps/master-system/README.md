@@ -1,0 +1,1295 @@
+# Master System App
+
+Private owner/developer-only command system for the Market Manager Platform.
+
+This is platform-level, not Roadside-only.
+
+Early access may use a private web UI, but the intended target clients are:
+
+- Windows application on Thor's dev laptop
+- Android application as a future access point
+
+## Current Route Shells
+
+```text
+/master
+```
+
+Current shell file:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Current route contract:
+
+```text
+apps/master-system/route-contracts/master-route.json
+```
+
+## v010-p1-s1 Boundary
+
+This slice creates only the `/master` route shell.
+
+It does not create:
+
+- `/master/dashboard`
+- `/master/control`
+- `/master/dev`
+- runtime server behavior
+- Master AI execution
+- Lab AI execution
+- watchdog runtime
+- push notification runtime
+- controlled update execution
+
+## v010-p1-s2 Dashboard Route Shell
+
+Current dashboard shell:
+
+```text
+/master/dashboard
+```
+
+Dashboard shell file:
+
+```text
+apps/master-system/web/routes/master/dashboard/index.html
+```
+
+Dashboard route contract:
+
+```text
+apps/master-system/route-contracts/dashboard-route.json
+```
+
+This slice creates the dashboard shell only.
+
+It does not create live status cards, runtime monitoring, alerts, AI state, edge watchdog state, child app connections, control routes, or dev routes.
+
+## v010-p1-s3 Control Route Shell
+
+Current control shell:
+
+```text
+/master/control
+```
+
+Control shell file:
+
+```text
+apps/master-system/web/routes/master/control/index.html
+```
+
+Control route contract:
+
+```text
+apps/master-system/route-contracts/control-route.json
+```
+
+This slice creates the control shell only.
+
+It does not create real controls, live actions, server commands, update execution, migrations, backups, restores, watchdog actions, alerts, AI actions, or dev routes.
+
+## v010-p1-s4 Dev Console Route Shell
+
+Current dev console shell:
+
+```text
+/master/dev
+```
+
+Dev shell file:
+
+```text
+apps/master-system/web/routes/master/dev/index.html
+```
+
+Dev route contract:
+
+```text
+apps/master-system/route-contracts/dev-route.json
+```
+
+This slice creates the dev console shell only.
+
+It does not create live roadmap tracking, dynamic progress logic, child app dashboard hooks, AI state, Lab state, automated code changes, self-approval, alerts, or monitoring runtime.
+
+## v010-p1-s5 Private Owner/Developer Language
+
+All current Master System route shells now carry the standard private boundary language:
+
+```text
+MY EYES ONLY
+Thor owner/developer only
+not public-facing
+Thor-approved and owner-gated
+```
+
+Policy contract:
+
+```text
+apps/master-system/route-contracts/private-access-policy.json
+```
+
+Architecture doc:
+
+```text
+docs/architecture/private-access-boundary.md
+```
+
+## v010-p2-s1 Apps and Environments Pages
+
+Current page shells:
+
+```text
+/master/apps
+/master/environments
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/apps/index.html
+apps/master-system/web/routes/master/environments/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/apps-route.json
+apps/master-system/route-contracts/environments-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create live app registry data, child app connections, environment controls, server connections, restart actions, deployments, backups, restores, or automation.
+
+## v010-p2-s2 Backups and Restores Pages
+
+Current page shells:
+
+```text
+/master/backups
+/master/restores
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/backups/index.html
+apps/master-system/web/routes/master/restores/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/backups-route.json
+apps/master-system/route-contracts/restores-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create backup execution, restore execution, rollback execution, storage mounting, database overwrites, file overwrites, production restore actions, disaster recovery automation, or runtime server behavior.
+
+## v010-p2-s3 Updates and Releases Pages
+
+Current page shells:
+
+```text
+/master/updates
+/master/releases
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/updates/index.html
+apps/master-system/web/routes/master/releases/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/updates-route.json
+apps/master-system/route-contracts/releases-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create update execution, deployment actions, package installation, repo writes, script execution, live patching, production changes, release publishing, release promotion, version tagging, changelog publishing, production rollout automation, or runtime server behavior.
+
+## v010-p2-s4 Migrations, Settings, and Audit Pages
+
+Current page shells:
+
+```text
+/master/migrations
+/master/settings
+/master/audit
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/migrations/index.html
+apps/master-system/web/routes/master/settings/index.html
+apps/master-system/web/routes/master/audit/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/migrations-route.json
+apps/master-system/route-contracts/settings-route.json
+apps/master-system/route-contracts/audit-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create migration execution, settings writes, audit runtime, schema changes, database writes, permission changes, AI toggles, event collection, log storage, or runtime server behavior.
+
+## v010-p2-s5 Push Updates Disabled / Planned Only
+
+Push updates are disabled and planned only.
+
+Policy contract:
+
+```text
+apps/master-system/route-contracts/push-updates-policy.json
+```
+
+Architecture doc:
+
+```text
+docs/architecture/push-updates-disabled.md
+```
+
+This slice does not create push update execution, repo writes, script execution, deployment automation, live patching, production rollouts, AI-executed updates, self-approved updates, or dangerous automation.
+
+## v010-p3-s1 Dev Console Landing Page
+
+Current Dev Console landing shell:
+
+```text
+/master/dev
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/dev/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/dev-route.json
+```
+
+This slice updates the existing `/master/dev` shell into the Dev Console landing page shell.
+
+It does not create live roadmap tracking, dynamic progress data, blocker feeds, evidence feeds, child app dashboard connections, code generation, AI execution, self-approval, push updates, or runtime server behavior.
+
+## v010-p3-s2 Focus, Cycles, and Modules Pages
+
+Current Dev Console subpage shells:
+
+```text
+/master/dev/focus
+/master/dev/cycles
+/master/dev/modules
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/dev/focus/index.html
+apps/master-system/web/routes/master/dev/cycles/index.html
+apps/master-system/web/routes/master/dev/modules/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/focus-route.json
+apps/master-system/route-contracts/cycles-route.json
+apps/master-system/route-contracts/modules-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create live focus tracking, live cycle tracking, live module registry, task assignment, slice automation, phase advancement, approval automation, dependency scanning, code loading, code generation, AI execution, or runtime server behavior.
+
+## v010-p3-s3 Blockers, Bugs, and Evidence Pages
+
+Current Dev Console subpage shells:
+
+```text
+/master/dev/blockers
+/master/dev/bugs
+/master/dev/evidence
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/dev/blockers/index.html
+apps/master-system/web/routes/master/dev/bugs/index.html
+apps/master-system/web/routes/master/dev/evidence/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/blockers-route.json
+apps/master-system/route-contracts/bugs-route.json
+apps/master-system/route-contracts/evidence-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create live blocker feeds, live bug feeds, live evidence feeds, issue syncing, automated triage, automated bug fixing, file indexing, test log ingestion, artifact syncing, automatic approval decisions, code changes, test execution, AI execution, or runtime server behavior.
+
+## v010-p3-s4 Prompts and Deferred Pages
+
+Current Dev Console subpage shells:
+
+```text
+/master/dev/prompts
+/master/dev/deferred
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/dev/prompts/index.html
+apps/master-system/web/routes/master/dev/deferred/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/prompts-route.json
+apps/master-system/route-contracts/deferred-route.json
+```
+
+This slice creates the page shells only.
+
+It does not create live prompt feeds, prompt execution, AI execution, model actions, code generation, automatic prompt sending, live deferred trackers, automatic backlog changes, task creation, priority automation, issue syncing, roadmap mutation, or runtime server behavior.
+
+## v010-p3-s5 Do-Not-Touch-Yet List Structure
+
+Static structure:
+
+```text
+apps/master-system/dev-data/do-not-touch-yet.json
+```
+
+Contract:
+
+```text
+apps/master-system/route-contracts/do-not-touch-yet-structure.json
+```
+
+Planning doc:
+
+```text
+docs/planning/do-not-touch-yet-list.md
+```
+
+Architecture doc:
+
+```text
+docs/architecture/do-not-touch-yet-structure.md
+```
+
+This slice creates a static owner-gated structure only.
+
+It does not create a live tracker, automatic backlog changes, task creation, priority automation, roadmap mutation, issue syncing, code generation, AI execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s1 Master AI Placeholder Routes
+
+Current Master AI placeholder shells:
+
+```text
+/master/ai
+/master/ai/proposals
+/master/ai/memory
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/ai/index.html
+apps/master-system/web/routes/master/ai/proposals/index.html
+apps/master-system/web/routes/master/ai/memory/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/master-ai-route.json
+apps/master-system/route-contracts/master-ai-proposals-route.json
+apps/master-system/route-contracts/master-ai-memory-route.json
+```
+
+This slice creates placeholder routes only.
+
+It does not create model calls, prompt execution, learning, memory reads, memory writes, vector storage, embeddings, model training, data ingestion, proposal generation, proposal execution, automatic approvals, code generation, tool calls, local model updates, Lab AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s2 Lab AI Placeholder Routes
+
+Current Lab AI placeholder shells:
+
+```text
+/master/lab
+/master/lab/tests
+/master/lab/results
+```
+
+Shell files:
+
+```text
+apps/master-system/web/routes/master/lab/index.html
+apps/master-system/web/routes/master/lab/tests/index.html
+apps/master-system/web/routes/master/lab/results/index.html
+```
+
+Route contracts:
+
+```text
+apps/master-system/route-contracts/lab-ai-route.json
+apps/master-system/route-contracts/lab-ai-tests-route.json
+apps/master-system/route-contracts/lab-ai-results-route.json
+```
+
+This slice creates placeholder routes only.
+
+It does not create Lab AI execution, tests running, test execution, command execution, sandbox execution, code execution, model calls, prompt execution, automatic test generation, result ingestion, log parsing, artifact syncing, automatic pass/fail decisions, approval decisions, AI repair actions, code changes, code generation, tool calls, local model updates, Master AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s3 Lab AI Visualizer Placeholder
+
+Current Lab AI visualizer placeholder shell:
+
+```text
+/master/lab/visualizer
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/lab/visualizer/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/lab-ai-visualizer-route.json
+```
+
+This slice creates a placeholder route only.
+
+It does not create visualization rendering, live diagrams, diagram generation, result ingestion, log parsing, artifact syncing, test execution, sandbox execution, command execution, code execution, model calls, prompt execution, AI execution, code generation, automatic pass/fail decisions, approval decisions, AI repair actions, tool calls, local model updates, Master AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s4 Master AI Safety Rules
+
+Master AI safety rules:
+
+```text
+docs/policies/master-ai-safety-rules.md
+docs/architecture/master-ai-safety-boundary.md
+apps/master-system/route-contracts/master-ai-safety-rules.json
+```
+
+This slice documents safety rules and adds a static safety contract only.
+
+It does not create AI execution, model calls, prompt execution, learning, memory reads, memory writes, vector storage, embeddings, model training, data ingestion, proposal generation, proposal execution, automatic approvals, self-approval, silent code changes, code generation, tool calls, local model updates, Lab AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s5 Lab AI Isolation Rules
+
+Lab AI isolation rules:
+
+```text
+docs/policies/lab-ai-isolation-rules.md
+docs/architecture/lab-ai-isolation-boundary.md
+apps/master-system/route-contracts/lab-ai-isolation-rules.json
+```
+
+This slice documents isolation rules and adds a static isolation contract only.
+
+It does not create Lab AI execution, tests running, test execution, command execution, sandbox execution, code execution, model calls, prompt execution, automatic test generation, result ingestion, log parsing, artifact syncing, automatic pass/fail decisions, approval decisions, AI repair actions, code changes, code generation, tool calls, local model updates, Master AI handoff execution, runtime server behavior, or dangerous automation.
+
+## v010-p4-s6 AI Handoff Boundary Structure
+
+Static AI handoff boundary structure:
+
+```text
+apps/master-system/dev-data/ai-handoff-boundary.json
+apps/master-system/route-contracts/ai-handoff-boundary.json
+docs/architecture/ai-handoff-boundary-structure.md
+docs/policies/ai-handoff-boundary-rules.md
+```
+
+The locked flow remains:
+
+```text
+Local -> Master -> Lab -> Thor Approve -> Master -> Local Model
+```
+
+This slice creates static structure and documentation only.
+
+It does not create handoff execution, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, test execution, sandbox execution, command execution, code execution, result ingestion, approval decisions, code generation, tool calls, local model updates, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s7 Local Model Boundary Placeholder
+
+Current local model boundary placeholder shell:
+
+```text
+/master/local-model
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/local-model/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/local-model-boundary-route.json
+```
+
+Docs:
+
+```text
+docs/architecture/local-model-boundary-placeholder.md
+docs/policies/local-model-boundary-rules.md
+```
+
+This slice creates a placeholder route and documentation only.
+
+It does not create local model updates, model training, embeddings, vector storage, memory reads, memory writes, model calls, prompt execution, data ingestion, training data ingestion, tool calls, handoff execution, AI execution, code generation, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s8 AI Approval Gate Placeholder
+
+Current AI approval gate placeholder shell:
+
+```text
+/master/ai/approval-gate
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/ai/approval-gate/index.html
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/ai-approval-gate-route.json
+```
+
+Docs:
+
+```text
+docs/architecture/ai-approval-gate-placeholder.md
+docs/policies/ai-approval-gate-rules.md
+```
+
+This slice creates a placeholder route and documentation only.
+
+It does not create approval decisions, automatic approvals, self-approval, handoff execution, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, code changes, code generation, tool calls, local model updates, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s9 AI Review Queue Placeholder
+
+Current AI review queue placeholder shell:
+
+```text
+/master/ai/review-queue
+```
+
+Shell file:
+
+```text
+apps/master-system/web/routes/master/ai/review-queue/index.html
+```
+
+Static structure:
+
+```text
+apps/master-system/dev-data/ai-review-queue.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/ai-review-queue-route.json
+```
+
+Docs:
+
+```text
+docs/architecture/ai-review-queue-placeholder.md
+docs/policies/ai-review-queue-rules.md
+```
+
+This slice creates a placeholder route, static structure, and documentation only.
+
+It does not create queue processing, live queue ingestion, queue item mutation, approval decisions, automatic approvals, self-approval, handoff execution, AI execution, model calls, prompt execution, code changes, code generation, tool calls, local model updates, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s9-fix1 Phase 4 Roadmap Correction
+
+Phase 4 is not extended.
+
+v010-p4-s9 was owner-questioned as roadmap drift.
+
+v010-p4-s9 is deferred and not approved as active Phase 4 scope.
+
+v010-p4-s10 is not valid next work.
+
+Phase 4 is complete through v010-p4-s8.
+
+The next valid planned slice is:
+
+```text
+v010-p5-s1 - Add /health
+```
+
+This correction does not create queue processing, live queue ingestion, queue item mutation, approval decisions, handoff execution, AI execution, code changes, code generation, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p5-s1 /health API Placeholder
+
+Current API placeholder route:
+
+```text
+GET /health
+```
+
+Static response file:
+
+```text
+apps/master-system/api/routes/health/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/health-api-route.json
+```
+
+Docs:
+
+```text
+docs/api/health-placeholder.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates a static API placeholder contract only.
+
+It does not create a runtime server, API listener, network listener, live health checks, monitoring runtime, alert runtime, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s2 /master/status API Placeholder
+
+Current API placeholder route:
+
+```text
+GET /master/status
+```
+
+Static response file:
+
+```text
+apps/master-system/api/routes/master/status/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/master-status-api-route.json
+```
+
+Docs:
+
+```text
+docs/api/master-status-placeholder.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates a static API placeholder contract only.
+
+It does not create a runtime server, API listener, network listener, live Master System status checks, live environment status checks, live service checks, monitoring runtime, alert runtime, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s3 Master Console Placeholder API Routes
+
+Current API placeholder routes:
+
+```text
+GET /master/console
+GET /master/console/status
+GET /master/console/actions
+```
+
+Static response files:
+
+```text
+apps/master-system/api/routes/master/console/response.json
+apps/master-system/api/routes/master/console/status/response.json
+apps/master-system/api/routes/master/console/actions/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/master-console-api-routes.json
+```
+
+Docs:
+
+```text
+docs/api/master-console-placeholder-routes.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates static API placeholder contracts only.
+
+It does not create a runtime server, API listener, network listener, live Master Console data, live status checks, control actions, write actions, environment control, app control, restart actions, deployment actions, monitoring runtime, alerts, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s4 Dev Console Placeholder API Routes
+
+Current API placeholder routes:
+
+```text
+GET /master/dev
+GET /master/dev/status
+GET /master/dev/roadmap
+GET /master/dev/evidence
+```
+
+Static response files:
+
+```text
+apps/master-system/api/routes/master/dev/response.json
+apps/master-system/api/routes/master/dev/status/response.json
+apps/master-system/api/routes/master/dev/roadmap/response.json
+apps/master-system/api/routes/master/dev/evidence/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/dev-console-api-routes.json
+```
+
+Docs:
+
+```text
+docs/api/dev-console-placeholder-routes.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates static API placeholder contracts only.
+
+It does not create a runtime server, API listener, network listener, live Dev Console data, live roadmap tracking, issue syncing, evidence ingestion, prompt execution, task creation, write actions, monitoring runtime, alerts, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s5 AI/Lab/Edge Placeholder API Routes
+
+Current API placeholder routes:
+
+```text
+GET /master/ai
+GET /master/ai/status
+GET /master/lab
+GET /master/lab/status
+GET /master/edge
+GET /master/edge/status
+```
+
+Static response files:
+
+```text
+apps/master-system/api/routes/master/ai/response.json
+apps/master-system/api/routes/master/ai/status/response.json
+apps/master-system/api/routes/master/lab/response.json
+apps/master-system/api/routes/master/lab/status/response.json
+apps/master-system/api/routes/master/edge/response.json
+apps/master-system/api/routes/master/edge/status/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/ai-lab-edge-api-routes.json
+```
+
+Docs:
+
+```text
+docs/api/ai-lab-edge-placeholder-routes.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates static API placeholder contracts only.
+
+It does not create a runtime server, API listener, network listener, live subsystem data, live status checks, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, test execution, sandbox execution, edge watchdog checks, edge node polling, Pi watchdog polling, monitoring runtime, alerts, auth runtime, database reads, database writes, system probing, service restart, self-healing, tool calls, or dangerous automation.
+
+## v010-p5-s6 Phase 5 Approval Lock
+
+Phase 5 is complete through v010-p5-s5.
+
+Phase 5 is not extended in this slice.
+
+Approved Phase 5 API placeholder slices:
+
+```text
+v010-p5-s1 - Add /health
+v010-p5-s2 - Add /master/status
+v010-p5-s3 - Add Master Console placeholder API routes
+v010-p5-s4 - Add Dev Console placeholder API routes
+v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
+```
+
+Locked placeholder API routes:
+
+```text
+GET /health
+GET /master/status
+GET /master/console
+GET /master/console/status
+GET /master/console/actions
+GET /master/dev
+GET /master/dev/status
+GET /master/dev/roadmap
+GET /master/dev/evidence
+GET /master/ai
+GET /master/ai/status
+GET /master/lab
+GET /master/lab/status
+GET /master/edge
+GET /master/edge/status
+```
+
+Governance doc:
+
+```text
+docs/governance/phase-5-approval-lock.md
+```
+
+This slice is a lock only.
+
+It does not create runtime server behavior, API listener behavior, live health checks, live status checks, live Master Console data, live Dev Console data, live roadmap tracking, AI execution, Lab AI execution, edge watchdog checks, monitoring runtime, alerts, auth runtime, database reads, database writes, service restart, self-healing, tool calls, or dangerous automation.
+
+Next valid slice:
+
+```text
+v010-p6-s1 - Add architecture docs
+```
+
+## v010-p6-s1 Architecture Docs
+
+Phase 6 starts architecture documentation.
+
+Added architecture docs:
+
+```text
+docs/architecture/master-system-overview.md
+docs/architecture/environment-boundaries.md
+docs/architecture/client-server-boundary.md
+docs/architecture/data-boundary.md
+docs/architecture/safety-and-approval-boundary.md
+docs/architecture/edge-watchdog-boundary.md
+```
+
+This slice adds architecture documentation only.
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s2 - Add AI planned architecture docs
+```
+
+## v010-p6-s2 AI Planned Architecture Docs
+
+Added AI planned architecture documentation:
+
+```text
+docs/architecture/master-ai-planned-architecture.md
+docs/architecture/lab-ai-planned-architecture.md
+docs/architecture/local-model-planned-architecture.md
+docs/architecture/ai-handoff-planned-architecture.md
+docs/architecture/ai-risk-and-rollback-planned-architecture.md
+```
+
+This slice adds documentation only.
+
+No AI execution, Lab AI execution, model calls, prompt execution, memory reads, memory writes, learning, code generation, proposal execution, handoff execution, local model updates, model training, embeddings, vector storage, result ingestion, approval decisions, tool calls, live system changes, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s3 - Add release note
+```
+
+## v010-p6-s3 Release Note
+
+Added release note:
+
+```text
+docs/releases/v010-p6-s3-release-note.md
+```
+
+This is a documentation-only release note slice.
+
+It summarizes the Phase 5 API Placeholder Layer lock and Phase 6 architecture documentation through v010-p6-s2.
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s4 - Add acceptance checklist
+```
+
+## v010-p6-s4 Acceptance Checklist
+
+Added Phase 6 architecture acceptance checklist:
+
+```text
+docs/acceptance-tests/phase-6-architecture-acceptance-checklist.md
+```
+
+This is a documentation-only acceptance checklist slice.
+
+It covers:
+
+```text
+Master System identity
+environment boundaries
+client/server boundaries
+data boundaries
+AI boundaries
+locked AI flow
+edge watchdog boundaries
+release documentation
+not-built safety checks
+```
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p6-s5 - Add master_system_v01_check.cmd
+```
+
+## v010-p6-s5 v0.1 Foundation Checker
+
+Added top-level v0.1 foundation checker:
+
+```text
+scripts/master_system_v01_check.cmd
+scripts/master_system_v01_check.ps1
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v01_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This checker verifies foundation identity, Phase 1 shell routes, Phase 2 console placeholders, Phase 3 Dev Console placeholders, Phase 4 AI placeholders and roadmap correction, Phase 5 API placeholder layer and approval lock, Phase 6 architecture documentation, JSON contracts, and roadmap current state.
+
+No runtime server, API listener, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 6
+```
+
+## v010-p6-s6 Phase 6 Approval Lock
+
+Phase 6 is complete through v010-p6-s5.
+
+Phase 6 is not extended in this slice.
+
+Approved Phase 6 slices:
+
+```text
+v010-p6-s1 - Add architecture docs
+v010-p6-s2 - Add AI planned architecture docs
+v010-p6-s3 - Add release note
+v010-p6-s4 - Add acceptance checklist
+v010-p6-s5 - Add master_system_v01_check.cmd
+```
+
+Governance doc:
+
+```text
+docs/governance/phase-6-approval-lock.md
+```
+
+The top-level v0.1 checker is carried forward for the Phase 6 lock state:
+
+```cmd
+.\scripts\master_system_v01_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice is a lock only.
+
+It does not create runtime server behavior, API listener behavior, database behavior, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation.
+
+Next valid slice:
+
+```text
+v010-p7-s1 - Run smoke check
+```
+
+## v010-p7-s1 Smoke Check
+
+Added static repository smoke check:
+
+```text
+scripts/master_system_smoke_check.cmd
+scripts/master_system_smoke_check.ps1
+scripts/master_system_v010_p7_s1_check.cmd
+scripts/master_system_v010_p7_s1_check.ps1
+docs/smoke/v010-p7-s1-smoke-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_smoke_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This is a static repository smoke check only.
+
+It does not start a runtime server, start an API listener, make network calls, perform live health checks, perform live status checks, build a database, build auth runtime, perform live control actions, create monitoring runtime, create alerts, execute AI, execute Lab AI, make model calls, execute prompts, write memory, update local models, run edge watchdog runtime, restart services, self-heal, or enable dangerous automation.
+
+Next slice:
+
+```text
+v010-p7-s2 - Record evidence
+```
+
+
+## v010-p7-s1-fix1 Checker Alignment
+
+Fixed one stale top-level v0.1 checker expectation.
+
+The checker now expects the active phase:
+
+```text
+"current_phase": "v010-p7"
+```
+
+This is a checker alignment fix only. No runtime behavior, API listener, network call, live check, AI execution, monitoring, alerts, service restart, self-healing, or dangerous automation was added.
+
+## v010-p7-s2 Smoke Evidence
+
+Recorded Phase 7 smoke-check evidence:
+
+```text
+docs/smoke/v010-p7-s2-smoke-evidence.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This is evidence documentation and static checker alignment only.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p7-s3 - Review missing/deferred tracker
+```
+
+## v010-p7-s3 Missing/Deferred Tracker
+
+Added missing/deferred tracker and review record:
+
+```text
+docs/tracking/missing-deferred-tracker.md
+docs/smoke/v010-p7-s3-missing-deferred-review.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records missing/deferred items only.
+
+A listed item is not permission to build it.
+
+No phase extension is approved by this slice.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p7-s4 - Thor approval gate
+```
+
+## v010-p7-s4 Thor Approval Gate
+
+Added Thor approval gate documentation and review record:
+
+```text
+docs/governance/thor-approval-gate.md
+docs/smoke/v010-p7-s4-thor-approval-gate-review.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval remains manual, owner-only, evidence-based, and explicit from Thor.
+
+Passing smoke checks must not approve work by themselves.
+
+No runtime approval engine or automated gate enforcement is built in this slice.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v010-p7-s5 - Tag/release v0.1.0 only after approval
+```
+
+## v010-p7-s5 Release Gate
+
+Added v0.1.0 release gate and future tag/release plan:
+
+```text
+docs/releases/v0.1.0-release-gate.md
+docs/releases/v0.1.0-tag-release-plan.md
+docs/smoke/v010-p7-s5-release-gate-review.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice does not create a Git tag, publish a release, push to GitHub, or deploy anything.
+
+A real future tag/release requires later explicit owner approval.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 7
+```
+
+## v010-p7-s6 Phase 7 Approval Lock
+
+Phase 7 is complete through v010-p7-s5.
+
+Phase 7 is not extended in this slice.
+
+Approved Phase 7 slices:
+
+```text
+v010-p7-s1 - Run smoke check
+v010-p7-s2 - Record evidence
+v010-p7-s3 - Review missing/deferred tracker
+v010-p7-s4 - Thor approval gate
+v010-p7-s5 - Tag/release v0.1.0 only after approval
+```
+
+Governance doc:
+
+```text
+docs/governance/phase-7-approval-lock.md
+```
+
+Release boundary:
+
+```text
+v010-p7-s5 approved the release gate documentation only.
+v0.1.0 is not released by this lock slice.
+A real v0.1.0 tag/release still requires later explicit owner approval.
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v010_p7_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice is a lock only.
+
+It does not create a Git tag, publish a release, push to GitHub, deploy anything, create runtime server behavior, API listener behavior, database behavior, auth runtime, live control actions, monitoring runtime, alerts, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, or dangerous automation.
+
+Next valid slice:
+
+```text
+v011-p0-s1 - Review v0.1.0 docs
+```

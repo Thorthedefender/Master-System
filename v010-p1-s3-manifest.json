@@ -1,0 +1,51 @@
+{
+  "slice": "v010-p1-s3",
+  "title": "Create /master/control route shell",
+  "status": "ready_for_thor_review",
+  "base": "v010-p1-s2 approved",
+  "linear_development": true,
+  "phase": "v010-p1",
+  "scope": [
+    "Create private /master/control route shell",
+    "Add control route contract",
+    "Document control route shell",
+    "Update Master System app README",
+    "Update v010-p1-s2 checker for forward compatibility",
+    "Update release notes",
+    "Update roadmap progress metadata",
+    "Add acceptance checklist",
+    "Add evidence doc",
+    "Add PASS/FAIL check script"
+  ],
+  "changed_files": [
+    "apps/master-system/web/routes/master/control/index.html",
+    "apps/master-system/route-contracts/control-route.json",
+    "apps/master-system/README.md",
+    "docs/architecture/control-route-shell.md",
+    "docs/acceptance-tests/v010-p1-s3.md",
+    "docs/progress/v010-p1-s3-evidence.md",
+    "docs/dev-prompts/v010-p1-s3.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p1_s2_check.ps1",
+    "scripts/master_system_v010_p1_s3_check.cmd",
+    "scripts/master_system_v010_p1_s3_check.ps1",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "v010-p1-s3-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p1_s3_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p1-s4 \u2014 Create /master/dev route shell",
+  "safety": [
+    "No dev subroute",
+    "No real controls",
+    "No live actions",
+    "No runtime server",
+    "No API routes",
+    "No database changes",
+    "No AI execution",
+    "No monitoring runtime",
+    "No push notification runtime",
+    "No dangerous automation"
+  ]
+}

@@ -3005,3 +3005,205 @@ Current:
 Next:
 - v010-p4-s10 — Add AI evidence bundle placeholder
 ```
+
+## Current Linear Development Progress - v010-p4-s9-fix1
+
+```text
+Approved:
+- v010-p0-s1
+- v010-p0-s2
+- v010-p0-s3
+- v010-p0-s4
+- v010-p0-s5
+- v010-p0-s6
+- v010-p1-s1
+- v010-p1-s2
+- v010-p1-s3
+- v010-p1-s4
+- v010-p1-s5
+- v010-p1-s6
+- v010-p2-s1
+- v010-p2-s2
+- v010-p2-s3
+- v010-p2-s4
+- v010-p2-s5
+- v010-p2-s6
+- v010-p3-s1
+- v010-p3-s2
+- v010-p3-s3
+- v010-p3-s4
+- v010-p3-s5
+- v010-p3-s6
+- v010-p4-s1
+- v010-p4-s2
+- v010-p4-s3
+- v010-p4-s4
+- v010-p4-s5
+- v010-p4-s6
+- v010-p4-s7
+- v010-p4-s8
+
+Correction:
+- v010-p4-s9 was owner-questioned as roadmap drift
+- v010-p4-s9 is deferred and not approved as active Phase 4 scope
+- v010-p4-s10 is not valid next work
+- Phase 4 is not extended
+- Phase 4 is complete through v010-p4-s8
+
+Current:
+- v010-p4-s9-fix1 - Phase 4 roadmap correction and approval lock
+
+Next:
+- v010-p5-s1 - Add /health
+```
+
+## Current Linear Development Progress - v010-p5-s1
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+
+Phase 4:
+- not extended
+- complete through v010-p4-s8
+- correction locked by v010-p4-s9-fix1
+
+Current:
+- v010-p5-s1 - Add /health
+
+Next:
+- v010-p5-s2 - Add /master/status
+```
+
+## Current Linear Development Progress - v010-p5-s2
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+
+Current:
+- v010-p5-s2 - Add /master/status
+
+Next:
+- v010-p5-s3 - Add Master Console placeholder API routes
+```
+
+## Current Linear Development Progress - v010-p5-s3
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+
+Current:
+- v010-p5-s3 - Add Master Console placeholder API routes
+
+Next:
+- v010-p5-s4 - Add Dev Console placeholder API routes
+```
+
+## Current Linear Development Progress - v010-p5-s4
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+
+Current:
+- v010-p5-s4 - Add Dev Console placeholder API routes
+
+Next:
+- v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
+```
+
+## Current Linear Development Progress - v010-p5-s5
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+- v010-p5-s4
+
+Current:
+- v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
+
+Next:
+- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 5
+```
+
+## Current Linear Development Progress - v010-p5-s6
+
+```text
+Approved:
+- v010-p0-s1 through v010-p4-s8
+- v010-p4-s9-fix1
+- v010-p5-s1
+- v010-p5-s2
+- v010-p5-s3
+- v010-p5-s4
+- v010-p5-s5
+
+Current:
+- v010-p5-s6 - Phase 5 approval lock
+
+Phase 5:
+- complete through v010-p5-s5
+- not extended in this slice
+- lock candidate: v010-p5-s6
+
+Next:
+- v010-p6-s1 - Add architecture docs
+```
+
+
+## Current Linear Development Progress - v010-p5-s6-fix1
+
+```text
+Fix:
+- v010-p5-s6-fix1 - Phase 5 approval-lock checker text fix
+
+Purpose:
+- Add exact checker-required safety phrases to docs/governance/phase-5-approval-lock.md
+
+No functional behavior added:
+- No runtime server
+- No API listener
+- No AI execution
+- No dangerous automation
+
+Next after approval:
+- v010-p6-s1 - Add architecture docs
+```
+
+
+## Current Linear Development Progress - v010-p5-s6-fix2
+
+```text
+Fix:
+- v010-p5-s6-fix2 - Restore Phase 5 lock current_slice metadata
+
+Purpose:
+- Restore full-roadmap.json current_slice to v010-p5-s6
+- Keep fix1 safety phrase text
+- Allow original v010-p5-s6 checker to pass
+
+No functional behavior added:
+- No runtime server
+- No API listener
+- No AI execution
+- No dangerous automation
+
+Next after approval:
+- v010-p6-s1 - Add architecture docs
+```

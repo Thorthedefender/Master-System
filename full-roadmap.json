@@ -318,7 +318,7 @@
             {
               "id": "v010-p4",
               "title": "Master AI and Lab AI Placeholders",
-              "status": "locked",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -380,54 +380,97 @@
                 {
                   "id": "v010-p4-s9",
                   "title": "Add AI review queue placeholder",
-                  "status": "ready_for_thor_review",
-                  "requires_thor_approval": true
+                  "status": "deferred_roadmap_drift",
+                  "requires_thor_approval": true,
+                  "owner_note": "Deferred by v010-p4-s9-fix1 because Phase 4 is not extended.",
+                  "requires_owner_reapproval": true
                 },
                 {
-                  "id": "v010-p4-s10",
-                  "title": "Add AI evidence bundle placeholder",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "id": "v010-p4-s9-fix1",
+                  "title": "Phase 4 roadmap correction and approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p4",
+                  "phase_4_extended": false,
+                  "next_valid_slice": "v010-p5-s1",
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "phase_4_extended": false,
+              "complete_through": "v010-p4-s8",
+              "lock_slice": "v010-p4-s9-fix1",
+              "next_valid_slice": "v010-p5-s1",
+              "roadmap_drift_corrected": true,
+              "approved_by": "Thor"
             },
             {
               "id": "v010-p5",
               "title": "API Placeholder Layer",
-              "status": "locked",
+              "status": "lock_candidate",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v010-p5-s1",
                   "title": "Add /health",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s2",
                   "title": "Add /master/status",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s3",
                   "title": "Add Master Console placeholder API routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s4",
                   "title": "Add Dev Console placeholder API routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v010-p5-s5",
                   "title": "Add AI/Lab/Edge placeholder API routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v010-p5-s6",
+                  "title": "Phase 5 approval lock",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true,
+                  "locks_phase": "v010-p5",
+                  "phase_5_extended": false,
+                  "next_valid_slice": "v010-p6-s1",
+                  "fix2_applied": true
+                },
+                {
+                  "id": "v010-p5-s6-fix1",
+                  "title": "Phase 5 approval-lock checker text fix",
+                  "status": "superseded_by_fix2",
+                  "requires_thor_approval": true,
+                  "fixes_slice": "v010-p5-s6",
+                  "functional_changes": false,
+                  "superseded_by": "v010-p5-s6-fix2",
+                  "note": "Fix1 text changes kept, but current_slice restored to v010-p5-s6 for original checker compatibility."
                 }
-              ]
+              ],
+              "current_slice": "v010-p5-s6",
+              "phase_5_extended": false,
+              "complete_through": "v010-p5-s5",
+              "lock_slice": "v010-p5-s6",
+              "next_valid_slice": "v010-p6-s1",
+              "fix2_applied": true
             },
             {
               "id": "v010-p6",
@@ -8275,14 +8318,29 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p4-s8",
-    "current_slice": "v010-p4-s9",
+    "last_approved_slice": "v010-p5-s5",
+    "current_slice": "v010-p5-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v010-p4-s10",
-    "phase_lock_candidate": null,
-    "current_phase": "v010-p4",
-    "current_phase_title": "Master AI and Lab AI Placeholders"
+    "next_slice": "v010-p6-s1",
+    "phase_lock_candidate": "v010-p4-s9-fix1",
+    "current_phase": "v010-p5",
+    "current_phase_title": "API Placeholder Layer",
+    "next_title": "Add architecture docs",
+    "phase_4_extended": false,
+    "phase_4_complete_through": "v010-p4-s8",
+    "roadmap_drift_corrected": true,
+    "drifted_slice": "v010-p4-s9",
+    "invalid_next_slice_removed": "v010-p4-s10",
+    "owner_decision": "Phase 4 is not extended.",
+    "next_phase": "v010-p6",
+    "next_phase_title": "Docs, Acceptance, and Smoke Check",
+    "phase_5_extended": false,
+    "phase_5_complete_through": "v010-p5-s5",
+    "phase_5_lock_candidate": "v010-p5-s6",
+    "fixes_slice": "v010-p5-s6",
+    "phase_5_fix2_applied": true,
+    "phase_5_fix2_note": "Restored current_slice to v010-p5-s6 so the original Phase 5 approval-lock checker passes."
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8404,6 +8462,39 @@
     "ai_review_queue_data": "apps/master-system/dev-data/ai-review-queue.json",
     "ai_review_queue_route_contract": "apps/master-system/route-contracts/ai-review-queue-route.json",
     "ai_review_queue_architecture_doc": "docs/architecture/ai-review-queue-placeholder.md",
-    "ai_review_queue_rules_policy": "docs/policies/ai-review-queue-rules.md"
+    "ai_review_queue_rules_policy": "docs/policies/ai-review-queue-rules.md",
+    "phase_4_roadmap_correction": "docs/governance/phase-4-roadmap-correction.md",
+    "phase_4_correction_evidence": "docs/progress/v010-p4-s9-fix1-evidence.md",
+    "ai_review_queue_deferred_data": "apps/master-system/dev-data/ai-review-queue.json",
+    "ai_review_queue_deferred_contract": "apps/master-system/route-contracts/ai-review-queue-route.json",
+    "health_api_response": "apps/master-system/api/routes/health/response.json",
+    "health_api_route_contract": "apps/master-system/route-contracts/health-api-route.json",
+    "health_api_doc": "docs/api/health-placeholder.md",
+    "api_placeholder_layer_doc": "docs/architecture/api-placeholder-layer.md",
+    "master_status_api_response": "apps/master-system/api/routes/master/status/response.json",
+    "master_status_api_route_contract": "apps/master-system/route-contracts/master-status-api-route.json",
+    "master_status_api_doc": "docs/api/master-status-placeholder.md",
+    "master_console_api_response": "apps/master-system/api/routes/master/console/response.json",
+    "master_console_status_api_response": "apps/master-system/api/routes/master/console/status/response.json",
+    "master_console_actions_api_response": "apps/master-system/api/routes/master/console/actions/response.json",
+    "master_console_api_route_contract": "apps/master-system/route-contracts/master-console-api-routes.json",
+    "master_console_api_doc": "docs/api/master-console-placeholder-routes.md",
+    "dev_console_api_response": "apps/master-system/api/routes/master/dev/response.json",
+    "dev_console_status_api_response": "apps/master-system/api/routes/master/dev/status/response.json",
+    "dev_console_roadmap_api_response": "apps/master-system/api/routes/master/dev/roadmap/response.json",
+    "dev_console_evidence_api_response": "apps/master-system/api/routes/master/dev/evidence/response.json",
+    "dev_console_api_route_contract": "apps/master-system/route-contracts/dev-console-api-routes.json",
+    "dev_console_api_doc": "docs/api/dev-console-placeholder-routes.md",
+    "ai_lab_edge_api_route_contract": "apps/master-system/route-contracts/ai-lab-edge-api-routes.json",
+    "master_ai_api_response": "apps/master-system/api/routes/master/ai/response.json",
+    "master_ai_status_api_response": "apps/master-system/api/routes/master/ai/status/response.json",
+    "lab_ai_api_response": "apps/master-system/api/routes/master/lab/response.json",
+    "lab_ai_status_api_response": "apps/master-system/api/routes/master/lab/status/response.json",
+    "edge_api_response": "apps/master-system/api/routes/master/edge/response.json",
+    "edge_status_api_response": "apps/master-system/api/routes/master/edge/status/response.json",
+    "ai_lab_edge_api_doc": "docs/api/ai-lab-edge-placeholder-routes.md",
+    "phase_5_approval_lock": "docs/governance/phase-5-approval-lock.md",
+    "phase_5_lock_evidence": "docs/progress/v010-p5-s6-evidence.md",
+    "phase_5_approval_lock_fix1": "docs/governance/phase-5-approval-lock.md"
   }
 }

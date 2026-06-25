@@ -104,3 +104,15 @@ The AI review queue route must not:
 ```text
 v010-p4-s10 — Add AI evidence bundle placeholder
 ```
+
+## v010-p4-s9-fix1 Roadmap Correction
+
+Phase 4 is not extended.
+
+v010-p4-s9 was owner-questioned as roadmap drift.
+
+The AI review queue idea is deferred and not approved as active Phase 4 scope.
+
+v010-p4-s10 is not valid next work.
+
+No queue processing, live queue ingestion, approval decisions, handoff execution, AI execution, code changes, code generation, local model updates, runtime server behavior, or dangerous automation is built in this correction.

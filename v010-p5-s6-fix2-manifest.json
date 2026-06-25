@@ -1,0 +1,34 @@
+{
+  "slice": "v010-p5-s6-fix2",
+  "title": "Phase 5 approval-lock roadmap current_slice fix",
+  "status": "ready_for_thor_review",
+  "base": "v010-p5-s6-fix1",
+  "fixes": "v010-p5-s6-fix1",
+  "functional_changes": false,
+  "scope": [
+    "Restore full-roadmap.json progress current_slice to v010-p5-s6",
+    "Keep fix1 exact checker safety phrases",
+    "Add fix2 check wrapper that runs the original v010-p5-s6 check",
+    "Update evidence, release notes, and roadmap notes"
+  ],
+  "changed_files": [
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "docs/progress/v010-p5-s6-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v010_p5_s6_fix2_check.cmd",
+    "scripts/master_system_v010_p5_s6_fix2_check.ps1",
+    "v010-p5-s6-fix2-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v010_p5_s6_fix2_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "next_slice": "v010-p6-s1 - Add architecture docs",
+  "safety": [
+    "Roadmap metadata compatibility fix only",
+    "No runtime server",
+    "No API listener",
+    "No AI execution",
+    "No dangerous automation",
+    "No functional behavior added"
+  ]
+}

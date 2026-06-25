@@ -639,3 +639,250 @@ docs/policies/ai-review-queue-rules.md
 This slice creates a placeholder route, static structure, and documentation only.
 
 It does not create queue processing, live queue ingestion, queue item mutation, approval decisions, automatic approvals, self-approval, handoff execution, AI execution, model calls, prompt execution, code changes, code generation, tool calls, local model updates, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p4-s9-fix1 Phase 4 Roadmap Correction
+
+Phase 4 is not extended.
+
+v010-p4-s9 was owner-questioned as roadmap drift.
+
+v010-p4-s9 is deferred and not approved as active Phase 4 scope.
+
+v010-p4-s10 is not valid next work.
+
+Phase 4 is complete through v010-p4-s8.
+
+The next valid planned slice is:
+
+```text
+v010-p5-s1 - Add /health
+```
+
+This correction does not create queue processing, live queue ingestion, queue item mutation, approval decisions, handoff execution, AI execution, code changes, code generation, runtime server behavior, API routes, database changes, or dangerous automation.
+
+## v010-p5-s1 /health API Placeholder
+
+Current API placeholder route:
+
+```text
+GET /health
+```
+
+Static response file:
+
+```text
+apps/master-system/api/routes/health/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/health-api-route.json
+```
+
+Docs:
+
+```text
+docs/api/health-placeholder.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates a static API placeholder contract only.
+
+It does not create a runtime server, API listener, network listener, live health checks, monitoring runtime, alert runtime, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s2 /master/status API Placeholder
+
+Current API placeholder route:
+
+```text
+GET /master/status
+```
+
+Static response file:
+
+```text
+apps/master-system/api/routes/master/status/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/master-status-api-route.json
+```
+
+Docs:
+
+```text
+docs/api/master-status-placeholder.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates a static API placeholder contract only.
+
+It does not create a runtime server, API listener, network listener, live Master System status checks, live environment status checks, live service checks, monitoring runtime, alert runtime, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s3 Master Console Placeholder API Routes
+
+Current API placeholder routes:
+
+```text
+GET /master/console
+GET /master/console/status
+GET /master/console/actions
+```
+
+Static response files:
+
+```text
+apps/master-system/api/routes/master/console/response.json
+apps/master-system/api/routes/master/console/status/response.json
+apps/master-system/api/routes/master/console/actions/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/master-console-api-routes.json
+```
+
+Docs:
+
+```text
+docs/api/master-console-placeholder-routes.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates static API placeholder contracts only.
+
+It does not create a runtime server, API listener, network listener, live Master Console data, live status checks, control actions, write actions, environment control, app control, restart actions, deployment actions, monitoring runtime, alerts, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s4 Dev Console Placeholder API Routes
+
+Current API placeholder routes:
+
+```text
+GET /master/dev
+GET /master/dev/status
+GET /master/dev/roadmap
+GET /master/dev/evidence
+```
+
+Static response files:
+
+```text
+apps/master-system/api/routes/master/dev/response.json
+apps/master-system/api/routes/master/dev/status/response.json
+apps/master-system/api/routes/master/dev/roadmap/response.json
+apps/master-system/api/routes/master/dev/evidence/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/dev-console-api-routes.json
+```
+
+Docs:
+
+```text
+docs/api/dev-console-placeholder-routes.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates static API placeholder contracts only.
+
+It does not create a runtime server, API listener, network listener, live Dev Console data, live roadmap tracking, issue syncing, evidence ingestion, prompt execution, task creation, write actions, monitoring runtime, alerts, auth runtime, database reads, database writes, system probing, service restart, self-healing, AI execution, tool calls, or dangerous automation.
+
+## v010-p5-s5 AI/Lab/Edge Placeholder API Routes
+
+Current API placeholder routes:
+
+```text
+GET /master/ai
+GET /master/ai/status
+GET /master/lab
+GET /master/lab/status
+GET /master/edge
+GET /master/edge/status
+```
+
+Static response files:
+
+```text
+apps/master-system/api/routes/master/ai/response.json
+apps/master-system/api/routes/master/ai/status/response.json
+apps/master-system/api/routes/master/lab/response.json
+apps/master-system/api/routes/master/lab/status/response.json
+apps/master-system/api/routes/master/edge/response.json
+apps/master-system/api/routes/master/edge/status/response.json
+```
+
+Route contract:
+
+```text
+apps/master-system/route-contracts/ai-lab-edge-api-routes.json
+```
+
+Docs:
+
+```text
+docs/api/ai-lab-edge-placeholder-routes.md
+docs/architecture/api-placeholder-layer.md
+```
+
+This slice creates static API placeholder contracts only.
+
+It does not create a runtime server, API listener, network listener, live subsystem data, live status checks, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, test execution, sandbox execution, edge watchdog checks, edge node polling, Pi watchdog polling, monitoring runtime, alerts, auth runtime, database reads, database writes, system probing, service restart, self-healing, tool calls, or dangerous automation.
+
+## v010-p5-s6 Phase 5 Approval Lock
+
+Phase 5 is complete through v010-p5-s5.
+
+Phase 5 is not extended in this slice.
+
+Approved Phase 5 API placeholder slices:
+
+```text
+v010-p5-s1 - Add /health
+v010-p5-s2 - Add /master/status
+v010-p5-s3 - Add Master Console placeholder API routes
+v010-p5-s4 - Add Dev Console placeholder API routes
+v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
+```
+
+Locked placeholder API routes:
+
+```text
+GET /health
+GET /master/status
+GET /master/console
+GET /master/console/status
+GET /master/console/actions
+GET /master/dev
+GET /master/dev/status
+GET /master/dev/roadmap
+GET /master/dev/evidence
+GET /master/ai
+GET /master/ai/status
+GET /master/lab
+GET /master/lab/status
+GET /master/edge
+GET /master/edge/status
+```
+
+Governance doc:
+
+```text
+docs/governance/phase-5-approval-lock.md
+```
+
+This slice is a lock only.
+
+It does not create runtime server behavior, API listener behavior, live health checks, live status checks, live Master Console data, live Dev Console data, live roadmap tracking, AI execution, Lab AI execution, edge watchdog checks, monitoring runtime, alerts, auth runtime, database reads, database writes, service restart, self-healing, tool calls, or dangerous automation.
+
+Next valid slice:
+
+```text
+v010-p6-s1 - Add architecture docs
+```

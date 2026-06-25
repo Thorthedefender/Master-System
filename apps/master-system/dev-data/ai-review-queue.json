@@ -1,8 +1,9 @@
 {
   "schema_version": "1.0.0",
-  "slice": "v010-p4-s9",
-  "title": "AI review queue placeholder structure",
-  "status": "planned_structure_only",
+  "slice": "v010-p4-s9-fix1",
+  "original_slice": "v010-p4-s9",
+  "title": "AI review queue placeholder - deferred",
+  "status": "deferred_roadmap_drift",
   "classification": "MY_EYES_ONLY",
   "visibility": "private_owner_developer_only",
   "public_facing": false,
@@ -10,129 +11,45 @@
   "platform": "Market Manager Platform",
   "not_roadside_only": true,
   "ai_flow": "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model",
-  "purpose": "Static owner-gated structure for future AI review queue records without enabling queue processing.",
-  "entry_template": {
-    "id": "ai-review-000",
-    "title": "Short review item title",
-    "source": "Master AI | Lab AI | Approval Gate | Local Model Boundary",
-    "status": "placeholder_only",
-    "review_type": "proposal | evidence | risk | rollback | handoff",
-    "summary": "What Thor would review later",
-    "evidence_needed": [],
-    "risk_notes": [],
-    "rollback_notes": [],
-    "required_gate": "Thor approval required",
+  "phase_4_extension": false,
+  "phase_4_complete_through": "v010-p4-s8",
+  "owner_decision": "Phase 4 is not extended.",
+  "correction": "v010-p4-s9 was owner-questioned as roadmap drift and is deferred as future work unless Thor explicitly re-approves it later.",
+  "rules": [
+    "Do not treat v010-p4-s9 as active approved Phase 4 scope.",
+    "Do not continue to v010-p4-s10.",
+    "Do not auto-extend Phase 4 when no next slice is listed.",
+    "The next valid planned slice is v010-p5-s1.",
+    "No queue processing is built in this slice.",
+    "No live queue ingestion is built in this slice.",
+    "No approval decisions are built in this slice.",
+    "No handoff execution is built in this slice.",
+    "No AI execution is built in this slice.",
+    "No code changes are built in this slice.",
+    "No dangerous automation is built in this slice."
+  ],
+  "deferred_future_idea": {
+    "name": "AI review queue placeholder",
+    "future_home": "future owner-approved roadmap extension or later review workflow phase",
+    "requires_owner_reapproval": true,
     "allowed_now": [
-      "documentation",
-      "static structure",
-      "placeholder route"
+      "record drift",
+      "mark deferred",
+      "lock Phase 4",
+      "point next work to v010-p5-s1"
     ],
     "not_allowed_now": [
       "queue processing",
+      "live queue ingestion",
+      "queue item mutation",
       "approval decisions",
       "AI execution",
       "automation"
     ]
   },
-  "placeholder_entries": [
-    {
-      "id": "ai-review-001",
-      "title": "Master AI proposal review placeholder",
-      "source": "Master AI",
-      "status": "placeholder_only",
-      "review_type": "proposal",
-      "summary": "Future review item for a Master AI proposal before Lab AI testing.",
-      "evidence_needed": [
-        "future proposal summary",
-        "future risk note"
-      ],
-      "risk_notes": [
-        "must not execute automatically"
-      ],
-      "rollback_notes": [
-        "not applicable in placeholder phase"
-      ],
-      "required_gate": "Thor approval required before any Lab AI handoff",
-      "allowed_now": [
-        "documentation",
-        "static structure"
-      ],
-      "not_allowed_now": [
-        "proposal execution",
-        "handoff execution",
-        "approval decisions"
-      ]
-    },
-    {
-      "id": "ai-review-002",
-      "title": "Lab AI evidence review placeholder",
-      "source": "Lab AI",
-      "status": "placeholder_only",
-      "review_type": "evidence",
-      "summary": "Future review item for Lab AI evidence before approval.",
-      "evidence_needed": [
-        "future test summary",
-        "future result notes"
-      ],
-      "risk_notes": [
-        "must not ingest results automatically"
-      ],
-      "rollback_notes": [
-        "future rollback notes required before live action"
-      ],
-      "required_gate": "Thor approval required before any Master return",
-      "allowed_now": [
-        "documentation",
-        "static structure"
-      ],
-      "not_allowed_now": [
-        "result ingestion",
-        "automatic pass/fail decisions",
-        "approval decisions"
-      ]
-    },
-    {
-      "id": "ai-review-003",
-      "title": "Local model handoff review placeholder",
-      "source": "Local Model Boundary",
-      "status": "placeholder_only",
-      "review_type": "handoff",
-      "summary": "Future review item for local model update candidates.",
-      "evidence_needed": [
-        "future approved input",
-        "future rollback plan"
-      ],
-      "risk_notes": [
-        "must not update local model automatically"
-      ],
-      "rollback_notes": [
-        "future rollback requirement placeholder"
-      ],
-      "required_gate": "Thor approval required before any local model update",
-      "allowed_now": [
-        "documentation",
-        "static structure"
-      ],
-      "not_allowed_now": [
-        "local model updates",
-        "model training",
-        "memory writes"
-      ]
-    }
-  ],
-  "rules": [
-    "AI review queue must remain Thor-approved and owner-gated.",
-    "No queue processing is built in this slice.",
-    "No live queue ingestion is built in this slice.",
-    "No approval decisions are built in this slice.",
-    "No automatic approvals are built in this slice.",
-    "No self-approval is built in this slice.",
-    "No handoff execution is built in this slice.",
-    "No AI execution is built in this slice.",
-    "No code changes are built in this slice.",
-    "No automation is built in this slice."
-  ],
   "not_allowed_in_this_slice": [
+    "Phase 4 extension",
+    "v010-p4-s10 continuation",
     "queue processing",
     "live queue ingestion",
     "queue item mutation",
@@ -156,5 +73,5 @@
     "database changes",
     "dangerous automation"
   ],
-  "next_slice": "v010-p4-s10 \u2014 Add AI evidence bundle placeholder"
+  "next_valid_slice": "v010-p5-s1 - Add /health"
 }

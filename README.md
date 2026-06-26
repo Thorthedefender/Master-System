@@ -607,3 +607,62 @@ Next step:
 ```text
 v012-p0-s1 - Review all placeholder pages
 ```
+
+## v012-p0-s1 Placeholder Pages Review
+
+Started placeholder pages review:
+
+```text
+docs/placeholder-pages/v012-p0-s1-placeholder-pages-review.md
+docs/reviews/v012-p0-s1-placeholder-pages-review-summary.md
+docs/smoke/v012-p0-s1-placeholder-pages-review-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice reviews placeholder pages only.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, network calls, live checks, database, auth runtime, AI execution, edge watchdog runtime, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v012-p0-s2 - Record placeholder page gaps
+```
+
+## v012-p0-s1-fix1 Checker Version Alignment
+
+Fix-only patch for stale checker assertions.
+
+The roadmap is on:
+
+```text
+current_version: v012
+current_phase: v012-p0
+current_slice: v012-p0-s1
+last_approved_slice: v011-p2-s6
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This fix does not advance to v012-p0-s2 and does not implement pages, runtime behavior, API routes, release work, deployment, AI execution, or dangerous automation.

@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v011-p2"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v011-p2-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s5"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v012-p0"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p0-s1"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s6"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -188,6 +188,14 @@ CheckText "docs\acceptance-tests\v011-owner-acceptance-checklist.md" "v011-p2-s3
 CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "v011-p2-s4 - Record release evidence"
 CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "v011-p2-s5 - Thor approval gate"
 CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "v011-p2-s6 - Phase 2 approval lock"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "v012-p0-s1 - Review all placeholder pages"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "This slice does not implement pages"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No placeholder page is implemented in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"placeholder_pages_review_started_v012_p0_s1": true'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
 CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "v011-p2 is locked complete through v011-p2-s5"
 CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "The next phase does not begin automatically"
 CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "No runtime server is built in this slice"
@@ -294,7 +302,7 @@ CheckJsonText "full-roadmap.json" '"wording_fixes_applied": false'
 CheckText "docs\reviews\v0.1.0-doc-review.md" "v011-p0-s1 - Review v0.1.0 docs"
 CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 docs reviewed"
 CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 is not released in this slice"
-CheckJsonText "full-roadmap.json" '"current_version": "v011"'
+CheckJsonText "full-roadmap.json" '"current_version": "v012"'
 CheckJsonText "full-roadmap.json" '"v010_complete_through": "v010-p7-s6"'
 CheckJsonText "full-roadmap.json" '"v0_1_0_docs_reviewed": true'
 CheckText "docs\governance\phase-7-approval-lock.md" "Phase 7 is complete through v010-p7-s5"

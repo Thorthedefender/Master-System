@@ -791,13 +791,13 @@
             {
               "id": "v012-p0",
               "title": "Planning",
-              "status": "locked",
+              "status": "active",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v012-p0-s1",
                   "title": "Review all placeholder pages",
-                  "status": "locked",
+                  "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 },
                 {
@@ -824,7 +824,8 @@
                   "status": "locked",
                   "requires_thor_approval": true
                 }
-              ]
+              ],
+              "current_slice": "v012-p0-s1"
             },
             {
               "id": "v012-p1",
@@ -8415,6 +8416,46 @@
           ]
         }
       ]
+    },
+    {
+      "id": "v012",
+      "title": "v0.1.2",
+      "status": "active",
+      "dev_cycles": [
+        {
+          "id": "v012-dc1",
+          "title": "Placeholder Review and Planning",
+          "phases": [
+            {
+              "id": "v012-p0",
+              "title": "Placeholder Page Review",
+              "status": "active",
+              "requires_thor_approval": true,
+              "slices": [
+                {
+                  "id": "v012-p0-s1",
+                  "title": "Review all placeholder pages",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true
+                },
+                {
+                  "id": "v012-p0-s2",
+                  "title": "Record placeholder page gaps",
+                  "status": "locked",
+                  "requires_thor_approval": true
+                },
+                {
+                  "id": "v012-p0-s3",
+                  "title": "Owner decision gate",
+                  "status": "locked",
+                  "requires_thor_approval": true
+                }
+              ],
+              "current_slice": "v012-p0-s1"
+            }
+          ]
+        }
+      ]
     }
   ],
   "current_work": {
@@ -8428,15 +8469,15 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v011-p2-s5",
-    "current_slice": "v011-p2-s6",
+    "last_approved_slice": "v011-p2-s6",
+    "current_slice": "v012-p0-s1",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v012-p0-s1",
+    "next_slice": "v012-p0-s2",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v011-p2",
-    "current_phase_title": "Evidence",
-    "next_title": "Review all placeholder pages",
+    "current_phase": "v012-p0",
+    "current_phase_title": "Placeholder Page Review",
+    "next_title": "Record placeholder page gaps",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
@@ -8444,7 +8485,7 @@
     "invalid_next_slice_removed": "v010-p4-s10",
     "owner_decision": "Phase 4 is not extended.",
     "next_phase": "v012-p0",
-    "next_phase_title": "Planning",
+    "next_phase_title": "Placeholder Page Review",
     "phase_5_extended": false,
     "phase_5_complete_through": "v010-p5-s5",
     "phase_5_lock_candidate": "v010-p5-s6",
@@ -8467,8 +8508,8 @@
     "phase_7_extended": false,
     "phase_7_complete_through": "v010-p7-s5",
     "phase_7_lock_candidate": "v010-p7-s6",
-    "current_version": "v011",
-    "current_version_title": "v0.1.1",
+    "current_version": "v012",
+    "current_version_title": "v0.1.2",
     "v010_complete_through": "v010-p7-s6",
     "v0_1_0_docs_reviewed": true,
     "v0_1_0_wording_gaps_identified": true,
@@ -8519,7 +8560,13 @@
     "thor_approval_gate_recorded_v011_p2_s5": true,
     "thor_approval_gate_locked": false,
     "v011_p2_phase_2_approval_lock": true,
-    "v011_p2_complete_through": "v011-p2-s5"
+    "v011_p2_complete_through": "v011-p2-s5",
+    "placeholder_pages_review_started_v012_p0_s1": true,
+    "placeholder_page_implementation_started": false,
+    "ui_runtime_behavior_added": false,
+    "api_route_added": false,
+    "v012_p0_s1_fix1_checker_version_alignment": true,
+    "v012_p0_s1_fix1_does_not_advance_slice": true
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8748,6 +8795,12 @@
     "v011_p2_s5_thor_approval_gate_check": "docs/smoke/v011-p2-s5-thor-approval-gate-check.md",
     "v011_p2_phase_2_approval_lock": "docs/governance/v011-p2-phase-2-approval-lock.md",
     "v011_p2_s6_phase_2_approval_lock_review": "docs/reviews/v011-p2-s6-phase-2-approval-lock-review.md",
-    "v011_p2_s6_phase_2_approval_lock_check": "docs/smoke/v011-p2-s6-phase-2-approval-lock-check.md"
+    "v011_p2_s6_phase_2_approval_lock_check": "docs/smoke/v011-p2-s6-phase-2-approval-lock-check.md",
+    "v012_p0_s1_placeholder_pages_review": "docs/placeholder-pages/v012-p0-s1-placeholder-pages-review.md",
+    "v012_p0_s1_placeholder_pages_review_summary": "docs/reviews/v012-p0-s1-placeholder-pages-review-summary.md",
+    "v012_p0_s1_placeholder_pages_review_check": "docs/smoke/v012-p0-s1-placeholder-pages-review-check.md",
+    "v012_p0_s1_fix1_checker_version_alignment": "docs/fixes/v012-p0-s1-fix1-checker-version-alignment.md",
+    "v012_p0_s1_fix1_review": "docs/reviews/v012-p0-s1-fix1-checker-version-alignment-review.md",
+    "v012_p0_s1_fix1_check": "docs/smoke/v012-p0-s1-fix1-checker-version-alignment-check.md"
   }
 }

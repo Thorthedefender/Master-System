@@ -300,6 +300,18 @@ CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "No AI execution is
 CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "No dangerous automation is built in this slice"
 CheckText "docs\reviews\v011-p2-s6-phase-2-approval-lock-review.md" "Phase 2 approval lock recorded"
 CheckText "docs\smoke\v011-p2-s6-phase-2-approval-lock-check.md" "v011-p2 Phase 2 approval lock recorded"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "v012-p0-s1 - Review all placeholder pages"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "This slice does not implement pages"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "A placeholder page review is not permission to build the page"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No placeholder page is implemented in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No API route is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No runtime server is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No API listener is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No AI execution is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p0-s1-placeholder-pages-review-summary.md" "Placeholder page review track started"
+CheckText "docs\smoke\v012-p0-s1-placeholder-pages-review-check.md" "Placeholder page review track started"
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -349,10 +361,10 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s5"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v011-p2-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s6"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p0-s1"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
-CheckJsonText "full-roadmap.json" '"current_phase": "v011-p2"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v012-p0"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
 CheckJsonText "full-roadmap.json" '"missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md"'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md"'
@@ -364,7 +376,7 @@ CheckJsonText "full-roadmap.json" '"phase_7_extended": false'
 CheckJsonText "full-roadmap.json" '"phase_7_complete_through": "v010-p7-s5"'
 CheckJsonText "full-roadmap.json" '"phase_7_lock_candidate": "v010-p7-s6"'
 CheckJsonText "full-roadmap.json" '"phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md"'
-CheckJsonText "full-roadmap.json" '"current_version": "v011"'
+CheckJsonText "full-roadmap.json" '"current_version": "v012"'
 CheckJsonText "full-roadmap.json" '"v010_complete_through": "v010-p7-s6"'
 CheckJsonText "full-roadmap.json" '"v0_1_0_docs_reviewed": true'
 CheckJsonText "full-roadmap.json" '"v0_1_0_doc_review_v011_p0_s1": "docs/reviews/v0.1.0-doc-review.md"'
@@ -394,6 +406,12 @@ CheckJsonText "full-roadmap.json" '"acceptance_checklist_updated_v011_p2_s3": tr
 CheckJsonText "full-roadmap.json" '"release_evidence_recorded_v011_p2_s4": true'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_recorded_v011_p2_s5": true'
 CheckJsonText "full-roadmap.json" '"v011_p2_phase_2_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"placeholder_pages_review_started_v012_p0_s1": true'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_work_started": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s1_placeholder_pages_review": "docs/placeholder-pages/v012-p0-s1-placeholder-pages-review.md"'
 CheckJsonText "full-roadmap.json" '"v011_p2_complete_through": "v011-p2-s5"'
 CheckJsonText "full-roadmap.json" '"next_phase_started": false'
 CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
@@ -453,8 +471,8 @@ CheckJsonText "full-roadmap.json" '"v011_p1_s1_readme_update_review": "docs/revi
 Write-Host ""
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v011-p2-s6"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v011-p2-s5"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p0-s1"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v011-p2-s6"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""

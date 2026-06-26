@@ -158,8 +158,8 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
 CheckJsonText "full-roadmap.json" '"current_phase": "v012-p1"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p1-s5"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p1-s4"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p1-s5"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -199,6 +199,14 @@ CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "v012-p1-s2 - Rec
 CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "v012-p1-s3 - Owner decision gate"
 CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "v012-p1-s4 - Adopt expanded build-depth roadmap rule"
 CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p1-s5 - Map first visible-code phase candidates"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1-s6 - Phase 1 approval lock"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1 is locked complete through v012-p1-s5"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No visible-code implementation is started in this slice"
+CheckJsonText "full-roadmap.json" '"v012_p1_phase_1_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v012_p2_prepared_locked": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
 CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p2 - First Visible Static /master Build"
 CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No visible-code implementation is started in this slice"
 CheckJsonText "full-roadmap.json" '"first_visible_code_phase_candidates_mapped_v012_p1_s5": true'

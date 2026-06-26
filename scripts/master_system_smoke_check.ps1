@@ -459,6 +459,18 @@ CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No l
 CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No automation is enabled in this slice"
 CheckText "docs\reviews\v012-p1-s5-visible-code-candidate-map-review.md" "First visible-code phase candidates mapped"
 CheckText "docs\smoke\v012-p1-s5-visible-code-candidate-map-check.md" "First visible-code phase candidates mapped"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1-s6 - Phase 1 approval lock"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1 is locked complete through v012-p1-s5"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p2-s1 - First visible-code phase plan"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No visible-code implementation is started in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No live data is connected in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p1-s6-phase-1-approval-lock-review.md" "Phase 1 approval lock recorded"
+CheckText "docs\smoke\v012-p1-s6-phase-1-approval-lock-check.md" "Phase 1 approval lock recorded"
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -508,8 +520,8 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p1-s4"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p1-s5"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p1-s5"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p1-s6"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"current_phase": "v012-p1"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
@@ -564,6 +576,16 @@ CheckJsonText "full-roadmap.json" '"route_normalization_gaps_recorded_v012_p1_s2
 CheckJsonText "full-roadmap.json" '"owner_decision_gate_recorded_v012_p1_s3": true'
 CheckJsonText "full-roadmap.json" '"expanded_build_depth_roadmap_rule_adopted_v012_p1_s4": true'
 CheckJsonText "full-roadmap.json" '"first_visible_code_phase_candidates_mapped_v012_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"v012_p1_phase_1_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v012_p1_complete_through": "v012-p1-s5"'
+CheckJsonText "full-roadmap.json" '"v012_p2_prepared_locked": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s6_manifest": "Manifest json/v012-p1-s6-manifest.json"'
 CheckJsonText "full-roadmap.json" '"recommended_first_visible_code_phase": "v012-p2 - First Visible Static /master Build"'
 CheckJsonText "full-roadmap.json" '"recommended_first_visible_code_slice": "v012-p2-s1 - First visible-code phase plan"'
 CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
@@ -724,8 +746,8 @@ CheckJsonText "full-roadmap.json" '"v011_p1_s1_readme_update_review": "docs/revi
 Write-Host ""
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p1-s5"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v012-p1-s4"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p1-s6"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v012-p1-s5"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""

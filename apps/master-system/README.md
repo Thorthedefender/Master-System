@@ -2135,3 +2135,13 @@ v012-p2 - First Visible Static /master Build
 ```
 
 No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s6 Phase 1 Approval Lock
+
+Recorded Phase 1 approval lock.
+
+v012-p1 is locked complete through v012-p1-s5.
+
+v012-p2 is prepared but locked.
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.

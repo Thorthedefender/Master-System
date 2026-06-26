@@ -1092,3 +1092,50 @@ Next step:
 ```text
 v012-p1-s6 - Phase 1 approval lock
 ```
+
+## v012-p1-s6 Phase 1 Approval Lock
+
+Recorded Phase 1 approval lock:
+
+```text
+docs/governance/v012-p1-phase-1-approval-lock.md
+```
+
+v012-p1 is locked complete through:
+
+```text
+v012-p1-s5
+```
+
+Prepared but locked:
+
+```text
+v012-p2 - First Visible Static /master Build
+v012-p2-s1 - First visible-code phase plan
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s6-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No next phase start, visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p2-s1 - First visible-code phase plan
+```

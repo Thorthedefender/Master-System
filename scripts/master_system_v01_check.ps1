@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v011-p1"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v011-p1-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p1-s5"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v011-p2"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v011-p2-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s5"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -182,6 +182,49 @@ CheckText "docs\ai\master-ai-boundary.md" "Master AI must not approve itself"
 CheckText "docs\edge\master-edge-node-01-boundary.md" "master-edge-node-01 is not the Master System"
 CheckText "docs\roadmap\v011-roadmap-docs-update.md" "v011-p1-s5 - Update roadmap docs"
 CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1-s6 - Phase 1 approval lock"
+CheckText "docs\smoke\v011-p2-s1-doc-smoke-check-plan.md" "v011-p2-s1 - Run doc smoke checks"
+CheckText "docs\validation\v011-p2-s2-missing-text-fixes-record.md" "v011-p2-s2 - Record missing text fixes"
+CheckText "docs\acceptance-tests\v011-owner-acceptance-checklist.md" "v011-p2-s3 - Update acceptance checklist"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "v011-p2-s4 - Record release evidence"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "v011-p2-s5 - Thor approval gate"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "v011-p2-s6 - Phase 2 approval lock"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "v011-p2 is locked complete through v011-p2-s5"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"v011_p2_phase_2_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v011_p2_complete_through": "v011-p2-s5"'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "APPROVED: v011-p2-s5"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "Passing checks alone does not approve this gate"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "v0.1.0 is not released in this slice"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "No Git tag is created in this slice"
+CheckJsonText "full-roadmap.json" '"thor_approval_gate_recorded_v011_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"thor_approval_gate_locked": false'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "v0.1.0 is not released in this slice"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "No Git tag is created in this slice"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "No release is published in this slice"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "Release evidence must not be confused with release execution"
+CheckJsonText "full-roadmap.json" '"release_evidence_recorded_v011_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'
+CheckJsonText "full-roadmap.json" '"release_published": false'
+CheckText "docs\acceptance-tests\v011-owner-acceptance-checklist.md" "Owner acceptance must be explicit"
+CheckText "docs\acceptance-tests\v011-owner-acceptance-checklist.md" "Passing checks alone does not approve release"
+CheckJsonText "full-roadmap.json" '"acceptance_checklist_updated_v011_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"owner_final_acceptance_required": true'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckText "docs\validation\v011-p2-s2-missing-text-fixes-record.md" "No blocking missing text fix is applied in this slice"
+CheckText "docs\validation\v011-p2-s2-missing-text-fixes-record.md" "Missing text fixes must be small, explicit, reviewable, and owner-approved"
+CheckJsonText "full-roadmap.json" '"missing_text_fixes_recorded_v011_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"blocking_missing_text_fix_applied": false'
+CheckJsonText "full-roadmap.json" '"broad_documentation_rewrite_applied": false'
+CheckText "docs\smoke\v011-p2-s1-doc-smoke-check-plan.md" "Doc smoke checks are ready for Thor to run"
+CheckText "docs\smoke\v011-p2-s1-doc-smoke-check-plan.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"doc_smoke_checks_ready_v011_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"doc_smoke_checks_owner_run_required": true'
 CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1 is locked complete through v011-p1-s5"
 CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "The next phase does not begin automatically"
 CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No runtime server is built in this slice"

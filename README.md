@@ -401,3 +401,209 @@ Next step:
 ```text
 v011-p2-s1 - Run doc smoke checks
 ```
+
+## v011-p2-s1 Doc Smoke Checks
+
+Prepared doc smoke checks:
+
+```text
+docs/smoke/v011-p2-s1-doc-smoke-check-plan.md
+docs/reviews/v011-p2-s1-doc-smoke-check-review.md
+docs/smoke/v011-p2-s1-doc-smoke-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice prepares documentation smoke validation only.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, outage detection runtime, Pi service, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s2 - Record missing text fixes
+```
+
+## v011-p2-s2 Missing Text Fixes Record
+
+Recorded missing text fix boundaries:
+
+```text
+docs/validation/v011-p2-s2-missing-text-fixes-record.md
+docs/reviews/v011-p2-s2-missing-text-fixes-review.md
+docs/smoke/v011-p2-s2-missing-text-fixes-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records missing text fix categories only.
+
+No blocking missing text fix, broad documentation rewrite, runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, outage detection runtime, Pi service, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s3 - Update acceptance checklist
+```
+
+## v011-p2-s3 Owner Acceptance Checklist
+
+Updated owner acceptance checklist:
+
+```text
+docs/acceptance-tests/v011-owner-acceptance-checklist.md
+docs/reviews/v011-p2-s3-acceptance-checklist-review.md
+docs/smoke/v011-p2-s3-acceptance-checklist-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice updates acceptance documentation only.
+
+Release acceptance, runtime acceptance, and deployment acceptance remain not granted.
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, outage detection runtime, Pi service, AI execution, Master AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, edge watchdog runtime, service restart, self-healing, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s4 - Record release evidence
+```
+
+## v011-p2-s4 Release Evidence Record
+
+Recorded release evidence boundaries:
+
+```text
+docs/evidence/v011-p2-s4-release-evidence-record.md
+docs/reviews/v011-p2-s4-release-evidence-review.md
+docs/smoke/v011-p2-s4-release-evidence-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records release evidence only.
+
+Release evidence is not release execution. v0.1.0 remains unreleased.
+
+No Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live checks, database, AI execution, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s5 - Thor approval gate
+```
+
+## v011-p2-s5 Thor Approval Gate
+
+Recorded Thor approval gate:
+
+```text
+docs/governance/v011-p2-s5-thor-approval-gate.md
+docs/reviews/v011-p2-s5-thor-approval-gate-review.md
+docs/smoke/v011-p2-s5-thor-approval-gate-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v011-p2-s5
+```
+
+This slice records an approval gate only.
+
+No release acceptance, runtime acceptance, deployment acceptance, Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live checks, database, AI execution, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+OWNER_DECISION_REQUIRED - Stop and ask Thor before extending v011-p2
+```
+
+## v011-p2-s6 Phase 2 Approval Lock
+
+Recorded the v011 Phase 2 approval lock:
+
+```text
+docs/governance/v011-p2-phase-2-approval-lock.md
+docs/reviews/v011-p2-s6-phase-2-approval-lock-review.md
+docs/smoke/v011-p2-s6-phase-2-approval-lock-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records the Phase 2 approval lock only.
+
+v011-p2 is locked complete through v011-p2-s5.
+
+The next phase does not begin automatically.
+
+No runtime work, release work, Git tag, GitHub push, deployment, AI execution, edge watchdog runtime, service restart, self-healing, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p0-s1 - Review all placeholder pages
+```

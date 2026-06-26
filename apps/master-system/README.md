@@ -1661,3 +1661,187 @@ Next step:
 ```text
 v011-p2-s1 - Run doc smoke checks
 ```
+
+## v011-p2-s1 Doc Smoke Checks
+
+Prepared doc smoke checks:
+
+```text
+docs/smoke/v011-p2-s1-doc-smoke-check-plan.md
+docs/reviews/v011-p2-s1-doc-smoke-check-review.md
+docs/smoke/v011-p2-s1-doc-smoke-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No runtime server, API listener, network calls, live health checks, live status checks, database, auth runtime, live control actions, monitoring runtime, alerts, AI execution, edge watchdog runtime, service restart, self-healing, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s2 - Record missing text fixes
+```
+
+## v011-p2-s2 Missing Text Fixes Record
+
+Recorded missing text fix boundaries:
+
+```text
+docs/validation/v011-p2-s2-missing-text-fixes-record.md
+docs/reviews/v011-p2-s2-missing-text-fixes-review.md
+docs/smoke/v011-p2-s2-missing-text-fixes-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No blocking missing text fix, broad documentation rewrite, runtime server, API listener, network calls, live checks, database, AI execution, edge watchdog runtime, Git tag, release publication, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s3 - Update acceptance checklist
+```
+
+## v011-p2-s3 Owner Acceptance Checklist
+
+Updated owner acceptance checklist:
+
+```text
+docs/acceptance-tests/v011-owner-acceptance-checklist.md
+docs/reviews/v011-p2-s3-acceptance-checklist-review.md
+docs/smoke/v011-p2-s3-acceptance-checklist-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Release acceptance, runtime acceptance, and deployment acceptance remain not granted.
+
+No runtime server, API listener, network calls, live checks, database, AI execution, edge watchdog runtime, Git tag, release publication, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s4 - Record release evidence
+```
+
+## v011-p2-s4 Release Evidence Record
+
+Recorded release evidence boundaries:
+
+```text
+docs/evidence/v011-p2-s4-release-evidence-record.md
+docs/reviews/v011-p2-s4-release-evidence-review.md
+docs/smoke/v011-p2-s4-release-evidence-check.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+v0.1.0 remains unreleased.
+
+No Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live checks, database, AI execution, edge watchdog runtime, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v011-p2-s5 - Thor approval gate
+```
+
+## v011-p2-s5 Thor Approval Gate
+
+Recorded Thor approval gate:
+
+```text
+docs/governance/v011-p2-s5-thor-approval-gate.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v011-p2-s5
+```
+
+v0.1.0 remains unreleased.
+
+No Git tag, release publication, GitHub push, deployment, runtime server, API listener, network calls, live checks, database, AI execution, edge watchdog runtime, or dangerous automation is built in this slice.
+
+## v011-p2-s6 Phase 2 Approval Lock
+
+Recorded the v011 Phase 2 approval lock:
+
+```text
+docs/governance/v011-p2-phase-2-approval-lock.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v011_p2_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+v011-p2 is locked complete through v011-p2-s5.
+
+No runtime work, release work, Git tag, GitHub push, deployment, AI execution, edge watchdog runtime, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p0-s1 - Review all placeholder pages
+```

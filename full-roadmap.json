@@ -674,7 +674,7 @@
             {
               "id": "v011-p1",
               "title": "Documentation Updates",
-              "status": "approval_lock",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -715,54 +715,70 @@
                 {
                   "id": "v011-p1-s6",
                   "title": "Phase 1 approval lock",
-                  "status": "ready_for_thor_review",
+                  "status": "approved",
                   "requires_thor_approval": true,
-                  "next_phase_started": false
+                  "next_phase_started": false,
+                  "approved_by": "Thor"
                 }
               ],
               "current_slice": "v011-p1-s6",
               "roadmap_docs_updated": true,
-              "complete_through": "v011-p1-s5",
+              "complete_through": "v011-p1-s6",
               "phase_approval_lock": true,
               "next_phase_started": false
             },
             {
               "id": "v011-p2",
               "title": "Evidence",
-              "status": "locked",
+              "status": "approval_lock",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v011-p2-s1",
                   "title": "Run doc smoke checks",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s2",
                   "title": "Record missing text fixes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s3",
                   "title": "Update acceptance checklist",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s4",
                   "title": "Record release evidence",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s5",
                   "title": "Thor approval gate",
-                  "status": "locked",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v011-p2-s6",
+                  "title": "Phase 2 approval lock",
+                  "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 }
-              ]
+              ],
+              "current_slice": "v011-p2-s6",
+              "complete_through": "v011-p2-s5",
+              "phase_approval_lock": true,
+              "next_phase_started": false
             }
           ]
         },
@@ -8412,23 +8428,23 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v011-p1-s5",
-    "current_slice": "v011-p1-s6",
+    "last_approved_slice": "v011-p2-s5",
+    "current_slice": "v011-p2-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v011-p2-s1",
+    "next_slice": "v012-p0-s1",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v011-p1",
-    "current_phase_title": "Documentation Updates",
-    "next_title": "Run doc smoke checks",
+    "current_phase": "v011-p2",
+    "current_phase_title": "Evidence",
+    "next_title": "Review all placeholder pages",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
     "drifted_slice": "v010-p4-s9",
     "invalid_next_slice_removed": "v010-p4-s10",
     "owner_decision": "Phase 4 is not extended.",
-    "next_phase": "v011-p2",
-    "next_phase_title": "Evidence",
+    "next_phase": "v012-p0",
+    "next_phase_title": "Planning",
     "phase_5_extended": false,
     "phase_5_complete_through": "v010-p5-s5",
     "phase_5_lock_candidate": "v010-p5-s6",
@@ -8485,7 +8501,25 @@
     "roadmap_entries_are_permission_to_build": false,
     "next_slices_begin_automatically": false,
     "v011_p1_phase_1_approval_lock": true,
-    "v011_p1_complete_through": "v011-p1-s5"
+    "v011_p1_complete_through": "v011-p1-s5",
+    "doc_smoke_checks_ready_v011_p2_s1": true,
+    "doc_smoke_checks_owner_run_required": true,
+    "missing_text_fixes_recorded_v011_p2_s2": true,
+    "blocking_missing_text_fix_applied": false,
+    "broad_documentation_rewrite_applied": false,
+    "roadside_only_scope_correction_applied": false,
+    "platform_naming_correction_applied": false,
+    "acceptance_checklist_updated_v011_p2_s3": true,
+    "owner_final_acceptance_required": true,
+    "release_acceptance_granted": false,
+    "runtime_acceptance_granted": false,
+    "deployment_acceptance_granted": false,
+    "release_evidence_recorded_v011_p2_s4": true,
+    "github_push_performed": false,
+    "thor_approval_gate_recorded_v011_p2_s5": true,
+    "thor_approval_gate_locked": false,
+    "v011_p2_phase_2_approval_lock": true,
+    "v011_p2_complete_through": "v011-p2-s5"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8696,6 +8730,24 @@
     "v011_p1_s5_roadmap_docs_update_check": "docs/smoke/v011-p1-s5-roadmap-docs-update-check.md",
     "v011_p1_phase_1_approval_lock": "docs/governance/v011-p1-phase-1-approval-lock.md",
     "v011_p1_s6_phase_1_approval_lock_review": "docs/reviews/v011-p1-s6-phase-1-approval-lock-review.md",
-    "v011_p1_s6_phase_1_approval_lock_check": "docs/smoke/v011-p1-s6-phase-1-approval-lock-check.md"
+    "v011_p1_s6_phase_1_approval_lock_check": "docs/smoke/v011-p1-s6-phase-1-approval-lock-check.md",
+    "v011_p2_s1_doc_smoke_check_plan": "docs/smoke/v011-p2-s1-doc-smoke-check-plan.md",
+    "v011_p2_s1_doc_smoke_check_review": "docs/reviews/v011-p2-s1-doc-smoke-check-review.md",
+    "v011_p2_s1_doc_smoke_check": "docs/smoke/v011-p2-s1-doc-smoke-check.md",
+    "v011_p2_s2_missing_text_fixes_record": "docs/validation/v011-p2-s2-missing-text-fixes-record.md",
+    "v011_p2_s2_missing_text_fixes_review": "docs/reviews/v011-p2-s2-missing-text-fixes-review.md",
+    "v011_p2_s2_missing_text_fixes_check": "docs/smoke/v011-p2-s2-missing-text-fixes-check.md",
+    "v011_owner_acceptance_checklist": "docs/acceptance-tests/v011-owner-acceptance-checklist.md",
+    "v011_p2_s3_acceptance_checklist_review": "docs/reviews/v011-p2-s3-acceptance-checklist-review.md",
+    "v011_p2_s3_acceptance_checklist_check": "docs/smoke/v011-p2-s3-acceptance-checklist-check.md",
+    "v011_p2_s4_release_evidence_record": "docs/evidence/v011-p2-s4-release-evidence-record.md",
+    "v011_p2_s4_release_evidence_review": "docs/reviews/v011-p2-s4-release-evidence-review.md",
+    "v011_p2_s4_release_evidence_check": "docs/smoke/v011-p2-s4-release-evidence-check.md",
+    "v011_p2_s5_thor_approval_gate": "docs/governance/v011-p2-s5-thor-approval-gate.md",
+    "v011_p2_s5_thor_approval_gate_review": "docs/reviews/v011-p2-s5-thor-approval-gate-review.md",
+    "v011_p2_s5_thor_approval_gate_check": "docs/smoke/v011-p2-s5-thor-approval-gate-check.md",
+    "v011_p2_phase_2_approval_lock": "docs/governance/v011-p2-phase-2-approval-lock.md",
+    "v011_p2_s6_phase_2_approval_lock_review": "docs/reviews/v011-p2-s6-phase-2-approval-lock-review.md",
+    "v011_p2_s6_phase_2_approval_lock_check": "docs/smoke/v011-p2-s6-phase-2-approval-lock-check.md"
   }
 }

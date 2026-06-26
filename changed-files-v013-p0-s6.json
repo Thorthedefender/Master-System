@@ -1,0 +1,25 @@
+{
+  "slice": "v013-p0-s6",
+  "changed_files": [
+    "Manifest json/v013-p0-s6-manifest.json",
+    "README.md",
+    "apps/master-system/README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v013-p0-s6.md",
+    "docs/dev-prompts/v013-p0-s6.md",
+    "docs/evidence/v013-p0-s6-visible-readable-evidence-ledger.md",
+    "docs/governance/v013-p0-s6-visible-readable-evidence.md",
+    "docs/progress/v013-p0-s6-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v013-p0-s6-visible-readable-evidence-review.md",
+    "docs/smoke/v013-p0-s6-visible-readable-evidence-check.md",
+    "docs/ui/v013-p0-s6-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v013-p0-s6-master-home-visible-readable-evidence.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p0_s6_check.cmd",
+    "scripts/master_system_v013_p0_s6_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

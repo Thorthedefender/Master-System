@@ -1,0 +1,51 @@
+{
+  "slice": "v013-p0-s4-fix1",
+  "parent_slice": "v013-p0-s4",
+  "title": "Checker alignment fix",
+  "status": "ready_for_thor_review",
+  "classification": "MY EYES ONLY",
+  "reason": "Thor local PowerShell checker run exposed checker-only issues.",
+  "approval_phrase_after_review": "APPROVED: v013-p0-s4",
+  "previous_approved_slice": "v013-p0-s3",
+  "current_review_slice": "v013-p0-s4",
+  "next_slice_after_approval": "v013-p0-s5 - Add scaffold or planned build increment",
+  "fixed": [
+    "PowerShell backtick literal fixed for affected static file path expectation",
+    "CheckNotPath helper added before use"
+  ],
+  "changed_files": [
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p0_s4_check.ps1",
+    "scripts/master_system_v013_p0_s4_fix1_check.cmd",
+    "scripts/master_system_v013_p0_s4_fix1_check.ps1",
+    "docs/progress/v013-p0-s4-evidence.md",
+    "docs/fixes/v013-p0-s4-fix1-checker-alignment.md",
+    "docs/smoke/v013-p0-s4-fix1-checker-alignment-check.md",
+    "docs/reviews/v013-p0-s4-fix1-checker-alignment-review.md",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "Manifest json/v013-p0-s4-fix1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v013_p0_s4_check.cmd",
+  "alternate_run": ".\\scripts\\master_system_v013_p0_s4_fix1_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "safety_boundary": {
+    "scaffold_build_started": false,
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_server_built": false,
+    "api_listener_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "dangerous_automation_built": false,
+    "release_published": false,
+    "deployment_performed": false,
+    "github_push_performed": false,
+    "git_tag_created": false
+  }
+}

@@ -37,19 +37,19 @@ Meaning:
 Market Manager Platform is the overall platform family.
 Roadside Market Manager is the first app inside the Market Manager Platform.
 Master System is the private owner/developer-only system above individual apps.
-The current v012 work is static/read-only/no-live-data foundation work only.
+The current v013 work is static/read-only/no-live-data planning and scaffold-boundary work only.
 ```
 
 ## Current Status
 
 ```text
-Version track: v012 / v0.1.2
-Current phase: v012-p2 - First Visible Static /master Build
-Current slice: v012-p2-s14
-Next planned slice: v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Version track: v013 / v0.1.3
+Current phase: v013-p0 - Planning and scope
+Current slice: v013-p0-s6
+Next planned slice: v013-p0-s7 - Add fallback/error copy
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a Phase 2 approval-lock review layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 visible/readable evidence layer.
 
 ## Static Preview
 
@@ -85,14 +85,21 @@ static rollback notes panel
 owner visual review gate
 static polish pass panel
 phase approval lock panel
+v013 foundation confirmation panel
+v013 safety boundary panel
+v013 not-allowed work panel
+v013 affected files/routes/docs map panel
+v013 planned scaffold increment panel
+v013 visible/readable evidence panel
 ```
 
 ## What Does Not Exist Yet
 
-The current v012 work does not build:
+The current v013 work does not build:
 
 ```text
 localhost route
+runtime dashboard behavior
 runtime router
 runtime server
 API listener
@@ -336,3 +343,46 @@ AI must not approve this gate.
 Checker scripts must not approve this gate.
 
 No localhost route, JavaScript, command runner, runtime server, API listener, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v013-p0-s5 Planned Scaffold Increment
+
+The `/master` direct-file static page now includes a v013 planned scaffold increment panel
+v013 visible/readable evidence panel.
+
+The panel is static/read-only and introduces placeholder visibility zones for roadmap status, evidence ledger, smoke check status, and owner approval gate.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s5_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s5
+```
+
+No Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+
+## v013-p0-s6 Visible Readable Evidence
+
+The `/master` direct-file static page now includes a v013 visible/readable evidence panel.
+
+The panel is static/read-only and shows visible evidence ledger, readable proof chain, smoke evidence link, and owner gate evidence copy.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s6_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s6
+```
+
+No live evidence feed, Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.

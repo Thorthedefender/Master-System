@@ -1,0 +1,16 @@
+{
+  "slice": "v013-p0-s4-fix1",
+  "changed_files": [
+    "Manifest json/v013-p0-s4-fix1-manifest.json",
+    "docs/fixes/v013-p0-s4-fix1-checker-alignment.md",
+    "docs/progress/v013-p0-s4-evidence.md",
+    "docs/reviews/v013-p0-s4-fix1-checker-alignment-review.md",
+    "docs/smoke/v013-p0-s4-fix1-checker-alignment-check.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p0_s4_check.ps1",
+    "scripts/master_system_v013_p0_s4_fix1_check.cmd",
+    "scripts/master_system_v013_p0_s4_fix1_check.ps1"
+  ]
+}

@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v012-p2-s14
-Title: Phase approval lock
+Current slice: v013-p0-s4
+Title: Map affected files/routes/docs
 Status: Verified PASS / ready for Thor review
-Next required action: Owner may approve v012-p2-s14, then proceed to v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Next required action: Owner may approve v013-p0-s4, then proceed to v013-p0-s5 - Add scaffold or planned build increment
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -154,6 +154,123 @@ Next slice: v013-p0-s1 - Confirm finish static foundation, evidence, smoke check
 ```
 
 The Phase 2 approval lock is static and owner-gated only. The next version does not begin automatically. The current slice does not start a server, add localhost routing, add JavaScript, enable controls, connect live data, enable automation, publish, deploy, push, or tag.
+
+
+## v013-p0-s1 Static Foundation Confirmation
+
+```text
+v013 planning track started by owner after v012-p2-s14 approval.
+Mode: static-v013-transition-confirmation-no-runtime
+Previous approved lock: v012-p2-s14
+Current review slice: v013-p0-s1
+Approval phrase: APPROVED: v013-p0-s1
+Next slice: v013-p0-s2 - Define safety boundary
+```
+
+This slice confirms the static foundation, evidence, smoke checks, rollback notes, and v0.1 lock chain before Dev Dashboard roadmap visibility scaffold work continues. It does not build a Dev Dashboard runtime, localhost route, runtime server, API listener, API route, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+## v013-p0-s2 Safety Boundary Definition
+
+```text
+Previous approved slice: v013-p0-s1
+Current review slice: v013-p0-s2
+Mode: static-v013-safety-boundary-definition-no-runtime
+Approval phrase: APPROVED: v013-p0-s2
+Next slice: v013-p0-s3 - Define not-allowed work
+```
+
+This slice defines the safety boundary for v013 before Dev Dashboard roadmap visibility scaffold work proceeds.
+
+Allowed now:
+
+```text
+static text
+static page copy
+planning documentation
+review evidence
+acceptance checklist text
+progress evidence
+roadmap metadata
+manifest metadata
+smoke-check anchors
+checker wrappers
+```
+
+Locked in this slice:
+
+```text
+Dev Dashboard runtime
+localhost route
+runtime router
+runtime server
+API listener
+API route
+API write
+JavaScript behavior
+enabled controls
+command runner
+live data connection
+database write
+automation
+dangerous automation
+release publishing
+deployment
+GitHub push
+Git tag creation
+```
+
+
+## v013-p0-s3 Not-Allowed Work Definition
+
+```text
+Previous approved slice: v013-p0-s2
+Current review slice: v013-p0-s3
+Mode: static-v013-not-allowed-work-definition-no-runtime
+Approval phrase: APPROVED: v013-p0-s3
+Next slice: v013-p0-s4 - Map affected files/routes/docs
+```
+
+This slice defines the work that must stay locked before affected files, routes, and docs are mapped.
+
+Allowed now:
+
+```text
+static text
+static page copy
+planning documentation
+review evidence
+acceptance checklist text
+progress evidence
+roadmap metadata
+manifest metadata
+smoke-check anchors
+checker wrappers
+```
+
+Not allowed in this slice:
+
+```text
+Dev Dashboard runtime
+runtime dashboard behavior
+localhost route
+runtime router
+runtime server
+API listener
+API route
+API write
+JavaScript behavior
+enabled controls
+command runner
+live data connection
+database write
+automation
+dangerous automation
+release publishing
+deployment
+GitHub push
+Git tag creation
+```
 
 ## Expanded Roadmap
 
@@ -16521,6 +16638,49 @@ Status: `planned`
 - `v207-p5-s7` — Record owner decision
 - `v207-p5-s8` — Lock phase/version
 
+
+## v013-p0-s4 Affected Files Routes Docs Map
+
+```text
+Previous approved slice: v013-p0-s3
+Current review slice: v013-p0-s4
+Mode: static-v013-affected-files-routes-docs-map-no-runtime
+Approval phrase: APPROVED: v013-p0-s4
+Next slice: v013-p0-s5 - Add scaffold or planned build increment
+```
+
+This slice maps the affected static file, route surface, and documentation records before the Dev Dashboard roadmap visibility scaffold receives any build increment.
+
+Affected static file:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Affected route surface:
+
+```text
+/master direct-file static preview only
+```
+
+Affected documentation map:
+
+```text
+docs/ui
+docs/governance
+docs/reviews
+docs/smoke
+docs/acceptance-tests
+docs/progress
+docs/dev-prompts
+docs/releases
+full-roadmap.md
+full-roadmap.json
+Manifest json
+```
+
+No Dev Dashboard runtime, scaffold build increment, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
 ## Current Global Not-Built State
 
 ```text
@@ -16544,3 +16704,91 @@ deployment_performed: false
 ```text
 The roadmap is complete only when the version target is built, checked, visually reviewed where applicable, documented, rollback/rescue evidence exists, and Thor explicitly approves the phase or version lock.
 ```
+
+
+---
+
+## v013-p0-s4-fix1 - Checker Alignment
+
+Status: ready for Thor review.
+
+Purpose: correct checker-only issues found during Thor's local PowerShell run for `v013-p0-s4`.
+
+Fixed:
+
+- PowerShell backtick literal fixed for the affected static file path expectation.
+- `CheckNotPath` helper added before use.
+
+Current review slice remains `v013-p0-s4`.
+
+Last owner-approved slice remains `v013-p0-s3`.
+
+Approval phrase after successful review remains:
+
+```text
+APPROVED: v013-p0-s4
+```
+
+Safety boundary:
+
+- No scaffold build begins in this fix.
+- No localhost route is created.
+- No runtime server is built.
+- No API route is added.
+- No JavaScript behavior is added.
+- No enabled controls are added.
+- No command runner is added.
+- No live data is connected.
+- No automation is enabled.
+
+
+---
+
+## v013-p0-s5 Planned Scaffold Increment
+
+```text
+Previous approved slice: v013-p0-s4
+Current review slice: v013-p0-s5
+Mode: static-v013-planned-scaffold-increment-no-runtime
+Approval phrase: APPROVED: v013-p0-s5
+Next slice: v013-p0-s6 - Add visible/readable evidence
+```
+
+This slice adds the first static/read-only Dev Dashboard roadmap visibility scaffold increment to the Master System Home direct-file preview.
+
+Visible static scaffold zones:
+
+```text
+Roadmap status placeholder
+Evidence ledger placeholder
+Smoke check status placeholder
+Owner approval gate placeholder
+```
+
+This is static page copy only. It does not build the Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+---
+
+## v013-p0-s6 Visible Readable Evidence
+
+```text
+Previous approved slice: v013-p0-s5
+Current review slice: v013-p0-s6
+Mode: static-v013-visible-readable-evidence-no-runtime
+Approval phrase: APPROVED: v013-p0-s6
+Next slice: v013-p0-s7 - Add fallback/error copy
+```
+
+This slice adds static/read-only visible evidence to the Master System Home direct-file preview.
+
+Visible static evidence items:
+
+```text
+Visible evidence ledger
+Readable proof chain
+Smoke evidence link
+Owner gate evidence
+```
+
+This is static page copy only. It does not build a live evidence feed, Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.

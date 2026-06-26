@@ -1,0 +1,23 @@
+{
+  "slice": "v012-p2-s10",
+  "changed_files": [
+    "README.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "Manifest json/v012-p2-s10-manifest.json",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "scripts/master_system_v012_p2_s10_check.cmd",
+    "scripts/master_system_v012_p2_s10_check.ps1",
+    "docs/acceptance-tests/v012-p2-s10.md",
+    "docs/dev-prompts/v012-p2-s10.md",
+    "docs/progress/v012-p2-s10-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v012-p2-s10-smoke-checks-review.md",
+    "docs/smoke/v012-p2-s10-master-home-static-smoke-checks.md",
+    "docs/ui/v012-p2-s10-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v012-p2-s10-master-home-smoke-checks.md",
+    "apps/master-system/README.md",
+    "apps/master-system/web/routes/master/index.html"
+  ]
+}

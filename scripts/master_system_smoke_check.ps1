@@ -300,6 +300,549 @@ CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "No AI execution is
 CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "No dangerous automation is built in this slice"
 CheckText "docs\reviews\v011-p2-s6-phase-2-approval-lock-review.md" "Phase 2 approval lock recorded"
 CheckText "docs\smoke\v011-p2-s6-phase-2-approval-lock-check.md" "v011-p2 Phase 2 approval lock recorded"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "v012-p0-s1 - Review all placeholder pages"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "This slice does not implement pages"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "A placeholder page review is not permission to build the page"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No placeholder page is implemented in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No API route is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No runtime server is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No API listener is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No AI execution is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p0-s1-placeholder-pages-review-summary.md" "Placeholder page review track started"
+CheckText "docs\smoke\v012-p0-s1-placeholder-pages-review-check.md" "Placeholder page review track started"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "v012-p0-s2 - Record placeholder page gaps"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "Manifest JSON files are kept under"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "A placeholder gap record is not permission to build"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No placeholder page is implemented in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No API route is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No runtime server is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No API listener is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No AI execution is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p0-s2-placeholder-page-gaps-review.md" "Placeholder page gaps record created"
+CheckText "docs\smoke\v012-p0-s2-placeholder-page-gaps-check.md" "Placeholder page gaps record created"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "v012-p0-s3 - Owner decision gate"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "APPROVED: v012-p0-s3"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "Passing checks alone does not approve this gate"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No direction begins automatically"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "This slice does not approve placeholder page implementation"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No placeholder page is implemented in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No AI execution is built in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p0-s3-owner-decision-gate-review.md" "Owner decision gate recorded"
+CheckText "docs\smoke\v012-p0-s3-owner-decision-gate-check.md" "Owner decision gate recorded"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "v012-p0-s4 - Confirm disabled automation warnings"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "Automation disabled."
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No live action is performed."
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "Owner approval required before enabling this behavior."
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "This slice does not enable automation"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No automation is enabled in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No dangerous automation is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No service restart is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No self-healing is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No placeholder page is implemented in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No API route is added in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No runtime server is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No API listener is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p0-s4-disabled-automation-warnings-review.md" "Disabled automation warnings confirmed"
+CheckText "docs\smoke\v012-p0-s4-disabled-automation-warnings-check.md" "Disabled automation warnings confirmed"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "v012-p0-s5 - Thor approval to begin"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "APPROVED: v012-p0-s5"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "Passing checks alone does not begin the next phase"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "This slice does not begin implementation automatically"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "This slice does not approve placeholder page implementation"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No automation is enabled in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No dangerous automation is built in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No placeholder page is implemented in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p0-s5-thor-approval-to-begin-review.md" "Thor approval-to-begin gate recorded"
+CheckText "docs\smoke\v012-p0-s5-thor-approval-to-begin-check.md" "Thor approval-to-begin gate recorded"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "v012-p0-s6 - Phase 0 approval lock"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "v012-p0 is locked complete through v012-p0-s5"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No next phase is started in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No automation is enabled in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No dangerous automation is built in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No placeholder page is implemented in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p0-s6-phase-0-approval-lock-review.md" "Phase 0 approval lock recorded"
+CheckText "docs\smoke\v012-p0-s6-phase-0-approval-lock-check.md" "Phase 0 approval lock recorded"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "v012-p1-s1 - Normalize /master routes"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "Canonical Route Prefix"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "/master"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not start a runtime server"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not add API routes"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not connect live data"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not enable automation"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No runtime server is built in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No API listener is built in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No API route is added in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No live data is connected in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No automation is enabled in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No dangerous automation is built in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p1-s1-master-route-normalization-review.md" "Master route normalization recorded"
+CheckText "docs\smoke\v012-p1-s1-master-route-normalization-check.md" "Master route normalization recorded"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "v012-p1-s2 - Record route normalization gaps"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to build"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to add API routes"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to connect live data"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to enable automation"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No runtime server is built in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No API listener is built in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No API route is added in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No live data is connected in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No automation is enabled in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No dangerous automation is built in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p1-s2-route-normalization-gaps-review.md" "Route normalization gaps recorded"
+CheckText "docs\smoke\v012-p1-s2-route-normalization-gaps-check.md" "Route normalization gaps recorded"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "v012-p1-s3 - Owner decision gate"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "APPROVED: v012-p1-s3"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "Visible code begins after Thor approves a future implementation direction"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No direction begins automatically"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No visible-code implementation is started in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No runtime router is built in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No live data is connected in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No automation is enabled in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p1-s3-owner-decision-gate-review.md" "Owner decision gate recorded"
+CheckText "docs\smoke\v012-p1-s3-owner-decision-gate-check.md" "Owner decision gate recorded"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "v012-p1-s4 - Adopt expanded build-depth roadmap rule"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Original roadmap = strategic order"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Expanded phases and slices = tactical build depth"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Defining things alone does not build the thing"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Coding-heavy phase: 15-25+ slices"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Runtime/security/automation-heavy phase: 20-40+ slices"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Each roadmap version may add phases as needed"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "A slice should not exist only as paperwork"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No visible-code implementation is started in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No live data is connected in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p1-s4-expanded-build-depth-roadmap-rule-review.md" "Expanded build-depth roadmap rule recorded"
+CheckText "docs\smoke\v012-p1-s4-expanded-build-depth-roadmap-rule-check.md" "Expanded build-depth roadmap rule recorded"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p1-s5 - Map first visible-code phase candidates"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p2-s1 - First visible-code phase plan"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No visible-code implementation is started in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No runtime server is built in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No API route is added in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No live data is connected in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p1-s5-visible-code-candidate-map-review.md" "First visible-code phase candidates mapped"
+CheckText "docs\smoke\v012-p1-s5-visible-code-candidate-map-check.md" "First visible-code phase candidates mapped"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1-s6 - Phase 1 approval lock"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1 is locked complete through v012-p1-s5"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p2-s1 - First visible-code phase plan"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No visible-code implementation is started in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No live data is connected in this slice"
+CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p1-s6-phase-1-approval-lock-review.md" "Phase 1 approval lock recorded"
+CheckText "docs\smoke\v012-p1-s6-phase-1-approval-lock-check.md" "Phase 1 approval lock recorded"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "v012-p2-s1 - First visible-code phase plan"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "static/read-only/no-live-data visible code"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "Master System Home"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "Master Console Status"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "Dev Console Progress"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "v012-p2-s2 - Choose first /master screen target"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "No visible code is added in this slice"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "No visible-code implementation is started in this slice"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "No runtime server is built in this slice"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "No API route is added in this slice"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "No live data is connected in this slice"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p2-s1-first-visible-code-phase-plan-review.md" "First visible-code phase plan recorded"
+CheckText "docs\smoke\v012-p2-s1-first-visible-code-phase-plan-check.md" "First visible-code phase plan recorded"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "v012-p2-s2 - Choose first /master screen target"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "Master System Home"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "/master"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "apps/master-system/web/routes/master/index.html"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "top-level /master entry point"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "v012-p2-s3 - Add static screen scaffold"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "This slice chooses the target only"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No visible code is added in this slice"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No visible-code implementation is started in this slice"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No static screen scaffold is added in this slice"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No runtime server is built in this slice"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No API route is added in this slice"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No live data is connected in this slice"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p2-s2-first-master-screen-target-review.md" "First visible-code target chosen"
+CheckText "docs\smoke\v012-p2-s2-first-master-screen-target-check.md" "First visible-code target chosen"
+CheckText "apps\master-system\web\routes\master\index.html" "Master System Home"
+CheckText "apps\master-system\web\routes\master\index.html" "MY EYES ONLY"
+CheckText "apps\master-system\web\routes\master\index.html" "data-master-route"
+CheckText "apps\master-system\web\routes\master\index.html" "data-slice"
+CheckText "apps\master-system\web\routes\master\index.html" "Static / Read-only / No live data"
+CheckText "apps\master-system\web\routes\master\index.html" "Master Console"
+CheckText "apps\master-system\web\routes\master\index.html" "Dev Console"
+CheckText "apps\master-system\web\routes\master\index.html" "AI / Lab Boundary"
+CheckText "apps\master-system\web\routes\master\index.html" "Runtime server"
+CheckText "apps\master-system\web\routes\master\index.html" "Not built"
+CheckText "apps\master-system\web\routes\master\index.html" "API listener"
+CheckText "apps\master-system\web\routes\master\index.html" "Live data connection"
+CheckText "apps\master-system\web\routes\master\index.html" "Not connected"
+CheckText "apps\master-system\web\routes\master\index.html" "Automation disabled. No live action is performed."
+CheckText "docs\ui\v012-p2-s3-master-home-static-scaffold.md" "v012-p2-s3 - Add static screen scaffold"
+CheckText "docs\ui\v012-p2-s3-master-home-static-scaffold.md" "No navigation entry is added in this slice"
+CheckText "docs\ui\v012-p2-s3-master-home-static-scaffold.md" "No runtime server is built in this slice"
+CheckText "docs\ui\v012-p2-s3-master-home-static-scaffold.md" "No API route is added in this slice"
+CheckText "docs\reviews\v012-p2-s3-static-screen-scaffold-review.md" "First visible code added"
+CheckText "docs\smoke\v012-p2-s3-static-screen-scaffold-check.md" "Static Master System Home scaffold added"
+CheckText "apps\master-system\web\routes\master\index.html" "Static navigation preview"
+CheckText "apps\master-system\web\routes\master\index.html" "data-nav-mode"
+CheckText "apps\master-system\web\routes\master\index.html" "static-no-live-action"
+CheckText "apps\master-system\web\routes\master\index.html" "Master Home"
+CheckText "apps\master-system\web\routes\master\index.html" "Master Console"
+CheckText "apps\master-system\web\routes\master\index.html" "Dev Console"
+CheckText "apps\master-system\web\routes\master\index.html" "AI / Lab Boundary"
+CheckText "apps\master-system\web\routes\master\index.html" "Preview-only destination"
+CheckText "apps\master-system\web\routes\master\index.html" "No runtime control exists"
+CheckText "apps\master-system\web\routes\master\index.html" "No model execution exists"
+CheckText "docs\ui\v012-p2-s4-master-home-static-navigation.md" "v012-p2-s4 - Add navigation entry"
+CheckText "docs\ui\v012-p2-s4-master-home-static-navigation.md" "No empty state is added in this slice"
+CheckText "docs\ui\v012-p2-s4-master-home-static-navigation.md" "No JavaScript is added in this slice"
+CheckText "docs\ui\v012-p2-s4-master-home-static-navigation.md" "No runtime server is built in this slice"
+CheckText "docs\reviews\v012-p2-s4-static-navigation-entry-review.md" "Static navigation entry added"
+CheckText "docs\smoke\v012-p2-s4-static-navigation-entry-check.md" "Static navigation entry added"
+CheckText "apps\master-system\web\routes\master\index.html" "data-empty-state"
+CheckText "apps\master-system\web\routes\master\index.html" "static-no-live-data"
+CheckText "apps\master-system\web\routes\master\index.html" "Empty state · safe by default"
+CheckText "apps\master-system\web\routes\master\index.html" "Nothing live is connected yet"
+CheckText "apps\master-system\web\routes\master\index.html" "No live data loaded."
+CheckText "apps\master-system\web\routes\master\index.html" "No actions available."
+CheckText "apps\master-system\web\routes\master\index.html" "No automation running."
+CheckText "apps\master-system\web\routes\master\index.html" "Future cards will start as fixture-backed and read-only."
+CheckText "docs\ui\v012-p2-s5-master-home-static-empty-state.md" "v012-p2-s5 - Add empty state"
+CheckText "docs\ui\v012-p2-s5-master-home-static-empty-state.md" "No fixture data is added in this slice"
+CheckText "docs\ui\v012-p2-s5-master-home-static-empty-state.md" "No JavaScript is added in this slice"
+CheckText "docs\ui\v012-p2-s5-master-home-static-empty-state.md" "No runtime server is built in this slice"
+CheckText "docs\reviews\v012-p2-s5-static-empty-state-review.md" "Static empty state added"
+CheckText "docs\smoke\v012-p2-s5-static-empty-state-check.md" "Static empty state added"
+CheckText "apps\master-system\web\routes\master\index.html" "fixture-backed-read-only"
+CheckText "apps\master-system\web\routes\master\index.html" "Read-only fixture cards:"
+CheckText "apps\master-system\web\routes\master\index.html" "These values are local fixture data only."
+CheckText "apps\master-system\web\routes\master\index.html" "not API-backed"
+CheckText "apps\master-system\web\routes\master\index.html" "not database-backed"
+CheckText "apps\master-system\web\routes\master\index.html" "not connected to automation"
+CheckText "apps\master-system\web\routes\master\index.html" "Master Console"
+CheckText "apps\master-system\web\routes\master\index.html" "Dev Console"
+CheckText "apps\master-system\web\routes\master\index.html" "AI / Lab Boundary"
+CheckText "apps\master-system\web\routes\master\index.html" "Edge Watchdog"
+CheckText "apps\master-system\web\fixtures\v012-p2-s6-master-home-cards.json" "fixture-backed-read-only-no-live-data"
+CheckText "apps\master-system\web\fixtures\v012-p2-s6-master-home-cards.json" "read-only fixture"
+CheckText "apps\master-system\web\fixtures\v012-p2-s6-master-home-cards.json" "Local fixture only. Not live data."
+CheckText "docs\ui\v012-p2-s6-master-home-fixture-backed-read-only-cards.md" "v012-p2-s6 - Add fixture-backed read-only cards"
+CheckText "docs\ui\v012-p2-s6-master-home-fixture-backed-read-only-cards.md" "No disabled control panel is added in this slice"
+CheckText "docs\ui\v012-p2-s6-master-home-fixture-backed-read-only-cards.md" "No JavaScript is added in this slice"
+CheckText "docs\ui\v012-p2-s6-master-home-fixture-backed-read-only-cards.md" "No runtime server is built in this slice"
+CheckText "docs\reviews\v012-p2-s6-fixture-backed-read-only-cards-review.md" "Fixture-backed read-only cards added"
+CheckText "docs\smoke\v012-p2-s6-fixture-backed-read-only-cards-check.md" "Fixture-backed read-only cards added"
+CheckText "apps\master-system\web\routes\master\index.html" "Disabled control preview"
+CheckText "apps\master-system\web\routes\master\index.html" "data-control-mode"
+CheckText "apps\master-system\web\routes\master\index.html" "disabled-review-only"
+CheckText "apps\master-system\web\routes\master\index.html" "data-control-state"
+CheckText "apps\master-system\web\routes\master\index.html" "Restart Service"
+CheckText "apps\master-system\web\routes\master\index.html" "Run Smoke Check"
+CheckText "apps\master-system\web\routes\master\index.html" "Open AI Review"
+CheckText "apps\master-system\web\routes\master\index.html" "Deploy Changes"
+CheckText "apps\master-system\web\routes\master\index.html" "Control lock: visual only, read-only, no API writes, no automation, no command runner, no deployment."
+CheckText "apps\master-system\web\routes\master\index.html" "No service restart action is built."
+CheckText "apps\master-system\web\routes\master\index.html" "No command execution is connected."
+CheckText "apps\master-system\web\routes\master\index.html" "No AI execution is connected."
+CheckText "apps\master-system\web\routes\master\index.html" "No deployment action is built."
+CheckText "docs\ui\v012-p2-s7-master-home-disabled-controls.md" "v012-p2-s7 - Add disabled controls"
+CheckText "docs\ui\v012-p2-s7-master-home-disabled-controls.md" "No enabled controls are added in this slice"
+CheckText "docs\ui\v012-p2-s7-master-home-disabled-controls.md" "No JavaScript is added in this slice"
+CheckText "docs\ui\v012-p2-s7-master-home-disabled-controls.md" "No runtime server is built in this slice"
+CheckText "docs\ui\v012-p2-s7-master-home-disabled-controls.md" "No API write is added in this slice"
+CheckText "docs\reviews\v012-p2-s7-disabled-controls-review.md" "Disabled controls added"
+CheckText "docs\smoke\v012-p2-s7-disabled-controls-check.md" "Disabled controls added"
+CheckText "apps\master-system\web\routes\master\index.html" "Offline / error copy preview"
+CheckText "apps\master-system\web\routes\master\index.html" "data-error-offline-copy"
+CheckText "apps\master-system\web\routes\master\index.html" "static-review-only"
+CheckText "apps\master-system\web\routes\master\index.html" "Offline Mode"
+CheckText "apps\master-system\web\routes\master\index.html" "Data Unavailable"
+CheckText "apps\master-system\web\routes\master\index.html" "Action Blocked"
+CheckText "apps\master-system\web\routes\master\index.html" "fail closed"
+CheckText "apps\master-system\web\routes\master\index.html" "No live data is connected."
+CheckText "apps\master-system\web\routes\master\index.html" "Controls remain disabled."
+CheckText "apps\master-system\web\routes\master\index.html" "No command, restart, AI, automation, or deployment action is available."
+CheckText "docs\ui\v012-p2-s8-master-home-error-offline-copy.md" "v012-p2-s8 - Add error/offline copy"
+CheckText "docs\ui\v012-p2-s8-master-home-error-offline-copy.md" "No visual inspection checklist is added in this slice"
+CheckText "docs\ui\v012-p2-s8-master-home-error-offline-copy.md" "No JavaScript is added in this slice"
+CheckText "docs\ui\v012-p2-s8-master-home-error-offline-copy.md" "No runtime server is built in this slice"
+CheckText "docs\ui\v012-p2-s8-master-home-error-offline-copy.md" "No API write is added in this slice"
+CheckText "docs\reviews\v012-p2-s8-error-offline-copy-review.md" "Static error/offline copy added"
+CheckText "docs\smoke\v012-p2-s8-error-offline-copy-check.md" "Static error/offline copy added"
+CheckText "apps\master-system\web\routes\master\index.html" "Owner visual inspection checklist"
+CheckText "apps\master-system\web\routes\master\index.html" "data-visual-inspection"
+CheckText "apps\master-system\web\routes\master\index.html" "static-file-preview"
+CheckText "apps\master-system\web\routes\master\index.html" "Open the static file directly"
+CheckText "apps\master-system\web\routes\master\index.html" "localhost routing"
+CheckText "apps\master-system\web\routes\master\index.html" "Owner-only framing"
+CheckText "apps\master-system\web\routes\master\index.html" "No live behavior"
+CheckText "apps\master-system\web\routes\master\index.html" "no login, no API call, no command runner, no automation, and no deployment exists"
+CheckText "apps\master-system\web\routes\master\index.html" "future server route should use the canonical /master route first"
+CheckText "apps\master-system\web\routes\master\index.html" "/master-home"
+CheckText "apps\master-system\web\routes\master\index.html" "/master-console"
+CheckText "docs\ui\v012-p2-s9-master-home-visual-inspection-checklist.md" "v012-p2-s9 - Add visual inspection checklist"
+CheckText "docs\ui\v012-p2-s9-master-home-visual-inspection-checklist.md" "No localhost route is built in this slice"
+CheckText "docs\ui\v012-p2-s9-master-home-visual-inspection-checklist.md" "No runtime server is built in this slice"
+CheckText "docs\routes\v012-p2-s9-localhost-route-timing-note.md" "http://localhost:8000/master"
+CheckText "docs\routes\v012-p2-s9-localhost-route-timing-note.md" "v012 / v0.1.2 = static visual foundation"
+CheckText "docs\routes\v012-p2-s9-localhost-route-timing-note.md" "v020 / v0.2.x or next approved server-boundary track"
+CheckText "docs\reviews\v012-p2-s9-visual-inspection-checklist-review.md" "Static visual inspection checklist added"
+CheckText "docs\smoke\v012-p2-s9-visual-inspection-checklist-check.md" "Static visual inspection checklist added"
+CheckText "docs\fixes\v012-p2-s9-fix1-roadmap-localhost-route-alignment.md" "v020-p0 - Localhost Route / Server Boundary Planning"
+CheckText "docs\fixes\v012-p2-s9-fix1-roadmap-localhost-route-alignment.md" "http://localhost:8000/master"
+CheckText "docs\roadmap\v012-p2-s9-fix1-future-localhost-route-roadmap.md" "v020-p0 - Localhost Route / Server Boundary Planning"
+CheckText "docs\roadmap\v012-p2-s9-fix1-future-localhost-route-roadmap.md" "/master-home"
+CheckText "docs\roadmap\v012-p2-s9-fix1-future-localhost-route-roadmap.md" "/master-console"
+CheckText "full-roadmap.md" "Roadmap Alignment - Future Localhost Route / Server Boundary"
+CheckText "full-roadmap.md" "v020-p0 - Localhost Route / Server Boundary Planning"
+CheckText "full-roadmap.md" "http://localhost:8000/master"
+CheckText "docs\reviews\v012-p2-s9-fix1-roadmap-alignment-review.md" "Roadmap alignment fixed"
+CheckText "docs\smoke\v012-p2-s9-fix1-roadmap-alignment-check.md" "Roadmap now records future localhost route/server-boundary work"
+CheckText "docs\fixes\v012-p2-s9-fix2-checker-alignment.md" "last_approved_slice: v012-p2-s9"
+CheckText "docs\fixes\v012-p2-s9-fix2-checker-alignment.md" "current_status: ready_for_thor_review"
+CheckText "docs\smoke\v012-p2-s9-fix2-checker-alignment-check.md" "Checker expectations aligned"
+CheckText "full-roadmap.md" "Approved Expansion Model"
+CheckText "full-roadmap.md" "Original roadmap = strategic order"
+CheckText "full-roadmap.md" "Expanded phases and slices = tactical build depth"
+CheckText "full-roadmap.md" "v012-p2 - First Visible Static /master Build"
+CheckText "full-roadmap.md" "v020-p0 - Localhost Route / Server Boundary Planning"
+CheckText "full-roadmap.md" "http://localhost:8000/master"
+CheckText "README.md" "# Master System"
+CheckText "README.md" "What This Is"
+CheckText "README.md" "Static Preview"
+CheckText "README.md" "What Exists Now"
+CheckText "README.md" "What Does Not Exist Yet"
+CheckText "README.md" "Roadmap Summary"
+CheckText "README.md" "Repository Layout"
+CheckText "README.md" "Development Rules"
+CheckText "README.md" "How To Verify"
+CheckText "README.md" "Source Of Truth"
+CheckText "docs\fixes\v012-p2-s9-fix3-readme-purpose-correction.md" "README.md had drifted into slice/update notes"
+CheckText "docs\roadmap\v012-p2-s9-fix3-approved-expansion-roadmap.md" "v020-p0 - Localhost Route / Server Boundary Planning"
+CheckText "docs\reviews\v012-p2-s9-fix3-review.md" "Roadmap expansion made explicit"
+CheckText "docs\smoke\v012-p2-s9-fix3-smoke-check.md" "readme_project_purpose_restored: true"
+CheckJsonText "full-roadmap.json" '"approved_expanded_build_depth_roadmap_visible_in_full_roadmap_json": true'
+CheckJsonText "full-roadmap.json" '"approved_expanded_build_depth_roadmap_visible_in_full_roadmap_md": true'
+CheckJsonText "full-roadmap.json" '"readme_project_purpose_restored": true'
+CheckJsonText "full-roadmap.json" '"readme_no_longer_slice_log_first": true'
+CheckJsonText "full-roadmap.json" '"approved_expanded_build_depth_roadmap"'
+CheckJsonText "full-roadmap.json" '"v020-p0"'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s9_fix3_manifest": "Manifest json/v012-p2-s9-fix3-manifest.json"' 
+CheckJsonText "full-roadmap.json" '"checker_alignment_fixed_v012_p2_s9_fix2": true'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
+CheckJsonText "full-roadmap.json" '"localhost_route_plan_added_to_roadmap": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s9_fix2_manifest": "Manifest json/v012-p2-s9-fix2-manifest.json"' 
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke check panel"
+CheckText "apps\master-system\web\routes\master\index.html" "data-smoke-checks"
+CheckText "apps\master-system\web\routes\master\index.html" "static-smoke-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v012_p2_s10_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_smoke_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "RESULT: PASS"
+CheckText "apps\master-system\web\routes\master\index.html" "No runtime server is started."
+CheckText "apps\master-system\web\routes\master\index.html" "No API listener is started."
+CheckText "apps\master-system\web\routes\master\index.html" "No command runner is connected."
+CheckText "apps\master-system\web\routes\master\index.html" "No automation is enabled."
+CheckText "apps\master-system\web\routes\master\index.html" "Passing smoke checks does not approve work."
+CheckText "docs\ui\v012-p2-s10-master-home-smoke-checks.md" "v012-p2-s10 - Add smoke checks"
+CheckText "docs\ui\v012-p2-s10-master-home-smoke-checks.md" "static repository check only"
+CheckText "docs\ui\v012-p2-s10-master-home-smoke-checks.md" "No runtime server is built in this slice"
+CheckText "docs\reviews\v012-p2-s10-smoke-checks-review.md" "Static smoke checks added"
+CheckText "docs\smoke\v012-p2-s10-master-home-static-smoke-checks.md" "Static smoke checks added"
+CheckText "docs\progress\v012-p2-s10-evidence.md" "Static smoke checks added for the Master System Home page"
+CheckText "docs\acceptance-tests\v012-p2-s10.md" "Slice: v012-p2-s10 - Add smoke checks"
+CheckText "docs\dev-prompts\v012-p2-s10.md" "Add smoke checks for the static Master System Home page"
+CheckPath "docs\ui\v012-p2-s10-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v012_p2_s10_check.cmd"
+CheckPath "scripts\master_system_v012_p2_s10_check.ps1"
+CheckPath "Manifest json\v012-p2-s10-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
+CheckJsonText "full-roadmap.json" '"static_master_home_smoke_checks_added_v012_p2_s10": true'
+CheckJsonText "full-roadmap.json" '"smoke_checks_added_for_p2_static_page": true'
+CheckJsonText "full-roadmap.json" '"smoke_check_mode": "static-repository-check-only-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v012_p2_s10_manifest": "Manifest json/v012-p2-s10-manifest.json"'
+
+CheckText "apps\master-system\web\routes\master\index.html" "Rollback notes panel"
+CheckText "apps\master-system\web\routes\master\index.html" "data-rollback-notes"
+CheckText "apps\master-system\web\routes\master\index.html" "static-rollback-notes-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "Restore the previous static file snapshot"
+CheckText "apps\master-system\web\routes\master\index.html" "docs/ui/v012-p2-s11-master-home-previous-index-snapshot.html.txt"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v012_p2_s11_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v012_p2_s10_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No rollback script is executed."
+CheckText "apps\master-system\web\routes\master\index.html" "No automatic rollback is built."
+CheckText "apps\master-system\web\routes\master\index.html" "No file overwrite is performed from the UI."
+CheckText "docs\ui\v012-p2-s11-master-home-rollback-notes.md" "v012-p2-s11 - Add rollback notes"
+CheckText "docs\rollback\v012-p2-s11-master-home-rollback-notes.md" "No rollback script is executed."
+CheckText "docs\rollback\v012-p2-s11-master-home-rollback-notes.md" "No automatic rollback is built."
+CheckText "docs\rollback\v012-p2-s11-master-home-rollback-notes.md" "No file overwrite is performed from the UI."
+CheckText "docs\smoke\v012-p2-s11-master-home-rollback-notes-check.md" "Static rollback notes added"
+CheckPath "scripts\master_system_v012_p2_s11_check.cmd"
+CheckPath "scripts\master_system_v012_p2_s11_check.ps1"
+CheckPath "docs\ui\v012-p2-s11-master-home-previous-index-snapshot.html.txt"
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"static_master_home_rollback_notes_added_v012_p2_s11": true'
+CheckJsonText "full-roadmap.json" '"rollback_notes_added_for_p2_static_page": true'
+CheckJsonText "full-roadmap.json" '"rollback_note_mode": "static-repository-note-only-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v012_p2_s11_manifest": "Manifest json/v012-p2-s11-manifest.json"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "Owner visual review gate"
+CheckText "apps\master-system\web\routes\master\index.html" "data-owner-visual-review-gate"
+CheckText "apps\master-system\web\routes\master\index.html" "owner-approval-required-static-review-only"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v012-p2-s12"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v012_p2_s12_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "AI must not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "Checker scripts must not approve this gate."
+CheckText "docs\ui\v012-p2-s12-master-home-owner-visual-review-gate.md" "v012-p2-s12 - Owner visual review gate"
+CheckText "docs\governance\v012-p2-s12-owner-visual-review-gate.md" "APPROVED: v012-p2-s12"
+CheckText "docs\governance\v012-p2-s12-owner-visual-review-gate.md" "Passing checks alone does not approve this gate."
+CheckText "docs\governance\v012-p2-s12-owner-visual-review-gate.md" "AI must not approve this gate."
+CheckText "docs\governance\v012-p2-s12-owner-visual-review-gate.md" "Checker scripts must not approve this gate."
+CheckText "docs\smoke\v012-p2-s12-owner-visual-review-gate-check.md" "Owner visual review gate added"
+CheckText "docs\reviews\v012-p2-s12-owner-visual-review-gate-review.md" "Owner visual review gate added"
+CheckText "docs\progress\v012-p2-s12-evidence.md" "Owner visual review gate added for the Master System Home page"
+CheckText "docs\acceptance-tests\v012-p2-s12.md" "Slice: v012-p2-s12 - Owner visual review gate"
+CheckText "docs\dev-prompts\v012-p2-s12.md" "Add the owner visual review gate for the static Master System Home page"
+CheckPath "scripts\master_system_v012_p2_s12_check.cmd"
+CheckPath "scripts\master_system_v012_p2_s12_check.ps1"
+CheckPath "docs\ui\v012-p2-s12-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json\v012-p2-s12-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"static_master_home_owner_visual_review_gate_added_v012_p2_s12": true'
+CheckJsonText "full-roadmap.json" '"owner_visual_review_gate_added_for_p2_static_page": true'
+CheckJsonText "full-roadmap.json" '"owner_visual_review_gate_mode": "owner-approval-gate-static-review-only-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v012_p2_s12_manifest": "Manifest json/v012-p2-s12-manifest.json"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "Polish pass"
+CheckText "apps\master-system\web\routes\master\index.html" "data-polish-pass"
+CheckText "apps\master-system\web\routes\master\index.html" "static-polish-pass-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v012-p2-s13"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v012_p2_s13_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No JavaScript is added."
+CheckText "apps\master-system\web\routes\master\index.html" "No enabled controls are added."
+CheckText "apps\master-system\web\routes\master\index.html" "No runtime behavior changes are made."
+CheckText "docs\ui\v012-p2-s13-master-home-polish-pass.md" "v012-p2-s13 - Polish pass"
+CheckText "docs\polish\v012-p2-s13-static-polish-pass.md" "Static Polish Pass"
+CheckText "docs\polish\v012-p2-s13-static-polish-pass.md" "No JavaScript is added."
+CheckText "docs\smoke\v012-p2-s13-polish-pass-check.md" "Static polish pass added"
+CheckText "docs\reviews\v012-p2-s13-polish-pass-review.md" "Static polish pass added"
+CheckText "docs\progress\v012-p2-s13-evidence.md" "Static polish pass added for the Master System Home page"
+CheckText "docs\acceptance-tests\v012-p2-s13.md" "Slice: v012-p2-s13 - Polish pass"
+CheckText "docs\dev-prompts\v012-p2-s13.md" "Add the polish pass for the static Master System Home page"
+CheckPath "scripts\master_system_v012_p2_s13_check.cmd"
+CheckPath "scripts\master_system_v012_p2_s13_check.ps1"
+CheckPath "docs\ui\v012-p2-s13-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json\v012-p2-s13-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"static_master_home_polish_pass_added_v012_p2_s13": true'
+CheckJsonText "full-roadmap.json" '"polish_pass_added_for_p2_static_page": true'
+CheckJsonText "full-roadmap.json" '"polish_pass_mode": "static-polish-pass-only-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v012_p2_s13_manifest": "Manifest json/v012-p2-s13-manifest.json"'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "Phase approval lock"
+CheckText "apps\master-system\web\routes\master\index.html" "data-phase-approval-lock"
+CheckText "apps\master-system\web\routes\master\index.html" "static-phase-lock-owner-gated-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v012-p2-s14"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v012_p2_s14_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "The next version does not begin automatically."
+CheckText "docs\ui\v012-p2-s14-master-home-phase-approval-lock.md" "v012-p2-s14 - Phase approval lock"
+CheckText "docs\governance\v012-p2-phase-2-approval-lock.md" "v012-p2-s14 - Phase approval lock"
+CheckText "docs\governance\v012-p2-phase-2-approval-lock.md" "v012-p2 is locked complete through v012-p2-s13"
+CheckText "docs\governance\v012-p2-phase-2-approval-lock.md" "v013 / v0.1.3 - Dev Dashboard roadmap visibility scaffold"
+CheckText "docs\governance\v012-p2-phase-2-approval-lock.md" "v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"
+CheckText "docs\governance\v012-p2-phase-2-approval-lock.md" "The next version does not begin automatically."
+CheckText "docs\governance\v012-p2-phase-2-approval-lock.md" "No localhost route is built in this slice."
+CheckText "docs\smoke\v012-p2-s14-phase-approval-lock-check.md" "Phase 2 approval lock recorded"
+CheckText "docs\reviews\v012-p2-s14-phase-approval-lock-review.md" "Phase 2 approval lock recorded"
+CheckText "docs\progress\v012-p2-s14-evidence.md" "Phase 2 approval lock recorded for the Master System Home page"
+CheckText "docs\acceptance-tests\v012-p2-s14.md" "Slice: v012-p2-s14 - Phase approval lock"
+CheckText "docs\dev-prompts\v012-p2-s14.md" "Add the Phase approval lock for the static Master System Home page"
+CheckPath "scripts\master_system_v012_p2_s14_check.cmd"
+CheckPath "scripts\master_system_v012_p2_s14_check.ps1"
+CheckPath "docs\ui\v012-p2-s14-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json\v012-p2-s14-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"v012_p2_phase_2_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v012_p2_complete_through": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"v013_prepared_locked": true'
+CheckJsonText "full-roadmap.json" '"phase_2_lock_mode": "static-phase-lock-owner-gated-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v012_p2_s14_manifest": "Manifest json/v012-p2-s14-manifest.json"'
+CheckJsonText "full-roadmap.json" '"next_version_started": false'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -349,10 +892,10 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s5"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v011-p2-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
-CheckJsonText "full-roadmap.json" '"current_phase": "v011-p2"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v012-p2"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
 CheckJsonText "full-roadmap.json" '"missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md"'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md"'
@@ -364,7 +907,7 @@ CheckJsonText "full-roadmap.json" '"phase_7_extended": false'
 CheckJsonText "full-roadmap.json" '"phase_7_complete_through": "v010-p7-s5"'
 CheckJsonText "full-roadmap.json" '"phase_7_lock_candidate": "v010-p7-s6"'
 CheckJsonText "full-roadmap.json" '"phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md"'
-CheckJsonText "full-roadmap.json" '"current_version": "v011"'
+CheckJsonText "full-roadmap.json" '"current_version": "v012"'
 CheckJsonText "full-roadmap.json" '"v010_complete_through": "v010-p7-s6"'
 CheckJsonText "full-roadmap.json" '"v0_1_0_docs_reviewed": true'
 CheckJsonText "full-roadmap.json" '"v0_1_0_doc_review_v011_p0_s1": "docs/reviews/v0.1.0-doc-review.md"'
@@ -394,6 +937,331 @@ CheckJsonText "full-roadmap.json" '"acceptance_checklist_updated_v011_p2_s3": tr
 CheckJsonText "full-roadmap.json" '"release_evidence_recorded_v011_p2_s4": true'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_recorded_v011_p2_s5": true'
 CheckJsonText "full-roadmap.json" '"v011_p2_phase_2_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"placeholder_pages_review_started_v012_p0_s1": true'
+CheckJsonText "full-roadmap.json" '"placeholder_page_gaps_recorded_v012_p0_s2": true'
+CheckJsonText "full-roadmap.json" '"owner_decision_gate_recorded_v012_p0_s3": true'
+CheckJsonText "full-roadmap.json" '"disabled_automation_warnings_confirmed_v012_p0_s4": true'
+CheckJsonText "full-roadmap.json" '"thor_approval_to_begin_gate_v012_p0_s5": true'
+CheckJsonText "full-roadmap.json" '"v012_p0_phase_0_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"master_routes_normalized_v012_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"route_normalization_gaps_recorded_v012_p1_s2": true'
+CheckJsonText "full-roadmap.json" '"owner_decision_gate_recorded_v012_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"expanded_build_depth_roadmap_rule_adopted_v012_p1_s4": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_phase_candidates_mapped_v012_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"v012_p1_phase_1_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_phase_plan_recorded_v012_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_target_chosen": true'
+CheckJsonText "full-roadmap.json" '"first_static_master_screen_scaffold_added_v012_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_navigation_added_v012_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_empty_state_added_v012_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_fixture_cards_added_v012_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_disabled_controls_added_v012_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_error_offline_copy_added_v012_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_visual_inspection_checklist_added_v012_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"visual_inspection_checklist_added": true'
+CheckJsonText "full-roadmap.json" '"visual_inspection_mode": "static-file-preview"'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_plan_added_to_roadmap": true'
+CheckJsonText "full-roadmap.json" '"future_localhost_route_phase": "v020-p0"'
+CheckJsonText "full-roadmap.json" '"future_canonical_localhost_route": "/master"'
+CheckJsonText "full-roadmap.json" '"v020-p0"'
+CheckJsonText "full-roadmap.json" '"Localhost Route / Server Boundary Planning"'
+CheckJsonText "full-roadmap.json" '"/master-home"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s9_fix1_manifest": "Manifest json/v012-p2-s9-fix1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"localhost_route_planned_after_static_foundation": true'
+CheckJsonText "full-roadmap.json" '"future_canonical_localhost_route": "/master"'
+CheckJsonText "full-roadmap.json" '"smoke_checks_added_for_p2_static_page": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s9_manifest": "Manifest json/v012-p2-s9-manifest.json"'
+CheckJsonText "full-roadmap.json" '"error_offline_copy_added": true'
+CheckJsonText "full-roadmap.json" '"error_offline_copy_mode": "static-review-only-fail-closed"'
+CheckJsonText "full-roadmap.json" '"visual_inspection_checklist_added": true'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s8_manifest": "Manifest json/v012-p2-s8-manifest.json"'
+CheckJsonText "full-roadmap.json" '"disabled_controls_added": true'
+CheckJsonText "full-roadmap.json" '"disabled_controls_mode": "disabled-review-only-no-live-action"'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"error_offline_copy_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s7_manifest": "Manifest json/v012-p2-s7-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_file": "apps/master-system/web/fixtures/v012-p2-s6-master-home-cards.json"'
+CheckJsonText "full-roadmap.json" '"fixture_backed_cards_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_backed_cards_mode": "fixture-backed-read-only-no-live-data"'
+CheckJsonText "full-roadmap.json" '"disabled_controls_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s6_manifest": "Manifest json/v012-p2-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"empty_state_added": true'
+CheckJsonText "full-roadmap.json" '"empty_state_mode": "static-no-live-data"'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_backed_cards_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s5_manifest": "Manifest json/v012-p2-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"navigation_entry_added": true'
+CheckJsonText "full-roadmap.json" '"navigation_entry_mode": "static-no-live-action"'
+CheckJsonText "full-roadmap.json" '"empty_state_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s4_manifest": "Manifest json/v012-p2-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"first_visible_code_implementation_started": true'
+CheckJsonText "full-roadmap.json" '"visible_code_added": true'
+CheckJsonText "full-roadmap.json" '"static_screen_scaffold_added": true'
+CheckJsonText "full-roadmap.json" '"static_screen_scaffold_file": "apps/master-system/web/routes/master/index.html"'
+CheckJsonText "full-roadmap.json" '"navigation_entry_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s3_manifest": "Manifest json/v012-p2-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"first_visible_code_target": "Master System Home"'
+CheckJsonText "full-roadmap.json" '"first_visible_code_route": "/master"'
+CheckJsonText "full-roadmap.json" '"first_visible_code_file_target": "apps/master-system/web/routes/master/index.html"'
+CheckJsonText "full-roadmap.json" '"first_visible_code_implementation_started": true'
+CheckJsonText "full-roadmap.json" '"visible_code_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s2_manifest": "Manifest json/v012-p2-s2-manifest.json"'
+CheckJsonText "full-roadmap.json" '"first_visible_static_master_build_phase_started": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_target_chosen": true'
+CheckJsonText "full-roadmap.json" '"first_static_master_screen_scaffold_added_v012_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_navigation_added_v012_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_empty_state_added_v012_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_fixture_cards_added_v012_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_disabled_controls_added_v012_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_error_offline_copy_added_v012_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"static_master_home_visual_inspection_checklist_added_v012_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"visual_inspection_checklist_added": true'
+CheckJsonText "full-roadmap.json" '"visual_inspection_mode": "static-file-preview"'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_plan_added_to_roadmap": true'
+CheckJsonText "full-roadmap.json" '"future_localhost_route_phase": "v020-p0"'
+CheckJsonText "full-roadmap.json" '"future_canonical_localhost_route": "/master"'
+CheckJsonText "full-roadmap.json" '"v020-p0"'
+CheckJsonText "full-roadmap.json" '"Localhost Route / Server Boundary Planning"'
+CheckJsonText "full-roadmap.json" '"/master-home"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s9_fix1_manifest": "Manifest json/v012-p2-s9-fix1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"localhost_route_planned_after_static_foundation": true'
+CheckJsonText "full-roadmap.json" '"future_canonical_localhost_route": "/master"'
+CheckJsonText "full-roadmap.json" '"smoke_checks_added_for_p2_static_page": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s9_manifest": "Manifest json/v012-p2-s9-manifest.json"'
+CheckJsonText "full-roadmap.json" '"error_offline_copy_added": true'
+CheckJsonText "full-roadmap.json" '"error_offline_copy_mode": "static-review-only-fail-closed"'
+CheckJsonText "full-roadmap.json" '"visual_inspection_checklist_added": true'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s8_manifest": "Manifest json/v012-p2-s8-manifest.json"'
+CheckJsonText "full-roadmap.json" '"disabled_controls_added": true'
+CheckJsonText "full-roadmap.json" '"disabled_controls_mode": "disabled-review-only-no-live-action"'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"error_offline_copy_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s7_manifest": "Manifest json/v012-p2-s7-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_file": "apps/master-system/web/fixtures/v012-p2-s6-master-home-cards.json"'
+CheckJsonText "full-roadmap.json" '"fixture_backed_cards_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_backed_cards_mode": "fixture-backed-read-only-no-live-data"'
+CheckJsonText "full-roadmap.json" '"disabled_controls_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s6_manifest": "Manifest json/v012-p2-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"empty_state_added": true'
+CheckJsonText "full-roadmap.json" '"empty_state_mode": "static-no-live-data"'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_backed_cards_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s5_manifest": "Manifest json/v012-p2-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"navigation_entry_added": true'
+CheckJsonText "full-roadmap.json" '"navigation_entry_mode": "static-no-live-action"'
+CheckJsonText "full-roadmap.json" '"empty_state_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s4_manifest": "Manifest json/v012-p2-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"first_visible_code_implementation_started": true'
+CheckJsonText "full-roadmap.json" '"visible_code_added": true'
+CheckJsonText "full-roadmap.json" '"static_screen_scaffold_added": true'
+CheckJsonText "full-roadmap.json" '"static_screen_scaffold_file": "apps/master-system/web/routes/master/index.html"'
+CheckJsonText "full-roadmap.json" '"navigation_entry_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s3_manifest": "Manifest json/v012-p2-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"first_visible_code_implementation_started": true'
+CheckJsonText "full-roadmap.json" '"visible_code_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p2_s1_manifest": "Manifest json/v012-p2-s1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"v012_p1_complete_through": "v012-p1-s5"'
+CheckJsonText "full-roadmap.json" '"v012_p2_prepared_locked": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s6_manifest": "Manifest json/v012-p1-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"recommended_first_visible_code_phase": "v012-p2 - First Visible Static /master Build"'
+CheckJsonText "full-roadmap.json" '"recommended_first_visible_code_slice": "v012-p2-s1 - First visible-code phase plan"'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s5_manifest": "Manifest json/v012-p1-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"original_roadmap_spine_preserved": true'
+CheckJsonText "full-roadmap.json" '"versions_may_expand_phases_as_needed": true'
+CheckJsonText "full-roadmap.json" '"phases_may_expand_to_10_20_slices": true'
+CheckJsonText "full-roadmap.json" '"coding_heavy_phases_may_expand_to_20_plus_slices": true'
+CheckJsonText "full-roadmap.json" '"coding_allowed_only_within_version_safety_level": true'
+CheckJsonText "full-roadmap.json" '"documentation_only_is_not_enough_rule_recorded": true'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s4_manifest": "Manifest json/v012-p1-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"visible_code_timing_note_recorded_v012_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s3_manifest": "Manifest json/v012-p1-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"master_route_gap_contract_created": true'
+CheckJsonText "full-roadmap.json" '"canonical_master_route_prefix": "/master"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s2_manifest": "Manifest json/v012-p1-s2-manifest.json"' 
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"route_prefix": "/master"'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"runtime_implemented": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"api_route_added": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"automation_enabled": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"canonical_master_route_prefix": "/master"'
+CheckJsonText "full-roadmap.json" '"master_route_contract_created": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s1_manifest": "Manifest json/v012-p1-s1-manifest.json"' 
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"route_prefix": "/master"'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"runtime_implemented": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"api_route_added": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_complete_through": "v012-p0-s5"'
+CheckJsonText "full-roadmap.json" '"phase_0_approval_lock_locked": false'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s6_manifest": "Manifest json/v012-p0-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"thor_approval_to_begin_locked": false'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s5_manifest": "Manifest json/v012-p0-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"automation_created": false'
+CheckJsonText "full-roadmap.json" '"automation_run": false'
+CheckJsonText "full-roadmap.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"service_restart_built": false'
+CheckJsonText "full-roadmap.json" '"self_healing_built": false'
+CheckJsonText "full-roadmap.json" '"edge_watchdog_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s4_manifest": "Manifest json/v012-p0-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"owner_decision_gate_locked": false'
+CheckJsonText "full-roadmap.json" '"manifest_json_folder_convention": "Manifest json"'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s3_manifest": "Manifest json/v012-p0-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"manifest_json_folder_convention": "Manifest json"'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s2_manifest": "Manifest json/v012-p0-s2-manifest.json"'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_work_started": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s1_placeholder_pages_review": "docs/placeholder-pages/v012-p0-s1-placeholder-pages-review.md"'
 CheckJsonText "full-roadmap.json" '"v011_p2_complete_through": "v011-p2-s5"'
 CheckJsonText "full-roadmap.json" '"next_phase_started": false'
 CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
@@ -453,8 +1321,8 @@ CheckJsonText "full-roadmap.json" '"v011_p1_s1_readme_update_review": "docs/revi
 Write-Host ""
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v011-p2-s6"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v011-p2-s5"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p2-s14"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v012-p2-s13"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""

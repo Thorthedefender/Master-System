@@ -1845,3 +1845,603 @@ Next step:
 ```text
 v012-p0-s1 - Review all placeholder pages
 ```
+
+## v012-p0-s1 Placeholder Pages Review
+
+Started placeholder pages review:
+
+```text
+docs/placeholder-pages/v012-p0-s1-placeholder-pages-review.md
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, edge watchdog runtime, release publication, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v012-p0-s2 - Record placeholder page gaps
+```
+
+## v012-p0-s2 Placeholder Page Gaps
+
+Recorded placeholder page gaps:
+
+```text
+docs/placeholder-pages/v012-p0-s2-placeholder-page-gaps-record.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s2-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s3 Owner Decision Gate
+
+Recorded owner decision gate:
+
+```text
+docs/governance/v012-p0-s3-owner-decision-gate.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s3-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p0-s3
+```
+
+No direction begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s4 Disabled Automation Warnings
+
+Confirmed disabled automation warnings:
+
+```text
+docs/automation/v012-p0-s4-disabled-automation-warnings.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s4-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No automation is enabled, created, or run.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s5 Thor Approval To Begin
+
+Recorded Thor approval-to-begin gate:
+
+```text
+docs/governance/v012-p0-s5-thor-approval-to-begin.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s5-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p0-s5
+```
+
+No next phase begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s6 Phase 0 Approval Lock
+
+Recorded v012 Phase 0 approval lock:
+
+```text
+docs/governance/v012-p0-phase-0-approval-lock.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s6-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+v012-p0 is locked complete through v012-p0-s5.
+
+No next phase begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s1 Master Route Normalization
+
+Recorded Master route normalization:
+
+```text
+apps/master-system/web/route-contracts/master-route-normalization.json
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s1-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Canonical route prefix:
+
+```text
+/master
+```
+
+No runtime server, API listener, API route, live data connection, automation, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s2 Route Normalization Gaps
+
+Recorded route normalization gaps:
+
+```text
+apps/master-system/web/route-contracts/master-route-normalization-gaps.json
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s2-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Canonical route prefix:
+
+```text
+/master
+```
+
+No runtime server, API listener, API route, live data connection, automation, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s3 Owner Decision Gate
+
+Recorded owner decision gate for route normalization.
+
+Visible code begins after Thor approves a future implementation direction.
+
+No visible-code implementation, runtime router, runtime server, API listener, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s4 Expanded Build-Depth Roadmap Rule
+
+Recorded expanded build-depth roadmap rule.
+
+The original roadmap remains the strategic spine.
+
+Expanded phases and slices become tactical build depth.
+
+Defining things alone does not build the thing.
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s5 First Visible-Code Phase Candidates
+
+Mapped first visible-code phase candidates.
+
+Recommended first visible-code phase:
+
+```text
+v012-p2 - First Visible Static /master Build
+```
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s6 Phase 1 Approval Lock
+
+Recorded Phase 1 approval lock.
+
+v012-p1 is locked complete through v012-p1-s5.
+
+v012-p2 is prepared but locked.
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s1 First Visible-Code Phase Plan
+
+Opened first visible-code phase planning:
+
+```text
+v012-p2 - First Visible Static /master Build
+```
+
+Safety level:
+
+```text
+static/read-only/no-live-data visible code
+```
+
+No visible code, visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s2 First /master Screen Target
+
+Chosen first visible-code target:
+
+```text
+Master System Home
+```
+
+Chosen route:
+
+```text
+/master
+```
+
+Target file:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+No visible code, static screen scaffold, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s3 Static Master Home Scaffold
+
+First visible code added:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static/read-only/no-live-data
+```
+
+No runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s4 Static Navigation Entry
+
+Static navigation added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static/read-only/no-live-data
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s5 Static Empty State
+
+Static empty state added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static/read-only/no-live-data
+```
+
+No fixture data, JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s6 Fixture-Backed Read-Only Cards
+
+Fixture-backed read-only cards added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Fixture file:
+
+```text
+apps/master-system/web/fixtures/v012-p2-s6-master-home-cards.json
+```
+
+Mode:
+
+```text
+fixture-backed-read-only-no-live-data
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s7 Disabled Controls
+
+Disabled review-only controls added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+disabled-review-only-no-live-action
+```
+
+Open this static page directly in a browser to preview it without a runtime server:
+
+```text
+apps\master-system\web\routes\master\index.html
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s8 Error / Offline Copy
+
+Static error/offline copy added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static-review-only-fail-closed
+```
+
+Open this static page directly in a browser to preview it without a runtime server:
+
+```text
+apps\master-system\web\routes\master\index.html
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s9 Visual Inspection Checklist
+
+Static visual inspection checklist added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Open this static page directly in a browser to preview it without a runtime server:
+
+```text
+apps\master-system\web\routes\master\index.html
+```
+
+Future localhost route starts with canonical `/master`, but no localhost route is built in this slice.
+
+
+## v012-p2-s10 Smoke Checks
+
+Static smoke checks added for:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Current slice checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s10_check.cmd
+```
+
+Mode:
+
+```text
+static-repository-check-only-no-runtime
+```
+
+No localhost route, JavaScript, command runner, runtime server, API listener, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v012-p2-s11 Rollback Notes
+
+Static rollback/rescue notes added to the Master System Home direct-file preview.
+
+Target:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Rollback notes:
+
+```text
+docs/rollback/v012-p2-s11-master-home-rollback-notes.md
+```
+
+Previous snapshot:
+
+```text
+docs/ui/v012-p2-s11-master-home-previous-index-snapshot.html.txt
+```
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s11_check.cmd
+```
+
+No rollback execution, automatic rollback, file overwrite behavior, runtime server, API listener, command runner, live data, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v012-p2-s12 Owner Visual Review Gate
+
+Static owner visual review gate added to the Master System Home direct-file preview.
+
+Target:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Gate record:
+
+```text
+docs/governance/v012-p2-s12-owner-visual-review-gate.md
+```
+
+Previous snapshot:
+
+```text
+docs/ui/v012-p2-s12-master-home-previous-index-snapshot.html.txt
+```
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s12_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p2-s12
+```
+
+Passing checks alone does not approve this gate. AI must not approve this gate. Checker scripts must not approve this gate.
+
+No localhost route, runtime server, API listener, command runner, live data, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v012-p2-s13 Static Polish Pass
+
+The `/master` direct-file static page now includes a polish pass panel and aligned current-slice labels.
+
+This slice does not add JavaScript, enabled controls, localhost routing, runtime server behavior, API routes, command runners, live data, automation, deployment, release publishing, push, or tag creation.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s13_check.cmd
+```
+
+## v012-p2-s14 Phase 2 Approval Lock
+
+The `/master` direct-file static page now includes a Phase approval lock panel.
+
+This slice records that v012-p2 is ready to lock complete through v012-p2-s13 after Thor review.
+
+The next version is prepared but locked:
+
+```text
+v013 / v0.1.3 - Dev Dashboard roadmap visibility scaffold
+```
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s14_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p2-s14
+```
+
+This slice does not begin v013, add localhost routing, add runtime server behavior, add API routes, connect live data, enable controls, enable automation, publish, deploy, push, or tag.

@@ -1,0 +1,70 @@
+Master System v012-p2-s10 Patch
+
+Slice: v012-p2-s10 - Add smoke checks
+Status: Ready for Thor review
+
+How to apply:
+1. Close editors that may lock files.
+2. Copy/extract this patch into the repo root so the folders merge with the existing repo.
+3. From the repo root, run:
+
+   .\scripts\master_system_v012_p2_s10_check.cmd
+
+Optional broader check:
+
+   .\scripts\master_system_smoke_check.cmd
+
+Expected result:
+
+   RESULT: PASS
+
+Static visual preview:
+
+   apps\master-system\web\routes\master\index.html
+
+What changed:
+- Advanced active slice to v012-p2-s10.
+- Added a static smoke check panel to Master System Home.
+- Added v012-p2-s10 slice checker scripts.
+- Expanded static repository smoke checks and v0.1 checker anchors.
+- Added acceptance, progress, review, smoke, UI, release-note, roadmap, and manifest records.
+
+Safety boundaries:
+- No localhost route built.
+- No runtime router built.
+- No runtime server built.
+- No API listener built.
+- No API route or write added.
+- No JavaScript added.
+- No command runner added.
+- No live data connected.
+- No automation enabled.
+- No release, tag, push, or deployment performed.
+
+Approval phrase after your review:
+
+   APPROVED: v012-p2-s10
+
+Next planned slice:
+
+   v012-p2-s11 - Add rollback notes
+
+Changed files included in this patch:
+ - README.md
+ - full-roadmap.json
+ - full-roadmap.md
+ - Manifest json/v012-p2-s10-manifest.json
+ - scripts/master_system_smoke_check.ps1
+ - scripts/master_system_v01_check.ps1
+ - scripts/master_system_v012_p2_s10_check.cmd
+ - scripts/master_system_v012_p2_s10_check.ps1
+ - docs/acceptance-tests/v012-p2-s10.md
+ - docs/dev-prompts/v012-p2-s10.md
+ - docs/progress/v012-p2-s10-evidence.md
+ - docs/releases/v0.1.0-notes.md
+ - docs/reviews/v012-p2-s10-smoke-checks-review.md
+ - docs/smoke/v012-p2-s10-master-home-static-smoke-checks.md
+ - docs/ui/v012-p2-s10-master-home-previous-index-snapshot.html.txt
+ - docs/ui/v012-p2-s10-master-home-smoke-checks.md
+ - apps/master-system/README.md
+ - apps/master-system/web/routes/master/index.html

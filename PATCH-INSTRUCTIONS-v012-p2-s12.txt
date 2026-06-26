@@ -1,0 +1,38 @@
+Master System patch: v012-p2-s12 - Owner visual review gate
+
+Base expected state:
+  v012-p2-s11 owner-approved
+
+Apply:
+  1. Close editors watching these files if needed.
+  2. Copy the patch contents over the repository root, preserving folders.
+  3. Allow file replacement when prompted.
+
+Run from the repo root:
+
+  .\scripts\master_system_v012_p2_s12_check.cmd
+
+Expected:
+
+  RESULT: PASS
+
+Static preview:
+
+  apps\master-system\web\routes\master\index.html
+
+Approval phrase after owner visual review:
+
+  APPROVED: v012-p2-s12
+
+Safety boundary:
+  - Owner visual review gate only
+  - Passing checks alone does not approve this gate
+  - AI must not approve this gate
+  - Checker scripts must not approve this gate
+  - No localhost route
+  - No runtime server
+  - No API listener
+  - No command runner
+  - No live data
+  - No automation
+  - No release/deploy/push/tag

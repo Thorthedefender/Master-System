@@ -1,0 +1,52 @@
+{
+  "slice": "v012-p2-s2-fix1",
+  "title": "Checker alignment for selected first visible-code target",
+  "status": "fix_only_ready_for_thor_review",
+  "base": "v012-p2-s2",
+  "does_not_advance_slice": true,
+  "current_slice_remains": "v012-p2-s2",
+  "last_approved_slice_remains": "v012-p2-s1",
+  "issue": "Checker expected first_visible_code_target_chosen false after v012-p2-s2 correctly selected a target.",
+  "fix": "Updated checker expectations to first_visible_code_target_chosen true.",
+  "changed_checker_files": [
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "manifest_location": "Manifest json/v012-p2-s2-fix1-manifest.json",
+  "first_visible_code_target_chosen": true,
+  "first_visible_code_target": "Master System Home",
+  "visible_code_added": false,
+  "static_screen_scaffold_added": false,
+  "runtime_server_built": false,
+  "api_route_added": false,
+  "live_data_connected": false,
+  "automation_enabled": false,
+  "changed_files": [
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "full-roadmap.json",
+    "docs/fixes/v012-p2-s2-fix1-checker-alignment.md",
+    "docs/smoke/v012-p2-s2-fix1-checker-alignment-check.md",
+    "docs/progress/v012-p2-s2-fix1-evidence.md",
+    "docs/dev-prompts/v012-p2-s2-fix1.md",
+    "README.md",
+    "docs/releases/v0.1.0-notes.md",
+    "Manifest json/v012-p2-s2-fix1-manifest.json"
+  ],
+  "run": ".\\scripts\\master_system_v012_p2_s2_check.cmd",
+  "alternate_run": ".\\scripts\\master_system_smoke_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "approval_phrase": "APPROVED: v012-p2-s2",
+  "safety": [
+    "Fix-only checker alignment",
+    "No slice advance",
+    "No approval recorded for v012-p2-s2",
+    "No visible code",
+    "No static screen scaffold",
+    "No runtime server",
+    "No API route",
+    "No live data",
+    "No automation",
+    "No release or deployment"
+  ]
+}

@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v012-p1"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p1-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p1-s5"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v012-p2"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s5"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s4"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -200,6 +200,47 @@ CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "v012-p1-s3 - Owne
 CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "v012-p1-s4 - Adopt expanded build-depth roadmap rule"
 CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p1-s5 - Map first visible-code phase candidates"
 CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1-s6 - Phase 1 approval lock"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "v012-p2-s1 - First visible-code phase plan"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "v012-p2-s2 - Choose first /master screen target"
+CheckText "apps\master-system\web\routes\master\index.html" "Master System Home"
+CheckText "apps\master-system\web\routes\master\index.html" "MY EYES ONLY"
+CheckText "apps\master-system\web\routes\master\index.html" "data-slice"
+CheckText "apps\master-system\web\routes\master\index.html" "Static / Read-only / No live data"
+CheckText "docs\ui\v012-p2-s3-master-home-static-scaffold.md" "v012-p2-s3 - Add static screen scaffold"
+CheckText "apps\master-system\web\routes\master\index.html" "Static navigation preview"
+CheckText "apps\master-system\web\routes\master\index.html" "data-nav-mode"
+CheckText "apps\master-system\web\routes\master\index.html" "static-no-live-action"
+CheckText "docs\ui\v012-p2-s4-master-home-static-navigation.md" "v012-p2-s4 - Add navigation entry"
+CheckText "apps\master-system\web\routes\master\index.html" "data-empty-state"
+CheckText "apps\master-system\web\routes\master\index.html" "Empty state · safe by default"
+CheckText "apps\master-system\web\routes\master\index.html" "Nothing live is connected yet"
+CheckText "docs\ui\v012-p2-s5-master-home-static-empty-state.md" "v012-p2-s5 - Add empty state"
+CheckJsonText "full-roadmap.json" '"static_master_home_empty_state_added_v012_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"empty_state_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"static_master_home_navigation_added_v012_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"navigation_entry_added": true'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"first_static_master_screen_scaffold_added_v012_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_implementation_started": true'
+CheckJsonText "full-roadmap.json" '"visible_code_added": true'
+CheckJsonText "full-roadmap.json" '"static_screen_scaffold_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "Master System Home"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No visible code is added in this slice"
+CheckText "docs\roadmap\v012-p2-s2-first-master-screen-target.md" "No static screen scaffold is added in this slice"
+CheckJsonText "full-roadmap.json" '"first_visible_code_target_chosen": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_target": "Master System Home"'
+CheckJsonText "full-roadmap.json" '"visible_code_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\roadmap\v012-p2-s1-first-visible-code-phase-plan.md" "No visible code is added in this slice"
+CheckJsonText "full-roadmap.json" '"first_visible_code_phase_plan_recorded_v012_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_target_chosen": true'
+CheckJsonText "full-roadmap.json" '"visible_code_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
 CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p1 is locked complete through v012-p1-s5"
 CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "v012-p2 - First Visible Static /master Build"
 CheckText "docs\governance\v012-p1-phase-1-approval-lock.md" "No visible-code implementation is started in this slice"

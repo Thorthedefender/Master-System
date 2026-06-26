@@ -893,40 +893,86 @@
             {
               "id": "v012-p2",
               "title": "Evidence",
-              "status": "locked",
+              "status": "active",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v012-p2-s1",
                   "title": "Run route smoke checks",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s2",
-                  "title": "Verify placeholder labels",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Choose first /master screen target",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s3",
-                  "title": "Verify tracker entries",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Add static screen scaffold",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s4",
-                  "title": "Record evidence",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Add navigation entry",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s5",
-                  "title": "Thor approval gate",
+                  "title": "Add empty state",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true
+                },
+                {
+                  "id": "v012-p2-s6",
+                  "title": "Add fixture-backed read-only cards",
                   "status": "locked",
                   "requires_thor_approval": true
                 }
-              ]
+              ],
+              "current_slice": "v012-p2-s5",
+              "first_visible_code_target": {
+                "id": "master-system-home",
+                "label": "Master System Home",
+                "route": "/master",
+                "file_target": "apps/master-system/web/routes/master/index.html",
+                "reason": "Best and safest first visible-code target because it proves the entry point, owner-only framing, branding, and navigation before deeper console screens exist.",
+                "safety_level": "static/read-only/no-live-data visible code",
+                "implementation_slice": "v012-p2-s3 - Add static screen scaffold"
+              },
+              "first_static_screen_scaffold": {
+                "target": "Master System Home",
+                "route": "/master",
+                "file": "apps/master-system/web/routes/master/index.html",
+                "slice": "v012-p2-s3",
+                "mode": "static/read-only/no-live-data",
+                "visible_code_added": true
+              },
+              "static_navigation_entry": {
+                "target": "Master System Home",
+                "route": "/master",
+                "file": "apps/master-system/web/routes/master/index.html",
+                "slice": "v012-p2-s4",
+                "mode": "static/read-only/no-live-data",
+                "navigation_entry_added": true,
+                "navigation_mode": "static-no-live-action"
+              },
+              "static_empty_state": {
+                "target": "Master System Home",
+                "route": "/master",
+                "file": "apps/master-system/web/routes/master/index.html",
+                "slice": "v012-p2-s5",
+                "mode": "static/read-only/no-live-data",
+                "empty_state_added": true,
+                "empty_state_mode": "static-no-live-data"
+              }
             }
           ]
         },
@@ -8507,7 +8553,7 @@
             {
               "id": "v012-p1",
               "title": "Master Route Normalization",
-              "status": "approval_lock",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -8553,45 +8599,49 @@
                 }
               ],
               "current_slice": "v012-p1-s6",
-              "complete_through": "v012-p1-s5",
+              "complete_through": "v012-p1-s6",
               "phase_approval_lock": true,
               "next_phase_started": false
             },
             {
               "id": "v012-p2",
               "title": "First Visible Static /master Build",
-              "status": "locked",
+              "status": "active",
               "requires_thor_approval": true,
               "safety_level": "static/read-only/no-live-data visible code",
               "slices": [
                 {
                   "id": "v012-p2-s1",
                   "title": "First visible-code phase plan",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s2",
                   "title": "Choose first /master screen target",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s3",
                   "title": "Add static screen scaffold",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s4",
                   "title": "Add navigation entry",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p2-s5",
                   "title": "Add empty state",
-                  "status": "locked",
+                  "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 },
                 {
@@ -8648,7 +8698,43 @@
                   "status": "locked",
                   "requires_thor_approval": true
                 }
-              ]
+              ],
+              "current_slice": "v012-p2-s5",
+              "first_visible_code_target": {
+                "id": "master-system-home",
+                "label": "Master System Home",
+                "route": "/master",
+                "file_target": "apps/master-system/web/routes/master/index.html",
+                "reason": "Best and safest first visible-code target because it proves the entry point, owner-only framing, branding, and navigation before deeper console screens exist.",
+                "safety_level": "static/read-only/no-live-data visible code",
+                "implementation_slice": "v012-p2-s3 - Add static screen scaffold"
+              },
+              "first_static_screen_scaffold": {
+                "target": "Master System Home",
+                "route": "/master",
+                "file": "apps/master-system/web/routes/master/index.html",
+                "slice": "v012-p2-s3",
+                "mode": "static/read-only/no-live-data",
+                "visible_code_added": true
+              },
+              "static_navigation_entry": {
+                "target": "Master System Home",
+                "route": "/master",
+                "file": "apps/master-system/web/routes/master/index.html",
+                "slice": "v012-p2-s4",
+                "mode": "static/read-only/no-live-data",
+                "navigation_entry_added": true,
+                "navigation_mode": "static-no-live-action"
+              },
+              "static_empty_state": {
+                "target": "Master System Home",
+                "route": "/master",
+                "file": "apps/master-system/web/routes/master/index.html",
+                "slice": "v012-p2-s5",
+                "mode": "static/read-only/no-live-data",
+                "empty_state_added": true,
+                "empty_state_mode": "static-no-live-data"
+              }
             }
           ]
         }
@@ -8666,15 +8752,15 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v012-p1-s5",
-    "current_slice": "v012-p1-s6",
+    "last_approved_slice": "v012-p2-s4",
+    "current_slice": "v012-p2-s5",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v012-p2-s1",
+    "next_slice": "v012-p2-s6",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v012-p1",
-    "current_phase_title": "Master Route Normalization",
-    "next_title": "First visible-code phase plan",
+    "current_phase": "v012-p2",
+    "current_phase_title": "First Visible Static /master Build",
+    "next_title": "Add fixture-backed read-only cards",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
@@ -8803,7 +8889,32 @@
     "recommended_first_visible_code_slice": "v012-p2-s1 - First visible-code phase plan",
     "v012_p1_phase_1_approval_lock": true,
     "v012_p1_complete_through": "v012-p1-s5",
-    "v012_p2_prepared_locked": true
+    "v012_p2_prepared_locked": true,
+    "first_visible_code_phase_plan_recorded_v012_p2_s1": true,
+    "first_visible_static_master_build_phase_started": true,
+    "first_visible_code_target_chosen": true,
+    "first_visible_code_implementation_started": true,
+    "visible_code_added": true,
+    "first_visible_code_target": "Master System Home",
+    "first_visible_code_route": "/master",
+    "first_visible_code_file_target": "apps/master-system/web/routes/master/index.html",
+    "first_visible_code_target_reason_recorded": true,
+    "static_screen_scaffold_added": true,
+    "last_fix_slice": "v012-p2-s3-fix2",
+    "last_fix_title": "Checker alignment for visible-code implementation started flag",
+    "first_static_master_screen_scaffold_added_v012_p2_s3": true,
+    "static_screen_scaffold_file": "apps/master-system/web/routes/master/index.html",
+    "static_screen_scaffold_mode": "static/read-only/no-live-data",
+    "navigation_entry_added": true,
+    "fixture_data_added": false,
+    "disabled_controls_added": false,
+    "static_master_home_navigation_added_v012_p2_s4": true,
+    "navigation_entry_mode": "static-no-live-action",
+    "empty_state_added": true,
+    "javascript_added": false,
+    "static_master_home_empty_state_added_v012_p2_s5": true,
+    "empty_state_mode": "static-no-live-data",
+    "fixture_backed_cards_added": false
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -9085,7 +9196,36 @@
     "v012_p1_s6_phase_1_approval_lock": "docs/governance/v012-p1-phase-1-approval-lock.md",
     "v012_p1_s6_review": "docs/reviews/v012-p1-s6-phase-1-approval-lock-review.md",
     "v012_p1_s6_check": "docs/smoke/v012-p1-s6-phase-1-approval-lock-check.md",
-    "v012_p1_s6_manifest": "Manifest json/v012-p1-s6-manifest.json"
+    "v012_p1_s6_manifest": "Manifest json/v012-p1-s6-manifest.json",
+    "v012_p2_s1_first_visible_code_phase_plan": "docs/roadmap/v012-p2-s1-first-visible-code-phase-plan.md",
+    "v012_p2_s1_review": "docs/reviews/v012-p2-s1-first-visible-code-phase-plan-review.md",
+    "v012_p2_s1_check": "docs/smoke/v012-p2-s1-first-visible-code-phase-plan-check.md",
+    "v012_p2_s1_manifest": "Manifest json/v012-p2-s1-manifest.json",
+    "v012_p2_s2_first_master_screen_target": "docs/roadmap/v012-p2-s2-first-master-screen-target.md",
+    "v012_p2_s2_review": "docs/reviews/v012-p2-s2-first-master-screen-target-review.md",
+    "v012_p2_s2_check": "docs/smoke/v012-p2-s2-first-master-screen-target-check.md",
+    "v012_p2_s2_manifest": "Manifest json/v012-p2-s2-manifest.json",
+    "v012_p2_s2_fix1_checker_alignment": "docs/fixes/v012-p2-s2-fix1-checker-alignment.md",
+    "v012_p2_s2_fix1_manifest": "Manifest json/v012-p2-s2-fix1-manifest.json",
+    "v012_p2_s3_static_master_home_scaffold": "apps/master-system/web/routes/master/index.html",
+    "v012_p2_s3_static_scaffold_doc": "docs/ui/v012-p2-s3-master-home-static-scaffold.md",
+    "v012_p2_s3_review": "docs/reviews/v012-p2-s3-static-screen-scaffold-review.md",
+    "v012_p2_s3_check": "docs/smoke/v012-p2-s3-static-screen-scaffold-check.md",
+    "v012_p2_s3_manifest": "Manifest json/v012-p2-s3-manifest.json",
+    "v012_p2_s3_fix1_checker_quote_escaping": "docs/fixes/v012-p2-s3-fix1-checker-quote-escaping.md",
+    "v012_p2_s3_fix1_manifest": "Manifest json/v012-p2-s3-fix1-manifest.json",
+    "v012_p2_s3_fix2_visible_code_implementation_checker_alignment": "docs/fixes/v012-p2-s3-fix2-visible-code-implementation-checker-alignment.md",
+    "v012_p2_s3_fix2_manifest": "Manifest json/v012-p2-s3-fix2-manifest.json",
+    "v012_p2_s4_static_master_home_navigation": "apps/master-system/web/routes/master/index.html",
+    "v012_p2_s4_static_navigation_doc": "docs/ui/v012-p2-s4-master-home-static-navigation.md",
+    "v012_p2_s4_review": "docs/reviews/v012-p2-s4-static-navigation-entry-review.md",
+    "v012_p2_s4_check": "docs/smoke/v012-p2-s4-static-navigation-entry-check.md",
+    "v012_p2_s4_manifest": "Manifest json/v012-p2-s4-manifest.json",
+    "v012_p2_s5_static_master_home_empty_state": "apps/master-system/web/routes/master/index.html",
+    "v012_p2_s5_static_empty_state_doc": "docs/ui/v012-p2-s5-master-home-static-empty-state.md",
+    "v012_p2_s5_review": "docs/reviews/v012-p2-s5-static-empty-state-review.md",
+    "v012_p2_s5_check": "docs/smoke/v012-p2-s5-static-empty-state-check.md",
+    "v012_p2_s5_manifest": "Manifest json/v012-p2-s5-manifest.json"
   },
   "governance": {
     "expanded_build_depth_roadmap_rule": {
@@ -9236,6 +9376,124 @@
       },
       "implementation_started": false,
       "runtime_server_built": false,
+      "api_route_added": false,
+      "live_data_connected": false,
+      "automation_enabled": false,
+      "dangerous_automation_built": false
+    },
+    "v012_p2_first_visible_static_master_build_plan": {
+      "id": "v012-p2-first-visible-static-master-build",
+      "slice": "v012-p2-s1",
+      "title": "First Visible Static /master Build",
+      "status": "planned_pending_thor_review",
+      "safety_level": "static/read-only/no-live-data visible code",
+      "purpose": "Begin building visible Master System UI in a safe static/local/no-live-data form.",
+      "first_screen_candidates": [
+        {
+          "id": "master-home",
+          "label": "Master System Home",
+          "route": "/master",
+          "reason": "Best first target because it proves the entry point, branding, navigation, and owner-only framing."
+        },
+        {
+          "id": "master-console-status",
+          "label": "Master Console Status",
+          "route": "/master/console or existing approved /master subroute",
+          "reason": "Best first dashboard target because it can show read-only fixture cards without live data."
+        },
+        {
+          "id": "dev-console-progress",
+          "label": "Dev Console Progress",
+          "route": "/master/dev or existing approved /master/dev subroute",
+          "reason": "Best first dev target because it ties visible UI to the roadmap/slice workflow."
+        }
+      ],
+      "allowed_work": [
+        "static /master page polish",
+        "static navigation cleanup",
+        "static screen scaffold",
+        "read-only fixture cards",
+        "empty state",
+        "error/offline copy",
+        "disabled controls",
+        "visual inspection checklist",
+        "smoke checks",
+        "rollback notes"
+      ],
+      "blocked_work": [
+        "runtime server",
+        "API listener",
+        "API route implementation",
+        "live data connection",
+        "database reads",
+        "database writes",
+        "auth runtime",
+        "automation",
+        "AI execution",
+        "service restart",
+        "self-healing",
+        "deployment",
+        "release publication",
+        "Git tag creation",
+        "GitHub push",
+        "dangerous automation"
+      ],
+      "planned_slices": [
+        "v012-p2-s1 - First visible-code phase plan",
+        "v012-p2-s2 - Choose first /master screen target",
+        "v012-p2-s3 - Add static screen scaffold",
+        "v012-p2-s4 - Add navigation entry",
+        "v012-p2-s5 - Add empty state",
+        "v012-p2-s6 - Add fixture-backed read-only cards",
+        "v012-p2-s7 - Add disabled controls",
+        "v012-p2-s8 - Add error/offline copy",
+        "v012-p2-s9 - Add visual inspection checklist",
+        "v012-p2-s10 - Add smoke checks",
+        "v012-p2-s11 - Add rollback notes",
+        "v012-p2-s12 - Owner visual review gate",
+        "v012-p2-s13 - Polish pass",
+        "v012-p2-s14 - Phase approval lock"
+      ],
+      "implementation_started": false,
+      "visible_code_added": false,
+      "runtime_router_built": false,
+      "runtime_server_built": false,
+      "api_listener_built": false,
+      "api_route_added": false,
+      "live_data_connected": false,
+      "automation_enabled": false,
+      "dangerous_automation_built": false
+    },
+    "v012_p2_s2_first_master_screen_target": {
+      "slice": "v012-p2-s2",
+      "title": "Choose first /master screen target",
+      "status": "target_selected_pending_thor_review",
+      "chosen_target": {
+        "id": "master-system-home",
+        "label": "Master System Home",
+        "route": "/master",
+        "file_target": "apps/master-system/web/routes/master/index.html",
+        "reason": "Best and safest first visible-code target because it proves the entry point, owner-only framing, branding, and navigation before deeper console screens exist.",
+        "safety_level": "static/read-only/no-live-data visible code",
+        "implementation_slice": "v012-p2-s3 - Add static screen scaffold"
+      },
+      "rejected_for_first_slice_only": [
+        {
+          "id": "master-console-status",
+          "label": "Master Console Status",
+          "reason": "Good second candidate, but better after /master entry framing and navigation are proved."
+        },
+        {
+          "id": "dev-console-progress",
+          "label": "Dev Console Progress",
+          "reason": "Useful later, but first visible build should prove the top-level Master System entry point."
+        }
+      ],
+      "implementation_started": false,
+      "visible_code_added": false,
+      "runtime_router_built": false,
+      "runtime_server_built": false,
+      "api_listener_built": false,
       "api_route_added": false,
       "live_data_connected": false,
       "automation_enabled": false,

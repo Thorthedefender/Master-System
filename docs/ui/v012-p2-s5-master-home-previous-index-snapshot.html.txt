@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Master System Home - Static Scaffold</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2f;
+      --panel-2: #17223d;
+      --text: #f5f7fb;
+      --muted: #aab6cf;
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #7dd3fc;
+      --warning: #fbbf24;
+      --safe: #86efac;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(125, 211, 252, 0.18), transparent 34rem),
+        linear-gradient(145deg, #050814 0%, var(--bg) 45%, #111827 100%);
+    }
+
+    .master-shell {
+      width: min(1120px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 32px 0 48px;
+    }
+
+    .owner-ribbon {
+      display: inline-flex;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 12px;
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      border-radius: 999px;
+      color: #fde68a;
+      background: rgba(251, 191, 36, 0.08);
+      font-size: 0.9rem;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .hero {
+      margin-top: 18px;
+      padding: 28px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: linear-gradient(180deg, rgba(18, 26, 47, 0.92), rgba(18, 26, 47, 0.68));
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2.1rem, 5vw, 4.2rem);
+      line-height: 0.95;
+      letter-spacing: -0.06em;
+    }
+
+    .hero p {
+      max-width: 760px;
+      margin: 18px 0 0;
+      color: var(--muted);
+      font-size: 1.05rem;
+      line-height: 1.65;
+    }
+
+    .route-pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .route-pill {
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 0.92rem;
+    }
+
+    .route-pill strong {
+      color: var(--text);
+    }
+
+
+    .static-nav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .nav-card {
+      display: block;
+      min-height: 116px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.045);
+      text-decoration: none;
+    }
+
+    .nav-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    .nav-card[aria-disabled="true"] {
+      cursor: not-allowed;
+      opacity: 0.74;
+    }
+
+    .nav-card strong {
+      display: block;
+      font-size: 1rem;
+    }
+
+    .nav-kicker {
+      margin: 20px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .card {
+      min-height: 170px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: rgba(18, 26, 47, 0.72);
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .status-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .status-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--muted);
+    }
+
+    .status-item span:last-child {
+      color: var(--safe);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .build-note {
+      margin-top: 18px;
+      padding: 18px;
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      border-radius: 18px;
+      background: rgba(125, 211, 252, 0.06);
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .build-note strong {
+      color: var(--text);
+    }
+
+    .warning-panel {
+      margin-top: 18px;
+      padding: 18px;
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      border-radius: 18px;
+      background: rgba(251, 191, 36, 0.08);
+      color: #fde68a;
+      line-height: 1.6;
+    }
+
+    .footer {
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    @media (max-width: 860px) {
+  
+    .static-nav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .nav-card {
+      display: block;
+      min-height: 116px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.045);
+      text-decoration: none;
+    }
+
+    .nav-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    .nav-card[aria-disabled="true"] {
+      cursor: not-allowed;
+      opacity: 0.74;
+    }
+
+    .nav-card strong {
+      display: block;
+      font-size: 1rem;
+    }
+
+    .nav-kicker {
+      margin: 20px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .grid {
+        grid-template-columns: 1fr;
+      }
+
+      .hero {
+        padding: 22px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="master-shell" data-master-route="/master" data-slice="v012-p2-s4" data-mode="static-read-only-no-live-data">
+    <div class="owner-ribbon">MY EYES ONLY · Owner / Developer Console</div>
+
+    <section class="hero" aria-labelledby="master-system-title">
+      <h1 id="master-system-title">Master System Home</h1>
+      <p>
+        Static scaffold for the private Master System entry point. This screen is the safe visual foundation for the
+        future Master Console, Dev Console, Master AI, Lab AI, local model, and edge watchdog surfaces.
+      </p>
+
+
+      <p class="nav-kicker">Static navigation preview</p>
+      <nav class="static-nav" aria-label="Master System static navigation" data-nav-mode="static-no-live-action">
+        <a class="nav-card" href="/master" aria-current="page">
+          <strong>Master Home</strong>
+          <span>Current static entry point. Safe, local, and no-live-data.</span>
+        </a>
+        <a class="nav-card" href="#master-console-preview" aria-disabled="true">
+          <strong>Master Console</strong>
+          <span>Preview-only destination. No runtime control exists.</span>
+        </a>
+        <a class="nav-card" href="#dev-console-preview" aria-disabled="true">
+          <strong>Dev Console</strong>
+          <span>Preview-only destination for roadmap and smoke evidence.</span>
+        </a>
+        <a class="nav-card" href="#ai-lab-boundary-preview" aria-disabled="true">
+          <strong>AI / Lab Boundary</strong>
+          <span>Preview-only destination. No model execution exists.</span>
+        </a>
+      </nav>
+
+      <div class="route-pill-row" aria-label="Static route facts">
+        <div class="route-pill"><strong>Route:</strong> /master</div>
+        <div class="route-pill"><strong>Slice:</strong> v012-p2-s3</div>
+        <div class="route-pill"><strong>Mode:</strong> Static / Read-only / No live data</div>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Master System static scaffold cards">
+      <article class="card" id="master-console-preview">
+        <h2>Master Console</h2>
+        <p>Owner command surface placeholder. Future read-only status cards will start here before any control action exists.</p>
+      </article>
+
+      <article class="card" id="dev-console-preview">
+        <h2>Dev Console</h2>
+        <p>Roadmap, slice, smoke-check, and evidence surface placeholder. This stays local and review-first.</p>
+      </article>
+
+      <article class="card" id="ai-lab-boundary-preview">
+        <h2>AI / Lab Boundary</h2>
+        <p>Master AI, Lab AI, and local model surfaces remain planned-only. No model execution is connected here.</p>
+      </article>
+    </section>
+
+    <section class="card" aria-labelledby="static-safety-title">
+      <h2 id="static-safety-title">Static Safety Boundary</h2>
+      <div class="status-list">
+        <div class="status-item"><span>Runtime server</span><span>Not built</span></div>
+        <div class="status-item"><span>API listener</span><span>Not built</span></div>
+        <div class="status-item"><span>Live data connection</span><span>Not connected</span></div>
+        <div class="status-item"><span>Automation</span><span>Disabled</span></div>
+        <div class="status-item"><span>Dangerous automation</span><span>Not built</span></div>
+      </div>
+    </section>
+
+    <section class="build-note">
+      <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
+      owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
+    </section>
+
+    <section class="warning-panel">
+      Automation disabled. No live action is performed. Owner approval required before enabling this behavior.
+      This page is review-only until a future approved implementation slice.
+    </section>
+
+    <p class="footer">
+      Market Manager Platform · Master System · v012-p2-s4 static scaffold with navigation
+    </p>
+  </main>
+</body>
+</html>

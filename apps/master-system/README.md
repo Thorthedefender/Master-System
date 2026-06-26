@@ -2145,3 +2145,89 @@ v012-p1 is locked complete through v012-p1-s5.
 v012-p2 is prepared but locked.
 
 No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s1 First Visible-Code Phase Plan
+
+Opened first visible-code phase planning:
+
+```text
+v012-p2 - First Visible Static /master Build
+```
+
+Safety level:
+
+```text
+static/read-only/no-live-data visible code
+```
+
+No visible code, visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s2 First /master Screen Target
+
+Chosen first visible-code target:
+
+```text
+Master System Home
+```
+
+Chosen route:
+
+```text
+/master
+```
+
+Target file:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+No visible code, static screen scaffold, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s3 Static Master Home Scaffold
+
+First visible code added:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static/read-only/no-live-data
+```
+
+No runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s4 Static Navigation Entry
+
+Static navigation added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static/read-only/no-live-data
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s5 Static Empty State
+
+Static empty state added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static/read-only/no-live-data
+```
+
+No fixture data, JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.

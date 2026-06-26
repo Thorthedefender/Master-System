@@ -1139,3 +1139,278 @@ Next step:
 ```text
 v012-p2-s1 - First visible-code phase plan
 ```
+
+## v012-p2-s1 First Visible-Code Phase Plan
+
+Opened first visible-code phase planning:
+
+```text
+v012-p2 - First Visible Static /master Build
+```
+
+Safety level:
+
+```text
+static/read-only/no-live-data visible code
+```
+
+Candidate first screens:
+
+```text
+Master System Home
+Master Console Status
+Dev Console Progress
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p2-s1-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No visible code, visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p2-s2 - Choose first /master screen target
+```
+
+## v012-p2-s2 First /master Screen Target
+
+Chosen first visible-code target:
+
+```text
+Master System Home
+```
+
+Chosen route:
+
+```text
+/master
+```
+
+Target file:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p2-s2-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No visible code, static screen scaffold, visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p2-s3 - Add static screen scaffold
+```
+
+## v012-p2-s2-fix1 Checker Alignment
+
+Fix-only patch.
+
+Aligned stale checker expectations to the correct v012-p2-s2 state:
+
+```text
+first_visible_code_target_chosen: true
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No slice advance, visible code, static screen scaffold, runtime server, API route, live data connection, automation, release, push, or deployment is included in this fix.
+
+## v012-p2-s3 Static Master Home Scaffold
+
+First visible code added:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Route:
+
+```text
+/master
+```
+
+Mode:
+
+```text
+static/read-only/no-live-data
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No navigation entry, fixture data, enabled controls, JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p2-s4 - Add navigation entry
+```
+
+## v012-p2-s3-fix1 Checker Quote Escaping
+
+Fix-only patch.
+
+Aligned checker expectations for HTML attributes to PowerShell-safe substrings:
+
+```text
+data-master-route
+data-slice
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No slice advance, page content change, navigation entry, fixture data, JavaScript, runtime server, API route, live data connection, automation, release, push, or deployment is included in this fix.
+
+## v012-p2-s3-fix2 Visible-Code Implementation Checker Alignment
+
+Fix-only patch.
+
+Aligned checker expectations to the correct v012-p2-s3 state:
+
+```text
+first_visible_code_implementation_started: true
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No slice advance, page content change, navigation entry, fixture data, JavaScript, runtime server, API route, live data connection, automation, release, push, or deployment is included in this fix.
+
+## v012-p2-s4 Static Navigation Entry
+
+Static navigation added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Navigation mode:
+
+```text
+static-no-live-action
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No empty state, fixture data, enabled controls, JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p2-s5 - Add empty state
+```
+
+## v012-p2-s5 Static Empty State
+
+Static empty state added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Empty state mode:
+
+```text
+static-no-live-data
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p2_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No fixture data, fixture-backed cards, enabled controls, JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p2-s6 - Add fixture-backed read-only cards
+```

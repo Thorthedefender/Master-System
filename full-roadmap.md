@@ -4270,3 +4270,185 @@ Checks:
 Next:
 - v012-p1-s1 - Normalize /master routes
 ```
+
+## Current Linear Development Progress - v012-p1-s1
+
+```text
+Approved:
+- v010-p0-s1 through v010-p7-s6
+- v011-p0-s1 through v011-p2-s6
+- v012-p0-s1 through v012-p0-s6
+
+Current:
+- v012-p1-s1 - Normalize /master routes
+
+Validation:
+- Master route normalization recorded
+- canonical route prefix /master recorded
+- static route contract created
+- runtime server not built
+- API listener not built
+- API routes not added
+- live data not connected
+- automation enabled false
+- dangerous automation built false
+- v0.1.0 remains unreleased
+
+Manifest folder:
+- Manifest json
+
+Checks:
+- scripts/master_system_v012_p1_s1_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v012-p1-s2 - Record route normalization gaps
+```
+
+## Current Linear Development Progress - v012-p1-s2
+
+```text
+Approved:
+- v010-p0-s1 through v010-p7-s6
+- v011-p0-s1 through v011-p2-s6
+- v012-p0-s1 through v012-p0-s6
+- v012-p1-s1
+
+Current:
+- v012-p1-s2 - Record route normalization gaps
+
+Validation:
+- route normalization gaps recorded
+- static route gap contract created
+- canonical route prefix /master carried forward
+- runtime server not built
+- API listener not built
+- API routes not added
+- live data not connected
+- automation enabled false
+- dangerous automation built false
+- v0.1.0 remains unreleased
+
+Manifest folder:
+- Manifest json
+
+Checks:
+- scripts/master_system_v012_p1_s2_check.cmd
+- scripts/master_system_smoke_check.cmd
+- scripts/master_system_v01_check.cmd
+
+Next:
+- v012-p1-s3 - Owner decision gate
+```
+
+## Current Linear Development Progress - v012-p1-s3
+
+```text
+Approved:
+- v010-p0-s1 through v010-p7-s6
+- v011-p0-s1 through v011-p2-s6
+- v012-p0-s1 through v012-p0-s6
+- v012-p1-s1
+- v012-p1-s2
+
+Current:
+- v012-p1-s3 - Owner decision gate
+
+Validation:
+- owner decision gate recorded
+- visible-code timing note recorded
+- visible-code implementation not started
+- runtime router not built
+- runtime server not built
+- API listener not built
+- API routes not added
+- live data not connected
+- automation enabled false
+- dangerous automation built false
+- v0.1.0 remains unreleased
+
+Next:
+- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending v012-p1 or starting implementation work
+```
+
+## Current Linear Development Progress - v012-p1-s4
+
+```text
+Approved:
+- v010-p0-s1 through v010-p7-s6
+- v011-p0-s1 through v011-p2-s6
+- v012-p0-s1 through v012-p0-s6
+- v012-p1-s1
+- v012-p1-s2
+- v012-p1-s3
+
+Current:
+- v012-p1-s4 - Adopt expanded build-depth roadmap rule
+
+New rule:
+- Keep original roadmap as strategic spine
+- Expand phases/slices as tactical build depth
+- Documentation-only phases target 6-10 slices
+- Mixed doc/static UI phases target 10-15 slices
+- Coding-heavy phases may use 15-25+ slices
+- Runtime/security/automation-heavy phases may use 20-40+ slices
+- Add phases to each version as needed
+- Coding can begin earlier only within the safety level of that version
+- Defining things is useful, but defining things alone does not build the thing
+
+Validation:
+- original roadmap spine preserved
+- expanded phase depth rule recorded
+- v012 safe visible-code allowance recorded
+- dangerous work not moved earlier
+- visible-code implementation not started
+- runtime router not built
+- runtime server not built
+- API listener not built
+- API routes not added
+- live data not connected
+- automation enabled false
+- dangerous automation built false
+- v0.1.0 remains unreleased
+
+Next:
+- v012-p1-s5 - Map first visible-code phase candidates
+```
+
+## Current Linear Development Progress - v012-p1-s5
+
+```text
+Approved:
+- v010-p0-s1 through v010-p7-s6
+- v011-p0-s1 through v011-p2-s6
+- v012-p0-s1 through v012-p0-s6
+- v012-p1-s1
+- v012-p1-s2
+- v012-p1-s3
+- v012-p1-s4
+
+Current:
+- v012-p1-s5 - Map first visible-code phase candidates
+
+Recommended first visible-code phase:
+- v012-p2 - First Visible Static /master Build
+
+Recommended first visible-code slice:
+- v012-p2-s1 - First visible-code phase plan
+
+Validation:
+- first visible-code phase candidates mapped
+- visible-code implementation not started
+- runtime router not built
+- runtime server not built
+- API listener not built
+- API routes not added
+- live data not connected
+- automation enabled false
+- dangerous automation built false
+- v0.1.0 remains unreleased
+
+Next:
+- v012-p1-s6 - Phase 1 approval lock
+```

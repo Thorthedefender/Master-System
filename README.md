@@ -876,3 +876,219 @@ Next step:
 ```text
 v012-p1-s1 - Normalize /master routes
 ```
+
+## v012-p1-s1 Master Route Normalization
+
+Recorded Master route normalization:
+
+```text
+docs/routes/v012-p1-s1-master-route-normalization.md
+apps/master-system/web/route-contracts/master-route-normalization.json
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s1-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Canonical route prefix:
+
+```text
+/master
+```
+
+This slice records a static route contract only.
+
+No runtime server, API listener, API route, live data connection, automation, dangerous automation, AI execution, Git tag, release publication, GitHub push, deployment, or runtime behavior is built in this slice.
+
+Next step:
+
+```text
+v012-p1-s2 - Record route normalization gaps
+```
+
+## v012-p1-s2 Route Normalization Gaps
+
+Recorded route normalization gaps:
+
+```text
+docs/routes/v012-p1-s2-route-normalization-gaps.md
+apps/master-system/web/route-contracts/master-route-normalization-gaps.json
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s2-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Canonical route prefix:
+
+```text
+/master
+```
+
+This slice records static route gaps only.
+
+No runtime server, API listener, API route, live data connection, automation, dangerous automation, AI execution, Git tag, release publication, GitHub push, deployment, or runtime behavior is built in this slice.
+
+Next step:
+
+```text
+v012-p1-s3 - Owner decision gate
+```
+
+## v012-p1-s3 Owner Decision Gate
+
+Recorded owner decision gate for route normalization:
+
+```text
+docs/governance/v012-p1-s3-owner-decision-gate.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s3-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Visible code begins after Thor approves a future implementation direction.
+
+No visible-code implementation, runtime router, runtime server, API listener, API route, live data connection, automation, dangerous automation, AI execution, Git tag, release publication, GitHub push, deployment, or runtime behavior is built in this slice.
+
+Next step:
+
+```text
+OWNER_DECISION_REQUIRED - Stop and ask Thor before extending v012-p1 or starting implementation work
+```
+
+## v012-p1-s4 Expanded Build-Depth Roadmap Rule
+
+Recorded expanded build-depth roadmap rule:
+
+```text
+docs/governance/v012-p1-s4-expanded-build-depth-roadmap-rule.md
+docs/roadmap/v012-p1-s4-roadmap-expansion-summary.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s4-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+New roadmap rule:
+
+```text
+Original roadmap = strategic order
+Expanded phases and slices = tactical build depth
+```
+
+Defining things is useful, but defining things alone does not build the thing.
+
+Each version may add phases and slices as needed, and coding-heavy phases may use 20+ slices when the work needs it.
+
+Coding can begin earlier only within the safety level of that version.
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p1-s5 - Map first visible-code phase candidates
+```
+
+## v012-p1-s5 First Visible-Code Phase Candidates
+
+Mapped first visible-code phase candidates:
+
+```text
+docs/roadmap/v012-p1-s5-first-visible-code-phase-candidates.md
+```
+
+Recommended first visible-code phase:
+
+```text
+v012-p2 - First Visible Static /master Build
+```
+
+Recommended first visible-code slice:
+
+```text
+v012-p2-s1 - First visible-code phase plan
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s5-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p1-s6 - Phase 1 approval lock
+```

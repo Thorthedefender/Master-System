@@ -388,6 +388,77 @@ CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No API listener is
 CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No AI execution is built in this slice"
 CheckText "docs\reviews\v012-p0-s6-phase-0-approval-lock-review.md" "Phase 0 approval lock recorded"
 CheckText "docs\smoke\v012-p0-s6-phase-0-approval-lock-check.md" "Phase 0 approval lock recorded"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "v012-p1-s1 - Normalize /master routes"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "Canonical Route Prefix"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "/master"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not start a runtime server"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not add API routes"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not connect live data"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not enable automation"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No runtime server is built in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No API listener is built in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No API route is added in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No live data is connected in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No automation is enabled in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No dangerous automation is built in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p1-s1-master-route-normalization-review.md" "Master route normalization recorded"
+CheckText "docs\smoke\v012-p1-s1-master-route-normalization-check.md" "Master route normalization recorded"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "v012-p1-s2 - Record route normalization gaps"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to build"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to add API routes"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to connect live data"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to enable automation"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No runtime server is built in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No API listener is built in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No API route is added in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No live data is connected in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No automation is enabled in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No dangerous automation is built in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p1-s2-route-normalization-gaps-review.md" "Route normalization gaps recorded"
+CheckText "docs\smoke\v012-p1-s2-route-normalization-gaps-check.md" "Route normalization gaps recorded"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "v012-p1-s3 - Owner decision gate"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "APPROVED: v012-p1-s3"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "Visible code begins after Thor approves a future implementation direction"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No direction begins automatically"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No visible-code implementation is started in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No runtime router is built in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No live data is connected in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No automation is enabled in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p1-s3-owner-decision-gate-review.md" "Owner decision gate recorded"
+CheckText "docs\smoke\v012-p1-s3-owner-decision-gate-check.md" "Owner decision gate recorded"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "v012-p1-s4 - Adopt expanded build-depth roadmap rule"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Original roadmap = strategic order"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Expanded phases and slices = tactical build depth"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Defining things alone does not build the thing"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Coding-heavy phase: 15-25+ slices"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Runtime/security/automation-heavy phase: 20-40+ slices"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Each roadmap version may add phases as needed"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "A slice should not exist only as paperwork"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No visible-code implementation is started in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No live data is connected in this slice"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p1-s4-expanded-build-depth-roadmap-rule-review.md" "Expanded build-depth roadmap rule recorded"
+CheckText "docs\smoke\v012-p1-s4-expanded-build-depth-roadmap-rule-check.md" "Expanded build-depth roadmap rule recorded"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p1-s5 - Map first visible-code phase candidates"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p2-s1 - First visible-code phase plan"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No visible-code implementation is started in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No runtime server is built in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No API route is added in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No live data is connected in this slice"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No automation is enabled in this slice"
+CheckText "docs\reviews\v012-p1-s5-visible-code-candidate-map-review.md" "First visible-code phase candidates mapped"
+CheckText "docs\smoke\v012-p1-s5-visible-code-candidate-map-check.md" "First visible-code phase candidates mapped"
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -437,10 +508,10 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p0-s5"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p0-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p1-s4"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p1-s5"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
-CheckJsonText "full-roadmap.json" '"current_phase": "v012-p0"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v012-p1"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
 CheckJsonText "full-roadmap.json" '"missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md"'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md"'
@@ -488,6 +559,66 @@ CheckJsonText "full-roadmap.json" '"owner_decision_gate_recorded_v012_p0_s3": tr
 CheckJsonText "full-roadmap.json" '"disabled_automation_warnings_confirmed_v012_p0_s4": true'
 CheckJsonText "full-roadmap.json" '"thor_approval_to_begin_gate_v012_p0_s5": true'
 CheckJsonText "full-roadmap.json" '"v012_p0_phase_0_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"master_routes_normalized_v012_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"route_normalization_gaps_recorded_v012_p1_s2": true'
+CheckJsonText "full-roadmap.json" '"owner_decision_gate_recorded_v012_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"expanded_build_depth_roadmap_rule_adopted_v012_p1_s4": true'
+CheckJsonText "full-roadmap.json" '"first_visible_code_phase_candidates_mapped_v012_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"recommended_first_visible_code_phase": "v012-p2 - First Visible Static /master Build"'
+CheckJsonText "full-roadmap.json" '"recommended_first_visible_code_slice": "v012-p2-s1 - First visible-code phase plan"'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s5_manifest": "Manifest json/v012-p1-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"original_roadmap_spine_preserved": true'
+CheckJsonText "full-roadmap.json" '"versions_may_expand_phases_as_needed": true'
+CheckJsonText "full-roadmap.json" '"phases_may_expand_to_10_20_slices": true'
+CheckJsonText "full-roadmap.json" '"coding_heavy_phases_may_expand_to_20_plus_slices": true'
+CheckJsonText "full-roadmap.json" '"coding_allowed_only_within_version_safety_level": true'
+CheckJsonText "full-roadmap.json" '"documentation_only_is_not_enough_rule_recorded": true'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s4_manifest": "Manifest json/v012-p1-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"visible_code_timing_note_recorded_v012_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s3_manifest": "Manifest json/v012-p1-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"master_route_gap_contract_created": true'
+CheckJsonText "full-roadmap.json" '"canonical_master_route_prefix": "/master"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s2_manifest": "Manifest json/v012-p1-s2-manifest.json"' 
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"route_prefix": "/master"'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"runtime_implemented": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"api_route_added": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"automation_enabled": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization-gaps.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"canonical_master_route_prefix": "/master"'
+CheckJsonText "full-roadmap.json" '"master_route_contract_created": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p1_s1_manifest": "Manifest json/v012-p1-s1-manifest.json"' 
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"route_prefix": "/master"'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"runtime_implemented": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"api_route_added": false'
+CheckJsonText "apps\master-system\web\route-contracts\master-route-normalization.json" '"automation_enabled": false'
 CheckJsonText "full-roadmap.json" '"v012_p0_complete_through": "v012-p0-s5"'
 CheckJsonText "full-roadmap.json" '"phase_0_approval_lock_locked": false'
 CheckJsonText "full-roadmap.json" '"next_phase_started": false'
@@ -593,8 +724,8 @@ CheckJsonText "full-roadmap.json" '"v011_p1_s1_readme_update_review": "docs/revi
 Write-Host ""
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p0-s6"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v012-p0-s5"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p1-s5"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v012-p1-s4"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""

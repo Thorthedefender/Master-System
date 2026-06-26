@@ -1,0 +1,183 @@
+{
+  "slice": "v012-p1-s1",
+  "title": "Normalize /master routes",
+  "status": "static_route_contract_only",
+  "classification": "MY EYES ONLY",
+  "route_prefix": "/master",
+  "normalization_rules": [
+    "All Master System web placeholder routes must use the /master prefix.",
+    "Master Console pages must remain under /master.",
+    "Dev Console pages must remain under /master/dev.",
+    "AI placeholder pages must remain under /master/ai or other approved /master subroutes.",
+    "Lab placeholder pages must remain under /master/lab.",
+    "Local model placeholder pages must remain under /master/local-model.",
+    "This route contract does not start a runtime server.",
+    "This route contract does not add API routes.",
+    "This route contract does not connect live data.",
+    "This route contract does not enable automation."
+  ],
+  "routes": [
+    {
+      "route": "/master/ai/approval-gate",
+      "file": "apps/master-system/web/routes/master/ai/approval-gate/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/ai",
+      "file": "apps/master-system/web/routes/master/ai/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/ai/memory",
+      "file": "apps/master-system/web/routes/master/ai/memory/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/ai/proposals",
+      "file": "apps/master-system/web/routes/master/ai/proposals/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/ai/review-queue",
+      "file": "apps/master-system/web/routes/master/ai/review-queue/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/apps",
+      "file": "apps/master-system/web/routes/master/apps/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/audit",
+      "file": "apps/master-system/web/routes/master/audit/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/backups",
+      "file": "apps/master-system/web/routes/master/backups/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/control",
+      "file": "apps/master-system/web/routes/master/control/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dashboard",
+      "file": "apps/master-system/web/routes/master/dashboard/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/blockers",
+      "file": "apps/master-system/web/routes/master/dev/blockers/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/bugs",
+      "file": "apps/master-system/web/routes/master/dev/bugs/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/cycles",
+      "file": "apps/master-system/web/routes/master/dev/cycles/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/deferred",
+      "file": "apps/master-system/web/routes/master/dev/deferred/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/evidence",
+      "file": "apps/master-system/web/routes/master/dev/evidence/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/focus",
+      "file": "apps/master-system/web/routes/master/dev/focus/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev",
+      "file": "apps/master-system/web/routes/master/dev/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/modules",
+      "file": "apps/master-system/web/routes/master/dev/modules/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/dev/prompts",
+      "file": "apps/master-system/web/routes/master/dev/prompts/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/environments",
+      "file": "apps/master-system/web/routes/master/environments/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master",
+      "file": "apps/master-system/web/routes/master/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/lab",
+      "file": "apps/master-system/web/routes/master/lab/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/lab/results",
+      "file": "apps/master-system/web/routes/master/lab/results/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/lab/tests",
+      "file": "apps/master-system/web/routes/master/lab/tests/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/lab/visualizer",
+      "file": "apps/master-system/web/routes/master/lab/visualizer/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/local-model",
+      "file": "apps/master-system/web/routes/master/local-model/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/migrations",
+      "file": "apps/master-system/web/routes/master/migrations/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/releases",
+      "file": "apps/master-system/web/routes/master/releases/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/restores",
+      "file": "apps/master-system/web/routes/master/restores/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/settings",
+      "file": "apps/master-system/web/routes/master/settings/index.html",
+      "normalized_prefix": true
+    },
+    {
+      "route": "/master/updates",
+      "file": "apps/master-system/web/routes/master/updates/index.html",
+      "normalized_prefix": true
+    }
+  ],
+  "runtime_implemented": false,
+  "server_started": false,
+  "api_listener_started": false,
+  "api_route_added": false,
+  "live_data_connected": false,
+  "automation_enabled": false,
+  "dangerous_automation_built": false
+}

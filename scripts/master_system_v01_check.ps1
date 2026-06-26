@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v012-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p0-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p0-s5"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v012-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p1-s5"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p1-s4"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -194,6 +194,45 @@ CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "v012-p0-s3 - Owne
 CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "v012-p0-s4 - Confirm disabled automation warnings"
 CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "v012-p0-s5 - Thor approval to begin"
 CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "v012-p0-s6 - Phase 0 approval lock"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "v012-p1-s1 - Normalize /master routes"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "v012-p1-s2 - Record route normalization gaps"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "v012-p1-s3 - Owner decision gate"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "v012-p1-s4 - Adopt expanded build-depth roadmap rule"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p1-s5 - Map first visible-code phase candidates"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "v012-p2 - First Visible Static /master Build"
+CheckText "docs\roadmap\v012-p1-s5-first-visible-code-phase-candidates.md" "No visible-code implementation is started in this slice"
+CheckJsonText "full-roadmap.json" '"first_visible_code_phase_candidates_mapped_v012_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"recommended_first_visible_code_phase": "v012-p2 - First Visible Static /master Build"'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Defining things alone does not build the thing"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "Each roadmap version may add phases as needed"
+CheckText "docs\governance\v012-p1-s4-expanded-build-depth-roadmap-rule.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"expanded_build_depth_roadmap_rule_adopted_v012_p1_s4": true'
+CheckJsonText "full-roadmap.json" '"original_roadmap_spine_preserved": true'
+CheckJsonText "full-roadmap.json" '"coding_allowed_only_within_version_safety_level": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "Visible code begins after Thor approves a future implementation direction"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No visible-code implementation is started in this slice"
+CheckText "docs\governance\v012-p1-s3-owner-decision-gate.md" "No runtime router is built in this slice"
+CheckJsonText "full-roadmap.json" '"owner_decision_gate_recorded_v012_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"visible_code_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "A route gap record is not permission to build"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No runtime server is built in this slice"
+CheckText "docs\routes\v012-p1-s2-route-normalization-gaps.md" "No API route is added in this slice"
+CheckJsonText "full-roadmap.json" '"route_normalization_gaps_recorded_v012_p1_s2": true'
+CheckJsonText "full-roadmap.json" '"master_route_gap_contract_created": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "Canonical Route Prefix"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No runtime server is built in this slice"
+CheckText "docs\routes\v012-p1-s1-master-route-normalization.md" "No API route is added in this slice"
+CheckJsonText "full-roadmap.json" '"master_routes_normalized_v012_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"canonical_master_route_prefix": "/master"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
 CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "v012-p0 is locked complete through v012-p0-s5"
 CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "The next phase does not begin automatically"
 CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No next phase is started in this slice"

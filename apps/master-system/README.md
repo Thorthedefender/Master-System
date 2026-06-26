@@ -2035,3 +2035,103 @@ v012-p0 is locked complete through v012-p0-s5.
 No next phase begins automatically.
 
 No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s1 Master Route Normalization
+
+Recorded Master route normalization:
+
+```text
+apps/master-system/web/route-contracts/master-route-normalization.json
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s1-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Canonical route prefix:
+
+```text
+/master
+```
+
+No runtime server, API listener, API route, live data connection, automation, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s2 Route Normalization Gaps
+
+Recorded route normalization gaps:
+
+```text
+apps/master-system/web/route-contracts/master-route-normalization-gaps.json
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p1-s2-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p1_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Canonical route prefix:
+
+```text
+/master
+```
+
+No runtime server, API listener, API route, live data connection, automation, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s3 Owner Decision Gate
+
+Recorded owner decision gate for route normalization.
+
+Visible code begins after Thor approves a future implementation direction.
+
+No visible-code implementation, runtime router, runtime server, API listener, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s4 Expanded Build-Depth Roadmap Rule
+
+Recorded expanded build-depth roadmap rule.
+
+The original roadmap remains the strategic spine.
+
+Expanded phases and slices become tactical build depth.
+
+Defining things alone does not build the thing.
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p1-s5 First Visible-Code Phase Candidates
+
+Mapped first visible-code phase candidates.
+
+Recommended first visible-code phase:
+
+```text
+v012-p2 - First Visible Static /master Build
+```
+
+No visible-code implementation, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.

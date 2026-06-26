@@ -791,7 +791,7 @@
             {
               "id": "v012-p0",
               "title": "Planning",
-              "status": "approval_lock",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -837,47 +837,58 @@
                 }
               ],
               "current_slice": "v012-p0-s6",
-              "complete_through": "v012-p0-s5",
+              "complete_through": "v012-p0-s6",
               "phase_approval_lock": true,
               "next_phase_started": false
             },
             {
               "id": "v012-p1",
               "title": "Route Cleanup",
-              "status": "locked",
+              "status": "active",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v012-p1-s1",
                   "title": "Normalize /master routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p1-s2",
-                  "title": "Normalize /master/control routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Record route normalization gaps",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p1-s3",
                   "title": "Normalize /master/dev routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p1-s4",
-                  "title": "Normalize /master/ai routes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "title": "Adopt expanded build-depth roadmap rule",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v012-p1-s5",
-                  "title": "Normalize /master/lab routes",
+                  "title": "Map first visible-code phase candidates",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true
+                },
+                {
+                  "id": "v012-p1-s6",
+                  "title": "Phase 1 approval lock",
                   "status": "locked",
                   "requires_thor_approval": true
                 }
-              ]
+              ],
+              "current_slice": "v012-p1-s5"
             },
             {
               "id": "v012-p2",
@@ -8443,7 +8454,7 @@
             {
               "id": "v012-p0",
               "title": "Placeholder Page Review",
-              "status": "approval_lock",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -8489,9 +8500,58 @@
                 }
               ],
               "current_slice": "v012-p0-s6",
-              "complete_through": "v012-p0-s5",
+              "complete_through": "v012-p0-s6",
               "phase_approval_lock": true,
               "next_phase_started": false
+            },
+            {
+              "id": "v012-p1",
+              "title": "Master Route Normalization",
+              "status": "active",
+              "requires_thor_approval": true,
+              "slices": [
+                {
+                  "id": "v012-p1-s1",
+                  "title": "Normalize /master routes",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v012-p1-s2",
+                  "title": "Record route normalization gaps",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v012-p1-s3",
+                  "title": "Owner decision gate",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v012-p1-s4",
+                  "title": "Adopt expanded build-depth roadmap rule",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v012-p1-s5",
+                  "title": "Map first visible-code phase candidates",
+                  "status": "ready_for_thor_review",
+                  "requires_thor_approval": true
+                },
+                {
+                  "id": "v012-p1-s6",
+                  "title": "Phase 1 approval lock",
+                  "status": "locked",
+                  "requires_thor_approval": true
+                }
+              ],
+              "current_slice": "v012-p1-s5"
             }
           ]
         }
@@ -8509,15 +8569,15 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v012-p0-s5",
-    "current_slice": "v012-p0-s6",
+    "last_approved_slice": "v012-p1-s4",
+    "current_slice": "v012-p1-s5",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v012-p1-s1",
+    "next_slice": "v012-p1-s6",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v012-p0",
-    "current_phase_title": "Placeholder Page Review",
-    "next_title": "Normalize /master routes",
+    "current_phase": "v012-p1",
+    "current_phase_title": "Master Route Normalization",
+    "next_title": "Phase 1 approval lock",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
@@ -8525,7 +8585,7 @@
     "invalid_next_slice_removed": "v010-p4-s10",
     "owner_decision": "Phase 4 is not extended.",
     "next_phase": "v012-p1",
-    "next_phase_title": "Route Cleanup",
+    "next_phase_title": "Master Route Normalization",
     "phase_5_extended": false,
     "phase_5_complete_through": "v010-p5-s5",
     "phase_5_lock_candidate": "v010-p5-s6",
@@ -8622,7 +8682,28 @@
     "thor_approval_to_begin_locked": false,
     "v012_p0_phase_0_approval_lock": true,
     "v012_p0_complete_through": "v012-p0-s5",
-    "phase_0_approval_lock_locked": false
+    "phase_0_approval_lock_locked": false,
+    "master_routes_normalized_v012_p1_s1": true,
+    "canonical_master_route_prefix": "/master",
+    "master_route_contract_created": true,
+    "runtime_server_built": false,
+    "api_listener_built": false,
+    "route_normalization_gaps_recorded_v012_p1_s2": true,
+    "master_route_gap_contract_created": true,
+    "owner_decision_gate_recorded_v012_p1_s3": true,
+    "visible_code_timing_note_recorded_v012_p1_s3": true,
+    "visible_code_implementation_started": false,
+    "runtime_router_built": false,
+    "expanded_build_depth_roadmap_rule_adopted_v012_p1_s4": true,
+    "original_roadmap_spine_preserved": true,
+    "versions_may_expand_phases_as_needed": true,
+    "phases_may_expand_to_10_20_slices": true,
+    "coding_heavy_phases_may_expand_to_20_plus_slices": true,
+    "coding_allowed_only_within_version_safety_level": true,
+    "documentation_only_is_not_enough_rule_recorded": true,
+    "first_visible_code_phase_candidates_mapped_v012_p1_s5": true,
+    "recommended_first_visible_code_phase": "v012-p2 - First Visible Static /master Build",
+    "recommended_first_visible_code_slice": "v012-p2-s1 - First visible-code phase plan"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8877,6 +8958,184 @@
     "v012_p0_phase_0_approval_lock": "docs/governance/v012-p0-phase-0-approval-lock.md",
     "v012_p0_s6_phase_0_approval_lock_review": "docs/reviews/v012-p0-s6-phase-0-approval-lock-review.md",
     "v012_p0_s6_phase_0_approval_lock_check": "docs/smoke/v012-p0-s6-phase-0-approval-lock-check.md",
-    "v012_p0_s6_manifest": "Manifest json/v012-p0-s6-manifest.json"
+    "v012_p0_s6_manifest": "Manifest json/v012-p0-s6-manifest.json",
+    "v012_p1_s1_master_route_normalization": "docs/routes/v012-p1-s1-master-route-normalization.md",
+    "v012_p1_s1_master_route_normalization_review": "docs/reviews/v012-p1-s1-master-route-normalization-review.md",
+    "v012_p1_s1_master_route_normalization_check": "docs/smoke/v012-p1-s1-master-route-normalization-check.md",
+    "master_route_normalization_contract": "apps/master-system/web/route-contracts/master-route-normalization.json",
+    "v012_p1_s1_manifest": "Manifest json/v012-p1-s1-manifest.json",
+    "v012_p1_s2_route_normalization_gaps": "docs/routes/v012-p1-s2-route-normalization-gaps.md",
+    "v012_p1_s2_route_normalization_gaps_review": "docs/reviews/v012-p1-s2-route-normalization-gaps-review.md",
+    "v012_p1_s2_route_normalization_gaps_check": "docs/smoke/v012-p1-s2-route-normalization-gaps-check.md",
+    "master_route_normalization_gaps_contract": "apps/master-system/web/route-contracts/master-route-normalization-gaps.json",
+    "v012_p1_s2_manifest": "Manifest json/v012-p1-s2-manifest.json",
+    "v012_p1_s3_owner_decision_gate": "docs/governance/v012-p1-s3-owner-decision-gate.md",
+    "v012_p1_s3_owner_decision_gate_review": "docs/reviews/v012-p1-s3-owner-decision-gate-review.md",
+    "v012_p1_s3_owner_decision_gate_check": "docs/smoke/v012-p1-s3-owner-decision-gate-check.md",
+    "v012_p1_s3_manifest": "Manifest json/v012-p1-s3-manifest.json",
+    "v012_p1_s4_expanded_build_depth_rule": "docs/governance/v012-p1-s4-expanded-build-depth-roadmap-rule.md",
+    "v012_p1_s4_roadmap_expansion_summary": "docs/roadmap/v012-p1-s4-roadmap-expansion-summary.md",
+    "v012_p1_s4_review": "docs/reviews/v012-p1-s4-expanded-build-depth-roadmap-rule-review.md",
+    "v012_p1_s4_check": "docs/smoke/v012-p1-s4-expanded-build-depth-roadmap-rule-check.md",
+    "v012_p1_s4_manifest": "Manifest json/v012-p1-s4-manifest.json",
+    "v012_p1_s5_visible_code_candidate_map": "docs/roadmap/v012-p1-s5-first-visible-code-phase-candidates.md",
+    "v012_p1_s5_review": "docs/reviews/v012-p1-s5-visible-code-candidate-map-review.md",
+    "v012_p1_s5_check": "docs/smoke/v012-p1-s5-visible-code-candidate-map-check.md",
+    "v012_p1_s5_manifest": "Manifest json/v012-p1-s5-manifest.json"
+  },
+  "governance": {
+    "expanded_build_depth_roadmap_rule": {
+      "id": "expanded_build_depth_roadmap_rule",
+      "status": "adopted_pending_thor_review",
+      "slice": "v012-p1-s4",
+      "title": "Expanded build-depth roadmap rule",
+      "strategic_spine": "Keep the original roadmap order as the strategic spine.",
+      "tactical_depth": "Expand phases and slices as needed to add documentation depth and begin safe code buildout within the safety level of each version.",
+      "phase_slice_targets": {
+        "documentation_only_phase": "6-10 slices",
+        "mixed_documentation_static_ui_phase": "10-15 slices",
+        "coding_heavy_phase": "15-25+ slices",
+        "runtime_security_automation_phase": "20-40+ slices"
+      },
+      "allowed_early_coding": [
+        "static /master page polish",
+        "static navigation cleanup",
+        "route contracts",
+        "placeholder upgrades",
+        "local-only preview screens",
+        "no-live-data UI",
+        "fixture-backed read-only cards",
+        "visual proof pages",
+        "smoke checks and visual inspection gates"
+      ],
+      "not_allowed_early": [
+        "live controls",
+        "API writes",
+        "service restart",
+        "self-healing",
+        "deployment buttons",
+        "release publication",
+        "GitHub push",
+        "Git tag creation",
+        "AI execution",
+        "automation",
+        "dangerous automation"
+      ],
+      "version_safety_ladder": {
+        "v012_v0_1_2": "Foundation plus safe static/read-only/no-live-data visible code only.",
+        "v020_v0_2": "Read-only dashboard structures, status cards, fixture-backed or approved read-only data, server/API boundary work.",
+        "v050_v0_5": "Safe interaction controls such as approve/edit/reject/defer and decision history, still no dangerous execution.",
+        "v080_v0_8": "Alpha local link and local live-flow testing.",
+        "v090_v0_9": "Beta live opt-in testing.",
+        "v130_v1_3": "Controlled execution with preflight, canary-only actions, Thor confirmation, and rollback evidence."
+      },
+      "slice_quality_rule": [
+        "clarify the design",
+        "add visible code",
+        "add a test/check",
+        "reduce risk",
+        "prove behavior",
+        "create rollback/rescue evidence",
+        "lock a decision"
+      ],
+      "coding_slice_pattern": [
+        "plan it",
+        "scaffold it",
+        "show it",
+        "smoke check it",
+        "visually inspect it",
+        "document what changed",
+        "lock it"
+      ],
+      "safety": {
+        "runtime_server_built": false,
+        "api_listener_built": false,
+        "api_route_added": false,
+        "live_data_connected": false,
+        "automation_enabled": false,
+        "dangerous_automation_built": false,
+        "deployment_performed": false,
+        "release_published": false
+      }
+    },
+    "v012_first_visible_code_candidates": {
+      "id": "v012_first_visible_code_candidates",
+      "slice": "v012-p1-s5",
+      "status": "mapped_pending_thor_review",
+      "principle": "Start building visible things while staying inside v012 safety limits.",
+      "recommended_path": [
+        {
+          "phase": "v012-p2",
+          "title": "First Visible Static /master Build",
+          "purpose": "Begin safe visible-code work using static/local/no-live-data screens.",
+          "safety_level": "v012 static/read-only/no-live-data",
+          "recommended_first_slice": "v012-p2-s1 - First visible-code phase plan"
+        },
+        {
+          "phase": "v012-p3",
+          "title": "Read-only Fixture Dashboard Cards",
+          "purpose": "Add fixture-backed cards that look and behave like dashboard components without live data.",
+          "safety_level": "fixture-backed read-only"
+        },
+        {
+          "phase": "v012-p4",
+          "title": "Disabled Control Surfaces",
+          "purpose": "Add visible controls in disabled/review-only state so layout and UX can be inspected before live behavior exists.",
+          "safety_level": "disabled controls only"
+        }
+      ],
+      "first_phase_candidate": {
+        "id": "v012-p2",
+        "title": "First Visible Static /master Build",
+        "slice_count_target": "10-15 slices",
+        "allowed_work": [
+          "static /master landing polish",
+          "static navigation cleanup",
+          "read-only local page cards",
+          "fixture JSON loaded by static/local page if already safe",
+          "empty states",
+          "error states",
+          "disabled controls",
+          "visual inspection checklist",
+          "smoke checks"
+        ],
+        "blocked_work": [
+          "runtime server",
+          "API listener",
+          "API route implementation",
+          "live data connection",
+          "database writes",
+          "auth runtime",
+          "automation",
+          "AI execution",
+          "service restart",
+          "deployment",
+          "release publication",
+          "GitHub push"
+        ],
+        "draft_slices": [
+          "v012-p2-s1 - First visible-code phase plan",
+          "v012-p2-s2 - Choose first /master screen target",
+          "v012-p2-s3 - Add static screen scaffold",
+          "v012-p2-s4 - Add navigation entry",
+          "v012-p2-s5 - Add empty state",
+          "v012-p2-s6 - Add fixture-backed read-only cards",
+          "v012-p2-s7 - Add disabled controls",
+          "v012-p2-s8 - Add error/offline copy",
+          "v012-p2-s9 - Add visual inspection checklist",
+          "v012-p2-s10 - Add smoke checks",
+          "v012-p2-s11 - Add rollback notes",
+          "v012-p2-s12 - Owner visual review gate",
+          "v012-p2-s13 - Polish pass",
+          "v012-p2-s14 - Phase approval lock"
+        ]
+      },
+      "implementation_started": false,
+      "runtime_server_built": false,
+      "api_route_added": false,
+      "live_data_connected": false,
+      "automation_enabled": false,
+      "dangerous_automation_built": false
+    }
   }
 }

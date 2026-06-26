@@ -1,4716 +1,16478 @@
 # Market Manager Platform — Master System Full Roadmap
 
-Generated: 2026-06-25
+Generated: 2026-06-26
 
-> Status: Planning. This roadmap does not trigger the Master System build.
+> Status: Active owner-gated roadmap. This roadmap documents approved expansion but does not trigger work automatically.
 
-Build trigger: **Roadside Market Manager v0.8.0 completed / approved**
+## Global Rules
 
-Approval phrase: `APPROVED: Master System full roadmap`
+```text
+No release is published by roadmap text alone.
+No Git tag is created by roadmap text alone.
+No deployment is performed by roadmap text alone.
+Every phase requires Thor approval before it begins.
+Every slice requires evidence before it can be locked.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+```
 
 ## Current Linear Development Slice
 
 ```text
-Current slice: v010-p0-s1
-Title: Confirm Market Manager Platform naming rules
-Status: Ready for Thor review
-Next required action: Run .\scripts\master_system_v010_p0_s1_check.cmd and approve or reject the slice
+Current slice: v012-p2-s9
+Title: Add visual inspection checklist
+Status: Verified PASS / ready for Thor review
+Next required action: Owner may approve v012-p2-s9-fix5, then proceed to v012-p2-s10 - Add smoke checks
+Static preview: apps\master-system\web\routes\master\index.html
 ```
 
-## Platform Hierarchy
+## Required Foundation Anchors
 
 ```text
-Market Manager Platform
-│
-├── Master System
-│   ├── Master Console
-│   ├── Dev Console / Dev Dashboard
-│   ├── Master AI
-│   └── Lab AI
-│
-└── Apps
-    ├── Roadside Market Manager
-    ├── Future Vendor Portal
-    ├── Future Supplier Portal
-    ├── Future Customer App
-    └── Future platform apps
+Master System is platform-level, not Roadside-only
+Roadside Market Manager is not the whole platform
+Master System is Thor's private owner/developer-only command system for the Market Manager Platform
+v0.1.0 is not released in this slice
+The current foundation does not contain a runtime server
+The current foundation does not contain an API listener
+The current foundation does not contain AI execution
+Passing checks alone does not approve work
+The next phase does not begin automatically
 ```
 
-## Architecture Direction
+## Approved Expansion Model
 
-- Self-hosted-first
-- Local-backup
-- Cloud-host-future
-- API-first
-- Web UI allowed early, but not web-only
-- Windows app is the primary target client ASAP
-- Android app is a future target client
-- Two environments: Development and Live
-- Development AI can be toggled off
-- Live must auto-restart after power outage where hardware allows
-
-## Watchdog and Alerts
+Approved in:
 
 ```text
-Raspberry Pi 2 = master-edge-node-01
-Role: early and long-term first-wave Master System watchdog
-Power concept: small battery/UPS powers router + Pi 2 long enough to detect outages and push notifications
+v012-p1-s4 - Adopt expanded build-depth roadmap rule
 ```
 
-Master down = high-priority alert.  
-Child app down = push notification alert.  
-All alerts must have redundancy.  
-The Master System cannot be the only thing responsible for reporting that the Master System is down.
+```text
+Original roadmap = strategic order
+Expanded phases and slices = tactical build depth
+```
 
-## Global Rules
+```text
+Defining things is useful, but defining things alone does not build the thing.
+```
 
-- Market Manager Platform is the full platform family.
-- Master System is platform-level, not Roadside-only.
-- Roadside Market Manager is the first app controlled by the Master System.
-- Future apps start at their own version baselines and must not inherit Roadside Market Manager version numbers.
-- Master System is private owner/developer-only and not public-facing.
-- Thor approves what becomes real.
-- No silent production self-change.
-- No silent local AI model changes.
-- Lab AI cannot touch production.
-- Master AI cannot push live updates without Thor approval.
-- Push updates require preflight, backup, health verification, migration checks, rollback planning, and Thor approval.
-- Database migrations are allowed only when approved, documented, and backed by migration files.
-- No placeholders unless the route or feature does not exist yet; every placeholder must be tracked.
-- Every version must have acceptance evidence before being marked complete.
-- Every phase and slice remains locked until Thor approves the current slice or phase.
-- Do not overbuild the current version.
-- Build self-hosted-first, local-backup, cloud-host-future.
-- Dangerous automation must stay disabled, stubbed, or approval-gated until explicitly approved.
-- Master System must be self-hosted-first and API-first.
-- Server may run on Thor-owned equipment, including the old gaming rig, and be upgraded as needed.
-- Web UI is allowed during early builds, but Master System must not become web-only.
-- Primary target client is a Windows application on Thor’s dev laptop as soon as practical.
-- Future target client is an Android application.
-- Master System must have two required environments: Development and Live.
-- Development is for build/test and may contain unfinished work.
-- Live is for approved operational control and must be protected from silent changes.
-- Development AI must be toggleable off so it does not consume resources while building.
-- Live environment must auto-restart after power outage whenever hardware allows.
-- If the Master System goes down, Thor must know.
-- Master-down detection cannot rely only on the Master System itself.
-- All alerts must have redundancy built in.
-- Raspberry Pi 2 / master-edge-node-01 should become the early and long-term first-wave watchdog.
+Expansion rules:
 
-## Roadmap Overview
+```text
+Keep the original roadmap as the strategic spine.
+Expand phases and slices as needed to build safely.
+Documentation-only phases normally need 6-10 slices.
+Mixed documentation plus static UI phases normally need 10-15 slices.
+Coding-heavy phases normally need 15-25+ slices.
+Runtime, security, and automation-heavy phases normally need 20-40+ slices.
+Add phases to each version as needed.
+Coding can begin earlier only within the version safety level.
+```
 
-- **v0.1.0** — Foundation
-- **v0.2.0** — Live Dashboard + AI Framework
-- **v0.3.0** — Master AI Buildout
-- **v0.4.0** — Lab AI Buildout
-- **v0.5.0** — AI Visuals + Interaction Pages
-- **v0.6.0** — Responsive AI Loop
-- **v0.7.0** — Bridge / Stabilization
-- **v0.8.0** — Alpha Local Link / Flow Test
-- **v0.9.0** — Beta Live Opt-In Client Test
-- **v1.0.0** — Full Release
-- **v1.1.0** — Hardening and Admin Comfort
-- **v1.2.0** — Multi-App Expansion + Project Registry Baseline
-- **v1.3.0** — Controlled Update Execution
-- **v1.4.0** — Advanced Edge Nodes
-- **v1.5.0** — Advanced AI Evaluation
-- **v1.6.0** — Multi-Client / Opt-In Tenant Management
-- **v1.7.0** — Cloud-Future Compatibility
-- **v1.8.0** — Enterprise Operations Layer
-- **v1.9.0** — v2.0 Readiness / Stabilization
-- **v2.0.0** — Mature Platform Command System
+Safe build pattern:
 
-## v0.1.0 — Foundation
+```text
+plan it -> scaffold it -> show it -> smoke check it -> visually inspect it -> document what changed -> lock it
+```
 
-Goal: Create the private platform-level Master System foundation without dangerous automation.
+## Version Ladder
 
-Dev cycles:
+| Version | Purpose |
+|---|---|
+| v012 / v0.1.2 | Static visual foundation and direct file preview |
+| v020 / v0.2.x | Read-only localhost route/server boundary |
+| v050 / v0.5.x | Safe interaction controls and decision history |
+| v080 / v0.8.x | Alpha local link and live-flow testing |
+| v090 / v0.9.x | Beta opt-in live testing |
+| v130 / v1.3.x | Controlled execution with preflight/canary/rollback evidence |
 
-- `v0.1.0` — Foundation baseline
-- `v0.1.1` — Documentation and architecture cleanup
-- `v0.1.2` — Placeholder route cleanup
-- `v0.1.3` — Dev Dashboard roadmap visibility scaffold
-- `v0.1.4` — Smoke check and acceptance evidence polish
-- `v0.1.5` — v0.1 stabilization and release lock
+## Expanded Roadmap
 
-### v0.1.0 — Foundation baseline
 
-#### v010-p0 — Repo and Architecture Foundation
+## v0.1.x — Static Foundation Completion
 
-- `v010-p0-s1` — Confirm Market Manager Platform naming rules
-- `v010-p0-s2` — Create/adapt base repo structure
-- `v010-p0-s3` — Add Master System documentation folders
-- `v010-p0-s4` — Add Master System roadmap/planning docs
-- `v010-p0-s5` — Add v0.2+ missing/deferred tracker
+### v0.1.2 — Static visible foundation / first /master build
 
-#### v010-p1 — Private Master System Shell
+Expansion focus:
 
-- `v010-p1-s1` — Create /master route shell
-- `v010-p1-s2` — Create /master/dashboard
-- `v010-p1-s3` — Create /master/control
-- `v010-p1-s4` — Create /master/dev
-- `v010-p1-s5` — Add private owner/developer-only language
+```text
+finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+```
 
-#### v010-p2 — Master Console Placeholder Routes
+Safety rules:
 
-- `v010-p2-s1` — Add apps/environments pages
-- `v010-p2-s2` — Add backups/restores pages
-- `v010-p2-s3` — Add updates/releases pages
-- `v010-p2-s4` — Add migrations/settings/audit pages
-- `v010-p2-s5` — Mark push updates as disabled/planned only
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+```
 
-#### v010-p3 — Dev Console Placeholder Routes
+Planned tactical depth:
 
-- `v010-p3-s1` — Add Dev Console landing page
-- `v010-p3-s2` — Add focus/cycles/modules pages
-- `v010-p3-s3` — Add blockers/bugs/evidence pages
-- `v010-p3-s4` — Add prompts/deferred pages
-- `v010-p3-s5` — Add do-not-touch-yet list structure
+```text
+phases: 3
+slices: 26
+status: active / owner-gated
+```
 
-#### v010-p4 — Master AI and Lab AI Placeholders
+#### v012-p0 — Placeholder / Boundary Review
 
-- `v010-p4-s1` — Add Master AI placeholder routes
-- `v010-p4-s2` — Add Lab AI placeholder routes
-- `v010-p4-s3` — Add Lab AI visualizer placeholder
-- `v010-p4-s4` — Document Master AI safety rules
-- `v010-p4-s5` — Document Lab AI isolation rules
+Status: `approved`
 
-#### v010-p5 — API Placeholder Layer
+- `v012-p0-s1` — Review placeholder boundaries
+- `v012-p0-s2` — Confirm no automation
+- `v012-p0-s3` — Document disabled behavior
+- `v012-p0-s4` — Lock placeholder safety
+- `v012-p0-s5` — Confirm owner-only framing
+- `v012-p0-s6` — Phase approval lock
 
-- `v010-p5-s1` — Add /health
-- `v010-p5-s2` — Add /master/status
-- `v010-p5-s3` — Add Master Console placeholder API routes
-- `v010-p5-s4` — Add Dev Console placeholder API routes
-- `v010-p5-s5` — Add AI/Lab/Edge placeholder API routes
+#### v012-p1 — Route Cleanup / Expanded Roadmap Adoption
 
-#### v010-p6 — Docs, Acceptance, and Smoke Check
-
-- `v010-p6-s1` — Add architecture docs
-- `v010-p6-s2` — Add AI planned architecture docs
-- `v010-p6-s3` — Add release note
-- `v010-p6-s4` — Add acceptance checklist
-- `v010-p6-s5` — Add master_system_v01_check.cmd
-
-#### v010-p7 — v0.1.0 Approval Lock
-
-- `v010-p7-s1` — Run smoke check
-- `v010-p7-s2` — Record evidence
-- `v010-p7-s3` — Review missing/deferred tracker
-- `v010-p7-s4` — Thor approval gate
-- `v010-p7-s5` — Tag/release v0.1.0 only after approval
-
-### v0.1.1 — Documentation and architecture cleanup
-
-#### v011-p0 — Planning
-
-- `v011-p0-s1` — Review v0.1.0 docs
-- `v011-p0-s2` — Identify wording gaps
-- `v011-p0-s3` — Confirm platform-level naming
-- `v011-p0-s4` — Confirm no Roadside-only wording
-- `v011-p0-s5` — Thor approval to begin
-
-#### v011-p1 — Documentation Updates
-
-- `v011-p1-s1` — Update README
-- `v011-p1-s2` — Update architecture docs
-- `v011-p1-s3` — Update AI docs
-- `v011-p1-s4` — Update edge node docs
-- `v011-p1-s5` — Update roadmap docs
-
-#### v011-p2 — Evidence
-
-- `v011-p2-s1` — Run doc smoke checks
-- `v011-p2-s2` — Record missing text fixes
-- `v011-p2-s3` — Update acceptance checklist
-- `v011-p2-s4` — Record release evidence
-- `v011-p2-s5` — Thor approval gate
-
-### v0.1.2 — Placeholder route cleanup
-
-#### v012-p0 — Planning
-
-- `v012-p0-s1` — Review all placeholder pages
-- `v012-p0-s2` — Verify placeholders are allowed
-- `v012-p0-s3` — Confirm missing routes tracker
-- `v012-p0-s4` — Confirm disabled automation warnings
-- `v012-p0-s5` — Thor approval to begin
-
-#### v012-p1 — Route Cleanup
+Status: `approved`
 
 - `v012-p1-s1` — Normalize /master routes
-- `v012-p1-s2` — Normalize /master/control routes
-- `v012-p1-s3` — Normalize /master/dev routes
-- `v012-p1-s4` — Normalize /master/ai routes
-- `v012-p1-s5` — Normalize /master/lab routes
+- `v012-p1-s2` — Record route normalization gaps
+- `v012-p1-s3` — Owner decision gate
+- `v012-p1-s4` — Adopt expanded build-depth roadmap rule
+- `v012-p1-s5` — Map first visible-code phase candidates
+- `v012-p1-s6` — Phase approval lock
 
-#### v012-p2 — Evidence
+#### v012-p2 — First Visible Static /master Build
 
-- `v012-p2-s1` — Run route smoke checks
-- `v012-p2-s2` — Verify placeholder labels
-- `v012-p2-s3` — Verify tracker entries
-- `v012-p2-s4` — Record evidence
-- `v012-p2-s5` — Thor approval gate
+Status: `active`
+
+- `v012-p2-s1` — First visible-code phase plan
+- `v012-p2-s2` — Choose first /master screen target
+- `v012-p2-s3` — Add static screen scaffold
+- `v012-p2-s4` — Add navigation entry
+- `v012-p2-s5` — Add empty state
+- `v012-p2-s6` — Add fixture-backed read-only cards
+- `v012-p2-s7` — Add disabled controls
+- `v012-p2-s8` — Add error/offline copy
+- `v012-p2-s9` — Add visual inspection checklist
+- `v012-p2-s10` — Add smoke checks
+- `v012-p2-s11` — Add rollback notes
+- `v012-p2-s12` — Owner visual review gate
+- `v012-p2-s13` — Polish pass
+- `v012-p2-s14` — Phase approval lock
 
 ### v0.1.3 — Dev Dashboard roadmap visibility scaffold
 
-#### v013-p0 — Planning
+Expansion focus:
 
-- `v013-p0-s1` — Define roadmap display format
-- `v013-p0-s2` — Define version/phase/slice fields
-- `v013-p0-s3` — Define approval-gate fields
-- `v013-p0-s4` — Define child-app connection placeholders
-- `v013-p0-s5` — Thor approval to begin
+```text
+finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+```
 
-#### v013-p1 — Roadmap Visibility Placeholder
+Safety rules:
 
-- `v013-p1-s1` — Show major roadmap versions
-- `v013-p1-s2` — Show current dev cycle placeholder
-- `v013-p1-s3` — Show current phase/slice placeholder
-- `v013-p1-s4` — Show Thor approval state placeholder
-- `v013-p1-s5` — Show child-app dashboard hook placeholder
-- `v013-p1-s6` — Show future Project Registry as planned/deferred only
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+```
 
-#### v013-p2 — Evidence
+Planned tactical depth:
 
-- `v013-p2-s1` — Verify roadmap appears
-- `v013-p2-s2` — Verify current version appears
-- `v013-p2-s3` — Verify child app hook is placeholder only
-- `v013-p2-s4` — Record evidence
-- `v013-p2-s5` — Thor approval gate
-- `v013-p2-s6` — Verify side-project support is documented as future-only
+```text
+phases: 4
+slices: 41
+status: planned / owner-gated
+```
+
+#### v013-p0 — Planning and scope
+
+Status: `planned`
+
+- `v013-p0-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+- `v013-p0-s2` — Define safety boundary
+- `v013-p0-s3` — Define not-allowed work
+- `v013-p0-s4` — Map affected files/routes/docs
+- `v013-p0-s5` — Add scaffold or planned build increment
+- `v013-p0-s6` — Add visible/readable evidence
+- `v013-p0-s7` — Add fallback/error copy
+- `v013-p0-s8` — Add smoke/acceptance checks
+- `v013-p0-s9` — Fix any FAIL results
+- `v013-p0-s10` — Add rollback/rescue notes
+- `v013-p0-s11` — Update roadmap/manifests
+- `v013-p0-s12` — Owner approval gate
+
+#### v013-p1 — Build/update increment
+
+Status: `planned`
+
+- `v013-p1-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+- `v013-p1-s2` — Define safety boundary
+- `v013-p1-s3` — Define not-allowed work
+- `v013-p1-s4` — Map affected files/routes/docs
+- `v013-p1-s5` — Add scaffold or planned build increment
+- `v013-p1-s6` — Add visible/readable evidence
+- `v013-p1-s7` — Add fallback/error copy
+- `v013-p1-s8` — Add smoke/acceptance checks
+- `v013-p1-s9` — Fix any FAIL results
+- `v013-p1-s10` — Add rollback/rescue notes
+- `v013-p1-s11` — Update roadmap/manifests
+- `v013-p1-s12` — Owner approval gate
+
+#### v013-p2 — Evidence and smoke checks
+
+Status: `planned`
+
+- `v013-p2-s1` — List required checks
+- `v013-p2-s2` — Add docs existence checks
+- `v013-p2-s3` — Add route/file existence checks
+- `v013-p2-s4` — Add required text checks
+- `v013-p2-s5` — Add JSON validity checks
+- `v013-p2-s6` — Run smoke checks
+- `v013-p2-s7` — Fix any FAIL results
+- `v013-p2-s8` — Record evidence log
+- `v013-p2-s9` — Owner evidence review gate
+
+#### v013-p3 — Rollback and lock
+
+Status: `planned`
+
+- `v013-p3-s1` — Review all phase evidence
+- `v013-p3-s2` — Run final smoke/regression checks
+- `v013-p3-s3` — Fix any FAIL results
+- `v013-p3-s4` — Update roadmap and manifests
+- `v013-p3-s5` — Update release notes
+- `v013-p3-s6` — Add rollback/rescue summary
+- `v013-p3-s7` — Record owner decision
+- `v013-p3-s8` — Lock phase/version
 
 ### v0.1.4 — Smoke check and acceptance evidence polish
 
-#### v014-p0 — Planning
+Expansion focus:
 
-- `v014-p0-s1` — Review smoke script
-- `v014-p0-s2` — Review acceptance checklist
-- `v014-p0-s3` — Review evidence requirements
-- `v014-p0-s4` — Identify missing checks
-- `v014-p0-s5` — Thor approval to begin
+```text
+finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+```
 
-#### v014-p1 — Smoke Check Updates
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+```
+
+Planned tactical depth:
+
+```text
+phases: 4
+slices: 31
+status: planned / owner-gated
+```
+
+#### v014-p0 — Smoke check scope planning
+
+Status: `planned`
+
+- `v014-p0-s1` — List docs existence checks
+- `v014-p0-s2` — List route/file existence checks
+- `v014-p0-s3` — List required README and foundation anchors
+- `v014-p0-s4` — List roadmap expansion checks
+- `v014-p0-s5` — List placeholder tracker checks
+- `v014-p0-s6` — Define PASS/FAIL output cleanup rules
+- `v014-p0-s7` — Owner smoke-scope gate
+
+#### v014-p1 — Smoke check updates
+
+Status: `planned`
 
 - `v014-p1-s1` — Add docs existence checks
 - `v014-p1-s2` — Add route existence checks
 - `v014-p1-s3` — Add required text checks
-- `v014-p1-s4` — Add placeholder tracker checks
-- `v014-p1-s5` — Add PASS/FAIL output cleanup
+- `v014-p1-s4` — Add JSON validity checks
+- `v014-p1-s5` — Add roadmap expansion checks
+- `v014-p1-s6` — Add placeholder tracker checks
+- `v014-p1-s7` — Add PASS/FAIL output cleanup
+- `v014-p1-s8` — Verify no stale checker expectations
+- `v014-p1-s9` — Owner checker review gate
 
-#### v014-p2 — Evidence
+#### v014-p2 — Acceptance evidence
+
+Status: `planned`
 
 - `v014-p2-s1` — Run smoke check
 - `v014-p2-s2` — Fix any FAIL results
 - `v014-p2-s3` — Record smoke log
-- `v014-p2-s4` — Update release note
-- `v014-p2-s5` — Thor approval gate
+- `v014-p2-s4` — Record acceptance checklist
+- `v014-p2-s5` — Update release note
+- `v014-p2-s6` — Update roadmap/manifests
+- `v014-p2-s7` — Owner evidence gate
+
+#### v014-p3 — Stability and phase lock
+
+Status: `planned`
+
+- `v014-p3-s1` — Document checker design
+- `v014-p3-s2` — Document known false-positive risks
+- `v014-p3-s3` — Add rollback notes
+- `v014-p3-s4` — Add rescue notes
+- `v014-p3-s5` — Run final smoke check
+- `v014-p3-s6` — Fix final FAIL results
+- `v014-p3-s7` — Phase approval lock
+
 
 ### v0.1.5 — v0.1 stabilization and release lock
 
-#### v015-p0 — Stabilization
+Expansion focus:
 
-- `v015-p0-s1` — Review all v0.1.x evidence
-- `v015-p0-s2` — Confirm no dangerous automation
-- `v015-p0-s3` — Confirm no public exposure
-- `v015-p0-s4` — Confirm deferred tracker is current
-- `v015-p0-s5` — Thor approval to finalize
+```text
+finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+```
 
-#### v015-p1 — Release Lock
+Safety rules:
 
-- `v015-p1-s1` — Run final v0.1 smoke check
-- `v015-p1-s2` — Record final evidence
-- `v015-p1-s3` — Update release note
-- `v015-p1-s4` — Mark v0.1 complete only if approved
-- `v015-p1-s5` — Prepare v0.2 planning notes
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+```
 
-## v0.2.0 — Live Dashboard + AI Framework
+Planned tactical depth:
 
-Goal: Convert the static Master System foundation into the first live dashboard framework.
+```text
+phases: 4
+slices: 41
+status: planned / owner-gated
+```
 
-Dev cycles:
+#### v015-p0 — Planning and scope
 
-- `v0.2.0` — Live Dashboard + AI Framework baseline
-- `v0.2.1` — Master Dashboard live status cards
-- `v0.2.2` — Dev Console live focus tracking
-- `v0.2.3` — Child app dashboard connection scaffold
-- `v0.2.4` — AI signal contract scaffold
-- `v0.2.5` — Edge node heartbeat scaffold
-- `v0.2.6` — v0.2 stabilization and evidence
-- `v0.2.7` — Client access architecture planning
+Status: `planned`
 
-### v0.2.0 — Live Dashboard + AI Framework baseline
+- `v015-p0-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+- `v015-p0-s2` — Define safety boundary
+- `v015-p0-s3` — Define not-allowed work
+- `v015-p0-s4` — Map affected files/routes/docs
+- `v015-p0-s5` — Add scaffold or planned build increment
+- `v015-p0-s6` — Add visible/readable evidence
+- `v015-p0-s7` — Add fallback/error copy
+- `v015-p0-s8` — Add smoke/acceptance checks
+- `v015-p0-s9` — Fix any FAIL results
+- `v015-p0-s10` — Add rollback/rescue notes
+- `v015-p0-s11` — Update roadmap/manifests
+- `v015-p0-s12` — Owner approval gate
 
-#### v020-p0 — v0.2 Planning and Lock
+#### v015-p1 — Build/update increment
 
-- `v020-p0-s1` — Review v0.1 acceptance evidence
-- `v020-p0-s2` — Review deferred v0.2+ tracker
-- `v020-p0-s3` — Define live dashboard minimum requirements
-- `v020-p0-s4` — Define safe real-time update method
-- `v020-p0-s5` — Thor approval to begin v0.2
+Status: `planned`
 
-#### v020-p1 — Live Dashboard Architecture
+- `v015-p1-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+- `v015-p1-s2` — Define safety boundary
+- `v015-p1-s3` — Define not-allowed work
+- `v015-p1-s4` — Map affected files/routes/docs
+- `v015-p1-s5` — Add scaffold or planned build increment
+- `v015-p1-s6` — Add visible/readable evidence
+- `v015-p1-s7` — Add fallback/error copy
+- `v015-p1-s8` — Add smoke/acceptance checks
+- `v015-p1-s9` — Fix any FAIL results
+- `v015-p1-s10` — Add rollback/rescue notes
+- `v015-p1-s11` — Update roadmap/manifests
+- `v015-p1-s12` — Owner approval gate
 
-- `v020-p1-s1` — Define dashboard data contracts
-- `v020-p1-s2` — Add polling-ready status structure
-- `v020-p1-s3` — Add SSE/WebSocket-ready planning docs
-- `v020-p1-s4` — Add dashboard refresh boundaries
-- `v020-p1-s5` — Add stale-data indicators
+#### v015-p2 — Evidence and smoke checks
 
-#### v020-p2 — Master Dashboard Baseline
+Status: `planned`
 
-- `v020-p2-s1` — Add platform health data structure
-- `v020-p2-s2` — Add app registry data structure
-- `v020-p2-s3` — Add environment status data structure
-- `v020-p2-s4` — Add backup status data structure
-- `v020-p2-s5` — Add release/migration evidence structure
+- `v015-p2-s1` — List required checks
+- `v015-p2-s2` — Add docs existence checks
+- `v015-p2-s3` — Add route/file existence checks
+- `v015-p2-s4` — Add required text checks
+- `v015-p2-s5` — Add JSON validity checks
+- `v015-p2-s6` — Run smoke checks
+- `v015-p2-s7` — Fix any FAIL results
+- `v015-p2-s8` — Record evidence log
+- `v015-p2-s9` — Owner evidence review gate
 
-#### v020-p3 — AI Framework Baseline
+#### v015-p3 — Rollback and lock
 
-- `v020-p3-s1` — Define Master AI signal contract placeholder
-- `v020-p3-s2` — Define Lab AI experiment contract placeholder
-- `v020-p3-s3` — Define proposal package contract placeholder
-- `v020-p3-s4` — Define Thor approval contract placeholder
-- `v020-p3-s5` — Define local model update package contract placeholder
+Status: `planned`
 
-#### v020-p4 — Approval Lock
+- `v015-p3-s1` — Review all phase evidence
+- `v015-p3-s2` — Run final smoke/regression checks
+- `v015-p3-s3` — Fix any FAIL results
+- `v015-p3-s4` — Update roadmap and manifests
+- `v015-p3-s5` — Update release notes
+- `v015-p3-s6` — Add rollback/rescue summary
+- `v015-p3-s7` — Record owner decision
+- `v015-p3-s8` — Lock phase/version
 
-- `v020-p4-s1` — Run v0.2.0 smoke checks
-- `v020-p4-s2` — Verify no dangerous automation
-- `v020-p4-s3` — Record release evidence
-- `v020-p4-s4` — Update deferred tracker
-- `v020-p4-s5` — Thor approval gate
+## v0.2.x — Localhost Route / Dashboard Framework
+
+### v0.2.0 — Read-only localhost route/server boundary + live dashboard framework baseline
+
+Expansion focus:
+
+```text
+read-only localhost route/server boundary and dashboard framework
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v020-p0 — Localhost route/server boundary
+
+Status: `planned`
+
+- `v020-p0-s1` — Confirm local route/server boundary
+- `v020-p0-s2` — Choose canonical /master localhost route
+- `v020-p0-s3` — Document direct static preview fallback
+- `v020-p0-s4` — Add read-only local route scaffold
+- `v020-p0-s5` — Serve static /master page through local dev server
+- `v020-p0-s6` — Verify http://localhost:8000/master loads
+- `v020-p0-s7` — Add /master-home alias candidate only after /master works
+- `v020-p0-s8` — Add /master-console alias planning note
+- `v020-p0-s9` — Add route smoke check
+- `v020-p0-s10` — Add route rollback/rescue notes
+- `v020-p0-s11` — Owner localhost route review gate
+
+#### v020-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v020-p1-s1` — Define dashboard read-only contract
+- `v020-p1-s2` — Map dashboard card regions
+- `v020-p1-s3` — Add dashboard shell
+- `v020-p1-s4` — Add status card placeholders
+- `v020-p1-s5` — Add fixture-backed card data
+- `v020-p1-s6` — Add offline/error dashboard copy
+- `v020-p1-s7` — Add disabled action affordances
+- `v020-p1-s8` — Add dashboard visual checklist
+- `v020-p1-s9` — Add dashboard smoke checks
+- `v020-p1-s10` — Owner dashboard review gate
+
+#### v020-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v020-p2-s1` — Define fixture source file contract
+- `v020-p2-s2` — Add card schema
+- `v020-p2-s3` — Add card label normalization
+- `v020-p2-s4` — Add safe empty-card state
+- `v020-p2-s5` — Add stale-data warning copy
+- `v020-p2-s6` — Add no-live-data warning copy
+- `v020-p2-s7` — Add card smoke checks
+- `v020-p2-s8` — Record card evidence
+- `v020-p2-s9` — Owner fixture-card review gate
+
+#### v020-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v020-p3-s1` — Define Master AI proposal-only boundary
+- `v020-p3-s2` — Define Lab AI sandbox boundary
+- `v020-p3-s3` — Add no-execution warning copy
+- `v020-p3-s4` — Add AI status placeholder card
+- `v020-p3-s5` — Add proposal review placeholder
+- `v020-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v020-p3-s7` — Add AI audit/evidence placeholder
+- `v020-p3-s8` — Add AI boundary smoke checks
+- `v020-p3-s9` — Owner AI boundary review gate
+
+#### v020-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v020-p4-s1` — List required checks
+- `v020-p4-s2` — Add docs existence checks
+- `v020-p4-s3` — Add route/file existence checks
+- `v020-p4-s4` — Add required text checks
+- `v020-p4-s5` — Add JSON validity checks
+- `v020-p4-s6` — Run smoke checks
+- `v020-p4-s7` — Fix any FAIL results
+- `v020-p4-s8` — Record evidence log
+- `v020-p4-s9` — Owner evidence review gate
+
+#### v020-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v020-p5-s1` — Review all phase evidence
+- `v020-p5-s2` — Run final smoke/regression checks
+- `v020-p5-s3` — Fix any FAIL results
+- `v020-p5-s4` — Update roadmap and manifests
+- `v020-p5-s5` — Update release notes
+- `v020-p5-s6` — Add rollback/rescue summary
+- `v020-p5-s7` — Record owner decision
+- `v020-p5-s8` — Lock phase/version
 
 ### v0.2.1 — Master Dashboard live status cards
 
-#### v021-p0 — Planning
+Expansion focus:
 
-- `v021-p0-s1` — Define dashboard cards
-- `v021-p0-s2` — Define status labels
-- `v021-p0-s3` — Define refresh behavior
-- `v021-p0-s4` — Define stale/error state
-- `v021-p0-s5` — Thor approval to begin
+```text
+read-only localhost route/server boundary and dashboard framework
+```
 
-#### v021-p1 — Status Cards
+Safety rules:
 
-- `v021-p1-s1` — Add Master Console status card
-- `v021-p1-s2` — Add Dev Console status card
-- `v021-p1-s3` — Add Master AI status card
-- `v021-p1-s4` — Add Lab AI status card
-- `v021-p1-s5` — Add Edge Node status card
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-#### v021-p2 — Evidence
+Planned tactical depth:
 
-- `v021-p2-s1` — Verify cards render
-- `v021-p2-s2` — Verify stale states
-- `v021-p2-s3` — Verify placeholder states are labeled
-- `v021-p2-s4` — Record evidence
-- `v021-p2-s5` — Thor approval gate
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v021-p0 — Localhost route/server boundary
+
+Status: `planned`
+
+- `v021-p0-s1` — Confirm local route/server boundary
+- `v021-p0-s2` — Choose canonical /master localhost route
+- `v021-p0-s3` — Document direct static preview fallback
+- `v021-p0-s4` — Add read-only local route scaffold
+- `v021-p0-s5` — Serve static /master page through local dev server
+- `v021-p0-s6` — Verify http://localhost:8000/master loads
+- `v021-p0-s7` — Add /master-home alias candidate only after /master works
+- `v021-p0-s8` — Add /master-console alias planning note
+- `v021-p0-s9` — Add route smoke check
+- `v021-p0-s10` — Add route rollback/rescue notes
+- `v021-p0-s11` — Owner localhost route review gate
+
+#### v021-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v021-p1-s1` — Define dashboard read-only contract
+- `v021-p1-s2` — Map dashboard card regions
+- `v021-p1-s3` — Add dashboard shell
+- `v021-p1-s4` — Add status card placeholders
+- `v021-p1-s5` — Add fixture-backed card data
+- `v021-p1-s6` — Add offline/error dashboard copy
+- `v021-p1-s7` — Add disabled action affordances
+- `v021-p1-s8` — Add dashboard visual checklist
+- `v021-p1-s9` — Add dashboard smoke checks
+- `v021-p1-s10` — Owner dashboard review gate
+
+#### v021-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v021-p2-s1` — Define fixture source file contract
+- `v021-p2-s2` — Add card schema
+- `v021-p2-s3` — Add card label normalization
+- `v021-p2-s4` — Add safe empty-card state
+- `v021-p2-s5` — Add stale-data warning copy
+- `v021-p2-s6` — Add no-live-data warning copy
+- `v021-p2-s7` — Add card smoke checks
+- `v021-p2-s8` — Record card evidence
+- `v021-p2-s9` — Owner fixture-card review gate
+
+#### v021-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v021-p3-s1` — Define Master AI proposal-only boundary
+- `v021-p3-s2` — Define Lab AI sandbox boundary
+- `v021-p3-s3` — Add no-execution warning copy
+- `v021-p3-s4` — Add AI status placeholder card
+- `v021-p3-s5` — Add proposal review placeholder
+- `v021-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v021-p3-s7` — Add AI audit/evidence placeholder
+- `v021-p3-s8` — Add AI boundary smoke checks
+- `v021-p3-s9` — Owner AI boundary review gate
+
+#### v021-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v021-p4-s1` — List required checks
+- `v021-p4-s2` — Add docs existence checks
+- `v021-p4-s3` — Add route/file existence checks
+- `v021-p4-s4` — Add required text checks
+- `v021-p4-s5` — Add JSON validity checks
+- `v021-p4-s6` — Run smoke checks
+- `v021-p4-s7` — Fix any FAIL results
+- `v021-p4-s8` — Record evidence log
+- `v021-p4-s9` — Owner evidence review gate
+
+#### v021-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v021-p5-s1` — Review all phase evidence
+- `v021-p5-s2` — Run final smoke/regression checks
+- `v021-p5-s3` — Fix any FAIL results
+- `v021-p5-s4` — Update roadmap and manifests
+- `v021-p5-s5` — Update release notes
+- `v021-p5-s6` — Add rollback/rescue summary
+- `v021-p5-s7` — Record owner decision
+- `v021-p5-s8` — Lock phase/version
 
 ### v0.2.2 — Dev Console live focus tracking
 
-#### v022-p0 — Planning
+Expansion focus:
 
-- `v022-p0-s1` — Define focus fields
-- `v022-p0-s2` — Define current dev cycle fields
-- `v022-p0-s3` — Define blocker/bug fields
-- `v022-p0-s4` — Define next-action field
-- `v022-p0-s5` — Thor approval to begin
+```text
+read-only localhost route/server boundary and dashboard framework
+```
 
-#### v022-p1 — Focus Tracking
+Safety rules:
 
-- `v022-p1-s1` — Show current major version
-- `v022-p1-s2` — Show current dev cycle
-- `v022-p1-s3` — Show current phase/slice
-- `v022-p1-s4` — Show blocker and bug summary
-- `v022-p1-s5` — Show next required action
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-#### v022-p2 — Evidence
+Planned tactical depth:
 
-- `v022-p2-s1` — Verify focus page loads
-- `v022-p2-s2` — Verify active version appears
-- `v022-p2-s3` — Verify phase/slice appears
-- `v022-p2-s4` — Record evidence
-- `v022-p2-s5` — Thor approval gate
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v022-p0 — Localhost route/server boundary
+
+Status: `planned`
+
+- `v022-p0-s1` — Confirm local route/server boundary
+- `v022-p0-s2` — Choose canonical /master localhost route
+- `v022-p0-s3` — Document direct static preview fallback
+- `v022-p0-s4` — Add read-only local route scaffold
+- `v022-p0-s5` — Serve static /master page through local dev server
+- `v022-p0-s6` — Verify http://localhost:8000/master loads
+- `v022-p0-s7` — Add /master-home alias candidate only after /master works
+- `v022-p0-s8` — Add /master-console alias planning note
+- `v022-p0-s9` — Add route smoke check
+- `v022-p0-s10` — Add route rollback/rescue notes
+- `v022-p0-s11` — Owner localhost route review gate
+
+#### v022-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v022-p1-s1` — Define dashboard read-only contract
+- `v022-p1-s2` — Map dashboard card regions
+- `v022-p1-s3` — Add dashboard shell
+- `v022-p1-s4` — Add status card placeholders
+- `v022-p1-s5` — Add fixture-backed card data
+- `v022-p1-s6` — Add offline/error dashboard copy
+- `v022-p1-s7` — Add disabled action affordances
+- `v022-p1-s8` — Add dashboard visual checklist
+- `v022-p1-s9` — Add dashboard smoke checks
+- `v022-p1-s10` — Owner dashboard review gate
+
+#### v022-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v022-p2-s1` — Define fixture source file contract
+- `v022-p2-s2` — Add card schema
+- `v022-p2-s3` — Add card label normalization
+- `v022-p2-s4` — Add safe empty-card state
+- `v022-p2-s5` — Add stale-data warning copy
+- `v022-p2-s6` — Add no-live-data warning copy
+- `v022-p2-s7` — Add card smoke checks
+- `v022-p2-s8` — Record card evidence
+- `v022-p2-s9` — Owner fixture-card review gate
+
+#### v022-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v022-p3-s1` — Define Master AI proposal-only boundary
+- `v022-p3-s2` — Define Lab AI sandbox boundary
+- `v022-p3-s3` — Add no-execution warning copy
+- `v022-p3-s4` — Add AI status placeholder card
+- `v022-p3-s5` — Add proposal review placeholder
+- `v022-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v022-p3-s7` — Add AI audit/evidence placeholder
+- `v022-p3-s8` — Add AI boundary smoke checks
+- `v022-p3-s9` — Owner AI boundary review gate
+
+#### v022-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v022-p4-s1` — List required checks
+- `v022-p4-s2` — Add docs existence checks
+- `v022-p4-s3` — Add route/file existence checks
+- `v022-p4-s4` — Add required text checks
+- `v022-p4-s5` — Add JSON validity checks
+- `v022-p4-s6` — Run smoke checks
+- `v022-p4-s7` — Fix any FAIL results
+- `v022-p4-s8` — Record evidence log
+- `v022-p4-s9` — Owner evidence review gate
+
+#### v022-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v022-p5-s1` — Review all phase evidence
+- `v022-p5-s2` — Run final smoke/regression checks
+- `v022-p5-s3` — Fix any FAIL results
+- `v022-p5-s4` — Update roadmap and manifests
+- `v022-p5-s5` — Update release notes
+- `v022-p5-s6` — Add rollback/rescue summary
+- `v022-p5-s7` — Record owner decision
+- `v022-p5-s8` — Lock phase/version
 
 ### v0.2.3 — Child app dashboard connection scaffold
 
-#### v023-p0 — Planning
+Expansion focus:
 
-- `v023-p0-s1` — Define child dashboard connection contract
-- `v023-p0-s2` — Define app dashboard status payload
-- `v023-p0-s3` — Define Roadside Market Manager first child app target
-- `v023-p0-s4` — Define future app baseline rules
-- `v023-p0-s5` — Thor approval to begin
-- `v023-p0-s6` — Define difference between child app dashboard hooks and future Project Registry hooks
+```text
+read-only localhost route/server boundary and dashboard framework
+```
 
-#### v023-p1 — Parent Dashboard Registry
+Safety rules:
 
-- `v023-p1-s1` — Add child app registry placeholder
-- `v023-p1-s2` — Add child app dashboard URL/status fields
-- `v023-p1-s3` — Add child app current version field
-- `v023-p1-s4` — Add child app current phase/slice field
-- `v023-p1-s5` — Add child app approval state field
-- `v023-p1-s6` — Add future Project Registry placeholder status field
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-#### v023-p2 — Roadside Market Manager Hook
+Planned tactical depth:
 
-- `v023-p2-s1` — Add Roadside Market Manager dashboard record
-- `v023-p2-s2` — Add Roadside current version display
-- `v023-p2-s3` — Add Roadside current phase/slice display
-- `v023-p2-s4` — Add Roadside blocker/status display
-- `v023-p2-s5` — Add Roadside evidence link placeholder
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
 
-#### v023-p3 — Evidence
+#### v023-p0 — Localhost route/server boundary
 
-- `v023-p3-s1` — Verify child app registry loads
-- `v023-p3-s2` — Verify Roadside appears as first child app
-- `v023-p3-s3` — Verify future apps do not inherit Roadside version
-- `v023-p3-s4` — Verify placeholders are tracked
-- `v023-p3-s5` — Thor approval gate
-- `v023-p3-s6` — Verify side projects do not appear as Market Manager Platform apps
+Status: `planned`
+
+- `v023-p0-s1` — Confirm local route/server boundary
+- `v023-p0-s2` — Choose canonical /master localhost route
+- `v023-p0-s3` — Document direct static preview fallback
+- `v023-p0-s4` — Add read-only local route scaffold
+- `v023-p0-s5` — Serve static /master page through local dev server
+- `v023-p0-s6` — Verify http://localhost:8000/master loads
+- `v023-p0-s7` — Add /master-home alias candidate only after /master works
+- `v023-p0-s8` — Add /master-console alias planning note
+- `v023-p0-s9` — Add route smoke check
+- `v023-p0-s10` — Add route rollback/rescue notes
+- `v023-p0-s11` — Owner localhost route review gate
+
+#### v023-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v023-p1-s1` — Define dashboard read-only contract
+- `v023-p1-s2` — Map dashboard card regions
+- `v023-p1-s3` — Add dashboard shell
+- `v023-p1-s4` — Add status card placeholders
+- `v023-p1-s5` — Add fixture-backed card data
+- `v023-p1-s6` — Add offline/error dashboard copy
+- `v023-p1-s7` — Add disabled action affordances
+- `v023-p1-s8` — Add dashboard visual checklist
+- `v023-p1-s9` — Add dashboard smoke checks
+- `v023-p1-s10` — Owner dashboard review gate
+
+#### v023-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v023-p2-s1` — Define fixture source file contract
+- `v023-p2-s2` — Add card schema
+- `v023-p2-s3` — Add card label normalization
+- `v023-p2-s4` — Add safe empty-card state
+- `v023-p2-s5` — Add stale-data warning copy
+- `v023-p2-s6` — Add no-live-data warning copy
+- `v023-p2-s7` — Add card smoke checks
+- `v023-p2-s8` — Record card evidence
+- `v023-p2-s9` — Owner fixture-card review gate
+
+#### v023-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v023-p3-s1` — Define Master AI proposal-only boundary
+- `v023-p3-s2` — Define Lab AI sandbox boundary
+- `v023-p3-s3` — Add no-execution warning copy
+- `v023-p3-s4` — Add AI status placeholder card
+- `v023-p3-s5` — Add proposal review placeholder
+- `v023-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v023-p3-s7` — Add AI audit/evidence placeholder
+- `v023-p3-s8` — Add AI boundary smoke checks
+- `v023-p3-s9` — Owner AI boundary review gate
+
+#### v023-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v023-p4-s1` — List required checks
+- `v023-p4-s2` — Add docs existence checks
+- `v023-p4-s3` — Add route/file existence checks
+- `v023-p4-s4` — Add required text checks
+- `v023-p4-s5` — Add JSON validity checks
+- `v023-p4-s6` — Run smoke checks
+- `v023-p4-s7` — Fix any FAIL results
+- `v023-p4-s8` — Record evidence log
+- `v023-p4-s9` — Owner evidence review gate
+
+#### v023-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v023-p5-s1` — Review all phase evidence
+- `v023-p5-s2` — Run final smoke/regression checks
+- `v023-p5-s3` — Fix any FAIL results
+- `v023-p5-s4` — Update roadmap and manifests
+- `v023-p5-s5` — Update release notes
+- `v023-p5-s6` — Add rollback/rescue summary
+- `v023-p5-s7` — Record owner decision
+- `v023-p5-s8` — Lock phase/version
 
 ### v0.2.4 — AI signal contract scaffold
 
-#### v024-p0 — Planning
+Expansion focus:
 
-- `v024-p0-s1` — Define signal types
-- `v024-p0-s2` — Define privacy labels
-- `v024-p0-s3` — Define approval states
-- `v024-p0-s4` — Define rejected/deferred states
-- `v024-p0-s5` — Thor approval to begin
+```text
+read-only localhost route/server boundary and dashboard framework
+```
 
-#### v024-p1 — Contract Scaffold
+Safety rules:
 
-- `v024-p1-s1` — Add signal schema placeholder
-- `v024-p1-s2` — Add proposal schema placeholder
-- `v024-p1-s3` — Add Lab handoff schema placeholder
-- `v024-p1-s4` — Add Thor approval schema placeholder
-- `v024-p1-s5` — Add local model package schema placeholder
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-#### v024-p2 — Evidence
+Planned tactical depth:
 
-- `v024-p2-s1` — Verify contracts exist
-- `v024-p2-s2` — Verify AI remains non-executing
-- `v024-p2-s3` — Verify approval text exists
-- `v024-p2-s4` — Record evidence
-- `v024-p2-s5` — Thor approval gate
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v024-p0 — Localhost route/server boundary
+
+Status: `planned`
+
+- `v024-p0-s1` — Confirm local route/server boundary
+- `v024-p0-s2` — Choose canonical /master localhost route
+- `v024-p0-s3` — Document direct static preview fallback
+- `v024-p0-s4` — Add read-only local route scaffold
+- `v024-p0-s5` — Serve static /master page through local dev server
+- `v024-p0-s6` — Verify http://localhost:8000/master loads
+- `v024-p0-s7` — Add /master-home alias candidate only after /master works
+- `v024-p0-s8` — Add /master-console alias planning note
+- `v024-p0-s9` — Add route smoke check
+- `v024-p0-s10` — Add route rollback/rescue notes
+- `v024-p0-s11` — Owner localhost route review gate
+
+#### v024-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v024-p1-s1` — Define dashboard read-only contract
+- `v024-p1-s2` — Map dashboard card regions
+- `v024-p1-s3` — Add dashboard shell
+- `v024-p1-s4` — Add status card placeholders
+- `v024-p1-s5` — Add fixture-backed card data
+- `v024-p1-s6` — Add offline/error dashboard copy
+- `v024-p1-s7` — Add disabled action affordances
+- `v024-p1-s8` — Add dashboard visual checklist
+- `v024-p1-s9` — Add dashboard smoke checks
+- `v024-p1-s10` — Owner dashboard review gate
+
+#### v024-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v024-p2-s1` — Define fixture source file contract
+- `v024-p2-s2` — Add card schema
+- `v024-p2-s3` — Add card label normalization
+- `v024-p2-s4` — Add safe empty-card state
+- `v024-p2-s5` — Add stale-data warning copy
+- `v024-p2-s6` — Add no-live-data warning copy
+- `v024-p2-s7` — Add card smoke checks
+- `v024-p2-s8` — Record card evidence
+- `v024-p2-s9` — Owner fixture-card review gate
+
+#### v024-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v024-p3-s1` — Define Master AI proposal-only boundary
+- `v024-p3-s2` — Define Lab AI sandbox boundary
+- `v024-p3-s3` — Add no-execution warning copy
+- `v024-p3-s4` — Add AI status placeholder card
+- `v024-p3-s5` — Add proposal review placeholder
+- `v024-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v024-p3-s7` — Add AI audit/evidence placeholder
+- `v024-p3-s8` — Add AI boundary smoke checks
+- `v024-p3-s9` — Owner AI boundary review gate
+
+#### v024-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v024-p4-s1` — List required checks
+- `v024-p4-s2` — Add docs existence checks
+- `v024-p4-s3` — Add route/file existence checks
+- `v024-p4-s4` — Add required text checks
+- `v024-p4-s5` — Add JSON validity checks
+- `v024-p4-s6` — Run smoke checks
+- `v024-p4-s7` — Fix any FAIL results
+- `v024-p4-s8` — Record evidence log
+- `v024-p4-s9` — Owner evidence review gate
+
+#### v024-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v024-p5-s1` — Review all phase evidence
+- `v024-p5-s2` — Run final smoke/regression checks
+- `v024-p5-s3` — Fix any FAIL results
+- `v024-p5-s4` — Update roadmap and manifests
+- `v024-p5-s5` — Update release notes
+- `v024-p5-s6` — Add rollback/rescue summary
+- `v024-p5-s7` — Record owner decision
+- `v024-p5-s8` — Lock phase/version
 
 ### v0.2.5 — Edge node heartbeat scaffold
 
-#### v025-p0 — Planning
+Expansion focus:
 
-- `v025-p0-s1` — Define edge node registry fields
-- `v025-p0-s2` — Define heartbeat payload
-- `v025-p0-s3` — Define reachability checks
-- `v025-p0-s4` — Define Pi 2 watchdog role
-- `v025-p0-s5` — Thor approval to begin
+```text
+read-only localhost route/server boundary and dashboard framework
+```
 
-#### v025-p1 — Edge Scaffold
+Safety rules:
 
-- `v025-p1-s1` — Add edge node registry placeholder
-- `v025-p1-s2` — Add heartbeat placeholder route
-- `v025-p1-s3` — Add reachability status placeholder
-- `v025-p1-s4` — Add dashboard status display
-- `v025-p1-s5` — Add canary target placeholder
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-#### v025-p2 — Evidence
+Planned tactical depth:
 
-- `v025-p2-s1` — Verify Pi 2 is not AI compute
-- `v025-p2-s2` — Verify edge node status appears
-- `v025-p2-s3` — Verify placeholders are tracked
-- `v025-p2-s4` — Record evidence
-- `v025-p2-s5` — Thor approval gate
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v025-p0 — Localhost route/server boundary
+
+Status: `planned`
+
+- `v025-p0-s1` — Confirm local route/server boundary
+- `v025-p0-s2` — Choose canonical /master localhost route
+- `v025-p0-s3` — Document direct static preview fallback
+- `v025-p0-s4` — Add read-only local route scaffold
+- `v025-p0-s5` — Serve static /master page through local dev server
+- `v025-p0-s6` — Verify http://localhost:8000/master loads
+- `v025-p0-s7` — Add /master-home alias candidate only after /master works
+- `v025-p0-s8` — Add /master-console alias planning note
+- `v025-p0-s9` — Add route smoke check
+- `v025-p0-s10` — Add route rollback/rescue notes
+- `v025-p0-s11` — Owner localhost route review gate
+
+#### v025-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v025-p1-s1` — Define dashboard read-only contract
+- `v025-p1-s2` — Map dashboard card regions
+- `v025-p1-s3` — Add dashboard shell
+- `v025-p1-s4` — Add status card placeholders
+- `v025-p1-s5` — Add fixture-backed card data
+- `v025-p1-s6` — Add offline/error dashboard copy
+- `v025-p1-s7` — Add disabled action affordances
+- `v025-p1-s8` — Add dashboard visual checklist
+- `v025-p1-s9` — Add dashboard smoke checks
+- `v025-p1-s10` — Owner dashboard review gate
+
+#### v025-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v025-p2-s1` — Define fixture source file contract
+- `v025-p2-s2` — Add card schema
+- `v025-p2-s3` — Add card label normalization
+- `v025-p2-s4` — Add safe empty-card state
+- `v025-p2-s5` — Add stale-data warning copy
+- `v025-p2-s6` — Add no-live-data warning copy
+- `v025-p2-s7` — Add card smoke checks
+- `v025-p2-s8` — Record card evidence
+- `v025-p2-s9` — Owner fixture-card review gate
+
+#### v025-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v025-p3-s1` — Define Master AI proposal-only boundary
+- `v025-p3-s2` — Define Lab AI sandbox boundary
+- `v025-p3-s3` — Add no-execution warning copy
+- `v025-p3-s4` — Add AI status placeholder card
+- `v025-p3-s5` — Add proposal review placeholder
+- `v025-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v025-p3-s7` — Add AI audit/evidence placeholder
+- `v025-p3-s8` — Add AI boundary smoke checks
+- `v025-p3-s9` — Owner AI boundary review gate
+
+#### v025-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v025-p4-s1` — List required checks
+- `v025-p4-s2` — Add docs existence checks
+- `v025-p4-s3` — Add route/file existence checks
+- `v025-p4-s4` — Add required text checks
+- `v025-p4-s5` — Add JSON validity checks
+- `v025-p4-s6` — Run smoke checks
+- `v025-p4-s7` — Fix any FAIL results
+- `v025-p4-s8` — Record evidence log
+- `v025-p4-s9` — Owner evidence review gate
+
+#### v025-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v025-p5-s1` — Review all phase evidence
+- `v025-p5-s2` — Run final smoke/regression checks
+- `v025-p5-s3` — Fix any FAIL results
+- `v025-p5-s4` — Update roadmap and manifests
+- `v025-p5-s5` — Update release notes
+- `v025-p5-s6` — Add rollback/rescue summary
+- `v025-p5-s7` — Record owner decision
+- `v025-p5-s8` — Lock phase/version
 
 ### v0.2.6 — v0.2 stabilization and evidence
 
-#### v026-p0 — Stabilization
+Expansion focus:
 
-- `v026-p0-s1` — Review all v0.2.x dev cycles
-- `v026-p0-s2` — Review dashboard behavior
-- `v026-p0-s3` — Review AI contract placeholders
-- `v026-p0-s4` — Review child app connection scaffold
-- `v026-p0-s5` — Thor approval to finalize
+```text
+read-only localhost route/server boundary and dashboard framework
+```
 
-#### v026-p1 — Release Lock
+Safety rules:
 
-- `v026-p1-s1` — Run full v0.2 smoke check
-- `v026-p1-s2` — Record release evidence
-- `v026-p1-s3` — Update release note
-- `v026-p1-s4` — Update v0.3 planning notes
-- `v026-p1-s5` — Thor approval gate
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v026-p0 — Localhost route/server boundary
+
+Status: `planned`
+
+- `v026-p0-s1` — Confirm local route/server boundary
+- `v026-p0-s2` — Choose canonical /master localhost route
+- `v026-p0-s3` — Document direct static preview fallback
+- `v026-p0-s4` — Add read-only local route scaffold
+- `v026-p0-s5` — Serve static /master page through local dev server
+- `v026-p0-s6` — Verify http://localhost:8000/master loads
+- `v026-p0-s7` — Add /master-home alias candidate only after /master works
+- `v026-p0-s8` — Add /master-console alias planning note
+- `v026-p0-s9` — Add route smoke check
+- `v026-p0-s10` — Add route rollback/rescue notes
+- `v026-p0-s11` — Owner localhost route review gate
+
+#### v026-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v026-p1-s1` — Define dashboard read-only contract
+- `v026-p1-s2` — Map dashboard card regions
+- `v026-p1-s3` — Add dashboard shell
+- `v026-p1-s4` — Add status card placeholders
+- `v026-p1-s5` — Add fixture-backed card data
+- `v026-p1-s6` — Add offline/error dashboard copy
+- `v026-p1-s7` — Add disabled action affordances
+- `v026-p1-s8` — Add dashboard visual checklist
+- `v026-p1-s9` — Add dashboard smoke checks
+- `v026-p1-s10` — Owner dashboard review gate
+
+#### v026-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v026-p2-s1` — Define fixture source file contract
+- `v026-p2-s2` — Add card schema
+- `v026-p2-s3` — Add card label normalization
+- `v026-p2-s4` — Add safe empty-card state
+- `v026-p2-s5` — Add stale-data warning copy
+- `v026-p2-s6` — Add no-live-data warning copy
+- `v026-p2-s7` — Add card smoke checks
+- `v026-p2-s8` — Record card evidence
+- `v026-p2-s9` — Owner fixture-card review gate
+
+#### v026-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v026-p3-s1` — Define Master AI proposal-only boundary
+- `v026-p3-s2` — Define Lab AI sandbox boundary
+- `v026-p3-s3` — Add no-execution warning copy
+- `v026-p3-s4` — Add AI status placeholder card
+- `v026-p3-s5` — Add proposal review placeholder
+- `v026-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v026-p3-s7` — Add AI audit/evidence placeholder
+- `v026-p3-s8` — Add AI boundary smoke checks
+- `v026-p3-s9` — Owner AI boundary review gate
+
+#### v026-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v026-p4-s1` — List required checks
+- `v026-p4-s2` — Add docs existence checks
+- `v026-p4-s3` — Add route/file existence checks
+- `v026-p4-s4` — Add required text checks
+- `v026-p4-s5` — Add JSON validity checks
+- `v026-p4-s6` — Run smoke checks
+- `v026-p4-s7` — Fix any FAIL results
+- `v026-p4-s8` — Record evidence log
+- `v026-p4-s9` — Owner evidence review gate
+
+#### v026-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v026-p5-s1` — Review all phase evidence
+- `v026-p5-s2` — Run final smoke/regression checks
+- `v026-p5-s3` — Fix any FAIL results
+- `v026-p5-s4` — Update roadmap and manifests
+- `v026-p5-s5` — Update release notes
+- `v026-p5-s6` — Add rollback/rescue summary
+- `v026-p5-s7` — Record owner decision
+- `v026-p5-s8` — Lock phase/version
 
 ### v0.2.7 — Client access architecture planning
 
-#### v027-p0 — Client Access Architecture
+Expansion focus:
 
-- `v027-p0-s1` — Define server-side Master System API boundary
-- `v027-p0-s2` — Define web UI as development access layer
-- `v027-p0-s3` — Define Windows app as primary target client
-- `v027-p0-s4` — Define Android app as future target client
-- `v027-p0-s5` — Verify Master System is not web-only
-- `v027-p0-s6` — Thor approval gate
+```text
+read-only localhost route/server boundary and dashboard framework
+```
 
-## v0.3.0 — Master AI Buildout
+Safety rules:
 
-Goal: Build the first safe Master AI planning/proposal system. Master AI may analyze and propose but cannot push live changes without Thor approval.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v0.3.0` — Master AI baseline
-- `v0.3.1` — Knowledge pack registry
-- `v0.3.2` — Learning signal intake
-- `v0.3.3` — Proposal workflow
-- `v0.3.4` — Evaluation planning
-- `v0.3.5` — Master AI safety and audit
-- `v0.3.6` — v0.3 stabilization and evidence
-- `v0.3.7` — Master AI project awareness planning
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v027-p0 — Localhost route/server boundary
+
+Status: `planned`
+
+- `v027-p0-s1` — Confirm local route/server boundary
+- `v027-p0-s2` — Choose canonical /master localhost route
+- `v027-p0-s3` — Document direct static preview fallback
+- `v027-p0-s4` — Add read-only local route scaffold
+- `v027-p0-s5` — Serve static /master page through local dev server
+- `v027-p0-s6` — Verify http://localhost:8000/master loads
+- `v027-p0-s7` — Add /master-home alias candidate only after /master works
+- `v027-p0-s8` — Add /master-console alias planning note
+- `v027-p0-s9` — Add route smoke check
+- `v027-p0-s10` — Add route rollback/rescue notes
+- `v027-p0-s11` — Owner localhost route review gate
+
+#### v027-p1 — Read-only dashboard framework
+
+Status: `planned`
+
+- `v027-p1-s1` — Define dashboard read-only contract
+- `v027-p1-s2` — Map dashboard card regions
+- `v027-p1-s3` — Add dashboard shell
+- `v027-p1-s4` — Add status card placeholders
+- `v027-p1-s5` — Add fixture-backed card data
+- `v027-p1-s6` — Add offline/error dashboard copy
+- `v027-p1-s7` — Add disabled action affordances
+- `v027-p1-s8` — Add dashboard visual checklist
+- `v027-p1-s9` — Add dashboard smoke checks
+- `v027-p1-s10` — Owner dashboard review gate
+
+#### v027-p2 — Status cards and fixture data
+
+Status: `planned`
+
+- `v027-p2-s1` — Define fixture source file contract
+- `v027-p2-s2` — Add card schema
+- `v027-p2-s3` — Add card label normalization
+- `v027-p2-s4` — Add safe empty-card state
+- `v027-p2-s5` — Add stale-data warning copy
+- `v027-p2-s6` — Add no-live-data warning copy
+- `v027-p2-s7` — Add card smoke checks
+- `v027-p2-s8` — Record card evidence
+- `v027-p2-s9` — Owner fixture-card review gate
+
+#### v027-p3 — AI framework boundary
+
+Status: `planned`
+
+- `v027-p3-s1` — Define Master AI proposal-only boundary
+- `v027-p3-s2` — Define Lab AI sandbox boundary
+- `v027-p3-s3` — Add no-execution warning copy
+- `v027-p3-s4` — Add AI status placeholder card
+- `v027-p3-s5` — Add proposal review placeholder
+- `v027-p3-s6` — Add reject/defer/approve copy without enabled actions
+- `v027-p3-s7` — Add AI audit/evidence placeholder
+- `v027-p3-s8` — Add AI boundary smoke checks
+- `v027-p3-s9` — Owner AI boundary review gate
+
+#### v027-p4 — Smoke checks and acceptance evidence
+
+Status: `planned`
+
+- `v027-p4-s1` — List required checks
+- `v027-p4-s2` — Add docs existence checks
+- `v027-p4-s3` — Add route/file existence checks
+- `v027-p4-s4` — Add required text checks
+- `v027-p4-s5` — Add JSON validity checks
+- `v027-p4-s6` — Run smoke checks
+- `v027-p4-s7` — Fix any FAIL results
+- `v027-p4-s8` — Record evidence log
+- `v027-p4-s9` — Owner evidence review gate
+
+#### v027-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v027-p5-s1` — Review all phase evidence
+- `v027-p5-s2` — Run final smoke/regression checks
+- `v027-p5-s3` — Fix any FAIL results
+- `v027-p5-s4` — Update roadmap and manifests
+- `v027-p5-s5` — Update release notes
+- `v027-p5-s6` — Add rollback/rescue summary
+- `v027-p5-s7` — Record owner decision
+- `v027-p5-s8` — Lock phase/version
+
+## v0.3.x — Master AI Proposal Foundation
 
 ### v0.3.0 — Master AI baseline
 
-#### v030-p0 — Master AI baseline
+Expansion focus:
 
-- `v030-p0-s1` — Review v0.2 AI contracts
-- `v030-p0-s2` — Define safe Master AI scope
-- `v030-p0-s3` — Define forbidden Master AI actions
-- `v030-p0-s4` — Define audit requirements
-- `v030-p0-s5` — Thor approval to begin
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v030-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v030-p0-s1` — Define Master AI proposal-only boundary
+- `v030-p0-s2` — Define Lab AI sandbox boundary
+- `v030-p0-s3` — Add no-execution warning copy
+- `v030-p0-s4` — Add AI status placeholder card
+- `v030-p0-s5` — Add proposal review placeholder
+- `v030-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v030-p0-s7` — Add AI audit/evidence placeholder
+- `v030-p0-s8` — Add AI boundary smoke checks
+- `v030-p0-s9` — Owner AI boundary review gate
+
+#### v030-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v030-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v030-p1-s2` — Define safety boundary
+- `v030-p1-s3` — Define not-allowed work
+- `v030-p1-s4` — Map affected files/routes/docs
+- `v030-p1-s5` — Add scaffold or planned build increment
+- `v030-p1-s6` — Add visible/readable evidence
+- `v030-p1-s7` — Add fallback/error copy
+- `v030-p1-s8` — Add smoke/acceptance checks
+- `v030-p1-s9` — Fix any FAIL results
+- `v030-p1-s10` — Add rollback/rescue notes
+- `v030-p1-s11` — Update roadmap/manifests
+- `v030-p1-s12` — Owner approval gate
+
+#### v030-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v030-p2-s1` — Define Master AI proposal-only boundary
+- `v030-p2-s2` — Define Lab AI sandbox boundary
+- `v030-p2-s3` — Add no-execution warning copy
+- `v030-p2-s4` — Add AI status placeholder card
+- `v030-p2-s5` — Add proposal review placeholder
+- `v030-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v030-p2-s7` — Add AI audit/evidence placeholder
+- `v030-p2-s8` — Add AI boundary smoke checks
+- `v030-p2-s9` — Owner AI boundary review gate
+
+#### v030-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v030-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v030-p3-s2` — Define safety boundary
+- `v030-p3-s3` — Define not-allowed work
+- `v030-p3-s4` — Map affected files/routes/docs
+- `v030-p3-s5` — Add scaffold or planned build increment
+- `v030-p3-s6` — Add visible/readable evidence
+- `v030-p3-s7` — Add fallback/error copy
+- `v030-p3-s8` — Add smoke/acceptance checks
+- `v030-p3-s9` — Fix any FAIL results
+- `v030-p3-s10` — Add rollback/rescue notes
+- `v030-p3-s11` — Update roadmap/manifests
+- `v030-p3-s12` — Owner approval gate
+
+#### v030-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v030-p4-s1` — List required checks
+- `v030-p4-s2` — Add docs existence checks
+- `v030-p4-s3` — Add route/file existence checks
+- `v030-p4-s4` — Add required text checks
+- `v030-p4-s5` — Add JSON validity checks
+- `v030-p4-s6` — Run smoke checks
+- `v030-p4-s7` — Fix any FAIL results
+- `v030-p4-s8` — Record evidence log
+- `v030-p4-s9` — Owner evidence review gate
+
+#### v030-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v030-p5-s1` — Review all phase evidence
+- `v030-p5-s2` — Run final smoke/regression checks
+- `v030-p5-s3` — Fix any FAIL results
+- `v030-p5-s4` — Update roadmap and manifests
+- `v030-p5-s5` — Update release notes
+- `v030-p5-s6` — Add rollback/rescue summary
+- `v030-p5-s7` — Record owner decision
+- `v030-p5-s8` — Lock phase/version
 
 ### v0.3.1 — Knowledge pack registry
 
-#### v031-p0 — Knowledge pack registry
+Expansion focus:
 
-- `v031-p0-s1` — Define and add knowledge pack registry
-- `v031-p0-s2` — Add prompt version registry
-- `v031-p0-s3` — Add app/module context records
-- `v031-p0-s4` — Add safety rule awareness records
-- `v031-p0-s5` — Thor approval gate
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v031-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v031-p0-s1` — Define Master AI proposal-only boundary
+- `v031-p0-s2` — Define Lab AI sandbox boundary
+- `v031-p0-s3` — Add no-execution warning copy
+- `v031-p0-s4` — Add AI status placeholder card
+- `v031-p0-s5` — Add proposal review placeholder
+- `v031-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v031-p0-s7` — Add AI audit/evidence placeholder
+- `v031-p0-s8` — Add AI boundary smoke checks
+- `v031-p0-s9` — Owner AI boundary review gate
+
+#### v031-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v031-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v031-p1-s2` — Define safety boundary
+- `v031-p1-s3` — Define not-allowed work
+- `v031-p1-s4` — Map affected files/routes/docs
+- `v031-p1-s5` — Add scaffold or planned build increment
+- `v031-p1-s6` — Add visible/readable evidence
+- `v031-p1-s7` — Add fallback/error copy
+- `v031-p1-s8` — Add smoke/acceptance checks
+- `v031-p1-s9` — Fix any FAIL results
+- `v031-p1-s10` — Add rollback/rescue notes
+- `v031-p1-s11` — Update roadmap/manifests
+- `v031-p1-s12` — Owner approval gate
+
+#### v031-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v031-p2-s1` — Define Master AI proposal-only boundary
+- `v031-p2-s2` — Define Lab AI sandbox boundary
+- `v031-p2-s3` — Add no-execution warning copy
+- `v031-p2-s4` — Add AI status placeholder card
+- `v031-p2-s5` — Add proposal review placeholder
+- `v031-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v031-p2-s7` — Add AI audit/evidence placeholder
+- `v031-p2-s8` — Add AI boundary smoke checks
+- `v031-p2-s9` — Owner AI boundary review gate
+
+#### v031-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v031-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v031-p3-s2` — Define safety boundary
+- `v031-p3-s3` — Define not-allowed work
+- `v031-p3-s4` — Map affected files/routes/docs
+- `v031-p3-s5` — Add scaffold or planned build increment
+- `v031-p3-s6` — Add visible/readable evidence
+- `v031-p3-s7` — Add fallback/error copy
+- `v031-p3-s8` — Add smoke/acceptance checks
+- `v031-p3-s9` — Fix any FAIL results
+- `v031-p3-s10` — Add rollback/rescue notes
+- `v031-p3-s11` — Update roadmap/manifests
+- `v031-p3-s12` — Owner approval gate
+
+#### v031-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v031-p4-s1` — List required checks
+- `v031-p4-s2` — Add docs existence checks
+- `v031-p4-s3` — Add route/file existence checks
+- `v031-p4-s4` — Add required text checks
+- `v031-p4-s5` — Add JSON validity checks
+- `v031-p4-s6` — Run smoke checks
+- `v031-p4-s7` — Fix any FAIL results
+- `v031-p4-s8` — Record evidence log
+- `v031-p4-s9` — Owner evidence review gate
+
+#### v031-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v031-p5-s1` — Review all phase evidence
+- `v031-p5-s2` — Run final smoke/regression checks
+- `v031-p5-s3` — Fix any FAIL results
+- `v031-p5-s4` — Update roadmap and manifests
+- `v031-p5-s5` — Update release notes
+- `v031-p5-s6` — Add rollback/rescue summary
+- `v031-p5-s7` — Record owner decision
+- `v031-p5-s8` — Lock phase/version
 
 ### v0.3.2 — Learning signal intake
 
-#### v032-p0 — Learning signal intake
+Expansion focus:
 
-- `v032-p0-s1` — Define signal inbox
-- `v032-p0-s2` — Add privacy-conscious filtering
-- `v032-p0-s3` — Add signal status tracking
-- `v032-p0-s4` — Add signal review page
-- `v032-p0-s5` — Verify signals do not cause automatic updates
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v032-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v032-p0-s1` — Define Master AI proposal-only boundary
+- `v032-p0-s2` — Define Lab AI sandbox boundary
+- `v032-p0-s3` — Add no-execution warning copy
+- `v032-p0-s4` — Add AI status placeholder card
+- `v032-p0-s5` — Add proposal review placeholder
+- `v032-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v032-p0-s7` — Add AI audit/evidence placeholder
+- `v032-p0-s8` — Add AI boundary smoke checks
+- `v032-p0-s9` — Owner AI boundary review gate
+
+#### v032-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v032-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v032-p1-s2` — Define safety boundary
+- `v032-p1-s3` — Define not-allowed work
+- `v032-p1-s4` — Map affected files/routes/docs
+- `v032-p1-s5` — Add scaffold or planned build increment
+- `v032-p1-s6` — Add visible/readable evidence
+- `v032-p1-s7` — Add fallback/error copy
+- `v032-p1-s8` — Add smoke/acceptance checks
+- `v032-p1-s9` — Fix any FAIL results
+- `v032-p1-s10` — Add rollback/rescue notes
+- `v032-p1-s11` — Update roadmap/manifests
+- `v032-p1-s12` — Owner approval gate
+
+#### v032-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v032-p2-s1` — Define Master AI proposal-only boundary
+- `v032-p2-s2` — Define Lab AI sandbox boundary
+- `v032-p2-s3` — Add no-execution warning copy
+- `v032-p2-s4` — Add AI status placeholder card
+- `v032-p2-s5` — Add proposal review placeholder
+- `v032-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v032-p2-s7` — Add AI audit/evidence placeholder
+- `v032-p2-s8` — Add AI boundary smoke checks
+- `v032-p2-s9` — Owner AI boundary review gate
+
+#### v032-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v032-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v032-p3-s2` — Define safety boundary
+- `v032-p3-s3` — Define not-allowed work
+- `v032-p3-s4` — Map affected files/routes/docs
+- `v032-p3-s5` — Add scaffold or planned build increment
+- `v032-p3-s6` — Add visible/readable evidence
+- `v032-p3-s7` — Add fallback/error copy
+- `v032-p3-s8` — Add smoke/acceptance checks
+- `v032-p3-s9` — Fix any FAIL results
+- `v032-p3-s10` — Add rollback/rescue notes
+- `v032-p3-s11` — Update roadmap/manifests
+- `v032-p3-s12` — Owner approval gate
+
+#### v032-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v032-p4-s1` — List required checks
+- `v032-p4-s2` — Add docs existence checks
+- `v032-p4-s3` — Add route/file existence checks
+- `v032-p4-s4` — Add required text checks
+- `v032-p4-s5` — Add JSON validity checks
+- `v032-p4-s6` — Run smoke checks
+- `v032-p4-s7` — Fix any FAIL results
+- `v032-p4-s8` — Record evidence log
+- `v032-p4-s9` — Owner evidence review gate
+
+#### v032-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v032-p5-s1` — Review all phase evidence
+- `v032-p5-s2` — Run final smoke/regression checks
+- `v032-p5-s3` — Fix any FAIL results
+- `v032-p5-s4` — Update roadmap and manifests
+- `v032-p5-s5` — Update release notes
+- `v032-p5-s6` — Add rollback/rescue summary
+- `v032-p5-s7` — Record owner decision
+- `v032-p5-s8` — Lock phase/version
 
 ### v0.3.3 — Proposal workflow
 
-#### v033-p0 — Proposal workflow
+Expansion focus:
 
-- `v033-p0-s1` — Add proposal structure
-- `v033-p0-s2` — Add proposal categories and risk levels
-- `v033-p0-s3` — Add review page
-- `v033-p0-s4` — Add Thor approve/edit/reject/defer states
-- `v033-p0-s5` — Verify no execution
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v033-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v033-p0-s1` — Define Master AI proposal-only boundary
+- `v033-p0-s2` — Define Lab AI sandbox boundary
+- `v033-p0-s3` — Add no-execution warning copy
+- `v033-p0-s4` — Add AI status placeholder card
+- `v033-p0-s5` — Add proposal review placeholder
+- `v033-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v033-p0-s7` — Add AI audit/evidence placeholder
+- `v033-p0-s8` — Add AI boundary smoke checks
+- `v033-p0-s9` — Owner AI boundary review gate
+
+#### v033-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v033-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v033-p1-s2` — Define safety boundary
+- `v033-p1-s3` — Define not-allowed work
+- `v033-p1-s4` — Map affected files/routes/docs
+- `v033-p1-s5` — Add scaffold or planned build increment
+- `v033-p1-s6` — Add visible/readable evidence
+- `v033-p1-s7` — Add fallback/error copy
+- `v033-p1-s8` — Add smoke/acceptance checks
+- `v033-p1-s9` — Fix any FAIL results
+- `v033-p1-s10` — Add rollback/rescue notes
+- `v033-p1-s11` — Update roadmap/manifests
+- `v033-p1-s12` — Owner approval gate
+
+#### v033-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v033-p2-s1` — Define Master AI proposal-only boundary
+- `v033-p2-s2` — Define Lab AI sandbox boundary
+- `v033-p2-s3` — Add no-execution warning copy
+- `v033-p2-s4` — Add AI status placeholder card
+- `v033-p2-s5` — Add proposal review placeholder
+- `v033-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v033-p2-s7` — Add AI audit/evidence placeholder
+- `v033-p2-s8` — Add AI boundary smoke checks
+- `v033-p2-s9` — Owner AI boundary review gate
+
+#### v033-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v033-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v033-p3-s2` — Define safety boundary
+- `v033-p3-s3` — Define not-allowed work
+- `v033-p3-s4` — Map affected files/routes/docs
+- `v033-p3-s5` — Add scaffold or planned build increment
+- `v033-p3-s6` — Add visible/readable evidence
+- `v033-p3-s7` — Add fallback/error copy
+- `v033-p3-s8` — Add smoke/acceptance checks
+- `v033-p3-s9` — Fix any FAIL results
+- `v033-p3-s10` — Add rollback/rescue notes
+- `v033-p3-s11` — Update roadmap/manifests
+- `v033-p3-s12` — Owner approval gate
+
+#### v033-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v033-p4-s1` — List required checks
+- `v033-p4-s2` — Add docs existence checks
+- `v033-p4-s3` — Add route/file existence checks
+- `v033-p4-s4` — Add required text checks
+- `v033-p4-s5` — Add JSON validity checks
+- `v033-p4-s6` — Run smoke checks
+- `v033-p4-s7` — Fix any FAIL results
+- `v033-p4-s8` — Record evidence log
+- `v033-p4-s9` — Owner evidence review gate
+
+#### v033-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v033-p5-s1` — Review all phase evidence
+- `v033-p5-s2` — Run final smoke/regression checks
+- `v033-p5-s3` — Fix any FAIL results
+- `v033-p5-s4` — Update roadmap and manifests
+- `v033-p5-s5` — Update release notes
+- `v033-p5-s6` — Add rollback/rescue summary
+- `v033-p5-s7` — Record owner decision
+- `v033-p5-s8` — Lock phase/version
 
 ### v0.3.4 — Evaluation planning
 
-#### v034-p0 — Evaluation planning
+Expansion focus:
 
-- `v034-p0-s1` — Add eval run planning
-- `v034-p0-s2` — Add scoring criteria
-- `v034-p0-s3` — Add regression risk checklist
-- `v034-p0-s4` — Add evidence requirements
-- `v034-p0-s5` — Prepare Lab AI handoff format
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v034-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v034-p0-s1` — Define Master AI proposal-only boundary
+- `v034-p0-s2` — Define Lab AI sandbox boundary
+- `v034-p0-s3` — Add no-execution warning copy
+- `v034-p0-s4` — Add AI status placeholder card
+- `v034-p0-s5` — Add proposal review placeholder
+- `v034-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v034-p0-s7` — Add AI audit/evidence placeholder
+- `v034-p0-s8` — Add AI boundary smoke checks
+- `v034-p0-s9` — Owner AI boundary review gate
+
+#### v034-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v034-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v034-p1-s2` — Define safety boundary
+- `v034-p1-s3` — Define not-allowed work
+- `v034-p1-s4` — Map affected files/routes/docs
+- `v034-p1-s5` — Add scaffold or planned build increment
+- `v034-p1-s6` — Add visible/readable evidence
+- `v034-p1-s7` — Add fallback/error copy
+- `v034-p1-s8` — Add smoke/acceptance checks
+- `v034-p1-s9` — Fix any FAIL results
+- `v034-p1-s10` — Add rollback/rescue notes
+- `v034-p1-s11` — Update roadmap/manifests
+- `v034-p1-s12` — Owner approval gate
+
+#### v034-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v034-p2-s1` — Define Master AI proposal-only boundary
+- `v034-p2-s2` — Define Lab AI sandbox boundary
+- `v034-p2-s3` — Add no-execution warning copy
+- `v034-p2-s4` — Add AI status placeholder card
+- `v034-p2-s5` — Add proposal review placeholder
+- `v034-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v034-p2-s7` — Add AI audit/evidence placeholder
+- `v034-p2-s8` — Add AI boundary smoke checks
+- `v034-p2-s9` — Owner AI boundary review gate
+
+#### v034-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v034-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v034-p3-s2` — Define safety boundary
+- `v034-p3-s3` — Define not-allowed work
+- `v034-p3-s4` — Map affected files/routes/docs
+- `v034-p3-s5` — Add scaffold or planned build increment
+- `v034-p3-s6` — Add visible/readable evidence
+- `v034-p3-s7` — Add fallback/error copy
+- `v034-p3-s8` — Add smoke/acceptance checks
+- `v034-p3-s9` — Fix any FAIL results
+- `v034-p3-s10` — Add rollback/rescue notes
+- `v034-p3-s11` — Update roadmap/manifests
+- `v034-p3-s12` — Owner approval gate
+
+#### v034-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v034-p4-s1` — List required checks
+- `v034-p4-s2` — Add docs existence checks
+- `v034-p4-s3` — Add route/file existence checks
+- `v034-p4-s4` — Add required text checks
+- `v034-p4-s5` — Add JSON validity checks
+- `v034-p4-s6` — Run smoke checks
+- `v034-p4-s7` — Fix any FAIL results
+- `v034-p4-s8` — Record evidence log
+- `v034-p4-s9` — Owner evidence review gate
+
+#### v034-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v034-p5-s1` — Review all phase evidence
+- `v034-p5-s2` — Run final smoke/regression checks
+- `v034-p5-s3` — Fix any FAIL results
+- `v034-p5-s4` — Update roadmap and manifests
+- `v034-p5-s5` — Update release notes
+- `v034-p5-s6` — Add rollback/rescue summary
+- `v034-p5-s7` — Record owner decision
+- `v034-p5-s8` — Lock phase/version
 
 ### v0.3.5 — Master AI safety and audit
 
-#### v035-p0 — Master AI safety and audit
+Expansion focus:
 
-- `v035-p0-s1` — Add AI audit log display
-- `v035-p0-s2` — Add approval trail
-- `v035-p0-s3` — Add blocked-action reporting
-- `v035-p0-s4` — Add no-silent-change checks
-- `v035-p0-s5` — Confirm Master AI cannot push updates
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v035-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v035-p0-s1` — Define Master AI proposal-only boundary
+- `v035-p0-s2` — Define Lab AI sandbox boundary
+- `v035-p0-s3` — Add no-execution warning copy
+- `v035-p0-s4` — Add AI status placeholder card
+- `v035-p0-s5` — Add proposal review placeholder
+- `v035-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v035-p0-s7` — Add AI audit/evidence placeholder
+- `v035-p0-s8` — Add AI boundary smoke checks
+- `v035-p0-s9` — Owner AI boundary review gate
+
+#### v035-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v035-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v035-p1-s2` — Define safety boundary
+- `v035-p1-s3` — Define not-allowed work
+- `v035-p1-s4` — Map affected files/routes/docs
+- `v035-p1-s5` — Add scaffold or planned build increment
+- `v035-p1-s6` — Add visible/readable evidence
+- `v035-p1-s7` — Add fallback/error copy
+- `v035-p1-s8` — Add smoke/acceptance checks
+- `v035-p1-s9` — Fix any FAIL results
+- `v035-p1-s10` — Add rollback/rescue notes
+- `v035-p1-s11` — Update roadmap/manifests
+- `v035-p1-s12` — Owner approval gate
+
+#### v035-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v035-p2-s1` — Define Master AI proposal-only boundary
+- `v035-p2-s2` — Define Lab AI sandbox boundary
+- `v035-p2-s3` — Add no-execution warning copy
+- `v035-p2-s4` — Add AI status placeholder card
+- `v035-p2-s5` — Add proposal review placeholder
+- `v035-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v035-p2-s7` — Add AI audit/evidence placeholder
+- `v035-p2-s8` — Add AI boundary smoke checks
+- `v035-p2-s9` — Owner AI boundary review gate
+
+#### v035-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v035-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v035-p3-s2` — Define safety boundary
+- `v035-p3-s3` — Define not-allowed work
+- `v035-p3-s4` — Map affected files/routes/docs
+- `v035-p3-s5` — Add scaffold or planned build increment
+- `v035-p3-s6` — Add visible/readable evidence
+- `v035-p3-s7` — Add fallback/error copy
+- `v035-p3-s8` — Add smoke/acceptance checks
+- `v035-p3-s9` — Fix any FAIL results
+- `v035-p3-s10` — Add rollback/rescue notes
+- `v035-p3-s11` — Update roadmap/manifests
+- `v035-p3-s12` — Owner approval gate
+
+#### v035-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v035-p4-s1` — List required checks
+- `v035-p4-s2` — Add docs existence checks
+- `v035-p4-s3` — Add route/file existence checks
+- `v035-p4-s4` — Add required text checks
+- `v035-p4-s5` — Add JSON validity checks
+- `v035-p4-s6` — Run smoke checks
+- `v035-p4-s7` — Fix any FAIL results
+- `v035-p4-s8` — Record evidence log
+- `v035-p4-s9` — Owner evidence review gate
+
+#### v035-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v035-p5-s1` — Review all phase evidence
+- `v035-p5-s2` — Run final smoke/regression checks
+- `v035-p5-s3` — Fix any FAIL results
+- `v035-p5-s4` — Update roadmap and manifests
+- `v035-p5-s5` — Update release notes
+- `v035-p5-s6` — Add rollback/rescue summary
+- `v035-p5-s7` — Record owner decision
+- `v035-p5-s8` — Lock phase/version
 
 ### v0.3.6 — v0.3 stabilization and evidence
 
-#### v036-p0 — v0.3 stabilization and evidence
+Expansion focus:
 
-- `v036-p0-s1` — Run Master AI smoke checks
-- `v036-p0-s2` — Verify proposals are non-executing
-- `v036-p0-s3` — Verify Thor approval states exist
-- `v036-p0-s4` — Record release evidence
-- `v036-p0-s5` — Thor approval gate
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v036-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v036-p0-s1` — Define Master AI proposal-only boundary
+- `v036-p0-s2` — Define Lab AI sandbox boundary
+- `v036-p0-s3` — Add no-execution warning copy
+- `v036-p0-s4` — Add AI status placeholder card
+- `v036-p0-s5` — Add proposal review placeholder
+- `v036-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v036-p0-s7` — Add AI audit/evidence placeholder
+- `v036-p0-s8` — Add AI boundary smoke checks
+- `v036-p0-s9` — Owner AI boundary review gate
+
+#### v036-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v036-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v036-p1-s2` — Define safety boundary
+- `v036-p1-s3` — Define not-allowed work
+- `v036-p1-s4` — Map affected files/routes/docs
+- `v036-p1-s5` — Add scaffold or planned build increment
+- `v036-p1-s6` — Add visible/readable evidence
+- `v036-p1-s7` — Add fallback/error copy
+- `v036-p1-s8` — Add smoke/acceptance checks
+- `v036-p1-s9` — Fix any FAIL results
+- `v036-p1-s10` — Add rollback/rescue notes
+- `v036-p1-s11` — Update roadmap/manifests
+- `v036-p1-s12` — Owner approval gate
+
+#### v036-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v036-p2-s1` — Define Master AI proposal-only boundary
+- `v036-p2-s2` — Define Lab AI sandbox boundary
+- `v036-p2-s3` — Add no-execution warning copy
+- `v036-p2-s4` — Add AI status placeholder card
+- `v036-p2-s5` — Add proposal review placeholder
+- `v036-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v036-p2-s7` — Add AI audit/evidence placeholder
+- `v036-p2-s8` — Add AI boundary smoke checks
+- `v036-p2-s9` — Owner AI boundary review gate
+
+#### v036-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v036-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v036-p3-s2` — Define safety boundary
+- `v036-p3-s3` — Define not-allowed work
+- `v036-p3-s4` — Map affected files/routes/docs
+- `v036-p3-s5` — Add scaffold or planned build increment
+- `v036-p3-s6` — Add visible/readable evidence
+- `v036-p3-s7` — Add fallback/error copy
+- `v036-p3-s8` — Add smoke/acceptance checks
+- `v036-p3-s9` — Fix any FAIL results
+- `v036-p3-s10` — Add rollback/rescue notes
+- `v036-p3-s11` — Update roadmap/manifests
+- `v036-p3-s12` — Owner approval gate
+
+#### v036-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v036-p4-s1` — List required checks
+- `v036-p4-s2` — Add docs existence checks
+- `v036-p4-s3` — Add route/file existence checks
+- `v036-p4-s4` — Add required text checks
+- `v036-p4-s5` — Add JSON validity checks
+- `v036-p4-s6` — Run smoke checks
+- `v036-p4-s7` — Fix any FAIL results
+- `v036-p4-s8` — Record evidence log
+- `v036-p4-s9` — Owner evidence review gate
+
+#### v036-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v036-p5-s1` — Review all phase evidence
+- `v036-p5-s2` — Run final smoke/regression checks
+- `v036-p5-s3` — Fix any FAIL results
+- `v036-p5-s4` — Update roadmap and manifests
+- `v036-p5-s5` — Update release notes
+- `v036-p5-s6` — Add rollback/rescue summary
+- `v036-p5-s7` — Record owner decision
+- `v036-p5-s8` — Lock phase/version
 
 ### v0.3.7 — Master AI project awareness planning
 
-#### v037-p0 — Master AI project awareness planning
+Expansion focus:
 
-- `v037-p0-s1` — Define platform-first Master AI priority rule
-- `v037-p0-s2` — Define side-project task classification
-- `v037-p0-s3` — Define Project Registry relationship to Master AI
-- `v037-p0-s4` — Define side-project approval requirements
-- `v037-p0-s5` — Verify side-project support is planned/deferred only
+```text
+Master AI proposal-only surfaces and no-execution review gates
+```
 
-## v0.4.0 — Lab AI Buildout
+Safety rules:
 
-Goal: Build the isolated Lab AI testing system. Lab AI may test/prove experiments but cannot touch production.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v0.4.0` — Lab AI baseline
-- `v0.4.1` — Experiment registry
-- `v0.4.2` — Model/test run tracking
-- `v0.4.3` — Sandbox controls
-- `v0.4.4` — Results review
-- `v0.4.5` — Lab AI safety and isolation proof
-- `v0.4.6` — v0.4 stabilization and evidence
-- `v0.4.7` — Lab AI side-project experiment planning
+```text
+phases: 6
+slices: 59
+status: planned / owner-gated
+```
+
+#### v037-p0 — Master AI scope and non-execution boundary
+
+Status: `planned`
+
+- `v037-p0-s1` — Define Master AI proposal-only boundary
+- `v037-p0-s2` — Define Lab AI sandbox boundary
+- `v037-p0-s3` — Add no-execution warning copy
+- `v037-p0-s4` — Add AI status placeholder card
+- `v037-p0-s5` — Add proposal review placeholder
+- `v037-p0-s6` — Add reject/defer/approve copy without enabled actions
+- `v037-p0-s7` — Add AI audit/evidence placeholder
+- `v037-p0-s8` — Add AI boundary smoke checks
+- `v037-p0-s9` — Owner AI boundary review gate
+
+#### v037-p1 — Proposal data contracts and review states
+
+Status: `planned`
+
+- `v037-p1-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v037-p1-s2` — Define safety boundary
+- `v037-p1-s3` — Define not-allowed work
+- `v037-p1-s4` — Map affected files/routes/docs
+- `v037-p1-s5` — Add scaffold or planned build increment
+- `v037-p1-s6` — Add visible/readable evidence
+- `v037-p1-s7` — Add fallback/error copy
+- `v037-p1-s8` — Add smoke/acceptance checks
+- `v037-p1-s9` — Fix any FAIL results
+- `v037-p1-s10` — Add rollback/rescue notes
+- `v037-p1-s11` — Update roadmap/manifests
+- `v037-p1-s12` — Owner approval gate
+
+#### v037-p2 — Master AI review surface scaffold
+
+Status: `planned`
+
+- `v037-p2-s1` — Define Master AI proposal-only boundary
+- `v037-p2-s2` — Define Lab AI sandbox boundary
+- `v037-p2-s3` — Add no-execution warning copy
+- `v037-p2-s4` — Add AI status placeholder card
+- `v037-p2-s5` — Add proposal review placeholder
+- `v037-p2-s6` — Add reject/defer/approve copy without enabled actions
+- `v037-p2-s7` — Add AI audit/evidence placeholder
+- `v037-p2-s8` — Add AI boundary smoke checks
+- `v037-p2-s9` — Owner AI boundary review gate
+
+#### v037-p3 — Audit trail and owner-decision records
+
+Status: `planned`
+
+- `v037-p3-s1` — Confirm Master AI proposal-only surfaces and no-execution review gates
+- `v037-p3-s2` — Define safety boundary
+- `v037-p3-s3` — Define not-allowed work
+- `v037-p3-s4` — Map affected files/routes/docs
+- `v037-p3-s5` — Add scaffold or planned build increment
+- `v037-p3-s6` — Add visible/readable evidence
+- `v037-p3-s7` — Add fallback/error copy
+- `v037-p3-s8` — Add smoke/acceptance checks
+- `v037-p3-s9` — Fix any FAIL results
+- `v037-p3-s10` — Add rollback/rescue notes
+- `v037-p3-s11` — Update roadmap/manifests
+- `v037-p3-s12` — Owner approval gate
+
+#### v037-p4 — Smoke checks and AI boundary evidence
+
+Status: `planned`
+
+- `v037-p4-s1` — List required checks
+- `v037-p4-s2` — Add docs existence checks
+- `v037-p4-s3` — Add route/file existence checks
+- `v037-p4-s4` — Add required text checks
+- `v037-p4-s5` — Add JSON validity checks
+- `v037-p4-s6` — Run smoke checks
+- `v037-p4-s7` — Fix any FAIL results
+- `v037-p4-s8` — Record evidence log
+- `v037-p4-s9` — Owner evidence review gate
+
+#### v037-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v037-p5-s1` — Review all phase evidence
+- `v037-p5-s2` — Run final smoke/regression checks
+- `v037-p5-s3` — Fix any FAIL results
+- `v037-p5-s4` — Update roadmap and manifests
+- `v037-p5-s5` — Update release notes
+- `v037-p5-s6` — Add rollback/rescue summary
+- `v037-p5-s7` — Record owner decision
+- `v037-p5-s8` — Lock phase/version
+
+## v0.4.x — Lab AI Sandbox Foundation
 
 ### v0.4.0 — Lab AI baseline
 
-#### v040-p0 — Lab AI baseline
+Expansion focus:
 
-- `v040-p0-s1` — Review Master AI proposal contracts
-- `v040-p0-s2` — Define Lab AI isolation boundary
-- `v040-p0-s3` — Define experiment safety levels
-- `v040-p0-s4` — Define rollback evidence requirements
-- `v040-p0-s5` — Thor approval to begin
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v040-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v040-p0-s1` — Define Lab AI sandbox boundary
+- `v040-p0-s2` — Define experiment input/output contract
+- `v040-p0-s3` — Add sandbox isolation warning copy
+- `v040-p0-s4` — Add experiment proposal placeholder
+- `v040-p0-s5` — Add fixture-backed experiment evidence
+- `v040-p0-s6` — Add no-production-action proof copy
+- `v040-p0-s7` — Add safety review checklist
+- `v040-p0-s8` — Add sandbox smoke checks
+- `v040-p0-s9` — Owner sandbox review gate
+
+#### v040-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v040-p1-s1` — Define Lab AI sandbox boundary
+- `v040-p1-s2` — Define experiment input/output contract
+- `v040-p1-s3` — Add sandbox isolation warning copy
+- `v040-p1-s4` — Add experiment proposal placeholder
+- `v040-p1-s5` — Add fixture-backed experiment evidence
+- `v040-p1-s6` — Add no-production-action proof copy
+- `v040-p1-s7` — Add safety review checklist
+- `v040-p1-s8` — Add sandbox smoke checks
+- `v040-p1-s9` — Owner sandbox review gate
+
+#### v040-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v040-p2-s1` — Define Lab AI sandbox boundary
+- `v040-p2-s2` — Define experiment input/output contract
+- `v040-p2-s3` — Add sandbox isolation warning copy
+- `v040-p2-s4` — Add experiment proposal placeholder
+- `v040-p2-s5` — Add fixture-backed experiment evidence
+- `v040-p2-s6` — Add no-production-action proof copy
+- `v040-p2-s7` — Add safety review checklist
+- `v040-p2-s8` — Add sandbox smoke checks
+- `v040-p2-s9` — Owner sandbox review gate
+
+#### v040-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v040-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v040-p3-s2` — Define safety boundary
+- `v040-p3-s3` — Define not-allowed work
+- `v040-p3-s4` — Map affected files/routes/docs
+- `v040-p3-s5` — Add scaffold or planned build increment
+- `v040-p3-s6` — Add visible/readable evidence
+- `v040-p3-s7` — Add fallback/error copy
+- `v040-p3-s8` — Add smoke/acceptance checks
+- `v040-p3-s9` — Fix any FAIL results
+- `v040-p3-s10` — Add rollback/rescue notes
+- `v040-p3-s11` — Update roadmap/manifests
+- `v040-p3-s12` — Owner approval gate
+
+#### v040-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v040-p4-s1` — Define Lab AI sandbox boundary
+- `v040-p4-s2` — Define experiment input/output contract
+- `v040-p4-s3` — Add sandbox isolation warning copy
+- `v040-p4-s4` — Add experiment proposal placeholder
+- `v040-p4-s5` — Add fixture-backed experiment evidence
+- `v040-p4-s6` — Add no-production-action proof copy
+- `v040-p4-s7` — Add safety review checklist
+- `v040-p4-s8` — Add sandbox smoke checks
+- `v040-p4-s9` — Owner sandbox review gate
+
+#### v040-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v040-p5-s1` — Review all phase evidence
+- `v040-p5-s2` — Run final smoke/regression checks
+- `v040-p5-s3` — Fix any FAIL results
+- `v040-p5-s4` — Update roadmap and manifests
+- `v040-p5-s5` — Update release notes
+- `v040-p5-s6` — Add rollback/rescue summary
+- `v040-p5-s7` — Record owner decision
+- `v040-p5-s8` — Lock phase/version
 
 ### v0.4.1 — Experiment registry
 
-#### v041-p0 — Experiment registry
+Expansion focus:
 
-- `v041-p0-s1` — Add experiment registry
-- `v041-p0-s2` — Add experiment status tracking
-- `v041-p0-s3` — Add input package records
-- `v041-p0-s4` — Add output package records
-- `v041-p0-s5` — Add failed experiment tracking
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v041-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v041-p0-s1` — Define Lab AI sandbox boundary
+- `v041-p0-s2` — Define experiment input/output contract
+- `v041-p0-s3` — Add sandbox isolation warning copy
+- `v041-p0-s4` — Add experiment proposal placeholder
+- `v041-p0-s5` — Add fixture-backed experiment evidence
+- `v041-p0-s6` — Add no-production-action proof copy
+- `v041-p0-s7` — Add safety review checklist
+- `v041-p0-s8` — Add sandbox smoke checks
+- `v041-p0-s9` — Owner sandbox review gate
+
+#### v041-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v041-p1-s1` — Define Lab AI sandbox boundary
+- `v041-p1-s2` — Define experiment input/output contract
+- `v041-p1-s3` — Add sandbox isolation warning copy
+- `v041-p1-s4` — Add experiment proposal placeholder
+- `v041-p1-s5` — Add fixture-backed experiment evidence
+- `v041-p1-s6` — Add no-production-action proof copy
+- `v041-p1-s7` — Add safety review checklist
+- `v041-p1-s8` — Add sandbox smoke checks
+- `v041-p1-s9` — Owner sandbox review gate
+
+#### v041-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v041-p2-s1` — Define Lab AI sandbox boundary
+- `v041-p2-s2` — Define experiment input/output contract
+- `v041-p2-s3` — Add sandbox isolation warning copy
+- `v041-p2-s4` — Add experiment proposal placeholder
+- `v041-p2-s5` — Add fixture-backed experiment evidence
+- `v041-p2-s6` — Add no-production-action proof copy
+- `v041-p2-s7` — Add safety review checklist
+- `v041-p2-s8` — Add sandbox smoke checks
+- `v041-p2-s9` — Owner sandbox review gate
+
+#### v041-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v041-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v041-p3-s2` — Define safety boundary
+- `v041-p3-s3` — Define not-allowed work
+- `v041-p3-s4` — Map affected files/routes/docs
+- `v041-p3-s5` — Add scaffold or planned build increment
+- `v041-p3-s6` — Add visible/readable evidence
+- `v041-p3-s7` — Add fallback/error copy
+- `v041-p3-s8` — Add smoke/acceptance checks
+- `v041-p3-s9` — Fix any FAIL results
+- `v041-p3-s10` — Add rollback/rescue notes
+- `v041-p3-s11` — Update roadmap/manifests
+- `v041-p3-s12` — Owner approval gate
+
+#### v041-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v041-p4-s1` — Define Lab AI sandbox boundary
+- `v041-p4-s2` — Define experiment input/output contract
+- `v041-p4-s3` — Add sandbox isolation warning copy
+- `v041-p4-s4` — Add experiment proposal placeholder
+- `v041-p4-s5` — Add fixture-backed experiment evidence
+- `v041-p4-s6` — Add no-production-action proof copy
+- `v041-p4-s7` — Add safety review checklist
+- `v041-p4-s8` — Add sandbox smoke checks
+- `v041-p4-s9` — Owner sandbox review gate
+
+#### v041-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v041-p5-s1` — Review all phase evidence
+- `v041-p5-s2` — Run final smoke/regression checks
+- `v041-p5-s3` — Fix any FAIL results
+- `v041-p5-s4` — Update roadmap and manifests
+- `v041-p5-s5` — Update release notes
+- `v041-p5-s6` — Add rollback/rescue summary
+- `v041-p5-s7` — Record owner decision
+- `v041-p5-s8` — Lock phase/version
 
 ### v0.4.2 — Model/test run tracking
 
-#### v042-p0 — Model/test run tracking
+Expansion focus:
 
-- `v042-p0-s1` — Add lab model run records
-- `v042-p0-s2` — Add test run records
-- `v042-p0-s3` — Add score/result records
-- `v042-p0-s4` — Add comparison records
-- `v042-p0-s5` — Add rerun tracking
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v042-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v042-p0-s1` — Define Lab AI sandbox boundary
+- `v042-p0-s2` — Define experiment input/output contract
+- `v042-p0-s3` — Add sandbox isolation warning copy
+- `v042-p0-s4` — Add experiment proposal placeholder
+- `v042-p0-s5` — Add fixture-backed experiment evidence
+- `v042-p0-s6` — Add no-production-action proof copy
+- `v042-p0-s7` — Add safety review checklist
+- `v042-p0-s8` — Add sandbox smoke checks
+- `v042-p0-s9` — Owner sandbox review gate
+
+#### v042-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v042-p1-s1` — Define Lab AI sandbox boundary
+- `v042-p1-s2` — Define experiment input/output contract
+- `v042-p1-s3` — Add sandbox isolation warning copy
+- `v042-p1-s4` — Add experiment proposal placeholder
+- `v042-p1-s5` — Add fixture-backed experiment evidence
+- `v042-p1-s6` — Add no-production-action proof copy
+- `v042-p1-s7` — Add safety review checklist
+- `v042-p1-s8` — Add sandbox smoke checks
+- `v042-p1-s9` — Owner sandbox review gate
+
+#### v042-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v042-p2-s1` — Define Lab AI sandbox boundary
+- `v042-p2-s2` — Define experiment input/output contract
+- `v042-p2-s3` — Add sandbox isolation warning copy
+- `v042-p2-s4` — Add experiment proposal placeholder
+- `v042-p2-s5` — Add fixture-backed experiment evidence
+- `v042-p2-s6` — Add no-production-action proof copy
+- `v042-p2-s7` — Add safety review checklist
+- `v042-p2-s8` — Add sandbox smoke checks
+- `v042-p2-s9` — Owner sandbox review gate
+
+#### v042-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v042-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v042-p3-s2` — Define safety boundary
+- `v042-p3-s3` — Define not-allowed work
+- `v042-p3-s4` — Map affected files/routes/docs
+- `v042-p3-s5` — Add scaffold or planned build increment
+- `v042-p3-s6` — Add visible/readable evidence
+- `v042-p3-s7` — Add fallback/error copy
+- `v042-p3-s8` — Add smoke/acceptance checks
+- `v042-p3-s9` — Fix any FAIL results
+- `v042-p3-s10` — Add rollback/rescue notes
+- `v042-p3-s11` — Update roadmap/manifests
+- `v042-p3-s12` — Owner approval gate
+
+#### v042-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v042-p4-s1` — Define Lab AI sandbox boundary
+- `v042-p4-s2` — Define experiment input/output contract
+- `v042-p4-s3` — Add sandbox isolation warning copy
+- `v042-p4-s4` — Add experiment proposal placeholder
+- `v042-p4-s5` — Add fixture-backed experiment evidence
+- `v042-p4-s6` — Add no-production-action proof copy
+- `v042-p4-s7` — Add safety review checklist
+- `v042-p4-s8` — Add sandbox smoke checks
+- `v042-p4-s9` — Owner sandbox review gate
+
+#### v042-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v042-p5-s1` — Review all phase evidence
+- `v042-p5-s2` — Run final smoke/regression checks
+- `v042-p5-s3` — Fix any FAIL results
+- `v042-p5-s4` — Update roadmap and manifests
+- `v042-p5-s5` — Update release notes
+- `v042-p5-s6` — Add rollback/rescue summary
+- `v042-p5-s7` — Record owner decision
+- `v042-p5-s8` — Lock phase/version
 
 ### v0.4.3 — Sandbox controls
 
-#### v043-p0 — Sandbox controls
+Expansion focus:
 
-- `v043-p0-s1` — Add sandbox status page
-- `v043-p0-s2` — Add isolated environment rules
-- `v043-p0-s3` — Add blocked production access warnings
-- `v043-p0-s4` — Add sandbox reset planning
-- `v043-p0-s5` — Add sandbox evidence export
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v043-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v043-p0-s1` — Define Lab AI sandbox boundary
+- `v043-p0-s2` — Define experiment input/output contract
+- `v043-p0-s3` — Add sandbox isolation warning copy
+- `v043-p0-s4` — Add experiment proposal placeholder
+- `v043-p0-s5` — Add fixture-backed experiment evidence
+- `v043-p0-s6` — Add no-production-action proof copy
+- `v043-p0-s7` — Add safety review checklist
+- `v043-p0-s8` — Add sandbox smoke checks
+- `v043-p0-s9` — Owner sandbox review gate
+
+#### v043-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v043-p1-s1` — Define Lab AI sandbox boundary
+- `v043-p1-s2` — Define experiment input/output contract
+- `v043-p1-s3` — Add sandbox isolation warning copy
+- `v043-p1-s4` — Add experiment proposal placeholder
+- `v043-p1-s5` — Add fixture-backed experiment evidence
+- `v043-p1-s6` — Add no-production-action proof copy
+- `v043-p1-s7` — Add safety review checklist
+- `v043-p1-s8` — Add sandbox smoke checks
+- `v043-p1-s9` — Owner sandbox review gate
+
+#### v043-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v043-p2-s1` — Define Lab AI sandbox boundary
+- `v043-p2-s2` — Define experiment input/output contract
+- `v043-p2-s3` — Add sandbox isolation warning copy
+- `v043-p2-s4` — Add experiment proposal placeholder
+- `v043-p2-s5` — Add fixture-backed experiment evidence
+- `v043-p2-s6` — Add no-production-action proof copy
+- `v043-p2-s7` — Add safety review checklist
+- `v043-p2-s8` — Add sandbox smoke checks
+- `v043-p2-s9` — Owner sandbox review gate
+
+#### v043-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v043-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v043-p3-s2` — Define safety boundary
+- `v043-p3-s3` — Define not-allowed work
+- `v043-p3-s4` — Map affected files/routes/docs
+- `v043-p3-s5` — Add scaffold or planned build increment
+- `v043-p3-s6` — Add visible/readable evidence
+- `v043-p3-s7` — Add fallback/error copy
+- `v043-p3-s8` — Add smoke/acceptance checks
+- `v043-p3-s9` — Fix any FAIL results
+- `v043-p3-s10` — Add rollback/rescue notes
+- `v043-p3-s11` — Update roadmap/manifests
+- `v043-p3-s12` — Owner approval gate
+
+#### v043-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v043-p4-s1` — Define Lab AI sandbox boundary
+- `v043-p4-s2` — Define experiment input/output contract
+- `v043-p4-s3` — Add sandbox isolation warning copy
+- `v043-p4-s4` — Add experiment proposal placeholder
+- `v043-p4-s5` — Add fixture-backed experiment evidence
+- `v043-p4-s6` — Add no-production-action proof copy
+- `v043-p4-s7` — Add safety review checklist
+- `v043-p4-s8` — Add sandbox smoke checks
+- `v043-p4-s9` — Owner sandbox review gate
+
+#### v043-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v043-p5-s1` — Review all phase evidence
+- `v043-p5-s2` — Run final smoke/regression checks
+- `v043-p5-s3` — Fix any FAIL results
+- `v043-p5-s4` — Update roadmap and manifests
+- `v043-p5-s5` — Update release notes
+- `v043-p5-s6` — Add rollback/rescue summary
+- `v043-p5-s7` — Record owner decision
+- `v043-p5-s8` — Lock phase/version
 
 ### v0.4.4 — Results review
 
-#### v044-p0 — Results review
+Expansion focus:
 
-- `v044-p0-s1` — Add lab results page
-- `v044-p0-s2` — Add pass/fail/needs-review status
-- `v044-p0-s3` — Add structured findings display
-- `v044-p0-s4` — Add Master AI return package
-- `v044-p0-s5` — Add Thor review queue
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v044-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v044-p0-s1` — Define Lab AI sandbox boundary
+- `v044-p0-s2` — Define experiment input/output contract
+- `v044-p0-s3` — Add sandbox isolation warning copy
+- `v044-p0-s4` — Add experiment proposal placeholder
+- `v044-p0-s5` — Add fixture-backed experiment evidence
+- `v044-p0-s6` — Add no-production-action proof copy
+- `v044-p0-s7` — Add safety review checklist
+- `v044-p0-s8` — Add sandbox smoke checks
+- `v044-p0-s9` — Owner sandbox review gate
+
+#### v044-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v044-p1-s1` — Define Lab AI sandbox boundary
+- `v044-p1-s2` — Define experiment input/output contract
+- `v044-p1-s3` — Add sandbox isolation warning copy
+- `v044-p1-s4` — Add experiment proposal placeholder
+- `v044-p1-s5` — Add fixture-backed experiment evidence
+- `v044-p1-s6` — Add no-production-action proof copy
+- `v044-p1-s7` — Add safety review checklist
+- `v044-p1-s8` — Add sandbox smoke checks
+- `v044-p1-s9` — Owner sandbox review gate
+
+#### v044-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v044-p2-s1` — Define Lab AI sandbox boundary
+- `v044-p2-s2` — Define experiment input/output contract
+- `v044-p2-s3` — Add sandbox isolation warning copy
+- `v044-p2-s4` — Add experiment proposal placeholder
+- `v044-p2-s5` — Add fixture-backed experiment evidence
+- `v044-p2-s6` — Add no-production-action proof copy
+- `v044-p2-s7` — Add safety review checklist
+- `v044-p2-s8` — Add sandbox smoke checks
+- `v044-p2-s9` — Owner sandbox review gate
+
+#### v044-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v044-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v044-p3-s2` — Define safety boundary
+- `v044-p3-s3` — Define not-allowed work
+- `v044-p3-s4` — Map affected files/routes/docs
+- `v044-p3-s5` — Add scaffold or planned build increment
+- `v044-p3-s6` — Add visible/readable evidence
+- `v044-p3-s7` — Add fallback/error copy
+- `v044-p3-s8` — Add smoke/acceptance checks
+- `v044-p3-s9` — Fix any FAIL results
+- `v044-p3-s10` — Add rollback/rescue notes
+- `v044-p3-s11` — Update roadmap/manifests
+- `v044-p3-s12` — Owner approval gate
+
+#### v044-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v044-p4-s1` — Define Lab AI sandbox boundary
+- `v044-p4-s2` — Define experiment input/output contract
+- `v044-p4-s3` — Add sandbox isolation warning copy
+- `v044-p4-s4` — Add experiment proposal placeholder
+- `v044-p4-s5` — Add fixture-backed experiment evidence
+- `v044-p4-s6` — Add no-production-action proof copy
+- `v044-p4-s7` — Add safety review checklist
+- `v044-p4-s8` — Add sandbox smoke checks
+- `v044-p4-s9` — Owner sandbox review gate
+
+#### v044-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v044-p5-s1` — Review all phase evidence
+- `v044-p5-s2` — Run final smoke/regression checks
+- `v044-p5-s3` — Fix any FAIL results
+- `v044-p5-s4` — Update roadmap and manifests
+- `v044-p5-s5` — Update release notes
+- `v044-p5-s6` — Add rollback/rescue summary
+- `v044-p5-s7` — Record owner decision
+- `v044-p5-s8` — Lock phase/version
 
 ### v0.4.5 — Lab AI safety and isolation proof
 
-#### v045-p0 — Lab AI safety and isolation proof
+Expansion focus:
 
-- `v045-p0-s1` — Verify Lab AI cannot touch production
-- `v045-p0-s2` — Verify Lab AI cannot alter live local app behavior
-- `v045-p0-s3` — Verify all tests are recorded
-- `v045-p0-s4` — Verify rollback notes exist
-- `v045-p0-s5` — Verify failed experiments stay isolated
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v045-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v045-p0-s1` — Define Lab AI sandbox boundary
+- `v045-p0-s2` — Define experiment input/output contract
+- `v045-p0-s3` — Add sandbox isolation warning copy
+- `v045-p0-s4` — Add experiment proposal placeholder
+- `v045-p0-s5` — Add fixture-backed experiment evidence
+- `v045-p0-s6` — Add no-production-action proof copy
+- `v045-p0-s7` — Add safety review checklist
+- `v045-p0-s8` — Add sandbox smoke checks
+- `v045-p0-s9` — Owner sandbox review gate
+
+#### v045-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v045-p1-s1` — Define Lab AI sandbox boundary
+- `v045-p1-s2` — Define experiment input/output contract
+- `v045-p1-s3` — Add sandbox isolation warning copy
+- `v045-p1-s4` — Add experiment proposal placeholder
+- `v045-p1-s5` — Add fixture-backed experiment evidence
+- `v045-p1-s6` — Add no-production-action proof copy
+- `v045-p1-s7` — Add safety review checklist
+- `v045-p1-s8` — Add sandbox smoke checks
+- `v045-p1-s9` — Owner sandbox review gate
+
+#### v045-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v045-p2-s1` — Define Lab AI sandbox boundary
+- `v045-p2-s2` — Define experiment input/output contract
+- `v045-p2-s3` — Add sandbox isolation warning copy
+- `v045-p2-s4` — Add experiment proposal placeholder
+- `v045-p2-s5` — Add fixture-backed experiment evidence
+- `v045-p2-s6` — Add no-production-action proof copy
+- `v045-p2-s7` — Add safety review checklist
+- `v045-p2-s8` — Add sandbox smoke checks
+- `v045-p2-s9` — Owner sandbox review gate
+
+#### v045-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v045-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v045-p3-s2` — Define safety boundary
+- `v045-p3-s3` — Define not-allowed work
+- `v045-p3-s4` — Map affected files/routes/docs
+- `v045-p3-s5` — Add scaffold or planned build increment
+- `v045-p3-s6` — Add visible/readable evidence
+- `v045-p3-s7` — Add fallback/error copy
+- `v045-p3-s8` — Add smoke/acceptance checks
+- `v045-p3-s9` — Fix any FAIL results
+- `v045-p3-s10` — Add rollback/rescue notes
+- `v045-p3-s11` — Update roadmap/manifests
+- `v045-p3-s12` — Owner approval gate
+
+#### v045-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v045-p4-s1` — Define Lab AI sandbox boundary
+- `v045-p4-s2` — Define experiment input/output contract
+- `v045-p4-s3` — Add sandbox isolation warning copy
+- `v045-p4-s4` — Add experiment proposal placeholder
+- `v045-p4-s5` — Add fixture-backed experiment evidence
+- `v045-p4-s6` — Add no-production-action proof copy
+- `v045-p4-s7` — Add safety review checklist
+- `v045-p4-s8` — Add sandbox smoke checks
+- `v045-p4-s9` — Owner sandbox review gate
+
+#### v045-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v045-p5-s1` — Review all phase evidence
+- `v045-p5-s2` — Run final smoke/regression checks
+- `v045-p5-s3` — Fix any FAIL results
+- `v045-p5-s4` — Update roadmap and manifests
+- `v045-p5-s5` — Update release notes
+- `v045-p5-s6` — Add rollback/rescue summary
+- `v045-p5-s7` — Record owner decision
+- `v045-p5-s8` — Lock phase/version
 
 ### v0.4.6 — v0.4 stabilization and evidence
 
-#### v046-p0 — v0.4 stabilization and evidence
+Expansion focus:
 
-- `v046-p0-s1` — Run Lab AI smoke checks
-- `v046-p0-s2` — Verify experiment records
-- `v046-p0-s3` — Verify sandbox boundary
-- `v046-p0-s4` — Record release evidence
-- `v046-p0-s5` — Thor approval gate
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v046-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v046-p0-s1` — Define Lab AI sandbox boundary
+- `v046-p0-s2` — Define experiment input/output contract
+- `v046-p0-s3` — Add sandbox isolation warning copy
+- `v046-p0-s4` — Add experiment proposal placeholder
+- `v046-p0-s5` — Add fixture-backed experiment evidence
+- `v046-p0-s6` — Add no-production-action proof copy
+- `v046-p0-s7` — Add safety review checklist
+- `v046-p0-s8` — Add sandbox smoke checks
+- `v046-p0-s9` — Owner sandbox review gate
+
+#### v046-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v046-p1-s1` — Define Lab AI sandbox boundary
+- `v046-p1-s2` — Define experiment input/output contract
+- `v046-p1-s3` — Add sandbox isolation warning copy
+- `v046-p1-s4` — Add experiment proposal placeholder
+- `v046-p1-s5` — Add fixture-backed experiment evidence
+- `v046-p1-s6` — Add no-production-action proof copy
+- `v046-p1-s7` — Add safety review checklist
+- `v046-p1-s8` — Add sandbox smoke checks
+- `v046-p1-s9` — Owner sandbox review gate
+
+#### v046-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v046-p2-s1` — Define Lab AI sandbox boundary
+- `v046-p2-s2` — Define experiment input/output contract
+- `v046-p2-s3` — Add sandbox isolation warning copy
+- `v046-p2-s4` — Add experiment proposal placeholder
+- `v046-p2-s5` — Add fixture-backed experiment evidence
+- `v046-p2-s6` — Add no-production-action proof copy
+- `v046-p2-s7` — Add safety review checklist
+- `v046-p2-s8` — Add sandbox smoke checks
+- `v046-p2-s9` — Owner sandbox review gate
+
+#### v046-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v046-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v046-p3-s2` — Define safety boundary
+- `v046-p3-s3` — Define not-allowed work
+- `v046-p3-s4` — Map affected files/routes/docs
+- `v046-p3-s5` — Add scaffold or planned build increment
+- `v046-p3-s6` — Add visible/readable evidence
+- `v046-p3-s7` — Add fallback/error copy
+- `v046-p3-s8` — Add smoke/acceptance checks
+- `v046-p3-s9` — Fix any FAIL results
+- `v046-p3-s10` — Add rollback/rescue notes
+- `v046-p3-s11` — Update roadmap/manifests
+- `v046-p3-s12` — Owner approval gate
+
+#### v046-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v046-p4-s1` — Define Lab AI sandbox boundary
+- `v046-p4-s2` — Define experiment input/output contract
+- `v046-p4-s3` — Add sandbox isolation warning copy
+- `v046-p4-s4` — Add experiment proposal placeholder
+- `v046-p4-s5` — Add fixture-backed experiment evidence
+- `v046-p4-s6` — Add no-production-action proof copy
+- `v046-p4-s7` — Add safety review checklist
+- `v046-p4-s8` — Add sandbox smoke checks
+- `v046-p4-s9` — Owner sandbox review gate
+
+#### v046-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v046-p5-s1` — Review all phase evidence
+- `v046-p5-s2` — Run final smoke/regression checks
+- `v046-p5-s3` — Fix any FAIL results
+- `v046-p5-s4` — Update roadmap and manifests
+- `v046-p5-s5` — Update release notes
+- `v046-p5-s6` — Add rollback/rescue summary
+- `v046-p5-s7` — Record owner decision
+- `v046-p5-s8` — Lock phase/version
 
 ### v0.4.7 — Lab AI side-project experiment planning
 
-#### v047-p0 — Lab AI side-project experiment planning
+Expansion focus:
 
-- `v047-p0-s1` — Define side-project experiment safety levels
-- `v047-p0-s2` — Define Lab-only side-project sandbox boundaries
-- `v047-p0-s3` — Define non-platform experiment evidence requirements
-- `v047-p0-s4` — Define side-project rollback/cleanup requirements
-- `v047-p0-s5` — Verify no live side-project execution exists
+```text
+Lab AI sandbox, isolation boundaries, and experiment review
+```
 
-## v0.5.0 — AI Visuals + Interaction Pages
+Safety rules:
 
-Goal: Add visual AI interaction pages for Master AI and Lab AI without enabling uncontrolled automation.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v0.5.0` — Visual baseline
-- `v0.5.1` — Lab AI visualizer upgrade
-- `v0.5.2` — Master AI visuals
-- `v0.5.3` — AI interaction pages
-- `v0.5.4` — Dev Console visual integration
-- `v0.5.5` — v0.5 stabilization and evidence
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v047-p0 — Lab AI sandbox scope and isolation rules
+
+Status: `planned`
+
+- `v047-p0-s1` — Define Lab AI sandbox boundary
+- `v047-p0-s2` — Define experiment input/output contract
+- `v047-p0-s3` — Add sandbox isolation warning copy
+- `v047-p0-s4` — Add experiment proposal placeholder
+- `v047-p0-s5` — Add fixture-backed experiment evidence
+- `v047-p0-s6` — Add no-production-action proof copy
+- `v047-p0-s7` — Add safety review checklist
+- `v047-p0-s8` — Add sandbox smoke checks
+- `v047-p0-s9` — Owner sandbox review gate
+
+#### v047-p1 — Experiment contract and fixture boundaries
+
+Status: `planned`
+
+- `v047-p1-s1` — Define Lab AI sandbox boundary
+- `v047-p1-s2` — Define experiment input/output contract
+- `v047-p1-s3` — Add sandbox isolation warning copy
+- `v047-p1-s4` — Add experiment proposal placeholder
+- `v047-p1-s5` — Add fixture-backed experiment evidence
+- `v047-p1-s6` — Add no-production-action proof copy
+- `v047-p1-s7` — Add safety review checklist
+- `v047-p1-s8` — Add sandbox smoke checks
+- `v047-p1-s9` — Owner sandbox review gate
+
+#### v047-p2 — Sandbox review surface scaffold
+
+Status: `planned`
+
+- `v047-p2-s1` — Define Lab AI sandbox boundary
+- `v047-p2-s2` — Define experiment input/output contract
+- `v047-p2-s3` — Add sandbox isolation warning copy
+- `v047-p2-s4` — Add experiment proposal placeholder
+- `v047-p2-s5` — Add fixture-backed experiment evidence
+- `v047-p2-s6` — Add no-production-action proof copy
+- `v047-p2-s7` — Add safety review checklist
+- `v047-p2-s8` — Add sandbox smoke checks
+- `v047-p2-s9` — Owner sandbox review gate
+
+#### v047-p3 — Safety review and no-production-action proof
+
+Status: `planned`
+
+- `v047-p3-s1` — Confirm Lab AI sandbox, isolation boundaries, and experiment review
+- `v047-p3-s2` — Define safety boundary
+- `v047-p3-s3` — Define not-allowed work
+- `v047-p3-s4` — Map affected files/routes/docs
+- `v047-p3-s5` — Add scaffold or planned build increment
+- `v047-p3-s6` — Add visible/readable evidence
+- `v047-p3-s7` — Add fallback/error copy
+- `v047-p3-s8` — Add smoke/acceptance checks
+- `v047-p3-s9` — Fix any FAIL results
+- `v047-p3-s10` — Add rollback/rescue notes
+- `v047-p3-s11` — Update roadmap/manifests
+- `v047-p3-s12` — Owner approval gate
+
+#### v047-p4 — Smoke checks and experiment evidence
+
+Status: `planned`
+
+- `v047-p4-s1` — Define Lab AI sandbox boundary
+- `v047-p4-s2` — Define experiment input/output contract
+- `v047-p4-s3` — Add sandbox isolation warning copy
+- `v047-p4-s4` — Add experiment proposal placeholder
+- `v047-p4-s5` — Add fixture-backed experiment evidence
+- `v047-p4-s6` — Add no-production-action proof copy
+- `v047-p4-s7` — Add safety review checklist
+- `v047-p4-s8` — Add sandbox smoke checks
+- `v047-p4-s9` — Owner sandbox review gate
+
+#### v047-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v047-p5-s1` — Review all phase evidence
+- `v047-p5-s2` — Run final smoke/regression checks
+- `v047-p5-s3` — Fix any FAIL results
+- `v047-p5-s4` — Update roadmap and manifests
+- `v047-p5-s5` — Update release notes
+- `v047-p5-s6` — Add rollback/rescue summary
+- `v047-p5-s7` — Record owner decision
+- `v047-p5-s8` — Lock phase/version
+
+## v0.5.x — Safe Interaction UI
 
 ### v0.5.0 — Visual baseline
 
-#### v050-p0 — Visual baseline
+Expansion focus:
 
-- `v050-p0-s1` — Review Lab AI result data
-- `v050-p0-s2` — Define visualizer scope
-- `v050-p0-s3` — Define interaction scope
-- `v050-p0-s4` — Define safe visual action limits
-- `v050-p0-s5` — Confirm no automatic execution
+```text
+safe interaction UI, disabled controls, approval/defer/reject flows
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v050-p0 — Safe interaction scope and control taxonomy
+
+Status: `planned`
+
+- `v050-p0-s1` — Define control taxonomy
+- `v050-p0-s2` — Define disabled-control baseline
+- `v050-p0-s3` — Define approval/reject/defer states
+- `v050-p0-s4` — Add safe control surface
+- `v050-p0-s5` — Add confirmation copy
+- `v050-p0-s6` — Add decision history placeholder
+- `v050-p0-s7` — Add no-command-runner guardrails
+- `v050-p0-s8` — Add interaction smoke checks
+- `v050-p0-s9` — Owner interaction review gate
+
+#### v050-p1 — Approval/reject/defer contract design
+
+Status: `planned`
+
+- `v050-p1-s1` — Define control taxonomy
+- `v050-p1-s2` — Define disabled-control baseline
+- `v050-p1-s3` — Define approval/reject/defer states
+- `v050-p1-s4` — Add safe control surface
+- `v050-p1-s5` — Add confirmation copy
+- `v050-p1-s6` — Add decision history placeholder
+- `v050-p1-s7` — Add no-command-runner guardrails
+- `v050-p1-s8` — Add interaction smoke checks
+- `v050-p1-s9` — Owner interaction review gate
+
+#### v050-p2 — Disabled-to-safe-control UI scaffold
+
+Status: `planned`
+
+- `v050-p2-s1` — Define control taxonomy
+- `v050-p2-s2` — Define disabled-control baseline
+- `v050-p2-s3` — Define approval/reject/defer states
+- `v050-p2-s4` — Add safe control surface
+- `v050-p2-s5` — Add confirmation copy
+- `v050-p2-s6` — Add decision history placeholder
+- `v050-p2-s7` — Add no-command-runner guardrails
+- `v050-p2-s8` — Add interaction smoke checks
+- `v050-p2-s9` — Owner interaction review gate
+
+#### v050-p3 — Decision history and evidence display
+
+Status: `planned`
+
+- `v050-p3-s1` — List required checks
+- `v050-p3-s2` — Add docs existence checks
+- `v050-p3-s3` — Add route/file existence checks
+- `v050-p3-s4` — Add required text checks
+- `v050-p3-s5` — Add JSON validity checks
+- `v050-p3-s6` — Run smoke checks
+- `v050-p3-s7` — Fix any FAIL results
+- `v050-p3-s8` — Record evidence log
+- `v050-p3-s9` — Owner evidence review gate
+
+#### v050-p4 — Smoke checks and visual inspection
+
+Status: `planned`
+
+- `v050-p4-s1` — List required checks
+- `v050-p4-s2` — Add docs existence checks
+- `v050-p4-s3` — Add route/file existence checks
+- `v050-p4-s4` — Add required text checks
+- `v050-p4-s5` — Add JSON validity checks
+- `v050-p4-s6` — Run smoke checks
+- `v050-p4-s7` — Fix any FAIL results
+- `v050-p4-s8` — Record evidence log
+- `v050-p4-s9` — Owner evidence review gate
+
+#### v050-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v050-p5-s1` — Review all phase evidence
+- `v050-p5-s2` — Run final smoke/regression checks
+- `v050-p5-s3` — Fix any FAIL results
+- `v050-p5-s4` — Update roadmap and manifests
+- `v050-p5-s5` — Update release notes
+- `v050-p5-s6` — Add rollback/rescue summary
+- `v050-p5-s7` — Record owner decision
+- `v050-p5-s8` — Lock phase/version
 
 ### v0.5.1 — Lab AI visualizer upgrade
 
-#### v051-p0 — Lab AI visualizer upgrade
+Expansion focus:
 
-- `v051-p0-s1` — Upgrade visualizer from placeholder to data-driven
-- `v051-p0-s2` — Add visual experiment nodes
-- `v051-p0-s3` — Add status colors
-- `v051-p0-s4` — Add test result paths
-- `v051-p0-s5` — Add failure/review indicators
+```text
+safe interaction UI, disabled controls, approval/defer/reject flows
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v051-p0 — Safe interaction scope and control taxonomy
+
+Status: `planned`
+
+- `v051-p0-s1` — Define control taxonomy
+- `v051-p0-s2` — Define disabled-control baseline
+- `v051-p0-s3` — Define approval/reject/defer states
+- `v051-p0-s4` — Add safe control surface
+- `v051-p0-s5` — Add confirmation copy
+- `v051-p0-s6` — Add decision history placeholder
+- `v051-p0-s7` — Add no-command-runner guardrails
+- `v051-p0-s8` — Add interaction smoke checks
+- `v051-p0-s9` — Owner interaction review gate
+
+#### v051-p1 — Approval/reject/defer contract design
+
+Status: `planned`
+
+- `v051-p1-s1` — Define control taxonomy
+- `v051-p1-s2` — Define disabled-control baseline
+- `v051-p1-s3` — Define approval/reject/defer states
+- `v051-p1-s4` — Add safe control surface
+- `v051-p1-s5` — Add confirmation copy
+- `v051-p1-s6` — Add decision history placeholder
+- `v051-p1-s7` — Add no-command-runner guardrails
+- `v051-p1-s8` — Add interaction smoke checks
+- `v051-p1-s9` — Owner interaction review gate
+
+#### v051-p2 — Disabled-to-safe-control UI scaffold
+
+Status: `planned`
+
+- `v051-p2-s1` — Define control taxonomy
+- `v051-p2-s2` — Define disabled-control baseline
+- `v051-p2-s3` — Define approval/reject/defer states
+- `v051-p2-s4` — Add safe control surface
+- `v051-p2-s5` — Add confirmation copy
+- `v051-p2-s6` — Add decision history placeholder
+- `v051-p2-s7` — Add no-command-runner guardrails
+- `v051-p2-s8` — Add interaction smoke checks
+- `v051-p2-s9` — Owner interaction review gate
+
+#### v051-p3 — Decision history and evidence display
+
+Status: `planned`
+
+- `v051-p3-s1` — List required checks
+- `v051-p3-s2` — Add docs existence checks
+- `v051-p3-s3` — Add route/file existence checks
+- `v051-p3-s4` — Add required text checks
+- `v051-p3-s5` — Add JSON validity checks
+- `v051-p3-s6` — Run smoke checks
+- `v051-p3-s7` — Fix any FAIL results
+- `v051-p3-s8` — Record evidence log
+- `v051-p3-s9` — Owner evidence review gate
+
+#### v051-p4 — Smoke checks and visual inspection
+
+Status: `planned`
+
+- `v051-p4-s1` — List required checks
+- `v051-p4-s2` — Add docs existence checks
+- `v051-p4-s3` — Add route/file existence checks
+- `v051-p4-s4` — Add required text checks
+- `v051-p4-s5` — Add JSON validity checks
+- `v051-p4-s6` — Run smoke checks
+- `v051-p4-s7` — Fix any FAIL results
+- `v051-p4-s8` — Record evidence log
+- `v051-p4-s9` — Owner evidence review gate
+
+#### v051-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v051-p5-s1` — Review all phase evidence
+- `v051-p5-s2` — Run final smoke/regression checks
+- `v051-p5-s3` — Fix any FAIL results
+- `v051-p5-s4` — Update roadmap and manifests
+- `v051-p5-s5` — Update release notes
+- `v051-p5-s6` — Add rollback/rescue summary
+- `v051-p5-s7` — Record owner decision
+- `v051-p5-s8` — Lock phase/version
 
 ### v0.5.2 — Master AI visuals
 
-#### v052-p0 — Master AI visuals
+Expansion focus:
 
-- `v052-p0-s1` — Add proposal flow visual
-- `v052-p0-s2` — Add learning signal flow visual
-- `v052-p0-s3` — Add approval path visual
-- `v052-p0-s4` — Add release candidate visual
-- `v052-p0-s5` — Add blocked action visual
+```text
+safe interaction UI, disabled controls, approval/defer/reject flows
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v052-p0 — Safe interaction scope and control taxonomy
+
+Status: `planned`
+
+- `v052-p0-s1` — Define control taxonomy
+- `v052-p0-s2` — Define disabled-control baseline
+- `v052-p0-s3` — Define approval/reject/defer states
+- `v052-p0-s4` — Add safe control surface
+- `v052-p0-s5` — Add confirmation copy
+- `v052-p0-s6` — Add decision history placeholder
+- `v052-p0-s7` — Add no-command-runner guardrails
+- `v052-p0-s8` — Add interaction smoke checks
+- `v052-p0-s9` — Owner interaction review gate
+
+#### v052-p1 — Approval/reject/defer contract design
+
+Status: `planned`
+
+- `v052-p1-s1` — Define control taxonomy
+- `v052-p1-s2` — Define disabled-control baseline
+- `v052-p1-s3` — Define approval/reject/defer states
+- `v052-p1-s4` — Add safe control surface
+- `v052-p1-s5` — Add confirmation copy
+- `v052-p1-s6` — Add decision history placeholder
+- `v052-p1-s7` — Add no-command-runner guardrails
+- `v052-p1-s8` — Add interaction smoke checks
+- `v052-p1-s9` — Owner interaction review gate
+
+#### v052-p2 — Disabled-to-safe-control UI scaffold
+
+Status: `planned`
+
+- `v052-p2-s1` — Define control taxonomy
+- `v052-p2-s2` — Define disabled-control baseline
+- `v052-p2-s3` — Define approval/reject/defer states
+- `v052-p2-s4` — Add safe control surface
+- `v052-p2-s5` — Add confirmation copy
+- `v052-p2-s6` — Add decision history placeholder
+- `v052-p2-s7` — Add no-command-runner guardrails
+- `v052-p2-s8` — Add interaction smoke checks
+- `v052-p2-s9` — Owner interaction review gate
+
+#### v052-p3 — Decision history and evidence display
+
+Status: `planned`
+
+- `v052-p3-s1` — List required checks
+- `v052-p3-s2` — Add docs existence checks
+- `v052-p3-s3` — Add route/file existence checks
+- `v052-p3-s4` — Add required text checks
+- `v052-p3-s5` — Add JSON validity checks
+- `v052-p3-s6` — Run smoke checks
+- `v052-p3-s7` — Fix any FAIL results
+- `v052-p3-s8` — Record evidence log
+- `v052-p3-s9` — Owner evidence review gate
+
+#### v052-p4 — Smoke checks and visual inspection
+
+Status: `planned`
+
+- `v052-p4-s1` — List required checks
+- `v052-p4-s2` — Add docs existence checks
+- `v052-p4-s3` — Add route/file existence checks
+- `v052-p4-s4` — Add required text checks
+- `v052-p4-s5` — Add JSON validity checks
+- `v052-p4-s6` — Run smoke checks
+- `v052-p4-s7` — Fix any FAIL results
+- `v052-p4-s8` — Record evidence log
+- `v052-p4-s9` — Owner evidence review gate
+
+#### v052-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v052-p5-s1` — Review all phase evidence
+- `v052-p5-s2` — Run final smoke/regression checks
+- `v052-p5-s3` — Fix any FAIL results
+- `v052-p5-s4` — Update roadmap and manifests
+- `v052-p5-s5` — Update release notes
+- `v052-p5-s6` — Add rollback/rescue summary
+- `v052-p5-s7` — Record owner decision
+- `v052-p5-s8` — Lock phase/version
 
 ### v0.5.3 — AI interaction pages
 
-#### v053-p0 — AI interaction pages
+Expansion focus:
 
-- `v053-p0-s1` — Add proposal detail interaction page
-- `v053-p0-s2` — Add experiment detail interaction page
-- `v053-p0-s3` — Add Thor approve/edit/reject/defer controls
-- `v053-p0-s4` — Add notes and decision history
-- `v053-p0-s5` — Add exportable evidence package
+```text
+safe interaction UI, disabled controls, approval/defer/reject flows
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v053-p0 — Safe interaction scope and control taxonomy
+
+Status: `planned`
+
+- `v053-p0-s1` — Define control taxonomy
+- `v053-p0-s2` — Define disabled-control baseline
+- `v053-p0-s3` — Define approval/reject/defer states
+- `v053-p0-s4` — Add safe control surface
+- `v053-p0-s5` — Add confirmation copy
+- `v053-p0-s6` — Add decision history placeholder
+- `v053-p0-s7` — Add no-command-runner guardrails
+- `v053-p0-s8` — Add interaction smoke checks
+- `v053-p0-s9` — Owner interaction review gate
+
+#### v053-p1 — Approval/reject/defer contract design
+
+Status: `planned`
+
+- `v053-p1-s1` — Define control taxonomy
+- `v053-p1-s2` — Define disabled-control baseline
+- `v053-p1-s3` — Define approval/reject/defer states
+- `v053-p1-s4` — Add safe control surface
+- `v053-p1-s5` — Add confirmation copy
+- `v053-p1-s6` — Add decision history placeholder
+- `v053-p1-s7` — Add no-command-runner guardrails
+- `v053-p1-s8` — Add interaction smoke checks
+- `v053-p1-s9` — Owner interaction review gate
+
+#### v053-p2 — Disabled-to-safe-control UI scaffold
+
+Status: `planned`
+
+- `v053-p2-s1` — Define control taxonomy
+- `v053-p2-s2` — Define disabled-control baseline
+- `v053-p2-s3` — Define approval/reject/defer states
+- `v053-p2-s4` — Add safe control surface
+- `v053-p2-s5` — Add confirmation copy
+- `v053-p2-s6` — Add decision history placeholder
+- `v053-p2-s7` — Add no-command-runner guardrails
+- `v053-p2-s8` — Add interaction smoke checks
+- `v053-p2-s9` — Owner interaction review gate
+
+#### v053-p3 — Decision history and evidence display
+
+Status: `planned`
+
+- `v053-p3-s1` — List required checks
+- `v053-p3-s2` — Add docs existence checks
+- `v053-p3-s3` — Add route/file existence checks
+- `v053-p3-s4` — Add required text checks
+- `v053-p3-s5` — Add JSON validity checks
+- `v053-p3-s6` — Run smoke checks
+- `v053-p3-s7` — Fix any FAIL results
+- `v053-p3-s8` — Record evidence log
+- `v053-p3-s9` — Owner evidence review gate
+
+#### v053-p4 — Smoke checks and visual inspection
+
+Status: `planned`
+
+- `v053-p4-s1` — List required checks
+- `v053-p4-s2` — Add docs existence checks
+- `v053-p4-s3` — Add route/file existence checks
+- `v053-p4-s4` — Add required text checks
+- `v053-p4-s5` — Add JSON validity checks
+- `v053-p4-s6` — Run smoke checks
+- `v053-p4-s7` — Fix any FAIL results
+- `v053-p4-s8` — Record evidence log
+- `v053-p4-s9` — Owner evidence review gate
+
+#### v053-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v053-p5-s1` — Review all phase evidence
+- `v053-p5-s2` — Run final smoke/regression checks
+- `v053-p5-s3` — Fix any FAIL results
+- `v053-p5-s4` — Update roadmap and manifests
+- `v053-p5-s5` — Update release notes
+- `v053-p5-s6` — Add rollback/rescue summary
+- `v053-p5-s7` — Record owner decision
+- `v053-p5-s8` — Lock phase/version
 
 ### v0.5.4 — Dev Console visual integration
 
-#### v054-p0 — Dev Console visual integration
+Expansion focus:
 
-- `v054-p0-s1` — Show AI proposals on Dev Console
-- `v054-p0-s2` — Show Lab experiments on Dev Console
-- `v054-p0-s3` — Show blockers caused by failed experiments
-- `v054-p0-s4` — Show approved future work
-- `v054-p0-s5` — Show do-not-touch-yet AI items
+```text
+safe interaction UI, disabled controls, approval/defer/reject flows
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v054-p0 — Safe interaction scope and control taxonomy
+
+Status: `planned`
+
+- `v054-p0-s1` — Define control taxonomy
+- `v054-p0-s2` — Define disabled-control baseline
+- `v054-p0-s3` — Define approval/reject/defer states
+- `v054-p0-s4` — Add safe control surface
+- `v054-p0-s5` — Add confirmation copy
+- `v054-p0-s6` — Add decision history placeholder
+- `v054-p0-s7` — Add no-command-runner guardrails
+- `v054-p0-s8` — Add interaction smoke checks
+- `v054-p0-s9` — Owner interaction review gate
+
+#### v054-p1 — Approval/reject/defer contract design
+
+Status: `planned`
+
+- `v054-p1-s1` — Define control taxonomy
+- `v054-p1-s2` — Define disabled-control baseline
+- `v054-p1-s3` — Define approval/reject/defer states
+- `v054-p1-s4` — Add safe control surface
+- `v054-p1-s5` — Add confirmation copy
+- `v054-p1-s6` — Add decision history placeholder
+- `v054-p1-s7` — Add no-command-runner guardrails
+- `v054-p1-s8` — Add interaction smoke checks
+- `v054-p1-s9` — Owner interaction review gate
+
+#### v054-p2 — Disabled-to-safe-control UI scaffold
+
+Status: `planned`
+
+- `v054-p2-s1` — Define control taxonomy
+- `v054-p2-s2` — Define disabled-control baseline
+- `v054-p2-s3` — Define approval/reject/defer states
+- `v054-p2-s4` — Add safe control surface
+- `v054-p2-s5` — Add confirmation copy
+- `v054-p2-s6` — Add decision history placeholder
+- `v054-p2-s7` — Add no-command-runner guardrails
+- `v054-p2-s8` — Add interaction smoke checks
+- `v054-p2-s9` — Owner interaction review gate
+
+#### v054-p3 — Decision history and evidence display
+
+Status: `planned`
+
+- `v054-p3-s1` — List required checks
+- `v054-p3-s2` — Add docs existence checks
+- `v054-p3-s3` — Add route/file existence checks
+- `v054-p3-s4` — Add required text checks
+- `v054-p3-s5` — Add JSON validity checks
+- `v054-p3-s6` — Run smoke checks
+- `v054-p3-s7` — Fix any FAIL results
+- `v054-p3-s8` — Record evidence log
+- `v054-p3-s9` — Owner evidence review gate
+
+#### v054-p4 — Smoke checks and visual inspection
+
+Status: `planned`
+
+- `v054-p4-s1` — List required checks
+- `v054-p4-s2` — Add docs existence checks
+- `v054-p4-s3` — Add route/file existence checks
+- `v054-p4-s4` — Add required text checks
+- `v054-p4-s5` — Add JSON validity checks
+- `v054-p4-s6` — Run smoke checks
+- `v054-p4-s7` — Fix any FAIL results
+- `v054-p4-s8` — Record evidence log
+- `v054-p4-s9` — Owner evidence review gate
+
+#### v054-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v054-p5-s1` — Review all phase evidence
+- `v054-p5-s2` — Run final smoke/regression checks
+- `v054-p5-s3` — Fix any FAIL results
+- `v054-p5-s4` — Update roadmap and manifests
+- `v054-p5-s5` — Update release notes
+- `v054-p5-s6` — Add rollback/rescue summary
+- `v054-p5-s7` — Record owner decision
+- `v054-p5-s8` — Lock phase/version
 
 ### v0.5.5 — v0.5 stabilization and evidence
 
-#### v055-p0 — v0.5 stabilization and evidence
+Expansion focus:
 
-- `v055-p0-s1` — Run visual page smoke checks
-- `v055-p0-s2` — Verify interaction controls are safe
-- `v055-p0-s3` — Verify no automatic push execution
-- `v055-p0-s4` — Record release evidence
-- `v055-p0-s5` — Thor approval gate
+```text
+safe interaction UI, disabled controls, approval/defer/reject flows
+```
 
-## v0.6.0 — Responsive AI Loop
+Safety rules:
 
-Goal: Make the Local → Master → Lab → Thor Approve → Master → Local Model loop responsive, traceable, and approval-gated.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v0.6.0` — Responsive loop baseline
-- `v0.6.1` — Local signal simulation
-- `v0.6.2` — Master-to-Lab responsive flow
-- `v0.6.3` — Thor approval loop
-- `v0.6.4` — Approved package return
-- `v0.6.5` — v0.6 stabilization and evidence
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v055-p0 — Safe interaction scope and control taxonomy
+
+Status: `planned`
+
+- `v055-p0-s1` — Define control taxonomy
+- `v055-p0-s2` — Define disabled-control baseline
+- `v055-p0-s3` — Define approval/reject/defer states
+- `v055-p0-s4` — Add safe control surface
+- `v055-p0-s5` — Add confirmation copy
+- `v055-p0-s6` — Add decision history placeholder
+- `v055-p0-s7` — Add no-command-runner guardrails
+- `v055-p0-s8` — Add interaction smoke checks
+- `v055-p0-s9` — Owner interaction review gate
+
+#### v055-p1 — Approval/reject/defer contract design
+
+Status: `planned`
+
+- `v055-p1-s1` — Define control taxonomy
+- `v055-p1-s2` — Define disabled-control baseline
+- `v055-p1-s3` — Define approval/reject/defer states
+- `v055-p1-s4` — Add safe control surface
+- `v055-p1-s5` — Add confirmation copy
+- `v055-p1-s6` — Add decision history placeholder
+- `v055-p1-s7` — Add no-command-runner guardrails
+- `v055-p1-s8` — Add interaction smoke checks
+- `v055-p1-s9` — Owner interaction review gate
+
+#### v055-p2 — Disabled-to-safe-control UI scaffold
+
+Status: `planned`
+
+- `v055-p2-s1` — Define control taxonomy
+- `v055-p2-s2` — Define disabled-control baseline
+- `v055-p2-s3` — Define approval/reject/defer states
+- `v055-p2-s4` — Add safe control surface
+- `v055-p2-s5` — Add confirmation copy
+- `v055-p2-s6` — Add decision history placeholder
+- `v055-p2-s7` — Add no-command-runner guardrails
+- `v055-p2-s8` — Add interaction smoke checks
+- `v055-p2-s9` — Owner interaction review gate
+
+#### v055-p3 — Decision history and evidence display
+
+Status: `planned`
+
+- `v055-p3-s1` — List required checks
+- `v055-p3-s2` — Add docs existence checks
+- `v055-p3-s3` — Add route/file existence checks
+- `v055-p3-s4` — Add required text checks
+- `v055-p3-s5` — Add JSON validity checks
+- `v055-p3-s6` — Run smoke checks
+- `v055-p3-s7` — Fix any FAIL results
+- `v055-p3-s8` — Record evidence log
+- `v055-p3-s9` — Owner evidence review gate
+
+#### v055-p4 — Smoke checks and visual inspection
+
+Status: `planned`
+
+- `v055-p4-s1` — List required checks
+- `v055-p4-s2` — Add docs existence checks
+- `v055-p4-s3` — Add route/file existence checks
+- `v055-p4-s4` — Add required text checks
+- `v055-p4-s5` — Add JSON validity checks
+- `v055-p4-s6` — Run smoke checks
+- `v055-p4-s7` — Fix any FAIL results
+- `v055-p4-s8` — Record evidence log
+- `v055-p4-s9` — Owner evidence review gate
+
+#### v055-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v055-p5-s1` — Review all phase evidence
+- `v055-p5-s2` — Run final smoke/regression checks
+- `v055-p5-s3` — Fix any FAIL results
+- `v055-p5-s4` — Update roadmap and manifests
+- `v055-p5-s5` — Update release notes
+- `v055-p5-s6` — Add rollback/rescue summary
+- `v055-p5-s7` — Record owner decision
+- `v055-p5-s8` — Lock phase/version
+
+## v0.6.x — Responsive AI Loop
 
 ### v0.6.0 — Responsive loop baseline
 
-#### v060-p0 — Responsive loop baseline
+Expansion focus:
 
-- `v060-p0-s1` — Review full AI planned architecture
-- `v060-p0-s2` — Define local signal boundaries
-- `v060-p0-s3` — Define Master-to-Lab handoff
-- `v060-p0-s4` — Define Lab-to-Master return format
-- `v060-p0-s5` — Thor approval to begin
+```text
+responsive AI loop simulation and owner approval loop
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v060-p0 — Responsive loop planning and state machine
+
+Status: `planned`
+
+- `v060-p0-s1` — Define loop states
+- `v060-p0-s2` — Define proposal-to-review transition
+- `v060-p0-s3` — Define approval-to-action boundary
+- `v060-p0-s4` — Add loop simulation scaffold
+- `v060-p0-s5` — Add fail-closed state
+- `v060-p0-s6` — Add offline/reconnect copy
+- `v060-p0-s7` — Add loop evidence log placeholder
+- `v060-p0-s8` — Add loop smoke checks
+- `v060-p0-s9` — Owner loop review gate
+
+#### v060-p1 — Proposal/review/approval flow contracts
+
+Status: `planned`
+
+- `v060-p1-s1` — Define control taxonomy
+- `v060-p1-s2` — Define disabled-control baseline
+- `v060-p1-s3` — Define approval/reject/defer states
+- `v060-p1-s4` — Add safe control surface
+- `v060-p1-s5` — Add confirmation copy
+- `v060-p1-s6` — Add decision history placeholder
+- `v060-p1-s7` — Add no-command-runner guardrails
+- `v060-p1-s8` — Add interaction smoke checks
+- `v060-p1-s9` — Owner interaction review gate
+
+#### v060-p2 — Loop simulation scaffold
+
+Status: `planned`
+
+- `v060-p2-s1` — Define loop states
+- `v060-p2-s2` — Define proposal-to-review transition
+- `v060-p2-s3` — Define approval-to-action boundary
+- `v060-p2-s4` — Add loop simulation scaffold
+- `v060-p2-s5` — Add fail-closed state
+- `v060-p2-s6` — Add offline/reconnect copy
+- `v060-p2-s7` — Add loop evidence log placeholder
+- `v060-p2-s8` — Add loop smoke checks
+- `v060-p2-s9` — Owner loop review gate
+
+#### v060-p3 — Fail-closed and offline/reconnect behavior
+
+Status: `planned`
+
+- `v060-p3-s1` — Confirm responsive AI loop simulation and owner approval loop
+- `v060-p3-s2` — Define safety boundary
+- `v060-p3-s3` — Define not-allowed work
+- `v060-p3-s4` — Map affected files/routes/docs
+- `v060-p3-s5` — Add scaffold or planned build increment
+- `v060-p3-s6` — Add visible/readable evidence
+- `v060-p3-s7` — Add fallback/error copy
+- `v060-p3-s8` — Add smoke/acceptance checks
+- `v060-p3-s9` — Fix any FAIL results
+- `v060-p3-s10` — Add rollback/rescue notes
+- `v060-p3-s11` — Update roadmap/manifests
+- `v060-p3-s12` — Owner approval gate
+
+#### v060-p4 — Smoke checks and loop evidence
+
+Status: `planned`
+
+- `v060-p4-s1` — Define loop states
+- `v060-p4-s2` — Define proposal-to-review transition
+- `v060-p4-s3` — Define approval-to-action boundary
+- `v060-p4-s4` — Add loop simulation scaffold
+- `v060-p4-s5` — Add fail-closed state
+- `v060-p4-s6` — Add offline/reconnect copy
+- `v060-p4-s7` — Add loop evidence log placeholder
+- `v060-p4-s8` — Add loop smoke checks
+- `v060-p4-s9` — Owner loop review gate
+
+#### v060-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v060-p5-s1` — Review all phase evidence
+- `v060-p5-s2` — Run final smoke/regression checks
+- `v060-p5-s3` — Fix any FAIL results
+- `v060-p5-s4` — Update roadmap and manifests
+- `v060-p5-s5` — Update release notes
+- `v060-p5-s6` — Add rollback/rescue summary
+- `v060-p5-s7` — Record owner decision
+- `v060-p5-s8` — Lock phase/version
 
 ### v0.6.1 — Local signal simulation
 
-#### v061-p0 — Local signal simulation
+Expansion focus:
 
-- `v061-p0-s1` — Add simulated local app signal intake
-- `v061-p0-s2` — Add signal privacy labels
-- `v061-p0-s3` — Add signal approval status
-- `v061-p0-s4` — Add signal-to-proposal trace
-- `v061-p0-s5` — Add rejected signal handling
+```text
+responsive AI loop simulation and owner approval loop
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v061-p0 — Responsive loop planning and state machine
+
+Status: `planned`
+
+- `v061-p0-s1` — Define loop states
+- `v061-p0-s2` — Define proposal-to-review transition
+- `v061-p0-s3` — Define approval-to-action boundary
+- `v061-p0-s4` — Add loop simulation scaffold
+- `v061-p0-s5` — Add fail-closed state
+- `v061-p0-s6` — Add offline/reconnect copy
+- `v061-p0-s7` — Add loop evidence log placeholder
+- `v061-p0-s8` — Add loop smoke checks
+- `v061-p0-s9` — Owner loop review gate
+
+#### v061-p1 — Proposal/review/approval flow contracts
+
+Status: `planned`
+
+- `v061-p1-s1` — Define control taxonomy
+- `v061-p1-s2` — Define disabled-control baseline
+- `v061-p1-s3` — Define approval/reject/defer states
+- `v061-p1-s4` — Add safe control surface
+- `v061-p1-s5` — Add confirmation copy
+- `v061-p1-s6` — Add decision history placeholder
+- `v061-p1-s7` — Add no-command-runner guardrails
+- `v061-p1-s8` — Add interaction smoke checks
+- `v061-p1-s9` — Owner interaction review gate
+
+#### v061-p2 — Loop simulation scaffold
+
+Status: `planned`
+
+- `v061-p2-s1` — Define loop states
+- `v061-p2-s2` — Define proposal-to-review transition
+- `v061-p2-s3` — Define approval-to-action boundary
+- `v061-p2-s4` — Add loop simulation scaffold
+- `v061-p2-s5` — Add fail-closed state
+- `v061-p2-s6` — Add offline/reconnect copy
+- `v061-p2-s7` — Add loop evidence log placeholder
+- `v061-p2-s8` — Add loop smoke checks
+- `v061-p2-s9` — Owner loop review gate
+
+#### v061-p3 — Fail-closed and offline/reconnect behavior
+
+Status: `planned`
+
+- `v061-p3-s1` — Confirm responsive AI loop simulation and owner approval loop
+- `v061-p3-s2` — Define safety boundary
+- `v061-p3-s3` — Define not-allowed work
+- `v061-p3-s4` — Map affected files/routes/docs
+- `v061-p3-s5` — Add scaffold or planned build increment
+- `v061-p3-s6` — Add visible/readable evidence
+- `v061-p3-s7` — Add fallback/error copy
+- `v061-p3-s8` — Add smoke/acceptance checks
+- `v061-p3-s9` — Fix any FAIL results
+- `v061-p3-s10` — Add rollback/rescue notes
+- `v061-p3-s11` — Update roadmap/manifests
+- `v061-p3-s12` — Owner approval gate
+
+#### v061-p4 — Smoke checks and loop evidence
+
+Status: `planned`
+
+- `v061-p4-s1` — Define loop states
+- `v061-p4-s2` — Define proposal-to-review transition
+- `v061-p4-s3` — Define approval-to-action boundary
+- `v061-p4-s4` — Add loop simulation scaffold
+- `v061-p4-s5` — Add fail-closed state
+- `v061-p4-s6` — Add offline/reconnect copy
+- `v061-p4-s7` — Add loop evidence log placeholder
+- `v061-p4-s8` — Add loop smoke checks
+- `v061-p4-s9` — Owner loop review gate
+
+#### v061-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v061-p5-s1` — Review all phase evidence
+- `v061-p5-s2` — Run final smoke/regression checks
+- `v061-p5-s3` — Fix any FAIL results
+- `v061-p5-s4` — Update roadmap and manifests
+- `v061-p5-s5` — Update release notes
+- `v061-p5-s6` — Add rollback/rescue summary
+- `v061-p5-s7` — Record owner decision
+- `v061-p5-s8` — Lock phase/version
 
 ### v0.6.2 — Master-to-Lab responsive flow
 
-#### v062-p0 — Master-to-Lab responsive flow
+Expansion focus:
 
-- `v062-p0-s1` — Add proposal-to-experiment handoff
-- `v062-p0-s2` — Add lab queue status
-- `v062-p0-s3` — Add lab started/running/finished updates
-- `v062-p0-s4` — Add failed lab return flow
-- `v062-p0-s5` — Add needs-review lab return flow
+```text
+responsive AI loop simulation and owner approval loop
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v062-p0 — Responsive loop planning and state machine
+
+Status: `planned`
+
+- `v062-p0-s1` — Define loop states
+- `v062-p0-s2` — Define proposal-to-review transition
+- `v062-p0-s3` — Define approval-to-action boundary
+- `v062-p0-s4` — Add loop simulation scaffold
+- `v062-p0-s5` — Add fail-closed state
+- `v062-p0-s6` — Add offline/reconnect copy
+- `v062-p0-s7` — Add loop evidence log placeholder
+- `v062-p0-s8` — Add loop smoke checks
+- `v062-p0-s9` — Owner loop review gate
+
+#### v062-p1 — Proposal/review/approval flow contracts
+
+Status: `planned`
+
+- `v062-p1-s1` — Define control taxonomy
+- `v062-p1-s2` — Define disabled-control baseline
+- `v062-p1-s3` — Define approval/reject/defer states
+- `v062-p1-s4` — Add safe control surface
+- `v062-p1-s5` — Add confirmation copy
+- `v062-p1-s6` — Add decision history placeholder
+- `v062-p1-s7` — Add no-command-runner guardrails
+- `v062-p1-s8` — Add interaction smoke checks
+- `v062-p1-s9` — Owner interaction review gate
+
+#### v062-p2 — Loop simulation scaffold
+
+Status: `planned`
+
+- `v062-p2-s1` — Define loop states
+- `v062-p2-s2` — Define proposal-to-review transition
+- `v062-p2-s3` — Define approval-to-action boundary
+- `v062-p2-s4` — Add loop simulation scaffold
+- `v062-p2-s5` — Add fail-closed state
+- `v062-p2-s6` — Add offline/reconnect copy
+- `v062-p2-s7` — Add loop evidence log placeholder
+- `v062-p2-s8` — Add loop smoke checks
+- `v062-p2-s9` — Owner loop review gate
+
+#### v062-p3 — Fail-closed and offline/reconnect behavior
+
+Status: `planned`
+
+- `v062-p3-s1` — Confirm responsive AI loop simulation and owner approval loop
+- `v062-p3-s2` — Define safety boundary
+- `v062-p3-s3` — Define not-allowed work
+- `v062-p3-s4` — Map affected files/routes/docs
+- `v062-p3-s5` — Add scaffold or planned build increment
+- `v062-p3-s6` — Add visible/readable evidence
+- `v062-p3-s7` — Add fallback/error copy
+- `v062-p3-s8` — Add smoke/acceptance checks
+- `v062-p3-s9` — Fix any FAIL results
+- `v062-p3-s10` — Add rollback/rescue notes
+- `v062-p3-s11` — Update roadmap/manifests
+- `v062-p3-s12` — Owner approval gate
+
+#### v062-p4 — Smoke checks and loop evidence
+
+Status: `planned`
+
+- `v062-p4-s1` — Define loop states
+- `v062-p4-s2` — Define proposal-to-review transition
+- `v062-p4-s3` — Define approval-to-action boundary
+- `v062-p4-s4` — Add loop simulation scaffold
+- `v062-p4-s5` — Add fail-closed state
+- `v062-p4-s6` — Add offline/reconnect copy
+- `v062-p4-s7` — Add loop evidence log placeholder
+- `v062-p4-s8` — Add loop smoke checks
+- `v062-p4-s9` — Owner loop review gate
+
+#### v062-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v062-p5-s1` — Review all phase evidence
+- `v062-p5-s2` — Run final smoke/regression checks
+- `v062-p5-s3` — Fix any FAIL results
+- `v062-p5-s4` — Update roadmap and manifests
+- `v062-p5-s5` — Update release notes
+- `v062-p5-s6` — Add rollback/rescue summary
+- `v062-p5-s7` — Record owner decision
+- `v062-p5-s8` — Lock phase/version
 
 ### v0.6.3 — Thor approval loop
 
-#### v063-p0 — Thor approval loop
+Expansion focus:
 
-- `v063-p0-s1` — Add approval queue
-- `v063-p0-s2` — Add approval evidence preview
-- `v063-p0-s3` — Add edit-before-approval workflow
-- `v063-p0-s4` — Add pause/defer workflow
-- `v063-p0-s5` — Add rejection reason workflow
+```text
+responsive AI loop simulation and owner approval loop
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v063-p0 — Responsive loop planning and state machine
+
+Status: `planned`
+
+- `v063-p0-s1` — Define loop states
+- `v063-p0-s2` — Define proposal-to-review transition
+- `v063-p0-s3` — Define approval-to-action boundary
+- `v063-p0-s4` — Add loop simulation scaffold
+- `v063-p0-s5` — Add fail-closed state
+- `v063-p0-s6` — Add offline/reconnect copy
+- `v063-p0-s7` — Add loop evidence log placeholder
+- `v063-p0-s8` — Add loop smoke checks
+- `v063-p0-s9` — Owner loop review gate
+
+#### v063-p1 — Proposal/review/approval flow contracts
+
+Status: `planned`
+
+- `v063-p1-s1` — Define control taxonomy
+- `v063-p1-s2` — Define disabled-control baseline
+- `v063-p1-s3` — Define approval/reject/defer states
+- `v063-p1-s4` — Add safe control surface
+- `v063-p1-s5` — Add confirmation copy
+- `v063-p1-s6` — Add decision history placeholder
+- `v063-p1-s7` — Add no-command-runner guardrails
+- `v063-p1-s8` — Add interaction smoke checks
+- `v063-p1-s9` — Owner interaction review gate
+
+#### v063-p2 — Loop simulation scaffold
+
+Status: `planned`
+
+- `v063-p2-s1` — Define loop states
+- `v063-p2-s2` — Define proposal-to-review transition
+- `v063-p2-s3` — Define approval-to-action boundary
+- `v063-p2-s4` — Add loop simulation scaffold
+- `v063-p2-s5` — Add fail-closed state
+- `v063-p2-s6` — Add offline/reconnect copy
+- `v063-p2-s7` — Add loop evidence log placeholder
+- `v063-p2-s8` — Add loop smoke checks
+- `v063-p2-s9` — Owner loop review gate
+
+#### v063-p3 — Fail-closed and offline/reconnect behavior
+
+Status: `planned`
+
+- `v063-p3-s1` — Confirm responsive AI loop simulation and owner approval loop
+- `v063-p3-s2` — Define safety boundary
+- `v063-p3-s3` — Define not-allowed work
+- `v063-p3-s4` — Map affected files/routes/docs
+- `v063-p3-s5` — Add scaffold or planned build increment
+- `v063-p3-s6` — Add visible/readable evidence
+- `v063-p3-s7` — Add fallback/error copy
+- `v063-p3-s8` — Add smoke/acceptance checks
+- `v063-p3-s9` — Fix any FAIL results
+- `v063-p3-s10` — Add rollback/rescue notes
+- `v063-p3-s11` — Update roadmap/manifests
+- `v063-p3-s12` — Owner approval gate
+
+#### v063-p4 — Smoke checks and loop evidence
+
+Status: `planned`
+
+- `v063-p4-s1` — Define loop states
+- `v063-p4-s2` — Define proposal-to-review transition
+- `v063-p4-s3` — Define approval-to-action boundary
+- `v063-p4-s4` — Add loop simulation scaffold
+- `v063-p4-s5` — Add fail-closed state
+- `v063-p4-s6` — Add offline/reconnect copy
+- `v063-p4-s7` — Add loop evidence log placeholder
+- `v063-p4-s8` — Add loop smoke checks
+- `v063-p4-s9` — Owner loop review gate
+
+#### v063-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v063-p5-s1` — Review all phase evidence
+- `v063-p5-s2` — Run final smoke/regression checks
+- `v063-p5-s3` — Fix any FAIL results
+- `v063-p5-s4` — Update roadmap and manifests
+- `v063-p5-s5` — Update release notes
+- `v063-p5-s6` — Add rollback/rescue summary
+- `v063-p5-s7` — Record owner decision
+- `v063-p5-s8` — Lock phase/version
 
 ### v0.6.4 — Approved package return
 
-#### v064-p0 — Approved package return
+Expansion focus:
 
-- `v064-p0-s1` — Add approved package record
-- `v064-p0-s2` — Add package versioning
-- `v064-p0-s3` — Add target local model/app record
-- `v064-p0-s4` — Add pre-deployment safety checklist
-- `v064-p0-s5` — Keep actual local model update disabled unless separately approved
+```text
+responsive AI loop simulation and owner approval loop
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v064-p0 — Responsive loop planning and state machine
+
+Status: `planned`
+
+- `v064-p0-s1` — Define loop states
+- `v064-p0-s2` — Define proposal-to-review transition
+- `v064-p0-s3` — Define approval-to-action boundary
+- `v064-p0-s4` — Add loop simulation scaffold
+- `v064-p0-s5` — Add fail-closed state
+- `v064-p0-s6` — Add offline/reconnect copy
+- `v064-p0-s7` — Add loop evidence log placeholder
+- `v064-p0-s8` — Add loop smoke checks
+- `v064-p0-s9` — Owner loop review gate
+
+#### v064-p1 — Proposal/review/approval flow contracts
+
+Status: `planned`
+
+- `v064-p1-s1` — Define control taxonomy
+- `v064-p1-s2` — Define disabled-control baseline
+- `v064-p1-s3` — Define approval/reject/defer states
+- `v064-p1-s4` — Add safe control surface
+- `v064-p1-s5` — Add confirmation copy
+- `v064-p1-s6` — Add decision history placeholder
+- `v064-p1-s7` — Add no-command-runner guardrails
+- `v064-p1-s8` — Add interaction smoke checks
+- `v064-p1-s9` — Owner interaction review gate
+
+#### v064-p2 — Loop simulation scaffold
+
+Status: `planned`
+
+- `v064-p2-s1` — Define loop states
+- `v064-p2-s2` — Define proposal-to-review transition
+- `v064-p2-s3` — Define approval-to-action boundary
+- `v064-p2-s4` — Add loop simulation scaffold
+- `v064-p2-s5` — Add fail-closed state
+- `v064-p2-s6` — Add offline/reconnect copy
+- `v064-p2-s7` — Add loop evidence log placeholder
+- `v064-p2-s8` — Add loop smoke checks
+- `v064-p2-s9` — Owner loop review gate
+
+#### v064-p3 — Fail-closed and offline/reconnect behavior
+
+Status: `planned`
+
+- `v064-p3-s1` — Confirm responsive AI loop simulation and owner approval loop
+- `v064-p3-s2` — Define safety boundary
+- `v064-p3-s3` — Define not-allowed work
+- `v064-p3-s4` — Map affected files/routes/docs
+- `v064-p3-s5` — Add scaffold or planned build increment
+- `v064-p3-s6` — Add visible/readable evidence
+- `v064-p3-s7` — Add fallback/error copy
+- `v064-p3-s8` — Add smoke/acceptance checks
+- `v064-p3-s9` — Fix any FAIL results
+- `v064-p3-s10` — Add rollback/rescue notes
+- `v064-p3-s11` — Update roadmap/manifests
+- `v064-p3-s12` — Owner approval gate
+
+#### v064-p4 — Smoke checks and loop evidence
+
+Status: `planned`
+
+- `v064-p4-s1` — Define loop states
+- `v064-p4-s2` — Define proposal-to-review transition
+- `v064-p4-s3` — Define approval-to-action boundary
+- `v064-p4-s4` — Add loop simulation scaffold
+- `v064-p4-s5` — Add fail-closed state
+- `v064-p4-s6` — Add offline/reconnect copy
+- `v064-p4-s7` — Add loop evidence log placeholder
+- `v064-p4-s8` — Add loop smoke checks
+- `v064-p4-s9` — Owner loop review gate
+
+#### v064-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v064-p5-s1` — Review all phase evidence
+- `v064-p5-s2` — Run final smoke/regression checks
+- `v064-p5-s3` — Fix any FAIL results
+- `v064-p5-s4` — Update roadmap and manifests
+- `v064-p5-s5` — Update release notes
+- `v064-p5-s6` — Add rollback/rescue summary
+- `v064-p5-s7` — Record owner decision
+- `v064-p5-s8` — Lock phase/version
 
 ### v0.6.5 — v0.6 stabilization and evidence
 
-#### v065-p0 — v0.6 stabilization and evidence
+Expansion focus:
 
-- `v065-p0-s1` — Run responsive loop smoke checks
-- `v065-p0-s2` — Verify full traceability
-- `v065-p0-s3` — Verify approval gates
-- `v065-p0-s4` — Record release evidence
-- `v065-p0-s5` — Thor approval gate
+```text
+responsive AI loop simulation and owner approval loop
+```
 
-## v0.7.0 — Bridge / Stabilization
+Safety rules:
 
-Goal: Stabilize the Master System before alpha testing; absorb cleanup from v0.1 through v0.6.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v0.7.0` — Stabilization baseline
-- `v0.7.1` — Route and UI stabilization
-- `v0.7.2` — Data contract stabilization
-- `v0.7.3` — Safety stabilization
-- `v0.7.4` — Test coverage stabilization
-- `v0.7.5` — Alpha readiness report
+```text
+phases: 6
+slices: 56
+status: planned / owner-gated
+```
+
+#### v065-p0 — Responsive loop planning and state machine
+
+Status: `planned`
+
+- `v065-p0-s1` — Define loop states
+- `v065-p0-s2` — Define proposal-to-review transition
+- `v065-p0-s3` — Define approval-to-action boundary
+- `v065-p0-s4` — Add loop simulation scaffold
+- `v065-p0-s5` — Add fail-closed state
+- `v065-p0-s6` — Add offline/reconnect copy
+- `v065-p0-s7` — Add loop evidence log placeholder
+- `v065-p0-s8` — Add loop smoke checks
+- `v065-p0-s9` — Owner loop review gate
+
+#### v065-p1 — Proposal/review/approval flow contracts
+
+Status: `planned`
+
+- `v065-p1-s1` — Define control taxonomy
+- `v065-p1-s2` — Define disabled-control baseline
+- `v065-p1-s3` — Define approval/reject/defer states
+- `v065-p1-s4` — Add safe control surface
+- `v065-p1-s5` — Add confirmation copy
+- `v065-p1-s6` — Add decision history placeholder
+- `v065-p1-s7` — Add no-command-runner guardrails
+- `v065-p1-s8` — Add interaction smoke checks
+- `v065-p1-s9` — Owner interaction review gate
+
+#### v065-p2 — Loop simulation scaffold
+
+Status: `planned`
+
+- `v065-p2-s1` — Define loop states
+- `v065-p2-s2` — Define proposal-to-review transition
+- `v065-p2-s3` — Define approval-to-action boundary
+- `v065-p2-s4` — Add loop simulation scaffold
+- `v065-p2-s5` — Add fail-closed state
+- `v065-p2-s6` — Add offline/reconnect copy
+- `v065-p2-s7` — Add loop evidence log placeholder
+- `v065-p2-s8` — Add loop smoke checks
+- `v065-p2-s9` — Owner loop review gate
+
+#### v065-p3 — Fail-closed and offline/reconnect behavior
+
+Status: `planned`
+
+- `v065-p3-s1` — Confirm responsive AI loop simulation and owner approval loop
+- `v065-p3-s2` — Define safety boundary
+- `v065-p3-s3` — Define not-allowed work
+- `v065-p3-s4` — Map affected files/routes/docs
+- `v065-p3-s5` — Add scaffold or planned build increment
+- `v065-p3-s6` — Add visible/readable evidence
+- `v065-p3-s7` — Add fallback/error copy
+- `v065-p3-s8` — Add smoke/acceptance checks
+- `v065-p3-s9` — Fix any FAIL results
+- `v065-p3-s10` — Add rollback/rescue notes
+- `v065-p3-s11` — Update roadmap/manifests
+- `v065-p3-s12` — Owner approval gate
+
+#### v065-p4 — Smoke checks and loop evidence
+
+Status: `planned`
+
+- `v065-p4-s1` — Define loop states
+- `v065-p4-s2` — Define proposal-to-review transition
+- `v065-p4-s3` — Define approval-to-action boundary
+- `v065-p4-s4` — Add loop simulation scaffold
+- `v065-p4-s5` — Add fail-closed state
+- `v065-p4-s6` — Add offline/reconnect copy
+- `v065-p4-s7` — Add loop evidence log placeholder
+- `v065-p4-s8` — Add loop smoke checks
+- `v065-p4-s9` — Owner loop review gate
+
+#### v065-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v065-p5-s1` — Review all phase evidence
+- `v065-p5-s2` — Run final smoke/regression checks
+- `v065-p5-s3` — Fix any FAIL results
+- `v065-p5-s4` — Update roadmap and manifests
+- `v065-p5-s5` — Update release notes
+- `v065-p5-s6` — Add rollback/rescue summary
+- `v065-p5-s7` — Record owner decision
+- `v065-p5-s8` — Lock phase/version
+
+## v0.7.x — Stabilization
 
 ### v0.7.0 — Stabilization baseline
 
-#### v070-p0 — Stabilization baseline
+Expansion focus:
 
-- `v070-p0-s1` — Review all previous release evidence
-- `v070-p0-s2` — Review all deferred items
-- `v070-p0-s3` — Identify unstable routes/modules
-- `v070-p0-s4` — Identify missing acceptance coverage
-- `v070-p0-s5` — Thor approval to begin
+```text
+bridge stabilization and alpha readiness evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v070-p0 — Bridge inventory and dependency review
+
+Status: `planned`
+
+- `v070-p0-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v070-p0-s2` — Define safety boundary
+- `v070-p0-s3` — Define not-allowed work
+- `v070-p0-s4` — Map affected files/routes/docs
+- `v070-p0-s5` — Add scaffold or planned build increment
+- `v070-p0-s6` — Add visible/readable evidence
+- `v070-p0-s7` — Add fallback/error copy
+- `v070-p0-s8` — Add smoke/acceptance checks
+- `v070-p0-s9` — Fix any FAIL results
+- `v070-p0-s10` — Add rollback/rescue notes
+- `v070-p0-s11` — Update roadmap/manifests
+- `v070-p0-s12` — Owner approval gate
+
+#### v070-p1 — Regression suite and smoke baseline
+
+Status: `planned`
+
+- `v070-p1-s1` — List required checks
+- `v070-p1-s2` — Add docs existence checks
+- `v070-p1-s3` — Add route/file existence checks
+- `v070-p1-s4` — Add required text checks
+- `v070-p1-s5` — Add JSON validity checks
+- `v070-p1-s6` — Run smoke checks
+- `v070-p1-s7` — Fix any FAIL results
+- `v070-p1-s8` — Record evidence log
+- `v070-p1-s9` — Owner evidence review gate
+
+#### v070-p2 — Stabilization build increment
+
+Status: `planned`
+
+- `v070-p2-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v070-p2-s2` — Define safety boundary
+- `v070-p2-s3` — Define not-allowed work
+- `v070-p2-s4` — Map affected files/routes/docs
+- `v070-p2-s5` — Add scaffold or planned build increment
+- `v070-p2-s6` — Add visible/readable evidence
+- `v070-p2-s7` — Add fallback/error copy
+- `v070-p2-s8` — Add smoke/acceptance checks
+- `v070-p2-s9` — Fix any FAIL results
+- `v070-p2-s10` — Add rollback/rescue notes
+- `v070-p2-s11` — Update roadmap/manifests
+- `v070-p2-s12` — Owner approval gate
+
+#### v070-p3 — Alpha-readiness evidence
+
+Status: `planned`
+
+- `v070-p3-s1` — List required checks
+- `v070-p3-s2` — Add docs existence checks
+- `v070-p3-s3` — Add route/file existence checks
+- `v070-p3-s4` — Add required text checks
+- `v070-p3-s5` — Add JSON validity checks
+- `v070-p3-s6` — Run smoke checks
+- `v070-p3-s7` — Fix any FAIL results
+- `v070-p3-s8` — Record evidence log
+- `v070-p3-s9` — Owner evidence review gate
+
+#### v070-p4 — Failure/rescue rehearsal notes
+
+Status: `planned`
+
+- `v070-p4-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v070-p4-s2` — Define safety boundary
+- `v070-p4-s3` — Define not-allowed work
+- `v070-p4-s4` — Map affected files/routes/docs
+- `v070-p4-s5` — Add scaffold or planned build increment
+- `v070-p4-s6` — Add visible/readable evidence
+- `v070-p4-s7` — Add fallback/error copy
+- `v070-p4-s8` — Add smoke/acceptance checks
+- `v070-p4-s9` — Fix any FAIL results
+- `v070-p4-s10` — Add rollback/rescue notes
+- `v070-p4-s11` — Update roadmap/manifests
+- `v070-p4-s12` — Owner approval gate
+
+#### v070-p5 — Phase lock
+
+Status: `planned`
+
+- `v070-p5-s1` — Review all phase evidence
+- `v070-p5-s2` — Run final smoke/regression checks
+- `v070-p5-s3` — Fix any FAIL results
+- `v070-p5-s4` — Update roadmap and manifests
+- `v070-p5-s5` — Update release notes
+- `v070-p5-s6` — Add rollback/rescue summary
+- `v070-p5-s7` — Record owner decision
+- `v070-p5-s8` — Lock phase/version
 
 ### v0.7.1 — Route and UI stabilization
 
-#### v071-p0 — Route and UI stabilization
+Expansion focus:
 
-- `v071-p0-s1` — Normalize Master Console navigation
-- `v071-p0-s2` — Normalize Dev Console navigation
-- `v071-p0-s3` — Normalize AI navigation
-- `v071-p0-s4` — Normalize Lab navigation
-- `v071-p0-s5` — Normalize Edge Node navigation
+```text
+bridge stabilization and alpha readiness evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v071-p0 — Bridge inventory and dependency review
+
+Status: `planned`
+
+- `v071-p0-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v071-p0-s2` — Define safety boundary
+- `v071-p0-s3` — Define not-allowed work
+- `v071-p0-s4` — Map affected files/routes/docs
+- `v071-p0-s5` — Add scaffold or planned build increment
+- `v071-p0-s6` — Add visible/readable evidence
+- `v071-p0-s7` — Add fallback/error copy
+- `v071-p0-s8` — Add smoke/acceptance checks
+- `v071-p0-s9` — Fix any FAIL results
+- `v071-p0-s10` — Add rollback/rescue notes
+- `v071-p0-s11` — Update roadmap/manifests
+- `v071-p0-s12` — Owner approval gate
+
+#### v071-p1 — Regression suite and smoke baseline
+
+Status: `planned`
+
+- `v071-p1-s1` — List required checks
+- `v071-p1-s2` — Add docs existence checks
+- `v071-p1-s3` — Add route/file existence checks
+- `v071-p1-s4` — Add required text checks
+- `v071-p1-s5` — Add JSON validity checks
+- `v071-p1-s6` — Run smoke checks
+- `v071-p1-s7` — Fix any FAIL results
+- `v071-p1-s8` — Record evidence log
+- `v071-p1-s9` — Owner evidence review gate
+
+#### v071-p2 — Stabilization build increment
+
+Status: `planned`
+
+- `v071-p2-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v071-p2-s2` — Define safety boundary
+- `v071-p2-s3` — Define not-allowed work
+- `v071-p2-s4` — Map affected files/routes/docs
+- `v071-p2-s5` — Add scaffold or planned build increment
+- `v071-p2-s6` — Add visible/readable evidence
+- `v071-p2-s7` — Add fallback/error copy
+- `v071-p2-s8` — Add smoke/acceptance checks
+- `v071-p2-s9` — Fix any FAIL results
+- `v071-p2-s10` — Add rollback/rescue notes
+- `v071-p2-s11` — Update roadmap/manifests
+- `v071-p2-s12` — Owner approval gate
+
+#### v071-p3 — Alpha-readiness evidence
+
+Status: `planned`
+
+- `v071-p3-s1` — List required checks
+- `v071-p3-s2` — Add docs existence checks
+- `v071-p3-s3` — Add route/file existence checks
+- `v071-p3-s4` — Add required text checks
+- `v071-p3-s5` — Add JSON validity checks
+- `v071-p3-s6` — Run smoke checks
+- `v071-p3-s7` — Fix any FAIL results
+- `v071-p3-s8` — Record evidence log
+- `v071-p3-s9` — Owner evidence review gate
+
+#### v071-p4 — Failure/rescue rehearsal notes
+
+Status: `planned`
+
+- `v071-p4-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v071-p4-s2` — Define safety boundary
+- `v071-p4-s3` — Define not-allowed work
+- `v071-p4-s4` — Map affected files/routes/docs
+- `v071-p4-s5` — Add scaffold or planned build increment
+- `v071-p4-s6` — Add visible/readable evidence
+- `v071-p4-s7` — Add fallback/error copy
+- `v071-p4-s8` — Add smoke/acceptance checks
+- `v071-p4-s9` — Fix any FAIL results
+- `v071-p4-s10` — Add rollback/rescue notes
+- `v071-p4-s11` — Update roadmap/manifests
+- `v071-p4-s12` — Owner approval gate
+
+#### v071-p5 — Phase lock
+
+Status: `planned`
+
+- `v071-p5-s1` — Review all phase evidence
+- `v071-p5-s2` — Run final smoke/regression checks
+- `v071-p5-s3` — Fix any FAIL results
+- `v071-p5-s4` — Update roadmap and manifests
+- `v071-p5-s5` — Update release notes
+- `v071-p5-s6` — Add rollback/rescue summary
+- `v071-p5-s7` — Record owner decision
+- `v071-p5-s8` — Lock phase/version
 
 ### v0.7.2 — Data contract stabilization
 
-#### v072-p0 — Data contract stabilization
+Expansion focus:
 
-- `v072-p0-s1` — Review API route contracts
-- `v072-p0-s2` — Review schema/model placeholders
-- `v072-p0-s3` — Promote stable placeholders to real records where approved
-- `v072-p0-s4` — Remove obsolete placeholders
-- `v072-p0-s5` — Update migration documentation
+```text
+bridge stabilization and alpha readiness evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v072-p0 — Bridge inventory and dependency review
+
+Status: `planned`
+
+- `v072-p0-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v072-p0-s2` — Define safety boundary
+- `v072-p0-s3` — Define not-allowed work
+- `v072-p0-s4` — Map affected files/routes/docs
+- `v072-p0-s5` — Add scaffold or planned build increment
+- `v072-p0-s6` — Add visible/readable evidence
+- `v072-p0-s7` — Add fallback/error copy
+- `v072-p0-s8` — Add smoke/acceptance checks
+- `v072-p0-s9` — Fix any FAIL results
+- `v072-p0-s10` — Add rollback/rescue notes
+- `v072-p0-s11` — Update roadmap/manifests
+- `v072-p0-s12` — Owner approval gate
+
+#### v072-p1 — Regression suite and smoke baseline
+
+Status: `planned`
+
+- `v072-p1-s1` — List required checks
+- `v072-p1-s2` — Add docs existence checks
+- `v072-p1-s3` — Add route/file existence checks
+- `v072-p1-s4` — Add required text checks
+- `v072-p1-s5` — Add JSON validity checks
+- `v072-p1-s6` — Run smoke checks
+- `v072-p1-s7` — Fix any FAIL results
+- `v072-p1-s8` — Record evidence log
+- `v072-p1-s9` — Owner evidence review gate
+
+#### v072-p2 — Stabilization build increment
+
+Status: `planned`
+
+- `v072-p2-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v072-p2-s2` — Define safety boundary
+- `v072-p2-s3` — Define not-allowed work
+- `v072-p2-s4` — Map affected files/routes/docs
+- `v072-p2-s5` — Add scaffold or planned build increment
+- `v072-p2-s6` — Add visible/readable evidence
+- `v072-p2-s7` — Add fallback/error copy
+- `v072-p2-s8` — Add smoke/acceptance checks
+- `v072-p2-s9` — Fix any FAIL results
+- `v072-p2-s10` — Add rollback/rescue notes
+- `v072-p2-s11` — Update roadmap/manifests
+- `v072-p2-s12` — Owner approval gate
+
+#### v072-p3 — Alpha-readiness evidence
+
+Status: `planned`
+
+- `v072-p3-s1` — List required checks
+- `v072-p3-s2` — Add docs existence checks
+- `v072-p3-s3` — Add route/file existence checks
+- `v072-p3-s4` — Add required text checks
+- `v072-p3-s5` — Add JSON validity checks
+- `v072-p3-s6` — Run smoke checks
+- `v072-p3-s7` — Fix any FAIL results
+- `v072-p3-s8` — Record evidence log
+- `v072-p3-s9` — Owner evidence review gate
+
+#### v072-p4 — Failure/rescue rehearsal notes
+
+Status: `planned`
+
+- `v072-p4-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v072-p4-s2` — Define safety boundary
+- `v072-p4-s3` — Define not-allowed work
+- `v072-p4-s4` — Map affected files/routes/docs
+- `v072-p4-s5` — Add scaffold or planned build increment
+- `v072-p4-s6` — Add visible/readable evidence
+- `v072-p4-s7` — Add fallback/error copy
+- `v072-p4-s8` — Add smoke/acceptance checks
+- `v072-p4-s9` — Fix any FAIL results
+- `v072-p4-s10` — Add rollback/rescue notes
+- `v072-p4-s11` — Update roadmap/manifests
+- `v072-p4-s12` — Owner approval gate
+
+#### v072-p5 — Phase lock
+
+Status: `planned`
+
+- `v072-p5-s1` — Review all phase evidence
+- `v072-p5-s2` — Run final smoke/regression checks
+- `v072-p5-s3` — Fix any FAIL results
+- `v072-p5-s4` — Update roadmap and manifests
+- `v072-p5-s5` — Update release notes
+- `v072-p5-s6` — Add rollback/rescue summary
+- `v072-p5-s7` — Record owner decision
+- `v072-p5-s8` — Lock phase/version
 
 ### v0.7.3 — Safety stabilization
 
-#### v073-p0 — Safety stabilization
+Expansion focus:
 
-- `v073-p0-s1` — Review dangerous automation locks
-- `v073-p0-s2` — Review approval gates
-- `v073-p0-s3` — Review audit trails
-- `v073-p0-s4` — Review Lab isolation
-- `v073-p0-s5` — Review push update disabled states
+```text
+bridge stabilization and alpha readiness evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v073-p0 — Bridge inventory and dependency review
+
+Status: `planned`
+
+- `v073-p0-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v073-p0-s2` — Define safety boundary
+- `v073-p0-s3` — Define not-allowed work
+- `v073-p0-s4` — Map affected files/routes/docs
+- `v073-p0-s5` — Add scaffold or planned build increment
+- `v073-p0-s6` — Add visible/readable evidence
+- `v073-p0-s7` — Add fallback/error copy
+- `v073-p0-s8` — Add smoke/acceptance checks
+- `v073-p0-s9` — Fix any FAIL results
+- `v073-p0-s10` — Add rollback/rescue notes
+- `v073-p0-s11` — Update roadmap/manifests
+- `v073-p0-s12` — Owner approval gate
+
+#### v073-p1 — Regression suite and smoke baseline
+
+Status: `planned`
+
+- `v073-p1-s1` — List required checks
+- `v073-p1-s2` — Add docs existence checks
+- `v073-p1-s3` — Add route/file existence checks
+- `v073-p1-s4` — Add required text checks
+- `v073-p1-s5` — Add JSON validity checks
+- `v073-p1-s6` — Run smoke checks
+- `v073-p1-s7` — Fix any FAIL results
+- `v073-p1-s8` — Record evidence log
+- `v073-p1-s9` — Owner evidence review gate
+
+#### v073-p2 — Stabilization build increment
+
+Status: `planned`
+
+- `v073-p2-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v073-p2-s2` — Define safety boundary
+- `v073-p2-s3` — Define not-allowed work
+- `v073-p2-s4` — Map affected files/routes/docs
+- `v073-p2-s5` — Add scaffold or planned build increment
+- `v073-p2-s6` — Add visible/readable evidence
+- `v073-p2-s7` — Add fallback/error copy
+- `v073-p2-s8` — Add smoke/acceptance checks
+- `v073-p2-s9` — Fix any FAIL results
+- `v073-p2-s10` — Add rollback/rescue notes
+- `v073-p2-s11` — Update roadmap/manifests
+- `v073-p2-s12` — Owner approval gate
+
+#### v073-p3 — Alpha-readiness evidence
+
+Status: `planned`
+
+- `v073-p3-s1` — List required checks
+- `v073-p3-s2` — Add docs existence checks
+- `v073-p3-s3` — Add route/file existence checks
+- `v073-p3-s4` — Add required text checks
+- `v073-p3-s5` — Add JSON validity checks
+- `v073-p3-s6` — Run smoke checks
+- `v073-p3-s7` — Fix any FAIL results
+- `v073-p3-s8` — Record evidence log
+- `v073-p3-s9` — Owner evidence review gate
+
+#### v073-p4 — Failure/rescue rehearsal notes
+
+Status: `planned`
+
+- `v073-p4-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v073-p4-s2` — Define safety boundary
+- `v073-p4-s3` — Define not-allowed work
+- `v073-p4-s4` — Map affected files/routes/docs
+- `v073-p4-s5` — Add scaffold or planned build increment
+- `v073-p4-s6` — Add visible/readable evidence
+- `v073-p4-s7` — Add fallback/error copy
+- `v073-p4-s8` — Add smoke/acceptance checks
+- `v073-p4-s9` — Fix any FAIL results
+- `v073-p4-s10` — Add rollback/rescue notes
+- `v073-p4-s11` — Update roadmap/manifests
+- `v073-p4-s12` — Owner approval gate
+
+#### v073-p5 — Phase lock
+
+Status: `planned`
+
+- `v073-p5-s1` — Review all phase evidence
+- `v073-p5-s2` — Run final smoke/regression checks
+- `v073-p5-s3` — Fix any FAIL results
+- `v073-p5-s4` — Update roadmap and manifests
+- `v073-p5-s5` — Update release notes
+- `v073-p5-s6` — Add rollback/rescue summary
+- `v073-p5-s7` — Record owner decision
+- `v073-p5-s8` — Lock phase/version
 
 ### v0.7.4 — Test coverage stabilization
 
-#### v074-p0 — Test coverage stabilization
+Expansion focus:
 
-- `v074-p0-s1` — Expand smoke checks
-- `v074-p0-s2` — Add route existence checks
-- `v074-p0-s3` — Add required text checks
-- `v074-p0-s4` — Add docs existence checks
-- `v074-p0-s5` — Add release evidence checks
+```text
+bridge stabilization and alpha readiness evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v074-p0 — Bridge inventory and dependency review
+
+Status: `planned`
+
+- `v074-p0-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v074-p0-s2` — Define safety boundary
+- `v074-p0-s3` — Define not-allowed work
+- `v074-p0-s4` — Map affected files/routes/docs
+- `v074-p0-s5` — Add scaffold or planned build increment
+- `v074-p0-s6` — Add visible/readable evidence
+- `v074-p0-s7` — Add fallback/error copy
+- `v074-p0-s8` — Add smoke/acceptance checks
+- `v074-p0-s9` — Fix any FAIL results
+- `v074-p0-s10` — Add rollback/rescue notes
+- `v074-p0-s11` — Update roadmap/manifests
+- `v074-p0-s12` — Owner approval gate
+
+#### v074-p1 — Regression suite and smoke baseline
+
+Status: `planned`
+
+- `v074-p1-s1` — List required checks
+- `v074-p1-s2` — Add docs existence checks
+- `v074-p1-s3` — Add route/file existence checks
+- `v074-p1-s4` — Add required text checks
+- `v074-p1-s5` — Add JSON validity checks
+- `v074-p1-s6` — Run smoke checks
+- `v074-p1-s7` — Fix any FAIL results
+- `v074-p1-s8` — Record evidence log
+- `v074-p1-s9` — Owner evidence review gate
+
+#### v074-p2 — Stabilization build increment
+
+Status: `planned`
+
+- `v074-p2-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v074-p2-s2` — Define safety boundary
+- `v074-p2-s3` — Define not-allowed work
+- `v074-p2-s4` — Map affected files/routes/docs
+- `v074-p2-s5` — Add scaffold or planned build increment
+- `v074-p2-s6` — Add visible/readable evidence
+- `v074-p2-s7` — Add fallback/error copy
+- `v074-p2-s8` — Add smoke/acceptance checks
+- `v074-p2-s9` — Fix any FAIL results
+- `v074-p2-s10` — Add rollback/rescue notes
+- `v074-p2-s11` — Update roadmap/manifests
+- `v074-p2-s12` — Owner approval gate
+
+#### v074-p3 — Alpha-readiness evidence
+
+Status: `planned`
+
+- `v074-p3-s1` — List required checks
+- `v074-p3-s2` — Add docs existence checks
+- `v074-p3-s3` — Add route/file existence checks
+- `v074-p3-s4` — Add required text checks
+- `v074-p3-s5` — Add JSON validity checks
+- `v074-p3-s6` — Run smoke checks
+- `v074-p3-s7` — Fix any FAIL results
+- `v074-p3-s8` — Record evidence log
+- `v074-p3-s9` — Owner evidence review gate
+
+#### v074-p4 — Failure/rescue rehearsal notes
+
+Status: `planned`
+
+- `v074-p4-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v074-p4-s2` — Define safety boundary
+- `v074-p4-s3` — Define not-allowed work
+- `v074-p4-s4` — Map affected files/routes/docs
+- `v074-p4-s5` — Add scaffold or planned build increment
+- `v074-p4-s6` — Add visible/readable evidence
+- `v074-p4-s7` — Add fallback/error copy
+- `v074-p4-s8` — Add smoke/acceptance checks
+- `v074-p4-s9` — Fix any FAIL results
+- `v074-p4-s10` — Add rollback/rescue notes
+- `v074-p4-s11` — Update roadmap/manifests
+- `v074-p4-s12` — Owner approval gate
+
+#### v074-p5 — Phase lock
+
+Status: `planned`
+
+- `v074-p5-s1` — Review all phase evidence
+- `v074-p5-s2` — Run final smoke/regression checks
+- `v074-p5-s3` — Fix any FAIL results
+- `v074-p5-s4` — Update roadmap and manifests
+- `v074-p5-s5` — Update release notes
+- `v074-p5-s6` — Add rollback/rescue summary
+- `v074-p5-s7` — Record owner decision
+- `v074-p5-s8` — Lock phase/version
 
 ### v0.7.5 — Alpha readiness report
 
-#### v075-p0 — Alpha readiness report
+Expansion focus:
 
-- `v075-p0-s1` — Run full stabilization smoke check
-- `v075-p0-s2` — Verify no route regressions
-- `v075-p0-s3` — Verify no safety regressions
-- `v075-p0-s4` — Record alpha readiness report
-- `v075-p0-s5` — Thor approval gate
+```text
+bridge stabilization and alpha readiness evidence
+```
 
-## v0.8.0 — Alpha Local Link / Flow Test
+Safety rules:
 
-Goal: Test local Master System flow in Thor’s dev/personal production environment before client-facing or opt-in live testing.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v0.8.0` — Alpha baseline
-- `v0.8.1` — Local environment link
-- `v0.8.2` — Edge watchdog alpha
-- `v0.8.3` — AI loop alpha simulation
-- `v0.8.4` — Backup/restore alpha
-- `v0.8.5` — Controlled update checklist alpha
-- `v0.8.6` — Alpha stabilization and evidence
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v075-p0 — Bridge inventory and dependency review
+
+Status: `planned`
+
+- `v075-p0-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v075-p0-s2` — Define safety boundary
+- `v075-p0-s3` — Define not-allowed work
+- `v075-p0-s4` — Map affected files/routes/docs
+- `v075-p0-s5` — Add scaffold or planned build increment
+- `v075-p0-s6` — Add visible/readable evidence
+- `v075-p0-s7` — Add fallback/error copy
+- `v075-p0-s8` — Add smoke/acceptance checks
+- `v075-p0-s9` — Fix any FAIL results
+- `v075-p0-s10` — Add rollback/rescue notes
+- `v075-p0-s11` — Update roadmap/manifests
+- `v075-p0-s12` — Owner approval gate
+
+#### v075-p1 — Regression suite and smoke baseline
+
+Status: `planned`
+
+- `v075-p1-s1` — List required checks
+- `v075-p1-s2` — Add docs existence checks
+- `v075-p1-s3` — Add route/file existence checks
+- `v075-p1-s4` — Add required text checks
+- `v075-p1-s5` — Add JSON validity checks
+- `v075-p1-s6` — Run smoke checks
+- `v075-p1-s7` — Fix any FAIL results
+- `v075-p1-s8` — Record evidence log
+- `v075-p1-s9` — Owner evidence review gate
+
+#### v075-p2 — Stabilization build increment
+
+Status: `planned`
+
+- `v075-p2-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v075-p2-s2` — Define safety boundary
+- `v075-p2-s3` — Define not-allowed work
+- `v075-p2-s4` — Map affected files/routes/docs
+- `v075-p2-s5` — Add scaffold or planned build increment
+- `v075-p2-s6` — Add visible/readable evidence
+- `v075-p2-s7` — Add fallback/error copy
+- `v075-p2-s8` — Add smoke/acceptance checks
+- `v075-p2-s9` — Fix any FAIL results
+- `v075-p2-s10` — Add rollback/rescue notes
+- `v075-p2-s11` — Update roadmap/manifests
+- `v075-p2-s12` — Owner approval gate
+
+#### v075-p3 — Alpha-readiness evidence
+
+Status: `planned`
+
+- `v075-p3-s1` — List required checks
+- `v075-p3-s2` — Add docs existence checks
+- `v075-p3-s3` — Add route/file existence checks
+- `v075-p3-s4` — Add required text checks
+- `v075-p3-s5` — Add JSON validity checks
+- `v075-p3-s6` — Run smoke checks
+- `v075-p3-s7` — Fix any FAIL results
+- `v075-p3-s8` — Record evidence log
+- `v075-p3-s9` — Owner evidence review gate
+
+#### v075-p4 — Failure/rescue rehearsal notes
+
+Status: `planned`
+
+- `v075-p4-s1` — Confirm bridge stabilization and alpha readiness evidence
+- `v075-p4-s2` — Define safety boundary
+- `v075-p4-s3` — Define not-allowed work
+- `v075-p4-s4` — Map affected files/routes/docs
+- `v075-p4-s5` — Add scaffold or planned build increment
+- `v075-p4-s6` — Add visible/readable evidence
+- `v075-p4-s7` — Add fallback/error copy
+- `v075-p4-s8` — Add smoke/acceptance checks
+- `v075-p4-s9` — Fix any FAIL results
+- `v075-p4-s10` — Add rollback/rescue notes
+- `v075-p4-s11` — Update roadmap/manifests
+- `v075-p4-s12` — Owner approval gate
+
+#### v075-p5 — Phase lock
+
+Status: `planned`
+
+- `v075-p5-s1` — Review all phase evidence
+- `v075-p5-s2` — Run final smoke/regression checks
+- `v075-p5-s3` — Fix any FAIL results
+- `v075-p5-s4` — Update roadmap and manifests
+- `v075-p5-s5` — Update release notes
+- `v075-p5-s6` — Add rollback/rescue summary
+- `v075-p5-s7` — Record owner decision
+- `v075-p5-s8` — Lock phase/version
+
+## v0.8.x — Alpha Testing
 
 ### v0.8.0 — Alpha baseline
 
-#### v080-p0 — Alpha baseline
+Expansion focus:
 
-- `v080-p0-s1` — Define alpha environment
-- `v080-p0-s2` — Confirm local/self-hosted-first architecture
-- `v080-p0-s3` — Confirm backup requirements
-- `v080-p0-s4` — Confirm rollback requirements
-- `v080-p0-s5` — Thor approval to begin
+```text
+alpha local link and controlled local flow testing
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v080-p0 — Alpha local-link scope and safety gate
+
+Status: `planned`
+
+- `v080-p0-s1` — Confirm alpha local link and controlled local flow testing
+- `v080-p0-s2` — Define safety boundary
+- `v080-p0-s3` — Define not-allowed work
+- `v080-p0-s4` — Map affected files/routes/docs
+- `v080-p0-s5` — Add scaffold or planned build increment
+- `v080-p0-s6` — Add visible/readable evidence
+- `v080-p0-s7` — Add fallback/error copy
+- `v080-p0-s8` — Add smoke/acceptance checks
+- `v080-p0-s9` — Fix any FAIL results
+- `v080-p0-s10` — Add rollback/rescue notes
+- `v080-p0-s11` — Update roadmap/manifests
+- `v080-p0-s12` — Owner approval gate
+
+#### v080-p1 — Local-flow route/data contracts
+
+Status: `planned`
+
+- `v080-p1-s1` — Confirm alpha local link and controlled local flow testing
+- `v080-p1-s2` — Define safety boundary
+- `v080-p1-s3` — Define not-allowed work
+- `v080-p1-s4` — Map affected files/routes/docs
+- `v080-p1-s5` — Add scaffold or planned build increment
+- `v080-p1-s6` — Add visible/readable evidence
+- `v080-p1-s7` — Add fallback/error copy
+- `v080-p1-s8` — Add smoke/acceptance checks
+- `v080-p1-s9` — Fix any FAIL results
+- `v080-p1-s10` — Add rollback/rescue notes
+- `v080-p1-s11` — Update roadmap/manifests
+- `v080-p1-s12` — Owner approval gate
+
+#### v080-p2 — Alpha flow scaffold
+
+Status: `planned`
+
+- `v080-p2-s1` — Confirm alpha local link and controlled local flow testing
+- `v080-p2-s2` — Define safety boundary
+- `v080-p2-s3` — Define not-allowed work
+- `v080-p2-s4` — Map affected files/routes/docs
+- `v080-p2-s5` — Add scaffold or planned build increment
+- `v080-p2-s6` — Add visible/readable evidence
+- `v080-p2-s7` — Add fallback/error copy
+- `v080-p2-s8` — Add smoke/acceptance checks
+- `v080-p2-s9` — Fix any FAIL results
+- `v080-p2-s10` — Add rollback/rescue notes
+- `v080-p2-s11` — Update roadmap/manifests
+- `v080-p2-s12` — Owner approval gate
+
+#### v080-p3 — Device/browser verification matrix
+
+Status: `planned`
+
+- `v080-p3-s1` — List required checks
+- `v080-p3-s2` — Add docs existence checks
+- `v080-p3-s3` — Add route/file existence checks
+- `v080-p3-s4` — Add required text checks
+- `v080-p3-s5` — Add JSON validity checks
+- `v080-p3-s6` — Run smoke checks
+- `v080-p3-s7` — Fix any FAIL results
+- `v080-p3-s8` — Record evidence log
+- `v080-p3-s9` — Owner evidence review gate
+
+#### v080-p4 — Smoke checks and alpha evidence
+
+Status: `planned`
+
+- `v080-p4-s1` — List required checks
+- `v080-p4-s2` — Add docs existence checks
+- `v080-p4-s3` — Add route/file existence checks
+- `v080-p4-s4` — Add required text checks
+- `v080-p4-s5` — Add JSON validity checks
+- `v080-p4-s6` — Run smoke checks
+- `v080-p4-s7` — Fix any FAIL results
+- `v080-p4-s8` — Record evidence log
+- `v080-p4-s9` — Owner evidence review gate
+
+#### v080-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v080-p5-s1` — Review all phase evidence
+- `v080-p5-s2` — Run final smoke/regression checks
+- `v080-p5-s3` — Fix any FAIL results
+- `v080-p5-s4` — Update roadmap and manifests
+- `v080-p5-s5` — Update release notes
+- `v080-p5-s6` — Add rollback/rescue summary
+- `v080-p5-s7` — Record owner decision
+- `v080-p5-s8` — Lock phase/version
 
 ### v0.8.1 — Local environment link
 
-#### v081-p0 — Local environment link
+Expansion focus:
 
-- `v081-p0-s1` — Link Master System to local app registry
-- `v081-p0-s2` — Link local environment status
-- `v081-p0-s3` — Link local health checks
-- `v081-p0-s4` — Link local backup status
-- `v081-p0-s5` — Link local migration status
+```text
+alpha local link and controlled local flow testing
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v081-p0 — Alpha local-link scope and safety gate
+
+Status: `planned`
+
+- `v081-p0-s1` — Confirm alpha local link and controlled local flow testing
+- `v081-p0-s2` — Define safety boundary
+- `v081-p0-s3` — Define not-allowed work
+- `v081-p0-s4` — Map affected files/routes/docs
+- `v081-p0-s5` — Add scaffold or planned build increment
+- `v081-p0-s6` — Add visible/readable evidence
+- `v081-p0-s7` — Add fallback/error copy
+- `v081-p0-s8` — Add smoke/acceptance checks
+- `v081-p0-s9` — Fix any FAIL results
+- `v081-p0-s10` — Add rollback/rescue notes
+- `v081-p0-s11` — Update roadmap/manifests
+- `v081-p0-s12` — Owner approval gate
+
+#### v081-p1 — Local-flow route/data contracts
+
+Status: `planned`
+
+- `v081-p1-s1` — Confirm alpha local link and controlled local flow testing
+- `v081-p1-s2` — Define safety boundary
+- `v081-p1-s3` — Define not-allowed work
+- `v081-p1-s4` — Map affected files/routes/docs
+- `v081-p1-s5` — Add scaffold or planned build increment
+- `v081-p1-s6` — Add visible/readable evidence
+- `v081-p1-s7` — Add fallback/error copy
+- `v081-p1-s8` — Add smoke/acceptance checks
+- `v081-p1-s9` — Fix any FAIL results
+- `v081-p1-s10` — Add rollback/rescue notes
+- `v081-p1-s11` — Update roadmap/manifests
+- `v081-p1-s12` — Owner approval gate
+
+#### v081-p2 — Alpha flow scaffold
+
+Status: `planned`
+
+- `v081-p2-s1` — Confirm alpha local link and controlled local flow testing
+- `v081-p2-s2` — Define safety boundary
+- `v081-p2-s3` — Define not-allowed work
+- `v081-p2-s4` — Map affected files/routes/docs
+- `v081-p2-s5` — Add scaffold or planned build increment
+- `v081-p2-s6` — Add visible/readable evidence
+- `v081-p2-s7` — Add fallback/error copy
+- `v081-p2-s8` — Add smoke/acceptance checks
+- `v081-p2-s9` — Fix any FAIL results
+- `v081-p2-s10` — Add rollback/rescue notes
+- `v081-p2-s11` — Update roadmap/manifests
+- `v081-p2-s12` — Owner approval gate
+
+#### v081-p3 — Device/browser verification matrix
+
+Status: `planned`
+
+- `v081-p3-s1` — List required checks
+- `v081-p3-s2` — Add docs existence checks
+- `v081-p3-s3` — Add route/file existence checks
+- `v081-p3-s4` — Add required text checks
+- `v081-p3-s5` — Add JSON validity checks
+- `v081-p3-s6` — Run smoke checks
+- `v081-p3-s7` — Fix any FAIL results
+- `v081-p3-s8` — Record evidence log
+- `v081-p3-s9` — Owner evidence review gate
+
+#### v081-p4 — Smoke checks and alpha evidence
+
+Status: `planned`
+
+- `v081-p4-s1` — List required checks
+- `v081-p4-s2` — Add docs existence checks
+- `v081-p4-s3` — Add route/file existence checks
+- `v081-p4-s4` — Add required text checks
+- `v081-p4-s5` — Add JSON validity checks
+- `v081-p4-s6` — Run smoke checks
+- `v081-p4-s7` — Fix any FAIL results
+- `v081-p4-s8` — Record evidence log
+- `v081-p4-s9` — Owner evidence review gate
+
+#### v081-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v081-p5-s1` — Review all phase evidence
+- `v081-p5-s2` — Run final smoke/regression checks
+- `v081-p5-s3` — Fix any FAIL results
+- `v081-p5-s4` — Update roadmap and manifests
+- `v081-p5-s5` — Update release notes
+- `v081-p5-s6` — Add rollback/rescue summary
+- `v081-p5-s7` — Record owner decision
+- `v081-p5-s8` — Lock phase/version
 
 ### v0.8.2 — Edge watchdog alpha
 
-#### v082-p0 — Edge watchdog alpha
+Expansion focus:
 
-- `v082-p0-s1` — Prepare master-edge-node-01 configuration
-- `v082-p0-s2` — Test reachability checks
-- `v082-p0-s3` — Test heartbeat reporting
-- `v082-p0-s4` — Test dashboard event reporting
-- `v082-p0-s5` — Test canary-only update target behavior
+```text
+alpha local link and controlled local flow testing
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v082-p0 — Alpha local-link scope and safety gate
+
+Status: `planned`
+
+- `v082-p0-s1` — Confirm alpha local link and controlled local flow testing
+- `v082-p0-s2` — Define safety boundary
+- `v082-p0-s3` — Define not-allowed work
+- `v082-p0-s4` — Map affected files/routes/docs
+- `v082-p0-s5` — Add scaffold or planned build increment
+- `v082-p0-s6` — Add visible/readable evidence
+- `v082-p0-s7` — Add fallback/error copy
+- `v082-p0-s8` — Add smoke/acceptance checks
+- `v082-p0-s9` — Fix any FAIL results
+- `v082-p0-s10` — Add rollback/rescue notes
+- `v082-p0-s11` — Update roadmap/manifests
+- `v082-p0-s12` — Owner approval gate
+
+#### v082-p1 — Local-flow route/data contracts
+
+Status: `planned`
+
+- `v082-p1-s1` — Confirm alpha local link and controlled local flow testing
+- `v082-p1-s2` — Define safety boundary
+- `v082-p1-s3` — Define not-allowed work
+- `v082-p1-s4` — Map affected files/routes/docs
+- `v082-p1-s5` — Add scaffold or planned build increment
+- `v082-p1-s6` — Add visible/readable evidence
+- `v082-p1-s7` — Add fallback/error copy
+- `v082-p1-s8` — Add smoke/acceptance checks
+- `v082-p1-s9` — Fix any FAIL results
+- `v082-p1-s10` — Add rollback/rescue notes
+- `v082-p1-s11` — Update roadmap/manifests
+- `v082-p1-s12` — Owner approval gate
+
+#### v082-p2 — Alpha flow scaffold
+
+Status: `planned`
+
+- `v082-p2-s1` — Confirm alpha local link and controlled local flow testing
+- `v082-p2-s2` — Define safety boundary
+- `v082-p2-s3` — Define not-allowed work
+- `v082-p2-s4` — Map affected files/routes/docs
+- `v082-p2-s5` — Add scaffold or planned build increment
+- `v082-p2-s6` — Add visible/readable evidence
+- `v082-p2-s7` — Add fallback/error copy
+- `v082-p2-s8` — Add smoke/acceptance checks
+- `v082-p2-s9` — Fix any FAIL results
+- `v082-p2-s10` — Add rollback/rescue notes
+- `v082-p2-s11` — Update roadmap/manifests
+- `v082-p2-s12` — Owner approval gate
+
+#### v082-p3 — Device/browser verification matrix
+
+Status: `planned`
+
+- `v082-p3-s1` — List required checks
+- `v082-p3-s2` — Add docs existence checks
+- `v082-p3-s3` — Add route/file existence checks
+- `v082-p3-s4` — Add required text checks
+- `v082-p3-s5` — Add JSON validity checks
+- `v082-p3-s6` — Run smoke checks
+- `v082-p3-s7` — Fix any FAIL results
+- `v082-p3-s8` — Record evidence log
+- `v082-p3-s9` — Owner evidence review gate
+
+#### v082-p4 — Smoke checks and alpha evidence
+
+Status: `planned`
+
+- `v082-p4-s1` — List required checks
+- `v082-p4-s2` — Add docs existence checks
+- `v082-p4-s3` — Add route/file existence checks
+- `v082-p4-s4` — Add required text checks
+- `v082-p4-s5` — Add JSON validity checks
+- `v082-p4-s6` — Run smoke checks
+- `v082-p4-s7` — Fix any FAIL results
+- `v082-p4-s8` — Record evidence log
+- `v082-p4-s9` — Owner evidence review gate
+
+#### v082-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v082-p5-s1` — Review all phase evidence
+- `v082-p5-s2` — Run final smoke/regression checks
+- `v082-p5-s3` — Fix any FAIL results
+- `v082-p5-s4` — Update roadmap and manifests
+- `v082-p5-s5` — Update release notes
+- `v082-p5-s6` — Add rollback/rescue summary
+- `v082-p5-s7` — Record owner decision
+- `v082-p5-s8` — Lock phase/version
 
 ### v0.8.3 — AI loop alpha simulation
 
-#### v083-p0 — AI loop alpha simulation
+Expansion focus:
 
-- `v083-p0-s1` — Simulate local AI signal intake
-- `v083-p0-s2` — Simulate Master AI proposal
-- `v083-p0-s3` — Simulate Lab AI experiment
-- `v083-p0-s4` — Simulate Thor approval
-- `v083-p0-s5` — Simulate approved package return
+```text
+alpha local link and controlled local flow testing
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v083-p0 — Alpha local-link scope and safety gate
+
+Status: `planned`
+
+- `v083-p0-s1` — Confirm alpha local link and controlled local flow testing
+- `v083-p0-s2` — Define safety boundary
+- `v083-p0-s3` — Define not-allowed work
+- `v083-p0-s4` — Map affected files/routes/docs
+- `v083-p0-s5` — Add scaffold or planned build increment
+- `v083-p0-s6` — Add visible/readable evidence
+- `v083-p0-s7` — Add fallback/error copy
+- `v083-p0-s8` — Add smoke/acceptance checks
+- `v083-p0-s9` — Fix any FAIL results
+- `v083-p0-s10` — Add rollback/rescue notes
+- `v083-p0-s11` — Update roadmap/manifests
+- `v083-p0-s12` — Owner approval gate
+
+#### v083-p1 — Local-flow route/data contracts
+
+Status: `planned`
+
+- `v083-p1-s1` — Confirm alpha local link and controlled local flow testing
+- `v083-p1-s2` — Define safety boundary
+- `v083-p1-s3` — Define not-allowed work
+- `v083-p1-s4` — Map affected files/routes/docs
+- `v083-p1-s5` — Add scaffold or planned build increment
+- `v083-p1-s6` — Add visible/readable evidence
+- `v083-p1-s7` — Add fallback/error copy
+- `v083-p1-s8` — Add smoke/acceptance checks
+- `v083-p1-s9` — Fix any FAIL results
+- `v083-p1-s10` — Add rollback/rescue notes
+- `v083-p1-s11` — Update roadmap/manifests
+- `v083-p1-s12` — Owner approval gate
+
+#### v083-p2 — Alpha flow scaffold
+
+Status: `planned`
+
+- `v083-p2-s1` — Confirm alpha local link and controlled local flow testing
+- `v083-p2-s2` — Define safety boundary
+- `v083-p2-s3` — Define not-allowed work
+- `v083-p2-s4` — Map affected files/routes/docs
+- `v083-p2-s5` — Add scaffold or planned build increment
+- `v083-p2-s6` — Add visible/readable evidence
+- `v083-p2-s7` — Add fallback/error copy
+- `v083-p2-s8` — Add smoke/acceptance checks
+- `v083-p2-s9` — Fix any FAIL results
+- `v083-p2-s10` — Add rollback/rescue notes
+- `v083-p2-s11` — Update roadmap/manifests
+- `v083-p2-s12` — Owner approval gate
+
+#### v083-p3 — Device/browser verification matrix
+
+Status: `planned`
+
+- `v083-p3-s1` — List required checks
+- `v083-p3-s2` — Add docs existence checks
+- `v083-p3-s3` — Add route/file existence checks
+- `v083-p3-s4` — Add required text checks
+- `v083-p3-s5` — Add JSON validity checks
+- `v083-p3-s6` — Run smoke checks
+- `v083-p3-s7` — Fix any FAIL results
+- `v083-p3-s8` — Record evidence log
+- `v083-p3-s9` — Owner evidence review gate
+
+#### v083-p4 — Smoke checks and alpha evidence
+
+Status: `planned`
+
+- `v083-p4-s1` — List required checks
+- `v083-p4-s2` — Add docs existence checks
+- `v083-p4-s3` — Add route/file existence checks
+- `v083-p4-s4` — Add required text checks
+- `v083-p4-s5` — Add JSON validity checks
+- `v083-p4-s6` — Run smoke checks
+- `v083-p4-s7` — Fix any FAIL results
+- `v083-p4-s8` — Record evidence log
+- `v083-p4-s9` — Owner evidence review gate
+
+#### v083-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v083-p5-s1` — Review all phase evidence
+- `v083-p5-s2` — Run final smoke/regression checks
+- `v083-p5-s3` — Fix any FAIL results
+- `v083-p5-s4` — Update roadmap and manifests
+- `v083-p5-s5` — Update release notes
+- `v083-p5-s6` — Add rollback/rescue summary
+- `v083-p5-s7` — Record owner decision
+- `v083-p5-s8` — Lock phase/version
 
 ### v0.8.4 — Backup/restore alpha
 
-#### v084-p0 — Backup/restore alpha
+Expansion focus:
 
-- `v084-p0-s1` — Test backup metadata capture
-- `v084-p0-s2` — Test backup path monitor
-- `v084-p0-s3` — Test restore planning screen
-- `v084-p0-s4` — Test rollback planning screen
-- `v084-p0-s5` — Verify no destructive restore runs without approval
+```text
+alpha local link and controlled local flow testing
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v084-p0 — Alpha local-link scope and safety gate
+
+Status: `planned`
+
+- `v084-p0-s1` — Confirm alpha local link and controlled local flow testing
+- `v084-p0-s2` — Define safety boundary
+- `v084-p0-s3` — Define not-allowed work
+- `v084-p0-s4` — Map affected files/routes/docs
+- `v084-p0-s5` — Add scaffold or planned build increment
+- `v084-p0-s6` — Add visible/readable evidence
+- `v084-p0-s7` — Add fallback/error copy
+- `v084-p0-s8` — Add smoke/acceptance checks
+- `v084-p0-s9` — Fix any FAIL results
+- `v084-p0-s10` — Add rollback/rescue notes
+- `v084-p0-s11` — Update roadmap/manifests
+- `v084-p0-s12` — Owner approval gate
+
+#### v084-p1 — Local-flow route/data contracts
+
+Status: `planned`
+
+- `v084-p1-s1` — Confirm alpha local link and controlled local flow testing
+- `v084-p1-s2` — Define safety boundary
+- `v084-p1-s3` — Define not-allowed work
+- `v084-p1-s4` — Map affected files/routes/docs
+- `v084-p1-s5` — Add scaffold or planned build increment
+- `v084-p1-s6` — Add visible/readable evidence
+- `v084-p1-s7` — Add fallback/error copy
+- `v084-p1-s8` — Add smoke/acceptance checks
+- `v084-p1-s9` — Fix any FAIL results
+- `v084-p1-s10` — Add rollback/rescue notes
+- `v084-p1-s11` — Update roadmap/manifests
+- `v084-p1-s12` — Owner approval gate
+
+#### v084-p2 — Alpha flow scaffold
+
+Status: `planned`
+
+- `v084-p2-s1` — Confirm alpha local link and controlled local flow testing
+- `v084-p2-s2` — Define safety boundary
+- `v084-p2-s3` — Define not-allowed work
+- `v084-p2-s4` — Map affected files/routes/docs
+- `v084-p2-s5` — Add scaffold or planned build increment
+- `v084-p2-s6` — Add visible/readable evidence
+- `v084-p2-s7` — Add fallback/error copy
+- `v084-p2-s8` — Add smoke/acceptance checks
+- `v084-p2-s9` — Fix any FAIL results
+- `v084-p2-s10` — Add rollback/rescue notes
+- `v084-p2-s11` — Update roadmap/manifests
+- `v084-p2-s12` — Owner approval gate
+
+#### v084-p3 — Device/browser verification matrix
+
+Status: `planned`
+
+- `v084-p3-s1` — List required checks
+- `v084-p3-s2` — Add docs existence checks
+- `v084-p3-s3` — Add route/file existence checks
+- `v084-p3-s4` — Add required text checks
+- `v084-p3-s5` — Add JSON validity checks
+- `v084-p3-s6` — Run smoke checks
+- `v084-p3-s7` — Fix any FAIL results
+- `v084-p3-s8` — Record evidence log
+- `v084-p3-s9` — Owner evidence review gate
+
+#### v084-p4 — Smoke checks and alpha evidence
+
+Status: `planned`
+
+- `v084-p4-s1` — List required checks
+- `v084-p4-s2` — Add docs existence checks
+- `v084-p4-s3` — Add route/file existence checks
+- `v084-p4-s4` — Add required text checks
+- `v084-p4-s5` — Add JSON validity checks
+- `v084-p4-s6` — Run smoke checks
+- `v084-p4-s7` — Fix any FAIL results
+- `v084-p4-s8` — Record evidence log
+- `v084-p4-s9` — Owner evidence review gate
+
+#### v084-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v084-p5-s1` — Review all phase evidence
+- `v084-p5-s2` — Run final smoke/regression checks
+- `v084-p5-s3` — Fix any FAIL results
+- `v084-p5-s4` — Update roadmap and manifests
+- `v084-p5-s5` — Update release notes
+- `v084-p5-s6` — Add rollback/rescue summary
+- `v084-p5-s7` — Record owner decision
+- `v084-p5-s8` — Lock phase/version
 
 ### v0.8.5 — Controlled update checklist alpha
 
-#### v085-p0 — Controlled update checklist alpha
+Expansion focus:
 
-- `v085-p0-s1` — Add preflight checklist
-- `v085-p0-s2` — Add backup verification checklist
-- `v085-p0-s3` — Add health verification checklist
-- `v085-p0-s4` — Add migration check checklist
-- `v085-p0-s5` — Add rollback plan checklist
+```text
+alpha local link and controlled local flow testing
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v085-p0 — Alpha local-link scope and safety gate
+
+Status: `planned`
+
+- `v085-p0-s1` — Confirm alpha local link and controlled local flow testing
+- `v085-p0-s2` — Define safety boundary
+- `v085-p0-s3` — Define not-allowed work
+- `v085-p0-s4` — Map affected files/routes/docs
+- `v085-p0-s5` — Add scaffold or planned build increment
+- `v085-p0-s6` — Add visible/readable evidence
+- `v085-p0-s7` — Add fallback/error copy
+- `v085-p0-s8` — Add smoke/acceptance checks
+- `v085-p0-s9` — Fix any FAIL results
+- `v085-p0-s10` — Add rollback/rescue notes
+- `v085-p0-s11` — Update roadmap/manifests
+- `v085-p0-s12` — Owner approval gate
+
+#### v085-p1 — Local-flow route/data contracts
+
+Status: `planned`
+
+- `v085-p1-s1` — Confirm alpha local link and controlled local flow testing
+- `v085-p1-s2` — Define safety boundary
+- `v085-p1-s3` — Define not-allowed work
+- `v085-p1-s4` — Map affected files/routes/docs
+- `v085-p1-s5` — Add scaffold or planned build increment
+- `v085-p1-s6` — Add visible/readable evidence
+- `v085-p1-s7` — Add fallback/error copy
+- `v085-p1-s8` — Add smoke/acceptance checks
+- `v085-p1-s9` — Fix any FAIL results
+- `v085-p1-s10` — Add rollback/rescue notes
+- `v085-p1-s11` — Update roadmap/manifests
+- `v085-p1-s12` — Owner approval gate
+
+#### v085-p2 — Alpha flow scaffold
+
+Status: `planned`
+
+- `v085-p2-s1` — Confirm alpha local link and controlled local flow testing
+- `v085-p2-s2` — Define safety boundary
+- `v085-p2-s3` — Define not-allowed work
+- `v085-p2-s4` — Map affected files/routes/docs
+- `v085-p2-s5` — Add scaffold or planned build increment
+- `v085-p2-s6` — Add visible/readable evidence
+- `v085-p2-s7` — Add fallback/error copy
+- `v085-p2-s8` — Add smoke/acceptance checks
+- `v085-p2-s9` — Fix any FAIL results
+- `v085-p2-s10` — Add rollback/rescue notes
+- `v085-p2-s11` — Update roadmap/manifests
+- `v085-p2-s12` — Owner approval gate
+
+#### v085-p3 — Device/browser verification matrix
+
+Status: `planned`
+
+- `v085-p3-s1` — List required checks
+- `v085-p3-s2` — Add docs existence checks
+- `v085-p3-s3` — Add route/file existence checks
+- `v085-p3-s4` — Add required text checks
+- `v085-p3-s5` — Add JSON validity checks
+- `v085-p3-s6` — Run smoke checks
+- `v085-p3-s7` — Fix any FAIL results
+- `v085-p3-s8` — Record evidence log
+- `v085-p3-s9` — Owner evidence review gate
+
+#### v085-p4 — Smoke checks and alpha evidence
+
+Status: `planned`
+
+- `v085-p4-s1` — List required checks
+- `v085-p4-s2` — Add docs existence checks
+- `v085-p4-s3` — Add route/file existence checks
+- `v085-p4-s4` — Add required text checks
+- `v085-p4-s5` — Add JSON validity checks
+- `v085-p4-s6` — Run smoke checks
+- `v085-p4-s7` — Fix any FAIL results
+- `v085-p4-s8` — Record evidence log
+- `v085-p4-s9` — Owner evidence review gate
+
+#### v085-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v085-p5-s1` — Review all phase evidence
+- `v085-p5-s2` — Run final smoke/regression checks
+- `v085-p5-s3` — Fix any FAIL results
+- `v085-p5-s4` — Update roadmap and manifests
+- `v085-p5-s5` — Update release notes
+- `v085-p5-s6` — Add rollback/rescue summary
+- `v085-p5-s7` — Record owner decision
+- `v085-p5-s8` — Lock phase/version
 
 ### v0.8.6 — Alpha stabilization and evidence
 
-#### v086-p0 — Alpha stabilization and evidence
+Expansion focus:
 
-- `v086-p0-s1` — Run alpha smoke checks
-- `v086-p0-s2` — Verify local flow
-- `v086-p0-s3` — Verify edge watchdog behavior
-- `v086-p0-s4` — Record alpha evidence
-- `v086-p0-s5` — Thor approval gate
+```text
+alpha local link and controlled local flow testing
+```
 
-## v0.9.0 — Beta Live Opt-In Client Test
+Safety rules:
 
-Goal: Test selected Master System-controlled flows against live opt-in clients only, with strict safety gates.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v0.9.0` — Beta baseline
-- `v0.9.1` — Client registry and consent
-- `v0.9.2` — Beta monitoring
-- `v0.9.3` — Controlled update testing
-- `v0.9.4` — Beta AI proposal testing
-- `v0.9.5` — Beta evidence and feedback
-- `v0.9.6` — Beta stabilization and v1.0 readiness report
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v086-p0 — Alpha local-link scope and safety gate
+
+Status: `planned`
+
+- `v086-p0-s1` — Confirm alpha local link and controlled local flow testing
+- `v086-p0-s2` — Define safety boundary
+- `v086-p0-s3` — Define not-allowed work
+- `v086-p0-s4` — Map affected files/routes/docs
+- `v086-p0-s5` — Add scaffold or planned build increment
+- `v086-p0-s6` — Add visible/readable evidence
+- `v086-p0-s7` — Add fallback/error copy
+- `v086-p0-s8` — Add smoke/acceptance checks
+- `v086-p0-s9` — Fix any FAIL results
+- `v086-p0-s10` — Add rollback/rescue notes
+- `v086-p0-s11` — Update roadmap/manifests
+- `v086-p0-s12` — Owner approval gate
+
+#### v086-p1 — Local-flow route/data contracts
+
+Status: `planned`
+
+- `v086-p1-s1` — Confirm alpha local link and controlled local flow testing
+- `v086-p1-s2` — Define safety boundary
+- `v086-p1-s3` — Define not-allowed work
+- `v086-p1-s4` — Map affected files/routes/docs
+- `v086-p1-s5` — Add scaffold or planned build increment
+- `v086-p1-s6` — Add visible/readable evidence
+- `v086-p1-s7` — Add fallback/error copy
+- `v086-p1-s8` — Add smoke/acceptance checks
+- `v086-p1-s9` — Fix any FAIL results
+- `v086-p1-s10` — Add rollback/rescue notes
+- `v086-p1-s11` — Update roadmap/manifests
+- `v086-p1-s12` — Owner approval gate
+
+#### v086-p2 — Alpha flow scaffold
+
+Status: `planned`
+
+- `v086-p2-s1` — Confirm alpha local link and controlled local flow testing
+- `v086-p2-s2` — Define safety boundary
+- `v086-p2-s3` — Define not-allowed work
+- `v086-p2-s4` — Map affected files/routes/docs
+- `v086-p2-s5` — Add scaffold or planned build increment
+- `v086-p2-s6` — Add visible/readable evidence
+- `v086-p2-s7` — Add fallback/error copy
+- `v086-p2-s8` — Add smoke/acceptance checks
+- `v086-p2-s9` — Fix any FAIL results
+- `v086-p2-s10` — Add rollback/rescue notes
+- `v086-p2-s11` — Update roadmap/manifests
+- `v086-p2-s12` — Owner approval gate
+
+#### v086-p3 — Device/browser verification matrix
+
+Status: `planned`
+
+- `v086-p3-s1` — List required checks
+- `v086-p3-s2` — Add docs existence checks
+- `v086-p3-s3` — Add route/file existence checks
+- `v086-p3-s4` — Add required text checks
+- `v086-p3-s5` — Add JSON validity checks
+- `v086-p3-s6` — Run smoke checks
+- `v086-p3-s7` — Fix any FAIL results
+- `v086-p3-s8` — Record evidence log
+- `v086-p3-s9` — Owner evidence review gate
+
+#### v086-p4 — Smoke checks and alpha evidence
+
+Status: `planned`
+
+- `v086-p4-s1` — List required checks
+- `v086-p4-s2` — Add docs existence checks
+- `v086-p4-s3` — Add route/file existence checks
+- `v086-p4-s4` — Add required text checks
+- `v086-p4-s5` — Add JSON validity checks
+- `v086-p4-s6` — Run smoke checks
+- `v086-p4-s7` — Fix any FAIL results
+- `v086-p4-s8` — Record evidence log
+- `v086-p4-s9` — Owner evidence review gate
+
+#### v086-p5 — Rollback, polish, and phase lock
+
+Status: `planned`
+
+- `v086-p5-s1` — Review all phase evidence
+- `v086-p5-s2` — Run final smoke/regression checks
+- `v086-p5-s3` — Fix any FAIL results
+- `v086-p5-s4` — Update roadmap and manifests
+- `v086-p5-s5` — Update release notes
+- `v086-p5-s6` — Add rollback/rescue summary
+- `v086-p5-s7` — Record owner decision
+- `v086-p5-s8` — Lock phase/version
+
+## v0.9.x — Beta Testing
 
 ### v0.9.0 — Beta baseline
 
-#### v090-p0 — Beta baseline
+Expansion focus:
 
-- `v090-p0-s1` — Define opt-in beta requirements
-- `v090-p0-s2` — Define beta client safety boundaries
-- `v090-p0-s3` — Define beta rollback requirements
-- `v090-p0-s4` — Define beta support plan
-- `v090-p0-s5` — Thor approval to begin
+```text
+beta opt-in live testing and rollback evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v090-p0 — Beta opt-in scope and consent boundary
+
+Status: `planned`
+
+- `v090-p0-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v090-p0-s2` — Define safety boundary
+- `v090-p0-s3` — Define not-allowed work
+- `v090-p0-s4` — Map affected files/routes/docs
+- `v090-p0-s5` — Add scaffold or planned build increment
+- `v090-p0-s6` — Add visible/readable evidence
+- `v090-p0-s7` — Add fallback/error copy
+- `v090-p0-s8` — Add smoke/acceptance checks
+- `v090-p0-s9` — Fix any FAIL results
+- `v090-p0-s10` — Add rollback/rescue notes
+- `v090-p0-s11` — Update roadmap/manifests
+- `v090-p0-s12` — Owner approval gate
+
+#### v090-p1 — Live-test contract and audit boundary
+
+Status: `planned`
+
+- `v090-p1-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v090-p1-s2` — Define safety boundary
+- `v090-p1-s3` — Define not-allowed work
+- `v090-p1-s4` — Map affected files/routes/docs
+- `v090-p1-s5` — Add scaffold or planned build increment
+- `v090-p1-s6` — Add visible/readable evidence
+- `v090-p1-s7` — Add fallback/error copy
+- `v090-p1-s8` — Add smoke/acceptance checks
+- `v090-p1-s9` — Fix any FAIL results
+- `v090-p1-s10` — Add rollback/rescue notes
+- `v090-p1-s11` — Update roadmap/manifests
+- `v090-p1-s12` — Owner approval gate
+
+#### v090-p2 — Beta read-only/limited-write scaffold
+
+Status: `planned`
+
+- `v090-p2-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v090-p2-s2` — Define safety boundary
+- `v090-p2-s3` — Define not-allowed work
+- `v090-p2-s4` — Map affected files/routes/docs
+- `v090-p2-s5` — Add scaffold or planned build increment
+- `v090-p2-s6` — Add visible/readable evidence
+- `v090-p2-s7` — Add fallback/error copy
+- `v090-p2-s8` — Add smoke/acceptance checks
+- `v090-p2-s9` — Fix any FAIL results
+- `v090-p2-s10` — Add rollback/rescue notes
+- `v090-p2-s11` — Update roadmap/manifests
+- `v090-p2-s12` — Owner approval gate
+
+#### v090-p3 — Rollback and incident response rehearsal
+
+Status: `planned`
+
+- `v090-p3-s1` — Review owner-facing wording
+- `v090-p3-s2` — Polish labels/routes/status names
+- `v090-p3-s3` — Add rollback notes
+- `v090-p3-s4` — Add rescue/recovery notes
+- `v090-p3-s5` — Update roadmap/manifests
+- `v090-p3-s6` — Run smoke checks
+- `v090-p3-s7` — Record evidence
+- `v090-p3-s8` — Owner phase lock
+
+#### v090-p4 — Smoke checks and beta evidence
+
+Status: `planned`
+
+- `v090-p4-s1` — List required checks
+- `v090-p4-s2` — Add docs existence checks
+- `v090-p4-s3` — Add route/file existence checks
+- `v090-p4-s4` — Add required text checks
+- `v090-p4-s5` — Add JSON validity checks
+- `v090-p4-s6` — Run smoke checks
+- `v090-p4-s7` — Fix any FAIL results
+- `v090-p4-s8` — Record evidence log
+- `v090-p4-s9` — Owner evidence review gate
+
+#### v090-p5 — Phase lock
+
+Status: `planned`
+
+- `v090-p5-s1` — Review all phase evidence
+- `v090-p5-s2` — Run final smoke/regression checks
+- `v090-p5-s3` — Fix any FAIL results
+- `v090-p5-s4` — Update roadmap and manifests
+- `v090-p5-s5` — Update release notes
+- `v090-p5-s6` — Add rollback/rescue summary
+- `v090-p5-s7` — Record owner decision
+- `v090-p5-s8` — Lock phase/version
 
 ### v0.9.1 — Client registry and consent
 
-#### v091-p0 — Client registry and consent
+Expansion focus:
 
-- `v091-p0-s1` — Add opt-in client registry
-- `v091-p0-s2` — Add client environment status
-- `v091-p0-s3` — Add client consent status
-- `v091-p0-s4` — Add client test scope
-- `v091-p0-s5` — Add client offboarding plan
+```text
+beta opt-in live testing and rollback evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v091-p0 — Beta opt-in scope and consent boundary
+
+Status: `planned`
+
+- `v091-p0-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v091-p0-s2` — Define safety boundary
+- `v091-p0-s3` — Define not-allowed work
+- `v091-p0-s4` — Map affected files/routes/docs
+- `v091-p0-s5` — Add scaffold or planned build increment
+- `v091-p0-s6` — Add visible/readable evidence
+- `v091-p0-s7` — Add fallback/error copy
+- `v091-p0-s8` — Add smoke/acceptance checks
+- `v091-p0-s9` — Fix any FAIL results
+- `v091-p0-s10` — Add rollback/rescue notes
+- `v091-p0-s11` — Update roadmap/manifests
+- `v091-p0-s12` — Owner approval gate
+
+#### v091-p1 — Live-test contract and audit boundary
+
+Status: `planned`
+
+- `v091-p1-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v091-p1-s2` — Define safety boundary
+- `v091-p1-s3` — Define not-allowed work
+- `v091-p1-s4` — Map affected files/routes/docs
+- `v091-p1-s5` — Add scaffold or planned build increment
+- `v091-p1-s6` — Add visible/readable evidence
+- `v091-p1-s7` — Add fallback/error copy
+- `v091-p1-s8` — Add smoke/acceptance checks
+- `v091-p1-s9` — Fix any FAIL results
+- `v091-p1-s10` — Add rollback/rescue notes
+- `v091-p1-s11` — Update roadmap/manifests
+- `v091-p1-s12` — Owner approval gate
+
+#### v091-p2 — Beta read-only/limited-write scaffold
+
+Status: `planned`
+
+- `v091-p2-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v091-p2-s2` — Define safety boundary
+- `v091-p2-s3` — Define not-allowed work
+- `v091-p2-s4` — Map affected files/routes/docs
+- `v091-p2-s5` — Add scaffold or planned build increment
+- `v091-p2-s6` — Add visible/readable evidence
+- `v091-p2-s7` — Add fallback/error copy
+- `v091-p2-s8` — Add smoke/acceptance checks
+- `v091-p2-s9` — Fix any FAIL results
+- `v091-p2-s10` — Add rollback/rescue notes
+- `v091-p2-s11` — Update roadmap/manifests
+- `v091-p2-s12` — Owner approval gate
+
+#### v091-p3 — Rollback and incident response rehearsal
+
+Status: `planned`
+
+- `v091-p3-s1` — Review owner-facing wording
+- `v091-p3-s2` — Polish labels/routes/status names
+- `v091-p3-s3` — Add rollback notes
+- `v091-p3-s4` — Add rescue/recovery notes
+- `v091-p3-s5` — Update roadmap/manifests
+- `v091-p3-s6` — Run smoke checks
+- `v091-p3-s7` — Record evidence
+- `v091-p3-s8` — Owner phase lock
+
+#### v091-p4 — Smoke checks and beta evidence
+
+Status: `planned`
+
+- `v091-p4-s1` — List required checks
+- `v091-p4-s2` — Add docs existence checks
+- `v091-p4-s3` — Add route/file existence checks
+- `v091-p4-s4` — Add required text checks
+- `v091-p4-s5` — Add JSON validity checks
+- `v091-p4-s6` — Run smoke checks
+- `v091-p4-s7` — Fix any FAIL results
+- `v091-p4-s8` — Record evidence log
+- `v091-p4-s9` — Owner evidence review gate
+
+#### v091-p5 — Phase lock
+
+Status: `planned`
+
+- `v091-p5-s1` — Review all phase evidence
+- `v091-p5-s2` — Run final smoke/regression checks
+- `v091-p5-s3` — Fix any FAIL results
+- `v091-p5-s4` — Update roadmap and manifests
+- `v091-p5-s5` — Update release notes
+- `v091-p5-s6` — Add rollback/rescue summary
+- `v091-p5-s7` — Record owner decision
+- `v091-p5-s8` — Lock phase/version
 
 ### v0.9.2 — Beta monitoring
 
-#### v092-p0 — Beta monitoring
+Expansion focus:
 
-- `v092-p0-s1` — Add live client health dashboard
-- `v092-p0-s2` — Add beta app status view
-- `v092-p0-s3` — Add beta backup status view
-- `v092-p0-s4` — Add beta issue tracking
-- `v092-p0-s5` — Add beta incident notes
+```text
+beta opt-in live testing and rollback evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v092-p0 — Beta opt-in scope and consent boundary
+
+Status: `planned`
+
+- `v092-p0-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v092-p0-s2` — Define safety boundary
+- `v092-p0-s3` — Define not-allowed work
+- `v092-p0-s4` — Map affected files/routes/docs
+- `v092-p0-s5` — Add scaffold or planned build increment
+- `v092-p0-s6` — Add visible/readable evidence
+- `v092-p0-s7` — Add fallback/error copy
+- `v092-p0-s8` — Add smoke/acceptance checks
+- `v092-p0-s9` — Fix any FAIL results
+- `v092-p0-s10` — Add rollback/rescue notes
+- `v092-p0-s11` — Update roadmap/manifests
+- `v092-p0-s12` — Owner approval gate
+
+#### v092-p1 — Live-test contract and audit boundary
+
+Status: `planned`
+
+- `v092-p1-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v092-p1-s2` — Define safety boundary
+- `v092-p1-s3` — Define not-allowed work
+- `v092-p1-s4` — Map affected files/routes/docs
+- `v092-p1-s5` — Add scaffold or planned build increment
+- `v092-p1-s6` — Add visible/readable evidence
+- `v092-p1-s7` — Add fallback/error copy
+- `v092-p1-s8` — Add smoke/acceptance checks
+- `v092-p1-s9` — Fix any FAIL results
+- `v092-p1-s10` — Add rollback/rescue notes
+- `v092-p1-s11` — Update roadmap/manifests
+- `v092-p1-s12` — Owner approval gate
+
+#### v092-p2 — Beta read-only/limited-write scaffold
+
+Status: `planned`
+
+- `v092-p2-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v092-p2-s2` — Define safety boundary
+- `v092-p2-s3` — Define not-allowed work
+- `v092-p2-s4` — Map affected files/routes/docs
+- `v092-p2-s5` — Add scaffold or planned build increment
+- `v092-p2-s6` — Add visible/readable evidence
+- `v092-p2-s7` — Add fallback/error copy
+- `v092-p2-s8` — Add smoke/acceptance checks
+- `v092-p2-s9` — Fix any FAIL results
+- `v092-p2-s10` — Add rollback/rescue notes
+- `v092-p2-s11` — Update roadmap/manifests
+- `v092-p2-s12` — Owner approval gate
+
+#### v092-p3 — Rollback and incident response rehearsal
+
+Status: `planned`
+
+- `v092-p3-s1` — Review owner-facing wording
+- `v092-p3-s2` — Polish labels/routes/status names
+- `v092-p3-s3` — Add rollback notes
+- `v092-p3-s4` — Add rescue/recovery notes
+- `v092-p3-s5` — Update roadmap/manifests
+- `v092-p3-s6` — Run smoke checks
+- `v092-p3-s7` — Record evidence
+- `v092-p3-s8` — Owner phase lock
+
+#### v092-p4 — Smoke checks and beta evidence
+
+Status: `planned`
+
+- `v092-p4-s1` — List required checks
+- `v092-p4-s2` — Add docs existence checks
+- `v092-p4-s3` — Add route/file existence checks
+- `v092-p4-s4` — Add required text checks
+- `v092-p4-s5` — Add JSON validity checks
+- `v092-p4-s6` — Run smoke checks
+- `v092-p4-s7` — Fix any FAIL results
+- `v092-p4-s8` — Record evidence log
+- `v092-p4-s9` — Owner evidence review gate
+
+#### v092-p5 — Phase lock
+
+Status: `planned`
+
+- `v092-p5-s1` — Review all phase evidence
+- `v092-p5-s2` — Run final smoke/regression checks
+- `v092-p5-s3` — Fix any FAIL results
+- `v092-p5-s4` — Update roadmap and manifests
+- `v092-p5-s5` — Update release notes
+- `v092-p5-s6` — Add rollback/rescue summary
+- `v092-p5-s7` — Record owner decision
+- `v092-p5-s8` — Lock phase/version
 
 ### v0.9.3 — Controlled update testing
 
-#### v093-p0 — Controlled update testing
+Expansion focus:
 
-- `v093-p0-s1` — Test preflight-only update flow
-- `v093-p0-s2` — Test backup-required update flow
-- `v093-p0-s3` — Test migration-required warning flow
-- `v093-p0-s4` — Test rollback-required warning flow
-- `v093-p0-s5` — Test Thor approval before execution
+```text
+beta opt-in live testing and rollback evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v093-p0 — Beta opt-in scope and consent boundary
+
+Status: `planned`
+
+- `v093-p0-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v093-p0-s2` — Define safety boundary
+- `v093-p0-s3` — Define not-allowed work
+- `v093-p0-s4` — Map affected files/routes/docs
+- `v093-p0-s5` — Add scaffold or planned build increment
+- `v093-p0-s6` — Add visible/readable evidence
+- `v093-p0-s7` — Add fallback/error copy
+- `v093-p0-s8` — Add smoke/acceptance checks
+- `v093-p0-s9` — Fix any FAIL results
+- `v093-p0-s10` — Add rollback/rescue notes
+- `v093-p0-s11` — Update roadmap/manifests
+- `v093-p0-s12` — Owner approval gate
+
+#### v093-p1 — Live-test contract and audit boundary
+
+Status: `planned`
+
+- `v093-p1-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v093-p1-s2` — Define safety boundary
+- `v093-p1-s3` — Define not-allowed work
+- `v093-p1-s4` — Map affected files/routes/docs
+- `v093-p1-s5` — Add scaffold or planned build increment
+- `v093-p1-s6` — Add visible/readable evidence
+- `v093-p1-s7` — Add fallback/error copy
+- `v093-p1-s8` — Add smoke/acceptance checks
+- `v093-p1-s9` — Fix any FAIL results
+- `v093-p1-s10` — Add rollback/rescue notes
+- `v093-p1-s11` — Update roadmap/manifests
+- `v093-p1-s12` — Owner approval gate
+
+#### v093-p2 — Beta read-only/limited-write scaffold
+
+Status: `planned`
+
+- `v093-p2-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v093-p2-s2` — Define safety boundary
+- `v093-p2-s3` — Define not-allowed work
+- `v093-p2-s4` — Map affected files/routes/docs
+- `v093-p2-s5` — Add scaffold or planned build increment
+- `v093-p2-s6` — Add visible/readable evidence
+- `v093-p2-s7` — Add fallback/error copy
+- `v093-p2-s8` — Add smoke/acceptance checks
+- `v093-p2-s9` — Fix any FAIL results
+- `v093-p2-s10` — Add rollback/rescue notes
+- `v093-p2-s11` — Update roadmap/manifests
+- `v093-p2-s12` — Owner approval gate
+
+#### v093-p3 — Rollback and incident response rehearsal
+
+Status: `planned`
+
+- `v093-p3-s1` — Review owner-facing wording
+- `v093-p3-s2` — Polish labels/routes/status names
+- `v093-p3-s3` — Add rollback notes
+- `v093-p3-s4` — Add rescue/recovery notes
+- `v093-p3-s5` — Update roadmap/manifests
+- `v093-p3-s6` — Run smoke checks
+- `v093-p3-s7` — Record evidence
+- `v093-p3-s8` — Owner phase lock
+
+#### v093-p4 — Smoke checks and beta evidence
+
+Status: `planned`
+
+- `v093-p4-s1` — List required checks
+- `v093-p4-s2` — Add docs existence checks
+- `v093-p4-s3` — Add route/file existence checks
+- `v093-p4-s4` — Add required text checks
+- `v093-p4-s5` — Add JSON validity checks
+- `v093-p4-s6` — Run smoke checks
+- `v093-p4-s7` — Fix any FAIL results
+- `v093-p4-s8` — Record evidence log
+- `v093-p4-s9` — Owner evidence review gate
+
+#### v093-p5 — Phase lock
+
+Status: `planned`
+
+- `v093-p5-s1` — Review all phase evidence
+- `v093-p5-s2` — Run final smoke/regression checks
+- `v093-p5-s3` — Fix any FAIL results
+- `v093-p5-s4` — Update roadmap and manifests
+- `v093-p5-s5` — Update release notes
+- `v093-p5-s6` — Add rollback/rescue summary
+- `v093-p5-s7` — Record owner decision
+- `v093-p5-s8` — Lock phase/version
 
 ### v0.9.4 — Beta AI proposal testing
 
-#### v094-p0 — Beta AI proposal testing
+Expansion focus:
 
-- `v094-p0-s1` — Test client-safe AI signal flow
-- `v094-p0-s2` — Test Master AI proposal flow
-- `v094-p0-s3` — Test Lab AI comparison flow
-- `v094-p0-s4` — Test Thor approval flow
-- `v094-p0-s5` — Keep automatic client AI updates disabled unless separately approved
+```text
+beta opt-in live testing and rollback evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v094-p0 — Beta opt-in scope and consent boundary
+
+Status: `planned`
+
+- `v094-p0-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v094-p0-s2` — Define safety boundary
+- `v094-p0-s3` — Define not-allowed work
+- `v094-p0-s4` — Map affected files/routes/docs
+- `v094-p0-s5` — Add scaffold or planned build increment
+- `v094-p0-s6` — Add visible/readable evidence
+- `v094-p0-s7` — Add fallback/error copy
+- `v094-p0-s8` — Add smoke/acceptance checks
+- `v094-p0-s9` — Fix any FAIL results
+- `v094-p0-s10` — Add rollback/rescue notes
+- `v094-p0-s11` — Update roadmap/manifests
+- `v094-p0-s12` — Owner approval gate
+
+#### v094-p1 — Live-test contract and audit boundary
+
+Status: `planned`
+
+- `v094-p1-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v094-p1-s2` — Define safety boundary
+- `v094-p1-s3` — Define not-allowed work
+- `v094-p1-s4` — Map affected files/routes/docs
+- `v094-p1-s5` — Add scaffold or planned build increment
+- `v094-p1-s6` — Add visible/readable evidence
+- `v094-p1-s7` — Add fallback/error copy
+- `v094-p1-s8` — Add smoke/acceptance checks
+- `v094-p1-s9` — Fix any FAIL results
+- `v094-p1-s10` — Add rollback/rescue notes
+- `v094-p1-s11` — Update roadmap/manifests
+- `v094-p1-s12` — Owner approval gate
+
+#### v094-p2 — Beta read-only/limited-write scaffold
+
+Status: `planned`
+
+- `v094-p2-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v094-p2-s2` — Define safety boundary
+- `v094-p2-s3` — Define not-allowed work
+- `v094-p2-s4` — Map affected files/routes/docs
+- `v094-p2-s5` — Add scaffold or planned build increment
+- `v094-p2-s6` — Add visible/readable evidence
+- `v094-p2-s7` — Add fallback/error copy
+- `v094-p2-s8` — Add smoke/acceptance checks
+- `v094-p2-s9` — Fix any FAIL results
+- `v094-p2-s10` — Add rollback/rescue notes
+- `v094-p2-s11` — Update roadmap/manifests
+- `v094-p2-s12` — Owner approval gate
+
+#### v094-p3 — Rollback and incident response rehearsal
+
+Status: `planned`
+
+- `v094-p3-s1` — Review owner-facing wording
+- `v094-p3-s2` — Polish labels/routes/status names
+- `v094-p3-s3` — Add rollback notes
+- `v094-p3-s4` — Add rescue/recovery notes
+- `v094-p3-s5` — Update roadmap/manifests
+- `v094-p3-s6` — Run smoke checks
+- `v094-p3-s7` — Record evidence
+- `v094-p3-s8` — Owner phase lock
+
+#### v094-p4 — Smoke checks and beta evidence
+
+Status: `planned`
+
+- `v094-p4-s1` — List required checks
+- `v094-p4-s2` — Add docs existence checks
+- `v094-p4-s3` — Add route/file existence checks
+- `v094-p4-s4` — Add required text checks
+- `v094-p4-s5` — Add JSON validity checks
+- `v094-p4-s6` — Run smoke checks
+- `v094-p4-s7` — Fix any FAIL results
+- `v094-p4-s8` — Record evidence log
+- `v094-p4-s9` — Owner evidence review gate
+
+#### v094-p5 — Phase lock
+
+Status: `planned`
+
+- `v094-p5-s1` — Review all phase evidence
+- `v094-p5-s2` — Run final smoke/regression checks
+- `v094-p5-s3` — Fix any FAIL results
+- `v094-p5-s4` — Update roadmap and manifests
+- `v094-p5-s5` — Update release notes
+- `v094-p5-s6` — Add rollback/rescue summary
+- `v094-p5-s7` — Record owner decision
+- `v094-p5-s8` — Lock phase/version
 
 ### v0.9.5 — Beta evidence and feedback
 
-#### v095-p0 — Beta evidence and feedback
+Expansion focus:
 
-- `v095-p0-s1` — Record beta feedback
-- `v095-p0-s2` — Record incidents
-- `v095-p0-s3` — Record successful test runs
-- `v095-p0-s4` — Record rejected/deferred features
-- `v095-p0-s5` — Prepare v1.0 readiness report
+```text
+beta opt-in live testing and rollback evidence
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v095-p0 — Beta opt-in scope and consent boundary
+
+Status: `planned`
+
+- `v095-p0-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v095-p0-s2` — Define safety boundary
+- `v095-p0-s3` — Define not-allowed work
+- `v095-p0-s4` — Map affected files/routes/docs
+- `v095-p0-s5` — Add scaffold or planned build increment
+- `v095-p0-s6` — Add visible/readable evidence
+- `v095-p0-s7` — Add fallback/error copy
+- `v095-p0-s8` — Add smoke/acceptance checks
+- `v095-p0-s9` — Fix any FAIL results
+- `v095-p0-s10` — Add rollback/rescue notes
+- `v095-p0-s11` — Update roadmap/manifests
+- `v095-p0-s12` — Owner approval gate
+
+#### v095-p1 — Live-test contract and audit boundary
+
+Status: `planned`
+
+- `v095-p1-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v095-p1-s2` — Define safety boundary
+- `v095-p1-s3` — Define not-allowed work
+- `v095-p1-s4` — Map affected files/routes/docs
+- `v095-p1-s5` — Add scaffold or planned build increment
+- `v095-p1-s6` — Add visible/readable evidence
+- `v095-p1-s7` — Add fallback/error copy
+- `v095-p1-s8` — Add smoke/acceptance checks
+- `v095-p1-s9` — Fix any FAIL results
+- `v095-p1-s10` — Add rollback/rescue notes
+- `v095-p1-s11` — Update roadmap/manifests
+- `v095-p1-s12` — Owner approval gate
+
+#### v095-p2 — Beta read-only/limited-write scaffold
+
+Status: `planned`
+
+- `v095-p2-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v095-p2-s2` — Define safety boundary
+- `v095-p2-s3` — Define not-allowed work
+- `v095-p2-s4` — Map affected files/routes/docs
+- `v095-p2-s5` — Add scaffold or planned build increment
+- `v095-p2-s6` — Add visible/readable evidence
+- `v095-p2-s7` — Add fallback/error copy
+- `v095-p2-s8` — Add smoke/acceptance checks
+- `v095-p2-s9` — Fix any FAIL results
+- `v095-p2-s10` — Add rollback/rescue notes
+- `v095-p2-s11` — Update roadmap/manifests
+- `v095-p2-s12` — Owner approval gate
+
+#### v095-p3 — Rollback and incident response rehearsal
+
+Status: `planned`
+
+- `v095-p3-s1` — Review owner-facing wording
+- `v095-p3-s2` — Polish labels/routes/status names
+- `v095-p3-s3` — Add rollback notes
+- `v095-p3-s4` — Add rescue/recovery notes
+- `v095-p3-s5` — Update roadmap/manifests
+- `v095-p3-s6` — Run smoke checks
+- `v095-p3-s7` — Record evidence
+- `v095-p3-s8` — Owner phase lock
+
+#### v095-p4 — Smoke checks and beta evidence
+
+Status: `planned`
+
+- `v095-p4-s1` — List required checks
+- `v095-p4-s2` — Add docs existence checks
+- `v095-p4-s3` — Add route/file existence checks
+- `v095-p4-s4` — Add required text checks
+- `v095-p4-s5` — Add JSON validity checks
+- `v095-p4-s6` — Run smoke checks
+- `v095-p4-s7` — Fix any FAIL results
+- `v095-p4-s8` — Record evidence log
+- `v095-p4-s9` — Owner evidence review gate
+
+#### v095-p5 — Phase lock
+
+Status: `planned`
+
+- `v095-p5-s1` — Review all phase evidence
+- `v095-p5-s2` — Run final smoke/regression checks
+- `v095-p5-s3` — Fix any FAIL results
+- `v095-p5-s4` — Update roadmap and manifests
+- `v095-p5-s5` — Update release notes
+- `v095-p5-s6` — Add rollback/rescue summary
+- `v095-p5-s7` — Record owner decision
+- `v095-p5-s8` — Lock phase/version
 
 ### v0.9.6 — Beta stabilization and v1.0 readiness report
 
-#### v096-p0 — Beta stabilization and v1.0 readiness report
+Expansion focus:
 
-- `v096-p0-s1` — Run beta smoke checks
-- `v096-p0-s2` — Verify client opt-in boundaries
-- `v096-p0-s3` — Verify rollback evidence
-- `v096-p0-s4` — Record beta release evidence
-- `v096-p0-s5` — Thor approval gate
+```text
+beta opt-in live testing and rollback evidence
+```
 
-## v1.0.0 — Full Release
+Safety rules:
 
-Goal: Release the first complete Master System as Thor’s private owner/developer command system for the Market Manager Platform.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.0.0` — Full release baseline
-- `v1.0.1` — Master Console finalization
-- `v1.0.2` — Dev Console finalization
-- `v1.0.3` — Master AI finalization
-- `v1.0.4` — Lab AI finalization
-- `v1.0.5` — Edge Node finalization
-- `v1.0.6` — Controlled update system finalization
-- `v1.0.7` — Security/private access finalization
-- `v1.0.8` — Final docs and release evidence
-- `v1.0.9` — Final release lock
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v096-p0 — Beta opt-in scope and consent boundary
+
+Status: `planned`
+
+- `v096-p0-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v096-p0-s2` — Define safety boundary
+- `v096-p0-s3` — Define not-allowed work
+- `v096-p0-s4` — Map affected files/routes/docs
+- `v096-p0-s5` — Add scaffold or planned build increment
+- `v096-p0-s6` — Add visible/readable evidence
+- `v096-p0-s7` — Add fallback/error copy
+- `v096-p0-s8` — Add smoke/acceptance checks
+- `v096-p0-s9` — Fix any FAIL results
+- `v096-p0-s10` — Add rollback/rescue notes
+- `v096-p0-s11` — Update roadmap/manifests
+- `v096-p0-s12` — Owner approval gate
+
+#### v096-p1 — Live-test contract and audit boundary
+
+Status: `planned`
+
+- `v096-p1-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v096-p1-s2` — Define safety boundary
+- `v096-p1-s3` — Define not-allowed work
+- `v096-p1-s4` — Map affected files/routes/docs
+- `v096-p1-s5` — Add scaffold or planned build increment
+- `v096-p1-s6` — Add visible/readable evidence
+- `v096-p1-s7` — Add fallback/error copy
+- `v096-p1-s8` — Add smoke/acceptance checks
+- `v096-p1-s9` — Fix any FAIL results
+- `v096-p1-s10` — Add rollback/rescue notes
+- `v096-p1-s11` — Update roadmap/manifests
+- `v096-p1-s12` — Owner approval gate
+
+#### v096-p2 — Beta read-only/limited-write scaffold
+
+Status: `planned`
+
+- `v096-p2-s1` — Confirm beta opt-in live testing and rollback evidence
+- `v096-p2-s2` — Define safety boundary
+- `v096-p2-s3` — Define not-allowed work
+- `v096-p2-s4` — Map affected files/routes/docs
+- `v096-p2-s5` — Add scaffold or planned build increment
+- `v096-p2-s6` — Add visible/readable evidence
+- `v096-p2-s7` — Add fallback/error copy
+- `v096-p2-s8` — Add smoke/acceptance checks
+- `v096-p2-s9` — Fix any FAIL results
+- `v096-p2-s10` — Add rollback/rescue notes
+- `v096-p2-s11` — Update roadmap/manifests
+- `v096-p2-s12` — Owner approval gate
+
+#### v096-p3 — Rollback and incident response rehearsal
+
+Status: `planned`
+
+- `v096-p3-s1` — Review owner-facing wording
+- `v096-p3-s2` — Polish labels/routes/status names
+- `v096-p3-s3` — Add rollback notes
+- `v096-p3-s4` — Add rescue/recovery notes
+- `v096-p3-s5` — Update roadmap/manifests
+- `v096-p3-s6` — Run smoke checks
+- `v096-p3-s7` — Record evidence
+- `v096-p3-s8` — Owner phase lock
+
+#### v096-p4 — Smoke checks and beta evidence
+
+Status: `planned`
+
+- `v096-p4-s1` — List required checks
+- `v096-p4-s2` — Add docs existence checks
+- `v096-p4-s3` — Add route/file existence checks
+- `v096-p4-s4` — Add required text checks
+- `v096-p4-s5` — Add JSON validity checks
+- `v096-p4-s6` — Run smoke checks
+- `v096-p4-s7` — Fix any FAIL results
+- `v096-p4-s8` — Record evidence log
+- `v096-p4-s9` — Owner evidence review gate
+
+#### v096-p5 — Phase lock
+
+Status: `planned`
+
+- `v096-p5-s1` — Review all phase evidence
+- `v096-p5-s2` — Run final smoke/regression checks
+- `v096-p5-s3` — Fix any FAIL results
+- `v096-p5-s4` — Update roadmap and manifests
+- `v096-p5-s5` — Update release notes
+- `v096-p5-s6` — Add rollback/rescue summary
+- `v096-p5-s7` — Record owner decision
+- `v096-p5-s8` — Lock phase/version
+
+## v1.0.x — Release Readiness
 
 ### v1.0.0 — Full release baseline
 
-#### v100-p0 — Full release baseline
+Expansion focus:
 
-- `v100-p0-s1` — Review v0.1 through v0.9 evidence
-- `v100-p0-s2` — Review all deferred items
-- `v100-p0-s3` — Decide what must ship in v1.0
-- `v100-p0-s4` — Decide what moves to v1.1+
-- `v100-p0-s5` — Thor approval to begin v1.0
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v100-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v100-p0-s1` — Review all phase evidence
+- `v100-p0-s2` — Run final smoke/regression checks
+- `v100-p0-s3` — Fix any FAIL results
+- `v100-p0-s4` — Update roadmap and manifests
+- `v100-p0-s5` — Update release notes
+- `v100-p0-s6` — Add rollback/rescue summary
+- `v100-p0-s7` — Record owner decision
+- `v100-p0-s8` — Lock phase/version
+
+#### v100-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v100-p1-s1` — Review all phase evidence
+- `v100-p1-s2` — Run final smoke/regression checks
+- `v100-p1-s3` — Fix any FAIL results
+- `v100-p1-s4` — Update roadmap and manifests
+- `v100-p1-s5` — Update release notes
+- `v100-p1-s6` — Add rollback/rescue summary
+- `v100-p1-s7` — Record owner decision
+- `v100-p1-s8` — Lock phase/version
+
+#### v100-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v100-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v100-p2-s2` — Define safety boundary
+- `v100-p2-s3` — Define not-allowed work
+- `v100-p2-s4` — Map affected files/routes/docs
+- `v100-p2-s5` — Add scaffold or planned build increment
+- `v100-p2-s6` — Add visible/readable evidence
+- `v100-p2-s7` — Add fallback/error copy
+- `v100-p2-s8` — Add smoke/acceptance checks
+- `v100-p2-s9` — Fix any FAIL results
+- `v100-p2-s10` — Add rollback/rescue notes
+- `v100-p2-s11` — Update roadmap/manifests
+- `v100-p2-s12` — Owner approval gate
+
+#### v100-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v100-p3-s1` — List required checks
+- `v100-p3-s2` — Add docs existence checks
+- `v100-p3-s3` — Add route/file existence checks
+- `v100-p3-s4` — Add required text checks
+- `v100-p3-s5` — Add JSON validity checks
+- `v100-p3-s6` — Run smoke checks
+- `v100-p3-s7` — Fix any FAIL results
+- `v100-p3-s8` — Record evidence log
+- `v100-p3-s9` — Owner evidence review gate
+
+#### v100-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v100-p4-s1` — Review owner-facing wording
+- `v100-p4-s2` — Polish labels/routes/status names
+- `v100-p4-s3` — Add rollback notes
+- `v100-p4-s4` — Add rescue/recovery notes
+- `v100-p4-s5` — Update roadmap/manifests
+- `v100-p4-s6` — Run smoke checks
+- `v100-p4-s7` — Record evidence
+- `v100-p4-s8` — Owner phase lock
+
+#### v100-p5 — Owner release lock
+
+Status: `planned`
+
+- `v100-p5-s1` — Review all phase evidence
+- `v100-p5-s2` — Run final smoke/regression checks
+- `v100-p5-s3` — Fix any FAIL results
+- `v100-p5-s4` — Update roadmap and manifests
+- `v100-p5-s5` — Update release notes
+- `v100-p5-s6` — Add rollback/rescue summary
+- `v100-p5-s7` — Record owner decision
+- `v100-p5-s8` — Lock phase/version
 
 ### v1.0.1 — Master Console finalization
 
-#### v101-p0 — Master Console finalization
+Expansion focus:
 
-- `v101-p0-s1` — Finalize app registry
-- `v101-p0-s2` — Finalize environment registry
-- `v101-p0-s3` — Finalize backup/restore tracking
-- `v101-p0-s4` — Finalize release/migration evidence
-- `v101-p0-s5` — Finalize audit/settings pages
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v101-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v101-p0-s1` — Review all phase evidence
+- `v101-p0-s2` — Run final smoke/regression checks
+- `v101-p0-s3` — Fix any FAIL results
+- `v101-p0-s4` — Update roadmap and manifests
+- `v101-p0-s5` — Update release notes
+- `v101-p0-s6` — Add rollback/rescue summary
+- `v101-p0-s7` — Record owner decision
+- `v101-p0-s8` — Lock phase/version
+
+#### v101-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v101-p1-s1` — Review all phase evidence
+- `v101-p1-s2` — Run final smoke/regression checks
+- `v101-p1-s3` — Fix any FAIL results
+- `v101-p1-s4` — Update roadmap and manifests
+- `v101-p1-s5` — Update release notes
+- `v101-p1-s6` — Add rollback/rescue summary
+- `v101-p1-s7` — Record owner decision
+- `v101-p1-s8` — Lock phase/version
+
+#### v101-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v101-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v101-p2-s2` — Define safety boundary
+- `v101-p2-s3` — Define not-allowed work
+- `v101-p2-s4` — Map affected files/routes/docs
+- `v101-p2-s5` — Add scaffold or planned build increment
+- `v101-p2-s6` — Add visible/readable evidence
+- `v101-p2-s7` — Add fallback/error copy
+- `v101-p2-s8` — Add smoke/acceptance checks
+- `v101-p2-s9` — Fix any FAIL results
+- `v101-p2-s10` — Add rollback/rescue notes
+- `v101-p2-s11` — Update roadmap/manifests
+- `v101-p2-s12` — Owner approval gate
+
+#### v101-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v101-p3-s1` — List required checks
+- `v101-p3-s2` — Add docs existence checks
+- `v101-p3-s3` — Add route/file existence checks
+- `v101-p3-s4` — Add required text checks
+- `v101-p3-s5` — Add JSON validity checks
+- `v101-p3-s6` — Run smoke checks
+- `v101-p3-s7` — Fix any FAIL results
+- `v101-p3-s8` — Record evidence log
+- `v101-p3-s9` — Owner evidence review gate
+
+#### v101-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v101-p4-s1` — Review owner-facing wording
+- `v101-p4-s2` — Polish labels/routes/status names
+- `v101-p4-s3` — Add rollback notes
+- `v101-p4-s4` — Add rescue/recovery notes
+- `v101-p4-s5` — Update roadmap/manifests
+- `v101-p4-s6` — Run smoke checks
+- `v101-p4-s7` — Record evidence
+- `v101-p4-s8` — Owner phase lock
+
+#### v101-p5 — Owner release lock
+
+Status: `planned`
+
+- `v101-p5-s1` — Review all phase evidence
+- `v101-p5-s2` — Run final smoke/regression checks
+- `v101-p5-s3` — Fix any FAIL results
+- `v101-p5-s4` — Update roadmap and manifests
+- `v101-p5-s5` — Update release notes
+- `v101-p5-s6` — Add rollback/rescue summary
+- `v101-p5-s7` — Record owner decision
+- `v101-p5-s8` — Lock phase/version
 
 ### v1.0.2 — Dev Console finalization
 
-#### v102-p0 — Dev Console finalization
+Expansion focus:
 
-- `v102-p0-s1` — Finalize dev focus dashboard
-- `v102-p0-s2` — Finalize cycles/modules tracking
-- `v102-p0-s3` — Finalize blockers/bugs tracking
-- `v102-p0-s4` — Finalize prompts/deferred tracking
-- `v102-p0-s5` — Finalize acceptance/evidence tracking
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v102-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v102-p0-s1` — Review all phase evidence
+- `v102-p0-s2` — Run final smoke/regression checks
+- `v102-p0-s3` — Fix any FAIL results
+- `v102-p0-s4` — Update roadmap and manifests
+- `v102-p0-s5` — Update release notes
+- `v102-p0-s6` — Add rollback/rescue summary
+- `v102-p0-s7` — Record owner decision
+- `v102-p0-s8` — Lock phase/version
+
+#### v102-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v102-p1-s1` — Review all phase evidence
+- `v102-p1-s2` — Run final smoke/regression checks
+- `v102-p1-s3` — Fix any FAIL results
+- `v102-p1-s4` — Update roadmap and manifests
+- `v102-p1-s5` — Update release notes
+- `v102-p1-s6` — Add rollback/rescue summary
+- `v102-p1-s7` — Record owner decision
+- `v102-p1-s8` — Lock phase/version
+
+#### v102-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v102-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v102-p2-s2` — Define safety boundary
+- `v102-p2-s3` — Define not-allowed work
+- `v102-p2-s4` — Map affected files/routes/docs
+- `v102-p2-s5` — Add scaffold or planned build increment
+- `v102-p2-s6` — Add visible/readable evidence
+- `v102-p2-s7` — Add fallback/error copy
+- `v102-p2-s8` — Add smoke/acceptance checks
+- `v102-p2-s9` — Fix any FAIL results
+- `v102-p2-s10` — Add rollback/rescue notes
+- `v102-p2-s11` — Update roadmap/manifests
+- `v102-p2-s12` — Owner approval gate
+
+#### v102-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v102-p3-s1` — List required checks
+- `v102-p3-s2` — Add docs existence checks
+- `v102-p3-s3` — Add route/file existence checks
+- `v102-p3-s4` — Add required text checks
+- `v102-p3-s5` — Add JSON validity checks
+- `v102-p3-s6` — Run smoke checks
+- `v102-p3-s7` — Fix any FAIL results
+- `v102-p3-s8` — Record evidence log
+- `v102-p3-s9` — Owner evidence review gate
+
+#### v102-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v102-p4-s1` — Review owner-facing wording
+- `v102-p4-s2` — Polish labels/routes/status names
+- `v102-p4-s3` — Add rollback notes
+- `v102-p4-s4` — Add rescue/recovery notes
+- `v102-p4-s5` — Update roadmap/manifests
+- `v102-p4-s6` — Run smoke checks
+- `v102-p4-s7` — Record evidence
+- `v102-p4-s8` — Owner phase lock
+
+#### v102-p5 — Owner release lock
+
+Status: `planned`
+
+- `v102-p5-s1` — Review all phase evidence
+- `v102-p5-s2` — Run final smoke/regression checks
+- `v102-p5-s3` — Fix any FAIL results
+- `v102-p5-s4` — Update roadmap and manifests
+- `v102-p5-s5` — Update release notes
+- `v102-p5-s6` — Add rollback/rescue summary
+- `v102-p5-s7` — Record owner decision
+- `v102-p5-s8` — Lock phase/version
 
 ### v1.0.3 — Master AI finalization
 
-#### v103-p0 — Master AI finalization
+Expansion focus:
 
-- `v103-p0-s1` — Finalize signal intake
-- `v103-p0-s2` — Finalize proposal workflow
-- `v103-p0-s3` — Finalize knowledge/prompt/eval tracking
-- `v103-p0-s4` — Finalize approval workflow
-- `v103-p0-s5` — Confirm no silent production self-change
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v103-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v103-p0-s1` — Review all phase evidence
+- `v103-p0-s2` — Run final smoke/regression checks
+- `v103-p0-s3` — Fix any FAIL results
+- `v103-p0-s4` — Update roadmap and manifests
+- `v103-p0-s5` — Update release notes
+- `v103-p0-s6` — Add rollback/rescue summary
+- `v103-p0-s7` — Record owner decision
+- `v103-p0-s8` — Lock phase/version
+
+#### v103-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v103-p1-s1` — Review all phase evidence
+- `v103-p1-s2` — Run final smoke/regression checks
+- `v103-p1-s3` — Fix any FAIL results
+- `v103-p1-s4` — Update roadmap and manifests
+- `v103-p1-s5` — Update release notes
+- `v103-p1-s6` — Add rollback/rescue summary
+- `v103-p1-s7` — Record owner decision
+- `v103-p1-s8` — Lock phase/version
+
+#### v103-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v103-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v103-p2-s2` — Define safety boundary
+- `v103-p2-s3` — Define not-allowed work
+- `v103-p2-s4` — Map affected files/routes/docs
+- `v103-p2-s5` — Add scaffold or planned build increment
+- `v103-p2-s6` — Add visible/readable evidence
+- `v103-p2-s7` — Add fallback/error copy
+- `v103-p2-s8` — Add smoke/acceptance checks
+- `v103-p2-s9` — Fix any FAIL results
+- `v103-p2-s10` — Add rollback/rescue notes
+- `v103-p2-s11` — Update roadmap/manifests
+- `v103-p2-s12` — Owner approval gate
+
+#### v103-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v103-p3-s1` — List required checks
+- `v103-p3-s2` — Add docs existence checks
+- `v103-p3-s3` — Add route/file existence checks
+- `v103-p3-s4` — Add required text checks
+- `v103-p3-s5` — Add JSON validity checks
+- `v103-p3-s6` — Run smoke checks
+- `v103-p3-s7` — Fix any FAIL results
+- `v103-p3-s8` — Record evidence log
+- `v103-p3-s9` — Owner evidence review gate
+
+#### v103-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v103-p4-s1` — Review owner-facing wording
+- `v103-p4-s2` — Polish labels/routes/status names
+- `v103-p4-s3` — Add rollback notes
+- `v103-p4-s4` — Add rescue/recovery notes
+- `v103-p4-s5` — Update roadmap/manifests
+- `v103-p4-s6` — Run smoke checks
+- `v103-p4-s7` — Record evidence
+- `v103-p4-s8` — Owner phase lock
+
+#### v103-p5 — Owner release lock
+
+Status: `planned`
+
+- `v103-p5-s1` — Review all phase evidence
+- `v103-p5-s2` — Run final smoke/regression checks
+- `v103-p5-s3` — Fix any FAIL results
+- `v103-p5-s4` — Update roadmap and manifests
+- `v103-p5-s5` — Update release notes
+- `v103-p5-s6` — Add rollback/rescue summary
+- `v103-p5-s7` — Record owner decision
+- `v103-p5-s8` — Lock phase/version
 
 ### v1.0.4 — Lab AI finalization
 
-#### v104-p0 — Lab AI finalization
+Expansion focus:
 
-- `v104-p0-s1` — Finalize experiment registry
-- `v104-p0-s2` — Finalize model/test run tracking
-- `v104-p0-s3` — Finalize results review
-- `v104-p0-s4` — Finalize visualizer
-- `v104-p0-s5` — Confirm Lab AI cannot touch production
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v104-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v104-p0-s1` — Review all phase evidence
+- `v104-p0-s2` — Run final smoke/regression checks
+- `v104-p0-s3` — Fix any FAIL results
+- `v104-p0-s4` — Update roadmap and manifests
+- `v104-p0-s5` — Update release notes
+- `v104-p0-s6` — Add rollback/rescue summary
+- `v104-p0-s7` — Record owner decision
+- `v104-p0-s8` — Lock phase/version
+
+#### v104-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v104-p1-s1` — Review all phase evidence
+- `v104-p1-s2` — Run final smoke/regression checks
+- `v104-p1-s3` — Fix any FAIL results
+- `v104-p1-s4` — Update roadmap and manifests
+- `v104-p1-s5` — Update release notes
+- `v104-p1-s6` — Add rollback/rescue summary
+- `v104-p1-s7` — Record owner decision
+- `v104-p1-s8` — Lock phase/version
+
+#### v104-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v104-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v104-p2-s2` — Define safety boundary
+- `v104-p2-s3` — Define not-allowed work
+- `v104-p2-s4` — Map affected files/routes/docs
+- `v104-p2-s5` — Add scaffold or planned build increment
+- `v104-p2-s6` — Add visible/readable evidence
+- `v104-p2-s7` — Add fallback/error copy
+- `v104-p2-s8` — Add smoke/acceptance checks
+- `v104-p2-s9` — Fix any FAIL results
+- `v104-p2-s10` — Add rollback/rescue notes
+- `v104-p2-s11` — Update roadmap/manifests
+- `v104-p2-s12` — Owner approval gate
+
+#### v104-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v104-p3-s1` — List required checks
+- `v104-p3-s2` — Add docs existence checks
+- `v104-p3-s3` — Add route/file existence checks
+- `v104-p3-s4` — Add required text checks
+- `v104-p3-s5` — Add JSON validity checks
+- `v104-p3-s6` — Run smoke checks
+- `v104-p3-s7` — Fix any FAIL results
+- `v104-p3-s8` — Record evidence log
+- `v104-p3-s9` — Owner evidence review gate
+
+#### v104-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v104-p4-s1` — Review owner-facing wording
+- `v104-p4-s2` — Polish labels/routes/status names
+- `v104-p4-s3` — Add rollback notes
+- `v104-p4-s4` — Add rescue/recovery notes
+- `v104-p4-s5` — Update roadmap/manifests
+- `v104-p4-s6` — Run smoke checks
+- `v104-p4-s7` — Record evidence
+- `v104-p4-s8` — Owner phase lock
+
+#### v104-p5 — Owner release lock
+
+Status: `planned`
+
+- `v104-p5-s1` — Review all phase evidence
+- `v104-p5-s2` — Run final smoke/regression checks
+- `v104-p5-s3` — Fix any FAIL results
+- `v104-p5-s4` — Update roadmap and manifests
+- `v104-p5-s5` — Update release notes
+- `v104-p5-s6` — Add rollback/rescue summary
+- `v104-p5-s7` — Record owner decision
+- `v104-p5-s8` — Lock phase/version
 
 ### v1.0.5 — Edge Node finalization
 
-#### v105-p0 — Edge Node finalization
+Expansion focus:
 
-- `v105-p0-s1` — Finalize edge node registry
-- `v105-p0-s2` — Finalize heartbeat tracking
-- `v105-p0-s3` — Finalize reachability checks
-- `v105-p0-s4` — Finalize backup path monitor
-- `v105-p0-s5` — Finalize canary target rules
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v105-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v105-p0-s1` — Review all phase evidence
+- `v105-p0-s2` — Run final smoke/regression checks
+- `v105-p0-s3` — Fix any FAIL results
+- `v105-p0-s4` — Update roadmap and manifests
+- `v105-p0-s5` — Update release notes
+- `v105-p0-s6` — Add rollback/rescue summary
+- `v105-p0-s7` — Record owner decision
+- `v105-p0-s8` — Lock phase/version
+
+#### v105-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v105-p1-s1` — Review all phase evidence
+- `v105-p1-s2` — Run final smoke/regression checks
+- `v105-p1-s3` — Fix any FAIL results
+- `v105-p1-s4` — Update roadmap and manifests
+- `v105-p1-s5` — Update release notes
+- `v105-p1-s6` — Add rollback/rescue summary
+- `v105-p1-s7` — Record owner decision
+- `v105-p1-s8` — Lock phase/version
+
+#### v105-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v105-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v105-p2-s2` — Define safety boundary
+- `v105-p2-s3` — Define not-allowed work
+- `v105-p2-s4` — Map affected files/routes/docs
+- `v105-p2-s5` — Add scaffold or planned build increment
+- `v105-p2-s6` — Add visible/readable evidence
+- `v105-p2-s7` — Add fallback/error copy
+- `v105-p2-s8` — Add smoke/acceptance checks
+- `v105-p2-s9` — Fix any FAIL results
+- `v105-p2-s10` — Add rollback/rescue notes
+- `v105-p2-s11` — Update roadmap/manifests
+- `v105-p2-s12` — Owner approval gate
+
+#### v105-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v105-p3-s1` — List required checks
+- `v105-p3-s2` — Add docs existence checks
+- `v105-p3-s3` — Add route/file existence checks
+- `v105-p3-s4` — Add required text checks
+- `v105-p3-s5` — Add JSON validity checks
+- `v105-p3-s6` — Run smoke checks
+- `v105-p3-s7` — Fix any FAIL results
+- `v105-p3-s8` — Record evidence log
+- `v105-p3-s9` — Owner evidence review gate
+
+#### v105-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v105-p4-s1` — Review owner-facing wording
+- `v105-p4-s2` — Polish labels/routes/status names
+- `v105-p4-s3` — Add rollback notes
+- `v105-p4-s4` — Add rescue/recovery notes
+- `v105-p4-s5` — Update roadmap/manifests
+- `v105-p4-s6` — Run smoke checks
+- `v105-p4-s7` — Record evidence
+- `v105-p4-s8` — Owner phase lock
+
+#### v105-p5 — Owner release lock
+
+Status: `planned`
+
+- `v105-p5-s1` — Review all phase evidence
+- `v105-p5-s2` — Run final smoke/regression checks
+- `v105-p5-s3` — Fix any FAIL results
+- `v105-p5-s4` — Update roadmap and manifests
+- `v105-p5-s5` — Update release notes
+- `v105-p5-s6` — Add rollback/rescue summary
+- `v105-p5-s7` — Record owner decision
+- `v105-p5-s8` — Lock phase/version
 
 ### v1.0.6 — Controlled update system finalization
 
-#### v106-p0 — Controlled update system finalization
+Expansion focus:
 
-- `v106-p0-s1` — Finalize preflight checks
-- `v106-p0-s2` — Finalize backup verification
-- `v106-p0-s3` — Finalize health verification
-- `v106-p0-s4` — Finalize migration checks
-- `v106-p0-s5` — Finalize rollback planning
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v106-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v106-p0-s1` — Review all phase evidence
+- `v106-p0-s2` — Run final smoke/regression checks
+- `v106-p0-s3` — Fix any FAIL results
+- `v106-p0-s4` — Update roadmap and manifests
+- `v106-p0-s5` — Update release notes
+- `v106-p0-s6` — Add rollback/rescue summary
+- `v106-p0-s7` — Record owner decision
+- `v106-p0-s8` — Lock phase/version
+
+#### v106-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v106-p1-s1` — Review all phase evidence
+- `v106-p1-s2` — Run final smoke/regression checks
+- `v106-p1-s3` — Fix any FAIL results
+- `v106-p1-s4` — Update roadmap and manifests
+- `v106-p1-s5` — Update release notes
+- `v106-p1-s6` — Add rollback/rescue summary
+- `v106-p1-s7` — Record owner decision
+- `v106-p1-s8` — Lock phase/version
+
+#### v106-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v106-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v106-p2-s2` — Define safety boundary
+- `v106-p2-s3` — Define not-allowed work
+- `v106-p2-s4` — Map affected files/routes/docs
+- `v106-p2-s5` — Add scaffold or planned build increment
+- `v106-p2-s6` — Add visible/readable evidence
+- `v106-p2-s7` — Add fallback/error copy
+- `v106-p2-s8` — Add smoke/acceptance checks
+- `v106-p2-s9` — Fix any FAIL results
+- `v106-p2-s10` — Add rollback/rescue notes
+- `v106-p2-s11` — Update roadmap/manifests
+- `v106-p2-s12` — Owner approval gate
+
+#### v106-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v106-p3-s1` — List required checks
+- `v106-p3-s2` — Add docs existence checks
+- `v106-p3-s3` — Add route/file existence checks
+- `v106-p3-s4` — Add required text checks
+- `v106-p3-s5` — Add JSON validity checks
+- `v106-p3-s6` — Run smoke checks
+- `v106-p3-s7` — Fix any FAIL results
+- `v106-p3-s8` — Record evidence log
+- `v106-p3-s9` — Owner evidence review gate
+
+#### v106-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v106-p4-s1` — Review owner-facing wording
+- `v106-p4-s2` — Polish labels/routes/status names
+- `v106-p4-s3` — Add rollback notes
+- `v106-p4-s4` — Add rescue/recovery notes
+- `v106-p4-s5` — Update roadmap/manifests
+- `v106-p4-s6` — Run smoke checks
+- `v106-p4-s7` — Record evidence
+- `v106-p4-s8` — Owner phase lock
+
+#### v106-p5 — Owner release lock
+
+Status: `planned`
+
+- `v106-p5-s1` — Review all phase evidence
+- `v106-p5-s2` — Run final smoke/regression checks
+- `v106-p5-s3` — Fix any FAIL results
+- `v106-p5-s4` — Update roadmap and manifests
+- `v106-p5-s5` — Update release notes
+- `v106-p5-s6` — Add rollback/rescue summary
+- `v106-p5-s7` — Record owner decision
+- `v106-p5-s8` — Lock phase/version
 
 ### v1.0.7 — Security/private access finalization
 
-#### v107-p0 — Security/private access finalization
+Expansion focus:
 
-- `v107-p0-s1` — Confirm Master System is private owner/developer-only
-- `v107-p0-s2` — Confirm no customer/vendor/supplier exposure
-- `v107-p0-s3` — Confirm route access protections
-- `v107-p0-s4` — Confirm audit logging
-- `v107-p0-s5` — Confirm dangerous automation gates
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v107-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v107-p0-s1` — Review all phase evidence
+- `v107-p0-s2` — Run final smoke/regression checks
+- `v107-p0-s3` — Fix any FAIL results
+- `v107-p0-s4` — Update roadmap and manifests
+- `v107-p0-s5` — Update release notes
+- `v107-p0-s6` — Add rollback/rescue summary
+- `v107-p0-s7` — Record owner decision
+- `v107-p0-s8` — Lock phase/version
+
+#### v107-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v107-p1-s1` — Review all phase evidence
+- `v107-p1-s2` — Run final smoke/regression checks
+- `v107-p1-s3` — Fix any FAIL results
+- `v107-p1-s4` — Update roadmap and manifests
+- `v107-p1-s5` — Update release notes
+- `v107-p1-s6` — Add rollback/rescue summary
+- `v107-p1-s7` — Record owner decision
+- `v107-p1-s8` — Lock phase/version
+
+#### v107-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v107-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v107-p2-s2` — Define safety boundary
+- `v107-p2-s3` — Define not-allowed work
+- `v107-p2-s4` — Map affected files/routes/docs
+- `v107-p2-s5` — Add scaffold or planned build increment
+- `v107-p2-s6` — Add visible/readable evidence
+- `v107-p2-s7` — Add fallback/error copy
+- `v107-p2-s8` — Add smoke/acceptance checks
+- `v107-p2-s9` — Fix any FAIL results
+- `v107-p2-s10` — Add rollback/rescue notes
+- `v107-p2-s11` — Update roadmap/manifests
+- `v107-p2-s12` — Owner approval gate
+
+#### v107-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v107-p3-s1` — List required checks
+- `v107-p3-s2` — Add docs existence checks
+- `v107-p3-s3` — Add route/file existence checks
+- `v107-p3-s4` — Add required text checks
+- `v107-p3-s5` — Add JSON validity checks
+- `v107-p3-s6` — Run smoke checks
+- `v107-p3-s7` — Fix any FAIL results
+- `v107-p3-s8` — Record evidence log
+- `v107-p3-s9` — Owner evidence review gate
+
+#### v107-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v107-p4-s1` — Review owner-facing wording
+- `v107-p4-s2` — Polish labels/routes/status names
+- `v107-p4-s3` — Add rollback notes
+- `v107-p4-s4` — Add rescue/recovery notes
+- `v107-p4-s5` — Update roadmap/manifests
+- `v107-p4-s6` — Run smoke checks
+- `v107-p4-s7` — Record evidence
+- `v107-p4-s8` — Owner phase lock
+
+#### v107-p5 — Owner release lock
+
+Status: `planned`
+
+- `v107-p5-s1` — Review all phase evidence
+- `v107-p5-s2` — Run final smoke/regression checks
+- `v107-p5-s3` — Fix any FAIL results
+- `v107-p5-s4` — Update roadmap and manifests
+- `v107-p5-s5` — Update release notes
+- `v107-p5-s6` — Add rollback/rescue summary
+- `v107-p5-s7` — Record owner decision
+- `v107-p5-s8` — Lock phase/version
 
 ### v1.0.8 — Final docs and release evidence
 
-#### v108-p0 — Final docs and release evidence
+Expansion focus:
 
-- `v108-p0-s1` — Finalize README
-- `v108-p0-s2` — Finalize architecture docs
-- `v108-p0-s3` — Finalize AI docs
-- `v108-p0-s4` — Finalize release notes
-- `v108-p0-s5` — Finalize acceptance checklist
+```text
+release readiness, release locks, and final owner gates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v108-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v108-p0-s1` — Review all phase evidence
+- `v108-p0-s2` — Run final smoke/regression checks
+- `v108-p0-s3` — Fix any FAIL results
+- `v108-p0-s4` — Update roadmap and manifests
+- `v108-p0-s5` — Update release notes
+- `v108-p0-s6` — Add rollback/rescue summary
+- `v108-p0-s7` — Record owner decision
+- `v108-p0-s8` — Lock phase/version
+
+#### v108-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v108-p1-s1` — Review all phase evidence
+- `v108-p1-s2` — Run final smoke/regression checks
+- `v108-p1-s3` — Fix any FAIL results
+- `v108-p1-s4` — Update roadmap and manifests
+- `v108-p1-s5` — Update release notes
+- `v108-p1-s6` — Add rollback/rescue summary
+- `v108-p1-s7` — Record owner decision
+- `v108-p1-s8` — Lock phase/version
+
+#### v108-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v108-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v108-p2-s2` — Define safety boundary
+- `v108-p2-s3` — Define not-allowed work
+- `v108-p2-s4` — Map affected files/routes/docs
+- `v108-p2-s5` — Add scaffold or planned build increment
+- `v108-p2-s6` — Add visible/readable evidence
+- `v108-p2-s7` — Add fallback/error copy
+- `v108-p2-s8` — Add smoke/acceptance checks
+- `v108-p2-s9` — Fix any FAIL results
+- `v108-p2-s10` — Add rollback/rescue notes
+- `v108-p2-s11` — Update roadmap/manifests
+- `v108-p2-s12` — Owner approval gate
+
+#### v108-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v108-p3-s1` — List required checks
+- `v108-p3-s2` — Add docs existence checks
+- `v108-p3-s3` — Add route/file existence checks
+- `v108-p3-s4` — Add required text checks
+- `v108-p3-s5` — Add JSON validity checks
+- `v108-p3-s6` — Run smoke checks
+- `v108-p3-s7` — Fix any FAIL results
+- `v108-p3-s8` — Record evidence log
+- `v108-p3-s9` — Owner evidence review gate
+
+#### v108-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v108-p4-s1` — Review owner-facing wording
+- `v108-p4-s2` — Polish labels/routes/status names
+- `v108-p4-s3` — Add rollback notes
+- `v108-p4-s4` — Add rescue/recovery notes
+- `v108-p4-s5` — Update roadmap/manifests
+- `v108-p4-s6` — Run smoke checks
+- `v108-p4-s7` — Record evidence
+- `v108-p4-s8` — Owner phase lock
+
+#### v108-p5 — Owner release lock
+
+Status: `planned`
+
+- `v108-p5-s1` — Review all phase evidence
+- `v108-p5-s2` — Run final smoke/regression checks
+- `v108-p5-s3` — Fix any FAIL results
+- `v108-p5-s4` — Update roadmap and manifests
+- `v108-p5-s5` — Update release notes
+- `v108-p5-s6` — Add rollback/rescue summary
+- `v108-p5-s7` — Record owner decision
+- `v108-p5-s8` — Lock phase/version
 
 ### v1.0.9 — Final release lock
 
-#### v109-p0 — Final release lock
+Expansion focus:
 
-- `v109-p0-s1` — Run full v1.0 smoke check
-- `v109-p0-s2` — Run full route check
-- `v109-p0-s3` — Run full docs check
-- `v109-p0-s4` — Record final release evidence
-- `v109-p0-s5` — Thor final approval gate
+```text
+release readiness, release locks, and final owner gates
+```
 
-## v1.1.0 — Hardening and Admin Comfort
+Safety rules:
 
-Goal: Make the Master System easier, safer, and more comfortable for Thor to use daily.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.1.0` — Hardening baseline
-- `v1.1.1` — UI comfort polish
-- `v1.1.2` — Better warnings and confirmations
-- `v1.1.3` — Improved evidence viewer
-- `v1.1.4` — Better roadmap filters
-- `v1.1.5` — v1.1 stabilization
-- `v1.1.6` — Project Registry visibility planning
-- `v1.1.7` — Windows client planning
-- `v1.1.8` — Android client planning
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v109-p0 — Release scope and ship/no-ship criteria
+
+Status: `planned`
+
+- `v109-p0-s1` — Review all phase evidence
+- `v109-p0-s2` — Run final smoke/regression checks
+- `v109-p0-s3` — Fix any FAIL results
+- `v109-p0-s4` — Update roadmap and manifests
+- `v109-p0-s5` — Update release notes
+- `v109-p0-s6` — Add rollback/rescue summary
+- `v109-p0-s7` — Record owner decision
+- `v109-p0-s8` — Lock phase/version
+
+#### v109-p1 — Release candidate build and evidence
+
+Status: `planned`
+
+- `v109-p1-s1` — Review all phase evidence
+- `v109-p1-s2` — Run final smoke/regression checks
+- `v109-p1-s3` — Fix any FAIL results
+- `v109-p1-s4` — Update roadmap and manifests
+- `v109-p1-s5` — Update release notes
+- `v109-p1-s6` — Add rollback/rescue summary
+- `v109-p1-s7` — Record owner decision
+- `v109-p1-s8` — Lock phase/version
+
+#### v109-p2 — Docs/support/admin readiness
+
+Status: `planned`
+
+- `v109-p2-s1` — Confirm release readiness, release locks, and final owner gates
+- `v109-p2-s2` — Define safety boundary
+- `v109-p2-s3` — Define not-allowed work
+- `v109-p2-s4` — Map affected files/routes/docs
+- `v109-p2-s5` — Add scaffold or planned build increment
+- `v109-p2-s6` — Add visible/readable evidence
+- `v109-p2-s7` — Add fallback/error copy
+- `v109-p2-s8` — Add smoke/acceptance checks
+- `v109-p2-s9` — Fix any FAIL results
+- `v109-p2-s10` — Add rollback/rescue notes
+- `v109-p2-s11` — Update roadmap/manifests
+- `v109-p2-s12` — Owner approval gate
+
+#### v109-p3 — Final smoke/regression verification
+
+Status: `planned`
+
+- `v109-p3-s1` — List required checks
+- `v109-p3-s2` — Add docs existence checks
+- `v109-p3-s3` — Add route/file existence checks
+- `v109-p3-s4` — Add required text checks
+- `v109-p3-s5` — Add JSON validity checks
+- `v109-p3-s6` — Run smoke checks
+- `v109-p3-s7` — Fix any FAIL results
+- `v109-p3-s8` — Record evidence log
+- `v109-p3-s9` — Owner evidence review gate
+
+#### v109-p4 — Rollback/rescue and recovery rehearsal
+
+Status: `planned`
+
+- `v109-p4-s1` — Review owner-facing wording
+- `v109-p4-s2` — Polish labels/routes/status names
+- `v109-p4-s3` — Add rollback notes
+- `v109-p4-s4` — Add rescue/recovery notes
+- `v109-p4-s5` — Update roadmap/manifests
+- `v109-p4-s6` — Run smoke checks
+- `v109-p4-s7` — Record evidence
+- `v109-p4-s8` — Owner phase lock
+
+#### v109-p5 — Owner release lock
+
+Status: `planned`
+
+- `v109-p5-s1` — Review all phase evidence
+- `v109-p5-s2` — Run final smoke/regression checks
+- `v109-p5-s3` — Fix any FAIL results
+- `v109-p5-s4` — Update roadmap and manifests
+- `v109-p5-s5` — Update release notes
+- `v109-p5-s6` — Add rollback/rescue summary
+- `v109-p5-s7` — Record owner decision
+- `v109-p5-s8` — Lock phase/version
+
+## v1.1.x — Hardening
 
 ### v1.1.0 — Hardening baseline
 
-#### v110-p0 — Hardening baseline
+Expansion focus:
 
-- `v110-p0-s1` — Review v1.0 user pain points
-- `v110-p0-s2` — Identify confusing workflows
-- `v110-p0-s3` — Identify safety warning improvements
-- `v110-p0-s4` — Identify dashboard polish needs
-- `v110-p0-s5` — Thor approval to begin
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v110-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v110-p0-s1` — Review owner-facing wording
+- `v110-p0-s2` — Polish labels/routes/status names
+- `v110-p0-s3` — Add rollback notes
+- `v110-p0-s4` — Add rescue/recovery notes
+- `v110-p0-s5` — Update roadmap/manifests
+- `v110-p0-s6` — Run smoke checks
+- `v110-p0-s7` — Record evidence
+- `v110-p0-s8` — Owner phase lock
+
+#### v110-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v110-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v110-p1-s2` — Define safety boundary
+- `v110-p1-s3` — Define not-allowed work
+- `v110-p1-s4` — Map affected files/routes/docs
+- `v110-p1-s5` — Add scaffold or planned build increment
+- `v110-p1-s6` — Add visible/readable evidence
+- `v110-p1-s7` — Add fallback/error copy
+- `v110-p1-s8` — Add smoke/acceptance checks
+- `v110-p1-s9` — Fix any FAIL results
+- `v110-p1-s10` — Add rollback/rescue notes
+- `v110-p1-s11` — Update roadmap/manifests
+- `v110-p1-s12` — Owner approval gate
+
+#### v110-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v110-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v110-p2-s2` — Define safety boundary
+- `v110-p2-s3` — Define not-allowed work
+- `v110-p2-s4` — Map affected files/routes/docs
+- `v110-p2-s5` — Add scaffold or planned build increment
+- `v110-p2-s6` — Add visible/readable evidence
+- `v110-p2-s7` — Add fallback/error copy
+- `v110-p2-s8` — Add smoke/acceptance checks
+- `v110-p2-s9` — Fix any FAIL results
+- `v110-p2-s10` — Add rollback/rescue notes
+- `v110-p2-s11` — Update roadmap/manifests
+- `v110-p2-s12` — Owner approval gate
+
+#### v110-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v110-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v110-p3-s2` — Define safety boundary
+- `v110-p3-s3` — Define not-allowed work
+- `v110-p3-s4` — Map affected files/routes/docs
+- `v110-p3-s5` — Add scaffold or planned build increment
+- `v110-p3-s6` — Add visible/readable evidence
+- `v110-p3-s7` — Add fallback/error copy
+- `v110-p3-s8` — Add smoke/acceptance checks
+- `v110-p3-s9` — Fix any FAIL results
+- `v110-p3-s10` — Add rollback/rescue notes
+- `v110-p3-s11` — Update roadmap/manifests
+- `v110-p3-s12` — Owner approval gate
+
+#### v110-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v110-p4-s1` — List required checks
+- `v110-p4-s2` — Add docs existence checks
+- `v110-p4-s3` — Add route/file existence checks
+- `v110-p4-s4` — Add required text checks
+- `v110-p4-s5` — Add JSON validity checks
+- `v110-p4-s6` — Run smoke checks
+- `v110-p4-s7` — Fix any FAIL results
+- `v110-p4-s8` — Record evidence log
+- `v110-p4-s9` — Owner evidence review gate
+
+#### v110-p5 — Phase lock
+
+Status: `planned`
+
+- `v110-p5-s1` — Review all phase evidence
+- `v110-p5-s2` — Run final smoke/regression checks
+- `v110-p5-s3` — Fix any FAIL results
+- `v110-p5-s4` — Update roadmap and manifests
+- `v110-p5-s5` — Update release notes
+- `v110-p5-s6` — Add rollback/rescue summary
+- `v110-p5-s7` — Record owner decision
+- `v110-p5-s8` — Lock phase/version
 
 ### v1.1.1 — UI comfort polish
 
-#### v111-p0 — UI comfort polish
+Expansion focus:
 
-- `v111-p0-s1` — Improve navigation labels
-- `v111-p0-s2` — Improve status card clarity
-- `v111-p0-s3` — Improve empty states
-- `v111-p0-s4` — Improve mobile/tablet readability
-- `v111-p0-s5` — Thor approval gate
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v111-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v111-p0-s1` — Review owner-facing wording
+- `v111-p0-s2` — Polish labels/routes/status names
+- `v111-p0-s3` — Add rollback notes
+- `v111-p0-s4` — Add rescue/recovery notes
+- `v111-p0-s5` — Update roadmap/manifests
+- `v111-p0-s6` — Run smoke checks
+- `v111-p0-s7` — Record evidence
+- `v111-p0-s8` — Owner phase lock
+
+#### v111-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v111-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v111-p1-s2` — Define safety boundary
+- `v111-p1-s3` — Define not-allowed work
+- `v111-p1-s4` — Map affected files/routes/docs
+- `v111-p1-s5` — Add scaffold or planned build increment
+- `v111-p1-s6` — Add visible/readable evidence
+- `v111-p1-s7` — Add fallback/error copy
+- `v111-p1-s8` — Add smoke/acceptance checks
+- `v111-p1-s9` — Fix any FAIL results
+- `v111-p1-s10` — Add rollback/rescue notes
+- `v111-p1-s11` — Update roadmap/manifests
+- `v111-p1-s12` — Owner approval gate
+
+#### v111-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v111-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v111-p2-s2` — Define safety boundary
+- `v111-p2-s3` — Define not-allowed work
+- `v111-p2-s4` — Map affected files/routes/docs
+- `v111-p2-s5` — Add scaffold or planned build increment
+- `v111-p2-s6` — Add visible/readable evidence
+- `v111-p2-s7` — Add fallback/error copy
+- `v111-p2-s8` — Add smoke/acceptance checks
+- `v111-p2-s9` — Fix any FAIL results
+- `v111-p2-s10` — Add rollback/rescue notes
+- `v111-p2-s11` — Update roadmap/manifests
+- `v111-p2-s12` — Owner approval gate
+
+#### v111-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v111-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v111-p3-s2` — Define safety boundary
+- `v111-p3-s3` — Define not-allowed work
+- `v111-p3-s4` — Map affected files/routes/docs
+- `v111-p3-s5` — Add scaffold or planned build increment
+- `v111-p3-s6` — Add visible/readable evidence
+- `v111-p3-s7` — Add fallback/error copy
+- `v111-p3-s8` — Add smoke/acceptance checks
+- `v111-p3-s9` — Fix any FAIL results
+- `v111-p3-s10` — Add rollback/rescue notes
+- `v111-p3-s11` — Update roadmap/manifests
+- `v111-p3-s12` — Owner approval gate
+
+#### v111-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v111-p4-s1` — List required checks
+- `v111-p4-s2` — Add docs existence checks
+- `v111-p4-s3` — Add route/file existence checks
+- `v111-p4-s4` — Add required text checks
+- `v111-p4-s5` — Add JSON validity checks
+- `v111-p4-s6` — Run smoke checks
+- `v111-p4-s7` — Fix any FAIL results
+- `v111-p4-s8` — Record evidence log
+- `v111-p4-s9` — Owner evidence review gate
+
+#### v111-p5 — Phase lock
+
+Status: `planned`
+
+- `v111-p5-s1` — Review all phase evidence
+- `v111-p5-s2` — Run final smoke/regression checks
+- `v111-p5-s3` — Fix any FAIL results
+- `v111-p5-s4` — Update roadmap and manifests
+- `v111-p5-s5` — Update release notes
+- `v111-p5-s6` — Add rollback/rescue summary
+- `v111-p5-s7` — Record owner decision
+- `v111-p5-s8` — Lock phase/version
 
 ### v1.1.2 — Better warnings and confirmations
 
-#### v112-p0 — Better warnings and confirmations
+Expansion focus:
 
-- `v112-p0-s1` — Improve dangerous-action warnings
-- `v112-p0-s2` — Improve approval confirmation text
-- `v112-p0-s3` — Improve rollback reminder text
-- `v112-p0-s4` — Improve migration warning text
-- `v112-p0-s5` — Thor approval gate
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v112-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v112-p0-s1` — Review owner-facing wording
+- `v112-p0-s2` — Polish labels/routes/status names
+- `v112-p0-s3` — Add rollback notes
+- `v112-p0-s4` — Add rescue/recovery notes
+- `v112-p0-s5` — Update roadmap/manifests
+- `v112-p0-s6` — Run smoke checks
+- `v112-p0-s7` — Record evidence
+- `v112-p0-s8` — Owner phase lock
+
+#### v112-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v112-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v112-p1-s2` — Define safety boundary
+- `v112-p1-s3` — Define not-allowed work
+- `v112-p1-s4` — Map affected files/routes/docs
+- `v112-p1-s5` — Add scaffold or planned build increment
+- `v112-p1-s6` — Add visible/readable evidence
+- `v112-p1-s7` — Add fallback/error copy
+- `v112-p1-s8` — Add smoke/acceptance checks
+- `v112-p1-s9` — Fix any FAIL results
+- `v112-p1-s10` — Add rollback/rescue notes
+- `v112-p1-s11` — Update roadmap/manifests
+- `v112-p1-s12` — Owner approval gate
+
+#### v112-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v112-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v112-p2-s2` — Define safety boundary
+- `v112-p2-s3` — Define not-allowed work
+- `v112-p2-s4` — Map affected files/routes/docs
+- `v112-p2-s5` — Add scaffold or planned build increment
+- `v112-p2-s6` — Add visible/readable evidence
+- `v112-p2-s7` — Add fallback/error copy
+- `v112-p2-s8` — Add smoke/acceptance checks
+- `v112-p2-s9` — Fix any FAIL results
+- `v112-p2-s10` — Add rollback/rescue notes
+- `v112-p2-s11` — Update roadmap/manifests
+- `v112-p2-s12` — Owner approval gate
+
+#### v112-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v112-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v112-p3-s2` — Define safety boundary
+- `v112-p3-s3` — Define not-allowed work
+- `v112-p3-s4` — Map affected files/routes/docs
+- `v112-p3-s5` — Add scaffold or planned build increment
+- `v112-p3-s6` — Add visible/readable evidence
+- `v112-p3-s7` — Add fallback/error copy
+- `v112-p3-s8` — Add smoke/acceptance checks
+- `v112-p3-s9` — Fix any FAIL results
+- `v112-p3-s10` — Add rollback/rescue notes
+- `v112-p3-s11` — Update roadmap/manifests
+- `v112-p3-s12` — Owner approval gate
+
+#### v112-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v112-p4-s1` — List required checks
+- `v112-p4-s2` — Add docs existence checks
+- `v112-p4-s3` — Add route/file existence checks
+- `v112-p4-s4` — Add required text checks
+- `v112-p4-s5` — Add JSON validity checks
+- `v112-p4-s6` — Run smoke checks
+- `v112-p4-s7` — Fix any FAIL results
+- `v112-p4-s8` — Record evidence log
+- `v112-p4-s9` — Owner evidence review gate
+
+#### v112-p5 — Phase lock
+
+Status: `planned`
+
+- `v112-p5-s1` — Review all phase evidence
+- `v112-p5-s2` — Run final smoke/regression checks
+- `v112-p5-s3` — Fix any FAIL results
+- `v112-p5-s4` — Update roadmap and manifests
+- `v112-p5-s5` — Update release notes
+- `v112-p5-s6` — Add rollback/rescue summary
+- `v112-p5-s7` — Record owner decision
+- `v112-p5-s8` — Lock phase/version
 
 ### v1.1.3 — Improved evidence viewer
 
-#### v113-p0 — Improved evidence viewer
+Expansion focus:
 
-- `v113-p0-s1` — Improve smoke log viewer
-- `v113-p0-s2` — Improve release evidence viewer
-- `v113-p0-s3` — Improve blocker evidence viewer
-- `v113-p0-s4` — Improve migration evidence viewer
-- `v113-p0-s5` — Thor approval gate
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v113-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v113-p0-s1` — Review owner-facing wording
+- `v113-p0-s2` — Polish labels/routes/status names
+- `v113-p0-s3` — Add rollback notes
+- `v113-p0-s4` — Add rescue/recovery notes
+- `v113-p0-s5` — Update roadmap/manifests
+- `v113-p0-s6` — Run smoke checks
+- `v113-p0-s7` — Record evidence
+- `v113-p0-s8` — Owner phase lock
+
+#### v113-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v113-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v113-p1-s2` — Define safety boundary
+- `v113-p1-s3` — Define not-allowed work
+- `v113-p1-s4` — Map affected files/routes/docs
+- `v113-p1-s5` — Add scaffold or planned build increment
+- `v113-p1-s6` — Add visible/readable evidence
+- `v113-p1-s7` — Add fallback/error copy
+- `v113-p1-s8` — Add smoke/acceptance checks
+- `v113-p1-s9` — Fix any FAIL results
+- `v113-p1-s10` — Add rollback/rescue notes
+- `v113-p1-s11` — Update roadmap/manifests
+- `v113-p1-s12` — Owner approval gate
+
+#### v113-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v113-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v113-p2-s2` — Define safety boundary
+- `v113-p2-s3` — Define not-allowed work
+- `v113-p2-s4` — Map affected files/routes/docs
+- `v113-p2-s5` — Add scaffold or planned build increment
+- `v113-p2-s6` — Add visible/readable evidence
+- `v113-p2-s7` — Add fallback/error copy
+- `v113-p2-s8` — Add smoke/acceptance checks
+- `v113-p2-s9` — Fix any FAIL results
+- `v113-p2-s10` — Add rollback/rescue notes
+- `v113-p2-s11` — Update roadmap/manifests
+- `v113-p2-s12` — Owner approval gate
+
+#### v113-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v113-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v113-p3-s2` — Define safety boundary
+- `v113-p3-s3` — Define not-allowed work
+- `v113-p3-s4` — Map affected files/routes/docs
+- `v113-p3-s5` — Add scaffold or planned build increment
+- `v113-p3-s6` — Add visible/readable evidence
+- `v113-p3-s7` — Add fallback/error copy
+- `v113-p3-s8` — Add smoke/acceptance checks
+- `v113-p3-s9` — Fix any FAIL results
+- `v113-p3-s10` — Add rollback/rescue notes
+- `v113-p3-s11` — Update roadmap/manifests
+- `v113-p3-s12` — Owner approval gate
+
+#### v113-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v113-p4-s1` — List required checks
+- `v113-p4-s2` — Add docs existence checks
+- `v113-p4-s3` — Add route/file existence checks
+- `v113-p4-s4` — Add required text checks
+- `v113-p4-s5` — Add JSON validity checks
+- `v113-p4-s6` — Run smoke checks
+- `v113-p4-s7` — Fix any FAIL results
+- `v113-p4-s8` — Record evidence log
+- `v113-p4-s9` — Owner evidence review gate
+
+#### v113-p5 — Phase lock
+
+Status: `planned`
+
+- `v113-p5-s1` — Review all phase evidence
+- `v113-p5-s2` — Run final smoke/regression checks
+- `v113-p5-s3` — Fix any FAIL results
+- `v113-p5-s4` — Update roadmap and manifests
+- `v113-p5-s5` — Update release notes
+- `v113-p5-s6` — Add rollback/rescue summary
+- `v113-p5-s7` — Record owner decision
+- `v113-p5-s8` — Lock phase/version
 
 ### v1.1.4 — Better roadmap filters
 
-#### v114-p0 — Better roadmap filters
+Expansion focus:
 
-- `v114-p0-s1` — Filter by app
-- `v114-p0-s2` — Filter by version
-- `v114-p0-s3` — Filter by blocked status
-- `v114-p0-s4` — Filter by approval status
-- `v114-p0-s5` — Thor approval gate
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v114-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v114-p0-s1` — Review owner-facing wording
+- `v114-p0-s2` — Polish labels/routes/status names
+- `v114-p0-s3` — Add rollback notes
+- `v114-p0-s4` — Add rescue/recovery notes
+- `v114-p0-s5` — Update roadmap/manifests
+- `v114-p0-s6` — Run smoke checks
+- `v114-p0-s7` — Record evidence
+- `v114-p0-s8` — Owner phase lock
+
+#### v114-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v114-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v114-p1-s2` — Define safety boundary
+- `v114-p1-s3` — Define not-allowed work
+- `v114-p1-s4` — Map affected files/routes/docs
+- `v114-p1-s5` — Add scaffold or planned build increment
+- `v114-p1-s6` — Add visible/readable evidence
+- `v114-p1-s7` — Add fallback/error copy
+- `v114-p1-s8` — Add smoke/acceptance checks
+- `v114-p1-s9` — Fix any FAIL results
+- `v114-p1-s10` — Add rollback/rescue notes
+- `v114-p1-s11` — Update roadmap/manifests
+- `v114-p1-s12` — Owner approval gate
+
+#### v114-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v114-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v114-p2-s2` — Define safety boundary
+- `v114-p2-s3` — Define not-allowed work
+- `v114-p2-s4` — Map affected files/routes/docs
+- `v114-p2-s5` — Add scaffold or planned build increment
+- `v114-p2-s6` — Add visible/readable evidence
+- `v114-p2-s7` — Add fallback/error copy
+- `v114-p2-s8` — Add smoke/acceptance checks
+- `v114-p2-s9` — Fix any FAIL results
+- `v114-p2-s10` — Add rollback/rescue notes
+- `v114-p2-s11` — Update roadmap/manifests
+- `v114-p2-s12` — Owner approval gate
+
+#### v114-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v114-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v114-p3-s2` — Define safety boundary
+- `v114-p3-s3` — Define not-allowed work
+- `v114-p3-s4` — Map affected files/routes/docs
+- `v114-p3-s5` — Add scaffold or planned build increment
+- `v114-p3-s6` — Add visible/readable evidence
+- `v114-p3-s7` — Add fallback/error copy
+- `v114-p3-s8` — Add smoke/acceptance checks
+- `v114-p3-s9` — Fix any FAIL results
+- `v114-p3-s10` — Add rollback/rescue notes
+- `v114-p3-s11` — Update roadmap/manifests
+- `v114-p3-s12` — Owner approval gate
+
+#### v114-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v114-p4-s1` — List required checks
+- `v114-p4-s2` — Add docs existence checks
+- `v114-p4-s3` — Add route/file existence checks
+- `v114-p4-s4` — Add required text checks
+- `v114-p4-s5` — Add JSON validity checks
+- `v114-p4-s6` — Run smoke checks
+- `v114-p4-s7` — Fix any FAIL results
+- `v114-p4-s8` — Record evidence log
+- `v114-p4-s9` — Owner evidence review gate
+
+#### v114-p5 — Phase lock
+
+Status: `planned`
+
+- `v114-p5-s1` — Review all phase evidence
+- `v114-p5-s2` — Run final smoke/regression checks
+- `v114-p5-s3` — Fix any FAIL results
+- `v114-p5-s4` — Update roadmap and manifests
+- `v114-p5-s5` — Update release notes
+- `v114-p5-s6` — Add rollback/rescue summary
+- `v114-p5-s7` — Record owner decision
+- `v114-p5-s8` — Lock phase/version
 
 ### v1.1.5 — v1.1 stabilization
 
-#### v115-p0 — v1.1 stabilization
+Expansion focus:
 
-- `v115-p0-s1` — Run v1.1 smoke checks
-- `v115-p0-s2` — Verify UI polish
-- `v115-p0-s3` — Verify safety text
-- `v115-p0-s4` — Record evidence
-- `v115-p0-s5` — Thor approval gate
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v115-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v115-p0-s1` — Review owner-facing wording
+- `v115-p0-s2` — Polish labels/routes/status names
+- `v115-p0-s3` — Add rollback notes
+- `v115-p0-s4` — Add rescue/recovery notes
+- `v115-p0-s5` — Update roadmap/manifests
+- `v115-p0-s6` — Run smoke checks
+- `v115-p0-s7` — Record evidence
+- `v115-p0-s8` — Owner phase lock
+
+#### v115-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v115-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v115-p1-s2` — Define safety boundary
+- `v115-p1-s3` — Define not-allowed work
+- `v115-p1-s4` — Map affected files/routes/docs
+- `v115-p1-s5` — Add scaffold or planned build increment
+- `v115-p1-s6` — Add visible/readable evidence
+- `v115-p1-s7` — Add fallback/error copy
+- `v115-p1-s8` — Add smoke/acceptance checks
+- `v115-p1-s9` — Fix any FAIL results
+- `v115-p1-s10` — Add rollback/rescue notes
+- `v115-p1-s11` — Update roadmap/manifests
+- `v115-p1-s12` — Owner approval gate
+
+#### v115-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v115-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v115-p2-s2` — Define safety boundary
+- `v115-p2-s3` — Define not-allowed work
+- `v115-p2-s4` — Map affected files/routes/docs
+- `v115-p2-s5` — Add scaffold or planned build increment
+- `v115-p2-s6` — Add visible/readable evidence
+- `v115-p2-s7` — Add fallback/error copy
+- `v115-p2-s8` — Add smoke/acceptance checks
+- `v115-p2-s9` — Fix any FAIL results
+- `v115-p2-s10` — Add rollback/rescue notes
+- `v115-p2-s11` — Update roadmap/manifests
+- `v115-p2-s12` — Owner approval gate
+
+#### v115-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v115-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v115-p3-s2` — Define safety boundary
+- `v115-p3-s3` — Define not-allowed work
+- `v115-p3-s4` — Map affected files/routes/docs
+- `v115-p3-s5` — Add scaffold or planned build increment
+- `v115-p3-s6` — Add visible/readable evidence
+- `v115-p3-s7` — Add fallback/error copy
+- `v115-p3-s8` — Add smoke/acceptance checks
+- `v115-p3-s9` — Fix any FAIL results
+- `v115-p3-s10` — Add rollback/rescue notes
+- `v115-p3-s11` — Update roadmap/manifests
+- `v115-p3-s12` — Owner approval gate
+
+#### v115-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v115-p4-s1` — List required checks
+- `v115-p4-s2` — Add docs existence checks
+- `v115-p4-s3` — Add route/file existence checks
+- `v115-p4-s4` — Add required text checks
+- `v115-p4-s5` — Add JSON validity checks
+- `v115-p4-s6` — Run smoke checks
+- `v115-p4-s7` — Fix any FAIL results
+- `v115-p4-s8` — Record evidence log
+- `v115-p4-s9` — Owner evidence review gate
+
+#### v115-p5 — Phase lock
+
+Status: `planned`
+
+- `v115-p5-s1` — Review all phase evidence
+- `v115-p5-s2` — Run final smoke/regression checks
+- `v115-p5-s3` — Fix any FAIL results
+- `v115-p5-s4` — Update roadmap and manifests
+- `v115-p5-s5` — Update release notes
+- `v115-p5-s6` — Add rollback/rescue summary
+- `v115-p5-s7` — Record owner decision
+- `v115-p5-s8` — Lock phase/version
 
 ### v1.1.6 — Project Registry visibility planning
 
-#### v116-p0 — Project Registry visibility planning
+Expansion focus:
 
-- `v116-p0-s1` — Define Project Registry dashboard placement
-- `v116-p0-s2` — Define side-project status labels
-- `v116-p0-s3` — Define side-project approval labels
-- `v116-p0-s4` — Define side-project warning language
-- `v116-p0-s5` — Add Project Registry section placeholder
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v116-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v116-p0-s1` — Review owner-facing wording
+- `v116-p0-s2` — Polish labels/routes/status names
+- `v116-p0-s3` — Add rollback notes
+- `v116-p0-s4` — Add rescue/recovery notes
+- `v116-p0-s5` — Update roadmap/manifests
+- `v116-p0-s6` — Run smoke checks
+- `v116-p0-s7` — Record evidence
+- `v116-p0-s8` — Owner phase lock
+
+#### v116-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v116-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v116-p1-s2` — Define safety boundary
+- `v116-p1-s3` — Define not-allowed work
+- `v116-p1-s4` — Map affected files/routes/docs
+- `v116-p1-s5` — Add scaffold or planned build increment
+- `v116-p1-s6` — Add visible/readable evidence
+- `v116-p1-s7` — Add fallback/error copy
+- `v116-p1-s8` — Add smoke/acceptance checks
+- `v116-p1-s9` — Fix any FAIL results
+- `v116-p1-s10` — Add rollback/rescue notes
+- `v116-p1-s11` — Update roadmap/manifests
+- `v116-p1-s12` — Owner approval gate
+
+#### v116-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v116-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v116-p2-s2` — Define safety boundary
+- `v116-p2-s3` — Define not-allowed work
+- `v116-p2-s4` — Map affected files/routes/docs
+- `v116-p2-s5` — Add scaffold or planned build increment
+- `v116-p2-s6` — Add visible/readable evidence
+- `v116-p2-s7` — Add fallback/error copy
+- `v116-p2-s8` — Add smoke/acceptance checks
+- `v116-p2-s9` — Fix any FAIL results
+- `v116-p2-s10` — Add rollback/rescue notes
+- `v116-p2-s11` — Update roadmap/manifests
+- `v116-p2-s12` — Owner approval gate
+
+#### v116-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v116-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v116-p3-s2` — Define safety boundary
+- `v116-p3-s3` — Define not-allowed work
+- `v116-p3-s4` — Map affected files/routes/docs
+- `v116-p3-s5` — Add scaffold or planned build increment
+- `v116-p3-s6` — Add visible/readable evidence
+- `v116-p3-s7` — Add fallback/error copy
+- `v116-p3-s8` — Add smoke/acceptance checks
+- `v116-p3-s9` — Fix any FAIL results
+- `v116-p3-s10` — Add rollback/rescue notes
+- `v116-p3-s11` — Update roadmap/manifests
+- `v116-p3-s12` — Owner approval gate
+
+#### v116-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v116-p4-s1` — List required checks
+- `v116-p4-s2` — Add docs existence checks
+- `v116-p4-s3` — Add route/file existence checks
+- `v116-p4-s4` — Add required text checks
+- `v116-p4-s5` — Add JSON validity checks
+- `v116-p4-s6` — Run smoke checks
+- `v116-p4-s7` — Fix any FAIL results
+- `v116-p4-s8` — Record evidence log
+- `v116-p4-s9` — Owner evidence review gate
+
+#### v116-p5 — Phase lock
+
+Status: `planned`
+
+- `v116-p5-s1` — Review all phase evidence
+- `v116-p5-s2` — Run final smoke/regression checks
+- `v116-p5-s3` — Fix any FAIL results
+- `v116-p5-s4` — Update roadmap and manifests
+- `v116-p5-s5` — Update release notes
+- `v116-p5-s6` — Add rollback/rescue summary
+- `v116-p5-s7` — Record owner decision
+- `v116-p5-s8` — Lock phase/version
 
 ### v1.1.7 — Windows client planning
 
-#### v117-p0 — Windows client planning
+Expansion focus:
 
-- `v117-p0-s1` — Define Windows client scope
-- `v117-p0-s2` — Define Windows notification behavior
-- `v117-p0-s3` — Define local health check behavior
-- `v117-p0-s4` — Define secure connection expectations
-- `v117-p0-s5` — Thor approval gate
+```text
+hardening, admin comfort, supportability, and operator docs
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v117-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v117-p0-s1` — Review owner-facing wording
+- `v117-p0-s2` — Polish labels/routes/status names
+- `v117-p0-s3` — Add rollback notes
+- `v117-p0-s4` — Add rescue/recovery notes
+- `v117-p0-s5` — Update roadmap/manifests
+- `v117-p0-s6` — Run smoke checks
+- `v117-p0-s7` — Record evidence
+- `v117-p0-s8` — Owner phase lock
+
+#### v117-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v117-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v117-p1-s2` — Define safety boundary
+- `v117-p1-s3` — Define not-allowed work
+- `v117-p1-s4` — Map affected files/routes/docs
+- `v117-p1-s5` — Add scaffold or planned build increment
+- `v117-p1-s6` — Add visible/readable evidence
+- `v117-p1-s7` — Add fallback/error copy
+- `v117-p1-s8` — Add smoke/acceptance checks
+- `v117-p1-s9` — Fix any FAIL results
+- `v117-p1-s10` — Add rollback/rescue notes
+- `v117-p1-s11` — Update roadmap/manifests
+- `v117-p1-s12` — Owner approval gate
+
+#### v117-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v117-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v117-p2-s2` — Define safety boundary
+- `v117-p2-s3` — Define not-allowed work
+- `v117-p2-s4` — Map affected files/routes/docs
+- `v117-p2-s5` — Add scaffold or planned build increment
+- `v117-p2-s6` — Add visible/readable evidence
+- `v117-p2-s7` — Add fallback/error copy
+- `v117-p2-s8` — Add smoke/acceptance checks
+- `v117-p2-s9` — Fix any FAIL results
+- `v117-p2-s10` — Add rollback/rescue notes
+- `v117-p2-s11` — Update roadmap/manifests
+- `v117-p2-s12` — Owner approval gate
+
+#### v117-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v117-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v117-p3-s2` — Define safety boundary
+- `v117-p3-s3` — Define not-allowed work
+- `v117-p3-s4` — Map affected files/routes/docs
+- `v117-p3-s5` — Add scaffold or planned build increment
+- `v117-p3-s6` — Add visible/readable evidence
+- `v117-p3-s7` — Add fallback/error copy
+- `v117-p3-s8` — Add smoke/acceptance checks
+- `v117-p3-s9` — Fix any FAIL results
+- `v117-p3-s10` — Add rollback/rescue notes
+- `v117-p3-s11` — Update roadmap/manifests
+- `v117-p3-s12` — Owner approval gate
+
+#### v117-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v117-p4-s1` — List required checks
+- `v117-p4-s2` — Add docs existence checks
+- `v117-p4-s3` — Add route/file existence checks
+- `v117-p4-s4` — Add required text checks
+- `v117-p4-s5` — Add JSON validity checks
+- `v117-p4-s6` — Run smoke checks
+- `v117-p4-s7` — Fix any FAIL results
+- `v117-p4-s8` — Record evidence log
+- `v117-p4-s9` — Owner evidence review gate
+
+#### v117-p5 — Phase lock
+
+Status: `planned`
+
+- `v117-p5-s1` — Review all phase evidence
+- `v117-p5-s2` — Run final smoke/regression checks
+- `v117-p5-s3` — Fix any FAIL results
+- `v117-p5-s4` — Update roadmap and manifests
+- `v117-p5-s5` — Update release notes
+- `v117-p5-s6` — Add rollback/rescue summary
+- `v117-p5-s7` — Record owner decision
+- `v117-p5-s8` — Lock phase/version
 
 ### v1.1.8 — Android client planning
 
-#### v118-p0 — Android client planning
+Expansion focus:
 
-- `v118-p0-s1` — Define Android client scope
-- `v118-p0-s2` — Define Android notification behavior
-- `v118-p0-s3` — Define mobile health check behavior
-- `v118-p0-s4` — Define secure connection expectations
-- `v118-p0-s5` — Thor approval gate
+```text
+hardening, admin comfort, supportability, and operator docs
+```
 
-## v1.2.0 — Multi-App Expansion + Project Registry Baseline
+Safety rules:
 
-Goal: Expand from Roadside-first to multiple Market Manager Platform apps and add formal non-platform project tracking.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.2.0` — Multi-app baseline
-- `v1.2.1` — Future Vendor Portal registry
-- `v1.2.2` — Future Supplier Portal registry
-- `v1.2.3` — Future Customer App registry
-- `v1.2.4` — App version baseline enforcement
-- `v1.2.5` — v1.2 stabilization
-- `v1.2.6` — Project Registry baseline
-- `v1.2.7` — Windows client baseline
+```text
+phases: 6
+slices: 61
+status: planned / owner-gated
+```
+
+#### v118-p0 — Hardening scope and operator pain review
+
+Status: `planned`
+
+- `v118-p0-s1` — Review owner-facing wording
+- `v118-p0-s2` — Polish labels/routes/status names
+- `v118-p0-s3` — Add rollback notes
+- `v118-p0-s4` — Add rescue/recovery notes
+- `v118-p0-s5` — Update roadmap/manifests
+- `v118-p0-s6` — Run smoke checks
+- `v118-p0-s7` — Record evidence
+- `v118-p0-s8` — Owner phase lock
+
+#### v118-p1 — Admin comfort UI/documentation
+
+Status: `planned`
+
+- `v118-p1-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v118-p1-s2` — Define safety boundary
+- `v118-p1-s3` — Define not-allowed work
+- `v118-p1-s4` — Map affected files/routes/docs
+- `v118-p1-s5` — Add scaffold or planned build increment
+- `v118-p1-s6` — Add visible/readable evidence
+- `v118-p1-s7` — Add fallback/error copy
+- `v118-p1-s8` — Add smoke/acceptance checks
+- `v118-p1-s9` — Fix any FAIL results
+- `v118-p1-s10` — Add rollback/rescue notes
+- `v118-p1-s11` — Update roadmap/manifests
+- `v118-p1-s12` — Owner approval gate
+
+#### v118-p2 — Failure mode handling
+
+Status: `planned`
+
+- `v118-p2-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v118-p2-s2` — Define safety boundary
+- `v118-p2-s3` — Define not-allowed work
+- `v118-p2-s4` — Map affected files/routes/docs
+- `v118-p2-s5` — Add scaffold or planned build increment
+- `v118-p2-s6` — Add visible/readable evidence
+- `v118-p2-s7` — Add fallback/error copy
+- `v118-p2-s8` — Add smoke/acceptance checks
+- `v118-p2-s9` — Fix any FAIL results
+- `v118-p2-s10` — Add rollback/rescue notes
+- `v118-p2-s11` — Update roadmap/manifests
+- `v118-p2-s12` — Owner approval gate
+
+#### v118-p3 — Supportability and logs
+
+Status: `planned`
+
+- `v118-p3-s1` — Confirm hardening, admin comfort, supportability, and operator docs
+- `v118-p3-s2` — Define safety boundary
+- `v118-p3-s3` — Define not-allowed work
+- `v118-p3-s4` — Map affected files/routes/docs
+- `v118-p3-s5` — Add scaffold or planned build increment
+- `v118-p3-s6` — Add visible/readable evidence
+- `v118-p3-s7` — Add fallback/error copy
+- `v118-p3-s8` — Add smoke/acceptance checks
+- `v118-p3-s9` — Fix any FAIL results
+- `v118-p3-s10` — Add rollback/rescue notes
+- `v118-p3-s11` — Update roadmap/manifests
+- `v118-p3-s12` — Owner approval gate
+
+#### v118-p4 — Smoke/regression checks
+
+Status: `planned`
+
+- `v118-p4-s1` — List required checks
+- `v118-p4-s2` — Add docs existence checks
+- `v118-p4-s3` — Add route/file existence checks
+- `v118-p4-s4` — Add required text checks
+- `v118-p4-s5` — Add JSON validity checks
+- `v118-p4-s6` — Run smoke checks
+- `v118-p4-s7` — Fix any FAIL results
+- `v118-p4-s8` — Record evidence log
+- `v118-p4-s9` — Owner evidence review gate
+
+#### v118-p5 — Phase lock
+
+Status: `planned`
+
+- `v118-p5-s1` — Review all phase evidence
+- `v118-p5-s2` — Run final smoke/regression checks
+- `v118-p5-s3` — Fix any FAIL results
+- `v118-p5-s4` — Update roadmap and manifests
+- `v118-p5-s5` — Update release notes
+- `v118-p5-s6` — Add rollback/rescue summary
+- `v118-p5-s7` — Record owner decision
+- `v118-p5-s8` — Lock phase/version
+
+## v1.2.x — Multi-App Expansion
 
 ### v1.2.0 — Multi-app baseline
 
-#### v120-p0 — Multi-app baseline
+Expansion focus:
 
-- `v120-p0-s1` — Review child app rules
-- `v120-p0-s2` — Define app registry expansion
-- `v120-p0-s3` — Define independent version baselines
-- `v120-p0-s4` — Define app dashboard connection rules
-- `v120-p0-s5` — Thor approval to begin
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v120-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v120-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v120-p0-s2` — Define safety boundary
+- `v120-p0-s3` — Define not-allowed work
+- `v120-p0-s4` — Map affected files/routes/docs
+- `v120-p0-s5` — Add scaffold or planned build increment
+- `v120-p0-s6` — Add visible/readable evidence
+- `v120-p0-s7` — Add fallback/error copy
+- `v120-p0-s8` — Add smoke/acceptance checks
+- `v120-p0-s9` — Fix any FAIL results
+- `v120-p0-s10` — Add rollback/rescue notes
+- `v120-p0-s11` — Update roadmap/manifests
+- `v120-p0-s12` — Owner approval gate
+
+#### v120-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v120-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v120-p1-s2` — Define safety boundary
+- `v120-p1-s3` — Define not-allowed work
+- `v120-p1-s4` — Map affected files/routes/docs
+- `v120-p1-s5` — Add scaffold or planned build increment
+- `v120-p1-s6` — Add visible/readable evidence
+- `v120-p1-s7` — Add fallback/error copy
+- `v120-p1-s8` — Add smoke/acceptance checks
+- `v120-p1-s9` — Fix any FAIL results
+- `v120-p1-s10` — Add rollback/rescue notes
+- `v120-p1-s11` — Update roadmap/manifests
+- `v120-p1-s12` — Owner approval gate
+
+#### v120-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v120-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v120-p2-s2` — Define safety boundary
+- `v120-p2-s3` — Define not-allowed work
+- `v120-p2-s4` — Map affected files/routes/docs
+- `v120-p2-s5` — Add scaffold or planned build increment
+- `v120-p2-s6` — Add visible/readable evidence
+- `v120-p2-s7` — Add fallback/error copy
+- `v120-p2-s8` — Add smoke/acceptance checks
+- `v120-p2-s9` — Fix any FAIL results
+- `v120-p2-s10` — Add rollback/rescue notes
+- `v120-p2-s11` — Update roadmap/manifests
+- `v120-p2-s12` — Owner approval gate
+
+#### v120-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v120-p3-s1` — List required checks
+- `v120-p3-s2` — Add docs existence checks
+- `v120-p3-s3` — Add route/file existence checks
+- `v120-p3-s4` — Add required text checks
+- `v120-p3-s5` — Add JSON validity checks
+- `v120-p3-s6` — Run smoke checks
+- `v120-p3-s7` — Fix any FAIL results
+- `v120-p3-s8` — Record evidence log
+- `v120-p3-s9` — Owner evidence review gate
+
+#### v120-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v120-p4-s1` — List required checks
+- `v120-p4-s2` — Add docs existence checks
+- `v120-p4-s3` — Add route/file existence checks
+- `v120-p4-s4` — Add required text checks
+- `v120-p4-s5` — Add JSON validity checks
+- `v120-p4-s6` — Run smoke checks
+- `v120-p4-s7` — Fix any FAIL results
+- `v120-p4-s8` — Record evidence log
+- `v120-p4-s9` — Owner evidence review gate
+
+#### v120-p5 — Phase lock
+
+Status: `planned`
+
+- `v120-p5-s1` — Review all phase evidence
+- `v120-p5-s2` — Run final smoke/regression checks
+- `v120-p5-s3` — Fix any FAIL results
+- `v120-p5-s4` — Update roadmap and manifests
+- `v120-p5-s5` — Update release notes
+- `v120-p5-s6` — Add rollback/rescue summary
+- `v120-p5-s7` — Record owner decision
+- `v120-p5-s8` — Lock phase/version
 
 ### v1.2.1 — Future Vendor Portal registry
 
-#### v121-p0 — Future Vendor Portal registry
+Expansion focus:
 
-- `v121-p0-s1` — Add Vendor Portal app record
-- `v121-p0-s2` — Add Vendor Portal version baseline
-- `v121-p0-s3` — Add Vendor Portal dev dashboard placeholder
-- `v121-p0-s4` — Add Vendor Portal blocker/evidence placeholder
-- `v121-p0-s5` — Thor approval gate
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v121-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v121-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v121-p0-s2` — Define safety boundary
+- `v121-p0-s3` — Define not-allowed work
+- `v121-p0-s4` — Map affected files/routes/docs
+- `v121-p0-s5` — Add scaffold or planned build increment
+- `v121-p0-s6` — Add visible/readable evidence
+- `v121-p0-s7` — Add fallback/error copy
+- `v121-p0-s8` — Add smoke/acceptance checks
+- `v121-p0-s9` — Fix any FAIL results
+- `v121-p0-s10` — Add rollback/rescue notes
+- `v121-p0-s11` — Update roadmap/manifests
+- `v121-p0-s12` — Owner approval gate
+
+#### v121-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v121-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v121-p1-s2` — Define safety boundary
+- `v121-p1-s3` — Define not-allowed work
+- `v121-p1-s4` — Map affected files/routes/docs
+- `v121-p1-s5` — Add scaffold or planned build increment
+- `v121-p1-s6` — Add visible/readable evidence
+- `v121-p1-s7` — Add fallback/error copy
+- `v121-p1-s8` — Add smoke/acceptance checks
+- `v121-p1-s9` — Fix any FAIL results
+- `v121-p1-s10` — Add rollback/rescue notes
+- `v121-p1-s11` — Update roadmap/manifests
+- `v121-p1-s12` — Owner approval gate
+
+#### v121-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v121-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v121-p2-s2` — Define safety boundary
+- `v121-p2-s3` — Define not-allowed work
+- `v121-p2-s4` — Map affected files/routes/docs
+- `v121-p2-s5` — Add scaffold or planned build increment
+- `v121-p2-s6` — Add visible/readable evidence
+- `v121-p2-s7` — Add fallback/error copy
+- `v121-p2-s8` — Add smoke/acceptance checks
+- `v121-p2-s9` — Fix any FAIL results
+- `v121-p2-s10` — Add rollback/rescue notes
+- `v121-p2-s11` — Update roadmap/manifests
+- `v121-p2-s12` — Owner approval gate
+
+#### v121-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v121-p3-s1` — List required checks
+- `v121-p3-s2` — Add docs existence checks
+- `v121-p3-s3` — Add route/file existence checks
+- `v121-p3-s4` — Add required text checks
+- `v121-p3-s5` — Add JSON validity checks
+- `v121-p3-s6` — Run smoke checks
+- `v121-p3-s7` — Fix any FAIL results
+- `v121-p3-s8` — Record evidence log
+- `v121-p3-s9` — Owner evidence review gate
+
+#### v121-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v121-p4-s1` — List required checks
+- `v121-p4-s2` — Add docs existence checks
+- `v121-p4-s3` — Add route/file existence checks
+- `v121-p4-s4` — Add required text checks
+- `v121-p4-s5` — Add JSON validity checks
+- `v121-p4-s6` — Run smoke checks
+- `v121-p4-s7` — Fix any FAIL results
+- `v121-p4-s8` — Record evidence log
+- `v121-p4-s9` — Owner evidence review gate
+
+#### v121-p5 — Phase lock
+
+Status: `planned`
+
+- `v121-p5-s1` — Review all phase evidence
+- `v121-p5-s2` — Run final smoke/regression checks
+- `v121-p5-s3` — Fix any FAIL results
+- `v121-p5-s4` — Update roadmap and manifests
+- `v121-p5-s5` — Update release notes
+- `v121-p5-s6` — Add rollback/rescue summary
+- `v121-p5-s7` — Record owner decision
+- `v121-p5-s8` — Lock phase/version
 
 ### v1.2.2 — Future Supplier Portal registry
 
-#### v122-p0 — Future Supplier Portal registry
+Expansion focus:
 
-- `v122-p0-s1` — Add Supplier Portal app record
-- `v122-p0-s2` — Add Supplier Portal version baseline
-- `v122-p0-s3` — Add Supplier Portal dev dashboard placeholder
-- `v122-p0-s4` — Add Supplier Portal blocker/evidence placeholder
-- `v122-p0-s5` — Thor approval gate
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v122-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v122-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v122-p0-s2` — Define safety boundary
+- `v122-p0-s3` — Define not-allowed work
+- `v122-p0-s4` — Map affected files/routes/docs
+- `v122-p0-s5` — Add scaffold or planned build increment
+- `v122-p0-s6` — Add visible/readable evidence
+- `v122-p0-s7` — Add fallback/error copy
+- `v122-p0-s8` — Add smoke/acceptance checks
+- `v122-p0-s9` — Fix any FAIL results
+- `v122-p0-s10` — Add rollback/rescue notes
+- `v122-p0-s11` — Update roadmap/manifests
+- `v122-p0-s12` — Owner approval gate
+
+#### v122-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v122-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v122-p1-s2` — Define safety boundary
+- `v122-p1-s3` — Define not-allowed work
+- `v122-p1-s4` — Map affected files/routes/docs
+- `v122-p1-s5` — Add scaffold or planned build increment
+- `v122-p1-s6` — Add visible/readable evidence
+- `v122-p1-s7` — Add fallback/error copy
+- `v122-p1-s8` — Add smoke/acceptance checks
+- `v122-p1-s9` — Fix any FAIL results
+- `v122-p1-s10` — Add rollback/rescue notes
+- `v122-p1-s11` — Update roadmap/manifests
+- `v122-p1-s12` — Owner approval gate
+
+#### v122-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v122-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v122-p2-s2` — Define safety boundary
+- `v122-p2-s3` — Define not-allowed work
+- `v122-p2-s4` — Map affected files/routes/docs
+- `v122-p2-s5` — Add scaffold or planned build increment
+- `v122-p2-s6` — Add visible/readable evidence
+- `v122-p2-s7` — Add fallback/error copy
+- `v122-p2-s8` — Add smoke/acceptance checks
+- `v122-p2-s9` — Fix any FAIL results
+- `v122-p2-s10` — Add rollback/rescue notes
+- `v122-p2-s11` — Update roadmap/manifests
+- `v122-p2-s12` — Owner approval gate
+
+#### v122-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v122-p3-s1` — List required checks
+- `v122-p3-s2` — Add docs existence checks
+- `v122-p3-s3` — Add route/file existence checks
+- `v122-p3-s4` — Add required text checks
+- `v122-p3-s5` — Add JSON validity checks
+- `v122-p3-s6` — Run smoke checks
+- `v122-p3-s7` — Fix any FAIL results
+- `v122-p3-s8` — Record evidence log
+- `v122-p3-s9` — Owner evidence review gate
+
+#### v122-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v122-p4-s1` — List required checks
+- `v122-p4-s2` — Add docs existence checks
+- `v122-p4-s3` — Add route/file existence checks
+- `v122-p4-s4` — Add required text checks
+- `v122-p4-s5` — Add JSON validity checks
+- `v122-p4-s6` — Run smoke checks
+- `v122-p4-s7` — Fix any FAIL results
+- `v122-p4-s8` — Record evidence log
+- `v122-p4-s9` — Owner evidence review gate
+
+#### v122-p5 — Phase lock
+
+Status: `planned`
+
+- `v122-p5-s1` — Review all phase evidence
+- `v122-p5-s2` — Run final smoke/regression checks
+- `v122-p5-s3` — Fix any FAIL results
+- `v122-p5-s4` — Update roadmap and manifests
+- `v122-p5-s5` — Update release notes
+- `v122-p5-s6` — Add rollback/rescue summary
+- `v122-p5-s7` — Record owner decision
+- `v122-p5-s8` — Lock phase/version
 
 ### v1.2.3 — Future Customer App registry
 
-#### v123-p0 — Future Customer App registry
+Expansion focus:
 
-- `v123-p0-s1` — Add Customer App app record
-- `v123-p0-s2` — Add Customer App version baseline
-- `v123-p0-s3` — Add Customer App dev dashboard placeholder
-- `v123-p0-s4` — Add Customer App blocker/evidence placeholder
-- `v123-p0-s5` — Thor approval gate
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v123-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v123-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v123-p0-s2` — Define safety boundary
+- `v123-p0-s3` — Define not-allowed work
+- `v123-p0-s4` — Map affected files/routes/docs
+- `v123-p0-s5` — Add scaffold or planned build increment
+- `v123-p0-s6` — Add visible/readable evidence
+- `v123-p0-s7` — Add fallback/error copy
+- `v123-p0-s8` — Add smoke/acceptance checks
+- `v123-p0-s9` — Fix any FAIL results
+- `v123-p0-s10` — Add rollback/rescue notes
+- `v123-p0-s11` — Update roadmap/manifests
+- `v123-p0-s12` — Owner approval gate
+
+#### v123-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v123-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v123-p1-s2` — Define safety boundary
+- `v123-p1-s3` — Define not-allowed work
+- `v123-p1-s4` — Map affected files/routes/docs
+- `v123-p1-s5` — Add scaffold or planned build increment
+- `v123-p1-s6` — Add visible/readable evidence
+- `v123-p1-s7` — Add fallback/error copy
+- `v123-p1-s8` — Add smoke/acceptance checks
+- `v123-p1-s9` — Fix any FAIL results
+- `v123-p1-s10` — Add rollback/rescue notes
+- `v123-p1-s11` — Update roadmap/manifests
+- `v123-p1-s12` — Owner approval gate
+
+#### v123-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v123-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v123-p2-s2` — Define safety boundary
+- `v123-p2-s3` — Define not-allowed work
+- `v123-p2-s4` — Map affected files/routes/docs
+- `v123-p2-s5` — Add scaffold or planned build increment
+- `v123-p2-s6` — Add visible/readable evidence
+- `v123-p2-s7` — Add fallback/error copy
+- `v123-p2-s8` — Add smoke/acceptance checks
+- `v123-p2-s9` — Fix any FAIL results
+- `v123-p2-s10` — Add rollback/rescue notes
+- `v123-p2-s11` — Update roadmap/manifests
+- `v123-p2-s12` — Owner approval gate
+
+#### v123-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v123-p3-s1` — List required checks
+- `v123-p3-s2` — Add docs existence checks
+- `v123-p3-s3` — Add route/file existence checks
+- `v123-p3-s4` — Add required text checks
+- `v123-p3-s5` — Add JSON validity checks
+- `v123-p3-s6` — Run smoke checks
+- `v123-p3-s7` — Fix any FAIL results
+- `v123-p3-s8` — Record evidence log
+- `v123-p3-s9` — Owner evidence review gate
+
+#### v123-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v123-p4-s1` — List required checks
+- `v123-p4-s2` — Add docs existence checks
+- `v123-p4-s3` — Add route/file existence checks
+- `v123-p4-s4` — Add required text checks
+- `v123-p4-s5` — Add JSON validity checks
+- `v123-p4-s6` — Run smoke checks
+- `v123-p4-s7` — Fix any FAIL results
+- `v123-p4-s8` — Record evidence log
+- `v123-p4-s9` — Owner evidence review gate
+
+#### v123-p5 — Phase lock
+
+Status: `planned`
+
+- `v123-p5-s1` — Review all phase evidence
+- `v123-p5-s2` — Run final smoke/regression checks
+- `v123-p5-s3` — Fix any FAIL results
+- `v123-p5-s4` — Update roadmap and manifests
+- `v123-p5-s5` — Update release notes
+- `v123-p5-s6` — Add rollback/rescue summary
+- `v123-p5-s7` — Record owner decision
+- `v123-p5-s8` — Lock phase/version
 
 ### v1.2.4 — App version baseline enforcement
 
-#### v124-p0 — App version baseline enforcement
+Expansion focus:
 
-- `v124-p0-s1` — Confirm future apps do not inherit Roadside version
-- `v124-p0-s2` — Add app baseline warnings
-- `v124-p0-s3` — Add app version independence checks
-- `v124-p0-s4` — Add dashboard display clarity
-- `v124-p0-s5` — Thor approval gate
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v124-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v124-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v124-p0-s2` — Define safety boundary
+- `v124-p0-s3` — Define not-allowed work
+- `v124-p0-s4` — Map affected files/routes/docs
+- `v124-p0-s5` — Add scaffold or planned build increment
+- `v124-p0-s6` — Add visible/readable evidence
+- `v124-p0-s7` — Add fallback/error copy
+- `v124-p0-s8` — Add smoke/acceptance checks
+- `v124-p0-s9` — Fix any FAIL results
+- `v124-p0-s10` — Add rollback/rescue notes
+- `v124-p0-s11` — Update roadmap/manifests
+- `v124-p0-s12` — Owner approval gate
+
+#### v124-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v124-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v124-p1-s2` — Define safety boundary
+- `v124-p1-s3` — Define not-allowed work
+- `v124-p1-s4` — Map affected files/routes/docs
+- `v124-p1-s5` — Add scaffold or planned build increment
+- `v124-p1-s6` — Add visible/readable evidence
+- `v124-p1-s7` — Add fallback/error copy
+- `v124-p1-s8` — Add smoke/acceptance checks
+- `v124-p1-s9` — Fix any FAIL results
+- `v124-p1-s10` — Add rollback/rescue notes
+- `v124-p1-s11` — Update roadmap/manifests
+- `v124-p1-s12` — Owner approval gate
+
+#### v124-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v124-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v124-p2-s2` — Define safety boundary
+- `v124-p2-s3` — Define not-allowed work
+- `v124-p2-s4` — Map affected files/routes/docs
+- `v124-p2-s5` — Add scaffold or planned build increment
+- `v124-p2-s6` — Add visible/readable evidence
+- `v124-p2-s7` — Add fallback/error copy
+- `v124-p2-s8` — Add smoke/acceptance checks
+- `v124-p2-s9` — Fix any FAIL results
+- `v124-p2-s10` — Add rollback/rescue notes
+- `v124-p2-s11` — Update roadmap/manifests
+- `v124-p2-s12` — Owner approval gate
+
+#### v124-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v124-p3-s1` — List required checks
+- `v124-p3-s2` — Add docs existence checks
+- `v124-p3-s3` — Add route/file existence checks
+- `v124-p3-s4` — Add required text checks
+- `v124-p3-s5` — Add JSON validity checks
+- `v124-p3-s6` — Run smoke checks
+- `v124-p3-s7` — Fix any FAIL results
+- `v124-p3-s8` — Record evidence log
+- `v124-p3-s9` — Owner evidence review gate
+
+#### v124-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v124-p4-s1` — List required checks
+- `v124-p4-s2` — Add docs existence checks
+- `v124-p4-s3` — Add route/file existence checks
+- `v124-p4-s4` — Add required text checks
+- `v124-p4-s5` — Add JSON validity checks
+- `v124-p4-s6` — Run smoke checks
+- `v124-p4-s7` — Fix any FAIL results
+- `v124-p4-s8` — Record evidence log
+- `v124-p4-s9` — Owner evidence review gate
+
+#### v124-p5 — Phase lock
+
+Status: `planned`
+
+- `v124-p5-s1` — Review all phase evidence
+- `v124-p5-s2` — Run final smoke/regression checks
+- `v124-p5-s3` — Fix any FAIL results
+- `v124-p5-s4` — Update roadmap and manifests
+- `v124-p5-s5` — Update release notes
+- `v124-p5-s6` — Add rollback/rescue summary
+- `v124-p5-s7` — Record owner decision
+- `v124-p5-s8` — Lock phase/version
 
 ### v1.2.5 — v1.2 stabilization
 
-#### v125-p0 — v1.2 stabilization
+Expansion focus:
 
-- `v125-p0-s1` — Run multi-app smoke checks
-- `v125-p0-s2` — Verify child app records
-- `v125-p0-s3` — Verify version independence
-- `v125-p0-s4` — Record evidence
-- `v125-p0-s5` — Thor approval gate
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v125-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v125-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v125-p0-s2` — Define safety boundary
+- `v125-p0-s3` — Define not-allowed work
+- `v125-p0-s4` — Map affected files/routes/docs
+- `v125-p0-s5` — Add scaffold or planned build increment
+- `v125-p0-s6` — Add visible/readable evidence
+- `v125-p0-s7` — Add fallback/error copy
+- `v125-p0-s8` — Add smoke/acceptance checks
+- `v125-p0-s9` — Fix any FAIL results
+- `v125-p0-s10` — Add rollback/rescue notes
+- `v125-p0-s11` — Update roadmap/manifests
+- `v125-p0-s12` — Owner approval gate
+
+#### v125-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v125-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v125-p1-s2` — Define safety boundary
+- `v125-p1-s3` — Define not-allowed work
+- `v125-p1-s4` — Map affected files/routes/docs
+- `v125-p1-s5` — Add scaffold or planned build increment
+- `v125-p1-s6` — Add visible/readable evidence
+- `v125-p1-s7` — Add fallback/error copy
+- `v125-p1-s8` — Add smoke/acceptance checks
+- `v125-p1-s9` — Fix any FAIL results
+- `v125-p1-s10` — Add rollback/rescue notes
+- `v125-p1-s11` — Update roadmap/manifests
+- `v125-p1-s12` — Owner approval gate
+
+#### v125-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v125-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v125-p2-s2` — Define safety boundary
+- `v125-p2-s3` — Define not-allowed work
+- `v125-p2-s4` — Map affected files/routes/docs
+- `v125-p2-s5` — Add scaffold or planned build increment
+- `v125-p2-s6` — Add visible/readable evidence
+- `v125-p2-s7` — Add fallback/error copy
+- `v125-p2-s8` — Add smoke/acceptance checks
+- `v125-p2-s9` — Fix any FAIL results
+- `v125-p2-s10` — Add rollback/rescue notes
+- `v125-p2-s11` — Update roadmap/manifests
+- `v125-p2-s12` — Owner approval gate
+
+#### v125-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v125-p3-s1` — List required checks
+- `v125-p3-s2` — Add docs existence checks
+- `v125-p3-s3` — Add route/file existence checks
+- `v125-p3-s4` — Add required text checks
+- `v125-p3-s5` — Add JSON validity checks
+- `v125-p3-s6` — Run smoke checks
+- `v125-p3-s7` — Fix any FAIL results
+- `v125-p3-s8` — Record evidence log
+- `v125-p3-s9` — Owner evidence review gate
+
+#### v125-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v125-p4-s1` — List required checks
+- `v125-p4-s2` — Add docs existence checks
+- `v125-p4-s3` — Add route/file existence checks
+- `v125-p4-s4` — Add required text checks
+- `v125-p4-s5` — Add JSON validity checks
+- `v125-p4-s6` — Run smoke checks
+- `v125-p4-s7` — Fix any FAIL results
+- `v125-p4-s8` — Record evidence log
+- `v125-p4-s9` — Owner evidence review gate
+
+#### v125-p5 — Phase lock
+
+Status: `planned`
+
+- `v125-p5-s1` — Review all phase evidence
+- `v125-p5-s2` — Run final smoke/regression checks
+- `v125-p5-s3` — Fix any FAIL results
+- `v125-p5-s4` — Update roadmap and manifests
+- `v125-p5-s5` — Update release notes
+- `v125-p5-s6` — Add rollback/rescue summary
+- `v125-p5-s7` — Record owner decision
+- `v125-p5-s8` — Lock phase/version
 
 ### v1.2.6 — Project Registry baseline
 
-#### v126-p0 — Project Registry baseline
+Expansion focus:
 
-- `v126-p0-s1` — Define Project Registry model
-- `v126-p0-s2` — Add Project Registry records
-- `v126-p0-s3` — Add side-project version baseline field
-- `v126-p0-s4` — Add side-project AI eligibility field
-- `v126-p0-s5` — Verify side projects are not platform apps
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v126-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v126-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v126-p0-s2` — Define safety boundary
+- `v126-p0-s3` — Define not-allowed work
+- `v126-p0-s4` — Map affected files/routes/docs
+- `v126-p0-s5` — Add scaffold or planned build increment
+- `v126-p0-s6` — Add visible/readable evidence
+- `v126-p0-s7` — Add fallback/error copy
+- `v126-p0-s8` — Add smoke/acceptance checks
+- `v126-p0-s9` — Fix any FAIL results
+- `v126-p0-s10` — Add rollback/rescue notes
+- `v126-p0-s11` — Update roadmap/manifests
+- `v126-p0-s12` — Owner approval gate
+
+#### v126-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v126-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v126-p1-s2` — Define safety boundary
+- `v126-p1-s3` — Define not-allowed work
+- `v126-p1-s4` — Map affected files/routes/docs
+- `v126-p1-s5` — Add scaffold or planned build increment
+- `v126-p1-s6` — Add visible/readable evidence
+- `v126-p1-s7` — Add fallback/error copy
+- `v126-p1-s8` — Add smoke/acceptance checks
+- `v126-p1-s9` — Fix any FAIL results
+- `v126-p1-s10` — Add rollback/rescue notes
+- `v126-p1-s11` — Update roadmap/manifests
+- `v126-p1-s12` — Owner approval gate
+
+#### v126-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v126-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v126-p2-s2` — Define safety boundary
+- `v126-p2-s3` — Define not-allowed work
+- `v126-p2-s4` — Map affected files/routes/docs
+- `v126-p2-s5` — Add scaffold or planned build increment
+- `v126-p2-s6` — Add visible/readable evidence
+- `v126-p2-s7` — Add fallback/error copy
+- `v126-p2-s8` — Add smoke/acceptance checks
+- `v126-p2-s9` — Fix any FAIL results
+- `v126-p2-s10` — Add rollback/rescue notes
+- `v126-p2-s11` — Update roadmap/manifests
+- `v126-p2-s12` — Owner approval gate
+
+#### v126-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v126-p3-s1` — List required checks
+- `v126-p3-s2` — Add docs existence checks
+- `v126-p3-s3` — Add route/file existence checks
+- `v126-p3-s4` — Add required text checks
+- `v126-p3-s5` — Add JSON validity checks
+- `v126-p3-s6` — Run smoke checks
+- `v126-p3-s7` — Fix any FAIL results
+- `v126-p3-s8` — Record evidence log
+- `v126-p3-s9` — Owner evidence review gate
+
+#### v126-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v126-p4-s1` — List required checks
+- `v126-p4-s2` — Add docs existence checks
+- `v126-p4-s3` — Add route/file existence checks
+- `v126-p4-s4` — Add required text checks
+- `v126-p4-s5` — Add JSON validity checks
+- `v126-p4-s6` — Run smoke checks
+- `v126-p4-s7` — Fix any FAIL results
+- `v126-p4-s8` — Record evidence log
+- `v126-p4-s9` — Owner evidence review gate
+
+#### v126-p5 — Phase lock
+
+Status: `planned`
+
+- `v126-p5-s1` — Review all phase evidence
+- `v126-p5-s2` — Run final smoke/regression checks
+- `v126-p5-s3` — Fix any FAIL results
+- `v126-p5-s4` — Update roadmap and manifests
+- `v126-p5-s5` — Update release notes
+- `v126-p5-s6` — Add rollback/rescue summary
+- `v126-p5-s7` — Record owner decision
+- `v126-p5-s8` — Lock phase/version
 
 ### v1.2.7 — Windows client baseline
 
-#### v127-p0 — Windows client baseline
+Expansion focus:
 
-- `v127-p0-s1` — Create Windows client baseline
-- `v127-p0-s2` — Connect to Master System API
-- `v127-p0-s3` — Display Master health
-- `v127-p0-s4` — Support high-priority Master-down alert planning
-- `v127-p0-s5` — Thor approval gate
+```text
+multi-app registry, platform app boundaries, and project promotion
+```
 
-## v1.3.0 — Controlled Update Execution
+Safety rules:
 
-Goal: Move from planned/checked update flows toward controlled execution, but only with approval gates.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.3.0` — Controlled update execution baseline
-- `v1.3.1` — Preflight execution
-- `v1.3.2` — Backup verification execution
-- `v1.3.3` — Health verification execution
-- `v1.3.4` — Rollback plan enforcement
-- `v1.3.5` — Approved canary execution
-- `v1.3.6` — v1.3 stabilization
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v127-p0 — Multi-app registry scope
+
+Status: `planned`
+
+- `v127-p0-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v127-p0-s2` — Define safety boundary
+- `v127-p0-s3` — Define not-allowed work
+- `v127-p0-s4` — Map affected files/routes/docs
+- `v127-p0-s5` — Add scaffold or planned build increment
+- `v127-p0-s6` — Add visible/readable evidence
+- `v127-p0-s7` — Add fallback/error copy
+- `v127-p0-s8` — Add smoke/acceptance checks
+- `v127-p0-s9` — Fix any FAIL results
+- `v127-p0-s10` — Add rollback/rescue notes
+- `v127-p0-s11` — Update roadmap/manifests
+- `v127-p0-s12` — Owner approval gate
+
+#### v127-p1 — App-family contract boundaries
+
+Status: `planned`
+
+- `v127-p1-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v127-p1-s2` — Define safety boundary
+- `v127-p1-s3` — Define not-allowed work
+- `v127-p1-s4` — Map affected files/routes/docs
+- `v127-p1-s5` — Add scaffold or planned build increment
+- `v127-p1-s6` — Add visible/readable evidence
+- `v127-p1-s7` — Add fallback/error copy
+- `v127-p1-s8` — Add smoke/acceptance checks
+- `v127-p1-s9` — Fix any FAIL results
+- `v127-p1-s10` — Add rollback/rescue notes
+- `v127-p1-s11` — Update roadmap/manifests
+- `v127-p1-s12` — Owner approval gate
+
+#### v127-p2 — Project promotion workflow scaffold
+
+Status: `planned`
+
+- `v127-p2-s1` — Confirm multi-app registry, platform app boundaries, and project promotion
+- `v127-p2-s2` — Define safety boundary
+- `v127-p2-s3` — Define not-allowed work
+- `v127-p2-s4` — Map affected files/routes/docs
+- `v127-p2-s5` — Add scaffold or planned build increment
+- `v127-p2-s6` — Add visible/readable evidence
+- `v127-p2-s7` — Add fallback/error copy
+- `v127-p2-s8` — Add smoke/acceptance checks
+- `v127-p2-s9` — Fix any FAIL results
+- `v127-p2-s10` — Add rollback/rescue notes
+- `v127-p2-s11` — Update roadmap/manifests
+- `v127-p2-s12` — Owner approval gate
+
+#### v127-p3 — Cross-app evidence and ownership model
+
+Status: `planned`
+
+- `v127-p3-s1` — List required checks
+- `v127-p3-s2` — Add docs existence checks
+- `v127-p3-s3` — Add route/file existence checks
+- `v127-p3-s4` — Add required text checks
+- `v127-p3-s5` — Add JSON validity checks
+- `v127-p3-s6` — Run smoke checks
+- `v127-p3-s7` — Fix any FAIL results
+- `v127-p3-s8` — Record evidence log
+- `v127-p3-s9` — Owner evidence review gate
+
+#### v127-p4 — Smoke checks and registry evidence
+
+Status: `planned`
+
+- `v127-p4-s1` — List required checks
+- `v127-p4-s2` — Add docs existence checks
+- `v127-p4-s3` — Add route/file existence checks
+- `v127-p4-s4` — Add required text checks
+- `v127-p4-s5` — Add JSON validity checks
+- `v127-p4-s6` — Run smoke checks
+- `v127-p4-s7` — Fix any FAIL results
+- `v127-p4-s8` — Record evidence log
+- `v127-p4-s9` — Owner evidence review gate
+
+#### v127-p5 — Phase lock
+
+Status: `planned`
+
+- `v127-p5-s1` — Review all phase evidence
+- `v127-p5-s2` — Run final smoke/regression checks
+- `v127-p5-s3` — Fix any FAIL results
+- `v127-p5-s4` — Update roadmap and manifests
+- `v127-p5-s5` — Update release notes
+- `v127-p5-s6` — Add rollback/rescue summary
+- `v127-p5-s7` — Record owner decision
+- `v127-p5-s8` — Lock phase/version
+
+## v1.3.x — Controlled Execution
 
 ### v1.3.0 — Controlled update execution baseline
 
-#### v130-p0 — Controlled update execution baseline
+Expansion focus:
 
-- `v130-p0-s1` — Review update safety rules
-- `v130-p0-s2` — Define what may execute
-- `v130-p0-s3` — Define what remains blocked
-- `v130-p0-s4` — Define Thor confirmation requirements
-- `v130-p0-s5` — Thor approval to begin
+```text
+controlled update execution with preflight, canary, confirmation, rollback
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v130-p0 — Controlled execution scope and threat model
+
+Status: `planned`
+
+- `v130-p0-s1` — Define control taxonomy
+- `v130-p0-s2` — Define disabled-control baseline
+- `v130-p0-s3` — Define approval/reject/defer states
+- `v130-p0-s4` — Add safe control surface
+- `v130-p0-s5` — Add confirmation copy
+- `v130-p0-s6` — Add decision history placeholder
+- `v130-p0-s7` — Add no-command-runner guardrails
+- `v130-p0-s8` — Add interaction smoke checks
+- `v130-p0-s9` — Owner interaction review gate
+
+#### v130-p1 — Preflight contract and approval gate
+
+Status: `planned`
+
+- `v130-p1-s1` — Define control taxonomy
+- `v130-p1-s2` — Define disabled-control baseline
+- `v130-p1-s3` — Define approval/reject/defer states
+- `v130-p1-s4` — Add safe control surface
+- `v130-p1-s5` — Add confirmation copy
+- `v130-p1-s6` — Add decision history placeholder
+- `v130-p1-s7` — Add no-command-runner guardrails
+- `v130-p1-s8` — Add interaction smoke checks
+- `v130-p1-s9` — Owner interaction review gate
+
+#### v130-p2 — Canary and confirmation flow
+
+Status: `planned`
+
+- `v130-p2-s1` — Define controlled execution threat model
+- `v130-p2-s2` — Define preflight checklist
+- `v130-p2-s3` — Define canary criteria
+- `v130-p2-s4` — Define Thor confirmation step
+- `v130-p2-s5` — Add rollback requirement
+- `v130-p2-s6` — Add audit trail requirement
+- `v130-p2-s7` — Add dangerous-action prevention checks
+- `v130-p2-s8` — Add controlled-execution smoke checks
+- `v130-p2-s9` — Owner controlled-execution gate
+
+#### v130-p3 — Rollback execution evidence
+
+Status: `planned`
+
+- `v130-p3-s1` — List required checks
+- `v130-p3-s2` — Add docs existence checks
+- `v130-p3-s3` — Add route/file existence checks
+- `v130-p3-s4` — Add required text checks
+- `v130-p3-s5` — Add JSON validity checks
+- `v130-p3-s6` — Run smoke checks
+- `v130-p3-s7` — Fix any FAIL results
+- `v130-p3-s8` — Record evidence log
+- `v130-p3-s9` — Owner evidence review gate
+
+#### v130-p4 — Audit trail and smoke checks
+
+Status: `planned`
+
+- `v130-p4-s1` — List required checks
+- `v130-p4-s2` — Add docs existence checks
+- `v130-p4-s3` — Add route/file existence checks
+- `v130-p4-s4` — Add required text checks
+- `v130-p4-s5` — Add JSON validity checks
+- `v130-p4-s6` — Run smoke checks
+- `v130-p4-s7` — Fix any FAIL results
+- `v130-p4-s8` — Record evidence log
+- `v130-p4-s9` — Owner evidence review gate
+
+#### v130-p5 — Phase lock
+
+Status: `planned`
+
+- `v130-p5-s1` — Review all phase evidence
+- `v130-p5-s2` — Run final smoke/regression checks
+- `v130-p5-s3` — Fix any FAIL results
+- `v130-p5-s4` — Update roadmap and manifests
+- `v130-p5-s5` — Update release notes
+- `v130-p5-s6` — Add rollback/rescue summary
+- `v130-p5-s7` — Record owner decision
+- `v130-p5-s8` — Lock phase/version
 
 ### v1.3.1 — Preflight execution
 
-#### v131-p0 — Preflight execution
+Expansion focus:
 
-- `v131-p0-s1` — Execute read-only preflight checks
-- `v131-p0-s2` — Record preflight results
-- `v131-p0-s3` — Block if preflight fails
-- `v131-p0-s4` — Display preflight evidence
-- `v131-p0-s5` — Thor approval gate
+```text
+controlled update execution with preflight, canary, confirmation, rollback
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v131-p0 — Controlled execution scope and threat model
+
+Status: `planned`
+
+- `v131-p0-s1` — Define control taxonomy
+- `v131-p0-s2` — Define disabled-control baseline
+- `v131-p0-s3` — Define approval/reject/defer states
+- `v131-p0-s4` — Add safe control surface
+- `v131-p0-s5` — Add confirmation copy
+- `v131-p0-s6` — Add decision history placeholder
+- `v131-p0-s7` — Add no-command-runner guardrails
+- `v131-p0-s8` — Add interaction smoke checks
+- `v131-p0-s9` — Owner interaction review gate
+
+#### v131-p1 — Preflight contract and approval gate
+
+Status: `planned`
+
+- `v131-p1-s1` — Define control taxonomy
+- `v131-p1-s2` — Define disabled-control baseline
+- `v131-p1-s3` — Define approval/reject/defer states
+- `v131-p1-s4` — Add safe control surface
+- `v131-p1-s5` — Add confirmation copy
+- `v131-p1-s6` — Add decision history placeholder
+- `v131-p1-s7` — Add no-command-runner guardrails
+- `v131-p1-s8` — Add interaction smoke checks
+- `v131-p1-s9` — Owner interaction review gate
+
+#### v131-p2 — Canary and confirmation flow
+
+Status: `planned`
+
+- `v131-p2-s1` — Define controlled execution threat model
+- `v131-p2-s2` — Define preflight checklist
+- `v131-p2-s3` — Define canary criteria
+- `v131-p2-s4` — Define Thor confirmation step
+- `v131-p2-s5` — Add rollback requirement
+- `v131-p2-s6` — Add audit trail requirement
+- `v131-p2-s7` — Add dangerous-action prevention checks
+- `v131-p2-s8` — Add controlled-execution smoke checks
+- `v131-p2-s9` — Owner controlled-execution gate
+
+#### v131-p3 — Rollback execution evidence
+
+Status: `planned`
+
+- `v131-p3-s1` — List required checks
+- `v131-p3-s2` — Add docs existence checks
+- `v131-p3-s3` — Add route/file existence checks
+- `v131-p3-s4` — Add required text checks
+- `v131-p3-s5` — Add JSON validity checks
+- `v131-p3-s6` — Run smoke checks
+- `v131-p3-s7` — Fix any FAIL results
+- `v131-p3-s8` — Record evidence log
+- `v131-p3-s9` — Owner evidence review gate
+
+#### v131-p4 — Audit trail and smoke checks
+
+Status: `planned`
+
+- `v131-p4-s1` — List required checks
+- `v131-p4-s2` — Add docs existence checks
+- `v131-p4-s3` — Add route/file existence checks
+- `v131-p4-s4` — Add required text checks
+- `v131-p4-s5` — Add JSON validity checks
+- `v131-p4-s6` — Run smoke checks
+- `v131-p4-s7` — Fix any FAIL results
+- `v131-p4-s8` — Record evidence log
+- `v131-p4-s9` — Owner evidence review gate
+
+#### v131-p5 — Phase lock
+
+Status: `planned`
+
+- `v131-p5-s1` — Review all phase evidence
+- `v131-p5-s2` — Run final smoke/regression checks
+- `v131-p5-s3` — Fix any FAIL results
+- `v131-p5-s4` — Update roadmap and manifests
+- `v131-p5-s5` — Update release notes
+- `v131-p5-s6` — Add rollback/rescue summary
+- `v131-p5-s7` — Record owner decision
+- `v131-p5-s8` — Lock phase/version
 
 ### v1.3.2 — Backup verification execution
 
-#### v132-p0 — Backup verification execution
+Expansion focus:
 
-- `v132-p0-s1` — Verify backup exists
-- `v132-p0-s2` — Verify backup age
-- `v132-p0-s3` — Verify backup target
-- `v132-p0-s4` — Block update if backup missing
-- `v132-p0-s5` — Thor approval gate
+```text
+controlled update execution with preflight, canary, confirmation, rollback
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v132-p0 — Controlled execution scope and threat model
+
+Status: `planned`
+
+- `v132-p0-s1` — Define control taxonomy
+- `v132-p0-s2` — Define disabled-control baseline
+- `v132-p0-s3` — Define approval/reject/defer states
+- `v132-p0-s4` — Add safe control surface
+- `v132-p0-s5` — Add confirmation copy
+- `v132-p0-s6` — Add decision history placeholder
+- `v132-p0-s7` — Add no-command-runner guardrails
+- `v132-p0-s8` — Add interaction smoke checks
+- `v132-p0-s9` — Owner interaction review gate
+
+#### v132-p1 — Preflight contract and approval gate
+
+Status: `planned`
+
+- `v132-p1-s1` — Define control taxonomy
+- `v132-p1-s2` — Define disabled-control baseline
+- `v132-p1-s3` — Define approval/reject/defer states
+- `v132-p1-s4` — Add safe control surface
+- `v132-p1-s5` — Add confirmation copy
+- `v132-p1-s6` — Add decision history placeholder
+- `v132-p1-s7` — Add no-command-runner guardrails
+- `v132-p1-s8` — Add interaction smoke checks
+- `v132-p1-s9` — Owner interaction review gate
+
+#### v132-p2 — Canary and confirmation flow
+
+Status: `planned`
+
+- `v132-p2-s1` — Define controlled execution threat model
+- `v132-p2-s2` — Define preflight checklist
+- `v132-p2-s3` — Define canary criteria
+- `v132-p2-s4` — Define Thor confirmation step
+- `v132-p2-s5` — Add rollback requirement
+- `v132-p2-s6` — Add audit trail requirement
+- `v132-p2-s7` — Add dangerous-action prevention checks
+- `v132-p2-s8` — Add controlled-execution smoke checks
+- `v132-p2-s9` — Owner controlled-execution gate
+
+#### v132-p3 — Rollback execution evidence
+
+Status: `planned`
+
+- `v132-p3-s1` — List required checks
+- `v132-p3-s2` — Add docs existence checks
+- `v132-p3-s3` — Add route/file existence checks
+- `v132-p3-s4` — Add required text checks
+- `v132-p3-s5` — Add JSON validity checks
+- `v132-p3-s6` — Run smoke checks
+- `v132-p3-s7` — Fix any FAIL results
+- `v132-p3-s8` — Record evidence log
+- `v132-p3-s9` — Owner evidence review gate
+
+#### v132-p4 — Audit trail and smoke checks
+
+Status: `planned`
+
+- `v132-p4-s1` — List required checks
+- `v132-p4-s2` — Add docs existence checks
+- `v132-p4-s3` — Add route/file existence checks
+- `v132-p4-s4` — Add required text checks
+- `v132-p4-s5` — Add JSON validity checks
+- `v132-p4-s6` — Run smoke checks
+- `v132-p4-s7` — Fix any FAIL results
+- `v132-p4-s8` — Record evidence log
+- `v132-p4-s9` — Owner evidence review gate
+
+#### v132-p5 — Phase lock
+
+Status: `planned`
+
+- `v132-p5-s1` — Review all phase evidence
+- `v132-p5-s2` — Run final smoke/regression checks
+- `v132-p5-s3` — Fix any FAIL results
+- `v132-p5-s4` — Update roadmap and manifests
+- `v132-p5-s5` — Update release notes
+- `v132-p5-s6` — Add rollback/rescue summary
+- `v132-p5-s7` — Record owner decision
+- `v132-p5-s8` — Lock phase/version
 
 ### v1.3.3 — Health verification execution
 
-#### v133-p0 — Health verification execution
+Expansion focus:
 
-- `v133-p0-s1` — Run health checks
-- `v133-p0-s2` — Record health results
-- `v133-p0-s3` — Block on failed health
-- `v133-p0-s4` — Show health evidence
-- `v133-p0-s5` — Thor approval gate
+```text
+controlled update execution with preflight, canary, confirmation, rollback
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v133-p0 — Controlled execution scope and threat model
+
+Status: `planned`
+
+- `v133-p0-s1` — Define control taxonomy
+- `v133-p0-s2` — Define disabled-control baseline
+- `v133-p0-s3` — Define approval/reject/defer states
+- `v133-p0-s4` — Add safe control surface
+- `v133-p0-s5` — Add confirmation copy
+- `v133-p0-s6` — Add decision history placeholder
+- `v133-p0-s7` — Add no-command-runner guardrails
+- `v133-p0-s8` — Add interaction smoke checks
+- `v133-p0-s9` — Owner interaction review gate
+
+#### v133-p1 — Preflight contract and approval gate
+
+Status: `planned`
+
+- `v133-p1-s1` — Define control taxonomy
+- `v133-p1-s2` — Define disabled-control baseline
+- `v133-p1-s3` — Define approval/reject/defer states
+- `v133-p1-s4` — Add safe control surface
+- `v133-p1-s5` — Add confirmation copy
+- `v133-p1-s6` — Add decision history placeholder
+- `v133-p1-s7` — Add no-command-runner guardrails
+- `v133-p1-s8` — Add interaction smoke checks
+- `v133-p1-s9` — Owner interaction review gate
+
+#### v133-p2 — Canary and confirmation flow
+
+Status: `planned`
+
+- `v133-p2-s1` — Define controlled execution threat model
+- `v133-p2-s2` — Define preflight checklist
+- `v133-p2-s3` — Define canary criteria
+- `v133-p2-s4` — Define Thor confirmation step
+- `v133-p2-s5` — Add rollback requirement
+- `v133-p2-s6` — Add audit trail requirement
+- `v133-p2-s7` — Add dangerous-action prevention checks
+- `v133-p2-s8` — Add controlled-execution smoke checks
+- `v133-p2-s9` — Owner controlled-execution gate
+
+#### v133-p3 — Rollback execution evidence
+
+Status: `planned`
+
+- `v133-p3-s1` — List required checks
+- `v133-p3-s2` — Add docs existence checks
+- `v133-p3-s3` — Add route/file existence checks
+- `v133-p3-s4` — Add required text checks
+- `v133-p3-s5` — Add JSON validity checks
+- `v133-p3-s6` — Run smoke checks
+- `v133-p3-s7` — Fix any FAIL results
+- `v133-p3-s8` — Record evidence log
+- `v133-p3-s9` — Owner evidence review gate
+
+#### v133-p4 — Audit trail and smoke checks
+
+Status: `planned`
+
+- `v133-p4-s1` — List required checks
+- `v133-p4-s2` — Add docs existence checks
+- `v133-p4-s3` — Add route/file existence checks
+- `v133-p4-s4` — Add required text checks
+- `v133-p4-s5` — Add JSON validity checks
+- `v133-p4-s6` — Run smoke checks
+- `v133-p4-s7` — Fix any FAIL results
+- `v133-p4-s8` — Record evidence log
+- `v133-p4-s9` — Owner evidence review gate
+
+#### v133-p5 — Phase lock
+
+Status: `planned`
+
+- `v133-p5-s1` — Review all phase evidence
+- `v133-p5-s2` — Run final smoke/regression checks
+- `v133-p5-s3` — Fix any FAIL results
+- `v133-p5-s4` — Update roadmap and manifests
+- `v133-p5-s5` — Update release notes
+- `v133-p5-s6` — Add rollback/rescue summary
+- `v133-p5-s7` — Record owner decision
+- `v133-p5-s8` — Lock phase/version
 
 ### v1.3.4 — Rollback plan enforcement
 
-#### v134-p0 — Rollback plan enforcement
+Expansion focus:
 
-- `v134-p0-s1` — Require rollback plan before update
-- `v134-p0-s2` — Validate rollback notes
-- `v134-p0-s3` — Require migration rollback notes when needed
-- `v134-p0-s4` — Block missing rollback plans
-- `v134-p0-s5` — Thor approval gate
+```text
+controlled update execution with preflight, canary, confirmation, rollback
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v134-p0 — Controlled execution scope and threat model
+
+Status: `planned`
+
+- `v134-p0-s1` — Define control taxonomy
+- `v134-p0-s2` — Define disabled-control baseline
+- `v134-p0-s3` — Define approval/reject/defer states
+- `v134-p0-s4` — Add safe control surface
+- `v134-p0-s5` — Add confirmation copy
+- `v134-p0-s6` — Add decision history placeholder
+- `v134-p0-s7` — Add no-command-runner guardrails
+- `v134-p0-s8` — Add interaction smoke checks
+- `v134-p0-s9` — Owner interaction review gate
+
+#### v134-p1 — Preflight contract and approval gate
+
+Status: `planned`
+
+- `v134-p1-s1` — Define control taxonomy
+- `v134-p1-s2` — Define disabled-control baseline
+- `v134-p1-s3` — Define approval/reject/defer states
+- `v134-p1-s4` — Add safe control surface
+- `v134-p1-s5` — Add confirmation copy
+- `v134-p1-s6` — Add decision history placeholder
+- `v134-p1-s7` — Add no-command-runner guardrails
+- `v134-p1-s8` — Add interaction smoke checks
+- `v134-p1-s9` — Owner interaction review gate
+
+#### v134-p2 — Canary and confirmation flow
+
+Status: `planned`
+
+- `v134-p2-s1` — Define controlled execution threat model
+- `v134-p2-s2` — Define preflight checklist
+- `v134-p2-s3` — Define canary criteria
+- `v134-p2-s4` — Define Thor confirmation step
+- `v134-p2-s5` — Add rollback requirement
+- `v134-p2-s6` — Add audit trail requirement
+- `v134-p2-s7` — Add dangerous-action prevention checks
+- `v134-p2-s8` — Add controlled-execution smoke checks
+- `v134-p2-s9` — Owner controlled-execution gate
+
+#### v134-p3 — Rollback execution evidence
+
+Status: `planned`
+
+- `v134-p3-s1` — List required checks
+- `v134-p3-s2` — Add docs existence checks
+- `v134-p3-s3` — Add route/file existence checks
+- `v134-p3-s4` — Add required text checks
+- `v134-p3-s5` — Add JSON validity checks
+- `v134-p3-s6` — Run smoke checks
+- `v134-p3-s7` — Fix any FAIL results
+- `v134-p3-s8` — Record evidence log
+- `v134-p3-s9` — Owner evidence review gate
+
+#### v134-p4 — Audit trail and smoke checks
+
+Status: `planned`
+
+- `v134-p4-s1` — List required checks
+- `v134-p4-s2` — Add docs existence checks
+- `v134-p4-s3` — Add route/file existence checks
+- `v134-p4-s4` — Add required text checks
+- `v134-p4-s5` — Add JSON validity checks
+- `v134-p4-s6` — Run smoke checks
+- `v134-p4-s7` — Fix any FAIL results
+- `v134-p4-s8` — Record evidence log
+- `v134-p4-s9` — Owner evidence review gate
+
+#### v134-p5 — Phase lock
+
+Status: `planned`
+
+- `v134-p5-s1` — Review all phase evidence
+- `v134-p5-s2` — Run final smoke/regression checks
+- `v134-p5-s3` — Fix any FAIL results
+- `v134-p5-s4` — Update roadmap and manifests
+- `v134-p5-s5` — Update release notes
+- `v134-p5-s6` — Add rollback/rescue summary
+- `v134-p5-s7` — Record owner decision
+- `v134-p5-s8` — Lock phase/version
 
 ### v1.3.5 — Approved canary execution
 
-#### v135-p0 — Approved canary execution
+Expansion focus:
 
-- `v135-p0-s1` — Allow canary-only approved execution
-- `v135-p0-s2` — Require Thor confirmation
-- `v135-p0-s3` — Record canary results
-- `v135-p0-s4` — Block production promotion by default
-- `v135-p0-s5` — Thor approval gate
+```text
+controlled update execution with preflight, canary, confirmation, rollback
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v135-p0 — Controlled execution scope and threat model
+
+Status: `planned`
+
+- `v135-p0-s1` — Define control taxonomy
+- `v135-p0-s2` — Define disabled-control baseline
+- `v135-p0-s3` — Define approval/reject/defer states
+- `v135-p0-s4` — Add safe control surface
+- `v135-p0-s5` — Add confirmation copy
+- `v135-p0-s6` — Add decision history placeholder
+- `v135-p0-s7` — Add no-command-runner guardrails
+- `v135-p0-s8` — Add interaction smoke checks
+- `v135-p0-s9` — Owner interaction review gate
+
+#### v135-p1 — Preflight contract and approval gate
+
+Status: `planned`
+
+- `v135-p1-s1` — Define control taxonomy
+- `v135-p1-s2` — Define disabled-control baseline
+- `v135-p1-s3` — Define approval/reject/defer states
+- `v135-p1-s4` — Add safe control surface
+- `v135-p1-s5` — Add confirmation copy
+- `v135-p1-s6` — Add decision history placeholder
+- `v135-p1-s7` — Add no-command-runner guardrails
+- `v135-p1-s8` — Add interaction smoke checks
+- `v135-p1-s9` — Owner interaction review gate
+
+#### v135-p2 — Canary and confirmation flow
+
+Status: `planned`
+
+- `v135-p2-s1` — Define controlled execution threat model
+- `v135-p2-s2` — Define preflight checklist
+- `v135-p2-s3` — Define canary criteria
+- `v135-p2-s4` — Define Thor confirmation step
+- `v135-p2-s5` — Add rollback requirement
+- `v135-p2-s6` — Add audit trail requirement
+- `v135-p2-s7` — Add dangerous-action prevention checks
+- `v135-p2-s8` — Add controlled-execution smoke checks
+- `v135-p2-s9` — Owner controlled-execution gate
+
+#### v135-p3 — Rollback execution evidence
+
+Status: `planned`
+
+- `v135-p3-s1` — List required checks
+- `v135-p3-s2` — Add docs existence checks
+- `v135-p3-s3` — Add route/file existence checks
+- `v135-p3-s4` — Add required text checks
+- `v135-p3-s5` — Add JSON validity checks
+- `v135-p3-s6` — Run smoke checks
+- `v135-p3-s7` — Fix any FAIL results
+- `v135-p3-s8` — Record evidence log
+- `v135-p3-s9` — Owner evidence review gate
+
+#### v135-p4 — Audit trail and smoke checks
+
+Status: `planned`
+
+- `v135-p4-s1` — List required checks
+- `v135-p4-s2` — Add docs existence checks
+- `v135-p4-s3` — Add route/file existence checks
+- `v135-p4-s4` — Add required text checks
+- `v135-p4-s5` — Add JSON validity checks
+- `v135-p4-s6` — Run smoke checks
+- `v135-p4-s7` — Fix any FAIL results
+- `v135-p4-s8` — Record evidence log
+- `v135-p4-s9` — Owner evidence review gate
+
+#### v135-p5 — Phase lock
+
+Status: `planned`
+
+- `v135-p5-s1` — Review all phase evidence
+- `v135-p5-s2` — Run final smoke/regression checks
+- `v135-p5-s3` — Fix any FAIL results
+- `v135-p5-s4` — Update roadmap and manifests
+- `v135-p5-s5` — Update release notes
+- `v135-p5-s6` — Add rollback/rescue summary
+- `v135-p5-s7` — Record owner decision
+- `v135-p5-s8` — Lock phase/version
 
 ### v1.3.6 — v1.3 stabilization
 
-#### v136-p0 — v1.3 stabilization
+Expansion focus:
 
-- `v136-p0-s1` — Run update execution smoke checks
-- `v136-p0-s2` — Verify approval gates
-- `v136-p0-s3` — Verify blocked states
-- `v136-p0-s4` — Record evidence
-- `v136-p0-s5` — Thor approval gate
+```text
+controlled update execution with preflight, canary, confirmation, rollback
+```
 
-## v1.4.0 — Advanced Edge Nodes
+Safety rules:
 
-Goal: Expand edge node monitoring beyond Pi 2 watchdog basics.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.4.0` — Advanced edge baseline
-- `v1.4.1` — Multi-node registry
-- `v1.4.2` — Physical indicator support
-- `v1.4.3` — Backup path monitoring
-- `v1.4.4` — Network health monitoring
-- `v1.4.5` — Edge node evidence
-- `v1.4.6` — Redundant alert paths
-- `v1.4.7` — Android client baseline
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v136-p0 — Controlled execution scope and threat model
+
+Status: `planned`
+
+- `v136-p0-s1` — Define control taxonomy
+- `v136-p0-s2` — Define disabled-control baseline
+- `v136-p0-s3` — Define approval/reject/defer states
+- `v136-p0-s4` — Add safe control surface
+- `v136-p0-s5` — Add confirmation copy
+- `v136-p0-s6` — Add decision history placeholder
+- `v136-p0-s7` — Add no-command-runner guardrails
+- `v136-p0-s8` — Add interaction smoke checks
+- `v136-p0-s9` — Owner interaction review gate
+
+#### v136-p1 — Preflight contract and approval gate
+
+Status: `planned`
+
+- `v136-p1-s1` — Define control taxonomy
+- `v136-p1-s2` — Define disabled-control baseline
+- `v136-p1-s3` — Define approval/reject/defer states
+- `v136-p1-s4` — Add safe control surface
+- `v136-p1-s5` — Add confirmation copy
+- `v136-p1-s6` — Add decision history placeholder
+- `v136-p1-s7` — Add no-command-runner guardrails
+- `v136-p1-s8` — Add interaction smoke checks
+- `v136-p1-s9` — Owner interaction review gate
+
+#### v136-p2 — Canary and confirmation flow
+
+Status: `planned`
+
+- `v136-p2-s1` — Define controlled execution threat model
+- `v136-p2-s2` — Define preflight checklist
+- `v136-p2-s3` — Define canary criteria
+- `v136-p2-s4` — Define Thor confirmation step
+- `v136-p2-s5` — Add rollback requirement
+- `v136-p2-s6` — Add audit trail requirement
+- `v136-p2-s7` — Add dangerous-action prevention checks
+- `v136-p2-s8` — Add controlled-execution smoke checks
+- `v136-p2-s9` — Owner controlled-execution gate
+
+#### v136-p3 — Rollback execution evidence
+
+Status: `planned`
+
+- `v136-p3-s1` — List required checks
+- `v136-p3-s2` — Add docs existence checks
+- `v136-p3-s3` — Add route/file existence checks
+- `v136-p3-s4` — Add required text checks
+- `v136-p3-s5` — Add JSON validity checks
+- `v136-p3-s6` — Run smoke checks
+- `v136-p3-s7` — Fix any FAIL results
+- `v136-p3-s8` — Record evidence log
+- `v136-p3-s9` — Owner evidence review gate
+
+#### v136-p4 — Audit trail and smoke checks
+
+Status: `planned`
+
+- `v136-p4-s1` — List required checks
+- `v136-p4-s2` — Add docs existence checks
+- `v136-p4-s3` — Add route/file existence checks
+- `v136-p4-s4` — Add required text checks
+- `v136-p4-s5` — Add JSON validity checks
+- `v136-p4-s6` — Run smoke checks
+- `v136-p4-s7` — Fix any FAIL results
+- `v136-p4-s8` — Record evidence log
+- `v136-p4-s9` — Owner evidence review gate
+
+#### v136-p5 — Phase lock
+
+Status: `planned`
+
+- `v136-p5-s1` — Review all phase evidence
+- `v136-p5-s2` — Run final smoke/regression checks
+- `v136-p5-s3` — Fix any FAIL results
+- `v136-p5-s4` — Update roadmap and manifests
+- `v136-p5-s5` — Update release notes
+- `v136-p5-s6` — Add rollback/rescue summary
+- `v136-p5-s7` — Record owner decision
+- `v136-p5-s8` — Lock phase/version
+
+## v1.4.x — Edge Nodes
 
 ### v1.4.0 — Advanced edge baseline
 
-#### v140-p0 — Advanced edge baseline
+Expansion focus:
 
-- `v140-p0-s1` — Review edge node roles
-- `v140-p0-s2` — Define multi-node support
-- `v140-p0-s3` — Define physical status indicators
-- `v140-p0-s4` — Define node failure behavior
-- `v140-p0-s5` — Thor approval to begin
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v140-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v140-p0-s1` — Inventory edge roles
+- `v140-p0-s2` — Define watchdog responsibility boundary
+- `v140-p0-s3` — Define power/network evidence needs
+- `v140-p0-s4` — Add monitoring placeholder
+- `v140-p0-s5` — Add offline/failure copy
+- `v140-p0-s6` — Add rescue path notes
+- `v140-p0-s7` — Add edge smoke checks
+- `v140-p0-s8` — Record infrastructure evidence
+- `v140-p0-s9` — Owner edge review gate
+
+#### v140-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v140-p1-s1` — Inventory edge roles
+- `v140-p1-s2` — Define watchdog responsibility boundary
+- `v140-p1-s3` — Define power/network evidence needs
+- `v140-p1-s4` — Add monitoring placeholder
+- `v140-p1-s5` — Add offline/failure copy
+- `v140-p1-s6` — Add rescue path notes
+- `v140-p1-s7` — Add edge smoke checks
+- `v140-p1-s8` — Record infrastructure evidence
+- `v140-p1-s9` — Owner edge review gate
+
+#### v140-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v140-p2-s1` — Inventory edge roles
+- `v140-p2-s2` — Define watchdog responsibility boundary
+- `v140-p2-s3` — Define power/network evidence needs
+- `v140-p2-s4` — Add monitoring placeholder
+- `v140-p2-s5` — Add offline/failure copy
+- `v140-p2-s6` — Add rescue path notes
+- `v140-p2-s7` — Add edge smoke checks
+- `v140-p2-s8` — Record infrastructure evidence
+- `v140-p2-s9` — Owner edge review gate
+
+#### v140-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v140-p3-s1` — List required checks
+- `v140-p3-s2` — Add docs existence checks
+- `v140-p3-s3` — Add route/file existence checks
+- `v140-p3-s4` — Add required text checks
+- `v140-p3-s5` — Add JSON validity checks
+- `v140-p3-s6` — Run smoke checks
+- `v140-p3-s7` — Fix any FAIL results
+- `v140-p3-s8` — Record evidence log
+- `v140-p3-s9` — Owner evidence review gate
+
+#### v140-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v140-p4-s1` — List required checks
+- `v140-p4-s2` — Add docs existence checks
+- `v140-p4-s3` — Add route/file existence checks
+- `v140-p4-s4` — Add required text checks
+- `v140-p4-s5` — Add JSON validity checks
+- `v140-p4-s6` — Run smoke checks
+- `v140-p4-s7` — Fix any FAIL results
+- `v140-p4-s8` — Record evidence log
+- `v140-p4-s9` — Owner evidence review gate
+
+#### v140-p5 — Phase lock
+
+Status: `planned`
+
+- `v140-p5-s1` — Review all phase evidence
+- `v140-p5-s2` — Run final smoke/regression checks
+- `v140-p5-s3` — Fix any FAIL results
+- `v140-p5-s4` — Update roadmap and manifests
+- `v140-p5-s5` — Update release notes
+- `v140-p5-s6` — Add rollback/rescue summary
+- `v140-p5-s7` — Record owner decision
+- `v140-p5-s8` — Lock phase/version
 
 ### v1.4.1 — Multi-node registry
 
-#### v141-p0 — Multi-node registry
+Expansion focus:
 
-- `v141-p0-s1` — Support multiple edge node records
-- `v141-p0-s2` — Support role-based nodes
-- `v141-p0-s3` — Support node health grouping
-- `v141-p0-s4` — Support node history
-- `v141-p0-s5` — Thor approval gate
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v141-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v141-p0-s1` — Inventory edge roles
+- `v141-p0-s2` — Define watchdog responsibility boundary
+- `v141-p0-s3` — Define power/network evidence needs
+- `v141-p0-s4` — Add monitoring placeholder
+- `v141-p0-s5` — Add offline/failure copy
+- `v141-p0-s6` — Add rescue path notes
+- `v141-p0-s7` — Add edge smoke checks
+- `v141-p0-s8` — Record infrastructure evidence
+- `v141-p0-s9` — Owner edge review gate
+
+#### v141-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v141-p1-s1` — Inventory edge roles
+- `v141-p1-s2` — Define watchdog responsibility boundary
+- `v141-p1-s3` — Define power/network evidence needs
+- `v141-p1-s4` — Add monitoring placeholder
+- `v141-p1-s5` — Add offline/failure copy
+- `v141-p1-s6` — Add rescue path notes
+- `v141-p1-s7` — Add edge smoke checks
+- `v141-p1-s8` — Record infrastructure evidence
+- `v141-p1-s9` — Owner edge review gate
+
+#### v141-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v141-p2-s1` — Inventory edge roles
+- `v141-p2-s2` — Define watchdog responsibility boundary
+- `v141-p2-s3` — Define power/network evidence needs
+- `v141-p2-s4` — Add monitoring placeholder
+- `v141-p2-s5` — Add offline/failure copy
+- `v141-p2-s6` — Add rescue path notes
+- `v141-p2-s7` — Add edge smoke checks
+- `v141-p2-s8` — Record infrastructure evidence
+- `v141-p2-s9` — Owner edge review gate
+
+#### v141-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v141-p3-s1` — List required checks
+- `v141-p3-s2` — Add docs existence checks
+- `v141-p3-s3` — Add route/file existence checks
+- `v141-p3-s4` — Add required text checks
+- `v141-p3-s5` — Add JSON validity checks
+- `v141-p3-s6` — Run smoke checks
+- `v141-p3-s7` — Fix any FAIL results
+- `v141-p3-s8` — Record evidence log
+- `v141-p3-s9` — Owner evidence review gate
+
+#### v141-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v141-p4-s1` — List required checks
+- `v141-p4-s2` — Add docs existence checks
+- `v141-p4-s3` — Add route/file existence checks
+- `v141-p4-s4` — Add required text checks
+- `v141-p4-s5` — Add JSON validity checks
+- `v141-p4-s6` — Run smoke checks
+- `v141-p4-s7` — Fix any FAIL results
+- `v141-p4-s8` — Record evidence log
+- `v141-p4-s9` — Owner evidence review gate
+
+#### v141-p5 — Phase lock
+
+Status: `planned`
+
+- `v141-p5-s1` — Review all phase evidence
+- `v141-p5-s2` — Run final smoke/regression checks
+- `v141-p5-s3` — Fix any FAIL results
+- `v141-p5-s4` — Update roadmap and manifests
+- `v141-p5-s5` — Update release notes
+- `v141-p5-s6` — Add rollback/rescue summary
+- `v141-p5-s7` — Record owner decision
+- `v141-p5-s8` — Lock phase/version
 
 ### v1.4.2 — Physical indicator support
 
-#### v142-p0 — Physical indicator support
+Expansion focus:
 
-- `v142-p0-s1` — Define indicator states
-- `v142-p0-s2` — Add indicator event records
-- `v142-p0-s3` — Add planned GPIO indicator support
-- `v142-p0-s4` — Keep physical control safe/gated
-- `v142-p0-s5` — Thor approval gate
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v142-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v142-p0-s1` — Inventory edge roles
+- `v142-p0-s2` — Define watchdog responsibility boundary
+- `v142-p0-s3` — Define power/network evidence needs
+- `v142-p0-s4` — Add monitoring placeholder
+- `v142-p0-s5` — Add offline/failure copy
+- `v142-p0-s6` — Add rescue path notes
+- `v142-p0-s7` — Add edge smoke checks
+- `v142-p0-s8` — Record infrastructure evidence
+- `v142-p0-s9` — Owner edge review gate
+
+#### v142-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v142-p1-s1` — Inventory edge roles
+- `v142-p1-s2` — Define watchdog responsibility boundary
+- `v142-p1-s3` — Define power/network evidence needs
+- `v142-p1-s4` — Add monitoring placeholder
+- `v142-p1-s5` — Add offline/failure copy
+- `v142-p1-s6` — Add rescue path notes
+- `v142-p1-s7` — Add edge smoke checks
+- `v142-p1-s8` — Record infrastructure evidence
+- `v142-p1-s9` — Owner edge review gate
+
+#### v142-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v142-p2-s1` — Inventory edge roles
+- `v142-p2-s2` — Define watchdog responsibility boundary
+- `v142-p2-s3` — Define power/network evidence needs
+- `v142-p2-s4` — Add monitoring placeholder
+- `v142-p2-s5` — Add offline/failure copy
+- `v142-p2-s6` — Add rescue path notes
+- `v142-p2-s7` — Add edge smoke checks
+- `v142-p2-s8` — Record infrastructure evidence
+- `v142-p2-s9` — Owner edge review gate
+
+#### v142-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v142-p3-s1` — List required checks
+- `v142-p3-s2` — Add docs existence checks
+- `v142-p3-s3` — Add route/file existence checks
+- `v142-p3-s4` — Add required text checks
+- `v142-p3-s5` — Add JSON validity checks
+- `v142-p3-s6` — Run smoke checks
+- `v142-p3-s7` — Fix any FAIL results
+- `v142-p3-s8` — Record evidence log
+- `v142-p3-s9` — Owner evidence review gate
+
+#### v142-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v142-p4-s1` — List required checks
+- `v142-p4-s2` — Add docs existence checks
+- `v142-p4-s3` — Add route/file existence checks
+- `v142-p4-s4` — Add required text checks
+- `v142-p4-s5` — Add JSON validity checks
+- `v142-p4-s6` — Run smoke checks
+- `v142-p4-s7` — Fix any FAIL results
+- `v142-p4-s8` — Record evidence log
+- `v142-p4-s9` — Owner evidence review gate
+
+#### v142-p5 — Phase lock
+
+Status: `planned`
+
+- `v142-p5-s1` — Review all phase evidence
+- `v142-p5-s2` — Run final smoke/regression checks
+- `v142-p5-s3` — Fix any FAIL results
+- `v142-p5-s4` — Update roadmap and manifests
+- `v142-p5-s5` — Update release notes
+- `v142-p5-s6` — Add rollback/rescue summary
+- `v142-p5-s7` — Record owner decision
+- `v142-p5-s8` — Lock phase/version
 
 ### v1.4.3 — Backup path monitoring
 
-#### v143-p0 — Backup path monitoring
+Expansion focus:
 
-- `v143-p0-s1` — Add backup path check records
-- `v143-p0-s2` — Add backup path stale status
-- `v143-p0-s3` — Add failed backup path alert
-- `v143-p0-s4` — Add dashboard indicator
-- `v143-p0-s5` — Thor approval gate
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v143-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v143-p0-s1` — Inventory edge roles
+- `v143-p0-s2` — Define watchdog responsibility boundary
+- `v143-p0-s3` — Define power/network evidence needs
+- `v143-p0-s4` — Add monitoring placeholder
+- `v143-p0-s5` — Add offline/failure copy
+- `v143-p0-s6` — Add rescue path notes
+- `v143-p0-s7` — Add edge smoke checks
+- `v143-p0-s8` — Record infrastructure evidence
+- `v143-p0-s9` — Owner edge review gate
+
+#### v143-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v143-p1-s1` — Inventory edge roles
+- `v143-p1-s2` — Define watchdog responsibility boundary
+- `v143-p1-s3` — Define power/network evidence needs
+- `v143-p1-s4` — Add monitoring placeholder
+- `v143-p1-s5` — Add offline/failure copy
+- `v143-p1-s6` — Add rescue path notes
+- `v143-p1-s7` — Add edge smoke checks
+- `v143-p1-s8` — Record infrastructure evidence
+- `v143-p1-s9` — Owner edge review gate
+
+#### v143-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v143-p2-s1` — Inventory edge roles
+- `v143-p2-s2` — Define watchdog responsibility boundary
+- `v143-p2-s3` — Define power/network evidence needs
+- `v143-p2-s4` — Add monitoring placeholder
+- `v143-p2-s5` — Add offline/failure copy
+- `v143-p2-s6` — Add rescue path notes
+- `v143-p2-s7` — Add edge smoke checks
+- `v143-p2-s8` — Record infrastructure evidence
+- `v143-p2-s9` — Owner edge review gate
+
+#### v143-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v143-p3-s1` — List required checks
+- `v143-p3-s2` — Add docs existence checks
+- `v143-p3-s3` — Add route/file existence checks
+- `v143-p3-s4` — Add required text checks
+- `v143-p3-s5` — Add JSON validity checks
+- `v143-p3-s6` — Run smoke checks
+- `v143-p3-s7` — Fix any FAIL results
+- `v143-p3-s8` — Record evidence log
+- `v143-p3-s9` — Owner evidence review gate
+
+#### v143-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v143-p4-s1` — List required checks
+- `v143-p4-s2` — Add docs existence checks
+- `v143-p4-s3` — Add route/file existence checks
+- `v143-p4-s4` — Add required text checks
+- `v143-p4-s5` — Add JSON validity checks
+- `v143-p4-s6` — Run smoke checks
+- `v143-p4-s7` — Fix any FAIL results
+- `v143-p4-s8` — Record evidence log
+- `v143-p4-s9` — Owner evidence review gate
+
+#### v143-p5 — Phase lock
+
+Status: `planned`
+
+- `v143-p5-s1` — Review all phase evidence
+- `v143-p5-s2` — Run final smoke/regression checks
+- `v143-p5-s3` — Fix any FAIL results
+- `v143-p5-s4` — Update roadmap and manifests
+- `v143-p5-s5` — Update release notes
+- `v143-p5-s6` — Add rollback/rescue summary
+- `v143-p5-s7` — Record owner decision
+- `v143-p5-s8` — Lock phase/version
 
 ### v1.4.4 — Network health monitoring
 
-#### v144-p0 — Network health monitoring
+Expansion focus:
 
-- `v144-p0-s1` — Add app reachability checks
-- `v144-p0-s2` — Add Master System reachability checks
-- `v144-p0-s3` — Add Lab AI node status checks
-- `v144-p0-s4` — Add network failure notes
-- `v144-p0-s5` — Thor approval gate
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v144-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v144-p0-s1` — Inventory edge roles
+- `v144-p0-s2` — Define watchdog responsibility boundary
+- `v144-p0-s3` — Define power/network evidence needs
+- `v144-p0-s4` — Add monitoring placeholder
+- `v144-p0-s5` — Add offline/failure copy
+- `v144-p0-s6` — Add rescue path notes
+- `v144-p0-s7` — Add edge smoke checks
+- `v144-p0-s8` — Record infrastructure evidence
+- `v144-p0-s9` — Owner edge review gate
+
+#### v144-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v144-p1-s1` — Inventory edge roles
+- `v144-p1-s2` — Define watchdog responsibility boundary
+- `v144-p1-s3` — Define power/network evidence needs
+- `v144-p1-s4` — Add monitoring placeholder
+- `v144-p1-s5` — Add offline/failure copy
+- `v144-p1-s6` — Add rescue path notes
+- `v144-p1-s7` — Add edge smoke checks
+- `v144-p1-s8` — Record infrastructure evidence
+- `v144-p1-s9` — Owner edge review gate
+
+#### v144-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v144-p2-s1` — Inventory edge roles
+- `v144-p2-s2` — Define watchdog responsibility boundary
+- `v144-p2-s3` — Define power/network evidence needs
+- `v144-p2-s4` — Add monitoring placeholder
+- `v144-p2-s5` — Add offline/failure copy
+- `v144-p2-s6` — Add rescue path notes
+- `v144-p2-s7` — Add edge smoke checks
+- `v144-p2-s8` — Record infrastructure evidence
+- `v144-p2-s9` — Owner edge review gate
+
+#### v144-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v144-p3-s1` — List required checks
+- `v144-p3-s2` — Add docs existence checks
+- `v144-p3-s3` — Add route/file existence checks
+- `v144-p3-s4` — Add required text checks
+- `v144-p3-s5` — Add JSON validity checks
+- `v144-p3-s6` — Run smoke checks
+- `v144-p3-s7` — Fix any FAIL results
+- `v144-p3-s8` — Record evidence log
+- `v144-p3-s9` — Owner evidence review gate
+
+#### v144-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v144-p4-s1` — List required checks
+- `v144-p4-s2` — Add docs existence checks
+- `v144-p4-s3` — Add route/file existence checks
+- `v144-p4-s4` — Add required text checks
+- `v144-p4-s5` — Add JSON validity checks
+- `v144-p4-s6` — Run smoke checks
+- `v144-p4-s7` — Fix any FAIL results
+- `v144-p4-s8` — Record evidence log
+- `v144-p4-s9` — Owner evidence review gate
+
+#### v144-p5 — Phase lock
+
+Status: `planned`
+
+- `v144-p5-s1` — Review all phase evidence
+- `v144-p5-s2` — Run final smoke/regression checks
+- `v144-p5-s3` — Fix any FAIL results
+- `v144-p5-s4` — Update roadmap and manifests
+- `v144-p5-s5` — Update release notes
+- `v144-p5-s6` — Add rollback/rescue summary
+- `v144-p5-s7` — Record owner decision
+- `v144-p5-s8` — Lock phase/version
 
 ### v1.4.5 — Edge node evidence
 
-#### v145-p0 — Edge node evidence
+Expansion focus:
 
-- `v145-p0-s1` — Run edge node smoke checks
-- `v145-p0-s2` — Verify node role tracking
-- `v145-p0-s3` — Verify no hard-coded physical assumptions
-- `v145-p0-s4` — Record evidence
-- `v145-p0-s5` — Thor approval gate
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v145-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v145-p0-s1` — Inventory edge roles
+- `v145-p0-s2` — Define watchdog responsibility boundary
+- `v145-p0-s3` — Define power/network evidence needs
+- `v145-p0-s4` — Add monitoring placeholder
+- `v145-p0-s5` — Add offline/failure copy
+- `v145-p0-s6` — Add rescue path notes
+- `v145-p0-s7` — Add edge smoke checks
+- `v145-p0-s8` — Record infrastructure evidence
+- `v145-p0-s9` — Owner edge review gate
+
+#### v145-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v145-p1-s1` — Inventory edge roles
+- `v145-p1-s2` — Define watchdog responsibility boundary
+- `v145-p1-s3` — Define power/network evidence needs
+- `v145-p1-s4` — Add monitoring placeholder
+- `v145-p1-s5` — Add offline/failure copy
+- `v145-p1-s6` — Add rescue path notes
+- `v145-p1-s7` — Add edge smoke checks
+- `v145-p1-s8` — Record infrastructure evidence
+- `v145-p1-s9` — Owner edge review gate
+
+#### v145-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v145-p2-s1` — Inventory edge roles
+- `v145-p2-s2` — Define watchdog responsibility boundary
+- `v145-p2-s3` — Define power/network evidence needs
+- `v145-p2-s4` — Add monitoring placeholder
+- `v145-p2-s5` — Add offline/failure copy
+- `v145-p2-s6` — Add rescue path notes
+- `v145-p2-s7` — Add edge smoke checks
+- `v145-p2-s8` — Record infrastructure evidence
+- `v145-p2-s9` — Owner edge review gate
+
+#### v145-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v145-p3-s1` — List required checks
+- `v145-p3-s2` — Add docs existence checks
+- `v145-p3-s3` — Add route/file existence checks
+- `v145-p3-s4` — Add required text checks
+- `v145-p3-s5` — Add JSON validity checks
+- `v145-p3-s6` — Run smoke checks
+- `v145-p3-s7` — Fix any FAIL results
+- `v145-p3-s8` — Record evidence log
+- `v145-p3-s9` — Owner evidence review gate
+
+#### v145-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v145-p4-s1` — List required checks
+- `v145-p4-s2` — Add docs existence checks
+- `v145-p4-s3` — Add route/file existence checks
+- `v145-p4-s4` — Add required text checks
+- `v145-p4-s5` — Add JSON validity checks
+- `v145-p4-s6` — Run smoke checks
+- `v145-p4-s7` — Fix any FAIL results
+- `v145-p4-s8` — Record evidence log
+- `v145-p4-s9` — Owner evidence review gate
+
+#### v145-p5 — Phase lock
+
+Status: `planned`
+
+- `v145-p5-s1` — Review all phase evidence
+- `v145-p5-s2` — Run final smoke/regression checks
+- `v145-p5-s3` — Fix any FAIL results
+- `v145-p5-s4` — Update roadmap and manifests
+- `v145-p5-s5` — Update release notes
+- `v145-p5-s6` — Add rollback/rescue summary
+- `v145-p5-s7` — Record owner decision
+- `v145-p5-s8` — Lock phase/version
 
 ### v1.4.6 — Redundant alert paths
 
-#### v146-p0 — Redundant alert paths
+Expansion focus:
 
-- `v146-p0-s1` — Add redundant alert detection model
-- `v146-p0-s2` — Add edge watchdog alert path
-- `v146-p0-s3` — Add client-side alert path planning
-- `v146-p0-s4` — Add failed-alert-path status
-- `v146-p0-s5` — Thor approval gate
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v146-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v146-p0-s1` — Inventory edge roles
+- `v146-p0-s2` — Define watchdog responsibility boundary
+- `v146-p0-s3` — Define power/network evidence needs
+- `v146-p0-s4` — Add monitoring placeholder
+- `v146-p0-s5` — Add offline/failure copy
+- `v146-p0-s6` — Add rescue path notes
+- `v146-p0-s7` — Add edge smoke checks
+- `v146-p0-s8` — Record infrastructure evidence
+- `v146-p0-s9` — Owner edge review gate
+
+#### v146-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v146-p1-s1` — Inventory edge roles
+- `v146-p1-s2` — Define watchdog responsibility boundary
+- `v146-p1-s3` — Define power/network evidence needs
+- `v146-p1-s4` — Add monitoring placeholder
+- `v146-p1-s5` — Add offline/failure copy
+- `v146-p1-s6` — Add rescue path notes
+- `v146-p1-s7` — Add edge smoke checks
+- `v146-p1-s8` — Record infrastructure evidence
+- `v146-p1-s9` — Owner edge review gate
+
+#### v146-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v146-p2-s1` — Inventory edge roles
+- `v146-p2-s2` — Define watchdog responsibility boundary
+- `v146-p2-s3` — Define power/network evidence needs
+- `v146-p2-s4` — Add monitoring placeholder
+- `v146-p2-s5` — Add offline/failure copy
+- `v146-p2-s6` — Add rescue path notes
+- `v146-p2-s7` — Add edge smoke checks
+- `v146-p2-s8` — Record infrastructure evidence
+- `v146-p2-s9` — Owner edge review gate
+
+#### v146-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v146-p3-s1` — List required checks
+- `v146-p3-s2` — Add docs existence checks
+- `v146-p3-s3` — Add route/file existence checks
+- `v146-p3-s4` — Add required text checks
+- `v146-p3-s5` — Add JSON validity checks
+- `v146-p3-s6` — Run smoke checks
+- `v146-p3-s7` — Fix any FAIL results
+- `v146-p3-s8` — Record evidence log
+- `v146-p3-s9` — Owner evidence review gate
+
+#### v146-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v146-p4-s1` — List required checks
+- `v146-p4-s2` — Add docs existence checks
+- `v146-p4-s3` — Add route/file existence checks
+- `v146-p4-s4` — Add required text checks
+- `v146-p4-s5` — Add JSON validity checks
+- `v146-p4-s6` — Run smoke checks
+- `v146-p4-s7` — Fix any FAIL results
+- `v146-p4-s8` — Record evidence log
+- `v146-p4-s9` — Owner evidence review gate
+
+#### v146-p5 — Phase lock
+
+Status: `planned`
+
+- `v146-p5-s1` — Review all phase evidence
+- `v146-p5-s2` — Run final smoke/regression checks
+- `v146-p5-s3` — Fix any FAIL results
+- `v146-p5-s4` — Update roadmap and manifests
+- `v146-p5-s5` — Update release notes
+- `v146-p5-s6` — Add rollback/rescue summary
+- `v146-p5-s7` — Record owner decision
+- `v146-p5-s8` — Lock phase/version
 
 ### v1.4.7 — Android client baseline
 
-#### v147-p0 — Android client baseline
+Expansion focus:
 
-- `v147-p0-s1` — Create Android client baseline
-- `v147-p0-s2` — Connect to Master System API
-- `v147-p0-s3` — Display Master health
-- `v147-p0-s4` — Support high-priority Master-down alert planning
-- `v147-p0-s5` — Thor approval gate
+```text
+edge node monitoring, watchdogs, and infrastructure visibility
+```
 
-## v1.5.0 — Advanced AI Evaluation
+Safety rules:
 
-Goal: Improve AI experiment scoring, comparison, regression checks, confidence reporting, and approved side-project AI evaluation support.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.5.0` — Advanced AI eval baseline
-- `v1.5.1` — Scoring model upgrade
-- `v1.5.2` — Regression comparison
-- `v1.5.3` — Confidence reporting
-- `v1.5.4` — Eval history dashboard
-- `v1.5.5` — v1.5 stabilization
-- `v1.5.6` — Side-project AI evaluation support
+```text
+phases: 6
+slices: 53
+status: planned / owner-gated
+```
+
+#### v147-p0 — Edge node inventory and role boundaries
+
+Status: `planned`
+
+- `v147-p0-s1` — Inventory edge roles
+- `v147-p0-s2` — Define watchdog responsibility boundary
+- `v147-p0-s3` — Define power/network evidence needs
+- `v147-p0-s4` — Add monitoring placeholder
+- `v147-p0-s5` — Add offline/failure copy
+- `v147-p0-s6` — Add rescue path notes
+- `v147-p0-s7` — Add edge smoke checks
+- `v147-p0-s8` — Record infrastructure evidence
+- `v147-p0-s9` — Owner edge review gate
+
+#### v147-p1 — Watchdog and monitoring contracts
+
+Status: `planned`
+
+- `v147-p1-s1` — Inventory edge roles
+- `v147-p1-s2` — Define watchdog responsibility boundary
+- `v147-p1-s3` — Define power/network evidence needs
+- `v147-p1-s4` — Add monitoring placeholder
+- `v147-p1-s5` — Add offline/failure copy
+- `v147-p1-s6` — Add rescue path notes
+- `v147-p1-s7` — Add edge smoke checks
+- `v147-p1-s8` — Record infrastructure evidence
+- `v147-p1-s9` — Owner edge review gate
+
+#### v147-p2 — Infrastructure visibility scaffold
+
+Status: `planned`
+
+- `v147-p2-s1` — Inventory edge roles
+- `v147-p2-s2` — Define watchdog responsibility boundary
+- `v147-p2-s3` — Define power/network evidence needs
+- `v147-p2-s4` — Add monitoring placeholder
+- `v147-p2-s5` — Add offline/failure copy
+- `v147-p2-s6` — Add rescue path notes
+- `v147-p2-s7` — Add edge smoke checks
+- `v147-p2-s8` — Record infrastructure evidence
+- `v147-p2-s9` — Owner edge review gate
+
+#### v147-p3 — Power/network/failure evidence
+
+Status: `planned`
+
+- `v147-p3-s1` — List required checks
+- `v147-p3-s2` — Add docs existence checks
+- `v147-p3-s3` — Add route/file existence checks
+- `v147-p3-s4` — Add required text checks
+- `v147-p3-s5` — Add JSON validity checks
+- `v147-p3-s6` — Run smoke checks
+- `v147-p3-s7` — Fix any FAIL results
+- `v147-p3-s8` — Record evidence log
+- `v147-p3-s9` — Owner evidence review gate
+
+#### v147-p4 — Smoke checks and rescue notes
+
+Status: `planned`
+
+- `v147-p4-s1` — List required checks
+- `v147-p4-s2` — Add docs existence checks
+- `v147-p4-s3` — Add route/file existence checks
+- `v147-p4-s4` — Add required text checks
+- `v147-p4-s5` — Add JSON validity checks
+- `v147-p4-s6` — Run smoke checks
+- `v147-p4-s7` — Fix any FAIL results
+- `v147-p4-s8` — Record evidence log
+- `v147-p4-s9` — Owner evidence review gate
+
+#### v147-p5 — Phase lock
+
+Status: `planned`
+
+- `v147-p5-s1` — Review all phase evidence
+- `v147-p5-s2` — Run final smoke/regression checks
+- `v147-p5-s3` — Fix any FAIL results
+- `v147-p5-s4` — Update roadmap and manifests
+- `v147-p5-s5` — Update release notes
+- `v147-p5-s6` — Add rollback/rescue summary
+- `v147-p5-s7` — Record owner decision
+- `v147-p5-s8` — Lock phase/version
+
+## v1.5.x — AI Evaluation
 
 ### v1.5.0 — Advanced AI eval baseline
 
-#### v150-p0 — Advanced AI eval baseline
+Expansion focus:
 
-- `v150-p0-s1` — Review eval needs
-- `v150-p0-s2` — Define scoring categories
-- `v150-p0-s3` — Define regression comparison
-- `v150-p0-s4` — Define confidence display
-- `v150-p0-s5` — Thor approval to begin
+```text
+AI evaluation, regression checks, and model-output review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v150-p0 — AI evaluation scope and benchmark plan
+
+Status: `planned`
+
+- `v150-p0-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v150-p0-s2` — Define safety boundary
+- `v150-p0-s3` — Define not-allowed work
+- `v150-p0-s4` — Map affected files/routes/docs
+- `v150-p0-s5` — Add scaffold or planned build increment
+- `v150-p0-s6` — Add visible/readable evidence
+- `v150-p0-s7` — Add fallback/error copy
+- `v150-p0-s8` — Add smoke/acceptance checks
+- `v150-p0-s9` — Fix any FAIL results
+- `v150-p0-s10` — Add rollback/rescue notes
+- `v150-p0-s11` — Update roadmap/manifests
+- `v150-p0-s12` — Owner approval gate
+
+#### v150-p1 — Regression harness contracts
+
+Status: `planned`
+
+- `v150-p1-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v150-p1-s2` — Define safety boundary
+- `v150-p1-s3` — Define not-allowed work
+- `v150-p1-s4` — Map affected files/routes/docs
+- `v150-p1-s5` — Add scaffold or planned build increment
+- `v150-p1-s6` — Add visible/readable evidence
+- `v150-p1-s7` — Add fallback/error copy
+- `v150-p1-s8` — Add smoke/acceptance checks
+- `v150-p1-s9` — Fix any FAIL results
+- `v150-p1-s10` — Add rollback/rescue notes
+- `v150-p1-s11` — Update roadmap/manifests
+- `v150-p1-s12` — Owner approval gate
+
+#### v150-p2 — Model-output review UI/evidence
+
+Status: `planned`
+
+- `v150-p2-s1` — List required checks
+- `v150-p2-s2` — Add docs existence checks
+- `v150-p2-s3` — Add route/file existence checks
+- `v150-p2-s4` — Add required text checks
+- `v150-p2-s5` — Add JSON validity checks
+- `v150-p2-s6` — Run smoke checks
+- `v150-p2-s7` — Fix any FAIL results
+- `v150-p2-s8` — Record evidence log
+- `v150-p2-s9` — Owner evidence review gate
+
+#### v150-p3 — False-positive/false-negative review
+
+Status: `planned`
+
+- `v150-p3-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v150-p3-s2` — Define safety boundary
+- `v150-p3-s3` — Define not-allowed work
+- `v150-p3-s4` — Map affected files/routes/docs
+- `v150-p3-s5` — Add scaffold or planned build increment
+- `v150-p3-s6` — Add visible/readable evidence
+- `v150-p3-s7` — Add fallback/error copy
+- `v150-p3-s8` — Add smoke/acceptance checks
+- `v150-p3-s9` — Fix any FAIL results
+- `v150-p3-s10` — Add rollback/rescue notes
+- `v150-p3-s11` — Update roadmap/manifests
+- `v150-p3-s12` — Owner approval gate
+
+#### v150-p4 — Smoke checks and evaluation evidence
+
+Status: `planned`
+
+- `v150-p4-s1` — List required checks
+- `v150-p4-s2` — Add docs existence checks
+- `v150-p4-s3` — Add route/file existence checks
+- `v150-p4-s4` — Add required text checks
+- `v150-p4-s5` — Add JSON validity checks
+- `v150-p4-s6` — Run smoke checks
+- `v150-p4-s7` — Fix any FAIL results
+- `v150-p4-s8` — Record evidence log
+- `v150-p4-s9` — Owner evidence review gate
+
+#### v150-p5 — Phase lock
+
+Status: `planned`
+
+- `v150-p5-s1` — Review all phase evidence
+- `v150-p5-s2` — Run final smoke/regression checks
+- `v150-p5-s3` — Fix any FAIL results
+- `v150-p5-s4` — Update roadmap and manifests
+- `v150-p5-s5` — Update release notes
+- `v150-p5-s6` — Add rollback/rescue summary
+- `v150-p5-s7` — Record owner decision
+- `v150-p5-s8` — Lock phase/version
 
 ### v1.5.1 — Scoring model upgrade
 
-#### v151-p0 — Scoring model upgrade
+Expansion focus:
 
-- `v151-p0-s1` — Add score categories
-- `v151-p0-s2` — Add weighted score fields
-- `v151-p0-s3` — Add pass/fail threshold fields
-- `v151-p0-s4` — Add needs-review score range
-- `v151-p0-s5` — Thor approval gate
+```text
+AI evaluation, regression checks, and model-output review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v151-p0 — AI evaluation scope and benchmark plan
+
+Status: `planned`
+
+- `v151-p0-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v151-p0-s2` — Define safety boundary
+- `v151-p0-s3` — Define not-allowed work
+- `v151-p0-s4` — Map affected files/routes/docs
+- `v151-p0-s5` — Add scaffold or planned build increment
+- `v151-p0-s6` — Add visible/readable evidence
+- `v151-p0-s7` — Add fallback/error copy
+- `v151-p0-s8` — Add smoke/acceptance checks
+- `v151-p0-s9` — Fix any FAIL results
+- `v151-p0-s10` — Add rollback/rescue notes
+- `v151-p0-s11` — Update roadmap/manifests
+- `v151-p0-s12` — Owner approval gate
+
+#### v151-p1 — Regression harness contracts
+
+Status: `planned`
+
+- `v151-p1-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v151-p1-s2` — Define safety boundary
+- `v151-p1-s3` — Define not-allowed work
+- `v151-p1-s4` — Map affected files/routes/docs
+- `v151-p1-s5` — Add scaffold or planned build increment
+- `v151-p1-s6` — Add visible/readable evidence
+- `v151-p1-s7` — Add fallback/error copy
+- `v151-p1-s8` — Add smoke/acceptance checks
+- `v151-p1-s9` — Fix any FAIL results
+- `v151-p1-s10` — Add rollback/rescue notes
+- `v151-p1-s11` — Update roadmap/manifests
+- `v151-p1-s12` — Owner approval gate
+
+#### v151-p2 — Model-output review UI/evidence
+
+Status: `planned`
+
+- `v151-p2-s1` — List required checks
+- `v151-p2-s2` — Add docs existence checks
+- `v151-p2-s3` — Add route/file existence checks
+- `v151-p2-s4` — Add required text checks
+- `v151-p2-s5` — Add JSON validity checks
+- `v151-p2-s6` — Run smoke checks
+- `v151-p2-s7` — Fix any FAIL results
+- `v151-p2-s8` — Record evidence log
+- `v151-p2-s9` — Owner evidence review gate
+
+#### v151-p3 — False-positive/false-negative review
+
+Status: `planned`
+
+- `v151-p3-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v151-p3-s2` — Define safety boundary
+- `v151-p3-s3` — Define not-allowed work
+- `v151-p3-s4` — Map affected files/routes/docs
+- `v151-p3-s5` — Add scaffold or planned build increment
+- `v151-p3-s6` — Add visible/readable evidence
+- `v151-p3-s7` — Add fallback/error copy
+- `v151-p3-s8` — Add smoke/acceptance checks
+- `v151-p3-s9` — Fix any FAIL results
+- `v151-p3-s10` — Add rollback/rescue notes
+- `v151-p3-s11` — Update roadmap/manifests
+- `v151-p3-s12` — Owner approval gate
+
+#### v151-p4 — Smoke checks and evaluation evidence
+
+Status: `planned`
+
+- `v151-p4-s1` — List required checks
+- `v151-p4-s2` — Add docs existence checks
+- `v151-p4-s3` — Add route/file existence checks
+- `v151-p4-s4` — Add required text checks
+- `v151-p4-s5` — Add JSON validity checks
+- `v151-p4-s6` — Run smoke checks
+- `v151-p4-s7` — Fix any FAIL results
+- `v151-p4-s8` — Record evidence log
+- `v151-p4-s9` — Owner evidence review gate
+
+#### v151-p5 — Phase lock
+
+Status: `planned`
+
+- `v151-p5-s1` — Review all phase evidence
+- `v151-p5-s2` — Run final smoke/regression checks
+- `v151-p5-s3` — Fix any FAIL results
+- `v151-p5-s4` — Update roadmap and manifests
+- `v151-p5-s5` — Update release notes
+- `v151-p5-s6` — Add rollback/rescue summary
+- `v151-p5-s7` — Record owner decision
+- `v151-p5-s8` — Lock phase/version
 
 ### v1.5.2 — Regression comparison
 
-#### v152-p0 — Regression comparison
+Expansion focus:
 
-- `v152-p0-s1` — Add before/after comparison
-- `v152-p0-s2` — Add regression warnings
-- `v152-p0-s3` — Add failed comparison records
-- `v152-p0-s4` — Add safe reject recommendation
-- `v152-p0-s5` — Thor approval gate
+```text
+AI evaluation, regression checks, and model-output review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v152-p0 — AI evaluation scope and benchmark plan
+
+Status: `planned`
+
+- `v152-p0-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v152-p0-s2` — Define safety boundary
+- `v152-p0-s3` — Define not-allowed work
+- `v152-p0-s4` — Map affected files/routes/docs
+- `v152-p0-s5` — Add scaffold or planned build increment
+- `v152-p0-s6` — Add visible/readable evidence
+- `v152-p0-s7` — Add fallback/error copy
+- `v152-p0-s8` — Add smoke/acceptance checks
+- `v152-p0-s9` — Fix any FAIL results
+- `v152-p0-s10` — Add rollback/rescue notes
+- `v152-p0-s11` — Update roadmap/manifests
+- `v152-p0-s12` — Owner approval gate
+
+#### v152-p1 — Regression harness contracts
+
+Status: `planned`
+
+- `v152-p1-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v152-p1-s2` — Define safety boundary
+- `v152-p1-s3` — Define not-allowed work
+- `v152-p1-s4` — Map affected files/routes/docs
+- `v152-p1-s5` — Add scaffold or planned build increment
+- `v152-p1-s6` — Add visible/readable evidence
+- `v152-p1-s7` — Add fallback/error copy
+- `v152-p1-s8` — Add smoke/acceptance checks
+- `v152-p1-s9` — Fix any FAIL results
+- `v152-p1-s10` — Add rollback/rescue notes
+- `v152-p1-s11` — Update roadmap/manifests
+- `v152-p1-s12` — Owner approval gate
+
+#### v152-p2 — Model-output review UI/evidence
+
+Status: `planned`
+
+- `v152-p2-s1` — List required checks
+- `v152-p2-s2` — Add docs existence checks
+- `v152-p2-s3` — Add route/file existence checks
+- `v152-p2-s4` — Add required text checks
+- `v152-p2-s5` — Add JSON validity checks
+- `v152-p2-s6` — Run smoke checks
+- `v152-p2-s7` — Fix any FAIL results
+- `v152-p2-s8` — Record evidence log
+- `v152-p2-s9` — Owner evidence review gate
+
+#### v152-p3 — False-positive/false-negative review
+
+Status: `planned`
+
+- `v152-p3-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v152-p3-s2` — Define safety boundary
+- `v152-p3-s3` — Define not-allowed work
+- `v152-p3-s4` — Map affected files/routes/docs
+- `v152-p3-s5` — Add scaffold or planned build increment
+- `v152-p3-s6` — Add visible/readable evidence
+- `v152-p3-s7` — Add fallback/error copy
+- `v152-p3-s8` — Add smoke/acceptance checks
+- `v152-p3-s9` — Fix any FAIL results
+- `v152-p3-s10` — Add rollback/rescue notes
+- `v152-p3-s11` — Update roadmap/manifests
+- `v152-p3-s12` — Owner approval gate
+
+#### v152-p4 — Smoke checks and evaluation evidence
+
+Status: `planned`
+
+- `v152-p4-s1` — List required checks
+- `v152-p4-s2` — Add docs existence checks
+- `v152-p4-s3` — Add route/file existence checks
+- `v152-p4-s4` — Add required text checks
+- `v152-p4-s5` — Add JSON validity checks
+- `v152-p4-s6` — Run smoke checks
+- `v152-p4-s7` — Fix any FAIL results
+- `v152-p4-s8` — Record evidence log
+- `v152-p4-s9` — Owner evidence review gate
+
+#### v152-p5 — Phase lock
+
+Status: `planned`
+
+- `v152-p5-s1` — Review all phase evidence
+- `v152-p5-s2` — Run final smoke/regression checks
+- `v152-p5-s3` — Fix any FAIL results
+- `v152-p5-s4` — Update roadmap and manifests
+- `v152-p5-s5` — Update release notes
+- `v152-p5-s6` — Add rollback/rescue summary
+- `v152-p5-s7` — Record owner decision
+- `v152-p5-s8` — Lock phase/version
 
 ### v1.5.3 — Confidence reporting
 
-#### v153-p0 — Confidence reporting
+Expansion focus:
 
-- `v153-p0-s1` — Add confidence score display
-- `v153-p0-s2` — Add confidence notes
-- `v153-p0-s3` — Add uncertainty flags
-- `v153-p0-s4` — Add manual review recommendation
-- `v153-p0-s5` — Thor approval gate
+```text
+AI evaluation, regression checks, and model-output review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v153-p0 — AI evaluation scope and benchmark plan
+
+Status: `planned`
+
+- `v153-p0-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v153-p0-s2` — Define safety boundary
+- `v153-p0-s3` — Define not-allowed work
+- `v153-p0-s4` — Map affected files/routes/docs
+- `v153-p0-s5` — Add scaffold or planned build increment
+- `v153-p0-s6` — Add visible/readable evidence
+- `v153-p0-s7` — Add fallback/error copy
+- `v153-p0-s8` — Add smoke/acceptance checks
+- `v153-p0-s9` — Fix any FAIL results
+- `v153-p0-s10` — Add rollback/rescue notes
+- `v153-p0-s11` — Update roadmap/manifests
+- `v153-p0-s12` — Owner approval gate
+
+#### v153-p1 — Regression harness contracts
+
+Status: `planned`
+
+- `v153-p1-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v153-p1-s2` — Define safety boundary
+- `v153-p1-s3` — Define not-allowed work
+- `v153-p1-s4` — Map affected files/routes/docs
+- `v153-p1-s5` — Add scaffold or planned build increment
+- `v153-p1-s6` — Add visible/readable evidence
+- `v153-p1-s7` — Add fallback/error copy
+- `v153-p1-s8` — Add smoke/acceptance checks
+- `v153-p1-s9` — Fix any FAIL results
+- `v153-p1-s10` — Add rollback/rescue notes
+- `v153-p1-s11` — Update roadmap/manifests
+- `v153-p1-s12` — Owner approval gate
+
+#### v153-p2 — Model-output review UI/evidence
+
+Status: `planned`
+
+- `v153-p2-s1` — List required checks
+- `v153-p2-s2` — Add docs existence checks
+- `v153-p2-s3` — Add route/file existence checks
+- `v153-p2-s4` — Add required text checks
+- `v153-p2-s5` — Add JSON validity checks
+- `v153-p2-s6` — Run smoke checks
+- `v153-p2-s7` — Fix any FAIL results
+- `v153-p2-s8` — Record evidence log
+- `v153-p2-s9` — Owner evidence review gate
+
+#### v153-p3 — False-positive/false-negative review
+
+Status: `planned`
+
+- `v153-p3-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v153-p3-s2` — Define safety boundary
+- `v153-p3-s3` — Define not-allowed work
+- `v153-p3-s4` — Map affected files/routes/docs
+- `v153-p3-s5` — Add scaffold or planned build increment
+- `v153-p3-s6` — Add visible/readable evidence
+- `v153-p3-s7` — Add fallback/error copy
+- `v153-p3-s8` — Add smoke/acceptance checks
+- `v153-p3-s9` — Fix any FAIL results
+- `v153-p3-s10` — Add rollback/rescue notes
+- `v153-p3-s11` — Update roadmap/manifests
+- `v153-p3-s12` — Owner approval gate
+
+#### v153-p4 — Smoke checks and evaluation evidence
+
+Status: `planned`
+
+- `v153-p4-s1` — List required checks
+- `v153-p4-s2` — Add docs existence checks
+- `v153-p4-s3` — Add route/file existence checks
+- `v153-p4-s4` — Add required text checks
+- `v153-p4-s5` — Add JSON validity checks
+- `v153-p4-s6` — Run smoke checks
+- `v153-p4-s7` — Fix any FAIL results
+- `v153-p4-s8` — Record evidence log
+- `v153-p4-s9` — Owner evidence review gate
+
+#### v153-p5 — Phase lock
+
+Status: `planned`
+
+- `v153-p5-s1` — Review all phase evidence
+- `v153-p5-s2` — Run final smoke/regression checks
+- `v153-p5-s3` — Fix any FAIL results
+- `v153-p5-s4` — Update roadmap and manifests
+- `v153-p5-s5` — Update release notes
+- `v153-p5-s6` — Add rollback/rescue summary
+- `v153-p5-s7` — Record owner decision
+- `v153-p5-s8` — Lock phase/version
 
 ### v1.5.4 — Eval history dashboard
 
-#### v154-p0 — Eval history dashboard
+Expansion focus:
 
-- `v154-p0-s1` — Add eval history page
-- `v154-p0-s2` — Add filter by proposal
-- `v154-p0-s3` — Add filter by app
-- `v154-p0-s4` — Add filter by result
-- `v154-p0-s5` — Thor approval gate
+```text
+AI evaluation, regression checks, and model-output review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v154-p0 — AI evaluation scope and benchmark plan
+
+Status: `planned`
+
+- `v154-p0-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v154-p0-s2` — Define safety boundary
+- `v154-p0-s3` — Define not-allowed work
+- `v154-p0-s4` — Map affected files/routes/docs
+- `v154-p0-s5` — Add scaffold or planned build increment
+- `v154-p0-s6` — Add visible/readable evidence
+- `v154-p0-s7` — Add fallback/error copy
+- `v154-p0-s8` — Add smoke/acceptance checks
+- `v154-p0-s9` — Fix any FAIL results
+- `v154-p0-s10` — Add rollback/rescue notes
+- `v154-p0-s11` — Update roadmap/manifests
+- `v154-p0-s12` — Owner approval gate
+
+#### v154-p1 — Regression harness contracts
+
+Status: `planned`
+
+- `v154-p1-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v154-p1-s2` — Define safety boundary
+- `v154-p1-s3` — Define not-allowed work
+- `v154-p1-s4` — Map affected files/routes/docs
+- `v154-p1-s5` — Add scaffold or planned build increment
+- `v154-p1-s6` — Add visible/readable evidence
+- `v154-p1-s7` — Add fallback/error copy
+- `v154-p1-s8` — Add smoke/acceptance checks
+- `v154-p1-s9` — Fix any FAIL results
+- `v154-p1-s10` — Add rollback/rescue notes
+- `v154-p1-s11` — Update roadmap/manifests
+- `v154-p1-s12` — Owner approval gate
+
+#### v154-p2 — Model-output review UI/evidence
+
+Status: `planned`
+
+- `v154-p2-s1` — List required checks
+- `v154-p2-s2` — Add docs existence checks
+- `v154-p2-s3` — Add route/file existence checks
+- `v154-p2-s4` — Add required text checks
+- `v154-p2-s5` — Add JSON validity checks
+- `v154-p2-s6` — Run smoke checks
+- `v154-p2-s7` — Fix any FAIL results
+- `v154-p2-s8` — Record evidence log
+- `v154-p2-s9` — Owner evidence review gate
+
+#### v154-p3 — False-positive/false-negative review
+
+Status: `planned`
+
+- `v154-p3-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v154-p3-s2` — Define safety boundary
+- `v154-p3-s3` — Define not-allowed work
+- `v154-p3-s4` — Map affected files/routes/docs
+- `v154-p3-s5` — Add scaffold or planned build increment
+- `v154-p3-s6` — Add visible/readable evidence
+- `v154-p3-s7` — Add fallback/error copy
+- `v154-p3-s8` — Add smoke/acceptance checks
+- `v154-p3-s9` — Fix any FAIL results
+- `v154-p3-s10` — Add rollback/rescue notes
+- `v154-p3-s11` — Update roadmap/manifests
+- `v154-p3-s12` — Owner approval gate
+
+#### v154-p4 — Smoke checks and evaluation evidence
+
+Status: `planned`
+
+- `v154-p4-s1` — List required checks
+- `v154-p4-s2` — Add docs existence checks
+- `v154-p4-s3` — Add route/file existence checks
+- `v154-p4-s4` — Add required text checks
+- `v154-p4-s5` — Add JSON validity checks
+- `v154-p4-s6` — Run smoke checks
+- `v154-p4-s7` — Fix any FAIL results
+- `v154-p4-s8` — Record evidence log
+- `v154-p4-s9` — Owner evidence review gate
+
+#### v154-p5 — Phase lock
+
+Status: `planned`
+
+- `v154-p5-s1` — Review all phase evidence
+- `v154-p5-s2` — Run final smoke/regression checks
+- `v154-p5-s3` — Fix any FAIL results
+- `v154-p5-s4` — Update roadmap and manifests
+- `v154-p5-s5` — Update release notes
+- `v154-p5-s6` — Add rollback/rescue summary
+- `v154-p5-s7` — Record owner decision
+- `v154-p5-s8` — Lock phase/version
 
 ### v1.5.5 — v1.5 stabilization
 
-#### v155-p0 — v1.5 stabilization
+Expansion focus:
 
-- `v155-p0-s1` — Run AI eval smoke checks
-- `v155-p0-s2` — Verify scoring display
-- `v155-p0-s3` — Verify regression warnings
-- `v155-p0-s4` — Record evidence
-- `v155-p0-s5` — Thor approval gate
+```text
+AI evaluation, regression checks, and model-output review
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v155-p0 — AI evaluation scope and benchmark plan
+
+Status: `planned`
+
+- `v155-p0-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v155-p0-s2` — Define safety boundary
+- `v155-p0-s3` — Define not-allowed work
+- `v155-p0-s4` — Map affected files/routes/docs
+- `v155-p0-s5` — Add scaffold or planned build increment
+- `v155-p0-s6` — Add visible/readable evidence
+- `v155-p0-s7` — Add fallback/error copy
+- `v155-p0-s8` — Add smoke/acceptance checks
+- `v155-p0-s9` — Fix any FAIL results
+- `v155-p0-s10` — Add rollback/rescue notes
+- `v155-p0-s11` — Update roadmap/manifests
+- `v155-p0-s12` — Owner approval gate
+
+#### v155-p1 — Regression harness contracts
+
+Status: `planned`
+
+- `v155-p1-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v155-p1-s2` — Define safety boundary
+- `v155-p1-s3` — Define not-allowed work
+- `v155-p1-s4` — Map affected files/routes/docs
+- `v155-p1-s5` — Add scaffold or planned build increment
+- `v155-p1-s6` — Add visible/readable evidence
+- `v155-p1-s7` — Add fallback/error copy
+- `v155-p1-s8` — Add smoke/acceptance checks
+- `v155-p1-s9` — Fix any FAIL results
+- `v155-p1-s10` — Add rollback/rescue notes
+- `v155-p1-s11` — Update roadmap/manifests
+- `v155-p1-s12` — Owner approval gate
+
+#### v155-p2 — Model-output review UI/evidence
+
+Status: `planned`
+
+- `v155-p2-s1` — List required checks
+- `v155-p2-s2` — Add docs existence checks
+- `v155-p2-s3` — Add route/file existence checks
+- `v155-p2-s4` — Add required text checks
+- `v155-p2-s5` — Add JSON validity checks
+- `v155-p2-s6` — Run smoke checks
+- `v155-p2-s7` — Fix any FAIL results
+- `v155-p2-s8` — Record evidence log
+- `v155-p2-s9` — Owner evidence review gate
+
+#### v155-p3 — False-positive/false-negative review
+
+Status: `planned`
+
+- `v155-p3-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v155-p3-s2` — Define safety boundary
+- `v155-p3-s3` — Define not-allowed work
+- `v155-p3-s4` — Map affected files/routes/docs
+- `v155-p3-s5` — Add scaffold or planned build increment
+- `v155-p3-s6` — Add visible/readable evidence
+- `v155-p3-s7` — Add fallback/error copy
+- `v155-p3-s8` — Add smoke/acceptance checks
+- `v155-p3-s9` — Fix any FAIL results
+- `v155-p3-s10` — Add rollback/rescue notes
+- `v155-p3-s11` — Update roadmap/manifests
+- `v155-p3-s12` — Owner approval gate
+
+#### v155-p4 — Smoke checks and evaluation evidence
+
+Status: `planned`
+
+- `v155-p4-s1` — List required checks
+- `v155-p4-s2` — Add docs existence checks
+- `v155-p4-s3` — Add route/file existence checks
+- `v155-p4-s4` — Add required text checks
+- `v155-p4-s5` — Add JSON validity checks
+- `v155-p4-s6` — Run smoke checks
+- `v155-p4-s7` — Fix any FAIL results
+- `v155-p4-s8` — Record evidence log
+- `v155-p4-s9` — Owner evidence review gate
+
+#### v155-p5 — Phase lock
+
+Status: `planned`
+
+- `v155-p5-s1` — Review all phase evidence
+- `v155-p5-s2` — Run final smoke/regression checks
+- `v155-p5-s3` — Fix any FAIL results
+- `v155-p5-s4` — Update roadmap and manifests
+- `v155-p5-s5` — Update release notes
+- `v155-p5-s6` — Add rollback/rescue summary
+- `v155-p5-s7` — Record owner decision
+- `v155-p5-s8` — Lock phase/version
 
 ### v1.5.6 — Side-project AI evaluation support
 
-#### v156-p0 — Side-project AI evaluation support
+Expansion focus:
 
-- `v156-p0-s1` — Define side-project eval scoring rules
-- `v156-p0-s2` — Add side-project eval category
-- `v156-p0-s3` — Add side-project scoring profile
-- `v156-p0-s4` — Verify platform evals remain priority
-- `v156-p0-s5` — Thor approval gate
+```text
+AI evaluation, regression checks, and model-output review
+```
 
-## v1.6.0 — Multi-Client / Opt-In Tenant Management
+Safety rules:
 
-Goal: Support multiple opt-in client environments safely, without exposing the Master System publicly.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.6.0` — Multi-client baseline
-- `v1.6.1` — Client environment registry
-- `v1.6.2` — Opt-in scope tracking
-- `v1.6.3` — Client-safe monitoring
-- `v1.6.4` — Client offboarding
-- `v1.6.5` — v1.6 stabilization
+```text
+phases: 6
+slices: 62
+status: planned / owner-gated
+```
+
+#### v156-p0 — AI evaluation scope and benchmark plan
+
+Status: `planned`
+
+- `v156-p0-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v156-p0-s2` — Define safety boundary
+- `v156-p0-s3` — Define not-allowed work
+- `v156-p0-s4` — Map affected files/routes/docs
+- `v156-p0-s5` — Add scaffold or planned build increment
+- `v156-p0-s6` — Add visible/readable evidence
+- `v156-p0-s7` — Add fallback/error copy
+- `v156-p0-s8` — Add smoke/acceptance checks
+- `v156-p0-s9` — Fix any FAIL results
+- `v156-p0-s10` — Add rollback/rescue notes
+- `v156-p0-s11` — Update roadmap/manifests
+- `v156-p0-s12` — Owner approval gate
+
+#### v156-p1 — Regression harness contracts
+
+Status: `planned`
+
+- `v156-p1-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v156-p1-s2` — Define safety boundary
+- `v156-p1-s3` — Define not-allowed work
+- `v156-p1-s4` — Map affected files/routes/docs
+- `v156-p1-s5` — Add scaffold or planned build increment
+- `v156-p1-s6` — Add visible/readable evidence
+- `v156-p1-s7` — Add fallback/error copy
+- `v156-p1-s8` — Add smoke/acceptance checks
+- `v156-p1-s9` — Fix any FAIL results
+- `v156-p1-s10` — Add rollback/rescue notes
+- `v156-p1-s11` — Update roadmap/manifests
+- `v156-p1-s12` — Owner approval gate
+
+#### v156-p2 — Model-output review UI/evidence
+
+Status: `planned`
+
+- `v156-p2-s1` — List required checks
+- `v156-p2-s2` — Add docs existence checks
+- `v156-p2-s3` — Add route/file existence checks
+- `v156-p2-s4` — Add required text checks
+- `v156-p2-s5` — Add JSON validity checks
+- `v156-p2-s6` — Run smoke checks
+- `v156-p2-s7` — Fix any FAIL results
+- `v156-p2-s8` — Record evidence log
+- `v156-p2-s9` — Owner evidence review gate
+
+#### v156-p3 — False-positive/false-negative review
+
+Status: `planned`
+
+- `v156-p3-s1` — Confirm AI evaluation, regression checks, and model-output review
+- `v156-p3-s2` — Define safety boundary
+- `v156-p3-s3` — Define not-allowed work
+- `v156-p3-s4` — Map affected files/routes/docs
+- `v156-p3-s5` — Add scaffold or planned build increment
+- `v156-p3-s6` — Add visible/readable evidence
+- `v156-p3-s7` — Add fallback/error copy
+- `v156-p3-s8` — Add smoke/acceptance checks
+- `v156-p3-s9` — Fix any FAIL results
+- `v156-p3-s10` — Add rollback/rescue notes
+- `v156-p3-s11` — Update roadmap/manifests
+- `v156-p3-s12` — Owner approval gate
+
+#### v156-p4 — Smoke checks and evaluation evidence
+
+Status: `planned`
+
+- `v156-p4-s1` — List required checks
+- `v156-p4-s2` — Add docs existence checks
+- `v156-p4-s3` — Add route/file existence checks
+- `v156-p4-s4` — Add required text checks
+- `v156-p4-s5` — Add JSON validity checks
+- `v156-p4-s6` — Run smoke checks
+- `v156-p4-s7` — Fix any FAIL results
+- `v156-p4-s8` — Record evidence log
+- `v156-p4-s9` — Owner evidence review gate
+
+#### v156-p5 — Phase lock
+
+Status: `planned`
+
+- `v156-p5-s1` — Review all phase evidence
+- `v156-p5-s2` — Run final smoke/regression checks
+- `v156-p5-s3` — Fix any FAIL results
+- `v156-p5-s4` — Update roadmap and manifests
+- `v156-p5-s5` — Update release notes
+- `v156-p5-s6` — Add rollback/rescue summary
+- `v156-p5-s7` — Record owner decision
+- `v156-p5-s8` — Lock phase/version
+
+## v1.6.x — Multi-Client / Tenant Management
 
 ### v1.6.0 — Multi-client baseline
 
-#### v160-p0 — Multi-client baseline
+Expansion focus:
 
-- `v160-p0-s1` — Define client/tenant terminology
-- `v160-p0-s2` — Define opt-in requirements
-- `v160-p0-s3` — Define privacy boundaries
-- `v160-p0-s4` — Define support boundaries
-- `v160-p0-s5` — Thor approval to begin
+```text
+multi-client boundaries and tenant opt-in isolation
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 49
+status: planned / owner-gated
+```
+
+#### v160-p0 — Client/tenant scope and isolation model
+
+Status: `planned`
+
+- `v160-p0-s1` — Define tenant/client boundary
+- `v160-p0-s2` — Define opt-in rules
+- `v160-p0-s3` — Define permission model
+- `v160-p0-s4` — Add admin isolation surface
+- `v160-p0-s5` — Add privacy/data-minimization copy
+- `v160-p0-s6` — Add tenant audit evidence
+- `v160-p0-s7` — Add isolation smoke checks
+- `v160-p0-s8` — Owner tenant review gate
+
+#### v160-p1 — Tenant opt-in contracts
+
+Status: `planned`
+
+- `v160-p1-s1` — Define tenant/client boundary
+- `v160-p1-s2` — Define opt-in rules
+- `v160-p1-s3` — Define permission model
+- `v160-p1-s4` — Add admin isolation surface
+- `v160-p1-s5` — Add privacy/data-minimization copy
+- `v160-p1-s6` — Add tenant audit evidence
+- `v160-p1-s7` — Add isolation smoke checks
+- `v160-p1-s8` — Owner tenant review gate
+
+#### v160-p2 — Admin and permission surfaces
+
+Status: `planned`
+
+- `v160-p2-s1` — Define tenant/client boundary
+- `v160-p2-s2` — Define opt-in rules
+- `v160-p2-s3` — Define permission model
+- `v160-p2-s4` — Add admin isolation surface
+- `v160-p2-s5` — Add privacy/data-minimization copy
+- `v160-p2-s6` — Add tenant audit evidence
+- `v160-p2-s7` — Add isolation smoke checks
+- `v160-p2-s8` — Owner tenant review gate
+
+#### v160-p3 — Privacy and data-minimization evidence
+
+Status: `planned`
+
+- `v160-p3-s1` — Define tenant/client boundary
+- `v160-p3-s2` — Define opt-in rules
+- `v160-p3-s3` — Define permission model
+- `v160-p3-s4` — Add admin isolation surface
+- `v160-p3-s5` — Add privacy/data-minimization copy
+- `v160-p3-s6` — Add tenant audit evidence
+- `v160-p3-s7` — Add isolation smoke checks
+- `v160-p3-s8` — Owner tenant review gate
+
+#### v160-p4 — Smoke checks and isolation proof
+
+Status: `planned`
+
+- `v160-p4-s1` — List required checks
+- `v160-p4-s2` — Add docs existence checks
+- `v160-p4-s3` — Add route/file existence checks
+- `v160-p4-s4` — Add required text checks
+- `v160-p4-s5` — Add JSON validity checks
+- `v160-p4-s6` — Run smoke checks
+- `v160-p4-s7` — Fix any FAIL results
+- `v160-p4-s8` — Record evidence log
+- `v160-p4-s9` — Owner evidence review gate
+
+#### v160-p5 — Phase lock
+
+Status: `planned`
+
+- `v160-p5-s1` — Review all phase evidence
+- `v160-p5-s2` — Run final smoke/regression checks
+- `v160-p5-s3` — Fix any FAIL results
+- `v160-p5-s4` — Update roadmap and manifests
+- `v160-p5-s5` — Update release notes
+- `v160-p5-s6` — Add rollback/rescue summary
+- `v160-p5-s7` — Record owner decision
+- `v160-p5-s8` — Lock phase/version
 
 ### v1.6.1 — Client environment registry
 
-#### v161-p0 — Client environment registry
+Expansion focus:
 
-- `v161-p0-s1` — Add client environment records
-- `v161-p0-s2` — Add client app records
-- `v161-p0-s3` — Add client health state
-- `v161-p0-s4` — Add client backup state
-- `v161-p0-s5` — Thor approval gate
+```text
+multi-client boundaries and tenant opt-in isolation
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 49
+status: planned / owner-gated
+```
+
+#### v161-p0 — Client/tenant scope and isolation model
+
+Status: `planned`
+
+- `v161-p0-s1` — Define tenant/client boundary
+- `v161-p0-s2` — Define opt-in rules
+- `v161-p0-s3` — Define permission model
+- `v161-p0-s4` — Add admin isolation surface
+- `v161-p0-s5` — Add privacy/data-minimization copy
+- `v161-p0-s6` — Add tenant audit evidence
+- `v161-p0-s7` — Add isolation smoke checks
+- `v161-p0-s8` — Owner tenant review gate
+
+#### v161-p1 — Tenant opt-in contracts
+
+Status: `planned`
+
+- `v161-p1-s1` — Define tenant/client boundary
+- `v161-p1-s2` — Define opt-in rules
+- `v161-p1-s3` — Define permission model
+- `v161-p1-s4` — Add admin isolation surface
+- `v161-p1-s5` — Add privacy/data-minimization copy
+- `v161-p1-s6` — Add tenant audit evidence
+- `v161-p1-s7` — Add isolation smoke checks
+- `v161-p1-s8` — Owner tenant review gate
+
+#### v161-p2 — Admin and permission surfaces
+
+Status: `planned`
+
+- `v161-p2-s1` — Define tenant/client boundary
+- `v161-p2-s2` — Define opt-in rules
+- `v161-p2-s3` — Define permission model
+- `v161-p2-s4` — Add admin isolation surface
+- `v161-p2-s5` — Add privacy/data-minimization copy
+- `v161-p2-s6` — Add tenant audit evidence
+- `v161-p2-s7` — Add isolation smoke checks
+- `v161-p2-s8` — Owner tenant review gate
+
+#### v161-p3 — Privacy and data-minimization evidence
+
+Status: `planned`
+
+- `v161-p3-s1` — Define tenant/client boundary
+- `v161-p3-s2` — Define opt-in rules
+- `v161-p3-s3` — Define permission model
+- `v161-p3-s4` — Add admin isolation surface
+- `v161-p3-s5` — Add privacy/data-minimization copy
+- `v161-p3-s6` — Add tenant audit evidence
+- `v161-p3-s7` — Add isolation smoke checks
+- `v161-p3-s8` — Owner tenant review gate
+
+#### v161-p4 — Smoke checks and isolation proof
+
+Status: `planned`
+
+- `v161-p4-s1` — List required checks
+- `v161-p4-s2` — Add docs existence checks
+- `v161-p4-s3` — Add route/file existence checks
+- `v161-p4-s4` — Add required text checks
+- `v161-p4-s5` — Add JSON validity checks
+- `v161-p4-s6` — Run smoke checks
+- `v161-p4-s7` — Fix any FAIL results
+- `v161-p4-s8` — Record evidence log
+- `v161-p4-s9` — Owner evidence review gate
+
+#### v161-p5 — Phase lock
+
+Status: `planned`
+
+- `v161-p5-s1` — Review all phase evidence
+- `v161-p5-s2` — Run final smoke/regression checks
+- `v161-p5-s3` — Fix any FAIL results
+- `v161-p5-s4` — Update roadmap and manifests
+- `v161-p5-s5` — Update release notes
+- `v161-p5-s6` — Add rollback/rescue summary
+- `v161-p5-s7` — Record owner decision
+- `v161-p5-s8` — Lock phase/version
 
 ### v1.6.2 — Opt-in scope tracking
 
-#### v162-p0 — Opt-in scope tracking
+Expansion focus:
 
-- `v162-p0-s1` — Add opt-in status
-- `v162-p0-s2` — Add approved test scope
-- `v162-p0-s3` — Add excluded scope
-- `v162-p0-s4` — Add consent evidence
-- `v162-p0-s5` — Thor approval gate
+```text
+multi-client boundaries and tenant opt-in isolation
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 49
+status: planned / owner-gated
+```
+
+#### v162-p0 — Client/tenant scope and isolation model
+
+Status: `planned`
+
+- `v162-p0-s1` — Define tenant/client boundary
+- `v162-p0-s2` — Define opt-in rules
+- `v162-p0-s3` — Define permission model
+- `v162-p0-s4` — Add admin isolation surface
+- `v162-p0-s5` — Add privacy/data-minimization copy
+- `v162-p0-s6` — Add tenant audit evidence
+- `v162-p0-s7` — Add isolation smoke checks
+- `v162-p0-s8` — Owner tenant review gate
+
+#### v162-p1 — Tenant opt-in contracts
+
+Status: `planned`
+
+- `v162-p1-s1` — Define tenant/client boundary
+- `v162-p1-s2` — Define opt-in rules
+- `v162-p1-s3` — Define permission model
+- `v162-p1-s4` — Add admin isolation surface
+- `v162-p1-s5` — Add privacy/data-minimization copy
+- `v162-p1-s6` — Add tenant audit evidence
+- `v162-p1-s7` — Add isolation smoke checks
+- `v162-p1-s8` — Owner tenant review gate
+
+#### v162-p2 — Admin and permission surfaces
+
+Status: `planned`
+
+- `v162-p2-s1` — Define tenant/client boundary
+- `v162-p2-s2` — Define opt-in rules
+- `v162-p2-s3` — Define permission model
+- `v162-p2-s4` — Add admin isolation surface
+- `v162-p2-s5` — Add privacy/data-minimization copy
+- `v162-p2-s6` — Add tenant audit evidence
+- `v162-p2-s7` — Add isolation smoke checks
+- `v162-p2-s8` — Owner tenant review gate
+
+#### v162-p3 — Privacy and data-minimization evidence
+
+Status: `planned`
+
+- `v162-p3-s1` — Define tenant/client boundary
+- `v162-p3-s2` — Define opt-in rules
+- `v162-p3-s3` — Define permission model
+- `v162-p3-s4` — Add admin isolation surface
+- `v162-p3-s5` — Add privacy/data-minimization copy
+- `v162-p3-s6` — Add tenant audit evidence
+- `v162-p3-s7` — Add isolation smoke checks
+- `v162-p3-s8` — Owner tenant review gate
+
+#### v162-p4 — Smoke checks and isolation proof
+
+Status: `planned`
+
+- `v162-p4-s1` — List required checks
+- `v162-p4-s2` — Add docs existence checks
+- `v162-p4-s3` — Add route/file existence checks
+- `v162-p4-s4` — Add required text checks
+- `v162-p4-s5` — Add JSON validity checks
+- `v162-p4-s6` — Run smoke checks
+- `v162-p4-s7` — Fix any FAIL results
+- `v162-p4-s8` — Record evidence log
+- `v162-p4-s9` — Owner evidence review gate
+
+#### v162-p5 — Phase lock
+
+Status: `planned`
+
+- `v162-p5-s1` — Review all phase evidence
+- `v162-p5-s2` — Run final smoke/regression checks
+- `v162-p5-s3` — Fix any FAIL results
+- `v162-p5-s4` — Update roadmap and manifests
+- `v162-p5-s5` — Update release notes
+- `v162-p5-s6` — Add rollback/rescue summary
+- `v162-p5-s7` — Record owner decision
+- `v162-p5-s8` — Lock phase/version
 
 ### v1.6.3 — Client-safe monitoring
 
-#### v163-p0 — Client-safe monitoring
+Expansion focus:
 
-- `v163-p0-s1` — Add health monitoring
-- `v163-p0-s2` — Add incident monitoring
-- `v163-p0-s3` — Add update readiness monitoring
-- `v163-p0-s4` — Add support notes
-- `v163-p0-s5` — Thor approval gate
+```text
+multi-client boundaries and tenant opt-in isolation
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 49
+status: planned / owner-gated
+```
+
+#### v163-p0 — Client/tenant scope and isolation model
+
+Status: `planned`
+
+- `v163-p0-s1` — Define tenant/client boundary
+- `v163-p0-s2` — Define opt-in rules
+- `v163-p0-s3` — Define permission model
+- `v163-p0-s4` — Add admin isolation surface
+- `v163-p0-s5` — Add privacy/data-minimization copy
+- `v163-p0-s6` — Add tenant audit evidence
+- `v163-p0-s7` — Add isolation smoke checks
+- `v163-p0-s8` — Owner tenant review gate
+
+#### v163-p1 — Tenant opt-in contracts
+
+Status: `planned`
+
+- `v163-p1-s1` — Define tenant/client boundary
+- `v163-p1-s2` — Define opt-in rules
+- `v163-p1-s3` — Define permission model
+- `v163-p1-s4` — Add admin isolation surface
+- `v163-p1-s5` — Add privacy/data-minimization copy
+- `v163-p1-s6` — Add tenant audit evidence
+- `v163-p1-s7` — Add isolation smoke checks
+- `v163-p1-s8` — Owner tenant review gate
+
+#### v163-p2 — Admin and permission surfaces
+
+Status: `planned`
+
+- `v163-p2-s1` — Define tenant/client boundary
+- `v163-p2-s2` — Define opt-in rules
+- `v163-p2-s3` — Define permission model
+- `v163-p2-s4` — Add admin isolation surface
+- `v163-p2-s5` — Add privacy/data-minimization copy
+- `v163-p2-s6` — Add tenant audit evidence
+- `v163-p2-s7` — Add isolation smoke checks
+- `v163-p2-s8` — Owner tenant review gate
+
+#### v163-p3 — Privacy and data-minimization evidence
+
+Status: `planned`
+
+- `v163-p3-s1` — Define tenant/client boundary
+- `v163-p3-s2` — Define opt-in rules
+- `v163-p3-s3` — Define permission model
+- `v163-p3-s4` — Add admin isolation surface
+- `v163-p3-s5` — Add privacy/data-minimization copy
+- `v163-p3-s6` — Add tenant audit evidence
+- `v163-p3-s7` — Add isolation smoke checks
+- `v163-p3-s8` — Owner tenant review gate
+
+#### v163-p4 — Smoke checks and isolation proof
+
+Status: `planned`
+
+- `v163-p4-s1` — List required checks
+- `v163-p4-s2` — Add docs existence checks
+- `v163-p4-s3` — Add route/file existence checks
+- `v163-p4-s4` — Add required text checks
+- `v163-p4-s5` — Add JSON validity checks
+- `v163-p4-s6` — Run smoke checks
+- `v163-p4-s7` — Fix any FAIL results
+- `v163-p4-s8` — Record evidence log
+- `v163-p4-s9` — Owner evidence review gate
+
+#### v163-p5 — Phase lock
+
+Status: `planned`
+
+- `v163-p5-s1` — Review all phase evidence
+- `v163-p5-s2` — Run final smoke/regression checks
+- `v163-p5-s3` — Fix any FAIL results
+- `v163-p5-s4` — Update roadmap and manifests
+- `v163-p5-s5` — Update release notes
+- `v163-p5-s6` — Add rollback/rescue summary
+- `v163-p5-s7` — Record owner decision
+- `v163-p5-s8` — Lock phase/version
 
 ### v1.6.4 — Client offboarding
 
-#### v164-p0 — Client offboarding
+Expansion focus:
 
-- `v164-p0-s1` — Add offboarding status
-- `v164-p0-s2` — Add data removal checklist
-- `v164-p0-s3` — Add access removal checklist
-- `v164-p0-s4` — Add final evidence checklist
-- `v164-p0-s5` — Thor approval gate
+```text
+multi-client boundaries and tenant opt-in isolation
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 49
+status: planned / owner-gated
+```
+
+#### v164-p0 — Client/tenant scope and isolation model
+
+Status: `planned`
+
+- `v164-p0-s1` — Define tenant/client boundary
+- `v164-p0-s2` — Define opt-in rules
+- `v164-p0-s3` — Define permission model
+- `v164-p0-s4` — Add admin isolation surface
+- `v164-p0-s5` — Add privacy/data-minimization copy
+- `v164-p0-s6` — Add tenant audit evidence
+- `v164-p0-s7` — Add isolation smoke checks
+- `v164-p0-s8` — Owner tenant review gate
+
+#### v164-p1 — Tenant opt-in contracts
+
+Status: `planned`
+
+- `v164-p1-s1` — Define tenant/client boundary
+- `v164-p1-s2` — Define opt-in rules
+- `v164-p1-s3` — Define permission model
+- `v164-p1-s4` — Add admin isolation surface
+- `v164-p1-s5` — Add privacy/data-minimization copy
+- `v164-p1-s6` — Add tenant audit evidence
+- `v164-p1-s7` — Add isolation smoke checks
+- `v164-p1-s8` — Owner tenant review gate
+
+#### v164-p2 — Admin and permission surfaces
+
+Status: `planned`
+
+- `v164-p2-s1` — Define tenant/client boundary
+- `v164-p2-s2` — Define opt-in rules
+- `v164-p2-s3` — Define permission model
+- `v164-p2-s4` — Add admin isolation surface
+- `v164-p2-s5` — Add privacy/data-minimization copy
+- `v164-p2-s6` — Add tenant audit evidence
+- `v164-p2-s7` — Add isolation smoke checks
+- `v164-p2-s8` — Owner tenant review gate
+
+#### v164-p3 — Privacy and data-minimization evidence
+
+Status: `planned`
+
+- `v164-p3-s1` — Define tenant/client boundary
+- `v164-p3-s2` — Define opt-in rules
+- `v164-p3-s3` — Define permission model
+- `v164-p3-s4` — Add admin isolation surface
+- `v164-p3-s5` — Add privacy/data-minimization copy
+- `v164-p3-s6` — Add tenant audit evidence
+- `v164-p3-s7` — Add isolation smoke checks
+- `v164-p3-s8` — Owner tenant review gate
+
+#### v164-p4 — Smoke checks and isolation proof
+
+Status: `planned`
+
+- `v164-p4-s1` — List required checks
+- `v164-p4-s2` — Add docs existence checks
+- `v164-p4-s3` — Add route/file existence checks
+- `v164-p4-s4` — Add required text checks
+- `v164-p4-s5` — Add JSON validity checks
+- `v164-p4-s6` — Run smoke checks
+- `v164-p4-s7` — Fix any FAIL results
+- `v164-p4-s8` — Record evidence log
+- `v164-p4-s9` — Owner evidence review gate
+
+#### v164-p5 — Phase lock
+
+Status: `planned`
+
+- `v164-p5-s1` — Review all phase evidence
+- `v164-p5-s2` — Run final smoke/regression checks
+- `v164-p5-s3` — Fix any FAIL results
+- `v164-p5-s4` — Update roadmap and manifests
+- `v164-p5-s5` — Update release notes
+- `v164-p5-s6` — Add rollback/rescue summary
+- `v164-p5-s7` — Record owner decision
+- `v164-p5-s8` — Lock phase/version
 
 ### v1.6.5 — v1.6 stabilization
 
-#### v165-p0 — v1.6 stabilization
+Expansion focus:
 
-- `v165-p0-s1` — Run multi-client smoke checks
-- `v165-p0-s2` — Verify opt-in boundaries
-- `v165-p0-s3` — Verify no public Master System exposure
-- `v165-p0-s4` — Record evidence
-- `v165-p0-s5` — Thor approval gate
+```text
+multi-client boundaries and tenant opt-in isolation
+```
 
-## v1.7.0 — Cloud-Future Compatibility
+Safety rules:
 
-Goal: Make the Master System compatible with future cloud hosting without becoming cloud-only.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.7.0` — Cloud-future baseline
-- `v1.7.1` — Cloud environment registry
-- `v1.7.2` — Hybrid deployment planning
-- `v1.7.3` — Cloud backup metadata
-- `v1.7.4` — Cloud health checks
-- `v1.7.5` — v1.7 stabilization
+```text
+phases: 6
+slices: 49
+status: planned / owner-gated
+```
+
+#### v165-p0 — Client/tenant scope and isolation model
+
+Status: `planned`
+
+- `v165-p0-s1` — Define tenant/client boundary
+- `v165-p0-s2` — Define opt-in rules
+- `v165-p0-s3` — Define permission model
+- `v165-p0-s4` — Add admin isolation surface
+- `v165-p0-s5` — Add privacy/data-minimization copy
+- `v165-p0-s6` — Add tenant audit evidence
+- `v165-p0-s7` — Add isolation smoke checks
+- `v165-p0-s8` — Owner tenant review gate
+
+#### v165-p1 — Tenant opt-in contracts
+
+Status: `planned`
+
+- `v165-p1-s1` — Define tenant/client boundary
+- `v165-p1-s2` — Define opt-in rules
+- `v165-p1-s3` — Define permission model
+- `v165-p1-s4` — Add admin isolation surface
+- `v165-p1-s5` — Add privacy/data-minimization copy
+- `v165-p1-s6` — Add tenant audit evidence
+- `v165-p1-s7` — Add isolation smoke checks
+- `v165-p1-s8` — Owner tenant review gate
+
+#### v165-p2 — Admin and permission surfaces
+
+Status: `planned`
+
+- `v165-p2-s1` — Define tenant/client boundary
+- `v165-p2-s2` — Define opt-in rules
+- `v165-p2-s3` — Define permission model
+- `v165-p2-s4` — Add admin isolation surface
+- `v165-p2-s5` — Add privacy/data-minimization copy
+- `v165-p2-s6` — Add tenant audit evidence
+- `v165-p2-s7` — Add isolation smoke checks
+- `v165-p2-s8` — Owner tenant review gate
+
+#### v165-p3 — Privacy and data-minimization evidence
+
+Status: `planned`
+
+- `v165-p3-s1` — Define tenant/client boundary
+- `v165-p3-s2` — Define opt-in rules
+- `v165-p3-s3` — Define permission model
+- `v165-p3-s4` — Add admin isolation surface
+- `v165-p3-s5` — Add privacy/data-minimization copy
+- `v165-p3-s6` — Add tenant audit evidence
+- `v165-p3-s7` — Add isolation smoke checks
+- `v165-p3-s8` — Owner tenant review gate
+
+#### v165-p4 — Smoke checks and isolation proof
+
+Status: `planned`
+
+- `v165-p4-s1` — List required checks
+- `v165-p4-s2` — Add docs existence checks
+- `v165-p4-s3` — Add route/file existence checks
+- `v165-p4-s4` — Add required text checks
+- `v165-p4-s5` — Add JSON validity checks
+- `v165-p4-s6` — Run smoke checks
+- `v165-p4-s7` — Fix any FAIL results
+- `v165-p4-s8` — Record evidence log
+- `v165-p4-s9` — Owner evidence review gate
+
+#### v165-p5 — Phase lock
+
+Status: `planned`
+
+- `v165-p5-s1` — Review all phase evidence
+- `v165-p5-s2` — Run final smoke/regression checks
+- `v165-p5-s3` — Fix any FAIL results
+- `v165-p5-s4` — Update roadmap and manifests
+- `v165-p5-s5` — Update release notes
+- `v165-p5-s6` — Add rollback/rescue summary
+- `v165-p5-s7` — Record owner decision
+- `v165-p5-s8` — Lock phase/version
+
+## v1.7.x — Cloud-Future Compatibility
 
 ### v1.7.0 — Cloud-future baseline
 
-#### v170-p0 — Cloud-future baseline
+Expansion focus:
 
-- `v170-p0-s1` — Confirm self-hosted-first remains primary
-- `v170-p0-s2` — Define cloud-future boundaries
-- `v170-p0-s3` — Define hybrid environment records
-- `v170-p0-s4` — Define cloud backup metadata
-- `v170-p0-s5` — Thor approval to begin
+```text
+cloud-future compatibility and hybrid self-host/cloud planning
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 65
+status: planned / owner-gated
+```
+
+#### v170-p0 — Hybrid/cloud-future scope
+
+Status: `planned`
+
+- `v170-p0-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v170-p0-s2` — Define safety boundary
+- `v170-p0-s3` — Define not-allowed work
+- `v170-p0-s4` — Map affected files/routes/docs
+- `v170-p0-s5` — Add scaffold or planned build increment
+- `v170-p0-s6` — Add visible/readable evidence
+- `v170-p0-s7` — Add fallback/error copy
+- `v170-p0-s8` — Add smoke/acceptance checks
+- `v170-p0-s9` — Fix any FAIL results
+- `v170-p0-s10` — Add rollback/rescue notes
+- `v170-p0-s11` — Update roadmap/manifests
+- `v170-p0-s12` — Owner approval gate
+
+#### v170-p1 — Portability contracts
+
+Status: `planned`
+
+- `v170-p1-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v170-p1-s2` — Define safety boundary
+- `v170-p1-s3` — Define not-allowed work
+- `v170-p1-s4` — Map affected files/routes/docs
+- `v170-p1-s5` — Add scaffold or planned build increment
+- `v170-p1-s6` — Add visible/readable evidence
+- `v170-p1-s7` — Add fallback/error copy
+- `v170-p1-s8` — Add smoke/acceptance checks
+- `v170-p1-s9` — Fix any FAIL results
+- `v170-p1-s10` — Add rollback/rescue notes
+- `v170-p1-s11` — Update roadmap/manifests
+- `v170-p1-s12` — Owner approval gate
+
+#### v170-p2 — Self-host/cloud boundary docs
+
+Status: `planned`
+
+- `v170-p2-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v170-p2-s2` — Define safety boundary
+- `v170-p2-s3` — Define not-allowed work
+- `v170-p2-s4` — Map affected files/routes/docs
+- `v170-p2-s5` — Add scaffold or planned build increment
+- `v170-p2-s6` — Add visible/readable evidence
+- `v170-p2-s7` — Add fallback/error copy
+- `v170-p2-s8` — Add smoke/acceptance checks
+- `v170-p2-s9` — Fix any FAIL results
+- `v170-p2-s10` — Add rollback/rescue notes
+- `v170-p2-s11` — Update roadmap/manifests
+- `v170-p2-s12` — Owner approval gate
+
+#### v170-p3 — Backup/restore and migration proof
+
+Status: `planned`
+
+- `v170-p3-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v170-p3-s2` — Define safety boundary
+- `v170-p3-s3` — Define not-allowed work
+- `v170-p3-s4` — Map affected files/routes/docs
+- `v170-p3-s5` — Add scaffold or planned build increment
+- `v170-p3-s6` — Add visible/readable evidence
+- `v170-p3-s7` — Add fallback/error copy
+- `v170-p3-s8` — Add smoke/acceptance checks
+- `v170-p3-s9` — Fix any FAIL results
+- `v170-p3-s10` — Add rollback/rescue notes
+- `v170-p3-s11` — Update roadmap/manifests
+- `v170-p3-s12` — Owner approval gate
+
+#### v170-p4 — Smoke checks and compatibility evidence
+
+Status: `planned`
+
+- `v170-p4-s1` — List required checks
+- `v170-p4-s2` — Add docs existence checks
+- `v170-p4-s3` — Add route/file existence checks
+- `v170-p4-s4` — Add required text checks
+- `v170-p4-s5` — Add JSON validity checks
+- `v170-p4-s6` — Run smoke checks
+- `v170-p4-s7` — Fix any FAIL results
+- `v170-p4-s8` — Record evidence log
+- `v170-p4-s9` — Owner evidence review gate
+
+#### v170-p5 — Phase lock
+
+Status: `planned`
+
+- `v170-p5-s1` — Review all phase evidence
+- `v170-p5-s2` — Run final smoke/regression checks
+- `v170-p5-s3` — Fix any FAIL results
+- `v170-p5-s4` — Update roadmap and manifests
+- `v170-p5-s5` — Update release notes
+- `v170-p5-s6` — Add rollback/rescue summary
+- `v170-p5-s7` — Record owner decision
+- `v170-p5-s8` — Lock phase/version
 
 ### v1.7.1 — Cloud environment registry
 
-#### v171-p0 — Cloud environment registry
+Expansion focus:
 
-- `v171-p0-s1` — Add cloud environment type
-- `v171-p0-s2` — Add cloud provider metadata
-- `v171-p0-s3` — Add cloud status display
-- `v171-p0-s4` — Add cloud risk notes
-- `v171-p0-s5` — Thor approval gate
+```text
+cloud-future compatibility and hybrid self-host/cloud planning
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 65
+status: planned / owner-gated
+```
+
+#### v171-p0 — Hybrid/cloud-future scope
+
+Status: `planned`
+
+- `v171-p0-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v171-p0-s2` — Define safety boundary
+- `v171-p0-s3` — Define not-allowed work
+- `v171-p0-s4` — Map affected files/routes/docs
+- `v171-p0-s5` — Add scaffold or planned build increment
+- `v171-p0-s6` — Add visible/readable evidence
+- `v171-p0-s7` — Add fallback/error copy
+- `v171-p0-s8` — Add smoke/acceptance checks
+- `v171-p0-s9` — Fix any FAIL results
+- `v171-p0-s10` — Add rollback/rescue notes
+- `v171-p0-s11` — Update roadmap/manifests
+- `v171-p0-s12` — Owner approval gate
+
+#### v171-p1 — Portability contracts
+
+Status: `planned`
+
+- `v171-p1-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v171-p1-s2` — Define safety boundary
+- `v171-p1-s3` — Define not-allowed work
+- `v171-p1-s4` — Map affected files/routes/docs
+- `v171-p1-s5` — Add scaffold or planned build increment
+- `v171-p1-s6` — Add visible/readable evidence
+- `v171-p1-s7` — Add fallback/error copy
+- `v171-p1-s8` — Add smoke/acceptance checks
+- `v171-p1-s9` — Fix any FAIL results
+- `v171-p1-s10` — Add rollback/rescue notes
+- `v171-p1-s11` — Update roadmap/manifests
+- `v171-p1-s12` — Owner approval gate
+
+#### v171-p2 — Self-host/cloud boundary docs
+
+Status: `planned`
+
+- `v171-p2-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v171-p2-s2` — Define safety boundary
+- `v171-p2-s3` — Define not-allowed work
+- `v171-p2-s4` — Map affected files/routes/docs
+- `v171-p2-s5` — Add scaffold or planned build increment
+- `v171-p2-s6` — Add visible/readable evidence
+- `v171-p2-s7` — Add fallback/error copy
+- `v171-p2-s8` — Add smoke/acceptance checks
+- `v171-p2-s9` — Fix any FAIL results
+- `v171-p2-s10` — Add rollback/rescue notes
+- `v171-p2-s11` — Update roadmap/manifests
+- `v171-p2-s12` — Owner approval gate
+
+#### v171-p3 — Backup/restore and migration proof
+
+Status: `planned`
+
+- `v171-p3-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v171-p3-s2` — Define safety boundary
+- `v171-p3-s3` — Define not-allowed work
+- `v171-p3-s4` — Map affected files/routes/docs
+- `v171-p3-s5` — Add scaffold or planned build increment
+- `v171-p3-s6` — Add visible/readable evidence
+- `v171-p3-s7` — Add fallback/error copy
+- `v171-p3-s8` — Add smoke/acceptance checks
+- `v171-p3-s9` — Fix any FAIL results
+- `v171-p3-s10` — Add rollback/rescue notes
+- `v171-p3-s11` — Update roadmap/manifests
+- `v171-p3-s12` — Owner approval gate
+
+#### v171-p4 — Smoke checks and compatibility evidence
+
+Status: `planned`
+
+- `v171-p4-s1` — List required checks
+- `v171-p4-s2` — Add docs existence checks
+- `v171-p4-s3` — Add route/file existence checks
+- `v171-p4-s4` — Add required text checks
+- `v171-p4-s5` — Add JSON validity checks
+- `v171-p4-s6` — Run smoke checks
+- `v171-p4-s7` — Fix any FAIL results
+- `v171-p4-s8` — Record evidence log
+- `v171-p4-s9` — Owner evidence review gate
+
+#### v171-p5 — Phase lock
+
+Status: `planned`
+
+- `v171-p5-s1` — Review all phase evidence
+- `v171-p5-s2` — Run final smoke/regression checks
+- `v171-p5-s3` — Fix any FAIL results
+- `v171-p5-s4` — Update roadmap and manifests
+- `v171-p5-s5` — Update release notes
+- `v171-p5-s6` — Add rollback/rescue summary
+- `v171-p5-s7` — Record owner decision
+- `v171-p5-s8` — Lock phase/version
 
 ### v1.7.2 — Hybrid deployment planning
 
-#### v172-p0 — Hybrid deployment planning
+Expansion focus:
 
-- `v172-p0-s1` — Add local/cloud relationship records
-- `v172-p0-s2` — Add sync direction notes
-- `v172-p0-s3` — Add conflict warning notes
-- `v172-p0-s4` — Add rollback boundary notes
-- `v172-p0-s5` — Thor approval gate
+```text
+cloud-future compatibility and hybrid self-host/cloud planning
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 65
+status: planned / owner-gated
+```
+
+#### v172-p0 — Hybrid/cloud-future scope
+
+Status: `planned`
+
+- `v172-p0-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v172-p0-s2` — Define safety boundary
+- `v172-p0-s3` — Define not-allowed work
+- `v172-p0-s4` — Map affected files/routes/docs
+- `v172-p0-s5` — Add scaffold or planned build increment
+- `v172-p0-s6` — Add visible/readable evidence
+- `v172-p0-s7` — Add fallback/error copy
+- `v172-p0-s8` — Add smoke/acceptance checks
+- `v172-p0-s9` — Fix any FAIL results
+- `v172-p0-s10` — Add rollback/rescue notes
+- `v172-p0-s11` — Update roadmap/manifests
+- `v172-p0-s12` — Owner approval gate
+
+#### v172-p1 — Portability contracts
+
+Status: `planned`
+
+- `v172-p1-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v172-p1-s2` — Define safety boundary
+- `v172-p1-s3` — Define not-allowed work
+- `v172-p1-s4` — Map affected files/routes/docs
+- `v172-p1-s5` — Add scaffold or planned build increment
+- `v172-p1-s6` — Add visible/readable evidence
+- `v172-p1-s7` — Add fallback/error copy
+- `v172-p1-s8` — Add smoke/acceptance checks
+- `v172-p1-s9` — Fix any FAIL results
+- `v172-p1-s10` — Add rollback/rescue notes
+- `v172-p1-s11` — Update roadmap/manifests
+- `v172-p1-s12` — Owner approval gate
+
+#### v172-p2 — Self-host/cloud boundary docs
+
+Status: `planned`
+
+- `v172-p2-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v172-p2-s2` — Define safety boundary
+- `v172-p2-s3` — Define not-allowed work
+- `v172-p2-s4` — Map affected files/routes/docs
+- `v172-p2-s5` — Add scaffold or planned build increment
+- `v172-p2-s6` — Add visible/readable evidence
+- `v172-p2-s7` — Add fallback/error copy
+- `v172-p2-s8` — Add smoke/acceptance checks
+- `v172-p2-s9` — Fix any FAIL results
+- `v172-p2-s10` — Add rollback/rescue notes
+- `v172-p2-s11` — Update roadmap/manifests
+- `v172-p2-s12` — Owner approval gate
+
+#### v172-p3 — Backup/restore and migration proof
+
+Status: `planned`
+
+- `v172-p3-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v172-p3-s2` — Define safety boundary
+- `v172-p3-s3` — Define not-allowed work
+- `v172-p3-s4` — Map affected files/routes/docs
+- `v172-p3-s5` — Add scaffold or planned build increment
+- `v172-p3-s6` — Add visible/readable evidence
+- `v172-p3-s7` — Add fallback/error copy
+- `v172-p3-s8` — Add smoke/acceptance checks
+- `v172-p3-s9` — Fix any FAIL results
+- `v172-p3-s10` — Add rollback/rescue notes
+- `v172-p3-s11` — Update roadmap/manifests
+- `v172-p3-s12` — Owner approval gate
+
+#### v172-p4 — Smoke checks and compatibility evidence
+
+Status: `planned`
+
+- `v172-p4-s1` — List required checks
+- `v172-p4-s2` — Add docs existence checks
+- `v172-p4-s3` — Add route/file existence checks
+- `v172-p4-s4` — Add required text checks
+- `v172-p4-s5` — Add JSON validity checks
+- `v172-p4-s6` — Run smoke checks
+- `v172-p4-s7` — Fix any FAIL results
+- `v172-p4-s8` — Record evidence log
+- `v172-p4-s9` — Owner evidence review gate
+
+#### v172-p5 — Phase lock
+
+Status: `planned`
+
+- `v172-p5-s1` — Review all phase evidence
+- `v172-p5-s2` — Run final smoke/regression checks
+- `v172-p5-s3` — Fix any FAIL results
+- `v172-p5-s4` — Update roadmap and manifests
+- `v172-p5-s5` — Update release notes
+- `v172-p5-s6` — Add rollback/rescue summary
+- `v172-p5-s7` — Record owner decision
+- `v172-p5-s8` — Lock phase/version
 
 ### v1.7.3 — Cloud backup metadata
 
-#### v173-p0 — Cloud backup metadata
+Expansion focus:
 
-- `v173-p0-s1` — Add cloud backup metadata
-- `v173-p0-s2` — Add backup location type
-- `v173-p0-s3` — Add backup verification status
-- `v173-p0-s4` — Add restore warning notes
-- `v173-p0-s5` — Thor approval gate
+```text
+cloud-future compatibility and hybrid self-host/cloud planning
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 65
+status: planned / owner-gated
+```
+
+#### v173-p0 — Hybrid/cloud-future scope
+
+Status: `planned`
+
+- `v173-p0-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v173-p0-s2` — Define safety boundary
+- `v173-p0-s3` — Define not-allowed work
+- `v173-p0-s4` — Map affected files/routes/docs
+- `v173-p0-s5` — Add scaffold or planned build increment
+- `v173-p0-s6` — Add visible/readable evidence
+- `v173-p0-s7` — Add fallback/error copy
+- `v173-p0-s8` — Add smoke/acceptance checks
+- `v173-p0-s9` — Fix any FAIL results
+- `v173-p0-s10` — Add rollback/rescue notes
+- `v173-p0-s11` — Update roadmap/manifests
+- `v173-p0-s12` — Owner approval gate
+
+#### v173-p1 — Portability contracts
+
+Status: `planned`
+
+- `v173-p1-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v173-p1-s2` — Define safety boundary
+- `v173-p1-s3` — Define not-allowed work
+- `v173-p1-s4` — Map affected files/routes/docs
+- `v173-p1-s5` — Add scaffold or planned build increment
+- `v173-p1-s6` — Add visible/readable evidence
+- `v173-p1-s7` — Add fallback/error copy
+- `v173-p1-s8` — Add smoke/acceptance checks
+- `v173-p1-s9` — Fix any FAIL results
+- `v173-p1-s10` — Add rollback/rescue notes
+- `v173-p1-s11` — Update roadmap/manifests
+- `v173-p1-s12` — Owner approval gate
+
+#### v173-p2 — Self-host/cloud boundary docs
+
+Status: `planned`
+
+- `v173-p2-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v173-p2-s2` — Define safety boundary
+- `v173-p2-s3` — Define not-allowed work
+- `v173-p2-s4` — Map affected files/routes/docs
+- `v173-p2-s5` — Add scaffold or planned build increment
+- `v173-p2-s6` — Add visible/readable evidence
+- `v173-p2-s7` — Add fallback/error copy
+- `v173-p2-s8` — Add smoke/acceptance checks
+- `v173-p2-s9` — Fix any FAIL results
+- `v173-p2-s10` — Add rollback/rescue notes
+- `v173-p2-s11` — Update roadmap/manifests
+- `v173-p2-s12` — Owner approval gate
+
+#### v173-p3 — Backup/restore and migration proof
+
+Status: `planned`
+
+- `v173-p3-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v173-p3-s2` — Define safety boundary
+- `v173-p3-s3` — Define not-allowed work
+- `v173-p3-s4` — Map affected files/routes/docs
+- `v173-p3-s5` — Add scaffold or planned build increment
+- `v173-p3-s6` — Add visible/readable evidence
+- `v173-p3-s7` — Add fallback/error copy
+- `v173-p3-s8` — Add smoke/acceptance checks
+- `v173-p3-s9` — Fix any FAIL results
+- `v173-p3-s10` — Add rollback/rescue notes
+- `v173-p3-s11` — Update roadmap/manifests
+- `v173-p3-s12` — Owner approval gate
+
+#### v173-p4 — Smoke checks and compatibility evidence
+
+Status: `planned`
+
+- `v173-p4-s1` — List required checks
+- `v173-p4-s2` — Add docs existence checks
+- `v173-p4-s3` — Add route/file existence checks
+- `v173-p4-s4` — Add required text checks
+- `v173-p4-s5` — Add JSON validity checks
+- `v173-p4-s6` — Run smoke checks
+- `v173-p4-s7` — Fix any FAIL results
+- `v173-p4-s8` — Record evidence log
+- `v173-p4-s9` — Owner evidence review gate
+
+#### v173-p5 — Phase lock
+
+Status: `planned`
+
+- `v173-p5-s1` — Review all phase evidence
+- `v173-p5-s2` — Run final smoke/regression checks
+- `v173-p5-s3` — Fix any FAIL results
+- `v173-p5-s4` — Update roadmap and manifests
+- `v173-p5-s5` — Update release notes
+- `v173-p5-s6` — Add rollback/rescue summary
+- `v173-p5-s7` — Record owner decision
+- `v173-p5-s8` — Lock phase/version
 
 ### v1.7.4 — Cloud health checks
 
-#### v174-p0 — Cloud health checks
+Expansion focus:
 
-- `v174-p0-s1` — Add cloud health endpoint records
-- `v174-p0-s2` — Add cloud latency status
-- `v174-p0-s3` — Add cloud failure notes
-- `v174-p0-s4` — Add dashboard indicators
-- `v174-p0-s5` — Thor approval gate
+```text
+cloud-future compatibility and hybrid self-host/cloud planning
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 65
+status: planned / owner-gated
+```
+
+#### v174-p0 — Hybrid/cloud-future scope
+
+Status: `planned`
+
+- `v174-p0-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v174-p0-s2` — Define safety boundary
+- `v174-p0-s3` — Define not-allowed work
+- `v174-p0-s4` — Map affected files/routes/docs
+- `v174-p0-s5` — Add scaffold or planned build increment
+- `v174-p0-s6` — Add visible/readable evidence
+- `v174-p0-s7` — Add fallback/error copy
+- `v174-p0-s8` — Add smoke/acceptance checks
+- `v174-p0-s9` — Fix any FAIL results
+- `v174-p0-s10` — Add rollback/rescue notes
+- `v174-p0-s11` — Update roadmap/manifests
+- `v174-p0-s12` — Owner approval gate
+
+#### v174-p1 — Portability contracts
+
+Status: `planned`
+
+- `v174-p1-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v174-p1-s2` — Define safety boundary
+- `v174-p1-s3` — Define not-allowed work
+- `v174-p1-s4` — Map affected files/routes/docs
+- `v174-p1-s5` — Add scaffold or planned build increment
+- `v174-p1-s6` — Add visible/readable evidence
+- `v174-p1-s7` — Add fallback/error copy
+- `v174-p1-s8` — Add smoke/acceptance checks
+- `v174-p1-s9` — Fix any FAIL results
+- `v174-p1-s10` — Add rollback/rescue notes
+- `v174-p1-s11` — Update roadmap/manifests
+- `v174-p1-s12` — Owner approval gate
+
+#### v174-p2 — Self-host/cloud boundary docs
+
+Status: `planned`
+
+- `v174-p2-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v174-p2-s2` — Define safety boundary
+- `v174-p2-s3` — Define not-allowed work
+- `v174-p2-s4` — Map affected files/routes/docs
+- `v174-p2-s5` — Add scaffold or planned build increment
+- `v174-p2-s6` — Add visible/readable evidence
+- `v174-p2-s7` — Add fallback/error copy
+- `v174-p2-s8` — Add smoke/acceptance checks
+- `v174-p2-s9` — Fix any FAIL results
+- `v174-p2-s10` — Add rollback/rescue notes
+- `v174-p2-s11` — Update roadmap/manifests
+- `v174-p2-s12` — Owner approval gate
+
+#### v174-p3 — Backup/restore and migration proof
+
+Status: `planned`
+
+- `v174-p3-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v174-p3-s2` — Define safety boundary
+- `v174-p3-s3` — Define not-allowed work
+- `v174-p3-s4` — Map affected files/routes/docs
+- `v174-p3-s5` — Add scaffold or planned build increment
+- `v174-p3-s6` — Add visible/readable evidence
+- `v174-p3-s7` — Add fallback/error copy
+- `v174-p3-s8` — Add smoke/acceptance checks
+- `v174-p3-s9` — Fix any FAIL results
+- `v174-p3-s10` — Add rollback/rescue notes
+- `v174-p3-s11` — Update roadmap/manifests
+- `v174-p3-s12` — Owner approval gate
+
+#### v174-p4 — Smoke checks and compatibility evidence
+
+Status: `planned`
+
+- `v174-p4-s1` — List required checks
+- `v174-p4-s2` — Add docs existence checks
+- `v174-p4-s3` — Add route/file existence checks
+- `v174-p4-s4` — Add required text checks
+- `v174-p4-s5` — Add JSON validity checks
+- `v174-p4-s6` — Run smoke checks
+- `v174-p4-s7` — Fix any FAIL results
+- `v174-p4-s8` — Record evidence log
+- `v174-p4-s9` — Owner evidence review gate
+
+#### v174-p5 — Phase lock
+
+Status: `planned`
+
+- `v174-p5-s1` — Review all phase evidence
+- `v174-p5-s2` — Run final smoke/regression checks
+- `v174-p5-s3` — Fix any FAIL results
+- `v174-p5-s4` — Update roadmap and manifests
+- `v174-p5-s5` — Update release notes
+- `v174-p5-s6` — Add rollback/rescue summary
+- `v174-p5-s7` — Record owner decision
+- `v174-p5-s8` — Lock phase/version
 
 ### v1.7.5 — v1.7 stabilization
 
-#### v175-p0 — v1.7 stabilization
+Expansion focus:
 
-- `v175-p0-s1` — Run cloud-future smoke checks
-- `v175-p0-s2` — Verify no cloud-only assumption
-- `v175-p0-s3` — Verify local-first wording
-- `v175-p0-s4` — Record evidence
-- `v175-p0-s5` — Thor approval gate
+```text
+cloud-future compatibility and hybrid self-host/cloud planning
+```
 
-## v1.8.0 — Enterprise Operations Layer
+Safety rules:
 
-Goal: Prepare the Master System for larger-scale operations, more apps, more nodes, more projects, and more client environments.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.8.0` — Enterprise ops baseline
-- `v1.8.1` — Operations overview dashboard
-- `v1.8.2` — Cross-app incident tracking
-- `v1.8.3` — Cross-client health summaries
-- `v1.8.4` — Capacity planning
-- `v1.8.5` — v1.8 stabilization
-- `v1.8.6` — Cross-project operations view
+```text
+phases: 6
+slices: 65
+status: planned / owner-gated
+```
+
+#### v175-p0 — Hybrid/cloud-future scope
+
+Status: `planned`
+
+- `v175-p0-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v175-p0-s2` — Define safety boundary
+- `v175-p0-s3` — Define not-allowed work
+- `v175-p0-s4` — Map affected files/routes/docs
+- `v175-p0-s5` — Add scaffold or planned build increment
+- `v175-p0-s6` — Add visible/readable evidence
+- `v175-p0-s7` — Add fallback/error copy
+- `v175-p0-s8` — Add smoke/acceptance checks
+- `v175-p0-s9` — Fix any FAIL results
+- `v175-p0-s10` — Add rollback/rescue notes
+- `v175-p0-s11` — Update roadmap/manifests
+- `v175-p0-s12` — Owner approval gate
+
+#### v175-p1 — Portability contracts
+
+Status: `planned`
+
+- `v175-p1-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v175-p1-s2` — Define safety boundary
+- `v175-p1-s3` — Define not-allowed work
+- `v175-p1-s4` — Map affected files/routes/docs
+- `v175-p1-s5` — Add scaffold or planned build increment
+- `v175-p1-s6` — Add visible/readable evidence
+- `v175-p1-s7` — Add fallback/error copy
+- `v175-p1-s8` — Add smoke/acceptance checks
+- `v175-p1-s9` — Fix any FAIL results
+- `v175-p1-s10` — Add rollback/rescue notes
+- `v175-p1-s11` — Update roadmap/manifests
+- `v175-p1-s12` — Owner approval gate
+
+#### v175-p2 — Self-host/cloud boundary docs
+
+Status: `planned`
+
+- `v175-p2-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v175-p2-s2` — Define safety boundary
+- `v175-p2-s3` — Define not-allowed work
+- `v175-p2-s4` — Map affected files/routes/docs
+- `v175-p2-s5` — Add scaffold or planned build increment
+- `v175-p2-s6` — Add visible/readable evidence
+- `v175-p2-s7` — Add fallback/error copy
+- `v175-p2-s8` — Add smoke/acceptance checks
+- `v175-p2-s9` — Fix any FAIL results
+- `v175-p2-s10` — Add rollback/rescue notes
+- `v175-p2-s11` — Update roadmap/manifests
+- `v175-p2-s12` — Owner approval gate
+
+#### v175-p3 — Backup/restore and migration proof
+
+Status: `planned`
+
+- `v175-p3-s1` — Confirm cloud-future compatibility and hybrid self-host/cloud planning
+- `v175-p3-s2` — Define safety boundary
+- `v175-p3-s3` — Define not-allowed work
+- `v175-p3-s4` — Map affected files/routes/docs
+- `v175-p3-s5` — Add scaffold or planned build increment
+- `v175-p3-s6` — Add visible/readable evidence
+- `v175-p3-s7` — Add fallback/error copy
+- `v175-p3-s8` — Add smoke/acceptance checks
+- `v175-p3-s9` — Fix any FAIL results
+- `v175-p3-s10` — Add rollback/rescue notes
+- `v175-p3-s11` — Update roadmap/manifests
+- `v175-p3-s12` — Owner approval gate
+
+#### v175-p4 — Smoke checks and compatibility evidence
+
+Status: `planned`
+
+- `v175-p4-s1` — List required checks
+- `v175-p4-s2` — Add docs existence checks
+- `v175-p4-s3` — Add route/file existence checks
+- `v175-p4-s4` — Add required text checks
+- `v175-p4-s5` — Add JSON validity checks
+- `v175-p4-s6` — Run smoke checks
+- `v175-p4-s7` — Fix any FAIL results
+- `v175-p4-s8` — Record evidence log
+- `v175-p4-s9` — Owner evidence review gate
+
+#### v175-p5 — Phase lock
+
+Status: `planned`
+
+- `v175-p5-s1` — Review all phase evidence
+- `v175-p5-s2` — Run final smoke/regression checks
+- `v175-p5-s3` — Fix any FAIL results
+- `v175-p5-s4` — Update roadmap and manifests
+- `v175-p5-s5` — Update release notes
+- `v175-p5-s6` — Add rollback/rescue summary
+- `v175-p5-s7` — Record owner decision
+- `v175-p5-s8` — Lock phase/version
+
+## v1.8.x — Enterprise Operations
 
 ### v1.8.0 — Enterprise ops baseline
 
-#### v180-p0 — Enterprise ops baseline
+Expansion focus:
 
-- `v180-p0-s1` — Define enterprise operations scope
-- `v180-p0-s2` — Define cross-app incident fields
-- `v180-p0-s3` — Define cross-client summaries
-- `v180-p0-s4` — Define capacity planning fields
-- `v180-p0-s5` — Thor approval to begin
+```text
+enterprise operations, policies, audit views, and scale readiness
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v180-p0 — Enterprise operations scope
+
+Status: `planned`
+
+- `v180-p0-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v180-p0-s2` — Define safety boundary
+- `v180-p0-s3` — Define not-allowed work
+- `v180-p0-s4` — Map affected files/routes/docs
+- `v180-p0-s5` — Add scaffold or planned build increment
+- `v180-p0-s6` — Add visible/readable evidence
+- `v180-p0-s7` — Add fallback/error copy
+- `v180-p0-s8` — Add smoke/acceptance checks
+- `v180-p0-s9` — Fix any FAIL results
+- `v180-p0-s10` — Add rollback/rescue notes
+- `v180-p0-s11` — Update roadmap/manifests
+- `v180-p0-s12` — Owner approval gate
+
+#### v180-p1 — Policy and audit contracts
+
+Status: `planned`
+
+- `v180-p1-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v180-p1-s2` — Define safety boundary
+- `v180-p1-s3` — Define not-allowed work
+- `v180-p1-s4` — Map affected files/routes/docs
+- `v180-p1-s5` — Add scaffold or planned build increment
+- `v180-p1-s6` — Add visible/readable evidence
+- `v180-p1-s7` — Add fallback/error copy
+- `v180-p1-s8` — Add smoke/acceptance checks
+- `v180-p1-s9` — Fix any FAIL results
+- `v180-p1-s10` — Add rollback/rescue notes
+- `v180-p1-s11` — Update roadmap/manifests
+- `v180-p1-s12` — Owner approval gate
+
+#### v180-p2 — Scale/permission surfaces
+
+Status: `planned`
+
+- `v180-p2-s1` — Define tenant/client boundary
+- `v180-p2-s2` — Define opt-in rules
+- `v180-p2-s3` — Define permission model
+- `v180-p2-s4` — Add admin isolation surface
+- `v180-p2-s5` — Add privacy/data-minimization copy
+- `v180-p2-s6` — Add tenant audit evidence
+- `v180-p2-s7` — Add isolation smoke checks
+- `v180-p2-s8` — Owner tenant review gate
+
+#### v180-p3 — Operational evidence and reporting
+
+Status: `planned`
+
+- `v180-p3-s1` — List required checks
+- `v180-p3-s2` — Add docs existence checks
+- `v180-p3-s3` — Add route/file existence checks
+- `v180-p3-s4` — Add required text checks
+- `v180-p3-s5` — Add JSON validity checks
+- `v180-p3-s6` — Run smoke checks
+- `v180-p3-s7` — Fix any FAIL results
+- `v180-p3-s8` — Record evidence log
+- `v180-p3-s9` — Owner evidence review gate
+
+#### v180-p4 — Smoke checks and enterprise readiness
+
+Status: `planned`
+
+- `v180-p4-s1` — List required checks
+- `v180-p4-s2` — Add docs existence checks
+- `v180-p4-s3` — Add route/file existence checks
+- `v180-p4-s4` — Add required text checks
+- `v180-p4-s5` — Add JSON validity checks
+- `v180-p4-s6` — Run smoke checks
+- `v180-p4-s7` — Fix any FAIL results
+- `v180-p4-s8` — Record evidence log
+- `v180-p4-s9` — Owner evidence review gate
+
+#### v180-p5 — Phase lock
+
+Status: `planned`
+
+- `v180-p5-s1` — Review all phase evidence
+- `v180-p5-s2` — Run final smoke/regression checks
+- `v180-p5-s3` — Fix any FAIL results
+- `v180-p5-s4` — Update roadmap and manifests
+- `v180-p5-s5` — Update release notes
+- `v180-p5-s6` — Add rollback/rescue summary
+- `v180-p5-s7` — Record owner decision
+- `v180-p5-s8` — Lock phase/version
 
 ### v1.8.1 — Operations overview dashboard
 
-#### v181-p0 — Operations overview dashboard
+Expansion focus:
 
-- `v181-p0-s1` — Add platform operations overview
-- `v181-p0-s2` — Add app health rollup
-- `v181-p0-s3` — Add client health rollup
-- `v181-p0-s4` — Add node health rollup
-- `v181-p0-s5` — Thor approval gate
+```text
+enterprise operations, policies, audit views, and scale readiness
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v181-p0 — Enterprise operations scope
+
+Status: `planned`
+
+- `v181-p0-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v181-p0-s2` — Define safety boundary
+- `v181-p0-s3` — Define not-allowed work
+- `v181-p0-s4` — Map affected files/routes/docs
+- `v181-p0-s5` — Add scaffold or planned build increment
+- `v181-p0-s6` — Add visible/readable evidence
+- `v181-p0-s7` — Add fallback/error copy
+- `v181-p0-s8` — Add smoke/acceptance checks
+- `v181-p0-s9` — Fix any FAIL results
+- `v181-p0-s10` — Add rollback/rescue notes
+- `v181-p0-s11` — Update roadmap/manifests
+- `v181-p0-s12` — Owner approval gate
+
+#### v181-p1 — Policy and audit contracts
+
+Status: `planned`
+
+- `v181-p1-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v181-p1-s2` — Define safety boundary
+- `v181-p1-s3` — Define not-allowed work
+- `v181-p1-s4` — Map affected files/routes/docs
+- `v181-p1-s5` — Add scaffold or planned build increment
+- `v181-p1-s6` — Add visible/readable evidence
+- `v181-p1-s7` — Add fallback/error copy
+- `v181-p1-s8` — Add smoke/acceptance checks
+- `v181-p1-s9` — Fix any FAIL results
+- `v181-p1-s10` — Add rollback/rescue notes
+- `v181-p1-s11` — Update roadmap/manifests
+- `v181-p1-s12` — Owner approval gate
+
+#### v181-p2 — Scale/permission surfaces
+
+Status: `planned`
+
+- `v181-p2-s1` — Define tenant/client boundary
+- `v181-p2-s2` — Define opt-in rules
+- `v181-p2-s3` — Define permission model
+- `v181-p2-s4` — Add admin isolation surface
+- `v181-p2-s5` — Add privacy/data-minimization copy
+- `v181-p2-s6` — Add tenant audit evidence
+- `v181-p2-s7` — Add isolation smoke checks
+- `v181-p2-s8` — Owner tenant review gate
+
+#### v181-p3 — Operational evidence and reporting
+
+Status: `planned`
+
+- `v181-p3-s1` — List required checks
+- `v181-p3-s2` — Add docs existence checks
+- `v181-p3-s3` — Add route/file existence checks
+- `v181-p3-s4` — Add required text checks
+- `v181-p3-s5` — Add JSON validity checks
+- `v181-p3-s6` — Run smoke checks
+- `v181-p3-s7` — Fix any FAIL results
+- `v181-p3-s8` — Record evidence log
+- `v181-p3-s9` — Owner evidence review gate
+
+#### v181-p4 — Smoke checks and enterprise readiness
+
+Status: `planned`
+
+- `v181-p4-s1` — List required checks
+- `v181-p4-s2` — Add docs existence checks
+- `v181-p4-s3` — Add route/file existence checks
+- `v181-p4-s4` — Add required text checks
+- `v181-p4-s5` — Add JSON validity checks
+- `v181-p4-s6` — Run smoke checks
+- `v181-p4-s7` — Fix any FAIL results
+- `v181-p4-s8` — Record evidence log
+- `v181-p4-s9` — Owner evidence review gate
+
+#### v181-p5 — Phase lock
+
+Status: `planned`
+
+- `v181-p5-s1` — Review all phase evidence
+- `v181-p5-s2` — Run final smoke/regression checks
+- `v181-p5-s3` — Fix any FAIL results
+- `v181-p5-s4` — Update roadmap and manifests
+- `v181-p5-s5` — Update release notes
+- `v181-p5-s6` — Add rollback/rescue summary
+- `v181-p5-s7` — Record owner decision
+- `v181-p5-s8` — Lock phase/version
 
 ### v1.8.2 — Cross-app incident tracking
 
-#### v182-p0 — Cross-app incident tracking
+Expansion focus:
 
-- `v182-p0-s1` — Add incident records
-- `v182-p0-s2` — Add app impact fields
-- `v182-p0-s3` — Add severity labels
-- `v182-p0-s4` — Add resolution notes
-- `v182-p0-s5` — Thor approval gate
+```text
+enterprise operations, policies, audit views, and scale readiness
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v182-p0 — Enterprise operations scope
+
+Status: `planned`
+
+- `v182-p0-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v182-p0-s2` — Define safety boundary
+- `v182-p0-s3` — Define not-allowed work
+- `v182-p0-s4` — Map affected files/routes/docs
+- `v182-p0-s5` — Add scaffold or planned build increment
+- `v182-p0-s6` — Add visible/readable evidence
+- `v182-p0-s7` — Add fallback/error copy
+- `v182-p0-s8` — Add smoke/acceptance checks
+- `v182-p0-s9` — Fix any FAIL results
+- `v182-p0-s10` — Add rollback/rescue notes
+- `v182-p0-s11` — Update roadmap/manifests
+- `v182-p0-s12` — Owner approval gate
+
+#### v182-p1 — Policy and audit contracts
+
+Status: `planned`
+
+- `v182-p1-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v182-p1-s2` — Define safety boundary
+- `v182-p1-s3` — Define not-allowed work
+- `v182-p1-s4` — Map affected files/routes/docs
+- `v182-p1-s5` — Add scaffold or planned build increment
+- `v182-p1-s6` — Add visible/readable evidence
+- `v182-p1-s7` — Add fallback/error copy
+- `v182-p1-s8` — Add smoke/acceptance checks
+- `v182-p1-s9` — Fix any FAIL results
+- `v182-p1-s10` — Add rollback/rescue notes
+- `v182-p1-s11` — Update roadmap/manifests
+- `v182-p1-s12` — Owner approval gate
+
+#### v182-p2 — Scale/permission surfaces
+
+Status: `planned`
+
+- `v182-p2-s1` — Define tenant/client boundary
+- `v182-p2-s2` — Define opt-in rules
+- `v182-p2-s3` — Define permission model
+- `v182-p2-s4` — Add admin isolation surface
+- `v182-p2-s5` — Add privacy/data-minimization copy
+- `v182-p2-s6` — Add tenant audit evidence
+- `v182-p2-s7` — Add isolation smoke checks
+- `v182-p2-s8` — Owner tenant review gate
+
+#### v182-p3 — Operational evidence and reporting
+
+Status: `planned`
+
+- `v182-p3-s1` — List required checks
+- `v182-p3-s2` — Add docs existence checks
+- `v182-p3-s3` — Add route/file existence checks
+- `v182-p3-s4` — Add required text checks
+- `v182-p3-s5` — Add JSON validity checks
+- `v182-p3-s6` — Run smoke checks
+- `v182-p3-s7` — Fix any FAIL results
+- `v182-p3-s8` — Record evidence log
+- `v182-p3-s9` — Owner evidence review gate
+
+#### v182-p4 — Smoke checks and enterprise readiness
+
+Status: `planned`
+
+- `v182-p4-s1` — List required checks
+- `v182-p4-s2` — Add docs existence checks
+- `v182-p4-s3` — Add route/file existence checks
+- `v182-p4-s4` — Add required text checks
+- `v182-p4-s5` — Add JSON validity checks
+- `v182-p4-s6` — Run smoke checks
+- `v182-p4-s7` — Fix any FAIL results
+- `v182-p4-s8` — Record evidence log
+- `v182-p4-s9` — Owner evidence review gate
+
+#### v182-p5 — Phase lock
+
+Status: `planned`
+
+- `v182-p5-s1` — Review all phase evidence
+- `v182-p5-s2` — Run final smoke/regression checks
+- `v182-p5-s3` — Fix any FAIL results
+- `v182-p5-s4` — Update roadmap and manifests
+- `v182-p5-s5` — Update release notes
+- `v182-p5-s6` — Add rollback/rescue summary
+- `v182-p5-s7` — Record owner decision
+- `v182-p5-s8` — Lock phase/version
 
 ### v1.8.3 — Cross-client health summaries
 
-#### v183-p0 — Cross-client health summaries
+Expansion focus:
 
-- `v183-p0-s1` — Add client status rollup
-- `v183-p0-s2` — Add degraded client list
-- `v183-p0-s3` — Add failing health checks
-- `v183-p0-s4` — Add client support notes
-- `v183-p0-s5` — Thor approval gate
+```text
+enterprise operations, policies, audit views, and scale readiness
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v183-p0 — Enterprise operations scope
+
+Status: `planned`
+
+- `v183-p0-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v183-p0-s2` — Define safety boundary
+- `v183-p0-s3` — Define not-allowed work
+- `v183-p0-s4` — Map affected files/routes/docs
+- `v183-p0-s5` — Add scaffold or planned build increment
+- `v183-p0-s6` — Add visible/readable evidence
+- `v183-p0-s7` — Add fallback/error copy
+- `v183-p0-s8` — Add smoke/acceptance checks
+- `v183-p0-s9` — Fix any FAIL results
+- `v183-p0-s10` — Add rollback/rescue notes
+- `v183-p0-s11` — Update roadmap/manifests
+- `v183-p0-s12` — Owner approval gate
+
+#### v183-p1 — Policy and audit contracts
+
+Status: `planned`
+
+- `v183-p1-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v183-p1-s2` — Define safety boundary
+- `v183-p1-s3` — Define not-allowed work
+- `v183-p1-s4` — Map affected files/routes/docs
+- `v183-p1-s5` — Add scaffold or planned build increment
+- `v183-p1-s6` — Add visible/readable evidence
+- `v183-p1-s7` — Add fallback/error copy
+- `v183-p1-s8` — Add smoke/acceptance checks
+- `v183-p1-s9` — Fix any FAIL results
+- `v183-p1-s10` — Add rollback/rescue notes
+- `v183-p1-s11` — Update roadmap/manifests
+- `v183-p1-s12` — Owner approval gate
+
+#### v183-p2 — Scale/permission surfaces
+
+Status: `planned`
+
+- `v183-p2-s1` — Define tenant/client boundary
+- `v183-p2-s2` — Define opt-in rules
+- `v183-p2-s3` — Define permission model
+- `v183-p2-s4` — Add admin isolation surface
+- `v183-p2-s5` — Add privacy/data-minimization copy
+- `v183-p2-s6` — Add tenant audit evidence
+- `v183-p2-s7` — Add isolation smoke checks
+- `v183-p2-s8` — Owner tenant review gate
+
+#### v183-p3 — Operational evidence and reporting
+
+Status: `planned`
+
+- `v183-p3-s1` — List required checks
+- `v183-p3-s2` — Add docs existence checks
+- `v183-p3-s3` — Add route/file existence checks
+- `v183-p3-s4` — Add required text checks
+- `v183-p3-s5` — Add JSON validity checks
+- `v183-p3-s6` — Run smoke checks
+- `v183-p3-s7` — Fix any FAIL results
+- `v183-p3-s8` — Record evidence log
+- `v183-p3-s9` — Owner evidence review gate
+
+#### v183-p4 — Smoke checks and enterprise readiness
+
+Status: `planned`
+
+- `v183-p4-s1` — List required checks
+- `v183-p4-s2` — Add docs existence checks
+- `v183-p4-s3` — Add route/file existence checks
+- `v183-p4-s4` — Add required text checks
+- `v183-p4-s5` — Add JSON validity checks
+- `v183-p4-s6` — Run smoke checks
+- `v183-p4-s7` — Fix any FAIL results
+- `v183-p4-s8` — Record evidence log
+- `v183-p4-s9` — Owner evidence review gate
+
+#### v183-p5 — Phase lock
+
+Status: `planned`
+
+- `v183-p5-s1` — Review all phase evidence
+- `v183-p5-s2` — Run final smoke/regression checks
+- `v183-p5-s3` — Fix any FAIL results
+- `v183-p5-s4` — Update roadmap and manifests
+- `v183-p5-s5` — Update release notes
+- `v183-p5-s6` — Add rollback/rescue summary
+- `v183-p5-s7` — Record owner decision
+- `v183-p5-s8` — Lock phase/version
 
 ### v1.8.4 — Capacity planning
 
-#### v184-p0 — Capacity planning
+Expansion focus:
 
-- `v184-p0-s1` — Add node capacity notes
-- `v184-p0-s2` — Add database capacity notes
-- `v184-p0-s3` — Add backup storage notes
-- `v184-p0-s4` — Add future hardware needs
-- `v184-p0-s5` — Thor approval gate
+```text
+enterprise operations, policies, audit views, and scale readiness
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v184-p0 — Enterprise operations scope
+
+Status: `planned`
+
+- `v184-p0-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v184-p0-s2` — Define safety boundary
+- `v184-p0-s3` — Define not-allowed work
+- `v184-p0-s4` — Map affected files/routes/docs
+- `v184-p0-s5` — Add scaffold or planned build increment
+- `v184-p0-s6` — Add visible/readable evidence
+- `v184-p0-s7` — Add fallback/error copy
+- `v184-p0-s8` — Add smoke/acceptance checks
+- `v184-p0-s9` — Fix any FAIL results
+- `v184-p0-s10` — Add rollback/rescue notes
+- `v184-p0-s11` — Update roadmap/manifests
+- `v184-p0-s12` — Owner approval gate
+
+#### v184-p1 — Policy and audit contracts
+
+Status: `planned`
+
+- `v184-p1-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v184-p1-s2` — Define safety boundary
+- `v184-p1-s3` — Define not-allowed work
+- `v184-p1-s4` — Map affected files/routes/docs
+- `v184-p1-s5` — Add scaffold or planned build increment
+- `v184-p1-s6` — Add visible/readable evidence
+- `v184-p1-s7` — Add fallback/error copy
+- `v184-p1-s8` — Add smoke/acceptance checks
+- `v184-p1-s9` — Fix any FAIL results
+- `v184-p1-s10` — Add rollback/rescue notes
+- `v184-p1-s11` — Update roadmap/manifests
+- `v184-p1-s12` — Owner approval gate
+
+#### v184-p2 — Scale/permission surfaces
+
+Status: `planned`
+
+- `v184-p2-s1` — Define tenant/client boundary
+- `v184-p2-s2` — Define opt-in rules
+- `v184-p2-s3` — Define permission model
+- `v184-p2-s4` — Add admin isolation surface
+- `v184-p2-s5` — Add privacy/data-minimization copy
+- `v184-p2-s6` — Add tenant audit evidence
+- `v184-p2-s7` — Add isolation smoke checks
+- `v184-p2-s8` — Owner tenant review gate
+
+#### v184-p3 — Operational evidence and reporting
+
+Status: `planned`
+
+- `v184-p3-s1` — List required checks
+- `v184-p3-s2` — Add docs existence checks
+- `v184-p3-s3` — Add route/file existence checks
+- `v184-p3-s4` — Add required text checks
+- `v184-p3-s5` — Add JSON validity checks
+- `v184-p3-s6` — Run smoke checks
+- `v184-p3-s7` — Fix any FAIL results
+- `v184-p3-s8` — Record evidence log
+- `v184-p3-s9` — Owner evidence review gate
+
+#### v184-p4 — Smoke checks and enterprise readiness
+
+Status: `planned`
+
+- `v184-p4-s1` — List required checks
+- `v184-p4-s2` — Add docs existence checks
+- `v184-p4-s3` — Add route/file existence checks
+- `v184-p4-s4` — Add required text checks
+- `v184-p4-s5` — Add JSON validity checks
+- `v184-p4-s6` — Run smoke checks
+- `v184-p4-s7` — Fix any FAIL results
+- `v184-p4-s8` — Record evidence log
+- `v184-p4-s9` — Owner evidence review gate
+
+#### v184-p5 — Phase lock
+
+Status: `planned`
+
+- `v184-p5-s1` — Review all phase evidence
+- `v184-p5-s2` — Run final smoke/regression checks
+- `v184-p5-s3` — Fix any FAIL results
+- `v184-p5-s4` — Update roadmap and manifests
+- `v184-p5-s5` — Update release notes
+- `v184-p5-s6` — Add rollback/rescue summary
+- `v184-p5-s7` — Record owner decision
+- `v184-p5-s8` — Lock phase/version
 
 ### v1.8.5 — v1.8 stabilization
 
-#### v185-p0 — v1.8 stabilization
+Expansion focus:
 
-- `v185-p0-s1` — Run enterprise ops smoke checks
-- `v185-p0-s2` — Verify rollups
-- `v185-p0-s3` — Verify incident records
-- `v185-p0-s4` — Record evidence
-- `v185-p0-s5` — Thor approval gate
+```text
+enterprise operations, policies, audit views, and scale readiness
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v185-p0 — Enterprise operations scope
+
+Status: `planned`
+
+- `v185-p0-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v185-p0-s2` — Define safety boundary
+- `v185-p0-s3` — Define not-allowed work
+- `v185-p0-s4` — Map affected files/routes/docs
+- `v185-p0-s5` — Add scaffold or planned build increment
+- `v185-p0-s6` — Add visible/readable evidence
+- `v185-p0-s7` — Add fallback/error copy
+- `v185-p0-s8` — Add smoke/acceptance checks
+- `v185-p0-s9` — Fix any FAIL results
+- `v185-p0-s10` — Add rollback/rescue notes
+- `v185-p0-s11` — Update roadmap/manifests
+- `v185-p0-s12` — Owner approval gate
+
+#### v185-p1 — Policy and audit contracts
+
+Status: `planned`
+
+- `v185-p1-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v185-p1-s2` — Define safety boundary
+- `v185-p1-s3` — Define not-allowed work
+- `v185-p1-s4` — Map affected files/routes/docs
+- `v185-p1-s5` — Add scaffold or planned build increment
+- `v185-p1-s6` — Add visible/readable evidence
+- `v185-p1-s7` — Add fallback/error copy
+- `v185-p1-s8` — Add smoke/acceptance checks
+- `v185-p1-s9` — Fix any FAIL results
+- `v185-p1-s10` — Add rollback/rescue notes
+- `v185-p1-s11` — Update roadmap/manifests
+- `v185-p1-s12` — Owner approval gate
+
+#### v185-p2 — Scale/permission surfaces
+
+Status: `planned`
+
+- `v185-p2-s1` — Define tenant/client boundary
+- `v185-p2-s2` — Define opt-in rules
+- `v185-p2-s3` — Define permission model
+- `v185-p2-s4` — Add admin isolation surface
+- `v185-p2-s5` — Add privacy/data-minimization copy
+- `v185-p2-s6` — Add tenant audit evidence
+- `v185-p2-s7` — Add isolation smoke checks
+- `v185-p2-s8` — Owner tenant review gate
+
+#### v185-p3 — Operational evidence and reporting
+
+Status: `planned`
+
+- `v185-p3-s1` — List required checks
+- `v185-p3-s2` — Add docs existence checks
+- `v185-p3-s3` — Add route/file existence checks
+- `v185-p3-s4` — Add required text checks
+- `v185-p3-s5` — Add JSON validity checks
+- `v185-p3-s6` — Run smoke checks
+- `v185-p3-s7` — Fix any FAIL results
+- `v185-p3-s8` — Record evidence log
+- `v185-p3-s9` — Owner evidence review gate
+
+#### v185-p4 — Smoke checks and enterprise readiness
+
+Status: `planned`
+
+- `v185-p4-s1` — List required checks
+- `v185-p4-s2` — Add docs existence checks
+- `v185-p4-s3` — Add route/file existence checks
+- `v185-p4-s4` — Add required text checks
+- `v185-p4-s5` — Add JSON validity checks
+- `v185-p4-s6` — Run smoke checks
+- `v185-p4-s7` — Fix any FAIL results
+- `v185-p4-s8` — Record evidence log
+- `v185-p4-s9` — Owner evidence review gate
+
+#### v185-p5 — Phase lock
+
+Status: `planned`
+
+- `v185-p5-s1` — Review all phase evidence
+- `v185-p5-s2` — Run final smoke/regression checks
+- `v185-p5-s3` — Fix any FAIL results
+- `v185-p5-s4` — Update roadmap and manifests
+- `v185-p5-s5` — Update release notes
+- `v185-p5-s6` — Add rollback/rescue summary
+- `v185-p5-s7` — Record owner decision
+- `v185-p5-s8` — Lock phase/version
 
 ### v1.8.6 — Cross-project operations view
 
-#### v186-p0 — Cross-project operations view
+Expansion focus:
 
-- `v186-p0-s1` — Define cross-project operations scope
-- `v186-p0-s2` — Add side-project operations summary
-- `v186-p0-s3` — Add side-project incident tracking
-- `v186-p0-s4` — Add side-project blocker tracking
-- `v186-p0-s5` — Add platform-first priority display
+```text
+enterprise operations, policies, audit views, and scale readiness
+```
 
-## v1.9.0 — v2.0 Readiness / Stabilization
+Safety rules:
 
-Goal: Stabilize everything before a major v2.0.0 platform command system release.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v1.9.0` — v2 readiness baseline
-- `v1.9.1` — Full architecture audit
-- `v1.9.2` — Full safety audit
-- `v1.9.3` — Full route/API audit
-- `v1.9.4` — Full docs/evidence audit
-- `v1.9.5` — v2.0 release candidate
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v186-p0 — Enterprise operations scope
+
+Status: `planned`
+
+- `v186-p0-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v186-p0-s2` — Define safety boundary
+- `v186-p0-s3` — Define not-allowed work
+- `v186-p0-s4` — Map affected files/routes/docs
+- `v186-p0-s5` — Add scaffold or planned build increment
+- `v186-p0-s6` — Add visible/readable evidence
+- `v186-p0-s7` — Add fallback/error copy
+- `v186-p0-s8` — Add smoke/acceptance checks
+- `v186-p0-s9` — Fix any FAIL results
+- `v186-p0-s10` — Add rollback/rescue notes
+- `v186-p0-s11` — Update roadmap/manifests
+- `v186-p0-s12` — Owner approval gate
+
+#### v186-p1 — Policy and audit contracts
+
+Status: `planned`
+
+- `v186-p1-s1` — Confirm enterprise operations, policies, audit views, and scale readiness
+- `v186-p1-s2` — Define safety boundary
+- `v186-p1-s3` — Define not-allowed work
+- `v186-p1-s4` — Map affected files/routes/docs
+- `v186-p1-s5` — Add scaffold or planned build increment
+- `v186-p1-s6` — Add visible/readable evidence
+- `v186-p1-s7` — Add fallback/error copy
+- `v186-p1-s8` — Add smoke/acceptance checks
+- `v186-p1-s9` — Fix any FAIL results
+- `v186-p1-s10` — Add rollback/rescue notes
+- `v186-p1-s11` — Update roadmap/manifests
+- `v186-p1-s12` — Owner approval gate
+
+#### v186-p2 — Scale/permission surfaces
+
+Status: `planned`
+
+- `v186-p2-s1` — Define tenant/client boundary
+- `v186-p2-s2` — Define opt-in rules
+- `v186-p2-s3` — Define permission model
+- `v186-p2-s4` — Add admin isolation surface
+- `v186-p2-s5` — Add privacy/data-minimization copy
+- `v186-p2-s6` — Add tenant audit evidence
+- `v186-p2-s7` — Add isolation smoke checks
+- `v186-p2-s8` — Owner tenant review gate
+
+#### v186-p3 — Operational evidence and reporting
+
+Status: `planned`
+
+- `v186-p3-s1` — List required checks
+- `v186-p3-s2` — Add docs existence checks
+- `v186-p3-s3` — Add route/file existence checks
+- `v186-p3-s4` — Add required text checks
+- `v186-p3-s5` — Add JSON validity checks
+- `v186-p3-s6` — Run smoke checks
+- `v186-p3-s7` — Fix any FAIL results
+- `v186-p3-s8` — Record evidence log
+- `v186-p3-s9` — Owner evidence review gate
+
+#### v186-p4 — Smoke checks and enterprise readiness
+
+Status: `planned`
+
+- `v186-p4-s1` — List required checks
+- `v186-p4-s2` — Add docs existence checks
+- `v186-p4-s3` — Add route/file existence checks
+- `v186-p4-s4` — Add required text checks
+- `v186-p4-s5` — Add JSON validity checks
+- `v186-p4-s6` — Run smoke checks
+- `v186-p4-s7` — Fix any FAIL results
+- `v186-p4-s8` — Record evidence log
+- `v186-p4-s9` — Owner evidence review gate
+
+#### v186-p5 — Phase lock
+
+Status: `planned`
+
+- `v186-p5-s1` — Review all phase evidence
+- `v186-p5-s2` — Run final smoke/regression checks
+- `v186-p5-s3` — Fix any FAIL results
+- `v186-p5-s4` — Update roadmap and manifests
+- `v186-p5-s5` — Update release notes
+- `v186-p5-s6` — Add rollback/rescue summary
+- `v186-p5-s7` — Record owner decision
+- `v186-p5-s8` — Lock phase/version
+
+## v1.9.x — v2.0 Readiness
 
 ### v1.9.0 — v2 readiness baseline
 
-#### v190-p0 — v2 readiness baseline
+Expansion focus:
 
-- `v190-p0-s1` — Define v2.0 goals
-- `v190-p0-s2` — Review all v1.x evidence
-- `v190-p0-s3` — Identify unresolved deferred items
-- `v190-p0-s4` — Identify breaking changes if any
-- `v190-p0-s5` — Thor approval to begin
+```text
+v2.0 readiness audits, stabilization, and release candidates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 57
+status: planned / owner-gated
+```
+
+#### v190-p0 — v2.0 readiness audit
+
+Status: `planned`
+
+- `v190-p0-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v190-p0-s2` — Define safety boundary
+- `v190-p0-s3` — Define not-allowed work
+- `v190-p0-s4` — Map affected files/routes/docs
+- `v190-p0-s5` — Add scaffold or planned build increment
+- `v190-p0-s6` — Add visible/readable evidence
+- `v190-p0-s7` — Add fallback/error copy
+- `v190-p0-s8` — Add smoke/acceptance checks
+- `v190-p0-s9` — Fix any FAIL results
+- `v190-p0-s10` — Add rollback/rescue notes
+- `v190-p0-s11` — Update roadmap/manifests
+- `v190-p0-s12` — Owner approval gate
+
+#### v190-p1 — Release candidate stabilization
+
+Status: `planned`
+
+- `v190-p1-s1` — Review all phase evidence
+- `v190-p1-s2` — Run final smoke/regression checks
+- `v190-p1-s3` — Fix any FAIL results
+- `v190-p1-s4` — Update roadmap and manifests
+- `v190-p1-s5` — Update release notes
+- `v190-p1-s6` — Add rollback/rescue summary
+- `v190-p1-s7` — Record owner decision
+- `v190-p1-s8` — Lock phase/version
+
+#### v190-p2 — Migration/compatibility review
+
+Status: `planned`
+
+- `v190-p2-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v190-p2-s2` — Define safety boundary
+- `v190-p2-s3` — Define not-allowed work
+- `v190-p2-s4` — Map affected files/routes/docs
+- `v190-p2-s5` — Add scaffold or planned build increment
+- `v190-p2-s6` — Add visible/readable evidence
+- `v190-p2-s7` — Add fallback/error copy
+- `v190-p2-s8` — Add smoke/acceptance checks
+- `v190-p2-s9` — Fix any FAIL results
+- `v190-p2-s10` — Add rollback/rescue notes
+- `v190-p2-s11` — Update roadmap/manifests
+- `v190-p2-s12` — Owner approval gate
+
+#### v190-p3 — Final regression and evidence
+
+Status: `planned`
+
+- `v190-p3-s1` — List required checks
+- `v190-p3-s2` — Add docs existence checks
+- `v190-p3-s3` — Add route/file existence checks
+- `v190-p3-s4` — Add required text checks
+- `v190-p3-s5` — Add JSON validity checks
+- `v190-p3-s6` — Run smoke checks
+- `v190-p3-s7` — Fix any FAIL results
+- `v190-p3-s8` — Record evidence log
+- `v190-p3-s9` — Owner evidence review gate
+
+#### v190-p4 — Rollback/rescue final rehearsal
+
+Status: `planned`
+
+- `v190-p4-s1` — Review owner-facing wording
+- `v190-p4-s2` — Polish labels/routes/status names
+- `v190-p4-s3` — Add rollback notes
+- `v190-p4-s4` — Add rescue/recovery notes
+- `v190-p4-s5` — Update roadmap/manifests
+- `v190-p4-s6` — Run smoke checks
+- `v190-p4-s7` — Record evidence
+- `v190-p4-s8` — Owner phase lock
+
+#### v190-p5 — v2.0 gate lock
+
+Status: `planned`
+
+- `v190-p5-s1` — Review all phase evidence
+- `v190-p5-s2` — Run final smoke/regression checks
+- `v190-p5-s3` — Fix any FAIL results
+- `v190-p5-s4` — Update roadmap and manifests
+- `v190-p5-s5` — Update release notes
+- `v190-p5-s6` — Add rollback/rescue summary
+- `v190-p5-s7` — Record owner decision
+- `v190-p5-s8` — Lock phase/version
 
 ### v1.9.1 — Full architecture audit
 
-#### v191-p0 — Full architecture audit
+Expansion focus:
 
-- `v191-p0-s1` — Audit platform naming
-- `v191-p0-s2` — Audit app hierarchy
-- `v191-p0-s3` — Audit self-hosted-first rules
-- `v191-p0-s4` — Audit AI architecture
-- `v191-p0-s5` — Thor approval gate
+```text
+v2.0 readiness audits, stabilization, and release candidates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 57
+status: planned / owner-gated
+```
+
+#### v191-p0 — v2.0 readiness audit
+
+Status: `planned`
+
+- `v191-p0-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v191-p0-s2` — Define safety boundary
+- `v191-p0-s3` — Define not-allowed work
+- `v191-p0-s4` — Map affected files/routes/docs
+- `v191-p0-s5` — Add scaffold or planned build increment
+- `v191-p0-s6` — Add visible/readable evidence
+- `v191-p0-s7` — Add fallback/error copy
+- `v191-p0-s8` — Add smoke/acceptance checks
+- `v191-p0-s9` — Fix any FAIL results
+- `v191-p0-s10` — Add rollback/rescue notes
+- `v191-p0-s11` — Update roadmap/manifests
+- `v191-p0-s12` — Owner approval gate
+
+#### v191-p1 — Release candidate stabilization
+
+Status: `planned`
+
+- `v191-p1-s1` — Review all phase evidence
+- `v191-p1-s2` — Run final smoke/regression checks
+- `v191-p1-s3` — Fix any FAIL results
+- `v191-p1-s4` — Update roadmap and manifests
+- `v191-p1-s5` — Update release notes
+- `v191-p1-s6` — Add rollback/rescue summary
+- `v191-p1-s7` — Record owner decision
+- `v191-p1-s8` — Lock phase/version
+
+#### v191-p2 — Migration/compatibility review
+
+Status: `planned`
+
+- `v191-p2-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v191-p2-s2` — Define safety boundary
+- `v191-p2-s3` — Define not-allowed work
+- `v191-p2-s4` — Map affected files/routes/docs
+- `v191-p2-s5` — Add scaffold or planned build increment
+- `v191-p2-s6` — Add visible/readable evidence
+- `v191-p2-s7` — Add fallback/error copy
+- `v191-p2-s8` — Add smoke/acceptance checks
+- `v191-p2-s9` — Fix any FAIL results
+- `v191-p2-s10` — Add rollback/rescue notes
+- `v191-p2-s11` — Update roadmap/manifests
+- `v191-p2-s12` — Owner approval gate
+
+#### v191-p3 — Final regression and evidence
+
+Status: `planned`
+
+- `v191-p3-s1` — List required checks
+- `v191-p3-s2` — Add docs existence checks
+- `v191-p3-s3` — Add route/file existence checks
+- `v191-p3-s4` — Add required text checks
+- `v191-p3-s5` — Add JSON validity checks
+- `v191-p3-s6` — Run smoke checks
+- `v191-p3-s7` — Fix any FAIL results
+- `v191-p3-s8` — Record evidence log
+- `v191-p3-s9` — Owner evidence review gate
+
+#### v191-p4 — Rollback/rescue final rehearsal
+
+Status: `planned`
+
+- `v191-p4-s1` — Review owner-facing wording
+- `v191-p4-s2` — Polish labels/routes/status names
+- `v191-p4-s3` — Add rollback notes
+- `v191-p4-s4` — Add rescue/recovery notes
+- `v191-p4-s5` — Update roadmap/manifests
+- `v191-p4-s6` — Run smoke checks
+- `v191-p4-s7` — Record evidence
+- `v191-p4-s8` — Owner phase lock
+
+#### v191-p5 — v2.0 gate lock
+
+Status: `planned`
+
+- `v191-p5-s1` — Review all phase evidence
+- `v191-p5-s2` — Run final smoke/regression checks
+- `v191-p5-s3` — Fix any FAIL results
+- `v191-p5-s4` — Update roadmap and manifests
+- `v191-p5-s5` — Update release notes
+- `v191-p5-s6` — Add rollback/rescue summary
+- `v191-p5-s7` — Record owner decision
+- `v191-p5-s8` — Lock phase/version
 
 ### v1.9.2 — Full safety audit
 
-#### v192-p0 — Full safety audit
+Expansion focus:
 
-- `v192-p0-s1` — Audit approval gates
-- `v192-p0-s2` — Audit dangerous automation locks
-- `v192-p0-s3` — Audit Lab AI isolation
-- `v192-p0-s4` — Audit update execution controls
-- `v192-p0-s5` — Thor approval gate
+```text
+v2.0 readiness audits, stabilization, and release candidates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 57
+status: planned / owner-gated
+```
+
+#### v192-p0 — v2.0 readiness audit
+
+Status: `planned`
+
+- `v192-p0-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v192-p0-s2` — Define safety boundary
+- `v192-p0-s3` — Define not-allowed work
+- `v192-p0-s4` — Map affected files/routes/docs
+- `v192-p0-s5` — Add scaffold or planned build increment
+- `v192-p0-s6` — Add visible/readable evidence
+- `v192-p0-s7` — Add fallback/error copy
+- `v192-p0-s8` — Add smoke/acceptance checks
+- `v192-p0-s9` — Fix any FAIL results
+- `v192-p0-s10` — Add rollback/rescue notes
+- `v192-p0-s11` — Update roadmap/manifests
+- `v192-p0-s12` — Owner approval gate
+
+#### v192-p1 — Release candidate stabilization
+
+Status: `planned`
+
+- `v192-p1-s1` — Review all phase evidence
+- `v192-p1-s2` — Run final smoke/regression checks
+- `v192-p1-s3` — Fix any FAIL results
+- `v192-p1-s4` — Update roadmap and manifests
+- `v192-p1-s5` — Update release notes
+- `v192-p1-s6` — Add rollback/rescue summary
+- `v192-p1-s7` — Record owner decision
+- `v192-p1-s8` — Lock phase/version
+
+#### v192-p2 — Migration/compatibility review
+
+Status: `planned`
+
+- `v192-p2-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v192-p2-s2` — Define safety boundary
+- `v192-p2-s3` — Define not-allowed work
+- `v192-p2-s4` — Map affected files/routes/docs
+- `v192-p2-s5` — Add scaffold or planned build increment
+- `v192-p2-s6` — Add visible/readable evidence
+- `v192-p2-s7` — Add fallback/error copy
+- `v192-p2-s8` — Add smoke/acceptance checks
+- `v192-p2-s9` — Fix any FAIL results
+- `v192-p2-s10` — Add rollback/rescue notes
+- `v192-p2-s11` — Update roadmap/manifests
+- `v192-p2-s12` — Owner approval gate
+
+#### v192-p3 — Final regression and evidence
+
+Status: `planned`
+
+- `v192-p3-s1` — List required checks
+- `v192-p3-s2` — Add docs existence checks
+- `v192-p3-s3` — Add route/file existence checks
+- `v192-p3-s4` — Add required text checks
+- `v192-p3-s5` — Add JSON validity checks
+- `v192-p3-s6` — Run smoke checks
+- `v192-p3-s7` — Fix any FAIL results
+- `v192-p3-s8` — Record evidence log
+- `v192-p3-s9` — Owner evidence review gate
+
+#### v192-p4 — Rollback/rescue final rehearsal
+
+Status: `planned`
+
+- `v192-p4-s1` — Review owner-facing wording
+- `v192-p4-s2` — Polish labels/routes/status names
+- `v192-p4-s3` — Add rollback notes
+- `v192-p4-s4` — Add rescue/recovery notes
+- `v192-p4-s5` — Update roadmap/manifests
+- `v192-p4-s6` — Run smoke checks
+- `v192-p4-s7` — Record evidence
+- `v192-p4-s8` — Owner phase lock
+
+#### v192-p5 — v2.0 gate lock
+
+Status: `planned`
+
+- `v192-p5-s1` — Review all phase evidence
+- `v192-p5-s2` — Run final smoke/regression checks
+- `v192-p5-s3` — Fix any FAIL results
+- `v192-p5-s4` — Update roadmap and manifests
+- `v192-p5-s5` — Update release notes
+- `v192-p5-s6` — Add rollback/rescue summary
+- `v192-p5-s7` — Record owner decision
+- `v192-p5-s8` — Lock phase/version
 
 ### v1.9.3 — Full route/API audit
 
-#### v193-p0 — Full route/API audit
+Expansion focus:
 
-- `v193-p0-s1` — Audit Master Console routes
-- `v193-p0-s2` — Audit Dev Console routes
-- `v193-p0-s3` — Audit AI/Lab routes
-- `v193-p0-s4` — Audit Edge Node routes
-- `v193-p0-s5` — Thor approval gate
+```text
+v2.0 readiness audits, stabilization, and release candidates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 57
+status: planned / owner-gated
+```
+
+#### v193-p0 — v2.0 readiness audit
+
+Status: `planned`
+
+- `v193-p0-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v193-p0-s2` — Define safety boundary
+- `v193-p0-s3` — Define not-allowed work
+- `v193-p0-s4` — Map affected files/routes/docs
+- `v193-p0-s5` — Add scaffold or planned build increment
+- `v193-p0-s6` — Add visible/readable evidence
+- `v193-p0-s7` — Add fallback/error copy
+- `v193-p0-s8` — Add smoke/acceptance checks
+- `v193-p0-s9` — Fix any FAIL results
+- `v193-p0-s10` — Add rollback/rescue notes
+- `v193-p0-s11` — Update roadmap/manifests
+- `v193-p0-s12` — Owner approval gate
+
+#### v193-p1 — Release candidate stabilization
+
+Status: `planned`
+
+- `v193-p1-s1` — Review all phase evidence
+- `v193-p1-s2` — Run final smoke/regression checks
+- `v193-p1-s3` — Fix any FAIL results
+- `v193-p1-s4` — Update roadmap and manifests
+- `v193-p1-s5` — Update release notes
+- `v193-p1-s6` — Add rollback/rescue summary
+- `v193-p1-s7` — Record owner decision
+- `v193-p1-s8` — Lock phase/version
+
+#### v193-p2 — Migration/compatibility review
+
+Status: `planned`
+
+- `v193-p2-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v193-p2-s2` — Define safety boundary
+- `v193-p2-s3` — Define not-allowed work
+- `v193-p2-s4` — Map affected files/routes/docs
+- `v193-p2-s5` — Add scaffold or planned build increment
+- `v193-p2-s6` — Add visible/readable evidence
+- `v193-p2-s7` — Add fallback/error copy
+- `v193-p2-s8` — Add smoke/acceptance checks
+- `v193-p2-s9` — Fix any FAIL results
+- `v193-p2-s10` — Add rollback/rescue notes
+- `v193-p2-s11` — Update roadmap/manifests
+- `v193-p2-s12` — Owner approval gate
+
+#### v193-p3 — Final regression and evidence
+
+Status: `planned`
+
+- `v193-p3-s1` — List required checks
+- `v193-p3-s2` — Add docs existence checks
+- `v193-p3-s3` — Add route/file existence checks
+- `v193-p3-s4` — Add required text checks
+- `v193-p3-s5` — Add JSON validity checks
+- `v193-p3-s6` — Run smoke checks
+- `v193-p3-s7` — Fix any FAIL results
+- `v193-p3-s8` — Record evidence log
+- `v193-p3-s9` — Owner evidence review gate
+
+#### v193-p4 — Rollback/rescue final rehearsal
+
+Status: `planned`
+
+- `v193-p4-s1` — Review owner-facing wording
+- `v193-p4-s2` — Polish labels/routes/status names
+- `v193-p4-s3` — Add rollback notes
+- `v193-p4-s4` — Add rescue/recovery notes
+- `v193-p4-s5` — Update roadmap/manifests
+- `v193-p4-s6` — Run smoke checks
+- `v193-p4-s7` — Record evidence
+- `v193-p4-s8` — Owner phase lock
+
+#### v193-p5 — v2.0 gate lock
+
+Status: `planned`
+
+- `v193-p5-s1` — Review all phase evidence
+- `v193-p5-s2` — Run final smoke/regression checks
+- `v193-p5-s3` — Fix any FAIL results
+- `v193-p5-s4` — Update roadmap and manifests
+- `v193-p5-s5` — Update release notes
+- `v193-p5-s6` — Add rollback/rescue summary
+- `v193-p5-s7` — Record owner decision
+- `v193-p5-s8` — Lock phase/version
 
 ### v1.9.4 — Full docs/evidence audit
 
-#### v194-p0 — Full docs/evidence audit
+Expansion focus:
 
-- `v194-p0-s1` — Audit README
-- `v194-p0-s2` — Audit architecture docs
-- `v194-p0-s3` — Audit AI docs
-- `v194-p0-s4` — Audit release notes
-- `v194-p0-s5` — Thor approval gate
+```text
+v2.0 readiness audits, stabilization, and release candidates
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 57
+status: planned / owner-gated
+```
+
+#### v194-p0 — v2.0 readiness audit
+
+Status: `planned`
+
+- `v194-p0-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v194-p0-s2` — Define safety boundary
+- `v194-p0-s3` — Define not-allowed work
+- `v194-p0-s4` — Map affected files/routes/docs
+- `v194-p0-s5` — Add scaffold or planned build increment
+- `v194-p0-s6` — Add visible/readable evidence
+- `v194-p0-s7` — Add fallback/error copy
+- `v194-p0-s8` — Add smoke/acceptance checks
+- `v194-p0-s9` — Fix any FAIL results
+- `v194-p0-s10` — Add rollback/rescue notes
+- `v194-p0-s11` — Update roadmap/manifests
+- `v194-p0-s12` — Owner approval gate
+
+#### v194-p1 — Release candidate stabilization
+
+Status: `planned`
+
+- `v194-p1-s1` — Review all phase evidence
+- `v194-p1-s2` — Run final smoke/regression checks
+- `v194-p1-s3` — Fix any FAIL results
+- `v194-p1-s4` — Update roadmap and manifests
+- `v194-p1-s5` — Update release notes
+- `v194-p1-s6` — Add rollback/rescue summary
+- `v194-p1-s7` — Record owner decision
+- `v194-p1-s8` — Lock phase/version
+
+#### v194-p2 — Migration/compatibility review
+
+Status: `planned`
+
+- `v194-p2-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v194-p2-s2` — Define safety boundary
+- `v194-p2-s3` — Define not-allowed work
+- `v194-p2-s4` — Map affected files/routes/docs
+- `v194-p2-s5` — Add scaffold or planned build increment
+- `v194-p2-s6` — Add visible/readable evidence
+- `v194-p2-s7` — Add fallback/error copy
+- `v194-p2-s8` — Add smoke/acceptance checks
+- `v194-p2-s9` — Fix any FAIL results
+- `v194-p2-s10` — Add rollback/rescue notes
+- `v194-p2-s11` — Update roadmap/manifests
+- `v194-p2-s12` — Owner approval gate
+
+#### v194-p3 — Final regression and evidence
+
+Status: `planned`
+
+- `v194-p3-s1` — List required checks
+- `v194-p3-s2` — Add docs existence checks
+- `v194-p3-s3` — Add route/file existence checks
+- `v194-p3-s4` — Add required text checks
+- `v194-p3-s5` — Add JSON validity checks
+- `v194-p3-s6` — Run smoke checks
+- `v194-p3-s7` — Fix any FAIL results
+- `v194-p3-s8` — Record evidence log
+- `v194-p3-s9` — Owner evidence review gate
+
+#### v194-p4 — Rollback/rescue final rehearsal
+
+Status: `planned`
+
+- `v194-p4-s1` — Review owner-facing wording
+- `v194-p4-s2` — Polish labels/routes/status names
+- `v194-p4-s3` — Add rollback notes
+- `v194-p4-s4` — Add rescue/recovery notes
+- `v194-p4-s5` — Update roadmap/manifests
+- `v194-p4-s6` — Run smoke checks
+- `v194-p4-s7` — Record evidence
+- `v194-p4-s8` — Owner phase lock
+
+#### v194-p5 — v2.0 gate lock
+
+Status: `planned`
+
+- `v194-p5-s1` — Review all phase evidence
+- `v194-p5-s2` — Run final smoke/regression checks
+- `v194-p5-s3` — Fix any FAIL results
+- `v194-p5-s4` — Update roadmap and manifests
+- `v194-p5-s5` — Update release notes
+- `v194-p5-s6` — Add rollback/rescue summary
+- `v194-p5-s7` — Record owner decision
+- `v194-p5-s8` — Lock phase/version
 
 ### v1.9.5 — v2.0 release candidate
 
-#### v195-p0 — v2.0 release candidate
+Expansion focus:
 
-- `v195-p0-s1` — Run full system smoke checks
-- `v195-p0-s2` — Record release candidate evidence
-- `v195-p0-s3` — Identify final blockers
-- `v195-p0-s4` — Prepare v2.0 final scope
-- `v195-p0-s5` — Thor approval gate
+```text
+v2.0 readiness audits, stabilization, and release candidates
+```
 
-## v2.0.0 — Mature Platform Command System
+Safety rules:
 
-Goal: Promote the Master System into a mature private command system for the Market Manager Platform, with approved support for side projects, experiments, tools, and non-platform development work.
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
 
-Dev cycles:
+Planned tactical depth:
 
-- `v2.0.0` — Mature platform command baseline
-- `v2.0.1` — Mature roadmap and child-app tracking
-- `v2.0.2` — Mature controlled update workflows
-- `v2.0.3` — Mature AI governance workflows
-- `v2.0.4` — Mature edge and infrastructure monitoring
-- `v2.0.5` — Mature multi-client operations
-- `v2.0.6` — Mature Project Registry and side-project support
-- `v2.0.7` — v2.0 stabilization and release lock
+```text
+phases: 6
+slices: 57
+status: planned / owner-gated
+```
+
+#### v195-p0 — v2.0 readiness audit
+
+Status: `planned`
+
+- `v195-p0-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v195-p0-s2` — Define safety boundary
+- `v195-p0-s3` — Define not-allowed work
+- `v195-p0-s4` — Map affected files/routes/docs
+- `v195-p0-s5` — Add scaffold or planned build increment
+- `v195-p0-s6` — Add visible/readable evidence
+- `v195-p0-s7` — Add fallback/error copy
+- `v195-p0-s8` — Add smoke/acceptance checks
+- `v195-p0-s9` — Fix any FAIL results
+- `v195-p0-s10` — Add rollback/rescue notes
+- `v195-p0-s11` — Update roadmap/manifests
+- `v195-p0-s12` — Owner approval gate
+
+#### v195-p1 — Release candidate stabilization
+
+Status: `planned`
+
+- `v195-p1-s1` — Review all phase evidence
+- `v195-p1-s2` — Run final smoke/regression checks
+- `v195-p1-s3` — Fix any FAIL results
+- `v195-p1-s4` — Update roadmap and manifests
+- `v195-p1-s5` — Update release notes
+- `v195-p1-s6` — Add rollback/rescue summary
+- `v195-p1-s7` — Record owner decision
+- `v195-p1-s8` — Lock phase/version
+
+#### v195-p2 — Migration/compatibility review
+
+Status: `planned`
+
+- `v195-p2-s1` — Confirm v2.0 readiness audits, stabilization, and release candidates
+- `v195-p2-s2` — Define safety boundary
+- `v195-p2-s3` — Define not-allowed work
+- `v195-p2-s4` — Map affected files/routes/docs
+- `v195-p2-s5` — Add scaffold or planned build increment
+- `v195-p2-s6` — Add visible/readable evidence
+- `v195-p2-s7` — Add fallback/error copy
+- `v195-p2-s8` — Add smoke/acceptance checks
+- `v195-p2-s9` — Fix any FAIL results
+- `v195-p2-s10` — Add rollback/rescue notes
+- `v195-p2-s11` — Update roadmap/manifests
+- `v195-p2-s12` — Owner approval gate
+
+#### v195-p3 — Final regression and evidence
+
+Status: `planned`
+
+- `v195-p3-s1` — List required checks
+- `v195-p3-s2` — Add docs existence checks
+- `v195-p3-s3` — Add route/file existence checks
+- `v195-p3-s4` — Add required text checks
+- `v195-p3-s5` — Add JSON validity checks
+- `v195-p3-s6` — Run smoke checks
+- `v195-p3-s7` — Fix any FAIL results
+- `v195-p3-s8` — Record evidence log
+- `v195-p3-s9` — Owner evidence review gate
+
+#### v195-p4 — Rollback/rescue final rehearsal
+
+Status: `planned`
+
+- `v195-p4-s1` — Review owner-facing wording
+- `v195-p4-s2` — Polish labels/routes/status names
+- `v195-p4-s3` — Add rollback notes
+- `v195-p4-s4` — Add rescue/recovery notes
+- `v195-p4-s5` — Update roadmap/manifests
+- `v195-p4-s6` — Run smoke checks
+- `v195-p4-s7` — Record evidence
+- `v195-p4-s8` — Owner phase lock
+
+#### v195-p5 — v2.0 gate lock
+
+Status: `planned`
+
+- `v195-p5-s1` — Review all phase evidence
+- `v195-p5-s2` — Run final smoke/regression checks
+- `v195-p5-s3` — Fix any FAIL results
+- `v195-p5-s4` — Update roadmap and manifests
+- `v195-p5-s5` — Update release notes
+- `v195-p5-s6` — Add rollback/rescue summary
+- `v195-p5-s7` — Record owner decision
+- `v195-p5-s8` — Lock phase/version
+
+## v2.0.x — Mature Platform Command System
 
 ### v2.0.0 — Mature platform command baseline
 
-#### v200-p0 — Mature platform command baseline
+Expansion focus:
 
-- `v200-p0-s1` — Review v1.9 release candidate evidence
-- `v200-p0-s2` — Confirm v2.0 scope
-- `v200-p0-s3` — Confirm what remains future
-- `v200-p0-s4` — Confirm no safety shortcuts
-- `v200-p0-s5` — Thor approval to begin
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v200-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v200-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v200-p0-s2` — Define safety boundary
+- `v200-p0-s3` — Define not-allowed work
+- `v200-p0-s4` — Map affected files/routes/docs
+- `v200-p0-s5` — Add scaffold or planned build increment
+- `v200-p0-s6` — Add visible/readable evidence
+- `v200-p0-s7` — Add fallback/error copy
+- `v200-p0-s8` — Add smoke/acceptance checks
+- `v200-p0-s9` — Fix any FAIL results
+- `v200-p0-s10` — Add rollback/rescue notes
+- `v200-p0-s11` — Update roadmap/manifests
+- `v200-p0-s12` — Owner approval gate
+
+#### v200-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v200-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v200-p1-s2` — Define safety boundary
+- `v200-p1-s3` — Define not-allowed work
+- `v200-p1-s4` — Map affected files/routes/docs
+- `v200-p1-s5` — Add scaffold or planned build increment
+- `v200-p1-s6` — Add visible/readable evidence
+- `v200-p1-s7` — Add fallback/error copy
+- `v200-p1-s8` — Add smoke/acceptance checks
+- `v200-p1-s9` — Fix any FAIL results
+- `v200-p1-s10` — Add rollback/rescue notes
+- `v200-p1-s11` — Update roadmap/manifests
+- `v200-p1-s12` — Owner approval gate
+
+#### v200-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v200-p2-s1` — Define tenant/client boundary
+- `v200-p2-s2` — Define opt-in rules
+- `v200-p2-s3` — Define permission model
+- `v200-p2-s4` — Add admin isolation surface
+- `v200-p2-s5` — Add privacy/data-minimization copy
+- `v200-p2-s6` — Add tenant audit evidence
+- `v200-p2-s7` — Add isolation smoke checks
+- `v200-p2-s8` — Owner tenant review gate
+
+#### v200-p3 — Operational evidence
+
+Status: `planned`
+
+- `v200-p3-s1` — List required checks
+- `v200-p3-s2` — Add docs existence checks
+- `v200-p3-s3` — Add route/file existence checks
+- `v200-p3-s4` — Add required text checks
+- `v200-p3-s5` — Add JSON validity checks
+- `v200-p3-s6` — Run smoke checks
+- `v200-p3-s7` — Fix any FAIL results
+- `v200-p3-s8` — Record evidence log
+- `v200-p3-s9` — Owner evidence review gate
+
+#### v200-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v200-p4-s1` — List required checks
+- `v200-p4-s2` — Add docs existence checks
+- `v200-p4-s3` — Add route/file existence checks
+- `v200-p4-s4` — Add required text checks
+- `v200-p4-s5` — Add JSON validity checks
+- `v200-p4-s6` — Run smoke checks
+- `v200-p4-s7` — Fix any FAIL results
+- `v200-p4-s8` — Record evidence log
+- `v200-p4-s9` — Owner evidence review gate
+
+#### v200-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v200-p5-s1` — Review all phase evidence
+- `v200-p5-s2` — Run final smoke/regression checks
+- `v200-p5-s3` — Fix any FAIL results
+- `v200-p5-s4` — Update roadmap and manifests
+- `v200-p5-s5` — Update release notes
+- `v200-p5-s6` — Add rollback/rescue summary
+- `v200-p5-s7` — Record owner decision
+- `v200-p5-s8` — Lock phase/version
 
 ### v2.0.1 — Mature roadmap and child-app tracking
 
-#### v201-p0 — Mature roadmap and child-app tracking
+Expansion focus:
 
-- `v201-p0-s1` — Mature parent roadmap tracker
-- `v201-p0-s2` — Mature child app dashboard hooks
-- `v201-p0-s3` — Mature cross-app blocker tracking
-- `v201-p0-s4` — Mature cross-app evidence tracking
-- `v201-p0-s5` — Thor approval gate
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v201-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v201-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v201-p0-s2` — Define safety boundary
+- `v201-p0-s3` — Define not-allowed work
+- `v201-p0-s4` — Map affected files/routes/docs
+- `v201-p0-s5` — Add scaffold or planned build increment
+- `v201-p0-s6` — Add visible/readable evidence
+- `v201-p0-s7` — Add fallback/error copy
+- `v201-p0-s8` — Add smoke/acceptance checks
+- `v201-p0-s9` — Fix any FAIL results
+- `v201-p0-s10` — Add rollback/rescue notes
+- `v201-p0-s11` — Update roadmap/manifests
+- `v201-p0-s12` — Owner approval gate
+
+#### v201-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v201-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v201-p1-s2` — Define safety boundary
+- `v201-p1-s3` — Define not-allowed work
+- `v201-p1-s4` — Map affected files/routes/docs
+- `v201-p1-s5` — Add scaffold or planned build increment
+- `v201-p1-s6` — Add visible/readable evidence
+- `v201-p1-s7` — Add fallback/error copy
+- `v201-p1-s8` — Add smoke/acceptance checks
+- `v201-p1-s9` — Fix any FAIL results
+- `v201-p1-s10` — Add rollback/rescue notes
+- `v201-p1-s11` — Update roadmap/manifests
+- `v201-p1-s12` — Owner approval gate
+
+#### v201-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v201-p2-s1` — Define tenant/client boundary
+- `v201-p2-s2` — Define opt-in rules
+- `v201-p2-s3` — Define permission model
+- `v201-p2-s4` — Add admin isolation surface
+- `v201-p2-s5` — Add privacy/data-minimization copy
+- `v201-p2-s6` — Add tenant audit evidence
+- `v201-p2-s7` — Add isolation smoke checks
+- `v201-p2-s8` — Owner tenant review gate
+
+#### v201-p3 — Operational evidence
+
+Status: `planned`
+
+- `v201-p3-s1` — List required checks
+- `v201-p3-s2` — Add docs existence checks
+- `v201-p3-s3` — Add route/file existence checks
+- `v201-p3-s4` — Add required text checks
+- `v201-p3-s5` — Add JSON validity checks
+- `v201-p3-s6` — Run smoke checks
+- `v201-p3-s7` — Fix any FAIL results
+- `v201-p3-s8` — Record evidence log
+- `v201-p3-s9` — Owner evidence review gate
+
+#### v201-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v201-p4-s1` — List required checks
+- `v201-p4-s2` — Add docs existence checks
+- `v201-p4-s3` — Add route/file existence checks
+- `v201-p4-s4` — Add required text checks
+- `v201-p4-s5` — Add JSON validity checks
+- `v201-p4-s6` — Run smoke checks
+- `v201-p4-s7` — Fix any FAIL results
+- `v201-p4-s8` — Record evidence log
+- `v201-p4-s9` — Owner evidence review gate
+
+#### v201-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v201-p5-s1` — Review all phase evidence
+- `v201-p5-s2` — Run final smoke/regression checks
+- `v201-p5-s3` — Fix any FAIL results
+- `v201-p5-s4` — Update roadmap and manifests
+- `v201-p5-s5` — Update release notes
+- `v201-p5-s6` — Add rollback/rescue summary
+- `v201-p5-s7` — Record owner decision
+- `v201-p5-s8` — Lock phase/version
 
 ### v2.0.2 — Mature controlled update workflows
 
-#### v202-p0 — Mature controlled update workflows
+Expansion focus:
 
-- `v202-p0-s1` — Mature preflight workflow
-- `v202-p0-s2` — Mature backup verification workflow
-- `v202-p0-s3` — Mature health verification workflow
-- `v202-p0-s4` — Mature rollback workflow
-- `v202-p0-s5` — Thor approval gate
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v202-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v202-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v202-p0-s2` — Define safety boundary
+- `v202-p0-s3` — Define not-allowed work
+- `v202-p0-s4` — Map affected files/routes/docs
+- `v202-p0-s5` — Add scaffold or planned build increment
+- `v202-p0-s6` — Add visible/readable evidence
+- `v202-p0-s7` — Add fallback/error copy
+- `v202-p0-s8` — Add smoke/acceptance checks
+- `v202-p0-s9` — Fix any FAIL results
+- `v202-p0-s10` — Add rollback/rescue notes
+- `v202-p0-s11` — Update roadmap/manifests
+- `v202-p0-s12` — Owner approval gate
+
+#### v202-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v202-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v202-p1-s2` — Define safety boundary
+- `v202-p1-s3` — Define not-allowed work
+- `v202-p1-s4` — Map affected files/routes/docs
+- `v202-p1-s5` — Add scaffold or planned build increment
+- `v202-p1-s6` — Add visible/readable evidence
+- `v202-p1-s7` — Add fallback/error copy
+- `v202-p1-s8` — Add smoke/acceptance checks
+- `v202-p1-s9` — Fix any FAIL results
+- `v202-p1-s10` — Add rollback/rescue notes
+- `v202-p1-s11` — Update roadmap/manifests
+- `v202-p1-s12` — Owner approval gate
+
+#### v202-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v202-p2-s1` — Define tenant/client boundary
+- `v202-p2-s2` — Define opt-in rules
+- `v202-p2-s3` — Define permission model
+- `v202-p2-s4` — Add admin isolation surface
+- `v202-p2-s5` — Add privacy/data-minimization copy
+- `v202-p2-s6` — Add tenant audit evidence
+- `v202-p2-s7` — Add isolation smoke checks
+- `v202-p2-s8` — Owner tenant review gate
+
+#### v202-p3 — Operational evidence
+
+Status: `planned`
+
+- `v202-p3-s1` — List required checks
+- `v202-p3-s2` — Add docs existence checks
+- `v202-p3-s3` — Add route/file existence checks
+- `v202-p3-s4` — Add required text checks
+- `v202-p3-s5` — Add JSON validity checks
+- `v202-p3-s6` — Run smoke checks
+- `v202-p3-s7` — Fix any FAIL results
+- `v202-p3-s8` — Record evidence log
+- `v202-p3-s9` — Owner evidence review gate
+
+#### v202-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v202-p4-s1` — List required checks
+- `v202-p4-s2` — Add docs existence checks
+- `v202-p4-s3` — Add route/file existence checks
+- `v202-p4-s4` — Add required text checks
+- `v202-p4-s5` — Add JSON validity checks
+- `v202-p4-s6` — Run smoke checks
+- `v202-p4-s7` — Fix any FAIL results
+- `v202-p4-s8` — Record evidence log
+- `v202-p4-s9` — Owner evidence review gate
+
+#### v202-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v202-p5-s1` — Review all phase evidence
+- `v202-p5-s2` — Run final smoke/regression checks
+- `v202-p5-s3` — Fix any FAIL results
+- `v202-p5-s4` — Update roadmap and manifests
+- `v202-p5-s5` — Update release notes
+- `v202-p5-s6` — Add rollback/rescue summary
+- `v202-p5-s7` — Record owner decision
+- `v202-p5-s8` — Lock phase/version
 
 ### v2.0.3 — Mature AI governance workflows
 
-#### v203-p0 — Mature AI governance workflows
+Expansion focus:
 
-- `v203-p0-s1` — Mature Master AI proposal governance
-- `v203-p0-s2` — Mature Lab AI experiment governance
-- `v203-p0-s3` — Mature AI approval evidence
-- `v203-p0-s4` — Mature AI rejection/defer tracking
-- `v203-p0-s5` — Thor approval gate
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v203-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v203-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v203-p0-s2` — Define safety boundary
+- `v203-p0-s3` — Define not-allowed work
+- `v203-p0-s4` — Map affected files/routes/docs
+- `v203-p0-s5` — Add scaffold or planned build increment
+- `v203-p0-s6` — Add visible/readable evidence
+- `v203-p0-s7` — Add fallback/error copy
+- `v203-p0-s8` — Add smoke/acceptance checks
+- `v203-p0-s9` — Fix any FAIL results
+- `v203-p0-s10` — Add rollback/rescue notes
+- `v203-p0-s11` — Update roadmap/manifests
+- `v203-p0-s12` — Owner approval gate
+
+#### v203-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v203-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v203-p1-s2` — Define safety boundary
+- `v203-p1-s3` — Define not-allowed work
+- `v203-p1-s4` — Map affected files/routes/docs
+- `v203-p1-s5` — Add scaffold or planned build increment
+- `v203-p1-s6` — Add visible/readable evidence
+- `v203-p1-s7` — Add fallback/error copy
+- `v203-p1-s8` — Add smoke/acceptance checks
+- `v203-p1-s9` — Fix any FAIL results
+- `v203-p1-s10` — Add rollback/rescue notes
+- `v203-p1-s11` — Update roadmap/manifests
+- `v203-p1-s12` — Owner approval gate
+
+#### v203-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v203-p2-s1` — Define tenant/client boundary
+- `v203-p2-s2` — Define opt-in rules
+- `v203-p2-s3` — Define permission model
+- `v203-p2-s4` — Add admin isolation surface
+- `v203-p2-s5` — Add privacy/data-minimization copy
+- `v203-p2-s6` — Add tenant audit evidence
+- `v203-p2-s7` — Add isolation smoke checks
+- `v203-p2-s8` — Owner tenant review gate
+
+#### v203-p3 — Operational evidence
+
+Status: `planned`
+
+- `v203-p3-s1` — List required checks
+- `v203-p3-s2` — Add docs existence checks
+- `v203-p3-s3` — Add route/file existence checks
+- `v203-p3-s4` — Add required text checks
+- `v203-p3-s5` — Add JSON validity checks
+- `v203-p3-s6` — Run smoke checks
+- `v203-p3-s7` — Fix any FAIL results
+- `v203-p3-s8` — Record evidence log
+- `v203-p3-s9` — Owner evidence review gate
+
+#### v203-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v203-p4-s1` — List required checks
+- `v203-p4-s2` — Add docs existence checks
+- `v203-p4-s3` — Add route/file existence checks
+- `v203-p4-s4` — Add required text checks
+- `v203-p4-s5` — Add JSON validity checks
+- `v203-p4-s6` — Run smoke checks
+- `v203-p4-s7` — Fix any FAIL results
+- `v203-p4-s8` — Record evidence log
+- `v203-p4-s9` — Owner evidence review gate
+
+#### v203-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v203-p5-s1` — Review all phase evidence
+- `v203-p5-s2` — Run final smoke/regression checks
+- `v203-p5-s3` — Fix any FAIL results
+- `v203-p5-s4` — Update roadmap and manifests
+- `v203-p5-s5` — Update release notes
+- `v203-p5-s6` — Add rollback/rescue summary
+- `v203-p5-s7` — Record owner decision
+- `v203-p5-s8` — Lock phase/version
 
 ### v2.0.4 — Mature edge and infrastructure monitoring
 
-#### v204-p0 — Mature edge and infrastructure monitoring
+Expansion focus:
 
-- `v204-p0-s1` — Mature edge node dashboard
-- `v204-p0-s2` — Mature app reachability checks
-- `v204-p0-s3` — Mature backup path monitoring
-- `v204-p0-s4` — Mature Lab AI node monitoring
-- `v204-p0-s5` — Thor approval gate
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v204-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v204-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v204-p0-s2` — Define safety boundary
+- `v204-p0-s3` — Define not-allowed work
+- `v204-p0-s4` — Map affected files/routes/docs
+- `v204-p0-s5` — Add scaffold or planned build increment
+- `v204-p0-s6` — Add visible/readable evidence
+- `v204-p0-s7` — Add fallback/error copy
+- `v204-p0-s8` — Add smoke/acceptance checks
+- `v204-p0-s9` — Fix any FAIL results
+- `v204-p0-s10` — Add rollback/rescue notes
+- `v204-p0-s11` — Update roadmap/manifests
+- `v204-p0-s12` — Owner approval gate
+
+#### v204-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v204-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v204-p1-s2` — Define safety boundary
+- `v204-p1-s3` — Define not-allowed work
+- `v204-p1-s4` — Map affected files/routes/docs
+- `v204-p1-s5` — Add scaffold or planned build increment
+- `v204-p1-s6` — Add visible/readable evidence
+- `v204-p1-s7` — Add fallback/error copy
+- `v204-p1-s8` — Add smoke/acceptance checks
+- `v204-p1-s9` — Fix any FAIL results
+- `v204-p1-s10` — Add rollback/rescue notes
+- `v204-p1-s11` — Update roadmap/manifests
+- `v204-p1-s12` — Owner approval gate
+
+#### v204-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v204-p2-s1` — Define tenant/client boundary
+- `v204-p2-s2` — Define opt-in rules
+- `v204-p2-s3` — Define permission model
+- `v204-p2-s4` — Add admin isolation surface
+- `v204-p2-s5` — Add privacy/data-minimization copy
+- `v204-p2-s6` — Add tenant audit evidence
+- `v204-p2-s7` — Add isolation smoke checks
+- `v204-p2-s8` — Owner tenant review gate
+
+#### v204-p3 — Operational evidence
+
+Status: `planned`
+
+- `v204-p3-s1` — List required checks
+- `v204-p3-s2` — Add docs existence checks
+- `v204-p3-s3` — Add route/file existence checks
+- `v204-p3-s4` — Add required text checks
+- `v204-p3-s5` — Add JSON validity checks
+- `v204-p3-s6` — Run smoke checks
+- `v204-p3-s7` — Fix any FAIL results
+- `v204-p3-s8` — Record evidence log
+- `v204-p3-s9` — Owner evidence review gate
+
+#### v204-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v204-p4-s1` — List required checks
+- `v204-p4-s2` — Add docs existence checks
+- `v204-p4-s3` — Add route/file existence checks
+- `v204-p4-s4` — Add required text checks
+- `v204-p4-s5` — Add JSON validity checks
+- `v204-p4-s6` — Run smoke checks
+- `v204-p4-s7` — Fix any FAIL results
+- `v204-p4-s8` — Record evidence log
+- `v204-p4-s9` — Owner evidence review gate
+
+#### v204-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v204-p5-s1` — Review all phase evidence
+- `v204-p5-s2` — Run final smoke/regression checks
+- `v204-p5-s3` — Fix any FAIL results
+- `v204-p5-s4` — Update roadmap and manifests
+- `v204-p5-s5` — Update release notes
+- `v204-p5-s6` — Add rollback/rescue summary
+- `v204-p5-s7` — Record owner decision
+- `v204-p5-s8` — Lock phase/version
 
 ### v2.0.5 — Mature multi-client operations
 
-#### v205-p0 — Mature multi-client operations
+Expansion focus:
 
-- `v205-p0-s1` — Mature opt-in client registry
-- `v205-p0-s2` — Mature client health dashboard
-- `v205-p0-s3` — Mature client incident tracking
-- `v205-p0-s4` — Mature client update readiness tracking
-- `v205-p0-s5` — Thor approval gate
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v205-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v205-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v205-p0-s2` — Define safety boundary
+- `v205-p0-s3` — Define not-allowed work
+- `v205-p0-s4` — Map affected files/routes/docs
+- `v205-p0-s5` — Add scaffold or planned build increment
+- `v205-p0-s6` — Add visible/readable evidence
+- `v205-p0-s7` — Add fallback/error copy
+- `v205-p0-s8` — Add smoke/acceptance checks
+- `v205-p0-s9` — Fix any FAIL results
+- `v205-p0-s10` — Add rollback/rescue notes
+- `v205-p0-s11` — Update roadmap/manifests
+- `v205-p0-s12` — Owner approval gate
+
+#### v205-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v205-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v205-p1-s2` — Define safety boundary
+- `v205-p1-s3` — Define not-allowed work
+- `v205-p1-s4` — Map affected files/routes/docs
+- `v205-p1-s5` — Add scaffold or planned build increment
+- `v205-p1-s6` — Add visible/readable evidence
+- `v205-p1-s7` — Add fallback/error copy
+- `v205-p1-s8` — Add smoke/acceptance checks
+- `v205-p1-s9` — Fix any FAIL results
+- `v205-p1-s10` — Add rollback/rescue notes
+- `v205-p1-s11` — Update roadmap/manifests
+- `v205-p1-s12` — Owner approval gate
+
+#### v205-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v205-p2-s1` — Define tenant/client boundary
+- `v205-p2-s2` — Define opt-in rules
+- `v205-p2-s3` — Define permission model
+- `v205-p2-s4` — Add admin isolation surface
+- `v205-p2-s5` — Add privacy/data-minimization copy
+- `v205-p2-s6` — Add tenant audit evidence
+- `v205-p2-s7` — Add isolation smoke checks
+- `v205-p2-s8` — Owner tenant review gate
+
+#### v205-p3 — Operational evidence
+
+Status: `planned`
+
+- `v205-p3-s1` — List required checks
+- `v205-p3-s2` — Add docs existence checks
+- `v205-p3-s3` — Add route/file existence checks
+- `v205-p3-s4` — Add required text checks
+- `v205-p3-s5` — Add JSON validity checks
+- `v205-p3-s6` — Run smoke checks
+- `v205-p3-s7` — Fix any FAIL results
+- `v205-p3-s8` — Record evidence log
+- `v205-p3-s9` — Owner evidence review gate
+
+#### v205-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v205-p4-s1` — List required checks
+- `v205-p4-s2` — Add docs existence checks
+- `v205-p4-s3` — Add route/file existence checks
+- `v205-p4-s4` — Add required text checks
+- `v205-p4-s5` — Add JSON validity checks
+- `v205-p4-s6` — Run smoke checks
+- `v205-p4-s7` — Fix any FAIL results
+- `v205-p4-s8` — Record evidence log
+- `v205-p4-s9` — Owner evidence review gate
+
+#### v205-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v205-p5-s1` — Review all phase evidence
+- `v205-p5-s2` — Run final smoke/regression checks
+- `v205-p5-s3` — Fix any FAIL results
+- `v205-p5-s4` — Update roadmap and manifests
+- `v205-p5-s5` — Update release notes
+- `v205-p5-s6` — Add rollback/rescue summary
+- `v205-p5-s7` — Record owner decision
+- `v205-p5-s8` — Lock phase/version
 
 ### v2.0.6 — Mature Project Registry and side-project support
 
-#### v206-p0 — Mature Project Registry and side-project support
+Expansion focus:
 
-- `v206-p0-s1` — Mature Project Registry dashboard
-- `v206-p0-s2` — Mature side-project approval states
-- `v206-p0-s3` — Mature side-project evidence tracking
-- `v206-p0-s4` — Mature side-project AI eligibility controls
-- `v206-p0-s5` — Verify side projects cannot bypass safety gates
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v206-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v206-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v206-p0-s2` — Define safety boundary
+- `v206-p0-s3` — Define not-allowed work
+- `v206-p0-s4` — Map affected files/routes/docs
+- `v206-p0-s5` — Add scaffold or planned build increment
+- `v206-p0-s6` — Add visible/readable evidence
+- `v206-p0-s7` — Add fallback/error copy
+- `v206-p0-s8` — Add smoke/acceptance checks
+- `v206-p0-s9` — Fix any FAIL results
+- `v206-p0-s10` — Add rollback/rescue notes
+- `v206-p0-s11` — Update roadmap/manifests
+- `v206-p0-s12` — Owner approval gate
+
+#### v206-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v206-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v206-p1-s2` — Define safety boundary
+- `v206-p1-s3` — Define not-allowed work
+- `v206-p1-s4` — Map affected files/routes/docs
+- `v206-p1-s5` — Add scaffold or planned build increment
+- `v206-p1-s6` — Add visible/readable evidence
+- `v206-p1-s7` — Add fallback/error copy
+- `v206-p1-s8` — Add smoke/acceptance checks
+- `v206-p1-s9` — Fix any FAIL results
+- `v206-p1-s10` — Add rollback/rescue notes
+- `v206-p1-s11` — Update roadmap/manifests
+- `v206-p1-s12` — Owner approval gate
+
+#### v206-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v206-p2-s1` — Define tenant/client boundary
+- `v206-p2-s2` — Define opt-in rules
+- `v206-p2-s3` — Define permission model
+- `v206-p2-s4` — Add admin isolation surface
+- `v206-p2-s5` — Add privacy/data-minimization copy
+- `v206-p2-s6` — Add tenant audit evidence
+- `v206-p2-s7` — Add isolation smoke checks
+- `v206-p2-s8` — Owner tenant review gate
+
+#### v206-p3 — Operational evidence
+
+Status: `planned`
+
+- `v206-p3-s1` — List required checks
+- `v206-p3-s2` — Add docs existence checks
+- `v206-p3-s3` — Add route/file existence checks
+- `v206-p3-s4` — Add required text checks
+- `v206-p3-s5` — Add JSON validity checks
+- `v206-p3-s6` — Run smoke checks
+- `v206-p3-s7` — Fix any FAIL results
+- `v206-p3-s8` — Record evidence log
+- `v206-p3-s9` — Owner evidence review gate
+
+#### v206-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v206-p4-s1` — List required checks
+- `v206-p4-s2` — Add docs existence checks
+- `v206-p4-s3` — Add route/file existence checks
+- `v206-p4-s4` — Add required text checks
+- `v206-p4-s5` — Add JSON validity checks
+- `v206-p4-s6` — Run smoke checks
+- `v206-p4-s7` — Fix any FAIL results
+- `v206-p4-s8` — Record evidence log
+- `v206-p4-s9` — Owner evidence review gate
+
+#### v206-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v206-p5-s1` — Review all phase evidence
+- `v206-p5-s2` — Run final smoke/regression checks
+- `v206-p5-s3` — Fix any FAIL results
+- `v206-p5-s4` — Update roadmap and manifests
+- `v206-p5-s5` — Update release notes
+- `v206-p5-s6` — Add rollback/rescue summary
+- `v206-p5-s7` — Record owner decision
+- `v206-p5-s8` — Lock phase/version
 
 ### v2.0.7 — v2.0 stabilization and release lock
 
-#### v207-p0 — v2.0 stabilization and release lock
+Expansion focus:
 
-- `v207-p0-s1` — Run full v2.0 smoke checks
-- `v207-p0-s2` — Run full safety checks
-- `v207-p0-s3` — Run full docs/evidence checks
-- `v207-p0-s4` — Record v2.0 release evidence
-- `v207-p0-s5` — Thor final approval gate
+```text
+mature platform command system stabilization and owner-approved operations
+```
+
+Safety rules:
+
+```text
+Owner approval required before advancing.
+Passing checks alone does not approve work.
+The next phase does not begin automatically.
+Rollback/rescue notes required before lock.
+Roadmap, manifest, smoke, and evidence updates required.
+Read-only first unless a later approved slice explicitly permits writes.
+Live behavior must be opt-in, local/safe, or simulated until explicitly approved.
+Controlled execution requires preflight, canary, Thor confirmation, and rollback evidence.
+Tenant/client isolation must be documented and verified.
+```
+
+Planned tactical depth:
+
+```text
+phases: 6
+slices: 58
+status: planned / owner-gated
+```
+
+#### v207-p0 — Mature operations scope
+
+Status: `planned`
+
+- `v207-p0-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v207-p0-s2` — Define safety boundary
+- `v207-p0-s3` — Define not-allowed work
+- `v207-p0-s4` — Map affected files/routes/docs
+- `v207-p0-s5` — Add scaffold or planned build increment
+- `v207-p0-s6` — Add visible/readable evidence
+- `v207-p0-s7` — Add fallback/error copy
+- `v207-p0-s8` — Add smoke/acceptance checks
+- `v207-p0-s9` — Fix any FAIL results
+- `v207-p0-s10` — Add rollback/rescue notes
+- `v207-p0-s11` — Update roadmap/manifests
+- `v207-p0-s12` — Owner approval gate
+
+#### v207-p1 — Command system stability increment
+
+Status: `planned`
+
+- `v207-p1-s1` — Confirm mature platform command system stabilization and owner-approved operations
+- `v207-p1-s2` — Define safety boundary
+- `v207-p1-s3` — Define not-allowed work
+- `v207-p1-s4` — Map affected files/routes/docs
+- `v207-p1-s5` — Add scaffold or planned build increment
+- `v207-p1-s6` — Add visible/readable evidence
+- `v207-p1-s7` — Add fallback/error copy
+- `v207-p1-s8` — Add smoke/acceptance checks
+- `v207-p1-s9` — Fix any FAIL results
+- `v207-p1-s10` — Add rollback/rescue notes
+- `v207-p1-s11` — Update roadmap/manifests
+- `v207-p1-s12` — Owner approval gate
+
+#### v207-p2 — Audit/permission/rollback review
+
+Status: `planned`
+
+- `v207-p2-s1` — Define tenant/client boundary
+- `v207-p2-s2` — Define opt-in rules
+- `v207-p2-s3` — Define permission model
+- `v207-p2-s4` — Add admin isolation surface
+- `v207-p2-s5` — Add privacy/data-minimization copy
+- `v207-p2-s6` — Add tenant audit evidence
+- `v207-p2-s7` — Add isolation smoke checks
+- `v207-p2-s8` — Owner tenant review gate
+
+#### v207-p3 — Operational evidence
+
+Status: `planned`
+
+- `v207-p3-s1` — List required checks
+- `v207-p3-s2` — Add docs existence checks
+- `v207-p3-s3` — Add route/file existence checks
+- `v207-p3-s4` — Add required text checks
+- `v207-p3-s5` — Add JSON validity checks
+- `v207-p3-s6` — Run smoke checks
+- `v207-p3-s7` — Fix any FAIL results
+- `v207-p3-s8` — Record evidence log
+- `v207-p3-s9` — Owner evidence review gate
+
+#### v207-p4 — Smoke/regression verification
+
+Status: `planned`
+
+- `v207-p4-s1` — List required checks
+- `v207-p4-s2` — Add docs existence checks
+- `v207-p4-s3` — Add route/file existence checks
+- `v207-p4-s4` — Add required text checks
+- `v207-p4-s5` — Add JSON validity checks
+- `v207-p4-s6` — Run smoke checks
+- `v207-p4-s7` — Fix any FAIL results
+- `v207-p4-s8` — Record evidence log
+- `v207-p4-s9` — Owner evidence review gate
+
+#### v207-p5 — Release/phase lock
+
+Status: `planned`
+
+- `v207-p5-s1` — Review all phase evidence
+- `v207-p5-s2` — Run final smoke/regression checks
+- `v207-p5-s3` — Fix any FAIL results
+- `v207-p5-s4` — Update roadmap and manifests
+- `v207-p5-s5` — Update release notes
+- `v207-p5-s6` — Add rollback/rescue summary
+- `v207-p5-s7` — Record owner decision
+- `v207-p5-s8` — Lock phase/version
+
+## Current Global Not-Built State
+
+```text
+localhost_route_built: false
+runtime_router_built: false
+runtime_server_built: false
+api_listener_built: false
+api_route_added: false
+api_write_added: false
+command_runner_added: false
+live_data_connected: false
+automation_enabled: false
+dangerous_automation_built: false
+release_published: false
+github_push_performed: false
+deployment_performed: false
+```
 
 ## Final Completion Rule
 
-A version is not complete until:
-
-1. Its required dev cycles are complete.
-2. Its required phases are complete.
-3. Its required slices are complete.
-4. Smoke checks pass.
-5. Evidence is recorded.
-6. Deferred items are documented.
-7. Dangerous automation rules are verified.
-8. Thor approves the version.
-
-No version may mark itself complete. Thor approval is always required.
-
-## Current Linear Development Progress
-
 ```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-
-Current:
-- v010-p0-s4 — Add roadmap/planning docs
-
-Next:
-- v010-p0-s5 — Add v0.2+ missing/deferred tracker
-```
-
-## Current Linear Development Progress — v010-p0-s5
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-
-Current:
-- v010-p0-s5 — Add v0.2+ missing/deferred tracker
-
-Next:
-- v010-p0-s6 — v0.1 Phase 0 approval lock
-```
-
-## Current Linear Development Progress — v010-p0-s6
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-
-Current:
-- v010-p0-s6 — v0.1 Phase 0 approval lock
-
-Next:
-- v010-p1-s1 — Create /master route shell
-```
-
-## Current Linear Development Progress — v010-p1-s1
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-
-Current:
-- v010-p1-s1 — Create /master route shell
-
-Next:
-- v010-p1-s2 — Create /master/dashboard route shell
-```
-
-## Current Linear Development Progress — v010-p1-s2
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-
-Current:
-- v010-p1-s2 — Create /master/dashboard route shell
-
-Next:
-- v010-p1-s3 — Create /master/control route shell
-```
-
-## Current Linear Development Progress — v010-p1-s3
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-
-Current:
-- v010-p1-s3 — Create /master/control route shell
-
-Next:
-- v010-p1-s4 — Create /master/dev route shell
-```
-
-## Current Linear Development Progress — v010-p1-s4
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-
-Current:
-- v010-p1-s4 — Create /master/dev route shell
-
-Next:
-- v010-p1-s5 — Add private owner/developer-only language
-```
-
-## Current Linear Development Progress — v010-p1-s5
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-
-Current:
-- v010-p1-s5 — Add private owner/developer-only language
-
-Next:
-- v010-p1-s6 — v0.1 Phase 1 approval lock
-```
-
-## Current Linear Development Progress — v010-p1-s6
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-
-Current:
-- v010-p1-s6 — v0.1 Phase 1 approval lock
-
-Next:
-- v010-p2-s1 — Add apps/environments pages
-```
-
-## Current Linear Development Progress — v010-p2-s1
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-
-Current:
-- v010-p2-s1 — Add apps/environments pages
-
-Next:
-- v010-p2-s2 — Add backups/restores pages
-```
-
-## Current Linear Development Progress — v010-p2-s2
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-
-Current:
-- v010-p2-s2 — Add backups/restores pages
-
-Next:
-- v010-p2-s3 — Add updates/releases pages
-```
-
-## Current Linear Development Progress — v010-p2-s3
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-
-Current:
-- v010-p2-s3 — Add updates/releases pages
-
-Next:
-- v010-p2-s4 — Add migrations/settings/audit pages
-```
-
-## Current Linear Development Progress — v010-p2-s4
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-
-Current:
-- v010-p2-s4 — Add migrations/settings/audit pages
-
-Next:
-- v010-p2-s5 — Mark push updates as disabled/planned only
-```
-
-## Current Linear Development Progress — v010-p2-s5
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-
-Current:
-- v010-p2-s5 — Mark push updates as disabled/planned only
-
-Next:
-- v010-p2-s6 — v0.1 Phase 2 approval lock
-```
-
-## Current Linear Development Progress — v010-p2-s6
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-
-Current:
-- v010-p2-s6 — v0.1 Phase 2 approval lock
-
-Next:
-- v010-p3-s1 — Add Dev Console landing page
-```
-
-## Current Linear Development Progress — v010-p3-s1
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-
-Current:
-- v010-p3-s1 — Add Dev Console landing page
-
-Next:
-- v010-p3-s2 — Add focus/cycles/modules pages
-```
-
-## Current Linear Development Progress — v010-p3-s2
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-
-Current:
-- v010-p3-s2 — Add focus/cycles/modules pages
-
-Next:
-- v010-p3-s3 — Add blockers/bugs/evidence pages
-```
-
-## Current Linear Development Progress — v010-p3-s3
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-
-Current:
-- v010-p3-s3 — Add blockers/bugs/evidence pages
-
-Next:
-- v010-p3-s4 — Add prompts/deferred pages
-```
-
-## Current Linear Development Progress — v010-p3-s4
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-
-Current:
-- v010-p3-s4 — Add prompts/deferred pages
-
-Next:
-- v010-p3-s5 — Add do-not-touch-yet list structure
-```
-
-## Current Linear Development Progress — v010-p3-s5
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-
-Current:
-- v010-p3-s5 — Add do-not-touch-yet list structure
-
-Next:
-- v010-p3-s6 — v0.1 Phase 3 approval lock
-```
-
-## Current Linear Development Progress — v010-p3-s6
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-
-Current:
-- v010-p3-s6 — v0.1 Phase 3 approval lock
-
-Next:
-- v010-p4-s1 — Add Master AI placeholder routes
-```
-
-## Current Linear Development Progress — v010-p4-s1
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-
-Current:
-- v010-p4-s1 — Add Master AI placeholder routes
-
-Next:
-- v010-p4-s2 — Add Lab AI placeholder routes
-```
-
-## Current Linear Development Progress — v010-p4-s2
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-
-Current:
-- v010-p4-s2 — Add Lab AI placeholder routes
-
-Next:
-- v010-p4-s3 — Add Lab AI visualizer placeholder
-```
-
-## Current Linear Development Progress — v010-p4-s3
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-
-Current:
-- v010-p4-s3 — Add Lab AI visualizer placeholder
-
-Next:
-- v010-p4-s4 — Document Master AI safety rules
-```
-
-## Current Linear Development Progress — v010-p4-s4
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-- v010-p4-s3
-
-Current:
-- v010-p4-s4 — Document Master AI safety rules
-
-Next:
-- v010-p4-s5 — Document Lab AI isolation rules
-```
-
-## Current Linear Development Progress — v010-p4-s5
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-- v010-p4-s3
-- v010-p4-s4
-
-Current:
-- v010-p4-s5 — Document Lab AI isolation rules
-
-Next:
-- v010-p4-s6 — Add AI handoff boundary structure
-```
-
-## Current Linear Development Progress — v010-p4-s6
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-- v010-p4-s3
-- v010-p4-s4
-- v010-p4-s5
-
-Current:
-- v010-p4-s6 — Add AI handoff boundary structure
-
-Next:
-- v010-p4-s7 — Add local model boundary placeholder
-```
-
-## Current Linear Development Progress — v010-p4-s7
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-- v010-p4-s3
-- v010-p4-s4
-- v010-p4-s5
-- v010-p4-s6
-
-Current:
-- v010-p4-s7 — Add local model boundary placeholder
-
-Next:
-- v010-p4-s8 — Add AI approval gate placeholder
-```
-
-## Current Linear Development Progress — v010-p4-s8
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-- v010-p4-s3
-- v010-p4-s4
-- v010-p4-s5
-- v010-p4-s6
-- v010-p4-s7
-
-Current:
-- v010-p4-s8 — Add AI approval gate placeholder
-
-Next:
-- v010-p4-s9 — Add AI review queue placeholder
-```
-
-## Current Linear Development Progress — v010-p4-s9
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-- v010-p4-s3
-- v010-p4-s4
-- v010-p4-s5
-- v010-p4-s6
-- v010-p4-s7
-- v010-p4-s8
-
-Current:
-- v010-p4-s9 — Add AI review queue placeholder
-
-Next:
-- v010-p4-s10 — Add AI evidence bundle placeholder
-```
-
-## Current Linear Development Progress - v010-p4-s9-fix1
-
-```text
-Approved:
-- v010-p0-s1
-- v010-p0-s2
-- v010-p0-s3
-- v010-p0-s4
-- v010-p0-s5
-- v010-p0-s6
-- v010-p1-s1
-- v010-p1-s2
-- v010-p1-s3
-- v010-p1-s4
-- v010-p1-s5
-- v010-p1-s6
-- v010-p2-s1
-- v010-p2-s2
-- v010-p2-s3
-- v010-p2-s4
-- v010-p2-s5
-- v010-p2-s6
-- v010-p3-s1
-- v010-p3-s2
-- v010-p3-s3
-- v010-p3-s4
-- v010-p3-s5
-- v010-p3-s6
-- v010-p4-s1
-- v010-p4-s2
-- v010-p4-s3
-- v010-p4-s4
-- v010-p4-s5
-- v010-p4-s6
-- v010-p4-s7
-- v010-p4-s8
-
-Correction:
-- v010-p4-s9 was owner-questioned as roadmap drift
-- v010-p4-s9 is deferred and not approved as active Phase 4 scope
-- v010-p4-s10 is not valid next work
-- Phase 4 is not extended
-- Phase 4 is complete through v010-p4-s8
-
-Current:
-- v010-p4-s9-fix1 - Phase 4 roadmap correction and approval lock
-
-Next:
-- v010-p5-s1 - Add /health
-```
-
-## Current Linear Development Progress - v010-p5-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-
-Phase 4:
-- not extended
-- complete through v010-p4-s8
-- correction locked by v010-p4-s9-fix1
-
-Current:
-- v010-p5-s1 - Add /health
-
-Next:
-- v010-p5-s2 - Add /master/status
-```
-
-## Current Linear Development Progress - v010-p5-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1
-
-Current:
-- v010-p5-s2 - Add /master/status
-
-Next:
-- v010-p5-s3 - Add Master Console placeholder API routes
-```
-
-## Current Linear Development Progress - v010-p5-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1
-- v010-p5-s2
-
-Current:
-- v010-p5-s3 - Add Master Console placeholder API routes
-
-Next:
-- v010-p5-s4 - Add Dev Console placeholder API routes
-```
-
-## Current Linear Development Progress - v010-p5-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1
-- v010-p5-s2
-- v010-p5-s3
-
-Current:
-- v010-p5-s4 - Add Dev Console placeholder API routes
-
-Next:
-- v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
-```
-
-## Current Linear Development Progress - v010-p5-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1
-- v010-p5-s2
-- v010-p5-s3
-- v010-p5-s4
-
-Current:
-- v010-p5-s5 - Add AI/Lab/Edge placeholder API routes
-
-Next:
-- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 5
-```
-
-## Current Linear Development Progress - v010-p5-s6
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1
-- v010-p5-s2
-- v010-p5-s3
-- v010-p5-s4
-- v010-p5-s5
-
-Current:
-- v010-p5-s6 - Phase 5 approval lock
-
-Phase 5:
-- complete through v010-p5-s5
-- not extended in this slice
-- lock candidate: v010-p5-s6
-
-Next:
-- v010-p6-s1 - Add architecture docs
-```
-
-
-## Current Linear Development Progress - v010-p5-s6-fix1
-
-```text
-Fix:
-- v010-p5-s6-fix1 - Phase 5 approval-lock checker text fix
-
-Purpose:
-- Add exact checker-required safety phrases to docs/governance/phase-5-approval-lock.md
-
-No functional behavior added:
-- No runtime server
-- No API listener
-- No AI execution
-- No dangerous automation
-
-Next after approval:
-- v010-p6-s1 - Add architecture docs
-```
-
-
-## Current Linear Development Progress - v010-p5-s6-fix2
-
-```text
-Fix:
-- v010-p5-s6-fix2 - Restore Phase 5 lock current_slice metadata
-
-Purpose:
-- Restore full-roadmap.json current_slice to v010-p5-s6
-- Keep fix1 safety phrase text
-- Allow original v010-p5-s6 checker to pass
-
-No functional behavior added:
-- No runtime server
-- No API listener
-- No AI execution
-- No dangerous automation
-
-Next after approval:
-- v010-p6-s1 - Add architecture docs
-```
-
-## Current Linear Development Progress - v010-p6-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1
-- v010-p5-s2
-- v010-p5-s3
-- v010-p5-s4
-- v010-p5-s5
-- v010-p5-s6
-
-Current:
-- v010-p6-s1 - Add architecture docs
-
-Next:
-- v010-p6-s2 - Add AI planned architecture docs
-```
-
-## Current Linear Development Progress - v010-p6-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1
-
-Current:
-- v010-p6-s2 - Add AI planned architecture docs
-
-Next:
-- v010-p6-s3 - Add release note
-```
-
-## Current Linear Development Progress - v010-p6-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1
-- v010-p6-s2
-
-Current:
-- v010-p6-s3 - Add release note
-
-Next:
-- v010-p6-s4 - Add acceptance checklist
-```
-
-## Current Linear Development Progress - v010-p6-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1
-- v010-p6-s2
-- v010-p6-s3
-
-Current:
-- v010-p6-s4 - Add acceptance checklist
-
-Next:
-- v010-p6-s5 - Add master_system_v01_check.cmd
-```
-
-## Current Linear Development Progress - v010-p6-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1
-- v010-p6-s2
-- v010-p6-s3
-- v010-p6-s4
-
-Current:
-- v010-p6-s5 - Add master_system_v01_check.cmd
-
-Current top-level check:
-- scripts/master_system_v01_check.cmd
-
-Next:
-- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 6
-```
-
-## Current Linear Development Progress - v010-p6-s6
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1
-- v010-p6-s2
-- v010-p6-s3
-- v010-p6-s4
-- v010-p6-s5
-
-Current:
-- v010-p6-s6 - Phase 6 approval lock
-
-Phase 6:
-- complete through v010-p6-s5
-- not extended in this slice
-- lock candidate: v010-p6-s6
-
-Top-level check:
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v010-p7-s1 - Run smoke check
-```
-
-## Current Linear Development Progress - v010-p7-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1 through v010-p6-s6
-
-Current:
-- v010-p7-s1 - Run smoke check
-
-Checks:
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v010-p7-s2 - Record evidence
-```
-
-## Current Linear Development Progress - v010-p7-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1 through v010-p6-s6
-- v010-p7-s1
-
-Current:
-- v010-p7-s2 - Record evidence
-
-Evidence:
-- docs/smoke/v010-p7-s2-smoke-evidence.md
-
-Checks:
-- scripts/master_system_v010_p7_s2_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v010-p7-s3 - Review missing/deferred tracker
-```
-
-## Current Linear Development Progress - v010-p7-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1 through v010-p6-s6
-- v010-p7-s1
-- v010-p7-s2
-
-Current:
-- v010-p7-s3 - Review missing/deferred tracker
-
-Tracker:
-- docs/tracking/missing-deferred-tracker.md
-
-Checks:
-- scripts/master_system_v010_p7_s3_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v010-p7-s4 - Thor approval gate
-```
-
-## Current Linear Development Progress - v010-p7-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1 through v010-p6-s6
-- v010-p7-s1
-- v010-p7-s2
-- v010-p7-s3
-
-Current:
-- v010-p7-s4 - Thor approval gate
-
-Gate:
-- docs/governance/thor-approval-gate.md
-
-Checks:
-- scripts/master_system_v010_p7_s4_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v010-p7-s5 - Tag/release v0.1.0 only after approval
-```
-
-## Current Linear Development Progress - v010-p7-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1 through v010-p6-s6
-- v010-p7-s1
-- v010-p7-s2
-- v010-p7-s3
-- v010-p7-s4
-
-Current:
-- v010-p7-s5 - Tag/release v0.1.0 only after approval
-
-Release gate:
-- docs/releases/v0.1.0-release-gate.md
-- docs/releases/v0.1.0-tag-release-plan.md
-
-Checks:
-- scripts/master_system_v010_p7_s5_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending Phase 7
-```
-
-## Current Linear Development Progress - v010-p7-s6
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1 through v010-p6-s6
-- v010-p7-s1
-- v010-p7-s2
-- v010-p7-s3
-- v010-p7-s4
-- v010-p7-s5
-
-Current:
-- v010-p7-s6 - Phase 7 approval lock
-
-Phase 7:
-- complete through v010-p7-s5
-- not extended in this slice
-- lock candidate: v010-p7-s6
-
-Release boundary:
-- v0.1.0 is not released by this lock slice
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Checks:
-- scripts/master_system_v010_p7_s6_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v011-p0-s1 - Review v0.1.0 docs
-```
-
-## Current Linear Development Progress - v011-p0-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p4-s8
-- v010-p4-s9-fix1
-- v010-p5-s1 through v010-p5-s6
-- v010-p6-s1 through v010-p6-s6
-- v010-p7-s1 through v010-p7-s6
-
-Current:
-- v011-p0-s1 - Review v0.1.0 docs
-
-Review:
-- docs/reviews/v0.1.0-doc-review.md
-
-Checks:
-- scripts/master_system_v011_p0_s1_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Release boundary:
-- v0.1.0 is not released in this slice
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p0-s2 - Identify wording gaps
-```
-
-## Current Linear Development Progress - v011-p0-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1
-
-Current:
-- v011-p0-s2 - Identify wording gaps
-
-Review:
-- docs/reviews/v0.1.0-wording-gaps.md
-
-Checks:
-- scripts/master_system_v011_p0_s2_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- wording gaps identified only
-- no wording fixes applied
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p0-s3 - Confirm platform-level naming
-```
-
-## Current Linear Development Progress - v011-p0-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1
-- v011-p0-s2
-
-Current:
-- v011-p0-s3 - Confirm platform-level naming
-
-Review:
-- docs/reviews/platform-level-naming-confirmation.md
-
-Checks:
-- scripts/master_system_v011_p0_s3_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- platform-level naming confirmed only
-- no naming fixes applied
-- no file renames applied
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p0-s4 - Confirm no Roadside-only wording
-```
-
-## Current Linear Development Progress - v011-p0-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1
-- v011-p0-s2
-- v011-p0-s3
-
-Current:
-- v011-p0-s4 - Confirm no Roadside-only wording
-
-Review:
-- docs/reviews/no-roadside-only-wording-confirmation.md
-
-Checks:
-- scripts/master_system_v011_p0_s4_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- no Roadside-only Master System wording confirmed
-- no Roadside-only scope change applied
-- no wording fixes applied
-- no file renames applied
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p0-s5 - Thor approval to begin
-```
-
-## Current Linear Development Progress - v011-p0-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1
-- v011-p0-s2
-- v011-p0-s3
-- v011-p0-s4
-
-Current:
-- v011-p0-s5 - Thor approval to begin
-
-Gate:
-- docs/governance/v011-p0-thor-approval-to-begin.md
-
-Checks:
-- scripts/master_system_v011_p0_s5_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- Thor approval-to-begin gate recorded
-- next phase does not begin automatically
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p1-s1 - Update README
-```
-
-## Current Linear Development Progress - v011-p1-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-
-Current:
-- v011-p1-s1 - Update README
-
-Updated:
-- README.md
-
-Checks:
-- scripts/master_system_v011_p1_s1_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- README update only
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p1-s2 - Update architecture docs
-```
-
-## Current Linear Development Progress - v011-p1-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1
-
-Current:
-- v011-p1-s2 - Update architecture docs
-
-Updated:
-- architecture docs
-
-Checks:
-- scripts/master_system_v011_p1_s2_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- architecture documentation update only
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p1-s3 - Update AI docs
-```
-
-## Current Linear Development Progress - v011-p1-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1
-- v011-p1-s2
-
-Current:
-- v011-p1-s3 - Update AI docs
-
-Updated:
-- AI docs
-
-Checks:
-- scripts/master_system_v011_p1_s3_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- AI documentation update only
-- no AI execution built
-- no model calls built
-- no memory writes built
-- no local model updates built
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p1-s4 - Update edge node docs
-```
-
-## Current Linear Development Progress - v011-p1-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1
-- v011-p1-s2
-- v011-p1-s3
-
-Current:
-- v011-p1-s4 - Update edge node docs
-
-Updated:
-- edge node/watchdog docs
-
-Checks:
-- scripts/master_system_v011_p1_s4_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- edge documentation update only
-- no monitoring runtime built
-- no alert runtime built
-- no Pi service built
-- no service restart built
-- no self-healing built
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p1-s5 - Update roadmap docs
-```
-
-## Current Linear Development Progress - v011-p1-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1
-- v011-p1-s2
-- v011-p1-s3
-- v011-p1-s4
-
-Current:
-- v011-p1-s5 - Update roadmap docs
-
-Updated:
-- full-roadmap.md
-- full-roadmap.json
-- docs/roadmap/v011-roadmap-docs-update.md
-
-Checks:
-- scripts/master_system_v011_p1_s5_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- roadmap documentation update only
-- roadmap entries are not permission to build
-- next slices do not begin automatically
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending v011-p1
-```
-
-## Current Linear Development Progress - v011-p1-s6
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s5
-
-Current:
-- v011-p1-s6 - Phase 1 approval lock
-
-Lock:
-- v011-p1 is locked complete through v011-p1-s5
-
-Checks:
-- scripts/master_system_v011_p1_s6_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- Phase 1 approval lock only
-- next phase does not begin automatically
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p2-s1 - Run doc smoke checks
-```
-
-## Current Linear Development Progress - v011-p2-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s6
-
-Current:
-- v011-p2-s1 - Run doc smoke checks
-
-Validation:
-- documentation smoke checks ready for Thor local run
-- scripts/master_system_v011_p2_s1_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- doc smoke validation only
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v011-p2-s2 - Record missing text fixes
-```
-
-## Current Linear Development Progress - v011-p2-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s6
-- v011-p2-s1
-
-Current:
-- v011-p2-s2 - Record missing text fixes
-
-Validation:
-- missing text fix boundary recorded
-- no blocking missing text fix applied
-- no broad documentation rewrite applied
-- no runtime work started
-- no release action performed
-
-Checks:
-- scripts/master_system_v011_p2_s2_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v011-p2-s3 - Update acceptance checklist
-```
-
-## Current Linear Development Progress - v011-p2-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s6
-- v011-p2-s1
-- v011-p2-s2
-
-Current:
-- v011-p2-s3 - Update acceptance checklist
-
-Validation:
-- owner acceptance checklist updated
-- release acceptance not granted
-- runtime acceptance not granted
-- deployment acceptance not granted
-- owner final acceptance still required
-
-Checks:
-- scripts/master_system_v011_p2_s3_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v011-p2-s4 - Record release evidence
-```
-
-## Current Linear Development Progress - v011-p2-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s6
-- v011-p2-s1
-- v011-p2-s2
-- v011-p2-s3
-
-Current:
-- v011-p2-s4 - Record release evidence
-
-Validation:
-- release evidence record created
-- release acceptance not granted
-- runtime acceptance not granted
-- deployment acceptance not granted
-- v0.1.0 remains unreleased
-
-Checks:
-- scripts/master_system_v011_p2_s4_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v011-p2-s5 - Thor approval gate
-```
-
-## Current Linear Development Progress - v011-p2-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s6
-- v011-p2-s1
-- v011-p2-s2
-- v011-p2-s3
-- v011-p2-s4
-
-Current:
-- v011-p2-s5 - Thor approval gate
-
-Validation:
-- Thor approval gate recorded
-- approval phrase recorded
-- release acceptance not granted
-- runtime acceptance not granted
-- deployment acceptance not granted
-- v0.1.0 remains unreleased
-
-Checks:
-- scripts/master_system_v011_p2_s5_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending v011-p2
-```
-
-## Current Linear Development Progress - v011-p2-s6
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s6
-- v011-p2-s1 through v011-p2-s5
-
-Current:
-- v011-p2-s6 - Phase 2 approval lock
-
-Lock:
-- v011-p2 is locked complete through v011-p2-s5
-
-Checks:
-- scripts/master_system_v011_p2_s6_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Boundary:
-- Phase 2 approval lock only
-- next phase does not begin automatically
-- runtime work not started
-- v0.1.0 is not released
-- no Git tag created
-- no release published
-- no push to GitHub
-- no deployment
-
-Next:
-- v012-p0-s1 - Review all placeholder pages
-```
-
-## Current Linear Development Progress - v012-p0-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p0-s5
-- v011-p1-s1 through v011-p1-s6
-- v011-p2-s1 through v011-p2-s6
-
-Current:
-- v012-p0-s1 - Review all placeholder pages
-
-Validation:
-- placeholder page review track started
-- candidate placeholder/review files recorded by filename review
-- page implementation not started
-- UI runtime behavior not added
-- API routes not added
-- runtime work not started
-- v0.1.0 remains unreleased
-
-Checks:
-- scripts/master_system_v012_p0_s1_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p0-s2 - Record placeholder page gaps
-```
-
-## Current Linear Development Progress - v012-p0-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1
-
-Current:
-- v012-p0-s2 - Record placeholder page gaps
-
-Validation:
-- placeholder page gaps recorded
-- manifest folder convention recorded
-- page implementation not started
-- UI runtime behavior not added
-- API routes not added
-- live data not connected
-- runtime work not started
-- v0.1.0 remains unreleased
-
-Manifest folder:
-- Manifest json
-
-Checks:
-- scripts/master_system_v012_p0_s2_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p0-s3 - Owner decision gate
-```
-
-## Current Linear Development Progress - v012-p0-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1
-- v012-p0-s2
-
-Current:
-- v012-p0-s3 - Owner decision gate
-
-Validation:
-- owner decision gate recorded
-- approval phrase recorded
-- manifest folder convention carried forward
-- page implementation not started
-- UI runtime behavior not added
-- API routes not added
-- live data not connected
-- runtime work not started
-- v0.1.0 remains unreleased
-
-Manifest folder:
-- Manifest json
-
-Checks:
-- scripts/master_system_v012_p0_s3_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p0-s4 - Confirm disabled automation warnings
-```
-
-## Current Linear Development Progress - v012-p0-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1
-- v012-p0-s2
-- v012-p0-s3
-
-Current:
-- v012-p0-s4 - Confirm disabled automation warnings
-
-Validation:
-- disabled automation warnings confirmed
-- automation enabled false
-- automation created false
-- automation run false
-- dangerous automation built false
-- page implementation not started
-- UI runtime behavior not added
-- API routes not added
-- live data not connected
-- runtime work not started
-- v0.1.0 remains unreleased
-
-Manifest folder:
-- Manifest json
-
-Checks:
-- scripts/master_system_v012_p0_s4_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p0-s5 - Thor approval to begin
-```
-
-## Current Linear Development Progress - v012-p0-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1
-- v012-p0-s2
-- v012-p0-s3
-- v012-p0-s4
-
-Current:
-- v012-p0-s5 - Thor approval to begin
-
-Validation:
-- Thor approval-to-begin gate recorded
-- approval phrase recorded
-- next phase started false
-- automation enabled false
-- dangerous automation built false
-- page implementation not started
-- UI runtime behavior not added
-- API routes not added
-- live data not connected
-- runtime work not started
-- v0.1.0 remains unreleased
-
-Manifest folder:
-- Manifest json
-
-Checks:
-- scripts/master_system_v012_p0_s5_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p0-s6 - Phase 0 approval lock
-```
-
-## Current Linear Development Progress - v012-p0-s6
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1
-- v012-p0-s2
-- v012-p0-s3
-- v012-p0-s4
-- v012-p0-s5
-
-Current:
-- v012-p0-s6 - Phase 0 approval lock
-
-Lock:
-- v012-p0 is locked complete through v012-p0-s5
-
-Validation:
-- Phase 0 approval lock recorded
-- next phase started false
-- automation enabled false
-- dangerous automation built false
-- page implementation not started
-- UI runtime behavior not added
-- API routes not added
-- live data not connected
-- runtime work not started
-- v0.1.0 remains unreleased
-
-Manifest folder:
-- Manifest json
-
-Checks:
-- scripts/master_system_v012_p0_s6_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p1-s1 - Normalize /master routes
-```
-
-## Current Linear Development Progress - v012-p1-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-
-Current:
-- v012-p1-s1 - Normalize /master routes
-
-Validation:
-- Master route normalization recorded
-- canonical route prefix /master recorded
-- static route contract created
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Manifest folder:
-- Manifest json
-
-Checks:
-- scripts/master_system_v012_p1_s1_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p1-s2 - Record route normalization gaps
-```
-
-## Current Linear Development Progress - v012-p1-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1
-
-Current:
-- v012-p1-s2 - Record route normalization gaps
-
-Validation:
-- route normalization gaps recorded
-- static route gap contract created
-- canonical route prefix /master carried forward
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Manifest folder:
-- Manifest json
-
-Checks:
-- scripts/master_system_v012_p1_s2_check.cmd
-- scripts/master_system_smoke_check.cmd
-- scripts/master_system_v01_check.cmd
-
-Next:
-- v012-p1-s3 - Owner decision gate
-```
-
-## Current Linear Development Progress - v012-p1-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1
-- v012-p1-s2
-
-Current:
-- v012-p1-s3 - Owner decision gate
-
-Validation:
-- owner decision gate recorded
-- visible-code timing note recorded
-- visible-code implementation not started
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- OWNER_DECISION_REQUIRED - Stop and ask Thor before extending v012-p1 or starting implementation work
-```
-
-## Current Linear Development Progress - v012-p1-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1
-- v012-p1-s2
-- v012-p1-s3
-
-Current:
-- v012-p1-s4 - Adopt expanded build-depth roadmap rule
-
-New rule:
-- Keep original roadmap as strategic spine
-- Expand phases/slices as tactical build depth
-- Documentation-only phases target 6-10 slices
-- Mixed doc/static UI phases target 10-15 slices
-- Coding-heavy phases may use 15-25+ slices
-- Runtime/security/automation-heavy phases may use 20-40+ slices
-- Add phases to each version as needed
-- Coding can begin earlier only within the safety level of that version
-- Defining things is useful, but defining things alone does not build the thing
-
-Validation:
-- original roadmap spine preserved
-- expanded phase depth rule recorded
-- v012 safe visible-code allowance recorded
-- dangerous work not moved earlier
-- visible-code implementation not started
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p1-s5 - Map first visible-code phase candidates
-```
-
-## Current Linear Development Progress - v012-p1-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1
-- v012-p1-s2
-- v012-p1-s3
-- v012-p1-s4
-
-Current:
-- v012-p1-s5 - Map first visible-code phase candidates
-
-Recommended first visible-code phase:
-- v012-p2 - First Visible Static /master Build
-
-Recommended first visible-code slice:
-- v012-p2-s1 - First visible-code phase plan
-
-Validation:
-- first visible-code phase candidates mapped
-- visible-code implementation not started
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p1-s6 - Phase 1 approval lock
-```
-
-## Current Linear Development Progress - v012-p1-s6
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1
-- v012-p1-s2
-- v012-p1-s3
-- v012-p1-s4
-- v012-p1-s5
-
-Current:
-- v012-p1-s6 - Phase 1 approval lock
-
-Lock:
-- v012-p1 is locked complete through v012-p1-s5
-
-Prepared but locked:
-- v012-p2 - First Visible Static /master Build
-- v012-p2-s1 - First visible-code phase plan
-
-Validation:
-- Phase 1 approval lock recorded
-- v012-p2 prepared but locked
-- next phase not started
-- visible-code implementation not started
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p2-s1 - First visible-code phase plan
-```
-
-## Current Linear Development Progress - v012-p2-s1
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1 through v012-p1-s6
-
-Current:
-- v012-p2-s1 - First visible-code phase plan
-
-Current phase:
-- v012-p2 - First Visible Static /master Build
-
-Safety level:
-- static/read-only/no-live-data visible code
-
-Candidate first screens:
-- Master System Home at /master
-- Master Console Status at /master/console or approved /master subroute
-- Dev Console Progress at /master/dev or approved /master/dev subroute
-
-Validation:
-- first visible-code phase plan recorded
-- first screen target not chosen yet
-- visible-code implementation not started
-- visible code not added
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p2-s2 - Choose first /master screen target
-```
-
-## Current Linear Development Progress - v012-p2-s2
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1 through v012-p1-s6
-- v012-p2-s1
-
-Current:
-- v012-p2-s2 - Choose first /master screen target
-
-Chosen first visible-code target:
-- Master System Home
-
-Chosen route:
-- /master
-
-Target file:
-- apps/master-system/web/routes/master/index.html
-
-Validation:
-- first visible-code target chosen
-- target reason recorded
-- implementation not started
-- visible code not added
-- static screen scaffold not added
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p2-s3 - Add static screen scaffold
-```
-
-## Current Linear Development Progress - v012-p2-s3
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1 through v012-p1-s6
-- v012-p2-s1
-- v012-p2-s2
-
-Current:
-- v012-p2-s3 - Add static screen scaffold
-
-First visible code:
-- Master System Home static scaffold
-
-Route:
-- /master
-
-File:
-- apps/master-system/web/routes/master/index.html
-
-Validation:
-- visible code added true
-- static screen scaffold added true
-- mode static/read-only/no-live-data
-- navigation entry not added
-- fixture data not added
-- disabled controls not added
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p2-s4 - Add navigation entry
-```
-
-## Current Linear Development Progress - v012-p2-s4
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1 through v012-p1-s6
-- v012-p2-s1
-- v012-p2-s2
-- v012-p2-s3
-
-Current:
-- v012-p2-s4 - Add navigation entry
-
-Visible code:
-- Master System Home static scaffold
-- Static navigation preview
-
-Route:
-- /master
-
-File:
-- apps/master-system/web/routes/master/index.html
-
-Validation:
-- visible code added true
-- static screen scaffold added true
-- navigation entry added true
-- navigation mode static-no-live-action
-- empty state not added
-- fixture data not added
-- disabled controls not added
-- JavaScript not added
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p2-s5 - Add empty state
-```
-
-## Current Linear Development Progress - v012-p2-s5
-
-```text
-Approved:
-- v010-p0-s1 through v010-p7-s6
-- v011-p0-s1 through v011-p2-s6
-- v012-p0-s1 through v012-p0-s6
-- v012-p1-s1 through v012-p1-s6
-- v012-p2-s1
-- v012-p2-s2
-- v012-p2-s3
-- v012-p2-s4
-
-Current:
-- v012-p2-s5 - Add empty state
-
-Visible code:
-- Master System Home static scaffold
-- Static navigation preview
-- Static empty state
-
-Route:
-- /master
-
-File:
-- apps/master-system/web/routes/master/index.html
-
-Validation:
-- visible code added true
-- static screen scaffold added true
-- navigation entry added true
-- empty state added true
-- fixture data not added
-- fixture-backed cards not added
-- disabled controls not added
-- JavaScript not added
-- runtime router not built
-- runtime server not built
-- API listener not built
-- API routes not added
-- live data not connected
-- automation enabled false
-- dangerous automation built false
-- v0.1.0 remains unreleased
-
-Next:
-- v012-p2-s6 - Add fixture-backed read-only cards
+The roadmap is complete only when the version target is built, checked, visually reviewed where applicable, documented, rollback/rescue evidence exists, and Thor explicitly approves the phase or version lock.
 ```

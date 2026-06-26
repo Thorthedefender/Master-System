@@ -158,8 +158,8 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
 CheckJsonText "full-roadmap.json" '"current_phase": "v012-p2"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s5"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s4"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s9"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s9"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -215,9 +215,61 @@ CheckText "apps\master-system\web\routes\master\index.html" "data-empty-state"
 CheckText "apps\master-system\web\routes\master\index.html" "Empty state · safe by default"
 CheckText "apps\master-system\web\routes\master\index.html" "Nothing live is connected yet"
 CheckText "docs\ui\v012-p2-s5-master-home-static-empty-state.md" "v012-p2-s5 - Add empty state"
+CheckText "apps\master-system\web\routes\master\index.html" "fixture-backed-read-only"
+CheckText "apps\master-system\web\routes\master\index.html" "Read-only fixture cards:"
+CheckText "apps\master-system\web\fixtures\v012-p2-s6-master-home-cards.json" "fixture-backed-read-only-no-live-data"
+CheckText "apps\master-system\web\fixtures\v012-p2-s6-master-home-cards.json" "read-only fixture"
+CheckText "docs\ui\v012-p2-s6-master-home-fixture-backed-read-only-cards.md" "v012-p2-s6 - Add fixture-backed read-only cards"
+CheckText "apps\master-system\web\routes\master\index.html" "Disabled control preview"
+CheckText "apps\master-system\web\routes\master\index.html" "data-control-mode"
+CheckText "apps\master-system\web\routes\master\index.html" "disabled-review-only"
+CheckText "apps\master-system\web\routes\master\index.html" "Restart Service"
+CheckText "docs\ui\v012-p2-s7-master-home-disabled-controls.md" "v012-p2-s7 - Add disabled controls"
+CheckText "apps\master-system\web\routes\master\index.html" "Offline / error copy preview"
+CheckText "apps\master-system\web\routes\master\index.html" "data-error-offline-copy"
+CheckText "apps\master-system\web\routes\master\index.html" "Offline Mode"
+CheckText "apps\master-system\web\routes\master\index.html" "Data Unavailable"
+CheckText "docs\ui\v012-p2-s8-master-home-error-offline-copy.md" "v012-p2-s8 - Add error/offline copy"
+CheckText "apps\master-system\web\routes\master\index.html" "Owner visual inspection checklist"
+CheckText "apps\master-system\web\routes\master\index.html" "data-visual-inspection"
+CheckText "apps\master-system\web\routes\master\index.html" "static-file-preview"
+CheckText "docs\ui\v012-p2-s9-master-home-visual-inspection-checklist.md" "v012-p2-s9 - Add visual inspection checklist"
+CheckText "docs\routes\v012-p2-s9-localhost-route-timing-note.md" "http://localhost:8000/master"
+CheckText "docs\roadmap\v012-p2-s9-fix1-future-localhost-route-roadmap.md" "v020-p0 - Localhost Route / Server Boundary Planning"
+CheckJsonText "full-roadmap.json" '"checker_alignment_fixed_v012_p2_s9_fix2": true'
+CheckText "full-roadmap.md" "Approved Expansion Model"
+CheckText "README.md" "What This Is"
+CheckText "README.md" "Roadmap Summary"
+CheckJsonText "full-roadmap.json" '"approved_expanded_build_depth_roadmap_visible_in_full_roadmap_json": true'
+CheckJsonText "full-roadmap.json" '"readme_project_purpose_restored": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s9"'
+CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckText "full-roadmap.md" "Roadmap Alignment - Future Localhost Route / Server Boundary"
+CheckJsonText "full-roadmap.json" '"localhost_route_plan_added_to_roadmap": true'
+CheckJsonText "full-roadmap.json" '"future_localhost_route_phase": "v020-p0"'
+CheckJsonText "full-roadmap.json" '"future_canonical_localhost_route": "/master"'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"static_master_home_visual_inspection_checklist_added_v012_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"visual_inspection_checklist_added": true'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"static_master_home_error_offline_copy_added_v012_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"error_offline_copy_added": true'
+CheckJsonText "full-roadmap.json" '"visual_inspection_checklist_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"static_master_home_disabled_controls_added_v012_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"disabled_controls_added": true'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"static_master_home_fixture_cards_added_v012_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
+CheckJsonText "full-roadmap.json" '"fixture_backed_cards_added": true'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
 CheckJsonText "full-roadmap.json" '"static_master_home_empty_state_added_v012_p2_s5": true'
 CheckJsonText "full-roadmap.json" '"empty_state_added": true'
-CheckJsonText "full-roadmap.json" '"fixture_data_added": false'
+CheckJsonText "full-roadmap.json" '"fixture_data_added": true'
 CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
 CheckJsonText "full-roadmap.json" '"static_master_home_navigation_added_v012_p2_s4": true'
 CheckJsonText "full-roadmap.json" '"navigation_entry_added": true'

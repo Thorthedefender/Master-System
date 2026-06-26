@@ -1,0 +1,44 @@
+{
+  "slice": "v012-p2-s6",
+  "mode": "fixture-backed-read-only-no-live-data",
+  "route": "/master",
+  "target": "Master System Home",
+  "source_warning": "Local fixture only. Not live data. Not connected to runtime, API, database, AI, automation, or deployment.",
+  "cards": [
+    {
+      "id": "master-console-status",
+      "title": "Master Console",
+      "value": "Planned",
+      "detail": "Owner command surface is visible as read-only fixture data only.",
+      "state": "read-only fixture"
+    },
+    {
+      "id": "dev-console-status",
+      "title": "Dev Console",
+      "value": "In build",
+      "detail": "Roadmap and smoke evidence surfaces are being scaffolded safely.",
+      "state": "read-only fixture"
+    },
+    {
+      "id": "ai-lab-boundary-status",
+      "title": "AI / Lab Boundary",
+      "value": "Not connected",
+      "detail": "No model execution, no automation, and no agent action is connected.",
+      "state": "read-only fixture"
+    },
+    {
+      "id": "edge-watchdog-status",
+      "title": "Edge Watchdog",
+      "value": "Planned only",
+      "detail": "Edge watchdog concepts remain documentation and future planning only.",
+      "state": "read-only fixture"
+    }
+  ],
+  "blocked": {
+    "runtime_server_built": false,
+    "api_route_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "dangerous_automation_built": false
+  }
+}

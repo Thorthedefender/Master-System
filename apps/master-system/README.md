@@ -2231,3 +2231,85 @@ static/read-only/no-live-data
 ```
 
 No fixture data, JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s6 Fixture-Backed Read-Only Cards
+
+Fixture-backed read-only cards added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Fixture file:
+
+```text
+apps/master-system/web/fixtures/v012-p2-s6-master-home-cards.json
+```
+
+Mode:
+
+```text
+fixture-backed-read-only-no-live-data
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s7 Disabled Controls
+
+Disabled review-only controls added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+disabled-review-only-no-live-action
+```
+
+Open this static page directly in a browser to preview it without a runtime server:
+
+```text
+apps\master-system\web\routes\master\index.html
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s8 Error / Offline Copy
+
+Static error/offline copy added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Mode:
+
+```text
+static-review-only-fail-closed
+```
+
+Open this static page directly in a browser to preview it without a runtime server:
+
+```text
+apps\master-system\web\routes\master\index.html
+```
+
+No JavaScript, runtime server, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p2-s9 Visual Inspection Checklist
+
+Static visual inspection checklist added to:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Open this static page directly in a browser to preview it without a runtime server:
+
+```text
+apps\master-system\web\routes\master\index.html
+```
+
+Future localhost route starts with canonical `/master`, but no localhost route is built in this slice.

@@ -666,3 +666,213 @@ RESULT: PASS
 ```
 
 This fix does not advance to v012-p0-s2 and does not implement pages, runtime behavior, API routes, release work, deployment, AI execution, or dangerous automation.
+
+## v012-p0-s2 Placeholder Page Gaps
+
+Recorded placeholder page gaps:
+
+```text
+docs/placeholder-pages/v012-p0-s2-placeholder-page-gaps-record.md
+docs/reviews/v012-p0-s2-placeholder-page-gaps-review.md
+docs/smoke/v012-p0-s2-placeholder-page-gaps-check.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s2-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice records placeholder page gaps only.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, network calls, live checks, database, auth runtime, AI execution, edge watchdog runtime, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next slice:
+
+```text
+v012-p0-s3 - Owner decision gate
+```
+
+## v012-p0-s3 Owner Decision Gate
+
+Recorded owner decision gate:
+
+```text
+docs/governance/v012-p0-s3-owner-decision-gate.md
+docs/reviews/v012-p0-s3-owner-decision-gate-review.md
+docs/smoke/v012-p0-s3-owner-decision-gate-check.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s3-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p0-s3
+```
+
+This slice records an owner decision gate only.
+
+No direction begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, network calls, live checks, database, auth runtime, AI execution, edge watchdog runtime, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p0-s4 - Confirm disabled automation warnings
+```
+
+## v012-p0-s4 Disabled Automation Warnings
+
+Confirmed disabled automation warnings:
+
+```text
+docs/automation/v012-p0-s4-disabled-automation-warnings.md
+docs/reviews/v012-p0-s4-disabled-automation-warnings-review.md
+docs/smoke/v012-p0-s4-disabled-automation-warnings-check.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s4-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+This slice confirms warning language only.
+
+No automation is enabled, created, or run.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, network calls, live checks, database, auth runtime, AI execution, service restart, self-healing, edge watchdog runtime, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p0-s5 - Thor approval to begin
+```
+
+## v012-p0-s5 Thor Approval To Begin
+
+Recorded Thor approval-to-begin gate:
+
+```text
+docs/governance/v012-p0-s5-thor-approval-to-begin.md
+docs/reviews/v012-p0-s5-thor-approval-to-begin-review.md
+docs/smoke/v012-p0-s5-thor-approval-to-begin-check.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s5-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p0-s5
+```
+
+This slice records an approval-to-begin gate only.
+
+No next phase begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, network calls, live checks, database, auth runtime, AI execution, service restart, self-healing, edge watchdog runtime, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p0-s6 - Phase 0 approval lock
+```
+
+## v012-p0-s6 Phase 0 Approval Lock
+
+Recorded v012 Phase 0 approval lock:
+
+```text
+docs/governance/v012-p0-phase-0-approval-lock.md
+docs/reviews/v012-p0-s6-phase-0-approval-lock-review.md
+docs/smoke/v012-p0-s6-phase-0-approval-lock-check.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s6-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+v012-p0 is locked complete through v012-p0-s5.
+
+No next phase begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, network calls, live checks, database, auth runtime, AI execution, service restart, self-healing, edge watchdog runtime, Git tag, release publication, GitHub push, deployment, or dangerous automation is built in this slice.
+
+Next step:
+
+```text
+v012-p1-s1 - Normalize /master routes
+```

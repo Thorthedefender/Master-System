@@ -312,6 +312,82 @@ CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No AI
 CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "No dangerous automation is built in this slice"
 CheckText "docs\reviews\v012-p0-s1-placeholder-pages-review-summary.md" "Placeholder page review track started"
 CheckText "docs\smoke\v012-p0-s1-placeholder-pages-review-check.md" "Placeholder page review track started"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "v012-p0-s2 - Record placeholder page gaps"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "Manifest JSON files are kept under"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "A placeholder gap record is not permission to build"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No placeholder page is implemented in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No API route is added in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No runtime server is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No API listener is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No AI execution is built in this slice"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p0-s2-placeholder-page-gaps-review.md" "Placeholder page gaps record created"
+CheckText "docs\smoke\v012-p0-s2-placeholder-page-gaps-check.md" "Placeholder page gaps record created"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "v012-p0-s3 - Owner decision gate"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "APPROVED: v012-p0-s3"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "Passing checks alone does not approve this gate"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No direction begins automatically"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "This slice does not approve placeholder page implementation"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No placeholder page is implemented in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No AI execution is built in this slice"
+CheckText "docs\governance\v012-p0-s3-owner-decision-gate.md" "No dangerous automation is built in this slice"
+CheckText "docs\reviews\v012-p0-s3-owner-decision-gate-review.md" "Owner decision gate recorded"
+CheckText "docs\smoke\v012-p0-s3-owner-decision-gate-check.md" "Owner decision gate recorded"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "v012-p0-s4 - Confirm disabled automation warnings"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "Automation disabled."
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No live action is performed."
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "Owner approval required before enabling this behavior."
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "This slice does not enable automation"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No automation is enabled in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No dangerous automation is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No service restart is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No self-healing is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No placeholder page is implemented in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No API route is added in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No runtime server is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No API listener is built in this slice"
+CheckText "docs\automation\v012-p0-s4-disabled-automation-warnings.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p0-s4-disabled-automation-warnings-review.md" "Disabled automation warnings confirmed"
+CheckText "docs\smoke\v012-p0-s4-disabled-automation-warnings-check.md" "Disabled automation warnings confirmed"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "v012-p0-s5 - Thor approval to begin"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "APPROVED: v012-p0-s5"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "Passing checks alone does not begin the next phase"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "This slice does not begin implementation automatically"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "This slice does not approve placeholder page implementation"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No automation is enabled in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No dangerous automation is built in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No placeholder page is implemented in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p0-s5-thor-approval-to-begin.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p0-s5-thor-approval-to-begin-review.md" "Thor approval-to-begin gate recorded"
+CheckText "docs\smoke\v012-p0-s5-thor-approval-to-begin-check.md" "Thor approval-to-begin gate recorded"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "v012-p0-s6 - Phase 0 approval lock"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "v012-p0 is locked complete through v012-p0-s5"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "This slice does not add a new root-level manifest JSON file"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No next phase is started in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No automation is enabled in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No dangerous automation is built in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No placeholder page is implemented in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No UI runtime behavior is added in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No API route is added in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No runtime server is built in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No API listener is built in this slice"
+CheckText "docs\governance\v012-p0-phase-0-approval-lock.md" "No AI execution is built in this slice"
+CheckText "docs\reviews\v012-p0-s6-phase-0-approval-lock-review.md" "Phase 0 approval lock recorded"
+CheckText "docs\smoke\v012-p0-s6-phase-0-approval-lock-check.md" "Phase 0 approval lock recorded"
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -361,8 +437,8 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s6"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p0-s1"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p0-s5"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v012-p0-s6"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"current_phase": "v012-p0"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
@@ -407,6 +483,52 @@ CheckJsonText "full-roadmap.json" '"release_evidence_recorded_v011_p2_s4": true'
 CheckJsonText "full-roadmap.json" '"thor_approval_gate_recorded_v011_p2_s5": true'
 CheckJsonText "full-roadmap.json" '"v011_p2_phase_2_approval_lock": true'
 CheckJsonText "full-roadmap.json" '"placeholder_pages_review_started_v012_p0_s1": true'
+CheckJsonText "full-roadmap.json" '"placeholder_page_gaps_recorded_v012_p0_s2": true'
+CheckJsonText "full-roadmap.json" '"owner_decision_gate_recorded_v012_p0_s3": true'
+CheckJsonText "full-roadmap.json" '"disabled_automation_warnings_confirmed_v012_p0_s4": true'
+CheckJsonText "full-roadmap.json" '"thor_approval_to_begin_gate_v012_p0_s5": true'
+CheckJsonText "full-roadmap.json" '"v012_p0_phase_0_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v012_p0_complete_through": "v012-p0-s5"'
+CheckJsonText "full-roadmap.json" '"phase_0_approval_lock_locked": false'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s6_manifest": "Manifest json/v012-p0-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"thor_approval_to_begin_locked": false'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s5_manifest": "Manifest json/v012-p0-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"automation_created": false'
+CheckJsonText "full-roadmap.json" '"automation_run": false'
+CheckJsonText "full-roadmap.json" '"dangerous_automation_built": false'
+CheckJsonText "full-roadmap.json" '"service_restart_built": false'
+CheckJsonText "full-roadmap.json" '"self_healing_built": false'
+CheckJsonText "full-roadmap.json" '"edge_watchdog_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s4_manifest": "Manifest json/v012-p0-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"owner_decision_gate_locked": false'
+CheckJsonText "full-roadmap.json" '"manifest_json_folder_convention": "Manifest json"'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s3_manifest": "Manifest json/v012-p0-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"manifest_json_folder_convention": "Manifest json"'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
+CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"v012_p0_s2_manifest": "Manifest json/v012-p0-s2-manifest.json"'
 CheckJsonText "full-roadmap.json" '"placeholder_page_implementation_started": false'
 CheckJsonText "full-roadmap.json" '"ui_runtime_behavior_added": false'
 CheckJsonText "full-roadmap.json" '"api_route_added": false'
@@ -471,8 +593,8 @@ CheckJsonText "full-roadmap.json" '"v011_p1_s1_readme_update_review": "docs/revi
 Write-Host ""
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p0-s1"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v011-p2-s6"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p0-s6"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v012-p0-s5"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""

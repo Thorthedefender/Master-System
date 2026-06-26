@@ -1873,3 +1873,165 @@ Next slice:
 ```text
 v012-p0-s2 - Record placeholder page gaps
 ```
+
+## v012-p0-s2 Placeholder Page Gaps
+
+Recorded placeholder page gaps:
+
+```text
+docs/placeholder-pages/v012-p0-s2-placeholder-page-gaps-record.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s2-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s3 Owner Decision Gate
+
+Recorded owner decision gate:
+
+```text
+docs/governance/v012-p0-s3-owner-decision-gate.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s3-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p0-s3
+```
+
+No direction begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s4 Disabled Automation Warnings
+
+Confirmed disabled automation warnings:
+
+```text
+docs/automation/v012-p0-s4-disabled-automation-warnings.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s4-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s4_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No automation is enabled, created, or run.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s5 Thor Approval To Begin
+
+Recorded Thor approval-to-begin gate:
+
+```text
+docs/governance/v012-p0-s5-thor-approval-to-begin.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s5-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s5_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p0-s5
+```
+
+No next phase begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.
+
+## v012-p0-s6 Phase 0 Approval Lock
+
+Recorded v012 Phase 0 approval lock:
+
+```text
+docs/governance/v012-p0-phase-0-approval-lock.md
+```
+
+Manifest location:
+
+```text
+Manifest json/v012-p0-s6-manifest.json
+```
+
+Run:
+
+```cmd
+.\scripts\master_system_v012_p0_s6_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+v012-p0 is locked complete through v012-p0-s5.
+
+No next phase begins automatically.
+
+No placeholder page implementation, UI runtime behavior, API route, runtime server, API listener, AI execution, release publication, deployment, or dangerous automation is built in this slice.

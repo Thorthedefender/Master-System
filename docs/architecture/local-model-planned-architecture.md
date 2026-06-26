@@ -65,3 +65,41 @@ No prompt execution is built in this slice.
 No tool calls are built in this slice.
 
 No dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+Local model integration remains planned architecture only.
+
+No local model is called.
+
+No local model is updated.
+
+No local model training is built.
+
+No embeddings are built.
+
+No vector store is built.
+
+No model memory writes are built.
+
+Future local model work requires later Thor-approved slices.
+
+## v011-p1-s3 AI Documentation Update
+
+Local model integration remains planned architecture only.
+
+Local models must not be silently changed.
+
+Local models must not receive updates without Thor approval.
+
+Local model memory must not be written in this slice.
+
+No local model is called in this slice.
+
+No local model is updated in this slice.
+
+No local model training is built in this slice.
+
+No embeddings are built in this slice.
+
+No vector store is built in this slice.

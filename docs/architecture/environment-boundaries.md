@@ -59,3 +59,15 @@ No production control is built in this slice.
 No runtime server is built in this slice.
 
 No dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+Development and live environments remain separated.
+
+Development may contain unfinished documentation, placeholders, planned contracts, and owner-gated review artifacts.
+
+Live remains approved stable only.
+
+No development artifact is promoted to live by this slice.
+
+No release, tag, GitHub push, deployment, production runtime, or live environment change is performed by this slice.

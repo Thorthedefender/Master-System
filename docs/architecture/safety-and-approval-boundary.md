@@ -69,3 +69,19 @@ Local -> Master -> Lab -> Thor Approve -> Master -> Local Model
 ```
 
 No AI execution, Lab AI execution, model calls, prompt execution, memory writes, local model updates, approval decisions, code generation, tool calls, or dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+Approval remains manual, owner-only, evidence-based, and explicit from Thor.
+
+Passing checks alone does not approve work.
+
+The next phase does not begin automatically.
+
+Master AI must not approve itself.
+
+Lab AI must not approve itself.
+
+Checker scripts must not approve work by themselves.
+
+A real v0.1.0 tag/release still requires later explicit owner approval.

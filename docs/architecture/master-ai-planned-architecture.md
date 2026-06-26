@@ -65,3 +65,43 @@ No tool calls are built in this slice.
 No live system changes are built in this slice.
 
 No dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+Master AI remains planned architecture only.
+
+No Master AI execution is built.
+
+No AI proposal engine is built.
+
+No model calls are built.
+
+No prompt execution is built.
+
+No memory reads or writes are built.
+
+Master AI cannot approve itself.
+
+Future Master AI work requires later Thor-approved slices.
+
+## v011-p1-s3 AI Documentation Update
+
+Master AI remains planned architecture only.
+
+Master AI may support future owner-approved proposals, explanations, summaries, and decision support.
+
+Master AI must not approve itself.
+
+Master AI must not modify production.
+
+Master AI must not silently change local models.
+
+Master AI must not bypass Thor approval.
+
+No Master AI execution is built in this slice.
+
+No model calls are built in this slice.
+
+No prompt execution is built in this slice.
+
+No memory reads or writes are built in this slice.

@@ -1,0 +1,173 @@
+# v011-p1 Phase 1 Approval Lock
+
+Status: v011-p1-s6 baseline
+
+Classification: MY EYES ONLY
+
+Audience: Thor owner/developer only
+
+## Slice
+
+```text
+v011-p1-s6 - Phase 1 approval lock
+```
+
+## Purpose
+
+This slice records the Phase 1 approval lock for v011 documentation updates.
+
+This is a documentation and checker lock slice only.
+
+This slice does not begin the next phase automatically.
+
+This slice does not start runtime development.
+
+This slice does not approve a release action.
+
+## Approved Phase 1 Slices
+
+```text
+v011-p1-s1 - Update README
+v011-p1-s2 - Update architecture docs
+v011-p1-s3 - Update AI docs
+v011-p1-s4 - Update edge node docs
+v011-p1-s5 - Update roadmap docs
+```
+
+## Phase 1 Lock Result
+
+v011-p1 is locked complete through v011-p1-s5.
+
+v011-p1-s6 records the owner approval lock.
+
+The README update is locked.
+
+The architecture docs update is locked.
+
+The AI docs update is locked.
+
+The edge node docs update is locked.
+
+The roadmap docs update is locked.
+
+## Lock Rules
+
+The Phase 1 approval lock is not permission to build runtime behavior.
+
+The Phase 1 approval lock is not permission to publish a release.
+
+The Phase 1 approval lock is not permission to create a Git tag.
+
+The Phase 1 approval lock is not permission to push to GitHub.
+
+The Phase 1 approval lock is not permission to deploy.
+
+Passing checks alone does not approve the next phase.
+
+The next phase does not begin automatically.
+
+AI must not begin the next phase by itself.
+
+Checker scripts must not begin the next phase by themselves.
+
+## Carry-Forward Boundaries
+
+Market Manager Platform remains the overall platform/family name.
+
+Master System remains platform-level, not Roadside-only.
+
+Roadside Market Manager remains the first app inside the Market Manager Platform family.
+
+Roadside Market Manager remains not the whole platform.
+
+Master AI remains planned only.
+
+Lab AI remains planned only.
+
+Local model integration remains planned only.
+
+master-edge-node-01 remains a planned first-wave watchdog candidate only.
+
+Roadmap entries remain planning docs, not permission to build.
+
+## Release Boundary
+
+v0.1.0 is not released in this slice.
+
+No Git tag is created in this slice.
+
+No release is published in this slice.
+
+No push to GitHub is performed in this slice.
+
+No deployment is performed in this slice.
+
+A real v0.1.0 tag/release still requires later explicit owner approval.
+
+## Not Built In This Slice
+
+No runtime server is built in this slice.
+
+No API listener is built in this slice.
+
+No network call is made in this slice.
+
+No live health check is made in this slice.
+
+No live status check is made in this slice.
+
+No database is built in this slice.
+
+No auth runtime is built in this slice.
+
+No live control actions are built in this slice.
+
+No monitoring runtime is built in this slice.
+
+No alerts are built in this slice.
+
+No outage detection runtime is built in this slice.
+
+No Pi service is built in this slice.
+
+No AI execution is built in this slice.
+
+No Master AI execution is built in this slice.
+
+No Lab AI execution is built in this slice.
+
+No model calls are built in this slice.
+
+No prompt execution is built in this slice.
+
+No memory reads are built in this slice.
+
+No memory writes are built in this slice.
+
+No local model updates are built in this slice.
+
+No edge watchdog runtime is built in this slice.
+
+No service restart is built in this slice.
+
+No self-healing is built in this slice.
+
+No Git tag is created in this slice.
+
+No release is published in this slice.
+
+No deployment is performed in this slice.
+
+No dangerous automation is built in this slice.
+
+## Next Valid Step
+
+```text
+v011-p2-s1 - Run doc smoke checks
+```
+
+## Next Phase
+
+```text
+v011-p2 - Evidence
+```

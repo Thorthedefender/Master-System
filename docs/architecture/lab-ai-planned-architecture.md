@@ -66,3 +66,41 @@ No model calls are built in this slice.
 No prompt execution is built in this slice.
 
 No dangerous automation is built in this slice.
+
+## v011-p1-s2 Architecture Update
+
+Lab AI remains planned architecture only.
+
+No Lab AI execution is built.
+
+No lab test runner is built.
+
+No result ingestion runtime is built.
+
+No autonomous validation workflow is built.
+
+Lab AI cannot approve itself.
+
+Future Lab AI work requires later Thor-approved slices.
+
+## v011-p1-s3 AI Documentation Update
+
+Lab AI remains planned architecture only.
+
+Lab AI may support future owner-approved testing, comparison, review, and proof work.
+
+Lab AI must not approve itself.
+
+Lab AI must not promote work to Master.
+
+Lab AI must not update local models.
+
+Lab AI must not bypass Thor approval.
+
+No Lab AI execution is built in this slice.
+
+No test runner is built in this slice.
+
+No result ingestion runtime is built in this slice.
+
+No autonomous validation workflow is built in this slice.

@@ -536,7 +536,7 @@
             {
               "id": "v010-p7",
               "title": "v0.1.0 Approval Lock",
-              "status": "lock_candidate",
+              "status": "approved_locked",
               "requires_thor_approval": true,
               "slices": [
                 {
@@ -581,14 +581,15 @@
                 {
                   "id": "v010-p7-s6",
                   "title": "Phase 7 approval lock",
-                  "status": "ready_for_thor_review",
+                  "status": "approved",
                   "requires_thor_approval": true,
                   "locks_phase": "v010-p7",
                   "phase_7_extended": false,
                   "next_valid_slice": "v011-p0-s1",
                   "git_tag_created": false,
                   "release_published": false,
-                  "deployment_performed": false
+                  "deployment_performed": false,
+                  "approved_by": "Thor"
                 }
               ],
               "current_slice": "v010-p7-s6",
@@ -609,9 +610,10 @@
               "release_published": false,
               "deployment_performed": false,
               "phase_7_extended": false,
-              "complete_through": "v010-p7-s5",
+              "complete_through": "v010-p7-s6",
               "lock_slice": "v010-p7-s6",
-              "next_valid_slice": "v011-p0-s1"
+              "next_valid_slice": "v011-p0-s1",
+              "approved_by": "Thor"
             }
           ]
         },
@@ -624,116 +626,159 @@
             {
               "id": "v011-p0",
               "title": "Planning",
-              "status": "locked",
+              "status": "approved_gate",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v011-p0-s1",
                   "title": "Review v0.1.0 docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s2",
                   "title": "Identify wording gaps",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s3",
                   "title": "Confirm platform-level naming",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s4",
                   "title": "Confirm no Roadside-only wording",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p0-s5",
                   "title": "Thor approval to begin",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "next_phase_started": false,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "current_slice": "v011-p0-s5",
+              "thor_approval_to_begin_gate": true,
+              "next_phase_started": false,
+              "complete_through": "v011-p0-s5"
             },
             {
               "id": "v011-p1",
               "title": "Documentation Updates",
-              "status": "locked",
+              "status": "approved",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v011-p1-s1",
                   "title": "Update README",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p1-s2",
                   "title": "Update architecture docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p1-s3",
                   "title": "Update AI docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p1-s4",
                   "title": "Update edge node docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p1-s5",
                   "title": "Update roadmap docs",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v011-p1-s6",
+                  "title": "Phase 1 approval lock",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "next_phase_started": false,
+                  "approved_by": "Thor"
                 }
-              ]
+              ],
+              "current_slice": "v011-p1-s6",
+              "roadmap_docs_updated": true,
+              "complete_through": "v011-p1-s6",
+              "phase_approval_lock": true,
+              "next_phase_started": false
             },
             {
               "id": "v011-p2",
               "title": "Evidence",
-              "status": "locked",
+              "status": "approval_lock",
               "requires_thor_approval": true,
               "slices": [
                 {
                   "id": "v011-p2-s1",
                   "title": "Run doc smoke checks",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s2",
                   "title": "Record missing text fixes",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s3",
                   "title": "Update acceptance checklist",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s4",
                   "title": "Record release evidence",
-                  "status": "locked",
-                  "requires_thor_approval": true
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
                 },
                 {
                   "id": "v011-p2-s5",
                   "title": "Thor approval gate",
-                  "status": "locked",
+                  "status": "approved",
+                  "requires_thor_approval": true,
+                  "approved_by": "Thor"
+                },
+                {
+                  "id": "v011-p2-s6",
+                  "title": "Phase 2 approval lock",
+                  "status": "ready_for_thor_review",
                   "requires_thor_approval": true
                 }
-              ]
+              ],
+              "current_slice": "v011-p2-s6",
+              "complete_through": "v011-p2-s5",
+              "phase_approval_lock": true,
+              "next_phase_started": false
             }
           ]
         },
@@ -8383,22 +8428,22 @@
     "approval_phrase": "APPROVED: v010-p0-s1"
   },
   "progress": {
-    "last_approved_slice": "v010-p7-s5",
-    "current_slice": "v010-p7-s6",
+    "last_approved_slice": "v011-p2-s5",
+    "current_slice": "v011-p2-s6",
     "current_status": "ready_for_thor_review",
     "linear_development": true,
-    "next_slice": "v011-p0-s1",
+    "next_slice": "v012-p0-s1",
     "phase_lock_candidate": "v010-p4-s9-fix1",
-    "current_phase": "v010-p7",
-    "current_phase_title": "v0.1.0 Approval Lock",
-    "next_title": "Review v0.1.0 docs",
+    "current_phase": "v011-p2",
+    "current_phase_title": "Evidence",
+    "next_title": "Review all placeholder pages",
     "phase_4_extended": false,
     "phase_4_complete_through": "v010-p4-s8",
     "roadmap_drift_corrected": true,
     "drifted_slice": "v010-p4-s9",
     "invalid_next_slice_removed": "v010-p4-s10",
     "owner_decision": "Phase 4 is not extended.",
-    "next_phase": "v011-p0",
+    "next_phase": "v012-p0",
     "next_phase_title": "Planning",
     "phase_5_extended": false,
     "phase_5_complete_through": "v010-p5-s5",
@@ -8421,7 +8466,60 @@
     "deployment_performed": false,
     "phase_7_extended": false,
     "phase_7_complete_through": "v010-p7-s5",
-    "phase_7_lock_candidate": "v010-p7-s6"
+    "phase_7_lock_candidate": "v010-p7-s6",
+    "current_version": "v011",
+    "current_version_title": "v0.1.1",
+    "v010_complete_through": "v010-p7-s6",
+    "v0_1_0_docs_reviewed": true,
+    "v0_1_0_wording_gaps_identified": true,
+    "wording_fixes_applied": false,
+    "platform_level_naming_confirmed": true,
+    "naming_fixes_applied": false,
+    "file_renames_applied": false,
+    "no_roadside_only_wording_confirmed": true,
+    "roadside_only_scope_change_applied": false,
+    "v011_p0_thor_approval_to_begin_gate": true,
+    "v011_p0_complete_through": "v011-p0-s4",
+    "next_phase_started": false,
+    "runtime_work_started": false,
+    "readme_updated_v011_p1_s1": true,
+    "architecture_docs_updated_v011_p1_s2": true,
+    "ai_docs_updated_v011_p1_s3": true,
+    "ai_execution_built": false,
+    "model_calls_built": false,
+    "memory_writes_built": false,
+    "local_model_updates_built": false,
+    "edge_node_docs_updated_v011_p1_s4": true,
+    "edge_watchdog_runtime_built": false,
+    "monitoring_runtime_built": false,
+    "alert_runtime_built": false,
+    "pi_service_built": false,
+    "outage_detection_runtime_built": false,
+    "service_restart_built": false,
+    "self_healing_built": false,
+    "roadmap_docs_updated_v011_p1_s5": true,
+    "roadmap_entries_are_permission_to_build": false,
+    "next_slices_begin_automatically": false,
+    "v011_p1_phase_1_approval_lock": true,
+    "v011_p1_complete_through": "v011-p1-s5",
+    "doc_smoke_checks_ready_v011_p2_s1": true,
+    "doc_smoke_checks_owner_run_required": true,
+    "missing_text_fixes_recorded_v011_p2_s2": true,
+    "blocking_missing_text_fix_applied": false,
+    "broad_documentation_rewrite_applied": false,
+    "roadside_only_scope_correction_applied": false,
+    "platform_naming_correction_applied": false,
+    "acceptance_checklist_updated_v011_p2_s3": true,
+    "owner_final_acceptance_required": true,
+    "release_acceptance_granted": false,
+    "runtime_acceptance_granted": false,
+    "deployment_acceptance_granted": false,
+    "release_evidence_recorded_v011_p2_s4": true,
+    "github_push_performed": false,
+    "thor_approval_gate_recorded_v011_p2_s5": true,
+    "thor_approval_gate_locked": false,
+    "v011_p2_phase_2_approval_lock": true,
+    "v011_p2_complete_through": "v011-p2-s5"
   },
   "tracking_files": {
     "missing_deferred_v0_2_plus_markdown": "docs/planning/missing-deferred-v0.2-plus.md",
@@ -8608,6 +8706,48 @@
     "tag_release_plan_v010_p7_s5": "docs/releases/v0.1.0-tag-release-plan.md",
     "release_gate_review_v010_p7_s5": "docs/smoke/v010-p7-s5-release-gate-review.md",
     "phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md",
-    "phase_7_lock_evidence": "docs/progress/v010-p7-s6-evidence.md"
+    "phase_7_lock_evidence": "docs/progress/v010-p7-s6-evidence.md",
+    "v0_1_0_doc_review_v011_p0_s1": "docs/reviews/v0.1.0-doc-review.md",
+    "v011_p0_s1_doc_review_check": "docs/smoke/v011-p0-s1-doc-review-check.md",
+    "v0_1_0_wording_gaps_v011_p0_s2": "docs/reviews/v0.1.0-wording-gaps.md",
+    "v011_p0_s2_wording_gaps_check": "docs/smoke/v011-p0-s2-wording-gaps-check.md",
+    "platform_level_naming_confirmation_v011_p0_s3": "docs/reviews/platform-level-naming-confirmation.md",
+    "v011_p0_s3_platform_naming_check": "docs/smoke/v011-p0-s3-platform-naming-check.md",
+    "no_roadside_only_wording_confirmation_v011_p0_s4": "docs/reviews/no-roadside-only-wording-confirmation.md",
+    "v011_p0_s4_no_roadside_only_check": "docs/smoke/v011-p0-s4-no-roadside-only-check.md",
+    "v011_p0_thor_approval_to_begin_gate": "docs/governance/v011-p0-thor-approval-to-begin.md",
+    "v011_p0_s5_thor_approval_to_begin_check": "docs/smoke/v011-p0-s5-thor-approval-to-begin-check.md",
+    "v011_p1_s1_readme_update_review": "docs/reviews/v011-p1-s1-readme-update-review.md",
+    "v011_p1_s1_readme_update_check": "docs/smoke/v011-p1-s1-readme-update-check.md",
+    "v011_p1_s2_architecture_update_review": "docs/reviews/v011-p1-s2-architecture-update-review.md",
+    "v011_p1_s2_architecture_update_check": "docs/smoke/v011-p1-s2-architecture-update-check.md",
+    "v011_p1_s3_ai_docs_update_review": "docs/reviews/v011-p1-s3-ai-docs-update-review.md",
+    "v011_p1_s3_ai_docs_update_check": "docs/smoke/v011-p1-s3-ai-docs-update-check.md",
+    "v011_p1_s4_edge_node_docs_update_review": "docs/reviews/v011-p1-s4-edge-node-docs-update-review.md",
+    "v011_p1_s4_edge_node_docs_update_check": "docs/smoke/v011-p1-s4-edge-node-docs-update-check.md",
+    "v011_roadmap_docs_update": "docs/roadmap/v011-roadmap-docs-update.md",
+    "v011_p1_s5_roadmap_docs_update_review": "docs/reviews/v011-p1-s5-roadmap-docs-update-review.md",
+    "v011_p1_s5_roadmap_docs_update_check": "docs/smoke/v011-p1-s5-roadmap-docs-update-check.md",
+    "v011_p1_phase_1_approval_lock": "docs/governance/v011-p1-phase-1-approval-lock.md",
+    "v011_p1_s6_phase_1_approval_lock_review": "docs/reviews/v011-p1-s6-phase-1-approval-lock-review.md",
+    "v011_p1_s6_phase_1_approval_lock_check": "docs/smoke/v011-p1-s6-phase-1-approval-lock-check.md",
+    "v011_p2_s1_doc_smoke_check_plan": "docs/smoke/v011-p2-s1-doc-smoke-check-plan.md",
+    "v011_p2_s1_doc_smoke_check_review": "docs/reviews/v011-p2-s1-doc-smoke-check-review.md",
+    "v011_p2_s1_doc_smoke_check": "docs/smoke/v011-p2-s1-doc-smoke-check.md",
+    "v011_p2_s2_missing_text_fixes_record": "docs/validation/v011-p2-s2-missing-text-fixes-record.md",
+    "v011_p2_s2_missing_text_fixes_review": "docs/reviews/v011-p2-s2-missing-text-fixes-review.md",
+    "v011_p2_s2_missing_text_fixes_check": "docs/smoke/v011-p2-s2-missing-text-fixes-check.md",
+    "v011_owner_acceptance_checklist": "docs/acceptance-tests/v011-owner-acceptance-checklist.md",
+    "v011_p2_s3_acceptance_checklist_review": "docs/reviews/v011-p2-s3-acceptance-checklist-review.md",
+    "v011_p2_s3_acceptance_checklist_check": "docs/smoke/v011-p2-s3-acceptance-checklist-check.md",
+    "v011_p2_s4_release_evidence_record": "docs/evidence/v011-p2-s4-release-evidence-record.md",
+    "v011_p2_s4_release_evidence_review": "docs/reviews/v011-p2-s4-release-evidence-review.md",
+    "v011_p2_s4_release_evidence_check": "docs/smoke/v011-p2-s4-release-evidence-check.md",
+    "v011_p2_s5_thor_approval_gate": "docs/governance/v011-p2-s5-thor-approval-gate.md",
+    "v011_p2_s5_thor_approval_gate_review": "docs/reviews/v011-p2-s5-thor-approval-gate-review.md",
+    "v011_p2_s5_thor_approval_gate_check": "docs/smoke/v011-p2-s5-thor-approval-gate-check.md",
+    "v011_p2_phase_2_approval_lock": "docs/governance/v011-p2-phase-2-approval-lock.md",
+    "v011_p2_s6_phase_2_approval_lock_review": "docs/reviews/v011-p2-s6-phase-2-approval-lock-review.md",
+    "v011_p2_s6_phase_2_approval_lock_check": "docs/smoke/v011-p2-s6-phase-2-approval-lock-check.md"
   }
 }

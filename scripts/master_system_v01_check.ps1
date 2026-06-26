@@ -157,9 +157,9 @@ CheckText "docs\acceptance-tests\phase-6-architecture-acceptance-checklist.md" "
 
 Write-Host ""
 Write-Host "Checking JSON contracts and roadmap"
-CheckJsonText "full-roadmap.json" '"current_phase": "v010-p7"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v010-p7-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v010-p7-s5"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v011-p2"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v011-p2-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v011-p2-s5"'
 CheckJsonText "apps\master-system\api\routes\health\response.json" '"runtime_implemented": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"ai_execution_enabled": false'
 CheckJsonText "apps\master-system\route-contracts\ai-lab-edge-api-routes.json" '"edge_watchdog_checks_enabled": false'
@@ -171,6 +171,132 @@ CheckPath "scripts\master_system_v01_check.ps1"
 CheckPath "scripts\master_system_smoke_check.cmd"
 CheckPath "scripts\master_system_smoke_check.ps1"
 CheckPath "docs\governance\phase-7-approval-lock.md"
+CheckPath "docs\reviews\v0.1.0-doc-review.md"
+CheckPath "docs\reviews\v0.1.0-wording-gaps.md"
+CheckPath "docs\reviews\platform-level-naming-confirmation.md"
+CheckPath "docs\reviews\no-roadside-only-wording-confirmation.md"
+CheckPath "docs\governance\v011-p0-thor-approval-to-begin.md"
+CheckText "README.md" "## v011-p1-s1 README Update"
+CheckText "docs\architecture\master-system-overview.md" "## v011-p1-s2 Architecture Update"
+CheckText "docs\ai\master-ai-boundary.md" "Master AI must not approve itself"
+CheckText "docs\edge\master-edge-node-01-boundary.md" "master-edge-node-01 is not the Master System"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "v011-p1-s5 - Update roadmap docs"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1-s6 - Phase 1 approval lock"
+CheckText "docs\smoke\v011-p2-s1-doc-smoke-check-plan.md" "v011-p2-s1 - Run doc smoke checks"
+CheckText "docs\validation\v011-p2-s2-missing-text-fixes-record.md" "v011-p2-s2 - Record missing text fixes"
+CheckText "docs\acceptance-tests\v011-owner-acceptance-checklist.md" "v011-p2-s3 - Update acceptance checklist"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "v011-p2-s4 - Record release evidence"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "v011-p2-s5 - Thor approval gate"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "v011-p2-s6 - Phase 2 approval lock"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "v011-p2 is locked complete through v011-p2-s5"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v011-p2-phase-2-approval-lock.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"v011_p2_phase_2_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v011_p2_complete_through": "v011-p2-s5"'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "APPROVED: v011-p2-s5"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "Passing checks alone does not approve this gate"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "v0.1.0 is not released in this slice"
+CheckText "docs\governance\v011-p2-s5-thor-approval-gate.md" "No Git tag is created in this slice"
+CheckJsonText "full-roadmap.json" '"thor_approval_gate_recorded_v011_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"thor_approval_gate_locked": false'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "v0.1.0 is not released in this slice"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "No Git tag is created in this slice"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "No release is published in this slice"
+CheckText "docs\evidence\v011-p2-s4-release-evidence-record.md" "Release evidence must not be confused with release execution"
+CheckJsonText "full-roadmap.json" '"release_evidence_recorded_v011_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'
+CheckJsonText "full-roadmap.json" '"release_published": false'
+CheckText "docs\acceptance-tests\v011-owner-acceptance-checklist.md" "Owner acceptance must be explicit"
+CheckText "docs\acceptance-tests\v011-owner-acceptance-checklist.md" "Passing checks alone does not approve release"
+CheckJsonText "full-roadmap.json" '"acceptance_checklist_updated_v011_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"owner_final_acceptance_required": true'
+CheckJsonText "full-roadmap.json" '"release_acceptance_granted": false'
+CheckText "docs\validation\v011-p2-s2-missing-text-fixes-record.md" "No blocking missing text fix is applied in this slice"
+CheckText "docs\validation\v011-p2-s2-missing-text-fixes-record.md" "Missing text fixes must be small, explicit, reviewable, and owner-approved"
+CheckJsonText "full-roadmap.json" '"missing_text_fixes_recorded_v011_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"blocking_missing_text_fix_applied": false'
+CheckJsonText "full-roadmap.json" '"broad_documentation_rewrite_applied": false'
+CheckText "docs\smoke\v011-p2-s1-doc-smoke-check-plan.md" "Doc smoke checks are ready for Thor to run"
+CheckText "docs\smoke\v011-p2-s1-doc-smoke-check-plan.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"doc_smoke_checks_ready_v011_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"doc_smoke_checks_owner_run_required": true'
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "v011-p1 is locked complete through v011-p1-s5"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "The next phase does not begin automatically"
+CheckText "docs\governance\v011-p1-phase-1-approval-lock.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"v011_p1_phase_1_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v011_p1_complete_through": "v011-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "Roadmap entries are not permission to build"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "Next slices do not begin automatically"
+CheckText "docs\roadmap\v011-roadmap-docs-update.md" "No runtime server is built in this slice"
+CheckJsonText "full-roadmap.json" '"roadmap_docs_updated_v011_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"roadmap_entries_are_permission_to_build": false'
+CheckJsonText "full-roadmap.json" '"next_slices_begin_automatically": false'
+CheckText "docs\edge\master-edge-node-01-boundary.md" "Raspberry Pi 2 candidate"
+CheckText "docs\edge\outage-alert-boundary.md" "Master System down detection must not rely only on the Master System"
+CheckText "docs\edge\restart-and-self-healing-boundary.md" "No self-healing service is built"
+CheckJsonText "full-roadmap.json" '"edge_node_docs_updated_v011_p1_s4": true'
+CheckJsonText "full-roadmap.json" '"edge_watchdog_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"monitoring_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"alert_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"pi_service_built": false'
+CheckJsonText "full-roadmap.json" '"service_restart_built": false'
+CheckJsonText "full-roadmap.json" '"self_healing_built": false'
+CheckText "docs\ai\lab-ai-boundary.md" "Lab AI must not approve itself"
+CheckText "docs\ai\local-model-boundary.md" "Local models must not be silently changed"
+CheckText "docs\ai\ai-handoff-boundary.md" "Local -> Master -> Lab -> Thor Approve -> Master -> Local Model"
+CheckText "docs\ai\ai-risk-rollback-boundary.md" "No dangerous automation is built"
+CheckJsonText "full-roadmap.json" '"ai_docs_updated_v011_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"ai_execution_built": false'
+CheckJsonText "full-roadmap.json" '"model_calls_built": false'
+CheckJsonText "full-roadmap.json" '"memory_writes_built": false'
+CheckJsonText "full-roadmap.json" '"local_model_updates_built": false'
+CheckText "docs\architecture\master-system-overview.md" "Master System remains platform-level, not Roadside-only"
+CheckText "docs\architecture\client-server-boundary.md" "No runtime server is built"
+CheckText "docs\architecture\data-boundary.md" "No database is built"
+CheckText "docs\architecture\master-ai-planned-architecture.md" "No Master AI execution is built"
+CheckJsonText "full-roadmap.json" '"architecture_docs_updated_v011_p1_s2": true'
+CheckText "README.md" "Master System is platform-level, not Roadside-only"
+CheckText "README.md" "Roadside Market Manager is not the whole platform"
+CheckText "README.md" "v0.1.0 is not released in this slice"
+CheckText "README.md" "The current foundation does not contain a runtime server"
+CheckJsonText "full-roadmap.json" '"readme_updated_v011_p1_s1": true'
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "v011-p0-s5 - Thor approval to begin"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Thor approval is required before beginning the next v011 phase"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "Passing checks alone does not begin the next phase"
+CheckText "docs\governance\v011-p0-thor-approval-to-begin.md" "The next phase does not begin automatically"
+CheckJsonText "full-roadmap.json" '"v011_p0_thor_approval_to_begin_gate": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"runtime_work_started": false'
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "v011-p0-s4 - Confirm no Roadside-only wording"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "No Roadside-only Master System wording confirmed"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "Master System must not be described as Roadside-only"
+CheckText "docs\reviews\no-roadside-only-wording-confirmation.md" "Roadside Market Manager must not be described as the whole platform"
+CheckJsonText "full-roadmap.json" '"no_roadside_only_wording_confirmed": true'
+CheckJsonText "full-roadmap.json" '"roadside_only_scope_change_applied": false'
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "v011-p0-s3 - Confirm platform-level naming"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Market Manager Platform is the overall platform/family name"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Master System is platform-level, not Roadside-only"
+CheckText "docs\reviews\platform-level-naming-confirmation.md" "Roadside Market Manager is not the whole platform"
+CheckJsonText "full-roadmap.json" '"platform_level_naming_confirmed": true'
+CheckJsonText "full-roadmap.json" '"naming_fixes_applied": false'
+CheckJsonText "full-roadmap.json" '"file_renames_applied": false'
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "v011-p0-s2 - Identify wording gaps"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "Wording gaps identified"
+CheckText "docs\reviews\v0.1.0-wording-gaps.md" "No wording fixes are applied in this slice"
+CheckJsonText "full-roadmap.json" '"v0_1_0_wording_gaps_identified": true'
+CheckJsonText "full-roadmap.json" '"wording_fixes_applied": false'
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v011-p0-s1 - Review v0.1.0 docs"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 docs reviewed"
+CheckText "docs\reviews\v0.1.0-doc-review.md" "v0.1.0 is not released in this slice"
+CheckJsonText "full-roadmap.json" '"current_version": "v011"'
+CheckJsonText "full-roadmap.json" '"v010_complete_through": "v010-p7-s6"'
+CheckJsonText "full-roadmap.json" '"v0_1_0_docs_reviewed": true'
 CheckText "docs\governance\phase-7-approval-lock.md" "Phase 7 is complete through v010-p7-s5"
 CheckText "docs\governance\phase-7-approval-lock.md" "v0.1.0 is not released by this lock slice"
 CheckJsonText "full-roadmap.json" '"phase_7_extended": false'

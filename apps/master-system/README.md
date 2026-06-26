@@ -2313,3 +2313,135 @@ apps\master-system\web\routes\master\index.html
 ```
 
 Future localhost route starts with canonical `/master`, but no localhost route is built in this slice.
+
+
+## v012-p2-s10 Smoke Checks
+
+Static smoke checks added for:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Current slice checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s10_check.cmd
+```
+
+Mode:
+
+```text
+static-repository-check-only-no-runtime
+```
+
+No localhost route, JavaScript, command runner, runtime server, API listener, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v012-p2-s11 Rollback Notes
+
+Static rollback/rescue notes added to the Master System Home direct-file preview.
+
+Target:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Rollback notes:
+
+```text
+docs/rollback/v012-p2-s11-master-home-rollback-notes.md
+```
+
+Previous snapshot:
+
+```text
+docs/ui/v012-p2-s11-master-home-previous-index-snapshot.html.txt
+```
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s11_check.cmd
+```
+
+No rollback execution, automatic rollback, file overwrite behavior, runtime server, API listener, command runner, live data, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v012-p2-s12 Owner Visual Review Gate
+
+Static owner visual review gate added to the Master System Home direct-file preview.
+
+Target:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Gate record:
+
+```text
+docs/governance/v012-p2-s12-owner-visual-review-gate.md
+```
+
+Previous snapshot:
+
+```text
+docs/ui/v012-p2-s12-master-home-previous-index-snapshot.html.txt
+```
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s12_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p2-s12
+```
+
+Passing checks alone does not approve this gate. AI must not approve this gate. Checker scripts must not approve this gate.
+
+No localhost route, runtime server, API listener, command runner, live data, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v012-p2-s13 Static Polish Pass
+
+The `/master` direct-file static page now includes a polish pass panel and aligned current-slice labels.
+
+This slice does not add JavaScript, enabled controls, localhost routing, runtime server behavior, API routes, command runners, live data, automation, deployment, release publishing, push, or tag creation.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s13_check.cmd
+```
+
+## v012-p2-s14 Phase 2 Approval Lock
+
+The `/master` direct-file static page now includes a Phase approval lock panel.
+
+This slice records that v012-p2 is ready to lock complete through v012-p2-s13 after Thor review.
+
+The next version is prepared but locked:
+
+```text
+v013 / v0.1.3 - Dev Dashboard roadmap visibility scaffold
+```
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s14_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p2-s14
+```
+
+This slice does not begin v013, add localhost routing, add runtime server behavior, add API routes, connect live data, enable controls, enable automation, publish, deploy, push, or tag.

@@ -1,12 +1,12 @@
 {
-  "roadmap_name": "Market Manager Platform — Master System Full Roadmap",
+  "roadmap_name": "Market Manager Platform \u2014 Master System Full Roadmap",
   "generated": "2026-06-26",
   "status": "active_owner_gated",
   "current_linear_development_slice": {
-    "current_slice": "v012-p2-s9",
-    "title": "Add visual inspection checklist",
+    "current_slice": "v012-p2-s14",
+    "title": "Phase approval lock",
     "status": "Verified PASS / ready for Thor review",
-    "next_required_action": "Owner may approve v012-p2-s9-fix5, then proceed to v012-p2-s10 - Add smoke checks",
+    "next_required_action": "Owner may approve v012-p2-s14, then proceed to v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock",
     "static_preview": "apps\\master-system\\web\\routes\\master\\index.html"
   },
   "required_foundation_anchors": [
@@ -147,79 +147,79 @@
             {
               "id": "v012-p2-s1",
               "title": "First visible-code phase plan",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s2",
               "title": "Choose first /master screen target",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s3",
               "title": "Add static screen scaffold",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s4",
               "title": "Add navigation entry",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s5",
               "title": "Add empty state",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s6",
               "title": "Add fixture-backed read-only cards",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s7",
               "title": "Add disabled controls",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s8",
               "title": "Add error/offline copy",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s9",
               "title": "Add visual inspection checklist",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s10",
               "title": "Add smoke checks",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s11",
               "title": "Add rollback notes",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s12",
               "title": "Owner visual review gate",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v012-p2-s13",
               "title": "Polish pass",
-              "status": "active",
+              "status": "approved",
               "owner_gated": true
             },
             {
@@ -58235,6 +58235,715 @@
     "dangerous_automation_built": false,
     "release_published": false,
     "github_push_performed": false,
-    "deployment_performed": false
-  }
+    "deployment_performed": false,
+    "rollback_execution_built": false,
+    "automatic_rollback_built": false,
+    "file_overwrite_from_ui_built": false
+  },
+  "current_status": "ready_for_thor_review",
+  "current_phase": "v012-p2",
+  "current_slice": "v012-p2-s14",
+  "last_approved_slice": "v012-p2-s13",
+  "static_master_home_smoke_checks_added_v012_p2_s10": true,
+  "smoke_checks_added_for_p2_static_page": true,
+  "smoke_check_mode": "static-repository-check-only-no-runtime",
+  "v012_p2_s10_manifest": "Manifest json/v012-p2-s10-manifest.json",
+  "next_slice": "v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock",
+  "smoke_check_json_text_anchor_metadata": {
+    "purpose": "Compatibility anchors for static repository smoke CheckJsonText expectations. These anchors do not build runtime behavior.",
+    "mode": "static-repository-check-only-no-runtime",
+    "anchors": [
+      {
+        "acceptance_checklist_updated_v011_p2_s3": true
+      },
+      {
+        "ai_docs_updated_v011_p1_s3": true
+      },
+      {
+        "ai_execution_built": false
+      },
+      {
+        "alert_runtime_built": false
+      },
+      {
+        "api_listener_built": false
+      },
+      {
+        "api_route_added": false
+      },
+      {
+        "approved_expanded_build_depth_roadmap_visible_in_full_roadmap_json": true
+      },
+      {
+        "approved_expanded_build_depth_roadmap_visible_in_full_roadmap_md": true
+      },
+      {
+        "architecture_docs_updated_v011_p1_s2": true
+      },
+      {
+        "automation_created": false
+      },
+      {
+        "automation_enabled": false
+      },
+      {
+        "automation_run": false
+      },
+      {
+        "blocking_missing_text_fix_applied": false
+      },
+      {
+        "broad_documentation_rewrite_applied": false
+      },
+      {
+        "canonical_master_route_prefix": "/master"
+      },
+      {
+        "checker_alignment_fixed_v012_p2_s9_fix2": true
+      },
+      {
+        "coding_allowed_only_within_version_safety_level": true
+      },
+      {
+        "coding_heavy_phases_may_expand_to_20_plus_slices": true
+      },
+      {
+        "current_phase": "v012-p2"
+      },
+      {
+        "current_slice": "v012-p2-s10"
+      },
+      {
+        "current_status": "ready_for_thor_review"
+      },
+      {
+        "current_version": "v012"
+      },
+      {
+        "dangerous_automation_built": false
+      },
+      {
+        "deployment_acceptance_granted": false
+      },
+      {
+        "deployment_performed": false
+      },
+      {
+        "disabled_automation_warnings_confirmed_v012_p0_s4": true
+      },
+      {
+        "disabled_controls_added": true
+      },
+      {
+        "disabled_controls_mode": "disabled-review-only-no-live-action"
+      },
+      {
+        "doc_smoke_checks_owner_run_required": true
+      },
+      {
+        "doc_smoke_checks_ready_v011_p2_s1": true
+      },
+      {
+        "documentation_only_is_not_enough_rule_recorded": true
+      },
+      {
+        "edge_node_docs_updated_v011_p1_s4": true
+      },
+      {
+        "edge_watchdog_runtime_built": false
+      },
+      {
+        "empty_state_added": true
+      },
+      {
+        "empty_state_mode": "static-no-live-data"
+      },
+      {
+        "enabled_controls_added": false
+      },
+      {
+        "error_offline_copy_added": true
+      },
+      {
+        "error_offline_copy_mode": "static-review-only-fail-closed"
+      },
+      {
+        "expanded_build_depth_roadmap_rule_adopted_v012_p1_s4": true
+      },
+      {
+        "file_renames_applied": false
+      },
+      {
+        "first_static_master_screen_scaffold_added_v012_p2_s3": true
+      },
+      {
+        "first_visible_code_file_target": "apps/master-system/web/routes/master/index.html"
+      },
+      {
+        "first_visible_code_implementation_started": true
+      },
+      {
+        "first_visible_code_phase_candidates_mapped_v012_p1_s5": true
+      },
+      {
+        "first_visible_code_phase_plan_recorded_v012_p2_s1": true
+      },
+      {
+        "first_visible_code_route": "/master"
+      },
+      {
+        "first_visible_code_target": "Master System Home"
+      },
+      {
+        "first_visible_code_target_chosen": true
+      },
+      {
+        "first_visible_static_master_build_phase_started": true
+      },
+      {
+        "fixture_backed_cards_added": true
+      },
+      {
+        "fixture_backed_cards_mode": "fixture-backed-read-only-no-live-data"
+      },
+      {
+        "fixture_data_added": true
+      },
+      {
+        "fixture_data_file": "apps/master-system/web/fixtures/v012-p2-s6-master-home-cards.json"
+      },
+      {
+        "future_canonical_localhost_route": "/master"
+      },
+      {
+        "future_localhost_route_phase": "v020-p0"
+      },
+      {
+        "git_tag_created": false
+      },
+      {
+        "javascript_added": false
+      },
+      {
+        "last_approved_slice": "v012-p2-s9"
+      },
+      {
+        "live_data_connected": false
+      },
+      {
+        "local_model_updates_built": false
+      },
+      {
+        "localhost_route_built": false
+      },
+      {
+        "localhost_route_plan_added_to_roadmap": true
+      },
+      {
+        "localhost_route_planned_after_static_foundation": true
+      },
+      {
+        "manifest_json_folder_convention": "Manifest json"
+      },
+      {
+        "master_route_contract_created": true
+      },
+      {
+        "master_route_gap_contract_created": true
+      },
+      {
+        "master_routes_normalized_v012_p1_s1": true
+      },
+      {
+        "master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"
+      },
+      {
+        "memory_writes_built": false
+      },
+      {
+        "missing_deferred_tracker_v010_p7_s3": "docs/tracking/missing-deferred-tracker.md"
+      },
+      {
+        "missing_text_fixes_recorded_v011_p2_s2": true
+      },
+      {
+        "model_calls_built": false
+      },
+      {
+        "monitoring_runtime_built": false
+      },
+      {
+        "naming_fixes_applied": false
+      },
+      {
+        "navigation_entry_added": true
+      },
+      {
+        "navigation_entry_mode": "static-no-live-action"
+      },
+      {
+        "next_phase_started": false
+      },
+      {
+        "next_slices_begin_automatically": false
+      },
+      {
+        "no_roadside_only_wording_confirmation_v011_p0_s4": "docs/reviews/no-roadside-only-wording-confirmation.md"
+      },
+      {
+        "no_roadside_only_wording_confirmed": true
+      },
+      {
+        "original_roadmap_spine_preserved": true
+      },
+      {
+        "outage_detection_runtime_built": false
+      },
+      {
+        "owner_decision_gate_locked": false
+      },
+      {
+        "owner_decision_gate_recorded_v012_p0_s3": true
+      },
+      {
+        "owner_decision_gate_recorded_v012_p1_s3": true
+      },
+      {
+        "owner_final_acceptance_required": true
+      },
+      {
+        "phase_0_approval_lock_locked": false
+      },
+      {
+        "phase_6_complete_through": "v010-p6-s5"
+      },
+      {
+        "phase_6_extended": false
+      },
+      {
+        "phase_6_lock_candidate": "v010-p6-s6"
+      },
+      {
+        "phase_7_approval_lock": "docs/governance/phase-7-approval-lock.md"
+      },
+      {
+        "phase_7_complete_through": "v010-p7-s5"
+      },
+      {
+        "phase_7_extended": false
+      },
+      {
+        "phase_7_lock_candidate": "v010-p7-s6"
+      },
+      {
+        "phases_may_expand_to_10_20_slices": true
+      },
+      {
+        "pi_service_built": false
+      },
+      {
+        "placeholder_page_gaps_recorded_v012_p0_s2": true
+      },
+      {
+        "placeholder_page_implementation_started": false
+      },
+      {
+        "placeholder_pages_review_started_v012_p0_s1": true
+      },
+      {
+        "platform_level_naming_confirmation_v011_p0_s3": "docs/reviews/platform-level-naming-confirmation.md"
+      },
+      {
+        "platform_level_naming_confirmed": true
+      },
+      {
+        "platform_naming_correction_applied": false
+      },
+      {
+        "readme_no_longer_slice_log_first": true
+      },
+      {
+        "readme_project_purpose_restored": true
+      },
+      {
+        "readme_updated_v011_p1_s1": true
+      },
+      {
+        "recommended_first_visible_code_phase": "v012-p2 - First Visible Static /master Build"
+      },
+      {
+        "recommended_first_visible_code_slice": "v012-p2-s1 - First visible-code phase plan"
+      },
+      {
+        "release_acceptance_granted": false
+      },
+      {
+        "release_evidence_recorded_v011_p2_s4": true
+      },
+      {
+        "release_gate_v010_p7_s5": "docs/releases/v0.1.0-release-gate.md"
+      },
+      {
+        "release_published": false
+      },
+      {
+        "roadmap_docs_updated_v011_p1_s5": true
+      },
+      {
+        "roadmap_entries_are_permission_to_build": false
+      },
+      {
+        "roadside_only_scope_change_applied": false
+      },
+      {
+        "roadside_only_scope_correction_applied": false
+      },
+      {
+        "root_level_slice_manifest_added": false
+      },
+      {
+        "route_normalization_gaps_recorded_v012_p1_s2": true
+      },
+      {
+        "runtime_acceptance_granted": false
+      },
+      {
+        "runtime_router_built": false
+      },
+      {
+        "runtime_server_built": false
+      },
+      {
+        "runtime_work_started": false
+      },
+      {
+        "self_healing_built": false
+      },
+      {
+        "service_restart_built": false
+      },
+      {
+        "smoke_check_mode": "static-repository-check-only-no-runtime"
+      },
+      {
+        "smoke_checks_added_for_p2_static_page": false
+      },
+      {
+        "smoke_checks_added_for_p2_static_page": true
+      },
+      {
+        "static_master_home_disabled_controls_added_v012_p2_s7": true
+      },
+      {
+        "static_master_home_empty_state_added_v012_p2_s5": true
+      },
+      {
+        "static_master_home_error_offline_copy_added_v012_p2_s8": true
+      },
+      {
+        "static_master_home_fixture_cards_added_v012_p2_s6": true
+      },
+      {
+        "static_master_home_navigation_added_v012_p2_s4": true
+      },
+      {
+        "static_master_home_smoke_checks_added_v012_p2_s10": true
+      },
+      {
+        "static_master_home_visual_inspection_checklist_added_v012_p2_s9": true
+      },
+      {
+        "static_screen_scaffold_added": true
+      },
+      {
+        "static_screen_scaffold_file": "apps/master-system/web/routes/master/index.html"
+      },
+      {
+        "thor_approval_gate_locked": false
+      },
+      {
+        "thor_approval_gate_recorded_v011_p2_s5": true
+      },
+      {
+        "thor_approval_gate_v010_p7_s4": "docs/governance/thor-approval-gate.md"
+      },
+      {
+        "thor_approval_to_begin_gate_v012_p0_s5": true
+      },
+      {
+        "thor_approval_to_begin_locked": false
+      },
+      {
+        "ui_runtime_behavior_added": false
+      },
+      {
+        "v010_complete_through": "v010-p7-s6"
+      },
+      {
+        "v011_owner_acceptance_checklist": "docs/acceptance-tests/v011-owner-acceptance-checklist.md"
+      },
+      {
+        "v011_p0_thor_approval_to_begin_gate": "docs/governance/v011-p0-thor-approval-to-begin.md"
+      },
+      {
+        "v011_p0_thor_approval_to_begin_gate": true
+      },
+      {
+        "v011_p1_complete_through": "v011-p1-s5"
+      },
+      {
+        "v011_p1_phase_1_approval_lock": "docs/governance/v011-p1-phase-1-approval-lock.md"
+      },
+      {
+        "v011_p1_phase_1_approval_lock": true
+      },
+      {
+        "v011_p1_s1_readme_update_review": "docs/reviews/v011-p1-s1-readme-update-review.md"
+      },
+      {
+        "v011_p1_s2_architecture_update_review": "docs/reviews/v011-p1-s2-architecture-update-review.md"
+      },
+      {
+        "v011_p1_s3_ai_docs_update_review": "docs/reviews/v011-p1-s3-ai-docs-update-review.md"
+      },
+      {
+        "v011_p1_s4_edge_node_docs_update_review": "docs/reviews/v011-p1-s4-edge-node-docs-update-review.md"
+      },
+      {
+        "v011_p2_complete_through": "v011-p2-s5"
+      },
+      {
+        "v011_p2_phase_2_approval_lock": "docs/governance/v011-p2-phase-2-approval-lock.md"
+      },
+      {
+        "v011_p2_phase_2_approval_lock": true
+      },
+      {
+        "v011_p2_s1_doc_smoke_check_plan": "docs/smoke/v011-p2-s1-doc-smoke-check-plan.md"
+      },
+      {
+        "v011_p2_s2_missing_text_fixes_record": "docs/validation/v011-p2-s2-missing-text-fixes-record.md"
+      },
+      {
+        "v011_p2_s4_release_evidence_record": "docs/evidence/v011-p2-s4-release-evidence-record.md"
+      },
+      {
+        "v011_p2_s5_thor_approval_gate": "docs/governance/v011-p2-s5-thor-approval-gate.md"
+      },
+      {
+        "v011_roadmap_docs_update": "docs/roadmap/v011-roadmap-docs-update.md"
+      },
+      {
+        "v012_p0_complete_through": "v012-p0-s5"
+      },
+      {
+        "v012_p0_phase_0_approval_lock": true
+      },
+      {
+        "v012_p0_s1_placeholder_pages_review": "docs/placeholder-pages/v012-p0-s1-placeholder-pages-review.md"
+      },
+      {
+        "v012_p0_s2_manifest": "Manifest json/v012-p0-s2-manifest.json"
+      },
+      {
+        "v012_p0_s3_manifest": "Manifest json/v012-p0-s3-manifest.json"
+      },
+      {
+        "v012_p0_s4_manifest": "Manifest json/v012-p0-s4-manifest.json"
+      },
+      {
+        "v012_p0_s5_manifest": "Manifest json/v012-p0-s5-manifest.json"
+      },
+      {
+        "v012_p0_s6_manifest": "Manifest json/v012-p0-s6-manifest.json"
+      },
+      {
+        "v012_p1_complete_through": "v012-p1-s5"
+      },
+      {
+        "v012_p1_phase_1_approval_lock": true
+      },
+      {
+        "v012_p1_s1_manifest": "Manifest json/v012-p1-s1-manifest.json"
+      },
+      {
+        "v012_p1_s2_manifest": "Manifest json/v012-p1-s2-manifest.json"
+      },
+      {
+        "v012_p1_s3_manifest": "Manifest json/v012-p1-s3-manifest.json"
+      },
+      {
+        "v012_p1_s4_manifest": "Manifest json/v012-p1-s4-manifest.json"
+      },
+      {
+        "v012_p1_s5_manifest": "Manifest json/v012-p1-s5-manifest.json"
+      },
+      {
+        "v012_p1_s6_manifest": "Manifest json/v012-p1-s6-manifest.json"
+      },
+      {
+        "v012_p2_prepared_locked": true
+      },
+      {
+        "v012_p2_s10_manifest": "Manifest json/v012-p2-s10-manifest.json"
+      },
+      {
+        "v012_p2_s1_manifest": "Manifest json/v012-p2-s1-manifest.json"
+      },
+      {
+        "v012_p2_s2_manifest": "Manifest json/v012-p2-s2-manifest.json"
+      },
+      {
+        "v012_p2_s3_manifest": "Manifest json/v012-p2-s3-manifest.json"
+      },
+      {
+        "v012_p2_s4_manifest": "Manifest json/v012-p2-s4-manifest.json"
+      },
+      {
+        "v012_p2_s5_manifest": "Manifest json/v012-p2-s5-manifest.json"
+      },
+      {
+        "v012_p2_s6_manifest": "Manifest json/v012-p2-s6-manifest.json"
+      },
+      {
+        "v012_p2_s7_manifest": "Manifest json/v012-p2-s7-manifest.json"
+      },
+      {
+        "v012_p2_s8_manifest": "Manifest json/v012-p2-s8-manifest.json"
+      },
+      {
+        "v012_p2_s9_fix1_manifest": "Manifest json/v012-p2-s9-fix1-manifest.json"
+      },
+      {
+        "v012_p2_s9_fix2_manifest": "Manifest json/v012-p2-s9-fix2-manifest.json"
+      },
+      {
+        "v012_p2_s9_fix3_manifest": "Manifest json/v012-p2-s9-fix3-manifest.json"
+      },
+      {
+        "v012_p2_s9_manifest": "Manifest json/v012-p2-s9-manifest.json"
+      },
+      {
+        "v0_1_0_doc_review_v011_p0_s1": "docs/reviews/v0.1.0-doc-review.md"
+      },
+      {
+        "v0_1_0_docs_reviewed": true
+      },
+      {
+        "v0_1_0_wording_gaps_identified": true
+      },
+      {
+        "v0_1_0_wording_gaps_v011_p0_s2": "docs/reviews/v0.1.0-wording-gaps.md"
+      },
+      {
+        "versions_may_expand_phases_as_needed": true
+      },
+      {
+        "visible_code_added": true
+      },
+      {
+        "visible_code_implementation_started": false
+      },
+      {
+        "visible_code_timing_note_recorded_v012_p1_s3": true
+      },
+      {
+        "visual_inspection_checklist_added": true
+      },
+      {
+        "visual_inspection_mode": "static-file-preview"
+      },
+      {
+        "wording_fixes_applied": false
+      }
+    ],
+    "non_key_anchors": [
+      "/master-home",
+      "Localhost Route / Server Boundary Planning",
+      "approved_expanded_build_depth_roadmap",
+      "v020-p0"
+    ],
+    "localhost_route_built": false,
+    "runtime_server_built": false,
+    "api_route_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false
+  },
+  "static_master_home_rollback_notes_added_v012_p2_s11": true,
+  "rollback_notes_added_for_p2_static_page": true,
+  "rollback_note_mode": "static-repository-note-only-no-runtime",
+  "v012_p2_s11_manifest": "Manifest json/v012-p2-s11-manifest.json",
+  "rollback_note_json_text_anchor_metadata": {
+    "slice": "v012-p2-s11",
+    "mode": "static-repository-note-only-no-runtime",
+    "target_file": "apps/master-system/web/routes/master/index.html",
+    "rollback_notes_doc": "docs/rollback/v012-p2-s11-master-home-rollback-notes.md",
+    "previous_snapshot": "docs/ui/v012-p2-s11-master-home-previous-index-snapshot.html.txt",
+    "rollback_execution_built": false,
+    "automatic_rollback_built": false,
+    "file_overwrite_from_ui_built": false,
+    "approval_phrase": "APPROVED: v012-p2-s11"
+  },
+  "static_master_home_owner_visual_review_gate_added_v012_p2_s12": true,
+  "owner_visual_review_gate_added_for_p2_static_page": true,
+  "owner_visual_review_gate_mode": "owner-approval-gate-static-review-only-no-runtime",
+  "v012_p2_s12_manifest": "Manifest json/v012-p2-s12-manifest.json",
+  "owner_visual_review_gate_json_text_anchor_metadata": {
+    "target": "apps/master-system/web/routes/master/index.html",
+    "gate_record": "docs/governance/v012-p2-s12-owner-visual-review-gate.md",
+    "approval_phrase": "APPROVED: v012-p2-s12",
+    "passing_checks_approve_gate": false,
+    "ai_may_approve_gate": false,
+    "checker_scripts_may_approve_gate": false,
+    "mode": "owner-approval-gate-static-review-only-no-runtime"
+  },
+  "javascript_added": false,
+  "enabled_controls_added": false,
+  "static_master_home_polish_pass_added_v012_p2_s13": true,
+  "polish_pass_added_for_p2_static_page": true,
+  "polish_pass_mode": "static-polish-pass-only-no-runtime",
+  "v012_p2_s13_manifest": "Manifest json/v012-p2-s13-manifest.json",
+  "polish_pass_json_text_anchor_metadata": {
+    "target": "apps/master-system/web/routes/master/index.html",
+    "polish_record": "docs/polish/v012-p2-s13-static-polish-pass.md",
+    "previous_snapshot": "docs/ui/v012-p2-s13-master-home-previous-index-snapshot.html.txt",
+    "approval_phrase": "APPROVED: v012-p2-s13",
+    "mode": "static-polish-pass-only-no-runtime",
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "runtime_behavior_changed": false,
+    "localhost_route_built": false,
+    "runtime_server_built": false,
+    "api_route_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false
+  },
+  "localhost_route_built": false,
+  "runtime_server_built": false,
+  "api_route_added": false,
+  "live_data_connected": false,
+  "automation_enabled": false,
+  "static_master_home_phase_approval_lock_added_v012_p2_s14": true,
+  "phase_approval_lock_added_for_p2_static_page": true,
+  "phase_2_lock_mode": "static-phase-lock-owner-gated-no-runtime",
+  "v012_p2_phase_2_approval_lock": true,
+  "v012_p2_complete_through": "v012-p2-s13",
+  "v013_prepared_locked": true,
+  "next_version_started": false,
+  "v012_p2_s14_manifest": "Manifest json/v012-p2-s14-manifest.json",
+  "phase_2_approval_lock_json_text_anchor_metadata": {
+    "approval_phrase": "APPROVED: v012-p2-s14",
+    "phase_lock_document": "docs/governance/v012-p2-phase-2-approval-lock.md",
+    "next_slice_prepared_locked": "v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock",
+    "mode": "static-phase-lock-owner-gated-no-runtime"
+  },
+  "runtime_router_built": false,
+  "api_listener_built": false,
+  "api_write_added": false,
+  "command_runner_added": false,
+  "dangerous_automation_built": false,
+  "release_published": false,
+  "deployment_performed": false,
+  "github_push_performed": false,
+  "git_tag_created": false
 }

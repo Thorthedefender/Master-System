@@ -1,0 +1,36 @@
+Master System Patch Instructions - v012-p2-s13
+
+Base required:
+  v012-p2-s12 approved repo state
+
+Patch:
+  v012-p2-s13 - Polish pass
+
+Apply:
+  1. Unzip this patch at the root of the Master-System-dev repository.
+  2. Allow files in this patch to overwrite matching files.
+  3. Do not delete unrelated files.
+
+Verify:
+  .\scripts\master_system_v012_p2_s13_check.cmd
+
+Expected:
+  RESULT: PASS
+
+Static preview:
+  apps\master-system\weboutes\master\index.html
+
+Safety boundary:
+  No JavaScript is added.
+  No enabled controls are added.
+  No runtime behavior changes are made.
+  No localhost route is built.
+  No runtime server is built.
+  No API listener is built.
+  No command runner is added.
+  No live data is connected.
+  No automation is enabled.
+  No release, deployment, push, or tag is performed.
+
+Approval phrase after review:
+  APPROVED: v012-p2-s13

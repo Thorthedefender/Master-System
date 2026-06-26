@@ -1,0 +1,38 @@
+Master System patch: v012-p2-s11 - Add rollback notes
+
+Base expected state:
+  v012-p2-s10 owner-approved
+
+Apply:
+  1. Close editors watching these files if needed.
+  2. Copy the patch contents over the repository root, preserving folders.
+  3. Allow file replacement when prompted.
+
+Run from the repo root:
+
+  .\scripts\master_system_v012_p2_s11_check.cmd
+
+Expected:
+
+  RESULT: PASS
+
+Static preview:
+
+  apps\master-system\web\routes\master\index.html
+
+Approval phrase after owner review:
+
+  APPROVED: v012-p2-s11
+
+Safety boundary:
+  - Static rollback notes only
+  - No rollback execution
+  - No automatic rollback
+  - No file overwrite from UI
+  - No localhost route
+  - No runtime server
+  - No API listener
+  - No command runner
+  - No live data
+  - No automation
+  - No release/deploy/push/tag

@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v012-p2-s9
-Title: Add visual inspection checklist
+Current slice: v012-p2-s14
+Title: Phase approval lock
 Status: Verified PASS / ready for Thor review
-Next required action: Owner may approve v012-p2-s9-fix5, then proceed to v012-p2-s10 - Add smoke checks
+Next required action: Owner may approve v012-p2-s14, then proceed to v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -86,6 +86,74 @@ plan it -> scaffold it -> show it -> smoke check it -> visually inspect it -> do
 | v080 / v0.8.x | Alpha local link and live-flow testing |
 | v090 / v0.9.x | Beta opt-in live testing |
 | v130 / v1.3.x | Controlled execution with preflight/canary/rollback evidence |
+
+## Roadmap Alignment - Future Localhost Route / Server Boundary
+
+```text
+v012-p2 - First Visible Static /master Build
+v020-p0 - Localhost Route / Server Boundary Planning
+http://localhost:8000/master
+```
+
+The first visible static /master build remains a direct-file preview. Future localhost route work starts in a later owner-approved server-boundary track.
+
+## v012-p2-s11 Rollback Notes
+
+```text
+Rollback notes added for static /master direct-file preview.
+Mode: static-repository-note-only-no-runtime
+Rollback execution built: false
+Automatic rollback built: false
+File overwrite from UI built: false
+Next slice: v012-p2-s12 - Owner visual review gate
+```
+
+Rollback/rescue notes are documentation only. The current slice does not start a server, add localhost routing, execute rollback, overwrite files from the UI, connect live data, enable automation, publish, deploy, push, or tag.
+
+
+## v012-p2-s12 Owner Visual Review Gate
+
+```text
+Owner visual review gate added for static /master direct-file preview.
+Mode: owner-approval-gate-static-review-only-no-runtime
+Approval phrase: APPROVED: v012-p2-s12
+Passing checks approve gate: false
+AI may approve gate: false
+Checker scripts may approve gate: false
+Next slice: v012-p2-s13 - Polish pass
+```
+
+The owner visual review gate is static and owner-gated only. The current slice does not start a server, add localhost routing, add JavaScript, connect live data, enable automation, publish, deploy, push, or tag.
+
+
+
+## v012-p2-s13 Polish Pass
+
+```text
+Static polish pass added for static /master direct-file preview.
+Mode: static-polish-pass-only-no-runtime
+Approval phrase: APPROVED: v012-p2-s13
+JavaScript added: false
+Enabled controls added: false
+Runtime behavior changed: false
+Next slice: v012-p2-s14 - Phase approval lock
+```
+
+The polish pass is static and owner-gated only. The current slice does not start a server, add localhost routing, add JavaScript, enable controls, connect live data, enable automation, publish, deploy, push, or tag.
+
+
+## v012-p2-s14 Phase Approval Lock
+
+```text
+Phase 2 approval lock added for static /master direct-file preview.
+Mode: static-phase-lock-owner-gated-no-runtime
+Approval phrase: APPROVED: v012-p2-s14
+v012-p2 complete through: v012-p2-s13
+v013 prepared locked: true
+Next slice: v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+```
+
+The Phase 2 approval lock is static and owner-gated only. The next version does not begin automatically. The current slice does not start a server, add localhost routing, add JavaScript, enable controls, connect live data, enable automation, publish, deploy, push, or tag.
 
 ## Expanded Roadmap
 

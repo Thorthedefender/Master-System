@@ -45,11 +45,11 @@ The current v012 work is static/read-only/no-live-data foundation work only.
 ```text
 Version track: v012 / v0.1.2
 Current phase: v012-p2 - First Visible Static /master Build
-Current slice: v012-p2-s9
-Next planned slice: v012-p2-s10 - Add smoke checks
+Current slice: v012-p2-s14
+Next planned slice: v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
 ```
 
-The current work is a static, read-only, no-live-data Master System page.
+The current work is a static, read-only, no-live-data Master System page with a Phase 2 approval-lock review layer.
 
 ## Static Preview
 
@@ -80,6 +80,11 @@ fixture-backed read-only cards
 disabled review-only controls
 static error/offline copy
 owner visual inspection checklist
+static smoke check panel
+static rollback notes panel
+owner visual review gate
+static polish pass panel
+phase approval lock panel
 ```
 
 ## What Does Not Exist Yet
@@ -213,7 +218,7 @@ plan it -> scaffold it -> show it -> smoke check it -> visually inspect it -> do
 Run the current slice checker:
 
 ```cmd
-.\scripts\master_system_v012_p2_s9_check.cmd
+.\scripts\master_system_v012_p2_s13_check.cmd
 ```
 
 Or run the broader smoke check:
@@ -253,3 +258,81 @@ docs/progress/
 docs/releases/
 Manifest json/
 ```
+
+
+## v012-p2-s11 Rollback Notes
+
+Static rollback notes added for:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Rollback notes record:
+
+```text
+docs/rollback/v012-p2-s11-master-home-rollback-notes.md
+```
+
+Current slice checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s11_check.cmd
+```
+
+Mode:
+
+```text
+static-repository-note-only-no-runtime
+```
+
+Rollback/rescue notes are documentation only.
+
+No rollback script is executed.
+
+No automatic rollback is built.
+
+No file overwrite is performed from the UI.
+
+No localhost route, JavaScript, command runner, runtime server, API listener, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.
+
+
+## v012-p2-s12 Owner Visual Review Gate
+
+Static owner visual review gate added for:
+
+```text
+apps/master-system/web/routes/master/index.html
+```
+
+Owner visual review gate record:
+
+```text
+docs/governance/v012-p2-s12-owner-visual-review-gate.md
+```
+
+Current slice checker:
+
+```cmd
+.\scripts\master_system_v012_p2_s13_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v012-p2-s12
+```
+
+Mode:
+
+```text
+owner-approval-gate-static-review-only-no-runtime
+```
+
+Passing checks alone does not approve this gate.
+
+AI must not approve this gate.
+
+Checker scripts must not approve this gate.
+
+No localhost route, JavaScript, command runner, runtime server, API listener, API route, live data connection, automation, release publication, deployment, or dangerous automation is built in this slice.

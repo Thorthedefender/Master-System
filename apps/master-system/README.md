@@ -2651,3 +2651,85 @@ APPROVED: v013-p0-s6
 ```
 
 No live evidence feed, Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+
+## v013-p0-s7 Fallback Error Copy
+
+The `/master` direct-file static page now includes a v013 fallback/error copy panel.
+
+The panel is static/read-only and shows roadmap unavailable, evidence unavailable, smoke status unknown, and action blocked copy.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s7_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s7
+```
+
+No live retry behavior, reload behavior, polling behavior, runtime error handler, live evidence feed, Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+
+## v013-p0-s8 Smoke Acceptance Checks
+
+The `/master` direct-file static page now includes a v013 smoke/acceptance checks panel.
+
+The panel is static/read-only and shows the checker command, expected result, acceptance checklist location, and owner approval rule.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s8_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s8
+```
+
+No UI-triggered check runner, acceptance automation, Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+## v013-p0-s9 FAIL Results Review
+
+The `/master` direct-file static page now includes a v013 FAIL-results review panel.
+
+The panel is static/read-only and records that no blocking FAIL results are carried forward, the previous checker fix `v013-p0-s4-fix1` is carried forward, and any future `RESULT: FAIL` must stop advancement until a small reviewed fix patch resolves it.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s9_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s9
+```
+
+No live FAIL scanner, automatic fix runner, UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+## v013-p0-s10 Rollback Rescue Notes
+
+The `/master` direct-file static page now includes a v013 rollback/rescue notes panel.
+
+The panel is static/read-only and records the manual recovery path: restore the previous static file snapshot by owner action, rerun the prior checker, rerun the current checker, and stop on any `RESULT: FAIL` before moving forward.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s10_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s10
+```
+
+No rollback script execution, automatic rollback, live rescue runner, UI file overwrite, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.

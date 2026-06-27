@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p0-s4
-Title: Map affected files/routes/docs
-Status: Verified PASS / ready for Thor review
-Next required action: Owner may approve v013-p0-s4, then proceed to v013-p0-s5 - Add scaffold or planned build increment
+Current slice: v013-p0-s12
+Title: Owner approval gate
+Status: ready for Thor review
+Next required action: Owner may approve v013-p0-s12, then proceed to v013-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -16792,3 +16792,163 @@ Owner gate evidence
 ```
 
 This is static page copy only. It does not build a live evidence feed, Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+---
+
+## v013-p0-s7 Fallback Error Copy
+
+```text
+Previous approved slice: v013-p0-s6
+Current review slice: v013-p0-s7
+Mode: static-v013-fallback-error-copy-no-runtime
+Approval phrase: APPROVED: v013-p0-s7
+Next slice: v013-p0-s8 - Add smoke/acceptance checks
+```
+
+This slice adds static/read-only fallback/error copy to the Master System Home direct-file preview.
+
+Visible static fallback/error items:
+
+```text
+Roadmap unavailable
+Evidence unavailable
+Smoke status unknown
+Action blocked
+```
+
+This is static page copy only. It does not build live retry behavior, reload behavior, polling behavior, a runtime error handler, a live evidence feed, Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+---
+
+## v013-p0-s8 Smoke Acceptance Checks
+
+```text
+Previous approved slice: v013-p0-s7
+Current review slice: v013-p0-s8
+Mode: static-v013-smoke-acceptance-checks-no-runtime
+Approval phrase: APPROVED: v013-p0-s8
+Next slice: v013-p0-s9 - Fix any FAIL results
+```
+
+This slice adds static/read-only smoke/acceptance checks to the Master System Home direct-file preview.
+
+Visible static smoke/acceptance items:
+
+```text
+Smoke check command
+Acceptance checklist
+RESULT: PASS
+Passing checks alone does not approve this slice
+```
+
+This is static page copy only. It does not build a UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+## v013-p0-s9 FAIL Results Review
+
+Previous approved slice: v013-p0-s8
+
+Current review slice: v013-p0-s9
+
+Mode: static-v013-fail-results-review-no-runtime
+
+Approval phrase: APPROVED: v013-p0-s9
+
+Next slice: v013-p0-s10 - Add rollback/rescue notes
+
+This slice records FAIL-result handling after the smoke/acceptance check layer was approved.
+
+Visible static FAIL-result items:
+
+```text
+No blocking FAIL results are carried forward.
+Previous checker fix carried forward: v013-p0-s4-fix1.
+If Thor sees RESULT: FAIL, stop and patch the FAIL before moving forward.
+```
+
+This is static page copy and checker evidence only. It does not build a live FAIL scanner, automatic fix runner, UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+---
+
+## v013-p0-s10 Rollback Rescue Notes
+
+Previous approved slice: v013-p0-s9
+
+Current review slice: v013-p0-s10
+
+Mode: static-v013-rollback-rescue-notes-no-runtime
+
+Approval phrase: APPROVED: v013-p0-s10
+
+Next slice: v013-p0-s11 - Update roadmap/manifests
+
+This slice records the manual rollback/rescue notes after the FAIL-results review slice was approved.
+
+Visible static rollback/rescue items:
+
+```text
+Restore the previous static file snapshot only by manual owner action.
+Rerun .\scripts\master_system_v013_p0_s9_check.cmd, then rerun .\scripts\master_system_v013_p0_s10_check.cmd.
+No rollback script is executed, no automatic rollback is built, and no UI file overwrite exists.
+```
+
+This is static page copy and checker evidence only. It does not build a rollback script, automatic rollback, live rescue runner, UI file overwrite, Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+---
+
+## v013-p0-s11 Roadmap Manifest Update
+
+Previous approved slice: v013-p0-s10
+
+Current review slice: v013-p0-s11
+
+Mode: static-v013-roadmap-manifest-update-no-runtime
+
+Approval phrase: APPROVED: v013-p0-s11
+
+Next slice: v013-p0-s12 - Owner approval gate
+
+This slice updates roadmap and manifest visibility after the rollback/rescue notes slice was approved.
+
+Visible static roadmap/manifest items:
+
+```text
+full-roadmap.json records v013-p0-s11 as current review slice.
+full-roadmap.md records v013-p0-s11 as current review slice.
+README.md records v013-p0-s11 as current review slice.
+Manifest json/v013-p0-s11-manifest.json records the slice package.
+No root-level slice manifest is added.
+```
+
+This is static page copy and checker evidence only. It does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+
+## v013-p0-s12 Owner Approval Gate
+
+Previous approved slice: v013-p0-s11
+
+Current review slice: v013-p0-s12
+
+Mode: static-v013-owner-approval-gate-no-runtime
+
+Approval phrase: APPROVED: v013-p0-s12
+
+Next slice after owner approval: v013-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+
+This slice adds the static owner approval gate for the v013 planning and scope phase. Passing checks alone does not approve this gate. AI must not approve this gate. Checker scripts must not approve this gate. The next phase does not begin automatically.
+
+Visible static owner gate items:
+
+```text
+v013 owner approval gate
+APPROVED: v013-p0-s12
+.\scripts\master_system_v013_p0_s12_check.cmd
+Passing checks alone does not approve this gate.
+AI must not approve this gate.
+Checker scripts must not approve this gate.
+The next phase does not begin automatically.
+```
+
+This is static page copy and checker evidence only. It does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.

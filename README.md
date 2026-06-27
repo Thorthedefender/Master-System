@@ -45,11 +45,11 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 ```text
 Version track: v013 / v0.1.3
 Current phase: v013-p0 - Planning and scope
-Current slice: v013-p0-s6
-Next planned slice: v013-p0-s7 - Add fallback/error copy
+Current slice: v013-p0-s12
+Next planned slice: v013-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 visible/readable evidence layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 owner approval gate layer.
 
 ## Static Preview
 
@@ -91,6 +91,10 @@ v013 not-allowed work panel
 v013 affected files/routes/docs map panel
 v013 planned scaffold increment panel
 v013 visible/readable evidence panel
+v013 fallback/error copy panel
+v013 smoke/acceptance checks panel
+v013 roadmap/manifest update panel
+v013 owner approval gate panel
 ```
 
 ## What Does Not Exist Yet
@@ -348,7 +352,9 @@ No localhost route, JavaScript, command runner, runtime server, API listener, AP
 ## v013-p0-s5 Planned Scaffold Increment
 
 The `/master` direct-file static page now includes a v013 planned scaffold increment panel
-v013 visible/readable evidence panel.
+v013 visible/readable evidence panel
+v013 fallback/error copy panel
+v013 smoke/acceptance checks panel.
 
 The panel is static/read-only and introduces placeholder visibility zones for roadmap status, evidence ledger, smoke check status, and owner approval gate.
 
@@ -369,7 +375,9 @@ No Dev Dashboard runtime, localhost route, runtime server, API listener, API rou
 
 ## v013-p0-s6 Visible Readable Evidence
 
-The `/master` direct-file static page now includes a v013 visible/readable evidence panel.
+The `/master` direct-file static page now includes a v013 visible/readable evidence panel
+v013 fallback/error copy panel
+v013 smoke/acceptance checks panel.
 
 The panel is static/read-only and shows visible evidence ledger, readable proof chain, smoke evidence link, and owner gate evidence copy.
 
@@ -386,3 +394,107 @@ APPROVED: v013-p0-s6
 ```
 
 No live evidence feed, Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+
+## v013-p0-s7 Fallback Error Copy
+
+The `/master` direct-file static page now includes a v013 fallback/error copy panel
+v013 smoke/acceptance checks panel.
+
+The panel is static/read-only and shows roadmap unavailable, evidence unavailable, smoke status unknown, and action blocked copy.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s7_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s7
+```
+
+No live retry behavior, reload behavior, polling behavior, runtime error handler, live evidence feed, Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+
+## v013-p0-s8 Smoke Acceptance Checks
+
+The `/master` direct-file static page now includes a v013 smoke/acceptance checks panel.
+
+The panel is static/read-only and shows the checker command, expected result, acceptance checklist location, and owner approval rule.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s8_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s8
+```
+
+No UI-triggered check runner, acceptance automation, Dev Dashboard runtime, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+## v013-p0-s9 FAIL Results Review
+
+The `/master` direct-file static page now includes a v013 FAIL-results review panel.
+
+The panel is static/read-only and records that no blocking FAIL results are carried forward, the previous checker fix `v013-p0-s4-fix1` is carried forward, and any future `RESULT: FAIL` must stop advancement until a small reviewed fix patch resolves it.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s9_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s9
+```
+
+No live FAIL scanner, automatic fix runner, UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+## v013-p0-s10 Rollback Rescue Notes
+
+The `/master` direct-file static page now includes a v013 rollback/rescue notes panel.
+
+The panel is static/read-only and records the manual recovery path: restore the previous static file snapshot by owner action, rerun the prior checker, rerun the current checker, and stop on any `RESULT: FAIL` before moving forward.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s10_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s10
+```
+
+No rollback script execution, automatic rollback, live rescue runner, UI file overwrite, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+## v013-p0-s11 Roadmap Manifest Update
+
+The `/master` direct-file static page now includes a v013 roadmap/manifest update panel.
+
+The panel is static/read-only and records the current review slice, previous approved slice, next owner-gated slice, and slice manifest location.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p0_s11_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p0-s11
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+

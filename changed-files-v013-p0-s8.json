@@ -1,0 +1,29 @@
+{
+  "slice": "v013-p0-s8",
+  "changed_files": [
+    "Manifest json/v013-p0-s8-manifest.json",
+    "README.md",
+    "apps/master-system/README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v013-p0-s8.md",
+    "docs/dev-prompts/v013-p0-s8.md",
+    "docs/evidence/v013-p0-s8-smoke-acceptance-ledger.md",
+    "docs/governance/v013-p0-s8-smoke-acceptance-checks.md",
+    "docs/progress/v013-p0-s8-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v013-p0-s8-smoke-acceptance-checks-review.md",
+    "docs/smoke/v013-p0-s8-smoke-acceptance-checks.md",
+    "docs/ui/v013-p0-s8-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v013-p0-s8-master-home-smoke-acceptance-checks.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p0_s8_check.cmd",
+    "scripts/master_system_v013_p0_s8_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "removed_files": [],
+  "apply_over": "Master-System-dev-v013-p0-s7.zip",
+  "checker": ".\\scripts\\master_system_v013_p0_s8_check.cmd",
+  "expected": "RESULT: PASS"
+}

@@ -1707,10 +1707,100 @@
       line-height: 1.55;
     }
 
+
+    .v013-p1-safety-boundary-panel {
+      border: 1px solid rgba(125, 211, 252, 0.32);
+      border-radius: 18px;
+      padding: 20px;
+      margin: 22px 0;
+      background: rgba(8, 47, 73, 0.28);
+      box-shadow: 0 14px 40px rgba(8, 47, 73, 0.18);
+    }
+
+    .v013-p1-safety-boundary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .v013-p1-safety-boundary-card {
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 14px;
+      padding: 14px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .v013-p1-safety-boundary-card strong {
+      display: block;
+      color: #e0f2fe;
+      margin-bottom: 8px;
+    }
+
+    .v013-p1-safety-boundary-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #dbeafe;
+    }
+
+    .v013-p1-safety-boundary-note {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(2, 6, 23, 0.45);
+      color: #bfdbfe;
+      border: 1px solid rgba(125, 211, 252, 0.24);
+    }
+
+
+    .v013-p1-not-allowed-work-panel {
+      border: 1px solid rgba(248, 113, 113, 0.32);
+      border-radius: 18px;
+      padding: 20px;
+      margin: 22px 0;
+      background: rgba(69, 10, 10, 0.24);
+      box-shadow: 0 14px 40px rgba(69, 10, 10, 0.16);
+    }
+
+    .v013-p1-not-allowed-work-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+      margin-top: 16px;
+    }
+
+    .v013-p1-not-allowed-work-card {
+      border: 1px solid rgba(248, 113, 113, 0.24);
+      border-radius: 14px;
+      padding: 14px;
+      background: rgba(15, 23, 42, 0.55);
+    }
+
+    .v013-p1-not-allowed-work-card strong {
+      display: block;
+      color: #fecaca;
+      margin-bottom: 8px;
+    }
+
+    .v013-p1-not-allowed-work-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #fee2e2;
+    }
+
+    .v013-p1-not-allowed-work-note {
+      margin-top: 16px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(2, 6, 23, 0.45);
+      color: #fecaca;
+      border: 1px solid rgba(248, 113, 113, 0.24);
+    }
+
   </style>
 </head>
 <body>
-  <main class="master-shell" data-master-route="/master" data-slice="v013-p0-s12" data-mode="static-read-only-no-live-data">
+  <main class="master-shell" data-master-route="/master" data-slice="v013-p1-s3" data-mode="static-read-only-no-live-data">
     <div class="owner-ribbon">MY EYES ONLY · Owner / Developer Console</div>
 
     <section class="hero" aria-labelledby="master-system-title">
@@ -1743,7 +1833,7 @@
 
       <div class="route-pill-row" aria-label="Static route facts">
         <div class="route-pill"><strong>Route:</strong> /master</div>
-        <div class="route-pill"><strong>Slice:</strong> v013-p0-s8</div>
+        <div class="route-pill"><strong>Slice:</strong> v013-p1-s3</div>
         <div class="route-pill"><strong>Mode:</strong> Static / Read-only / No live data</div>
       </div>
     </section>
@@ -2259,6 +2349,137 @@
       </div>
     </section>
 
+
+
+    <section class="v013-p1-foundation-confirmation-panel" aria-labelledby="v013-p1-foundation-confirmation-title" data-v013-p1-foundation-confirmation="static-v013-p1-transition-confirmation-no-runtime">
+      <h2 id="v013-p1-foundation-confirmation-title">v013 Phase 1 foundation confirmation</h2>
+      <p>
+        This Phase 1 transition slice confirms that Phase 0 planning/scope is owner-approved and locked before the next
+        build/update increment continues. It carries forward the static foundation, evidence records, smoke checks,
+        rollback/rescue notes, and v0.1 lock chain without adding runtime dashboard behavior.
+        v013-p0-s12 is recorded as owner-approved and Phase 0 gate-approved.
+      </p>
+
+      <div class="v013-foundation-confirmation-grid" aria-label="v013 Phase 1 foundation confirmation cards">
+        <article class="v013-foundation-confirmation-card">
+          <strong>Last approved gate</strong>
+          <p><code>v013-p0-s12</code> is recorded as owner-approved and Phase 0 gate-approved.</p>
+        </article>
+
+        <article class="v013-foundation-confirmation-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p1-s1</code> confirms the static foundation before Phase 1 build/update work continues.</p>
+        </article>
+
+        <article class="v013-foundation-confirmation-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s1_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+
+        <article class="v013-foundation-confirmation-card">
+          <strong>Owner approval</strong>
+          <p>Only <code>APPROVED: v013-p1-s1</code> unlocks <code>v013-p1-s2 - Define safety boundary</code>.</p>
+        </article>
+      </div>
+
+      <div class="v013-foundation-confirmation-note">
+        Confirmation only. No Dev Dashboard runtime is built here. No localhost route, runtime server, API listener,
+        API route, command runner, live data, enabled controls, automation, release, deployment, push, tag, or dangerous
+        automation is added.
+      </div>
+    </section>
+
+    <section class="v013-p1-safety-boundary-panel" aria-labelledby="v013-p1-safety-boundary-title" data-v013-p1-safety-boundary="static-v013-p1-safety-boundary-definition-no-runtime">
+      <h2 id="v013-p1-safety-boundary-title">v013 Phase 1 safety boundary definition</h2>
+      <p>
+        This slice defines the Phase 1 safety boundary before any future build/update increment continues.
+        v013-p1-s1 is recorded as owner-approved after fix1. Phase 1 remains static, direct-file, read-only,
+        no-live-data, and owner-gated.
+      </p>
+
+      <div class="v013-p1-safety-boundary-grid" aria-label="v013 Phase 1 safety boundary cards">
+        <article class="v013-p1-safety-boundary-card">
+          <strong>Last approved slice</strong>
+          <p><code>v013-p1-s1</code> is recorded as owner-approved after fix1.</p>
+        </article>
+
+        <article class="v013-p1-safety-boundary-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p1-s2</code> defines the safety boundary before Phase 1 build/update work continues.</p>
+        </article>
+
+        <article class="v013-p1-safety-boundary-card">
+          <strong>Allowed work</strong>
+          <p>Static text, docs, manifests, checker evidence, and direct-file review copy are allowed.</p>
+        </article>
+
+        <article class="v013-p1-safety-boundary-card">
+          <strong>Locked work</strong>
+          <p>Dev Dashboard runtime, APIs, live data, command runners, automation, deployment, push, and tags remain not built.</p>
+        </article>
+
+        <article class="v013-p1-safety-boundary-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s2_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-safety-boundary-list">
+        <li>Allowed work must remain static, direct-file safe, read-only, and owner-reviewed.</li>
+        <li>Locked work stays not built until a future owner-approved slice explicitly allows it.</li>
+        <li>No Dev Dashboard runtime is built in this slice.</li>
+        <li>Passing checks alone does not approve this slice; Thor approval is still required.</li>
+      </ol>
+
+      <div class="v013-p1-safety-boundary-note">
+        Static Phase 1 safety boundary only. <code>APPROVED: v013-p1-s2</code> is required before
+        <code>v013-p1-s3 - Define not-allowed work</code>. No runtime dashboard behavior is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p1-not-allowed-work-panel" aria-labelledby="v013-p1-not-allowed-work-title" data-v013-p1-not-allowed-work="static-v013-p1-not-allowed-work-definition-no-runtime">
+      <h2 id="v013-p1-not-allowed-work-title">v013 Phase 1 not-allowed work definition</h2>
+      <p>
+        This slice names the Phase 1 work that must stay locked before any future file, route, document, or build/update mapping continues.
+        v013-p1-s2 is recorded as owner-approved after fix1. Phase 1 remains static, direct-file, read-only, no-live-data, and owner-gated.
+      </p>
+
+      <div class="v013-p1-not-allowed-work-grid" aria-label="v013 Phase 1 not allowed work cards">
+        <article class="v013-p1-not-allowed-work-card">
+          <strong>Last approved slice</strong>
+          <p><code>v013-p1-s2</code> is recorded as owner-approved after fix1.</p>
+        </article>
+
+        <article class="v013-p1-not-allowed-work-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p1-s3</code> defines not-allowed work before Phase 1 file, route, and document mapping begins.</p>
+        </article>
+
+        <article class="v013-p1-not-allowed-work-card">
+          <strong>Do not build yet</strong>
+          <p>Runtime dashboard behavior, localhost route, server, API, JS behavior, controls, command runner, live data, and automation stay locked.</p>
+        </article>
+
+        <article class="v013-p1-not-allowed-work-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s3_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-not-allowed-work-list">
+        <li>No Dev Dashboard runtime or runtime dashboard behavior.</li>
+        <li>No localhost route, runtime router, runtime server, API listener, API route, or API write.</li>
+        <li>No JavaScript behavior, enabled controls, command runner, database write, live data, or automation.</li>
+        <li>No dangerous automation, release publishing, deployment, GitHub push, or Git tag creation.</li>
+      </ol>
+
+      <div class="v013-p1-not-allowed-work-note">
+        Not-allowed work definition only. This slice is static and review-only. Only <code>APPROVED: v013-p1-s3</code>
+        unlocks <code>v013-p1-s4 - Map affected files/routes/docs</code>.
+      </div>
+    </section>
+
     <section class="v013-roadmap-manifest-panel" aria-labelledby="v013-roadmap-manifest-title" data-v013-roadmap-manifest-update="static-v013-roadmap-manifest-update-no-runtime">
       <h2 id="v013-roadmap-manifest-title">v013 roadmap/manifest update</h2>
       <p>
@@ -2598,7 +2819,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v013-p0-s11 roadmap/manifest update</p>
+      Market Manager Platform · Master System · v013-p1-s3 not-allowed work</p>
   </main>
 </body>
 </html>

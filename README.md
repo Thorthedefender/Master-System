@@ -44,12 +44,12 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 
 ```text
 Version track: v013 / v0.1.3
-Current phase: v013-p0 - Planning and scope
-Current slice: v013-p0-s12
-Next planned slice: v013-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Current phase: v013-p1 - Build/update increment
+Current slice: v013-p1-s3
+Next planned slice: v013-p1-s4 - Map affected files/routes/docs
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 owner approval gate layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 Phase 1 not-allowed work boundary layer.
 
 ## Static Preview
 
@@ -95,6 +95,7 @@ v013 fallback/error copy panel
 v013 smoke/acceptance checks panel
 v013 roadmap/manifest update panel
 v013 owner approval gate panel
+v013 Phase 1 foundation confirmation panel
 ```
 
 ## What Does Not Exist Yet
@@ -497,4 +498,102 @@ APPROVED: v013-p0-s11
 ```
 
 No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+
+
+## v013-p1-s1 Phase 1 Foundation Confirmation
+
+Previous approved slice: v013-p0-s12
+
+Current review slice: v013-p1-s1
+
+Next planned slice: v013-p1-s2 - Define safety boundary
+
+This slice confirms the static foundation, evidence, smoke checks, rollback/rescue notes, and v0.1 lock after the v013 Phase 0 owner approval gate.
+
+It does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+## v013-p1-s1-fix1 Checker Alignment
+
+`v013-p1-s1` remains the current review slice. This fix corrects a checker quoting issue for Markdown backticks in `docs/dev-prompts/v013-p1-s1.md`.
+
+Run the same checker after applying the fix:
+
+```cmd
+.\scripts\master_system_v013_p1_s1_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this fix.
+
+## v013-p1-s2-fix1 Top-Level Checker Alignment
+
+`v013-p1-s2` remains the current review slice. This fix adds the missing `CheckNotPath` helper to `scripts/master_system_v01_check.ps1` so the top-level v0.1 foundation checker can verify that no root-level slice manifest was added.
+
+Run the same checker after applying the fix:
+
+```cmd
+.\scripts\master_system_v013_p1_s2_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this fix.
+
+
+## v013-p1-s3 Current Review Note
+
+The current review slice adds the v013 Phase 1 not-allowed work definition while preserving the no-runtime, no-API, no-JavaScript, no-live-data, no-automation boundary.
+
+## v013-p1-s3-fix1 Roadmap Checker Alignment
+
+`v013-p1-s3` remains the current review slice. This fix aligns the aggregate checker and top-level v0.1 foundation checker with the approved `v013-p1-s2` carry-forward state.
+
+Correct roadmap carry-forward:
+
+```text
+v013_p1_complete_through = v013-p1-s2
+```
+
+Run the same checker after applying the fix:
+
+```cmd
+.\scripts\master_system_v013_p1_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this fix.
+
+## v013-p1-s3-fix2 Checker Quote Alignment
+
+`v013-p1-s3` remains the current review slice. This fix corrects PowerShell checker quoting for a Markdown backtick evidence line from `v013-p1-s3-fix1`.
+
+Run the same checker after applying the fix:
+
+```cmd
+.\scripts\master_system_v013_p1_s3_check.cmd
+```
+
+Expected:
+
+```text
+RESULT: PASS
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this fix.
 

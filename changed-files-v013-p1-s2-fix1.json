@@ -1,0 +1,19 @@
+{
+  "slice": "v013-p1-s2-fix1",
+  "base": "v013-p1-s2",
+  "changed_files": [
+    "scripts/master_system_v01_check.ps1",
+    "docs/fixes/v013-p1-s2-fix1-checker-alignment.md",
+    "docs/smoke/v013-p1-s2-fix1-checker-alignment-check.md",
+    "docs/reviews/v013-p1-s2-fix1-checker-alignment-review.md",
+    "docs/progress/v013-p1-s2-fix1-evidence.md",
+    "Manifest json/v013-p1-s2-fix1-manifest.json",
+    "full-roadmap.json",
+    "README.md",
+    "full-roadmap.md"
+  ],
+  "patch_docs": [
+    "PATCH-INSTRUCTIONS-v013-p1-s2-fix1.md",
+    "PATCH-README-v013-p1-s2-fix1.md"
+  ]
+}

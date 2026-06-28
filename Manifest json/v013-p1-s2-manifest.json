@@ -1,0 +1,46 @@
+{
+  "slice": "v013-p1-s2",
+  "title": "Define safety boundary",
+  "previous_owner_approved_slice": "v013-p1-s1",
+  "current_review_slice": "v013-p1-s2",
+  "next_slice_after_approval": "v013-p1-s3 - Define not-allowed work",
+  "mode": "static-v013-p1-safety-boundary-definition-no-runtime",
+  "files_added": [
+    "docs/ui/v013-p1-s2-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v013-p1-s2-master-home-safety-boundary.md",
+    "docs/governance/v013-p1-s2-safety-boundary.md",
+    "docs/reviews/v013-p1-s2-safety-boundary-review.md",
+    "docs/smoke/v013-p1-s2-safety-boundary-check.md",
+    "docs/progress/v013-p1-s2-evidence.md",
+    "docs/acceptance-tests/v013-p1-s2.md",
+    "docs/dev-prompts/v013-p1-s2.md",
+    "scripts/master_system_v013_p1_s2_check.cmd",
+    "scripts/master_system_v013_p1_s2_check.ps1",
+    "Manifest json/v013-p1-s2-manifest.json"
+  ],
+  "files_modified": [
+    "apps/master-system/web/routes/master/index.html",
+    "README.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "safety_flags": {
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_server_built": false,
+    "api_listener_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "release_published": false,
+    "deployment_performed": false,
+    "git_push_performed": false,
+    "git_tag_created": false
+  }
+}

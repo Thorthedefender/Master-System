@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p0-s12
-Title: Owner approval gate
+Current slice: v013-p1-s3
+Title: Define not-allowed work
 Status: ready for Thor review
-Next required action: Owner may approve v013-p0-s12, then proceed to v013-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Next required action: Owner may approve v013-p1-s3, then proceed to v013-p1-s4 - Map affected files/routes/docs
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -16952,3 +16952,221 @@ The next phase does not begin automatically.
 ```
 
 This is static page copy and checker evidence only. It does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+---
+
+## v013-p1-s1 Phase 1 Foundation Confirmation
+
+Previous approved slice: v013-p0-s12
+
+Current review slice: v013-p1-s1
+
+Mode: static-v013-p1-transition-confirmation-no-runtime
+
+Approval phrase: APPROVED: v013-p1-s1
+
+Next slice after owner approval: v013-p1-s2 - Define safety boundary
+
+This slice confirms the static foundation, evidence records, smoke checks, rollback/rescue notes, and v0.1 lock chain after the v013 Phase 0 owner approval gate was approved.
+
+Visible static Phase 1 confirmation items:
+
+```text
+v013 Phase 1 foundation confirmation
+v013-p0-s12 is recorded as owner-approved and Phase 0 gate-approved.
+.\scripts\master_system_v013_p1_s1_check.cmd
+RESULT: PASS
+APPROVED: v013-p1-s1
+v013-p1-s2 - Define safety boundary
+```
+
+This is static page copy and checker evidence only. It does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+---
+
+## v013-p1-s1-fix1 Checker Alignment
+
+Previous approved slice: v013-p0-s12
+
+Current review slice remains: v013-p1-s1
+
+Next slice after owner approval remains: v013-p1-s2 - Define safety boundary
+
+This fix corrects a PowerShell checker string quoting issue where Markdown backticks in the expected dev-prompt text were interpreted as PowerShell escapes.
+
+Fixed checker expectation:
+
+```text
+Confirm the static foundation, evidence, smoke checks, rollback/rescue notes, and v0.1 lock after `v013-p0-s12` owner approval
+```
+
+This fix does not advance the roadmap and does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+---
+
+## v013-p1-s2 Phase 1 Safety Boundary
+
+Previous approved slice: v013-p1-s1
+
+Current review slice: v013-p1-s2
+
+Mode: static-v013-p1-safety-boundary-definition-no-runtime
+
+Approval phrase: APPROVED: v013-p1-s2
+
+Next slice after owner approval: v013-p1-s3 - Define not-allowed work
+
+This slice defines the Phase 1 safety boundary before any future build/update increment continues.
+
+Visible static Phase 1 safety boundary items:
+
+```text
+v013 Phase 1 safety boundary definition
+v013-p1-s1 is recorded as owner-approved after fix1.
+.\scripts\master_system_v013_p1_s2_check.cmd
+RESULT: PASS
+APPROVED: v013-p1-s2
+v013-p1-s3 - Define not-allowed work
+```
+
+Allowed work remains static, direct-file safe, read-only, and owner-reviewed.
+
+Locked work remains not built: Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, and tag.
+
+---
+
+## v013-p1-s2-fix1 Top-Level Checker Alignment
+
+Previous approved slice: v013-p1-s1
+
+Current review slice remains: v013-p1-s2
+
+Next slice after owner approval remains: v013-p1-s3 - Define not-allowed work
+
+This fix adds the missing `CheckNotPath` helper to `scripts/master_system_v01_check.ps1` so the top-level v0.1 foundation checker can verify the root-level manifest guard.
+
+Fixed checker path:
+
+```text
+scripts/master_system_v01_check.ps1
+```
+
+Required rerun:
+
+```cmd
+.\scripts\master_system_v013_p1_s2_check.cmd
+```
+
+Expected result:
+
+```text
+RESULT: PASS
+```
+
+This fix does not advance the roadmap and does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+---
+
+## v013-p1-s3 Phase 1 Not-Allowed Work Boundary
+
+Previous approved slice: v013-p1-s2 after fix1
+
+Current review slice: v013-p1-s3
+
+Mode: static-v013-p1-not-allowed-work-definition-no-runtime
+
+Approval phrase: APPROVED: v013-p1-s3
+
+Next slice after owner approval: v013-p1-s4 - Map affected files/routes/docs
+
+This slice defines the Phase 1 not-allowed work before any future file, route, document, or build/update mapping continues.
+
+Visible static Phase 1 not-allowed work items:
+
+```text
+v013 Phase 1 not-allowed work definition
+v013-p1-s2 is recorded as owner-approved after fix1.
+.\scripts\master_system_v013_p1_s3_check.cmd
+RESULT: PASS
+APPROVED: v013-p1-s3
+v013-p1-s4 - Map affected files/routes/docs
+```
+
+Not-allowed work remains locked: Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime router, runtime server, API listener, API route, API write, JavaScript behavior, enabled controls, command runner, database write, live data, automation, dangerous automation, release publishing, deployment, GitHub push, and Git tag creation.
+
+---
+
+## v013-p1-s3-fix1 Roadmap Checker Alignment
+
+Previous approved slice: v013-p1-s2
+
+Current review slice remains: v013-p1-s3
+
+Next slice after owner approval remains: v013-p1-s4 - Map affected files/routes/docs
+
+This fix aligns checker expectations with the correct `v013_p1_complete_through` carry-forward after `v013-p1-s2` approval.
+
+Correct carry-forward:
+
+```text
+v013_p1_complete_through = v013-p1-s2
+```
+
+Fixed checker paths:
+
+```text
+scripts/master_system_smoke_check.ps1
+scripts/master_system_v01_check.ps1
+```
+
+Required rerun:
+
+```cmd
+.\scripts\master_system_v013_p1_s3_check.cmd
+```
+
+Expected result:
+
+```text
+RESULT: PASS
+```
+
+This fix does not advance the roadmap and does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+---
+
+## v013-p1-s3-fix2 Checker Quote Alignment
+
+Previous approved slice: v013-p1-s2
+
+Current review slice remains: v013-p1-s3
+
+Next slice after owner approval remains: v013-p1-s4 - Map affected files/routes/docs
+
+This fix corrects PowerShell checker string quoting for the v013-p1-s3-fix1 evidence line that contains Markdown backticks around v013-p1-s3.
+
+Fixed checker paths:
+
+```text
+scripts/master_system_smoke_check.ps1
+scripts/master_system_v01_check.ps1
+```
+
+Required rerun:
+
+```cmd
+.\scripts\master_system_v013_p1_s3_check.cmd
+```
+
+Expected result:
+
+```text
+RESULT: PASS
+```
+
+This fix does not advance the roadmap and does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+

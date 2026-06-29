@@ -3,11 +3,11 @@
   "generated": "2026-06-26",
   "status": "active_owner_gated",
   "current_linear_development_slice": {
-    "current_slice": "v013-p1-s3",
-    "title": "Define not-allowed work",
+    "current_slice": "v013-p1-s8",
+    "title": "Add smoke/acceptance checks",
     "status": "ready for Thor review",
-    "next_required_action": "Owner may approve v013-p1-s3, then proceed to v013-p1-s4 - Map affected files/routes/docs",
-    "static_preview": "apps\\master-system\\web\\routes\\master\\index.html"
+    "next_required_action": "Owner may approve v013-p1-s8, then proceed to v013-p1-s9 - Fix any FAIL results",
+    "static_preview": "apps/master-system/web/routes/master/index.html"
   },
   "required_foundation_anchors": [
     "Master System is platform-level, not Roadside-only",
@@ -337,43 +337,43 @@
             {
               "id": "v013-p1-s1",
               "title": "Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock",
-              "status": "ready for Thor review",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v013-p1-s2",
               "title": "Define safety boundary",
-              "status": "planned",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v013-p1-s3",
               "title": "Define not-allowed work",
-              "status": "planned",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v013-p1-s4",
               "title": "Map affected files/routes/docs",
-              "status": "planned",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v013-p1-s5",
               "title": "Add scaffold or planned build increment",
-              "status": "planned",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v013-p1-s6",
               "title": "Add visible/readable evidence",
-              "status": "planned",
+              "status": "approved",
               "owner_gated": true
             },
             {
               "id": "v013-p1-s7",
               "title": "Add fallback/error copy",
-              "status": "planned",
+              "status": "ready for Thor review",
               "owner_gated": true
             },
             {
@@ -58242,13 +58242,13 @@
   },
   "current_status": "ready_for_thor_review",
   "current_phase": "v013-p1",
-  "current_slice": "v013-p1-s3",
-  "last_approved_slice": "v013-p1-s2",
+  "current_slice": "v013-p1-s8",
+  "last_approved_slice": "v013-p1-s7",
   "static_master_home_smoke_checks_added_v012_p2_s10": true,
   "smoke_checks_added_for_p2_static_page": true,
   "smoke_check_mode": "static-repository-check-only-no-runtime",
   "v012_p2_s10_manifest": "Manifest json/v012-p2-s10-manifest.json",
-  "next_slice": "v013-p1-s4 - Map affected files/routes/docs",
+  "next_slice": "v013-p1-s9 - Fix any FAIL results",
   "smoke_check_json_text_anchor_metadata": {
     "purpose": "Compatibility anchors for static repository smoke CheckJsonText expectations. These anchors do not build runtime behavior.",
     "mode": "static-repository-check-only-no-runtime",
@@ -59471,7 +59471,7 @@
   "v013_p1_s1_fix1_current_slice_preserved": "v013-p1-s1",
   "v013_p1_s1_fix1_last_approved_preserved": "v013-p0-s12",
   "v013_p1_s1_owner_approved": true,
-  "v013_p1_complete_through": "v013-p1-s2",
+  "v013_p1_complete_through": "v013-p1-s7",
   "v013_p1_s2_safety_boundary_defined": true,
   "v013_p1_s2_safety_boundary_mode": "static-v013-p1-safety-boundary-definition-no-runtime",
   "v013_p1_s2_manifest": "Manifest json/v013-p1-s2-manifest.json",
@@ -59606,5 +59606,152 @@
   "v013_p1_s3_fix2_checker_quote_alignment_added": true,
   "v013_p1_s3_fix2_manifest": "Manifest json/v013-p1-s3-fix2-manifest.json",
   "v013_p1_s3_fix2_backtick_checker_quoted_safely": true,
-  "v013_p1_s3_fix2_mode": "checker-quote-alignment-only-no-runtime"
+  "v013_p1_s3_fix2_mode": "checker-quote-alignment-only-no-runtime",
+  "v013_p1_s3_owner_approved": true,
+  "v013_p1_s3_owner_approved_after_fix2": true,
+  "v013_p1_s4_affected_files_routes_docs_mapped": true,
+  "v013_p1_s4_affected_map_mode": "static-v013-p1-affected-files-routes-docs-map-no-runtime",
+  "v013_p1_s4_manifest": "Manifest json/v013-p1-s4-manifest.json",
+  "affected_files_v013_p1_s4": [
+    "apps/master-system/web/routes/master/index.html"
+  ],
+  "affected_routes_v013_p1_s4": [
+    "/master direct-file static preview only"
+  ],
+  "affected_docs_v013_p1_s4": [
+    "docs/ui/v013-p1-s4-master-home-affected-map.md",
+    "docs/governance/v013-p1-s4-affected-files-routes-docs.md",
+    "docs/reviews/v013-p1-s4-affected-map-review.md",
+    "docs/smoke/v013-p1-s4-affected-map-check.md",
+    "docs/acceptance-tests/v013-p1-s4.md",
+    "docs/progress/v013-p1-s4-evidence.md",
+    "docs/dev-prompts/v013-p1-s4.md",
+    "docs/releases/v0.1.0-notes.md",
+    "README.md",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "Manifest json/v013-p1-s4-manifest.json"
+  ],
+  "v013_p1_s4_affected_map_summary": {
+    "previous_owner_approved_slice": "v013-p1-s3",
+    "previous_owner_approved_note": "v013-p1-s3 after fix2",
+    "current_review_slice": "v013-p1-s4",
+    "next_slice_after_approval": "v013-p1-s5 - Add scaffold or planned build increment",
+    "affected_files": [
+      "apps/master-system/web/routes/master/index.html"
+    ],
+    "affected_routes": [
+      "/master direct-file static preview only"
+    ],
+    "affected_docs": [
+      "docs/ui/v013-p1-s4-master-home-affected-map.md",
+      "docs/governance/v013-p1-s4-affected-files-routes-docs.md",
+      "docs/reviews/v013-p1-s4-affected-map-review.md",
+      "docs/smoke/v013-p1-s4-affected-map-check.md",
+      "docs/acceptance-tests/v013-p1-s4.md",
+      "docs/progress/v013-p1-s4-evidence.md",
+      "docs/dev-prompts/v013-p1-s4.md",
+      "docs/releases/v0.1.0-notes.md",
+      "README.md",
+      "full-roadmap.md",
+      "full-roadmap.json",
+      "Manifest json/v013-p1-s4-manifest.json"
+    ],
+    "mode": "static-v013-p1-affected-files-routes-docs-map-no-runtime",
+    "scaffold_build_started": false,
+    "runtime_dashboard_built": false,
+    "dev_dashboard_runtime_built": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false
+  },
+  "v013_p1_s4_owner_approved": true,
+  "v013_p1_s5_scaffold_increment_added": true,
+  "v013_p1_s5_scaffold_increment_mode": "static-v013-p1-planned-scaffold-increment-no-runtime",
+  "v013_p1_s5_manifest": "Manifest json/v013-p1-s5-manifest.json",
+  "planned_scaffold_increment_added_v013_p1_s5": true,
+  "static_scaffold_increment_added_v013_p1_s5": true,
+  "v013_p1_s5_scaffold_increment_summary": {
+    "previous_owner_approved_slice": "v013-p1-s4",
+    "current_review_slice": "v013-p1-s5",
+    "next_slice_after_approval": "v013-p1-s6 - Add visible/readable evidence",
+    "static_zones": [
+      "Phase 1 roadmap status placeholder",
+      "Phase 1 evidence ledger placeholder",
+      "Phase 1 smoke check status placeholder",
+      "Phase 1 owner approval gate placeholder"
+    ],
+    "mode": "static-v013-p1-planned-scaffold-increment-no-runtime"
+  },
+  "v013_p1_s5_owner_approved": true,
+  "v013_p1_s6_visible_readable_evidence_added": true,
+  "v013_p1_s6_visible_readable_evidence_mode": "static-v013-p1-visible-readable-evidence-no-runtime",
+  "v013_p1_s6_manifest": "Manifest json/v013-p1-s6-manifest.json",
+  "visible_readable_evidence_added_v013_p1_s6": true,
+  "visible_evidence_ledger_added_v013_p1_s6": true,
+  "readable_proof_chain_added_v013_p1_s6": true,
+  "smoke_evidence_link_added_v013_p1_s6": true,
+  "owner_gate_evidence_added_v013_p1_s6": true,
+  "v013_p1_s6_visible_readable_evidence_summary": {
+    "previous_owner_approved_slice": "v013-p1-s5",
+    "current_review_slice": "v013-p1-s6",
+    "next_slice_after_approval": "v013-p1-s7 - Add fallback/error copy",
+    "visible_evidence": [
+      "Visible evidence ledger",
+      "Readable proof chain",
+      "Smoke evidence link",
+      "Owner gate evidence"
+    ],
+    "mode": "static-v013-p1-visible-readable-evidence-no-runtime",
+    "live_evidence_feed_built": false,
+    "runtime_dashboard_built": false,
+    "dev_dashboard_runtime_built": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false
+  },
+  "v013_p1_s6_owner_approved": true,
+  "v013_p1_s7_fallback_error_copy_added": true,
+  "v013_p1_s7_fallback_error_copy_mode": "static-v013-p1-fallback-error-copy-no-runtime",
+  "v013_p1_s7_manifest": "Manifest json/v013-p1-s7-manifest.json",
+  "fallback_error_copy_added_v013_p1_s7": true,
+  "roadmap_unavailable_copy_added_v013_p1_s7": true,
+  "evidence_unavailable_copy_added_v013_p1_s7": true,
+  "smoke_status_unknown_copy_added_v013_p1_s7": true,
+  "action_blocked_copy_added_v013_p1_s7": true,
+  "v013_p1_s7_fallback_error_copy_summary": {
+    "previous_owner_approved_slice": "v013-p1-s6",
+    "current_review_slice": "v013-p1-s7",
+    "next_slice_after_approval": "v013-p1-s8 - Add smoke/acceptance checks",
+    "fallback_copy": [
+      "Roadmap unavailable",
+      "Evidence unavailable",
+      "Smoke status unknown",
+      "Action blocked"
+    ],
+    "mode": "static-v013-p1-fallback-error-copy-no-runtime",
+    "live_retry_behavior_built": false,
+    "reload_behavior_built": false,
+    "polling_behavior_built": false,
+    "runtime_error_handler_built": false,
+    "live_evidence_feed_built": false,
+    "runtime_dashboard_built": false,
+    "dev_dashboard_runtime_built": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false
+  },
+  "v013_p1_s7_owner_approved": true,
+  "v013_p1_s8_smoke_acceptance_checks_added": true,
+  "v013_p1_s8_smoke_acceptance_checks_mode": "static-v013-p1-smoke-acceptance-checks-no-runtime",
+  "v013_p1_s8_manifest": "Manifest json/v013-p1-s8-manifest.json",
+  "smoke_acceptance_checks_added_v013_p1_s8": true,
+  "smoke_check_command_visible_v013_p1_s8": true,
+  "acceptance_checklist_visible_v013_p1_s8": true,
+  "expected_result_copy_visible_v013_p1_s8": true,
+  "owner_approval_rule_visible_v013_p1_s8": true,
+  "release_deploy_push_tag_performed": false
 }

@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p1-s3
-Title: Define not-allowed work
+Current slice: v013-p1-s7
+Title: Add fallback/error copy
 Status: ready for Thor review
-Next required action: Owner may approve v013-p1-s3, then proceed to v013-p1-s4 - Map affected files/routes/docs
+Next required action: Owner may approve v013-p1-s7, then proceed to v013-p1-s8 - Add smoke/acceptance checks
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -17170,3 +17170,156 @@ RESULT: PASS
 
 This fix does not advance the roadmap and does not build Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
 
+
+
+---
+
+## v013-p1-s4 Phase 1 Affected Files Routes Docs Map
+
+Previous approved slice: v013-p1-s3 after fix2
+
+Current review slice: v013-p1-s4
+
+Mode: static-v013-p1-affected-files-routes-docs-map-no-runtime
+
+Approval phrase: APPROVED: v013-p1-s4
+
+Next slice after owner approval: v013-p1-s5 - Add scaffold or planned build increment
+
+This slice maps affected files, route surface, and documentation records before any future scaffold or planned build increment continues.
+
+Visible static Phase 1 affected map items:
+
+```text
+v013 Phase 1 affected files/routes/docs map
+v013-p1-s3 is recorded as owner-approved after fix2.
+apps/master-system/web/routes/master/index.html
+/master direct-file/static only
+.\scripts\master_system_v013_p1_s4_check.cmd
+RESULT: PASS
+APPROVED: v013-p1-s4
+v013-p1-s5 - Add scaffold or planned build increment
+```
+
+Mapping remains static and review-only. No scaffold build begins in this slice. No Dev Dashboard runtime, runtime dashboard behavior, localhost routing, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.
+
+
+---
+
+## v013-p1-s5 Phase 1 Planned Scaffold Increment
+
+Previous approved slice: v013-p1-s4
+
+Current review slice: v013-p1-s5
+
+Mode: static-v013-p1-planned-scaffold-increment-no-runtime
+
+Approval phrase: APPROVED: v013-p1-s5
+
+Next slice after owner approval: v013-p1-s6 - Add visible/readable evidence
+
+This slice adds the Phase 1 static/read-only planned scaffold increment to the Master System Home direct-file preview.
+
+Visible static Phase 1 scaffold increment items:
+
+```text
+v013 Phase 1 planned scaffold increment
+v013-p1-s4 is recorded as owner-approved.
+Phase 1 roadmap status placeholder
+Phase 1 evidence ledger placeholder
+Phase 1 smoke check status placeholder
+Phase 1 owner approval gate placeholder
+.\scripts\master_system_v013_p1_s5_check.cmd
+RESULT: PASS
+APPROVED: v013-p1-s5
+v013-p1-s6 - Add visible/readable evidence
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added in this slice.
+
+
+---
+
+## v013-p1-s6 Phase 1 Visible Readable Evidence
+
+Previous approved slice: v013-p1-s5
+
+Current review slice: v013-p1-s6
+
+Mode: static-v013-p1-visible-readable-evidence-no-runtime
+
+Approval phrase: APPROVED: v013-p1-s6
+
+Next slice after owner approval: v013-p1-s7 - Add fallback/error copy
+
+This slice adds visible/readable evidence to the Phase 1 static/read-only scaffold.
+
+Visible static Phase 1 evidence items:
+
+```text
+v013 Phase 1 visible/readable evidence
+v013-p1-s5 is recorded as owner-approved.
+Visible evidence ledger
+Readable proof chain
+Smoke evidence link
+Owner gate evidence
+.\scripts\master_system_v013_p1_s6_check.cmd
+RESULT: PASS
+APPROVED: v013-p1-s6
+v013-p1-s7 - Add fallback/error copy
+```
+
+No live evidence feed, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s7 Phase 1 Fallback Error Copy
+
+```text
+Previous owner-approved slice: v013-p1-s6
+Current review slice: v013-p1-s7
+Next slice after owner approval: v013-p1-s8 - Add smoke/acceptance checks
+Mode: static-v013-p1-fallback-error-copy-no-runtime
+Approval phrase: APPROVED: v013-p1-s7
+```
+
+Fallback/error copy added:
+
+```text
+Roadmap unavailable
+Evidence unavailable
+Smoke status unknown
+Action blocked
+```
+
+This slice is static fallback/error copy only. It does not add live retry behavior, reload behavior, polling behavior, runtime error handling, live evidence feed, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag.
+
+
+## v013-p1-s8 Phase 1 Smoke Acceptance Checks
+
+Previous approved slice: v013-p1-s7
+
+Current review slice: v013-p1-s8
+
+Mode: static-v013-p1-smoke-acceptance-checks-no-runtime
+
+Approval phrase: APPROVED: v013-p1-s8
+
+Next slice after owner approval: v013-p1-s9 - Fix any FAIL results
+
+This slice adds static smoke/acceptance check visibility to the Phase 1 direct-file scaffold.
+
+Visible static Phase 1 smoke/acceptance items:
+
+```text
+v013 Phase 1 smoke/acceptance checks
+v013-p1-s7 is recorded as owner-approved.
+Smoke check command
+Acceptance checklist
+RESULT: PASS
+Passing checks alone does not approve this slice
+.\scripts\master_system_v013_p1_s8_check.cmd
+APPROVED: v013-p1-s8
+v013-p1-s9 - Fix any FAIL results
+```
+
+No UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.

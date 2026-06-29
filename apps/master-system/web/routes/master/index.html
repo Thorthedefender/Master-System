@@ -190,6 +190,64 @@
     }
 
 
+    .v013-p1-affected-map-panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(125, 211, 252, 0.34);
+      border-radius: 20px;
+      background: rgba(125, 211, 252, 0.065);
+    }
+
+    .v013-p1-affected-map-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.14rem;
+    }
+
+    .v013-p1-affected-map-panel p,
+    .v013-p1-affected-map-list {
+      color: var(--muted);
+      line-height: 1.65;
+    }
+
+    .v013-p1-affected-map-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+    }
+
+    .v013-p1-affected-map-card {
+      padding: 14px;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .v013-p1-affected-map-card strong {
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    .v013-p1-affected-map-card p {
+      margin: 0;
+    }
+
+    .v013-p1-affected-map-list {
+      margin: 14px 0 0;
+      padding-left: 22px;
+    }
+
+    .v013-p1-affected-map-note {
+      margin-top: 14px;
+      padding: 12px 14px;
+      border: 1px solid rgba(134, 239, 172, 0.32);
+      border-radius: 14px;
+      color: #dcfce7;
+      background: rgba(134, 239, 172, 0.08);
+      line-height: 1.55;
+    }
+
+
 
 
 
@@ -1540,6 +1598,7 @@
       .v013-fallback-error-grid,
       .v013-visible-evidence-grid,
       .v013-scaffold-increment-grid,
+      .v013-p1-scaffold-increment-grid,
       .v013-affected-map-grid,
       .v013-not-allowed-work-grid,
       .v013-safety-boundary-grid,
@@ -1800,7 +1859,7 @@
   </style>
 </head>
 <body>
-  <main class="master-shell" data-master-route="/master" data-slice="v013-p1-s3" data-mode="static-read-only-no-live-data">
+  <main class="master-shell" data-master-route="/master" data-slice="v013-p1-s6" data-mode="static-read-only-no-live-data">
     <div class="owner-ribbon">MY EYES ONLY · Owner / Developer Console</div>
 
     <section class="hero" aria-labelledby="master-system-title">
@@ -1833,7 +1892,7 @@
 
       <div class="route-pill-row" aria-label="Static route facts">
         <div class="route-pill"><strong>Route:</strong> /master</div>
-        <div class="route-pill"><strong>Slice:</strong> v013-p1-s3</div>
+        <div class="route-pill"><strong>Slice:</strong> v013-p1-s6</div>
         <div class="route-pill"><strong>Mode:</strong> Static / Read-only / No live data</div>
       </div>
     </section>
@@ -2438,6 +2497,150 @@
     </section>
 
 
+
+
+    <section class="v013-p1-affected-map-panel" aria-labelledby="v013-p1-affected-map-title" data-v013-p1-affected-map="static-v013-p1-affected-files-routes-docs-map-no-runtime">
+      <h2 id="v013-p1-affected-map-title">v013 Phase 1 affected files/routes/docs map</h2>
+      <p>
+        This slice maps the Phase 1 files, route surface, and documentation touched before any future scaffold or build increment begins.
+        It is static, owner-reviewed, and direct-file safe. It does not create a localhost route, runtime router, runtime server, API route, JavaScript behavior, enabled control, command runner, live data connection, automation, release, deployment, push, or tag.
+      </p>
+
+      <div class="v013-p1-affected-map-grid" aria-label="v013 Phase 1 affected map cards">
+        <article class="v013-p1-affected-map-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p1-s3</code> is recorded as owner-approved after fix2.</p>
+          <p>v013-p1-s3 is recorded as owner-approved after fix2.</p>
+        </article>
+
+        <article class="v013-p1-affected-map-card">
+          <strong>Current review slice</strong>
+          <p><code>v013-p1-s4</code> maps affected files, routes, and docs for static review.</p>
+        </article>
+
+        <article class="v013-p1-affected-map-card">
+          <strong>Affected static file</strong>
+          <p><code>apps/master-system/web/routes/master/index.html</code></p>
+        </article>
+
+        <article class="v013-p1-affected-map-card">
+          <strong>Affected route surface</strong>
+          <p><code>/master</code> direct-file/static only. No localhost route is created.</p>
+        </article>
+
+        <article class="v013-p1-affected-map-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s4_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+
+        <article class="v013-p1-affected-map-card">
+          <strong>Next owner-gated slice</strong>
+          <p><code>v013-p1-s5 - Add scaffold or planned build increment</code></p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-affected-map-list">
+        <li>UI file map: <code>apps/master-system/web/routes/master/index.html</code>.</li>
+        <li>Route map: <code>/master</code> remains a direct-file static preview only.</li>
+        <li>Docs map: UI, governance, review, smoke, progress, acceptance, dev prompt, roadmap, README, release notes, and manifest records.</li>
+        <li>Mapping does not start the scaffold build increment; Thor approval is required before <code>v013-p1-s5</code>.</li>
+      </ol>
+
+      <div class="v013-p1-affected-map-note">
+        Mapping only. <code>APPROVED: v013-p1-s4</code> is required before <code>v013-p1-s5 - Add scaffold or planned build increment</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+    <section class="v013-p1-scaffold-increment-panel" aria-labelledby="v013-p1-scaffold-increment-title" data-v013-p1-scaffold-increment="static-v013-p1-planned-scaffold-increment-no-runtime">
+      <h2 id="v013-p1-scaffold-increment-title">v013 Phase 1 planned scaffold increment</h2>
+      <p>
+        This slice adds the Phase 1 static/read-only Dev Dashboard roadmap visibility scaffold increment to the Master System Home page.
+        It is visible planning scaffold copy only. It does not build a runtime dashboard, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data connection, automation, release, deployment, push, or tag.
+      </p>
+
+      <div class="v013-p1-scaffold-increment-grid" aria-label="v013 Phase 1 planned scaffold increment cards">
+        <article class="v013-p1-scaffold-increment-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p1-s4</code> mapped affected files, routes, and docs before this static scaffold increment.</p>
+          <p>v013-p1-s4 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p1-scaffold-increment-card">
+          <strong>Current review slice</strong>
+          <p><code>v013-p1-s5</code> adds a planned static scaffold increment for Phase 1 Dev Dashboard roadmap visibility.</p>
+        </article>
+
+        <article class="v013-p1-scaffold-increment-card">
+          <strong>Static zones added</strong>
+          <p>Phase 1 roadmap status, evidence ledger, smoke check status, and owner approval gate stay text-only placeholders.</p>
+        </article>
+
+        <article class="v013-p1-scaffold-increment-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s5_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-scaffold-increment-list">
+        <li>Phase 1 roadmap status placeholder: static/read-only placeholder copy only.</li>
+        <li>Phase 1 evidence ledger placeholder: docs-backed text only; no live evidence feed.</li>
+        <li>Phase 1 smoke check status placeholder: command text only; no command runner or UI execution.</li>
+        <li>Phase 1 owner approval gate placeholder: owner phrase display only; passing checks does not approve work.</li>
+      </ol>
+
+      <div class="v013-p1-scaffold-increment-note">
+        Planned scaffold increment only. <code>APPROVED: v013-p1-s5</code> is required before
+        <code>v013-p1-s6 - Add visible/readable evidence</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
+
+    <section class="v013-visible-evidence-panel" aria-labelledby="v013-p1-visible-evidence-title" data-v013-p1-visible-evidence="static-v013-p1-visible-readable-evidence-no-runtime">
+      <h2 id="v013-p1-visible-evidence-title">v013 Phase 1 visible/readable evidence</h2>
+      <p>
+        This slice adds visible/readable evidence for the Phase 1 Dev Dashboard roadmap visibility scaffold.
+        It turns the Phase 1 evidence ledger, proof chain, smoke evidence link, and owner gate evidence into static review copy only.
+        It does not add a live evidence feed, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data connection, automation, release, deployment, push, or tag.
+      </p>
+
+      <div class="v013-visible-evidence-grid" aria-label="v013 Phase 1 visible readable evidence cards">
+        <article class="v013-visible-evidence-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p1-s5</code> added the static planned scaffold increment and is recorded as owner-approved.</p>
+          <p>v013-p1-s5 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-visible-evidence-card">
+          <strong>Current review slice</strong>
+          <p><code>v013-p1-s6</code> adds visible/readable evidence for Phase 1 static review.</p>
+        </article>
+
+        <article class="v013-visible-evidence-card">
+          <strong>Evidence items</strong>
+          <p>Visible evidence ledger, readable proof chain, smoke evidence link, and owner gate evidence are text-only.</p>
+        </article>
+
+        <article class="v013-visible-evidence-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s6_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-visible-evidence-list">
+        <li>Visible evidence ledger: added.</li>
+        <li>Readable proof chain: added.</li>
+        <li>Smoke evidence link: added.</li>
+        <li>Owner gate evidence: added.</li>
+        <li>Live evidence feed: not built.</li>
+      </ol>
+
+      <div class="v013-visible-evidence-note">
+        Visible/readable evidence only. <code>APPROVED: v013-p1-s6</code> is required before
+        <code>v013-p1-s7 - Add fallback/error copy</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
     <section class="v013-p1-not-allowed-work-panel" aria-labelledby="v013-p1-not-allowed-work-title" data-v013-p1-not-allowed-work="static-v013-p1-not-allowed-work-definition-no-runtime">
       <h2 id="v013-p1-not-allowed-work-title">v013 Phase 1 not-allowed work definition</h2>
       <p>
@@ -2808,6 +3011,100 @@
     </section>
 
 
+    <section class="v013-p1-fallback-error-panel" aria-labelledby="v013-p1-fallback-error-title" data-v013-p1-fallback-error-copy="static-v013-p1-fallback-error-copy-no-runtime">
+      <h2 id="v013-p1-fallback-error-title">v013 Phase 1 fallback/error copy</h2>
+      <p>
+        This slice adds fallback/error copy for the Phase 1 Dev Dashboard roadmap visibility scaffold.
+        It keeps unavailable roadmap data, unavailable evidence, unknown smoke status, and blocked actions understandable while everything remains static, read-only, and direct-file safe.
+        It does not add live retry behavior, reload behavior, polling behavior, runtime error handling, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data connection, automation, release, deployment, push, or tag.
+      </p>
+
+      <div class="v013-p1-fallback-error-grid" aria-label="v013 Phase 1 fallback error copy cards">
+        <article class="v013-p1-fallback-error-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p1-s6</code> added static visible/readable evidence and is recorded as owner-approved.</p>
+          <p>v013-p1-s6 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p1-fallback-error-card">
+          <strong>Current review slice</strong>
+          <p><code>v013-p1-s7</code> adds fallback/error copy for static Phase 1 review.</p>
+        </article>
+
+        <article class="v013-p1-fallback-error-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s7_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-fallback-error-list">
+        <li>Roadmap unavailable copy: added.</li>
+        <li>Evidence unavailable copy: added.</li>
+        <li>Smoke status unknown copy: added.</li>
+        <li>Action blocked copy: added.</li>
+        <li>Live retry behavior: not built.</li>
+      </ol>
+
+      <div class="v013-p1-fallback-error-copy-list" aria-label="Phase 1 fallback error text anchors">
+        <p><strong>Roadmap unavailable</strong> — roadmap visibility is static review text only; no live roadmap fetch exists.</p>
+        <p><strong>Evidence unavailable</strong> — evidence remains repository documentation only; no live evidence feed exists.</p>
+        <p><strong>Smoke status unknown</strong> — smoke status must be checked from the command line; the UI does not run checks.</p>
+        <p><strong>Action blocked</strong> — controls remain disabled and no runtime action is available.</p>
+      </div>
+
+      <div class="v013-p1-fallback-error-note">
+        Fallback/error copy only. <code>APPROVED: v013-p1-s7</code> is required before
+        <code>v013-p1-s8 - Add smoke/acceptance checks</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-smoke-acceptance-panel" aria-labelledby="v013-p1-smoke-acceptance-title" data-v013-p1-smoke-acceptance-checks="static-v013-p1-smoke-acceptance-checks-no-runtime">
+      <h2 id="v013-p1-smoke-acceptance-title">v013 Phase 1 smoke/acceptance checks</h2>
+      <p>
+        This slice adds static smoke/acceptance check visibility for the Phase 1 Dev Dashboard roadmap visibility scaffold.
+        It makes the checker command, acceptance checklist, expected PASS result, and owner approval rule readable without adding a UI-triggered check runner or acceptance automation.
+      </p>
+
+      <div class="v013-smoke-acceptance-grid" aria-label="v013 Phase 1 smoke and acceptance check cards">
+        <article class="v013-smoke-acceptance-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p1-s7</code> added static fallback/error copy and is recorded as owner-approved.</p>
+          <p>v013-p1-s7 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-smoke-acceptance-card">
+          <strong>Smoke check command</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s8_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+
+        <article class="v013-smoke-acceptance-card">
+          <strong>Acceptance checklist</strong>
+          <p>Review <code>docs/acceptance-tests/v013-p1-s8.md</code> before approval.</p>
+        </article>
+
+        <article class="v013-smoke-acceptance-card">
+          <strong>Owner approval rule</strong>
+          <p>Passing checks alone does not approve this slice. Thor approval is required.</p>
+        </article>
+      </div>
+
+      <ol class="v013-smoke-acceptance-list">
+        <li>Smoke check command visible: added.</li>
+        <li>Acceptance checklist visible: added.</li>
+        <li>Expected result copy visible: added.</li>
+        <li>Owner approval rule visible: added.</li>
+        <li>UI-triggered check runner: not built.</li>
+        <li>Acceptance automation: not built.</li>
+      </ol>
+
+      <div class="v013-smoke-acceptance-note">
+        Smoke/acceptance check visibility only. <code>APPROVED: v013-p1-s8</code> is required before
+        <code>v013-p1-s9 - Fix any FAIL results</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -2819,7 +3116,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v013-p1-s3 not-allowed work</p>
+      Market Manager Platform · Master System · v013-p1-s8 smoke/acceptance checks</p>
   </main>
 </body>
 </html>

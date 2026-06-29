@@ -45,11 +45,11 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 ```text
 Version track: v013 / v0.1.3
 Current phase: v013-p1 - Build/update increment
-Current slice: v013-p1-s3
-Next planned slice: v013-p1-s4 - Map affected files/routes/docs
+Current slice: v013-p1-s7
+Next planned slice: v013-p1-s8 - Add smoke/acceptance checks
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 Phase 1 not-allowed work boundary layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 Phase 1 fallback/error copy layer.
 
 ## Static Preview
 
@@ -597,3 +597,94 @@ RESULT: PASS
 
 No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this fix.
 
+
+
+## v013-p1-s4 Phase 1 Affected Files Routes Docs Map
+
+The `/master` direct-file static page now includes a v013 Phase 1 affected files/routes/docs map panel.
+
+The panel is static/read-only and records the affected static file, route surface, documentation areas, current checker, and next owner-gated slice before any scaffold or planned build increment starts.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p1_s4_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p1-s4
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API listener, API route, JavaScript behavior, enabled control, command runner, live data, automation, release publishing, deployment, push, or tag creation is added in this slice.
+
+
+## v013-p1-s5 Phase 1 Planned Scaffold Increment
+
+The `/master` direct-file static page now includes a v013 Phase 1 planned scaffold increment panel.
+
+The panel is static/read-only and records Phase 1 roadmap status, evidence ledger, smoke check status, and owner approval gate placeholders before any runtime Dev Dashboard behavior exists.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p1_s5_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p1-s5
+```
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added in this slice.
+
+
+## v013-p1-s6 Phase 1 Visible Readable Evidence
+
+The `/master` direct-file static page now includes a v013 Phase 1 visible/readable evidence panel.
+
+The panel is static/read-only and records the visible evidence ledger, readable proof chain, smoke evidence link, and owner gate evidence as text-only proof for review.
+
+Current checker:
+
+```cmd
+.\scripts\master_system_v013_p1_s6_check.cmd
+```
+
+Approval phrase:
+
+```text
+APPROVED: v013-p1-s6
+```
+
+No live evidence feed, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added in this slice.
+
+
+## v013-p1-s7 Phase 1 Fallback Error Copy
+
+```text
+Previous owner-approved slice: v013-p1-s6
+Current review slice: v013-p1-s7
+Next slice after owner approval: v013-p1-s8 - Add smoke/acceptance checks
+Mode: static-v013-p1-fallback-error-copy-no-runtime
+Approval phrase: APPROVED: v013-p1-s7
+```
+
+Fallback/error copy remains static/read-only/no-live-data. No live retry behavior, reload behavior, polling behavior, runtime error handler, Dev Dashboard runtime, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s8 Phase 1 Smoke Acceptance Checks
+
+```text
+Previous owner-approved slice: v013-p1-s7
+Current review slice: v013-p1-s8
+Next slice after owner approval: v013-p1-s9 - Fix any FAIL results
+Mode: static-v013-p1-smoke-acceptance-checks-no-runtime
+Approval phrase: APPROVED: v013-p1-s8
+```
+
+The `/master` direct-file static page now includes Phase 1 smoke/acceptance check visibility. The panel shows the checker command, acceptance checklist, expected RESULT: PASS copy, and owner approval rule.
+
+No UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.

@@ -1,0 +1,28 @@
+{
+  "slice": "v013-p1-s12",
+  "changed_files": [
+    "Manifest json/v013-p1-s12-manifest.json",
+    "PATCH-INSTRUCTIONS-v013-p1-s12.md",
+    "PATCH-README-v013-p1-s12.md",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "changed-files-v013-p1-s12.json",
+    "docs/acceptance-tests/v013-p1-s12.md",
+    "docs/dev-prompts/v013-p1-s12.md",
+    "docs/evidence/v013-p1-s12-owner-approval-ledger.md",
+    "docs/governance/v013-p1-s12-owner-approval-gate.md",
+    "docs/patches/v013-p1-s12-patch-readme.md",
+    "docs/progress/v013-p1-s12-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v013-p1-s12-owner-approval-gate-review.md",
+    "docs/smoke/v013-p1-s12-owner-approval-gate-check.md",
+    "docs/ui/v013-p1-s12-master-home-owner-approval-gate.md",
+    "docs/ui/v013-p1-s12-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p1_s12_check.cmd",
+    "scripts/master_system_v013_p1_s12_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

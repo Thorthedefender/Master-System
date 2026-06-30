@@ -1,0 +1,28 @@
+{
+  "slice": "v013-p1-s10",
+  "files_changed": [
+    "Manifest json\\v013-p1-s10-manifest.json",
+    "PATCH-INSTRUCTIONS-v013-p1-s10.md",
+    "PATCH-README-v013-p1-s10.md",
+    "README.md",
+    "apps\\master-system\\web\\routes\\master\\index.html",
+    "changed-files-v013-p1-s10.json",
+    "docs\\acceptance-tests\\v013-p1-s10.md",
+    "docs\\dev-prompts\\v013-p1-s10.md",
+    "docs\\evidence\\v013-p1-s10-rollback-rescue-ledger.md",
+    "docs\\patches\\v013-p1-s10-patch-readme.md",
+    "docs\\progress\\v013-p1-s10-evidence.md",
+    "docs\\releases\\v0.1.0-notes.md",
+    "docs\\reviews\\v013-p1-s10-rollback-rescue-notes-review.md",
+    "docs\\rollback\\v013-p1-s10-rollback-rescue-notes.md",
+    "docs\\smoke\\v013-p1-s10-rollback-rescue-notes-check.md",
+    "docs\\ui\\v013-p1-s10-master-home-previous-index-snapshot.html.txt",
+    "docs\\ui\\v013-p1-s10-master-home-rollback-rescue-notes.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts\\master_system_smoke_check.ps1",
+    "scripts\\master_system_v013_p1_s10_check.cmd",
+    "scripts\\master_system_v013_p1_s10_check.ps1",
+    "scripts\\master_system_v01_check.ps1"
+  ]
+}

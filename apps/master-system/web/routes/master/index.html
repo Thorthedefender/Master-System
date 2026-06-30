@@ -3105,6 +3105,190 @@
     </section>
 
 
+
+    <section class="v013-fail-results-panel" aria-labelledby="v013-p1-fail-results-title" data-v013-p1-fail-results-review="static-v013-p1-fail-results-review-no-runtime">
+      <h2 id="v013-p1-fail-results-title">v013 Phase 1 FAIL-results review</h2>
+      <p>
+        This slice records the Phase 1 FAIL-results review after smoke/acceptance checks were added.
+        It is static review copy only: no live FAIL scanner, automatic fix runner, UI-triggered checker, or acceptance automation is built.
+      </p>
+
+      <div class="v013-fail-results-grid" aria-label="v013 Phase 1 FAIL results review cards">
+        <article class="v013-fail-results-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p1-s8 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-fail-results-card">
+          <strong>Current review slice</strong>
+          <p><code>v013-p1-s9 - Fix any FAIL results</code></p>
+        </article>
+
+        <article class="v013-fail-results-card">
+          <strong>Checker command</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s9_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+
+        <article class="v013-fail-results-card">
+          <strong>FAIL rule</strong>
+          <p>If Thor sees <code>RESULT: FAIL</code>, advancement stops until a small reviewed fix patch resolves the FAIL.</p>
+        </article>
+      </div>
+
+      <ol class="v013-fail-results-list">
+        <li>No blocking FAIL results are carried forward.</li>
+        <li>Previous checker fixes remain carried forward: v013-p0-s4-fix1, v013-p1-s1-fix1, v013-p1-s2-fix1, v013-p1-s3-fix2.</li>
+        <li>Live FAIL scanner: not built.</li>
+        <li>Automatic fix runner: not built.</li>
+        <li>UI-triggered checker: not built.</li>
+        <li>Acceptance automation: not built.</li>
+      </ol>
+
+      <div class="v013-fail-results-note">
+        FAIL-results review only. <code>APPROVED: v013-p1-s9</code> is required before
+        <code>v013-p1-s10 - Add rollback/rescue notes</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
+
+    <section class="v013-p1-rollback-rescue-panel" aria-labelledby="v013-p1-rollback-rescue-title" data-v013-p1-rollback-rescue-notes="static-v013-p1-rollback-rescue-notes-no-runtime">
+      <h2 id="v013-p1-rollback-rescue-title">v013 Phase 1 rollback/rescue notes</h2>
+      <p>
+        This slice adds manual rollback/rescue notes for the Phase 1 Dev Dashboard roadmap visibility scaffold.
+        The notes are static review copy only: no rollback script execution, automatic rollback, live rescue runner, or UI file overwrite is built.
+      </p>
+
+      <div class="v013-p1-rollback-rescue-grid" aria-label="v013 Phase 1 rollback rescue note cards">
+        <article class="v013-p1-rollback-rescue-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p1-s9 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p1-rollback-rescue-card">
+          <strong>Current review slice</strong>
+          <p><code>v013-p1-s10 - Add rollback/rescue notes</code></p>
+        </article>
+
+        <article class="v013-p1-rollback-rescue-card">
+          <strong>Snapshot source</strong>
+          <p>docs/ui/v013-p1-s10-master-home-previous-index-snapshot.html.txt</p>
+        </article>
+
+        <article class="v013-p1-rollback-rescue-card">
+          <strong>Checker command</strong>
+          <p>Run <code>.\scripts\master_system_v013_p1_s10_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-rollback-rescue-list">
+        <li>Restore the previous static file snapshot only by manual owner action.</li>
+        <li>Rerun the previous checker: .\scripts\master_system_v013_p1_s9_check.cmd.</li>
+        <li>Rerun the current checker: .\scripts\master_system_v013_p1_s10_check.cmd.</li>
+        <li>Stop on RESULT: FAIL and make a small reviewed fix patch before moving forward.</li>
+        <li>No rollback script is executed.</li>
+        <li>No automatic rollback is built.</li>
+        <li>No UI file overwrite is built.</li>
+        <li>No live rescue runner is built.</li>
+      </ol>
+
+      <div class="v013-p1-rollback-rescue-note">
+        Rollback/rescue notes only. <code>APPROVED: v013-p1-s10</code> is required before
+        <code>v013-p1-s11 - Update roadmap/manifests</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p1-roadmap-manifest-panel" aria-labelledby="v013-p1-roadmap-manifest-title" data-v013-p1-roadmap-manifest-update="static-v013-p1-roadmap-manifest-update-no-runtime">
+      <h2 id="v013-p1-roadmap-manifest-title">v013 Phase 1 roadmap/manifest update</h2>
+      <p>
+        This slice records the Phase 1 roadmap and manifest update checkpoint for the static Dev Dashboard roadmap visibility scaffold.
+        It keeps roadmap state, manifest location, checker alignment, and owner-gated approval status visible while staying direct-file, static, and review-only.
+      </p>
+
+      <div class="v013-p1-roadmap-manifest-grid" aria-label="v013 Phase 1 roadmap manifest update cards">
+        <article class="v013-p1-roadmap-manifest-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p1-s10 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p1-roadmap-manifest-card">
+          <strong>Current review slice</strong>
+          <p>v013-p1-s11 updates roadmap/manifests for static review.</p>
+        </article>
+
+        <article class="v013-p1-roadmap-manifest-card">
+          <strong>Manifest location</strong>
+          <p>Manifest json/v013-p1-s11-manifest.json records the slice package.</p>
+        </article>
+
+        <article class="v013-p1-roadmap-manifest-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p1_s11_check.cmd and expect RESULT: PASS.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-roadmap-manifest-list">
+        <li>full-roadmap.json records v013-p1-s11 as the current review slice.</li>
+        <li>full-roadmap.md and README.md carry the same owner-gated roadmap state.</li>
+        <li>The slice manifest remains inside the Manifest json folder; no root-level slice manifest is added.</li>
+        <li>Passing checks alone does not approve this slice; Thor approval is still required.</li>
+      </ol>
+
+      <div class="v013-p1-roadmap-manifest-note">
+        Static roadmap/manifest update only. <code>APPROVED: v013-p1-s11</code> is required before
+        <code>v013-p1-s12 - Owner approval gate</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p1-owner-approval-panel" aria-labelledby="v013-p1-owner-approval-title" data-v013-p1-owner-approval-gate="static-v013-p1-owner-approval-gate-no-runtime">
+      <h2 id="v013-p1-owner-approval-title">v013 Phase 1 owner approval gate</h2>
+      <p>
+        This slice records the Phase 1 owner approval gate for the static Dev Dashboard roadmap visibility scaffold.
+        Passing checks can prove the repository state, but only Thor can approve the gate and allow Phase 2 to begin later.
+      </p>
+
+      <div class="v013-p1-owner-approval-grid" aria-label="v013 Phase 1 owner approval gate cards">
+        <article class="v013-p1-owner-approval-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p1-s11 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p1-owner-approval-card">
+          <strong>Current review slice</strong>
+          <p>v013-p1-s12 is the Phase 1 owner approval gate.</p>
+        </article>
+
+        <article class="v013-p1-owner-approval-card">
+          <strong>Required approval phrase</strong>
+          <p>APPROVED: v013-p1-s12</p>
+        </article>
+
+        <article class="v013-p1-owner-approval-card">
+          <strong>Checker command</strong>
+          <p>Run .\scripts\master_system_v013_p1_s12_check.cmd and expect RESULT: PASS.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p1-owner-approval-list">
+        <li>Passing checks alone does not approve this gate.</li>
+        <li>AI must not approve this gate.</li>
+        <li>Checker scripts must not approve this gate.</li>
+        <li>The next phase does not begin automatically.</li>
+        <li>Thor approval is required before beginning v013-p2-s1.</li>
+        <li>No Dev Dashboard runtime is built in this slice.</li>
+        <li>No runtime dashboard behavior is built in this slice.</li>
+        <li>No localhost route, runtime router, runtime server, API listener, or API route is built.</li>
+        <li>No JavaScript behavior, enabled control, command runner, live data, or automation is added.</li>
+      </ol>
+
+      <div class="v013-p1-owner-approval-note">
+        Owner approval gate only. <code>APPROVED: v013-p1-s12</code> is required before
+        <code>v013-p2-s1 - List required checks</code>. No Phase 2 work begins automatically.
+      </div>
+    </section>
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -3116,7 +3300,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v013-p1-s8 smoke/acceptance checks</p>
+      Market Manager Platform · Master System · v013-p1-s12 owner approval gate</p>
   </main>
 </body>
 </html>

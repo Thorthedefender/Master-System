@@ -688,3 +688,61 @@ Approval phrase: APPROVED: v013-p1-s8
 The `/master` direct-file static page now includes Phase 1 smoke/acceptance check visibility. The panel shows the checker command, acceptance checklist, expected RESULT: PASS copy, and owner approval rule.
 
 No UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s9 Current State
+
+- v013-p1-s8 is owner-approved.
+- v013-p1-s9 is the current review slice.
+- v013-p1-s10 - Add rollback/rescue notes is next after approval.
+- The current work is static FAIL-results review copy only.
+- No runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag exists in this slice.
+
+
+## v013-p1-s10 Phase 1 Rollback Rescue Notes
+
+```text
+Previous owner-approved slice: v013-p1-s9
+Current review slice: v013-p1-s10
+Next slice after owner approval: v013-p1-s11 - Update roadmap/manifests
+Mode: static-v013-p1-rollback-rescue-notes-no-runtime
+Approval phrase: APPROVED: v013-p1-s10
+```
+
+The `/master` direct-file static page now includes Phase 1 rollback/rescue notes. The panel shows the manual rescue path, previous static index snapshot reference, previous checker rerun instruction, and current checker command.
+
+No rollback script execution, automatic rollback, live rescue runner, UI file overwrite, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s11 Phase 1 Roadmap Manifest Update
+
+```text
+Previous owner-approved slice: v013-p1-s10
+Current review slice: v013-p1-s11
+Next slice after owner approval: v013-p1-s12 - Owner approval gate
+Mode: static-v013-p1-roadmap-manifest-update-no-runtime
+Approval phrase: APPROVED: v013-p1-s11
+```
+
+The /master direct-file static page now includes a Phase 1 roadmap/manifest update panel. The panel shows the owner-approved baseline, current review slice, manifest location, checker command, and next owner-gated slice.
+
+full-roadmap.json, full-roadmap.md, README.md, the slice manifest, smoke checker, and top-level v0.1 checker are aligned to v013-p1-s11.
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s12 Phase 1 Owner Approval Gate
+
+```text
+Previous owner-approved slice: v013-p1-s11
+Current review slice: v013-p1-s12
+Next slice after owner approval: v013-p2-s1 - List required checks
+Mode: static-v013-p1-owner-approval-gate-no-runtime
+Approval phrase: APPROVED: v013-p1-s12
+```
+
+The /master direct-file static page now includes a Phase 1 owner approval gate panel. The panel shows the owner-approved baseline, current review slice, required approval phrase, checker command, and next owner-gated slice.
+
+Passing checks alone does not approve this gate. AI must not approve this gate. Checker scripts must not approve this gate. The next phase does not begin automatically.
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.

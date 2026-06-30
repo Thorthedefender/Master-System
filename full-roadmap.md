@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p1-s7
-Title: Add fallback/error copy
+Current slice: v013-p1-s12
+Title: Owner approval gate
 Status: ready for Thor review
-Next required action: Owner may approve v013-p1-s7, then proceed to v013-p1-s8 - Add smoke/acceptance checks
+Next required action: Owner may approve v013-p1-s12, then proceed to v013-p2-s1 - List required checks
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -17323,3 +17323,98 @@ v013-p1-s9 - Fix any FAIL results
 ```
 
 No UI-triggered check runner, acceptance automation, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s9 - Fix any FAIL results
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v013-p1-s8
+Current review slice: v013-p1-s9
+Next slice: v013-p1-s10 - Add rollback/rescue notes
+
+This slice adds static Phase 1 FAIL-results review copy only.
+
+No blocking FAIL results are carried forward.
+
+No live FAIL scanner, automatic fix runner, UI-triggered checker, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v013-p1-s10 - Add rollback/rescue notes
+
+Status: ready for Thor review
+
+Current review slice: v013-p1-s10
+
+Previous owner-approved slice: v013-p1-s9
+
+Next slice after owner approval: v013-p1-s11 - Update roadmap/manifests
+
+Mode: static-v013-p1-rollback-rescue-notes-no-runtime
+
+The slice adds static Phase 1 rollback/rescue notes to the direct-file Master System Home page. No rollback script execution, automatic rollback, live rescue runner, UI file overwrite, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s11 - Update roadmap/manifests
+
+Status: ready for Thor review
+
+Current review slice: v013-p1-s11
+
+Previous owner-approved slice: v013-p1-s10
+
+Next slice after owner approval: v013-p1-s12 - Owner approval gate
+
+Mode: static-v013-p1-roadmap-manifest-update-no-runtime
+
+The slice updates roadmap and manifest records for Phase 1 static Dev Dashboard roadmap visibility scaffold review.
+
+Updated records:
+
+```text
+full-roadmap.json
+full-roadmap.md
+README.md
+Manifest json/v013-p1-s11-manifest.json
+scripts/master_system_smoke_check.ps1
+scripts/master_system_v01_check.ps1
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p1-s12 - Owner approval gate
+
+Status: ready for Thor review
+
+Current review slice: v013-p1-s12
+
+Previous owner-approved slice: v013-p1-s11
+
+Next slice after owner approval: v013-p2-s1 - List required checks
+
+Mode: static-v013-p1-owner-approval-gate-no-runtime
+
+This slice records the Phase 1 owner approval gate for the static Dev Dashboard roadmap visibility scaffold.
+
+Required approval phrase:
+
+```text
+APPROVED: v013-p1-s12
+```
+
+Gate rules:
+
+```text
+Passing checks alone does not approve this gate.
+AI must not approve this gate.
+Checker scripts must not approve this gate.
+The next phase does not begin automatically.
+Thor approval is required before beginning v013-p2-s1.
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.

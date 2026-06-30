@@ -1,0 +1,49 @@
+{
+  "slice": "v013-p1-s11",
+  "title": "Update roadmap/manifests",
+  "status": "ready_for_thor_review",
+  "previous_approved_slice": "v013-p1-s10",
+  "next_slice": "v013-p1-s12 - Owner approval gate",
+  "static_preview": "apps\\master-system\\web\\routes\\master\\index.html",
+  "files_added": [
+    "docs/ui/v013-p1-s11-master-home-roadmap-manifest-update.md",
+    "docs/roadmap/v013-p1-s11-roadmap-manifest-update.md",
+    "docs/evidence/v013-p1-s11-roadmap-manifest-ledger.md",
+    "docs/reviews/v013-p1-s11-roadmap-manifest-update-review.md",
+    "docs/smoke/v013-p1-s11-roadmap-manifest-update-check.md",
+    "docs/progress/v013-p1-s11-evidence.md",
+    "docs/acceptance-tests/v013-p1-s11.md",
+    "docs/dev-prompts/v013-p1-s11.md",
+    "docs/patches/v013-p1-s11-patch-readme.md",
+    "docs/ui/v013-p1-s11-master-home-previous-index-snapshot.html.txt",
+    "scripts/master_system_v013_p1_s11_check.cmd",
+    "scripts/master_system_v013_p1_s11_check.ps1"
+  ],
+  "files_updated": [
+    "apps/master-system/web/routes/master/index.html",
+    "README.md",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "safety_boundary": {
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_router_built": false,
+    "runtime_server_built": false,
+    "api_listener_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "release_published": false,
+    "deployment_performed": false,
+    "git_push_performed": false,
+    "git_tag_created": false
+  }
+}

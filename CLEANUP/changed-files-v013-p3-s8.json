@@ -1,0 +1,28 @@
+{
+  "slice": "v013-p3-s8",
+  "changed_files": [
+    "apps/master-system/web/routes/master/index.html",
+    "docs/ui/v013-p3-s8-master-home-phase-version-lock.md",
+    "docs/ui/v013-p3-s8-master-home-previous-index-snapshot.html.txt",
+    "docs/governance/v013-p3-s8-phase-version-lock.md",
+    "docs/evidence/v013-p3-s8-phase-version-lock-ledger.md",
+    "docs/reviews/v013-p3-s8-phase-version-lock.md",
+    "docs/smoke/v013-p3-s8-phase-version-lock-check.md",
+    "docs/progress/v013-p3-s8-evidence.md",
+    "docs/acceptance-tests/v013-p3-s8.md",
+    "docs/dev-prompts/v013-p3-s8.md",
+    "docs/patches/v013-p3-s8-patch-readme.md",
+    "Manifest json/v013-p3-s8-manifest.json",
+    "scripts/master_system_v013_p3_s8_check.cmd",
+    "scripts/master_system_v013_p3_s8_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md",
+    "docs/releases/v0.1.0-notes.md",
+    "CLEANUP/PATCH-INSTRUCTIONS-v013-p3-s8.md",
+    "CLEANUP/PATCH-README-v013-p3-s8.md",
+    "CLEANUP/changed-files-v013-p3-s8.json"
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "slice": "v013-p1-s2",
+  "changed_files": [
+    "Manifest json/v013-p1-s2-manifest.json",
+    "PATCH-INSTRUCTIONS-v013-p1-s2.md",
+    "PATCH-README-v013-p1-s2.md",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v013-p1-s2.md",
+    "docs/dev-prompts/v013-p1-s2.md",
+    "docs/governance/v013-p1-s2-safety-boundary.md",
+    "docs/progress/v013-p1-s2-evidence.md",
+    "docs/reviews/v013-p1-s2-safety-boundary-review.md",
+    "docs/smoke/v013-p1-s2-safety-boundary-check.md",
+    "docs/ui/v013-p1-s2-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v013-p1-s2-master-home-safety-boundary.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p1_s2_check.cmd",
+    "scripts/master_system_v013_p1_s2_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

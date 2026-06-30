@@ -1,0 +1,46 @@
+{
+  "slice": "v013-p2-s5",
+  "title": "Add JSON validity checks",
+  "status": "ready_for_thor_review",
+  "previous_owner_approved_slice": "v013-p2-s4",
+  "next_slice": "v013-p2-s6 - Run smoke checks",
+  "mode": "static-v013-p2-json-validity-checks-no-runtime",
+  "files_added_or_updated": [
+    "apps/master-system/web/routes/master/index.html",
+    "docs/ui/v013-p2-s5-master-home-json-validity-checks.md",
+    "docs/checks/v013-p2-s5-json-validity-checks.md",
+    "docs/reviews/v013-p2-s5-json-validity-review.md",
+    "docs/smoke/v013-p2-s5-json-validity-check.md",
+    "docs/progress/v013-p2-s5-evidence.md",
+    "docs/acceptance-tests/v013-p2-s5.md",
+    "docs/dev-prompts/v013-p2-s5.md",
+    "docs/patches/v013-p2-s5-patch-readme.md",
+    "scripts/master_system_v013_p2_s5_check.cmd",
+    "scripts/master_system_v013_p2_s5_check.ps1",
+    "Manifest json/v013-p2-s5-manifest.json"
+  ],
+  "json_validity_targets": [
+    "full-roadmap.json",
+    "Manifest json/v013-p2-s1-manifest.json",
+    "Manifest json/v013-p2-s2-manifest.json",
+    "Manifest json/v013-p2-s3-manifest.json",
+    "Manifest json/v013-p2-s4-manifest.json",
+    "Manifest json/v013-p2-s5-manifest.json"
+  ],
+  "safety": {
+    "live_checker_runner_built": false,
+    "ui_triggered_check_runner_built": false,
+    "acceptance_automation_built": false,
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_router_built": false,
+    "runtime_server_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false
+  }
+}

@@ -1,0 +1,2264 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Master System Home - Static Scaffold</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #121a2f;
+      --panel-2: #17223d;
+      --text: #f5f7fb;
+      --muted: #aab6cf;
+      --border: rgba(255, 255, 255, 0.14);
+      --accent: #7dd3fc;
+      --warning: #fbbf24;
+      --safe: #86efac;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, Helvetica, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at top left, rgba(125, 211, 252, 0.18), transparent 34rem),
+        linear-gradient(145deg, #050814 0%, var(--bg) 45%, #111827 100%);
+    }
+
+    .master-shell {
+      width: min(1120px, calc(100% - 32px));
+      margin: 0 auto;
+      padding: 32px 0 48px;
+    }
+
+    .owner-ribbon {
+      display: inline-flex;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 12px;
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      border-radius: 999px;
+      color: #fde68a;
+      background: rgba(251, 191, 36, 0.08);
+      font-size: 0.9rem;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
+    }
+
+    .hero {
+      margin-top: 18px;
+      padding: 28px;
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      background: linear-gradient(180deg, rgba(18, 26, 47, 0.92), rgba(18, 26, 47, 0.68));
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+    }
+
+    .hero h1 {
+      margin: 0;
+      font-size: clamp(2.1rem, 5vw, 4.2rem);
+      line-height: 0.95;
+      letter-spacing: -0.06em;
+    }
+
+    .hero p {
+      max-width: 760px;
+      margin: 18px 0 0;
+      color: var(--muted);
+      font-size: 1.05rem;
+      line-height: 1.65;
+    }
+
+    .route-pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 22px;
+    }
+
+    .route-pill {
+      padding: 9px 12px;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.04);
+      font-size: 0.92rem;
+    }
+
+    .route-pill strong {
+      color: var(--text);
+    }
+
+
+    .static-nav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .nav-card {
+      display: block;
+      min-height: 116px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.045);
+      text-decoration: none;
+    }
+
+    .nav-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    .nav-card[aria-disabled="true"] {
+      cursor: not-allowed;
+      opacity: 0.74;
+    }
+
+    .nav-card strong {
+      display: block;
+      font-size: 1rem;
+    }
+
+    .nav-kicker {
+      margin: 20px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .card {
+      min-height: 170px;
+      padding: 18px;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      background: rgba(18, 26, 47, 0.72);
+    }
+
+    .card h2 {
+      margin: 0 0 8px;
+      font-size: 1.05rem;
+    }
+
+    .card p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .status-list {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    .status-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.035);
+      color: var(--muted);
+    }
+
+    .status-item span:last-child {
+      color: var(--safe);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+
+
+
+
+
+    .visual-checklist {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(125, 211, 252, 0.34);
+      border-radius: 20px;
+      background: rgba(125, 211, 252, 0.06);
+    }
+
+    .visual-checklist h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .visual-checklist p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .visual-checklist ol {
+      margin: 14px 0 0;
+      padding-left: 22px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .visual-checklist strong {
+      color: var(--text);
+    }
+
+    .preview-path {
+      margin-top: 14px;
+      padding: 12px;
+      border: 1px solid rgba(125, 211, 252, 0.26);
+      border-radius: 14px;
+      color: var(--accent);
+      background: rgba(0, 0, 0, 0.18);
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .future-route-note {
+      margin-top: 14px;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .smoke-check-panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(134, 239, 172, 0.34);
+      border-radius: 20px;
+      background: rgba(134, 239, 172, 0.055);
+    }
+
+    .smoke-check-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .smoke-check-panel p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .smoke-check-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .smoke-check-card {
+      padding: 14px;
+      border: 1px solid rgba(134, 239, 172, 0.26);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .smoke-check-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .smoke-check-card code {
+      color: var(--safe);
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .smoke-lock-note {
+      margin-top: 14px;
+      color: var(--safe);
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+
+    .rollback-note-panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(196, 181, 253, 0.34);
+      border-radius: 20px;
+      background: rgba(196, 181, 253, 0.055);
+    }
+
+    .rollback-note-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .rollback-note-panel p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .rollback-note-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .rollback-note-card {
+      padding: 14px;
+      border: 1px solid rgba(196, 181, 253, 0.26);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .rollback-note-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .rollback-note-card p {
+      color: var(--muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .rollback-note-card code {
+      color: #ddd6fe;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .rollback-lock-note {
+      margin-top: 14px;
+      color: #ddd6fe;
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+
+    .owner-review-gate-panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(253, 230, 138, 0.38);
+      border-radius: 20px;
+      background: rgba(253, 230, 138, 0.055);
+    }
+
+    .owner-review-gate-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .owner-review-gate-panel p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .owner-review-gate-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .owner-review-gate-card {
+      padding: 14px;
+      border: 1px solid rgba(253, 230, 138, 0.28);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .owner-review-gate-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .owner-review-gate-card code {
+      color: #fde68a;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .owner-review-gate-card p {
+      color: var(--muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .owner-review-lock-note {
+      margin-top: 14px;
+      color: #fde68a;
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+
+    .polish-pass-panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(167, 243, 208, 0.34);
+      border-radius: 20px;
+      background: rgba(167, 243, 208, 0.05);
+    }
+
+    .polish-pass-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .polish-pass-panel p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .polish-pass-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .polish-pass-card {
+      padding: 14px;
+      border: 1px solid rgba(167, 243, 208, 0.26);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .polish-pass-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: var(--text);
+    }
+
+    .polish-pass-card code {
+      color: var(--safe);
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+    }
+
+    .polish-pass-card p {
+      color: var(--muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .polish-lock-note {
+      margin-top: 14px;
+      color: var(--safe);
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+
+
+    .phase-approval-lock-panel {
+      background: linear-gradient(145deg, rgba(31, 41, 55, 0.96), rgba(17, 24, 39, 0.98));
+      border: 1px solid rgba(251, 191, 36, 0.36);
+      border-radius: 24px;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.32);
+      padding: 26px;
+    }
+
+    .phase-approval-lock-panel h2 {
+      color: #fde68a;
+      margin-top: 0;
+    }
+
+    .phase-approval-lock-panel p {
+      color: #fef3c7;
+      line-height: 1.7;
+    }
+
+    .phase-approval-lock-grid {
+      display: grid;
+      gap: 16px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      margin-top: 18px;
+    }
+
+    .phase-approval-lock-card {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(254, 243, 199, 0.18);
+      border-radius: 18px;
+      padding: 16px;
+    }
+
+    .phase-approval-lock-card strong {
+      color: #fff7ed;
+      display: block;
+      margin-bottom: 8px;
+    }
+
+    .phase-approval-lock-card code {
+      color: #fef9c3;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .phase-approval-lock-card p {
+      margin: 0;
+    }
+
+    .phase-approval-lock-note {
+      background: rgba(120, 53, 15, 0.42);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 18px;
+      color: #fef3c7;
+      margin-top: 18px;
+      padding: 16px;
+    }
+
+
+
+    .v013-foundation-confirmation-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(96, 165, 250, 0.38);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(30, 64, 175, 0.22), rgba(15, 23, 42, 0.88));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
+    }
+
+    .v013-foundation-confirmation-panel h2 {
+      margin: 0 0 8px;
+      color: #bfdbfe;
+      font-size: 1.14rem;
+    }
+
+    .v013-foundation-confirmation-panel p {
+      margin: 0;
+      color: #dbeafe;
+      line-height: 1.65;
+    }
+
+    .v013-foundation-confirmation-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-foundation-confirmation-card {
+      padding: 14px;
+      border: 1px solid rgba(191, 219, 254, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-foundation-confirmation-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #eff6ff;
+    }
+
+    .v013-foundation-confirmation-card p {
+      color: #dbeafe;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-foundation-confirmation-card code {
+      color: #bfdbfe;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-foundation-confirmation-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(191, 219, 254, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #dbeafe;
+      line-height: 1.55;
+    }
+
+
+
+    .v013-safety-boundary-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(56, 189, 248, 0.38);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(8, 47, 73, 0.46), rgba(15, 23, 42, 0.9));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
+    }
+
+    .v013-safety-boundary-panel h2 {
+      margin: 0 0 8px;
+      color: #bae6fd;
+      font-size: 1.14rem;
+    }
+
+    .v013-safety-boundary-panel p {
+      margin: 0;
+      color: #e0f2fe;
+      line-height: 1.65;
+    }
+
+    .v013-safety-boundary-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-safety-boundary-card {
+      padding: 14px;
+      border: 1px solid rgba(186, 230, 253, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-safety-boundary-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #f0f9ff;
+    }
+
+    .v013-safety-boundary-card p {
+      color: #e0f2fe;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-safety-boundary-card code {
+      color: #bae6fd;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-safety-boundary-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(186, 230, 253, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #e0f2fe;
+      line-height: 1.55;
+    }
+
+
+
+    .v013-not-allowed-work-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(248, 113, 113, 0.40);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(127, 29, 29, 0.42), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.24);
+    }
+
+    .v013-not-allowed-work-panel h2 {
+      margin: 0 0 8px;
+      color: #fecaca;
+      font-size: 1.14rem;
+    }
+
+    .v013-not-allowed-work-panel p {
+      margin: 0;
+      color: #fee2e2;
+      line-height: 1.65;
+    }
+
+    .v013-not-allowed-work-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-not-allowed-work-card {
+      padding: 14px;
+      border: 1px solid rgba(254, 202, 202, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-not-allowed-work-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #fff1f2;
+    }
+
+    .v013-not-allowed-work-card p {
+      color: #fee2e2;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-not-allowed-work-card code {
+      color: #fecaca;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-not-allowed-work-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #fee2e2;
+      line-height: 1.7;
+    }
+
+    .v013-not-allowed-work-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(254, 202, 202, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #fee2e2;
+      line-height: 1.55;
+    }
+
+
+
+    .v013-affected-map-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(125, 211, 252, 0.36);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(14, 116, 144, 0.30), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+    }
+
+    .v013-affected-map-panel h2 {
+      margin: 0 0 8px;
+      color: #bae6fd;
+      font-size: 1.14rem;
+    }
+
+    .v013-affected-map-panel p {
+      margin: 0;
+      color: #e0f2fe;
+      line-height: 1.65;
+    }
+
+    .v013-affected-map-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-affected-map-card {
+      padding: 14px;
+      border: 1px solid rgba(186, 230, 253, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-affected-map-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #f0f9ff;
+    }
+
+    .v013-affected-map-card p {
+      color: #e0f2fe;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-affected-map-card code {
+      color: #bae6fd;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-affected-map-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #e0f2fe;
+      line-height: 1.7;
+    }
+
+    .v013-affected-map-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(186, 230, 253, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #e0f2fe;
+      line-height: 1.55;
+    }
+
+
+
+    .v013-scaffold-increment-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(167, 139, 250, 0.40);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(76, 29, 149, 0.34), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+    }
+
+    .v013-scaffold-increment-panel h2 {
+      margin: 0 0 8px;
+      color: #ddd6fe;
+      font-size: 1.14rem;
+    }
+
+    .v013-scaffold-increment-panel p {
+      margin: 0;
+      color: #ede9fe;
+      line-height: 1.65;
+    }
+
+    .v013-scaffold-increment-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-scaffold-increment-card {
+      padding: 14px;
+      border: 1px solid rgba(221, 214, 254, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-scaffold-increment-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #faf5ff;
+    }
+
+    .v013-scaffold-increment-card p {
+      color: #ede9fe;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-scaffold-increment-card code {
+      color: #ddd6fe;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-scaffold-increment-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #ede9fe;
+      line-height: 1.7;
+    }
+
+    .v013-scaffold-increment-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(221, 214, 254, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #ede9fe;
+      line-height: 1.55;
+    }
+
+
+
+    .v013-visible-evidence-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(134, 239, 172, 0.40);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(20, 83, 45, 0.34), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+    }
+
+    .v013-visible-evidence-panel h2 {
+      margin: 0 0 8px;
+      color: #bbf7d0;
+      font-size: 1.14rem;
+    }
+
+    .v013-visible-evidence-panel p {
+      margin: 0;
+      color: #dcfce7;
+      line-height: 1.65;
+    }
+
+    .v013-visible-evidence-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-visible-evidence-card {
+      padding: 14px;
+      border: 1px solid rgba(187, 247, 208, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-visible-evidence-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #f0fdf4;
+    }
+
+    .v013-visible-evidence-card p {
+      color: #dcfce7;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-visible-evidence-card code {
+      color: #bbf7d0;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-visible-evidence-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #dcfce7;
+      line-height: 1.7;
+    }
+
+    .v013-visible-evidence-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(187, 247, 208, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #dcfce7;
+      line-height: 1.55;
+    }
+
+
+
+
+
+
+
+    .v013-fail-results-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(134, 239, 172, 0.42);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(20, 83, 45, 0.34), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+    }
+
+    .v013-fail-results-panel h2 {
+      margin: 0 0 8px;
+      color: #bbf7d0;
+      font-size: 1.14rem;
+    }
+
+    .v013-fail-results-panel p {
+      margin: 0;
+      color: #dcfce7;
+      line-height: 1.65;
+    }
+
+    .v013-fail-results-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-fail-results-card {
+      padding: 14px;
+      border: 1px solid rgba(187, 247, 208, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-fail-results-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #f0fdf4;
+    }
+
+    .v013-fail-results-card p {
+      color: #dcfce7;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-fail-results-card code {
+      color: #bbf7d0;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-fail-results-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #dcfce7;
+      line-height: 1.7;
+    }
+
+    .v013-fail-results-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(187, 247, 208, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #dcfce7;
+      line-height: 1.55;
+    }
+
+
+
+    .v013-smoke-acceptance-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(125, 211, 252, 0.42);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(8, 47, 73, 0.42), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+    }
+
+    .v013-smoke-acceptance-panel h2 {
+      margin: 0 0 8px;
+      color: #bae6fd;
+      font-size: 1.14rem;
+    }
+
+    .v013-smoke-acceptance-panel p {
+      margin: 0;
+      color: #e0f2fe;
+      line-height: 1.65;
+    }
+
+    .v013-smoke-acceptance-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-smoke-acceptance-card {
+      padding: 14px;
+      border: 1px solid rgba(186, 230, 253, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-smoke-acceptance-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #f0f9ff;
+    }
+
+    .v013-smoke-acceptance-card p {
+      color: #e0f2fe;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-smoke-acceptance-card code {
+      color: #bae6fd;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-smoke-acceptance-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #e0f2fe;
+      line-height: 1.7;
+    }
+
+    .v013-smoke-acceptance-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(186, 230, 253, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #e0f2fe;
+      line-height: 1.55;
+    }
+
+    .v013-fallback-error-panel {
+      margin-top: 18px;
+      padding: 24px;
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(120, 53, 15, 0.34), rgba(15, 23, 42, 0.92));
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+    }
+
+    .v013-fallback-error-panel h2 {
+      margin: 0 0 8px;
+      color: #fde68a;
+      font-size: 1.14rem;
+    }
+
+    .v013-fallback-error-panel p {
+      margin: 0;
+      color: #fef3c7;
+      line-height: 1.65;
+    }
+
+    .v013-fallback-error-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .v013-fallback-error-card {
+      padding: 14px;
+      border: 1px solid rgba(253, 230, 138, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    .v013-fallback-error-card strong {
+      display: block;
+      margin-bottom: 8px;
+      color: #fffbeb;
+    }
+
+    .v013-fallback-error-card p {
+      color: #fef3c7;
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .v013-fallback-error-card code {
+      color: #fde68a;
+      font-family: Consolas, Monaco, monospace;
+      overflow-wrap: anywhere;
+      white-space: normal;
+    }
+
+    .v013-fallback-error-list {
+      margin: 16px 0 0;
+      padding-left: 22px;
+      color: #fef3c7;
+      line-height: 1.7;
+    }
+
+    .v013-fallback-error-note {
+      margin-top: 14px;
+      padding: 14px;
+      border: 1px solid rgba(253, 230, 138, 0.24);
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.58);
+      color: #fef3c7;
+      line-height: 1.55;
+    }
+
+    .offline-copy-panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(248, 113, 113, 0.34);
+      border-radius: 20px;
+      background: rgba(248, 113, 113, 0.065);
+    }
+
+    .offline-copy-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .offline-copy-panel p {
+      margin: 0;
+      color: #fecaca;
+      line-height: 1.6;
+    }
+
+    .offline-copy-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .offline-copy-card {
+      padding: 14px;
+      border: 1px solid rgba(248, 113, 113, 0.24);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .offline-copy-card h3 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      color: var(--text);
+    }
+
+    .offline-copy-card p {
+      color: var(--muted);
+      font-size: 0.94rem;
+      line-height: 1.5;
+    }
+
+    .offline-lock-note {
+      margin-top: 14px;
+      color: #fecaca;
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+    .disabled-control-panel {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      border-radius: 20px;
+      background: rgba(251, 191, 36, 0.065);
+    }
+
+    .disabled-control-panel h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .disabled-control-panel p {
+      margin: 0;
+      color: #fde68a;
+      line-height: 1.6;
+    }
+
+    .disabled-control-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .disabled-control {
+      display: grid;
+      gap: 8px;
+      padding: 14px;
+      border: 1px solid rgba(251, 191, 36, 0.28);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .disabled-control button {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid rgba(170, 182, 207, 0.35);
+      border-radius: 12px;
+      color: var(--muted);
+      background: rgba(255, 255, 255, 0.06);
+      cursor: not-allowed;
+      font-weight: 700;
+    }
+
+    .disabled-control small {
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .control-lock-note {
+      margin-top: 14px;
+      color: #fde68a;
+      font-size: 0.92rem;
+      line-height: 1.55;
+    }
+
+    .fixture-card-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 18px;
+    }
+
+    .fixture-card {
+      min-height: 156px;
+      padding: 16px;
+      border: 1px solid rgba(134, 239, 172, 0.28);
+      border-radius: 18px;
+      background: rgba(134, 239, 172, 0.055);
+    }
+
+    .fixture-card h2 {
+      margin: 0 0 10px;
+      font-size: 1rem;
+    }
+
+    .fixture-card .fixture-value {
+      display: inline-flex;
+      padding: 6px 9px;
+      border: 1px solid rgba(134, 239, 172, 0.34);
+      border-radius: 999px;
+      color: var(--safe);
+      background: rgba(134, 239, 172, 0.08);
+      font-size: 0.86rem;
+      margin-bottom: 10px;
+    }
+
+    .fixture-card p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.5;
+      font-size: 0.94rem;
+    }
+
+    .fixture-source-note {
+      margin-top: 18px;
+      padding: 16px;
+      border: 1px solid rgba(134, 239, 172, 0.26);
+      border-radius: 18px;
+      background: rgba(134, 239, 172, 0.045);
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .fixture-source-note strong {
+      color: var(--text);
+    }
+
+    .empty-state {
+      margin-top: 18px;
+      padding: 22px;
+      border: 1px dashed rgba(170, 182, 207, 0.42);
+      border-radius: 20px;
+      background: rgba(255, 255, 255, 0.035);
+    }
+
+    .empty-state h2 {
+      margin: 0 0 8px;
+      font-size: 1.12rem;
+    }
+
+    .empty-state p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .empty-state ul {
+      margin: 14px 0 0;
+      padding-left: 20px;
+      color: var(--muted);
+      line-height: 1.7;
+    }
+
+    .empty-state strong {
+      color: var(--text);
+    }
+
+    .empty-state-badge {
+      display: inline-flex;
+      margin-bottom: 12px;
+      padding: 7px 10px;
+      border: 1px solid rgba(125, 211, 252, 0.32);
+      border-radius: 999px;
+      color: var(--accent);
+      background: rgba(125, 211, 252, 0.07);
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .build-note {
+      margin-top: 18px;
+      padding: 18px;
+      border: 1px solid rgba(125, 211, 252, 0.3);
+      border-radius: 18px;
+      background: rgba(125, 211, 252, 0.06);
+      color: var(--muted);
+      line-height: 1.6;
+    }
+
+    .build-note strong {
+      color: var(--text);
+    }
+
+    .warning-panel {
+      margin-top: 18px;
+      padding: 18px;
+      border: 1px solid rgba(251, 191, 36, 0.38);
+      border-radius: 18px;
+      background: rgba(251, 191, 36, 0.08);
+      color: #fde68a;
+      line-height: 1.6;
+    }
+
+    .footer {
+      margin-top: 28px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    @media (max-width: 860px) {
+  
+    .static-nav {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 18px;
+    }
+
+    .nav-card {
+      display: block;
+      min-height: 116px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.045);
+      text-decoration: none;
+    }
+
+    .nav-card span {
+      display: block;
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.45;
+      margin-top: 8px;
+    }
+
+    .nav-card[aria-disabled="true"] {
+      cursor: not-allowed;
+      opacity: 0.74;
+    }
+
+    .nav-card strong {
+      display: block;
+      font-size: 1rem;
+    }
+
+    .nav-kicker {
+      margin: 20px 0 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .grid,
+      .fixture-card-grid,
+      .disabled-control-grid,
+      .offline-copy-grid,
+      .rollback-note-grid,
+      .owner-review-gate-grid,
+      .v013-smoke-acceptance-grid,
+      .v013-fallback-error-grid,
+      .v013-visible-evidence-grid,
+      .v013-scaffold-increment-grid,
+      .v013-affected-map-grid,
+      .v013-not-allowed-work-grid,
+      .v013-safety-boundary-grid,
+      .v013-foundation-confirmation-grid,
+      .phase-approval-lock-grid,
+      .polish-pass-grid,
+      .smoke-check-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .static-nav {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .status-item {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .hero {
+        padding: 22px;
+      }
+    }
+
+    @media (max-width: 560px) {
+      .static-nav {
+        grid-template-columns: 1fr;
+      }
+
+      .master-shell {
+        width: min(100% - 20px, 1120px);
+        padding-top: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="master-shell" data-master-route="/master" data-slice="v013-p0-s8" data-mode="static-read-only-no-live-data">
+    <div class="owner-ribbon">MY EYES ONLY · Owner / Developer Console</div>
+
+    <section class="hero" aria-labelledby="master-system-title">
+      <h1 id="master-system-title">Master System Home</h1>
+      <p>
+        Static scaffold for the private Master System entry point. This screen is the safe visual foundation for the
+        future Master Console, Dev Console, Master AI, Lab AI, local model, and edge watchdog surfaces.
+      </p>
+
+
+      <p class="nav-kicker">Static navigation preview</p>
+      <nav class="static-nav" aria-label="Master System static navigation" data-nav-mode="static-no-live-action">
+        <a class="nav-card" href="/master" aria-current="page">
+          <strong>Master Home</strong>
+          <span>Current static entry point. Safe, local, and no-live-data.</span>
+        </a>
+        <a class="nav-card" href="#master-console-preview" aria-disabled="true">
+          <strong>Master Console</strong>
+          <span>Preview-only destination. No runtime control exists.</span>
+        </a>
+        <a class="nav-card" href="#dev-console-preview" aria-disabled="true">
+          <strong>Dev Console</strong>
+          <span>Preview-only destination for roadmap and smoke evidence.</span>
+        </a>
+        <a class="nav-card" href="#ai-lab-boundary-preview" aria-disabled="true">
+          <strong>AI / Lab Boundary</strong>
+          <span>Preview-only destination. No model execution exists.</span>
+        </a>
+      </nav>
+
+      <div class="route-pill-row" aria-label="Static route facts">
+        <div class="route-pill"><strong>Route:</strong> /master</div>
+        <div class="route-pill"><strong>Slice:</strong> v013-p0-s8</div>
+        <div class="route-pill"><strong>Mode:</strong> Static / Read-only / No live data</div>
+      </div>
+    </section>
+
+    <section class="grid" aria-label="Master System static scaffold cards">
+      <article class="card" id="master-console-preview">
+        <h2>Master Console</h2>
+        <p>Owner command surface placeholder. Future read-only status cards will start here before any control action exists.</p>
+      </article>
+
+      <article class="card" id="dev-console-preview">
+        <h2>Dev Console</h2>
+        <p>Roadmap, slice, smoke-check, and evidence surface placeholder. This stays local and review-first.</p>
+      </article>
+
+      <article class="card" id="ai-lab-boundary-preview">
+        <h2>AI / Lab Boundary</h2>
+        <p>Master AI, Lab AI, and local model surfaces remain planned-only. No model execution is connected here.</p>
+      </article>
+    </section>
+
+    <section class="card" aria-labelledby="static-safety-title">
+      <h2 id="static-safety-title">Static Safety Boundary</h2>
+      <div class="status-list">
+        <div class="status-item"><span>Runtime server</span><span>Not built</span></div>
+        <div class="status-item"><span>API listener</span><span>Not built</span></div>
+        <div class="status-item"><span>Live data connection</span><span>Not connected</span></div>
+        <div class="status-item"><span>Automation</span><span>Disabled</span></div>
+        <div class="status-item"><span>Dangerous automation</span><span>Not built</span></div>
+      </div>
+    </section>
+
+
+
+
+
+
+    <section class="visual-checklist" aria-labelledby="visual-checklist-title" data-visual-inspection="static-file-preview">
+      <h2 id="visual-checklist-title">Owner visual inspection checklist</h2>
+      <p>
+        Open the static file directly and confirm the visible Master System foundation before the roadmap moves toward
+        localhost routing, server boundaries, or any live wiring.
+      </p>
+
+      <div class="preview-path">apps\master-system\web\routes\master\index.html</div>
+
+      <ol>
+        <li><strong>Owner-only framing:</strong> confirm MY EYES ONLY is visible.</li>
+        <li><strong>Navigation:</strong> confirm Master Home, Master Console, Dev Console, and AI / Lab Boundary are visible.</li>
+        <li><strong>Read-only cards:</strong> confirm fixture-backed cards say they are local fixture data only.</li>
+        <li><strong>Disabled controls:</strong> confirm all control buttons are disabled and review-only.</li>
+        <li><strong>Error/offline copy:</strong> confirm the page says it should fail closed when live data is unavailable.</li>
+        <li><strong>No live behavior:</strong> confirm no login, no API call, no command runner, no automation, and no deployment exists.</li>
+      </ol>
+
+      <div class="future-route-note">
+        Localhost route note: the future server route should use the canonical /master route first. Aliases like
+        /master-home or /master-console can be added later only after the static foundation is approved.
+      </div>
+    </section>
+
+
+    <section class="smoke-check-panel" aria-labelledby="smoke-check-title" data-smoke-checks="static-smoke-checks-no-runtime">
+      <h2 id="smoke-check-title">Smoke check panel</h2>
+      <p>
+        Static repository checks are now documented for this first visible /master page. These checks verify required
+        files and text only; they do not start a server, call an API, run commands from the UI, or approve the slice.
+      </p>
+
+      <div class="smoke-check-grid" aria-label="Static smoke check commands">
+        <article class="smoke-check-card">
+          <strong>Current slice checker</strong>
+          <code>.\scripts\master_system_v013_p0_s4_check.cmd</code>
+        </article>
+
+        <article class="smoke-check-card">
+          <strong>Broad smoke checker</strong>
+          <code>.\scripts\master_system_smoke_check.cmd</code>
+        </article>
+
+        <article class="smoke-check-card">
+          <strong>Expected result</strong>
+          <code>RESULT: PASS</code>
+        </article>
+
+        <article class="smoke-check-card">
+          <strong>Boundary</strong>
+          <code>No runtime server is started.</code>
+        </article>
+      </div>
+
+      <div class="smoke-lock-note">
+        Static smoke checks only. No API listener is started. No command runner is connected. No automation is enabled.
+        Passing smoke checks does not approve work.
+      </div>
+    </section>
+
+    <section class="rollback-note-panel" aria-labelledby="rollback-note-title" data-rollback-notes="static-rollback-notes-no-runtime">
+      <h2 id="rollback-note-title">Rollback notes panel</h2>
+      <p>
+        Rollback/rescue notes are now visible for this static /master page. These notes explain how to back out this
+        review-only static page change without executing a rollback script, overwriting files from the UI, or starting
+        runtime behavior.
+      </p>
+
+      <div class="rollback-note-grid" aria-label="Static rollback note cards">
+        <article class="rollback-note-card">
+          <strong>Restore path</strong>
+          <p>Restore the previous static file snapshot from <code>docs/ui/v012-p2-s11-master-home-previous-index-snapshot.html.txt</code>.</p>
+        </article>
+
+        <article class="rollback-note-card">
+          <strong>Previous smoke baseline</strong>
+          <p>Re-run <code>.\scripts\master_system_v012_p2_s10_check.cmd</code> after restoring the previous approved static baseline.</p>
+        </article>
+
+        <article class="rollback-note-card">
+          <strong>Current review checker</strong>
+          <p>Run <code>.\scripts\master_system_v012_p2_s11_check.cmd</code> to verify rollback notes are present before owner review.</p>
+        </article>
+      </div>
+
+      <div class="rollback-lock-note">
+        Rollback/rescue notes are documentation only. No rollback script is executed. No automatic rollback is built.
+        No file overwrite is performed from the UI. No runtime server, API listener, command runner, live data,
+        automation, release, deployment, or dangerous automation is added.
+      </div>
+    </section>
+
+
+    <section class="owner-review-gate-panel" aria-labelledby="owner-review-gate-title" data-owner-visual-review-gate="owner-approval-required-static-review-only">
+      <h2 id="owner-review-gate-title">Owner visual review gate</h2>
+      <p>
+        This gate freezes the first visible static /master page for Thor review. The page can pass repository checks,
+        but it is not approved until Thor visually reviews the direct-file preview and gives the exact approval phrase.
+      </p>
+
+      <div class="owner-review-gate-grid" aria-label="Owner visual review gate cards">
+        <article class="owner-review-gate-card">
+          <strong>Visual target</strong>
+          <p>Open <code>apps\master-system\web\routes\master\index.html</code> directly and confirm the page is readable, safe, and owner-only.</p>
+        </article>
+
+        <article class="owner-review-gate-card">
+          <strong>Approval phrase</strong>
+          <p>Only <code>APPROVED: v012-p2-s12</code> locks this owner visual review gate.</p>
+        </article>
+
+        <article class="owner-review-gate-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v012_p2_s12_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <div class="owner-review-lock-note">
+        Owner visual review gate only. Passing checks alone does not approve this gate. AI must not approve this gate.
+        Checker scripts must not approve this gate. No localhost route, runtime server, API listener, command runner,
+        live data, automation, release, deployment, push, tag, or dangerous automation is added.
+      </div>
+    </section>
+
+
+    <section class="polish-pass-panel" aria-labelledby="polish-pass-title" data-polish-pass="static-polish-pass-no-runtime">
+      <h2 id="polish-pass-title">Polish pass</h2>
+      <p>
+        This polish pass tightens the visible static /master foundation after the owner visual review gate. It aligns
+        current-slice labels, improves static review clarity, and keeps the page readable without adding live behavior.
+      </p>
+
+      <div class="polish-pass-grid" aria-label="Static polish pass cards">
+        <article class="polish-pass-card">
+          <strong>Current slice label</strong>
+          <p>The visible route pill, footer, docs, roadmap, and checker wrappers now point at <code>v012-p2-s13</code>.</p>
+        </article>
+
+        <article class="polish-pass-card">
+          <strong>Approval phrase</strong>
+          <p>After review, Thor can lock this polish pass with <code>APPROVED: v012-p2-s13</code>.</p>
+        </article>
+
+        <article class="polish-pass-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v012_p2_s13_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <div class="polish-lock-note">
+        Polish pass only. No JavaScript is added. No enabled controls are added. No runtime behavior changes are made.
+        No localhost route, runtime server, API listener, command runner, live data, automation, release, deployment,
+        push, tag, or dangerous automation is added.
+      </div>
+    </section>
+
+    <section class="phase-approval-lock-panel" aria-labelledby="phase-approval-lock-title" data-phase-approval-lock="static-phase-lock-owner-gated-no-runtime">
+      <h2 id="phase-approval-lock-title">Phase approval lock</h2>
+      <p>
+        This Phase 2 approval lock records the first visible static /master build as ready for Thor review. It locks the
+        completed static foundation chain through v012-p2-s13 only after Thor gives the exact approval phrase, and it
+        keeps the next roadmap track prepared but locked.
+      </p>
+
+      <div class="phase-approval-lock-grid" aria-label="Phase approval lock cards">
+        <article class="phase-approval-lock-card">
+          <strong>Locked chain</strong>
+          <p><code>v012-p2-s1</code> through <code>v012-p2-s13</code> are recorded as the completed Phase 2 build chain.</p>
+        </article>
+
+        <article class="phase-approval-lock-card">
+          <strong>Approval phrase</strong>
+          <p>Only <code>APPROVED: v012-p2-s14</code> locks Phase 2 complete.</p>
+        </article>
+
+        <article class="phase-approval-lock-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v012_p2_s14_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <div class="phase-approval-lock-note">
+        Phase approval lock only. The next version does not begin automatically. No localhost route, runtime server,
+        API listener, command runner, live data, automation, release, deployment, push, tag, or dangerous automation is added.
+      </div>
+    </section>
+
+    <section class="v013-foundation-confirmation-panel" aria-labelledby="v013-foundation-confirmation-title" data-v013-foundation-confirmation="static-v013-transition-confirmation-no-runtime">
+      <h2 id="v013-foundation-confirmation-title">v013 foundation confirmation</h2>
+      <p>
+        This planning slice confirms that the v012 static foundation chain is finished and locked before the Dev Dashboard
+        roadmap visibility scaffold begins. It verifies the static foundation, evidence records, smoke checks, rollback notes,
+        and v0.1 lock chain while keeping every runtime/live behavior disabled.
+      </p>
+
+      <div class="v013-foundation-confirmation-grid" aria-label="v013 foundation confirmation cards">
+        <article class="v013-foundation-confirmation-card">
+          <strong>Last approved lock</strong>
+          <p><code>v012-p2-s14</code> is recorded as the completed Phase 2 approval lock.</p>
+        </article>
+
+        <article class="v013-foundation-confirmation-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s1</code> confirms the static foundation before new scaffold work.</p>
+        </article>
+
+        <article class="v013-foundation-confirmation-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s1_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+
+        <article class="v013-foundation-confirmation-card">
+          <strong>Owner approval</strong>
+          <p>Only <code>APPROVED: v013-p0-s1</code> unlocks the next planning slice.</p>
+        </article>
+      </div>
+
+      <div class="v013-foundation-confirmation-note">
+        Confirmation only. No Dev Dashboard runtime is built here. No localhost route, runtime server, API listener,
+        API route, command runner, live data, enabled controls, automation, release, deployment, push, tag, or dangerous
+        automation is added.
+      </div>
+    </section>
+
+    <section class="v013-safety-boundary-panel" aria-labelledby="v013-safety-boundary-title" data-v013-safety-boundary="static-v013-safety-boundary-definition-no-runtime">
+      <h2 id="v013-safety-boundary-title">v013 safety boundary definition</h2>
+      <p>
+        This planning slice defines the safe work envelope for the Dev Dashboard roadmap visibility scaffold before any new
+        scaffold section is built. It names what may be documented next and what remains locked until a later owner-approved slice.
+      </p>
+
+      <div class="v013-safety-boundary-grid" aria-label="v013 safety boundary cards">
+        <article class="v013-safety-boundary-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s1</code> confirmed the static foundation and v0.1 lock chain.</p>
+        </article>
+
+        <article class="v013-safety-boundary-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s2</code> defines the safety boundary before scaffold work proceeds.</p>
+        </article>
+
+        <article class="v013-safety-boundary-card">
+          <strong>Allowed now</strong>
+          <p>Static text, docs, review evidence, roadmap metadata, manifests, and smoke-check anchors only.</p>
+        </article>
+
+        <article class="v013-safety-boundary-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s2_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <div class="v013-safety-boundary-note">
+        Boundary definition only. No Dev Dashboard runtime, localhost route, runtime server, API listener, API route,
+        JavaScript behavior, enabled control, command runner, live data, automation, release, deployment, push, tag,
+        or dangerous automation is added. Only <code>APPROVED: v013-p0-s2</code> unlocks the next planning slice.
+      </div>
+    </section>
+
+    <section class="v013-not-allowed-work-panel" aria-labelledby="v013-not-allowed-work-title" data-v013-not-allowed-work="static-v013-not-allowed-work-definition-no-runtime">
+      <h2 id="v013-not-allowed-work-title">v013 not-allowed work definition</h2>
+      <p>
+        This planning slice names the work that must stay locked while the Dev Dashboard roadmap visibility scaffold is still
+        being planned. It prevents accidental runtime, API, automation, deployment, or live-data work from sneaking into the
+        next mapping slice.
+      </p>
+
+      <div class="v013-not-allowed-work-grid" aria-label="v013 not allowed work cards">
+        <article class="v013-not-allowed-work-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s2</code> defined the safety boundary and allowed static planning work only.</p>
+        </article>
+
+        <article class="v013-not-allowed-work-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s3</code> defines the not-allowed work before file/route/doc mapping begins.</p>
+        </article>
+
+        <article class="v013-not-allowed-work-card">
+          <strong>Do not build yet</strong>
+          <p>Runtime dashboard, localhost route, server, API, JS behavior, controls, command runner, live data, and automation stay locked.</p>
+        </article>
+
+        <article class="v013-not-allowed-work-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s3_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-not-allowed-work-list">
+        <li>No Dev Dashboard runtime or runtime dashboard behavior.</li>
+        <li>No localhost route, runtime router, runtime server, API listener, API route, or API write.</li>
+        <li>No JavaScript behavior, enabled controls, command runner, database write, live data, or automation.</li>
+        <li>No dangerous automation, release publishing, deployment, GitHub push, or Git tag creation.</li>
+      </ol>
+
+      <div class="v013-not-allowed-work-note">
+        Not-allowed work definition only. This slice is static and review-only. Only <code>APPROVED: v013-p0-s3</code>
+        unlocks <code>v013-p0-s4 - Map affected files/routes/docs</code>.
+      </div>
+    </section>
+
+    <section class="v013-affected-map-panel" aria-labelledby="v013-affected-map-title" data-v013-affected-map="static-v013-affected-files-routes-docs-map-no-runtime">
+      <h2 id="v013-affected-map-title">v013 affected files/routes/docs map</h2>
+      <p>
+        This planning slice maps the files, route surface, and documentation records affected by the upcoming Dev Dashboard
+        roadmap visibility scaffold. It does not build the scaffold yet; it only records what will be touched and what must stay locked.
+      </p>
+
+      <div class="v013-affected-map-grid" aria-label="v013 affected files routes docs cards">
+        <article class="v013-affected-map-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s3</code> defined the not-allowed work before mapping begins.</p>
+        </article>
+
+        <article class="v013-affected-map-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s4</code> maps affected files, routes, and docs before scaffold work.</p>
+        </article>
+
+        <article class="v013-affected-map-card">
+          <strong>Mapped route</strong>
+          <p><code>/master</code> remains a direct-file static preview. No localhost route is created.</p>
+        </article>
+
+        <article class="v013-affected-map-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s4_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-affected-map-list">
+        <li>Affected static file: <code>apps\master-system\web\routes\master\index.html</code>.</li>
+        <li>Affected route contract: <code>/master</code> remains planned/direct-file only; no runtime router is added.</li>
+        <li>Affected docs: UI, governance, review, smoke, acceptance, progress, dev prompt, roadmap, manifest, and release notes.</li>
+        <li>Locked work: no Dev Dashboard runtime, API route, JavaScript behavior, enabled controls, live data, or automation.</li>
+      </ol>
+
+      <div class="v013-affected-map-note">
+        Mapping only. This slice is static and review-only. Only <code>APPROVED: v013-p0-s4</code>
+        unlocks <code>v013-p0-s5 - Add scaffold or planned build increment</code>.
+      </div>
+    </section>
+
+
+    <section class="v013-scaffold-increment-panel" aria-labelledby="v013-scaffold-increment-title" data-v013-scaffold-increment="static-v013-planned-scaffold-increment-no-runtime">
+      <h2 id="v013-scaffold-increment-title">v013 planned scaffold increment</h2>
+      <p>
+        This slice adds the first static/read-only Dev Dashboard roadmap visibility scaffold increment to the Master System Home page.
+        It is a visible planning scaffold only: no runtime dashboard, localhost route, JavaScript behavior, enabled control, API route, live data, or automation is connected.
+      </p>
+
+      <div class="v013-scaffold-increment-grid" aria-label="v013 planned scaffold increment cards">
+        <article class="v013-scaffold-increment-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s4</code> mapped affected files, routes, and docs before this static scaffold increment.</p>
+        </article>
+
+        <article class="v013-scaffold-increment-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s5</code> adds a planned static scaffold increment for Dev Dashboard roadmap visibility.</p>
+        </article>
+
+        <article class="v013-scaffold-increment-card">
+          <strong>Static zones</strong>
+          <p>Roadmap status, evidence ledger, smoke check status, and owner approval gate remain text-only placeholders.</p>
+        </article>
+
+        <article class="v013-scaffold-increment-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s5_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-scaffold-increment-list">
+        <li>Roadmap status placeholder: static/read-only placeholder copy only.</li>
+        <li>Evidence ledger placeholder: docs-backed text only; no live evidence feed.</li>
+        <li>Smoke check status placeholder: command text only; no command runner or UI execution.</li>
+        <li>Owner approval gate placeholder: owner phrase display only; passing checks does not approve work.</li>
+      </ol>
+
+      <div class="v013-scaffold-increment-note">
+        Planned scaffold increment only. <code>APPROVED: v013-p0-s5</code> is required before
+        <code>v013-p0-s6 - Add visible/readable evidence</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+    <section class="v013-visible-evidence-panel" aria-labelledby="v013-visible-evidence-title" data-v013-visible-evidence="static-v013-visible-readable-evidence-no-runtime">
+      <h2 id="v013-visible-evidence-title">v013 visible/readable evidence</h2>
+      <p>
+        This slice makes the Dev Dashboard roadmap visibility scaffold easier to inspect by showing the evidence chain in plain static text.
+        Evidence is readable on the page and mirrored in docs, but no evidence feed, live status query, command runner, API route, or dashboard runtime is connected.
+      </p>
+
+      <div class="v013-visible-evidence-grid" aria-label="v013 visible readable evidence cards">
+        <article class="v013-visible-evidence-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s5</code> added the planned static scaffold increment for roadmap visibility.</p>
+        </article>
+
+        <article class="v013-visible-evidence-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s6</code> adds visible/readable evidence text for owner review.</p>
+        </article>
+
+        <article class="v013-visible-evidence-card">
+          <strong>Evidence mode</strong>
+          <p>Static evidence ledger only. The evidence is docs-backed, readable, and not live-data-backed.</p>
+        </article>
+
+        <article class="v013-visible-evidence-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s6_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-visible-evidence-list">
+        <li>Visible evidence ledger: static page text confirms what changed in this slice.</li>
+        <li>Readable proof chain: docs/progress/v013-p0-s6-evidence.md records the review evidence.</li>
+        <li>Smoke evidence link: docs/smoke/v013-p0-s6-visible-readable-evidence-check.md records the check boundary.</li>
+        <li>Owner gate evidence: passing checks still does not approve work; Thor approval is required.</li>
+      </ol>
+
+      <div class="v013-visible-evidence-note">
+        Visible/readable evidence only. <code>APPROVED: v013-p0-s6</code> is required before
+        <code>v013-p0-s7 - Add fallback/error copy</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-fail-results-panel" aria-labelledby="v013-fail-results-title" data-v013-fail-results-review="static-v013-fail-results-review-no-runtime">
+      <h2 id="v013-fail-results-title">v013 FAIL-results review</h2>
+      <p>
+        This slice records the FAIL-results review after Thor approved <code>v013-p0-s8</code>. It keeps the review
+        visible and owner-gated: known checker-alignment history is carried forward, no blocking FAIL results are
+        carried into the next slice, and any future FAIL must stop advancement until a small reviewed fix patch is made.
+      </p>
+
+      <div class="v013-fail-results-grid" aria-label="v013 fail results review cards">
+        <article class="v013-fail-results-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s8</code> added smoke/acceptance checks and is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-fail-results-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s9</code> reviews and records FAIL-result handling before rollback notes begin.</p>
+        </article>
+
+        <article class="v013-fail-results-card">
+          <strong>Checker command</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s9_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+
+        <article class="v013-fail-results-card">
+          <strong>FAIL rule</strong>
+          <p>If Thor sees RESULT: FAIL, stop and patch the FAIL before moving forward.</p>
+        </article>
+      </div>
+
+      <ol class="v013-fail-results-list">
+        <li>No blocking FAIL results are carried forward from <code>v013-p0-s8</code> approval.</li>
+        <li>Previous checker fix carried forward: v013-p0-s4-fix1.</li>
+        <li>FAIL-result handling remains static documentation and checker text only.</li>
+        <li>Passing checks alone does not approve this slice; Thor approval is still required.</li>
+      </ol>
+
+      <div class="v013-fail-results-note">
+        Static FAIL-results review only. Run <code>.\scripts\master_system_v013_p0_s9_check.cmd</code> and expect <code>RESULT: PASS</code>.
+        <code>APPROVED: v013-p0-s9</code> is required before <code>v013-p0-s10 - Add rollback/rescue notes</code>.
+        No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-smoke-acceptance-panel" aria-labelledby="v013-smoke-acceptance-title" data-v013-smoke-acceptance-checks="static-v013-smoke-acceptance-checks-no-runtime">
+      <h2 id="v013-smoke-acceptance-title">v013 smoke/acceptance checks</h2>
+      <p>
+        This slice makes the smoke and acceptance checks visible in the static /master preview so Thor can review
+        what must pass before the next owner-gated slice. The page only lists checks; it does not run checks,
+        start a server, call an API, enable controls, or approve work automatically.
+      </p>
+
+      <div class="v013-smoke-acceptance-grid" aria-label="v013 smoke acceptance check cards">
+        <article class="v013-smoke-acceptance-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s7</code> added fallback/error copy and remains the approved baseline.</p>
+        </article>
+
+        <article class="v013-smoke-acceptance-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s8</code> adds smoke/acceptance checks for static review.</p>
+        </article>
+
+        <article class="v013-smoke-acceptance-card">
+          <strong>Smoke check command</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s8_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+
+        <article class="v013-smoke-acceptance-card">
+          <strong>Acceptance checklist</strong>
+          <p>Review <code>docs/acceptance-tests/v013-p0-s8.md</code> before owner approval.</p>
+        </article>
+      </div>
+
+      <ol class="v013-smoke-acceptance-list">
+        <li>Smoke check wrapper exists and calls the static repository smoke check only.</li>
+        <li>Acceptance checklist exists and records required owner-review items.</li>
+        <li>Roadmap JSON records current slice, previous approved slice, next slice, and not-built safety flags.</li>
+        <li>Passing checks alone does not approve this slice; Thor approval is still required.</li>
+      </ol>
+
+      <div class="v013-smoke-acceptance-note">
+        Static smoke/acceptance checks only. <code>APPROVED: v013-p0-s8</code> is required before
+        <code>v013-p0-s9 - Fix any FAIL results</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+    <section class="v013-fallback-error-panel" aria-labelledby="v013-fallback-error-title" data-v013-fallback-error-copy="static-v013-fallback-error-copy-no-runtime">
+      <h2 id="v013-fallback-error-title">v013 fallback/error copy</h2>
+      <p>
+        This slice adds static fallback and error copy for the future Dev Dashboard roadmap visibility scaffold.
+        The copy shows safe wording for unavailable roadmap data, missing evidence, unknown smoke status, and blocked actions without adding a live retry, API call, JavaScript handler, or runtime dashboard behavior.
+      </p>
+
+      <div class="v013-fallback-error-grid" aria-label="v013 fallback error copy cards">
+        <article class="v013-fallback-error-card">
+          <strong>Previous approved slice</strong>
+          <p><code>v013-p0-s6</code> added visible/readable evidence for owner review.</p>
+        </article>
+
+        <article class="v013-fallback-error-card">
+          <strong>Current slice</strong>
+          <p><code>v013-p0-s7</code> adds fallback/error copy for static scaffold review.</p>
+        </article>
+
+        <article class="v013-fallback-error-card">
+          <strong>Fallback mode</strong>
+          <p>Static fallback copy only. No live retry, reload, polling, API request, or command runner exists.</p>
+        </article>
+
+        <article class="v013-fallback-error-card">
+          <strong>Current checker</strong>
+          <p>Run <code>.\scripts\master_system_v013_p0_s7_check.cmd</code> and expect <code>RESULT: PASS</code>.</p>
+        </article>
+      </div>
+
+      <ol class="v013-fallback-error-list">
+        <li>Roadmap unavailable: static preview remains safe; no runtime fetch is attempted.</li>
+        <li>Evidence unavailable: no live evidence feed is queried; owner review waits for static docs/check output.</li>
+        <li>Smoke status unknown: status remains unknown until Thor runs the checker locally.</li>
+        <li>Action blocked: controls remain disabled; no command, restart, AI, automation, or deployment action exists.</li>
+      </ol>
+
+      <div class="v013-fallback-error-note">
+        Fallback/error copy only. <code>APPROVED: v013-p0-s7</code> is required before
+        <code>v013-p0-s8 - Add smoke/acceptance checks</code>. No Dev Dashboard runtime is built in this slice.
+      </div>
+    </section>
+
+    <section class="offline-copy-panel" aria-labelledby="offline-copy-title" data-error-offline-copy="static-review-only">
+      <h2 id="offline-copy-title">Offline / error copy preview</h2>
+      <p>
+        If a future Master System page cannot reach a safe local source, it should fail closed and explain the boundary
+        instead of pretending live data is available.
+      </p>
+
+      <div class="offline-copy-grid" aria-label="Static offline and error copy cards">
+        <article class="offline-copy-card">
+          <h3>Offline Mode</h3>
+          <p>Static preview only. No live connection is required to review this page.</p>
+        </article>
+
+        <article class="offline-copy-card">
+          <h3>Data Unavailable</h3>
+          <p>No live data is connected. Future data cards must show safe fallback copy before API wiring.</p>
+        </article>
+
+        <article class="offline-copy-card">
+          <h3>Action Blocked</h3>
+          <p>Controls remain disabled. No command, restart, AI, automation, or deployment action is available.</p>
+        </article>
+      </div>
+
+      <div class="offline-lock-note">
+        Error/offline lock: fail closed, stay read-only, show clear owner-facing copy, and require approval before live wiring.
+      </div>
+    </section>
+
+
+    <section class="disabled-control-panel" aria-labelledby="disabled-controls-title" data-control-mode="disabled-review-only">
+      <h2 id="disabled-controls-title">Disabled control preview</h2>
+      <p>
+        These controls are visible only so layout, wording, and safety posture can be reviewed. They do not perform
+        actions and remain disabled until a future owner-approved implementation slice.
+      </p>
+
+      <div class="disabled-control-grid" aria-label="Disabled control preview buttons">
+        <div class="disabled-control">
+          <button type="button" disabled aria-disabled="true" data-control-state="disabled">Restart Service</button>
+          <small>Disabled. No service restart action is built.</small>
+        </div>
+
+        <div class="disabled-control">
+          <button type="button" disabled aria-disabled="true" data-control-state="disabled">Run Smoke Check</button>
+          <small>Disabled. No command execution is connected.</small>
+        </div>
+
+        <div class="disabled-control">
+          <button type="button" disabled aria-disabled="true" data-control-state="disabled">Open AI Review</button>
+          <small>Disabled. No AI execution is connected.</small>
+        </div>
+
+        <div class="disabled-control">
+          <button type="button" disabled aria-disabled="true" data-control-state="disabled">Deploy Changes</button>
+          <small>Disabled. No deployment action is built.</small>
+        </div>
+      </div>
+
+      <div class="control-lock-note">
+        Control lock: visual only, read-only, no API writes, no automation, no command runner, no deployment.
+      </div>
+    </section>
+
+
+    <section class="fixture-source-note" aria-label="Fixture source note" data-fixture-source="apps/master-system/web/fixtures/v012-p2-s6-master-home-cards.json">
+      <strong>Read-only fixture cards:</strong> These values are local fixture data only. They are not live data,
+      not API-backed, not database-backed, and not connected to automation.
+    </section>
+
+    <section class="fixture-card-grid" aria-label="Read-only fixture cards" data-card-mode="fixture-backed-read-only">
+      <article class="fixture-card" data-card-id="master-console-status">
+        <h2>Master Console</h2>
+        <span class="fixture-value">Planned</span>
+        <p>Owner command surface is visible as read-only fixture data only.</p>
+      </article>
+
+      <article class="fixture-card" data-card-id="dev-console-status">
+        <h2>Dev Console</h2>
+        <span class="fixture-value">In build</span>
+        <p>Roadmap and smoke evidence surfaces are being scaffolded safely.</p>
+      </article>
+
+      <article class="fixture-card" data-card-id="ai-lab-boundary-status">
+        <h2>AI / Lab Boundary</h2>
+        <span class="fixture-value">Not connected</span>
+        <p>No model execution, no automation, and no agent action is connected.</p>
+      </article>
+
+      <article class="fixture-card" data-card-id="edge-watchdog-status">
+        <h2>Edge Watchdog</h2>
+        <span class="fixture-value">Planned only</span>
+        <p>Edge watchdog concepts remain documentation and future planning only.</p>
+      </article>
+    </section>
+
+
+    <section class="empty-state" aria-labelledby="master-empty-state-title" data-empty-state="static-no-live-data">
+      <span class="empty-state-badge">Empty state · safe by default</span>
+      <h2 id="master-empty-state-title">Nothing live is connected yet</h2>
+      <p>
+        This Master System surface is visible on purpose, but it is not connected to a runtime, database,
+        API listener, AI model, automation runner, or deployment tool.
+      </p>
+      <ul>
+        <li><strong>No live data loaded.</strong> Future cards will start as fixture-backed and read-only.</li>
+        <li><strong>No actions available.</strong> Future controls must remain disabled until owner-approved.</li>
+        <li><strong>No automation running.</strong> Service restart, self-healing, and deployment actions are not built here.</li>
+      </ul>
+    </section>
+
+
+    <section class="build-note">
+      <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
+      owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
+    </section>
+
+    <section class="warning-panel">
+      Automation disabled. No live action is performed. Owner approval required before enabling this behavior.
+      This page is review-only until a future approved implementation slice.
+    </section>
+
+    <p class="footer">
+      Market Manager Platform · Master System · v013-p0-s8 smoke/acceptance checks
+    </p>
+  </main>
+</body>
+</html>

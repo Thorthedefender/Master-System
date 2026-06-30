@@ -1,0 +1,36 @@
+{
+  "slice": "v013-p1-s3-fix2",
+  "type": "checker-quote-alignment-fix",
+  "base_slice": "v013-p1-s3",
+  "current_slice_after_fix": "v013-p1-s3",
+  "last_approved_slice": "v013-p1-s2",
+  "purpose": "Correct PowerShell checker quoting for Markdown backtick text introduced in v013-p1-s3-fix1 evidence expectations.",
+  "changed_files": [
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "docs/fixes/v013-p1-s3-fix2-checker-quote-alignment.md",
+    "docs/smoke/v013-p1-s3-fix2-checker-quote-alignment-check.md",
+    "docs/reviews/v013-p1-s3-fix2-checker-quote-alignment-review.md",
+    "docs/progress/v013-p1-s3-fix2-evidence.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md"
+  ],
+  "safety_boundary": {
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_server_built": false,
+    "api_listener_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "release_published": false,
+    "deployment_performed": false,
+    "github_push_performed": false,
+    "git_tag_created": false
+  }
+}

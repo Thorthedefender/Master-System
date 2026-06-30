@@ -24,6 +24,15 @@ function CheckPath($rel) {
   }
 }
 
+function CheckNotPath($rel) {
+  $path = Join-Path $RepoRoot $rel
+  if (Test-Path $path) {
+    Fail "$rel should not exist"
+  } else {
+    Pass "$rel absent as expected"
+  }
+}
+
 function CheckText($rel, $needle) {
   $path = Join-Path $RepoRoot $rel
   if (-not (Test-Path $path)) {
@@ -52,6 +61,21 @@ function CheckJsonText($rel, $needle) {
     } else {
       Fail "missing JSON text [$needle] in $rel"
     }
+  } catch {
+    Fail "$rel is not valid JSON"
+  }
+}
+
+function CheckJsonValid($rel) {
+  $path = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $path)) {
+    Fail "$rel missing"
+    return
+  }
+  try {
+    $raw = Get-Content $path -Raw
+    $null = $raw | ConvertFrom-Json
+    Pass "$rel valid JSON"
   } catch {
     Fail "$rel is not valid JSON"
   }
@@ -671,7 +695,7 @@ CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
 CheckJsonText "full-roadmap.json" '"automation_enabled": false'
 CheckJsonText "full-roadmap.json" '"v012_p2_s9_fix3_manifest": "Manifest json/v012-p2-s9-fix3-manifest.json"' 
 CheckJsonText "full-roadmap.json" '"checker_alignment_fixed_v012_p2_s9_fix2": true'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"localhost_route_plan_added_to_roadmap": true'
 CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
@@ -700,8 +724,8 @@ CheckPath "docs\ui\v012-p2-s10-master-home-previous-index-snapshot.html.txt"
 CheckPath "scripts\master_system_v012_p2_s10_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s10_check.ps1"
 CheckPath "Manifest json\v012-p2-s10-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"static_master_home_smoke_checks_added_v012_p2_s10": true'
 CheckJsonText "full-roadmap.json" '"smoke_checks_added_for_p2_static_page": true'
@@ -726,8 +750,8 @@ CheckText "docs\smoke\v012-p2-s11-master-home-rollback-notes-check.md" "Static r
 CheckPath "scripts\master_system_v012_p2_s11_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s11_check.ps1"
 CheckPath "docs\ui\v012-p2-s11-master-home-previous-index-snapshot.html.txt"
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
 CheckJsonText "full-roadmap.json" '"static_master_home_rollback_notes_added_v012_p2_s11": true'
 CheckJsonText "full-roadmap.json" '"rollback_notes_added_for_p2_static_page": true'
 CheckJsonText "full-roadmap.json" '"rollback_note_mode": "static-repository-note-only-no-runtime"'
@@ -760,8 +784,8 @@ CheckPath "scripts\master_system_v012_p2_s12_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s12_check.ps1"
 CheckPath "docs\ui\v012-p2-s12-master-home-previous-index-snapshot.html.txt"
 CheckPath "Manifest json\v012-p2-s12-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
 CheckJsonText "full-roadmap.json" '"static_master_home_owner_visual_review_gate_added_v012_p2_s12": true'
 CheckJsonText "full-roadmap.json" '"owner_visual_review_gate_added_for_p2_static_page": true'
 CheckJsonText "full-roadmap.json" '"owner_visual_review_gate_mode": "owner-approval-gate-static-review-only-no-runtime"'
@@ -792,8 +816,8 @@ CheckPath "scripts\master_system_v012_p2_s13_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s13_check.ps1"
 CheckPath "docs\ui\v012-p2-s13-master-home-previous-index-snapshot.html.txt"
 CheckPath "Manifest json\v012-p2-s13-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
 CheckJsonText "full-roadmap.json" '"static_master_home_polish_pass_added_v012_p2_s13": true'
 CheckJsonText "full-roadmap.json" '"polish_pass_added_for_p2_static_page": true'
 CheckJsonText "full-roadmap.json" '"polish_pass_mode": "static-polish-pass-only-no-runtime"'
@@ -828,14 +852,14 @@ CheckPath "scripts\master_system_v012_p2_s14_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s14_check.ps1"
 CheckPath "docs\ui\v012-p2-s14-master-home-previous-index-snapshot.html.txt"
 CheckPath "Manifest json\v012-p2-s14-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
 CheckJsonText "full-roadmap.json" '"v012_p2_phase_2_approval_lock": true'
-CheckJsonText "full-roadmap.json" '"v012_p2_complete_through": "v012-p2-s13"'
+CheckJsonText "full-roadmap.json" '"v012_p2_complete_through": "v012-p2-s14"'
 CheckJsonText "full-roadmap.json" '"v013_prepared_locked": true'
 CheckJsonText "full-roadmap.json" '"phase_2_lock_mode": "static-phase-lock-owner-gated-no-runtime"'
 CheckJsonText "full-roadmap.json" '"v012_p2_s14_manifest": "Manifest json/v012-p2-s14-manifest.json"'
-CheckJsonText "full-roadmap.json" '"next_version_started": false'
+CheckJsonText "full-roadmap.json" '"next_version_started": true'
 CheckJsonText "full-roadmap.json" '"next_phase_started": false'
 CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
 CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
@@ -843,6 +867,622 @@ CheckJsonText "full-roadmap.json" '"api_route_added": false'
 CheckJsonText "full-roadmap.json" '"command_runner_added": false'
 CheckJsonText "full-roadmap.json" '"live_data_connected": false'
 CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 foundation confirmation"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-foundation-confirmation"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-transition-confirmation-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s1"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s1_check.cmd"
+CheckText "docs\ui\v013-p0-s1-master-home-foundation-confirmation.md" "v013-p0-s1 - Static Foundation Confirmation Panel"
+CheckText "docs\governance\v013-p0-s1-static-foundation-confirmation.md" "v013-p0-s1 Static Foundation Confirmation"
+CheckText "docs\governance\v013-p0-s1-static-foundation-confirmation.md" "v013 is now active only because Thor explicitly proceeded after approving v012-p2-s14."
+CheckText "docs\governance\v013-p0-s1-static-foundation-confirmation.md" "This slice does not build the Dev Dashboard yet."
+CheckText "docs\reviews\v013-p0-s1-static-foundation-confirmation-review.md" "v012-p2-s14 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s1-confirmation-check.md" "v013-p0-s1 confirms the static foundation chain."
+CheckText "docs\progress\v013-p0-s1-evidence.md" "Static foundation: confirmed."
+CheckText "docs\acceptance-tests\v013-p0-s1.md" "Slice: v013-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"
+CheckText "docs\dev-prompts\v013-p0-s1.md" "Confirm the static foundation, evidence, smoke checks, rollback notes, and v0.1 lock before starting any Dev Dashboard roadmap visibility scaffold work."
+CheckPath "docs\ui\v013-p0-s1-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s1_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s1_check.ps1"
+CheckPath "Manifest json\v013-p0-s1-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v012_p2_phase_2_approval_lock": true'
+CheckJsonText "full-roadmap.json" '"v012_p2_complete_through": "v012-p2-s14"'
+CheckJsonText "full-roadmap.json" '"v013_started_by_owner_after_v012_lock": true'
+CheckJsonText "full-roadmap.json" '"v013_planning_track_active": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s1_static_foundation_confirmation_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s1_foundation_confirmation_mode": "static-v013-transition-confirmation-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s1_manifest": "Manifest json/v013-p0-s1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"static_foundation_confirmed": true'
+CheckJsonText "full-roadmap.json" '"evidence_confirmed": true'
+CheckJsonText "full-roadmap.json" '"smoke_checks_confirmed": true'
+CheckJsonText "full-roadmap.json" '"rollback_notes_confirmed": true'
+CheckJsonText "full-roadmap.json" '"v01_lock_chain_confirmed": true'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 safety boundary definition"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-safety-boundary"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-safety-boundary-definition-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s2"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s2_check.cmd"
+CheckText "docs\ui\v013-p0-s2-master-home-safety-boundary.md" "v013-p0-s2 - Safety Boundary Panel"
+CheckText "docs\governance\v013-p0-s2-safety-boundary.md" "v013-p0-s2 Safety Boundary"
+CheckText "docs\governance\v013-p0-s2-safety-boundary.md" "Allowed work must remain review-only and direct-file safe."
+CheckText "docs\governance\v013-p0-s2-safety-boundary.md" "No runtime server is built in this slice."
+CheckText "docs\reviews\v013-p0-s2-safety-boundary-review.md" "v013-p0-s1 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s2-safety-boundary-check.md" "v013-p0-s2 defines the safety boundary"
+CheckText "docs\progress\v013-p0-s2-evidence.md" "Static text: allowed."
+CheckText "docs\progress\v013-p0-s2-evidence.md" "Dev Dashboard runtime: not built."
+CheckText "docs\acceptance-tests\v013-p0-s2.md" "Slice: v013-p0-s2 - Define safety boundary"
+CheckText "docs\dev-prompts\v013-p0-s2.md" "Define the v013 safety boundary before any Dev Dashboard roadmap visibility scaffold build increment proceeds."
+CheckPath "docs\ui\v013-p0-s2-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s2_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s2_check.ps1"
+CheckPath "Manifest json\v013-p0-s2-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s1_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s2_safety_boundary_defined": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s2_safety_boundary_mode": "static-v013-safety-boundary-definition-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s2_manifest": "Manifest json/v013-p0-s2-manifest.json"'
+CheckJsonText "full-roadmap.json" '"allowed_work"'
+CheckJsonText "full-roadmap.json" '"locked_work"'
+CheckJsonText "full-roadmap.json" '"static text"'
+CheckJsonText "full-roadmap.json" '"Dev Dashboard runtime"'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 not-allowed work definition"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-not-allowed-work"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-not-allowed-work-definition-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s3"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s3_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime or runtime dashboard behavior."
+CheckText "docs\ui\v013-p0-s3-master-home-not-allowed-work.md" "v013-p0-s3 - Not-Allowed Work Panel"
+CheckText "docs\governance\v013-p0-s3-not-allowed-work.md" "v013-p0-s3 Not-Allowed Work Boundary"
+CheckText "docs\governance\v013-p0-s3-not-allowed-work.md" "No API route is added in this slice."
+CheckText "docs\reviews\v013-p0-s3-not-allowed-work-review.md" "v013-p0-s2 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s3-not-allowed-work-check.md" "v013-p0-s3 defines the not-allowed work boundary"
+CheckText "docs\progress\v013-p0-s3-evidence.md" "Runtime dashboard behavior: not built."
+CheckText "docs\progress\v013-p0-s3-evidence.md" "Static text: allowed."
+CheckText "docs\acceptance-tests\v013-p0-s3.md" "Slice: v013-p0-s3 - Define not-allowed work"
+CheckText "docs\dev-prompts\v013-p0-s3.md" "Define not-allowed work before any Dev Dashboard roadmap visibility scaffold file/route/doc mapping proceeds."
+CheckPath "docs\ui\v013-p0-s3-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s3_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s3_check.ps1"
+CheckPath "Manifest json\v013-p0-s3-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s2_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s3_not_allowed_work_defined": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s3_not_allowed_work_mode": "static-v013-not-allowed-work-definition-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s3_manifest": "Manifest json/v013-p0-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"not_allowed_work"'
+CheckJsonText "full-roadmap.json" '"runtime dashboard behavior"'
+CheckJsonText "full-roadmap.json" '"Dev Dashboard runtime"'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 affected files/routes/docs map"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-affected-map"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-affected-files-routes-docs-map-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s4"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s4_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "apps\master-system\web\routes\master\index.html"
+CheckText "apps\master-system\web\routes\master\index.html" "No localhost route is created."
+CheckText "docs\ui\v013-p0-s4-master-home-affected-map.md" "v013-p0-s4 - Affected Files Routes Docs Map"
+CheckText "docs\governance\v013-p0-s4-affected-files-routes-docs.md" "v013-p0-s4 Affected Files Routes Docs Map"
+CheckText "docs\governance\v013-p0-s4-affected-files-routes-docs.md" "No scaffold build begins in this slice."
+CheckText "docs\reviews\v013-p0-s4-affected-map-review.md" "v013-p0-s3 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s4-affected-map-check.md" "v013-p0-s4 maps affected files, routes, and docs"
+CheckText "docs\progress\v013-p0-s4-evidence.md" 'Affected static file: `apps/master-system/web/routes/master/index.html`.'
+CheckText "docs\progress\v013-p0-s4-evidence.md" "Scaffold build: not started."
+CheckText "docs\fixes\v013-p0-s4-fix1-checker-alignment.md" "v013-p0-s4-fix1 - Checker alignment"
+CheckText "docs\fixes\v013-p0-s4-fix1-checker-alignment.md" "CheckNotPath helper added"
+CheckText "docs\fixes\v013-p0-s4-fix1-checker-alignment.md" "PowerShell backtick literal fixed"
+CheckText "docs\smoke\v013-p0-s4-fix1-checker-alignment-check.md" "v013-p0-s4 checker alignment fixed"
+CheckPath "Manifest json\v013-p0-s4-fix1-manifest.json"
+CheckJsonText "full-roadmap.json" '"v013_p0_s4_fix1_checker_alignment_fixed": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s4_fix1_manifest": "Manifest json/v013-p0-s4-fix1-manifest.json"'
+
+CheckText "docs\acceptance-tests\v013-p0-s4.md" "Slice: v013-p0-s4 - Map affected files/routes/docs"
+CheckText "docs\dev-prompts\v013-p0-s4.md" "Map affected files/routes/docs before any Dev Dashboard roadmap visibility scaffold build increment proceeds."
+CheckPath "docs\ui\v013-p0-s4-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s4_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s4_check.ps1"
+CheckPath "Manifest json\v013-p0-s4-manifest.json"
+CheckNotPath "v013-p0-s4-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s3_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s4_affected_files_routes_docs_mapped": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s4_affected_map_mode": "static-v013-affected-files-routes-docs-map-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s4_manifest": "Manifest json/v013-p0-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"affected_files"'
+CheckJsonText "full-roadmap.json" '"affected_routes"'
+CheckJsonText "full-roadmap.json" '"affected_docs"'
+CheckJsonText "full-roadmap.json" '"scaffold_build_started": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 planned scaffold increment"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-scaffold-increment"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-planned-scaffold-increment-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s5"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s5_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Roadmap status placeholder"
+CheckText "apps\master-system\web\routes\master\index.html" "Evidence ledger placeholder"
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke check status placeholder"
+CheckText "apps\master-system\web\routes\master\index.html" "Owner approval gate placeholder"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s5-master-home-scaffold-increment.md" "v013-p0-s5 - Planned Scaffold Increment Panel"
+CheckText "docs\governance\v013-p0-s5-planned-scaffold-increment.md" "v013-p0-s5 Planned Scaffold Increment Boundary"
+CheckText "docs\governance\v013-p0-s5-planned-scaffold-increment.md" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\reviews\v013-p0-s5-scaffold-increment-review.md" "v013-p0-s4 is recorded as owner-approved after fix1."
+CheckText "docs\smoke\v013-p0-s5-scaffold-increment-check.md" "v013-p0-s5 adds a static/read-only scaffold increment"
+CheckText "docs\progress\v013-p0-s5-evidence.md" "Planned scaffold increment: added."
+CheckText "docs\progress\v013-p0-s5-evidence.md" "Dev Dashboard runtime: not built."
+CheckText "docs\acceptance-tests\v013-p0-s5.md" "Slice: v013-p0-s5 - Add scaffold or planned build increment"
+CheckText "docs\dev-prompts\v013-p0-s5.md" "Add the static/read-only scaffold or planned build increment"
+CheckPath "docs\ui\v013-p0-s5-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s5_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s5_check.ps1"
+CheckPath "Manifest json\v013-p0-s5-manifest.json"
+CheckNotPath "v013-p0-s5-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s4_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s5_static_scaffold_increment_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s5_scaffold_increment_mode": "static-v013-planned-scaffold-increment-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s5_manifest": "Manifest json/v013-p0-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"static_scaffold_increment_added": true'
+CheckJsonText "full-roadmap.json" '"planned_build_increment_added": true'
+CheckJsonText "full-roadmap.json" '"Roadmap status placeholder"'
+CheckJsonText "full-roadmap.json" '"Evidence ledger placeholder"'
+CheckJsonText "full-roadmap.json" '"Smoke check status placeholder"'
+CheckJsonText "full-roadmap.json" '"Owner approval gate placeholder"'
+CheckJsonText "full-roadmap.json" '"scaffold_build_started": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 visible/readable evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-visible-evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-visible-readable-evidence-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s6"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s6_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Visible evidence ledger"
+CheckText "apps\master-system\web\routes\master\index.html" "Readable proof chain"
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke evidence link"
+CheckText "apps\master-system\web\routes\master\index.html" "Owner gate evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s6-master-home-visible-readable-evidence.md" "v013-p0-s6 - Visible Readable Evidence Panel"
+CheckText "docs\governance\v013-p0-s6-visible-readable-evidence.md" "v013-p0-s6 Visible Readable Evidence Boundary"
+CheckText "docs\governance\v013-p0-s6-visible-readable-evidence.md" "No live evidence feed is added in this slice."
+CheckText "docs\reviews\v013-p0-s6-visible-readable-evidence-review.md" "v013-p0-s5 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s6-visible-readable-evidence-check.md" "v013-p0-s6 adds static visible/readable evidence"
+CheckText "docs\progress\v013-p0-s6-evidence.md" "Visible evidence ledger: added."
+CheckText "docs\progress\v013-p0-s6-evidence.md" "Live evidence feed: not built."
+CheckText "docs\evidence\v013-p0-s6-visible-readable-evidence-ledger.md" "Visible Readable Evidence Ledger"
+CheckText "docs\acceptance-tests\v013-p0-s6.md" "Slice: v013-p0-s6 - Add visible/readable evidence"
+CheckText "docs\dev-prompts\v013-p0-s6.md" "Add static visible/readable evidence"
+CheckPath "docs\ui\v013-p0-s6-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s6_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s6_check.ps1"
+CheckPath "Manifest json\v013-p0-s6-manifest.json"
+CheckNotPath "v013-p0-s6-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s5_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s6_visible_readable_evidence_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s6_visible_readable_evidence_mode": "static-v013-visible-readable-evidence-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s6_manifest": "Manifest json/v013-p0-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"visible_readable_evidence_added": true'
+CheckJsonText "full-roadmap.json" '"visible_evidence_ledger_added": true'
+CheckJsonText "full-roadmap.json" '"readable_proof_chain_added": true'
+CheckJsonText "full-roadmap.json" '"smoke_evidence_link_added": true'
+CheckJsonText "full-roadmap.json" '"owner_gate_evidence_added": true'
+CheckJsonText "full-roadmap.json" '"live_evidence_feed_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 fallback/error copy"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-fallback-error-copy"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-fallback-error-copy-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s7"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s7_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Roadmap unavailable"
+CheckText "apps\master-system\web\routes\master\index.html" "Evidence unavailable"
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke status unknown"
+CheckText "apps\master-system\web\routes\master\index.html" "Action blocked"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s7-master-home-fallback-error-copy.md" "v013-p0-s7 - Fallback Error Copy Panel"
+CheckText "docs\governance\v013-p0-s7-fallback-error-copy.md" "v013-p0-s7 Fallback Error Copy Boundary"
+CheckText "docs\governance\v013-p0-s7-fallback-error-copy.md" "No live retry is added in this slice."
+CheckText "docs\reviews\v013-p0-s7-fallback-error-copy-review.md" "v013-p0-s6 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s7-fallback-error-copy-check.md" "v013-p0-s7 adds static fallback/error copy"
+CheckText "docs\progress\v013-p0-s7-evidence.md" "Roadmap unavailable copy: added."
+CheckText "docs\progress\v013-p0-s7-evidence.md" "Live retry behavior: not built."
+CheckText "docs\evidence\v013-p0-s7-fallback-error-copy-ledger.md" "Fallback Error Copy Ledger"
+CheckText "docs\acceptance-tests\v013-p0-s7.md" "Slice: v013-p0-s7 - Add fallback/error copy"
+CheckText "docs\dev-prompts\v013-p0-s7.md" "Add static fallback/error copy"
+CheckPath "docs\ui\v013-p0-s7-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s7_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s7_check.ps1"
+CheckPath "Manifest json\v013-p0-s7-manifest.json"
+CheckNotPath "v013-p0-s7-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s6_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s7_fallback_error_copy_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s7_fallback_error_copy_mode": "static-v013-fallback-error-copy-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s7_manifest": "Manifest json/v013-p0-s7-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fallback_error_copy_added": true'
+CheckJsonText "full-roadmap.json" '"roadmap_unavailable_copy_added": true'
+CheckJsonText "full-roadmap.json" '"evidence_unavailable_copy_added": true'
+CheckJsonText "full-roadmap.json" '"smoke_status_unknown_copy_added": true'
+CheckJsonText "full-roadmap.json" '"action_blocked_copy_added": true'
+CheckJsonText "full-roadmap.json" '"live_retry_behavior_built": false'
+CheckJsonText "full-roadmap.json" '"reload_behavior_built": false'
+CheckJsonText "full-roadmap.json" '"polling_behavior_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_error_handler_built": false'
+CheckJsonText "full-roadmap.json" '"live_evidence_feed_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 smoke/acceptance checks"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-smoke-acceptance-checks"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-smoke-acceptance-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s8"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s8_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke check command"
+CheckText "apps\master-system\web\routes\master\index.html" "Acceptance checklist"
+CheckText "apps\master-system\web\routes\master\index.html" "RESULT: PASS"
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this slice"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s8-master-home-smoke-acceptance-checks.md" "v013-p0-s8 - Smoke Acceptance Checks Panel"
+CheckText "docs\governance\v013-p0-s8-smoke-acceptance-checks.md" "v013-p0-s8 Smoke Acceptance Checks Boundary"
+CheckText "docs\governance\v013-p0-s8-smoke-acceptance-checks.md" "No check is run from the UI."
+CheckText "docs\reviews\v013-p0-s8-smoke-acceptance-checks-review.md" "v013-p0-s7 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s8-smoke-acceptance-checks.md" "v013-p0-s8 adds static smoke/acceptance check visibility"
+CheckText "docs\progress\v013-p0-s8-evidence.md" "Smoke check command visible: added."
+CheckText "docs\progress\v013-p0-s8-evidence.md" "UI-triggered check runner: not built."
+CheckText "docs\evidence\v013-p0-s8-smoke-acceptance-ledger.md" "Smoke Acceptance Ledger"
+CheckText "docs\acceptance-tests\v013-p0-s8.md" "Slice: v013-p0-s8 - Add smoke/acceptance checks"
+CheckText "docs\dev-prompts\v013-p0-s8.md" "Add static smoke/acceptance checks"
+CheckPath "docs\ui\v013-p0-s8-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s8_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s8_check.ps1"
+CheckPath "Manifest json\v013-p0-s8-manifest.json"
+CheckNotPath "v013-p0-s8-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s7_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s8_smoke_acceptance_checks_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s8_smoke_acceptance_checks_mode": "static-v013-smoke-acceptance-checks-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s8_manifest": "Manifest json/v013-p0-s8-manifest.json"'
+CheckJsonText "full-roadmap.json" '"smoke_acceptance_checks_added": true'
+CheckJsonText "full-roadmap.json" '"smoke_check_command_visible": true'
+CheckJsonText "full-roadmap.json" '"acceptance_checklist_visible": true'
+CheckJsonText "full-roadmap.json" '"expected_result_copy_visible": true'
+CheckJsonText "full-roadmap.json" '"owner_approval_rule_visible": true'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 FAIL-results review"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-fail-results-review"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-fail-results-review-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s9"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s9_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No blocking FAIL results are carried forward"
+CheckText "apps\master-system\web\routes\master\index.html" "Previous checker fix carried forward: v013-p0-s4-fix1"
+CheckText "apps\master-system\web\routes\master\index.html" "If Thor sees RESULT: FAIL"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s9-master-home-fail-results-review.md" "v013-p0-s9 - FAIL Results Review Panel"
+CheckText "docs\governance\v013-p0-s9-fail-results-review.md" "v013-p0-s9 FAIL Results Review Boundary"
+CheckText "docs\governance\v013-p0-s9-fail-results-review.md" "No blocking FAIL results are carried forward."
+CheckText "docs\governance\v013-p0-s9-fail-results-review.md" "Previous checker fix carried forward: v013-p0-s4-fix1."
+CheckText "docs\reviews\v013-p0-s9-fail-results-review.md" "v013-p0-s8 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s9-fail-results-review-check.md" "v013-p0-s9 adds static FAIL-results review visibility"
+CheckText "docs\progress\v013-p0-s9-evidence.md" "FAIL-results review panel: added."
+CheckText "docs\progress\v013-p0-s9-evidence.md" "Live FAIL scanner: not built."
+CheckText "docs\evidence\v013-p0-s9-fail-results-ledger.md" "FAIL Results Ledger"
+CheckText "docs\acceptance-tests\v013-p0-s9.md" "Slice: v013-p0-s9 - Fix any FAIL results"
+CheckText "docs\dev-prompts\v013-p0-s9.md" "Add static FAIL-results review handling"
+CheckPath "docs\ui\v013-p0-s9-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s9_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s9_check.ps1"
+CheckPath "Manifest json\v013-p0-s9-manifest.json"
+CheckNotPath "v013-p0-s9-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s8_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s9_fail_results_review_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s9_fail_results_review_mode": "static-v013-fail-results-review-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s9_manifest": "Manifest json/v013-p0-s9-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fail_results_review_added": true'
+CheckJsonText "full-roadmap.json" '"no_blocking_fail_results_carried_forward": true'
+CheckJsonText "full-roadmap.json" '"previous_checker_fix_carried_forward_v013_p0_s4_fix1": true'
+CheckJsonText "full-roadmap.json" '"stop_on_fail_rule_visible": true'
+CheckJsonText "full-roadmap.json" '"live_fail_scanner_built": false'
+CheckJsonText "full-roadmap.json" '"automatic_fix_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 rollback/rescue notes"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-rollback-rescue-notes"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-rollback-rescue-notes-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s10"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s10_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Restore the previous static file snapshot only by manual owner action."
+CheckText "apps\master-system\web\routes\master\index.html" "No rollback script is executed, no automatic rollback is built, and no UI file overwrite exists."
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s10-master-home-rollback-rescue-notes.md" "v013-p0-s10 - Rollback Rescue Notes Panel"
+CheckText "docs\rollback\v013-p0-s10-rollback-rescue-notes.md" "v013-p0-s10 Rollback Rescue Notes"
+CheckText "docs\rollback\v013-p0-s10-rollback-rescue-notes.md" "No rollback script is executed."
+CheckText "docs\rollback\v013-p0-s10-rollback-rescue-notes.md" "No automatic rollback is built."
+CheckText "docs\rollback\v013-p0-s10-rollback-rescue-notes.md" "No UI file overwrite is built."
+CheckText "docs\reviews\v013-p0-s10-rollback-rescue-notes-review.md" "v013-p0-s9 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s10-rollback-rescue-notes-check.md" "v013-p0-s10 adds static rollback/rescue notes visibility"
+CheckText "docs\progress\v013-p0-s10-evidence.md" "Rollback/rescue notes panel: added."
+CheckText "docs\progress\v013-p0-s10-evidence.md" "Rollback automation: not built."
+CheckText "docs\evidence\v013-p0-s10-rollback-rescue-ledger.md" "Rollback Rescue Ledger"
+CheckText "docs\acceptance-tests\v013-p0-s10.md" "Slice: v013-p0-s10 - Add rollback/rescue notes"
+CheckText "docs\dev-prompts\v013-p0-s10.md" "Add static rollback/rescue notes"
+CheckPath "docs\ui\v013-p0-s10-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s10_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s10_check.ps1"
+CheckPath "Manifest json\v013-p0-s10-manifest.json"
+CheckNotPath "v013-p0-s10-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s9_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s10_rollback_rescue_notes_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s10_rollback_rescue_notes_mode": "static-v013-rollback-rescue-notes-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s10_manifest": "Manifest json/v013-p0-s10-manifest.json"'
+CheckJsonText "full-roadmap.json" '"rollback_rescue_notes_added": true'
+CheckJsonText "full-roadmap.json" '"previous_static_index_snapshot_recorded": true'
+CheckJsonText "full-roadmap.json" '"manual_rescue_path_documented": true'
+CheckJsonText "full-roadmap.json" '"prior_checker_rerun_instruction_visible": true'
+CheckJsonText "full-roadmap.json" '"current_checker_command_visible": true'
+CheckJsonText "full-roadmap.json" '"rollback_script_executed": false'
+CheckJsonText "full-roadmap.json" '"automatic_rollback_built": false'
+CheckJsonText "full-roadmap.json" '"live_rescue_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_file_overwrite_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 roadmap/manifest update"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-roadmap-manifest-update"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-roadmap-manifest-update-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s11"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s11_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Manifest json/v013-p0-s11-manifest.json"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s11-master-home-roadmap-manifest-update.md" "v013-p0-s11 - Roadmap Manifest Update Panel"
+CheckText "docs\roadmap\v013-p0-s11-roadmap-manifest-update.md" "v013-p0-s11 Roadmap Manifest Update"
+CheckText "docs\roadmap\v013-p0-s11-roadmap-manifest-update.md" "No root-level slice manifest is added."
+CheckText "docs\reviews\v013-p0-s11-roadmap-manifest-update-review.md" "v013-p0-s10 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s11-roadmap-manifest-update-check.md" "v013-p0-s11 updates roadmap/manifests"
+CheckText "docs\progress\v013-p0-s11-evidence.md" "Roadmap JSON: updated."
+CheckText "docs\progress\v013-p0-s11-evidence.md" "Root-level slice manifest: not added."
+CheckText "docs\evidence\v013-p0-s11-roadmap-manifest-ledger.md" "Roadmap Manifest Ledger"
+CheckText "docs\acceptance-tests\v013-p0-s11.md" "Slice: v013-p0-s11 - Update roadmap/manifests"
+CheckText "docs\dev-prompts\v013-p0-s11.md" "Add static roadmap/manifest update visibility"
+CheckPath "docs\ui\v013-p0-s11-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s11_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s11_check.ps1"
+CheckPath "Manifest json\v013-p0-s11-manifest.json"
+CheckNotPath "v013-p0-s11-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s10_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s11_roadmap_manifest_update_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s11_roadmap_manifest_update_mode": "static-v013-roadmap-manifest-update-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s11_manifest": "Manifest json/v013-p0-s11-manifest.json"'
+CheckJsonText "full-roadmap.json" '"roadmap_json_updated_v013_p0_s11": true'
+CheckJsonText "full-roadmap.json" '"full_roadmap_md_updated_v013_p0_s11": true'
+CheckJsonText "full-roadmap.json" '"readme_updated_v013_p0_s11": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p0_s11": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p0_s11": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p0_s11": true'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 owner approval gate"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-owner-approval-gate"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-owner-approval-gate-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p0-s12"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p0_s12_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "AI must not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "Checker scripts must not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "The next phase does not begin automatically."
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p0-s12-master-home-owner-approval-gate.md" "v013-p0-s12 - Owner Approval Gate Panel"
+CheckText "docs\governance\v013-p0-s12-owner-approval-gate.md" "v013-p0-s12 Owner Approval Gate"
+CheckText "docs\governance\v013-p0-s12-owner-approval-gate.md" "APPROVED: v013-p0-s12"
+CheckText "docs\governance\v013-p0-s12-owner-approval-gate.md" "Passing checks alone does not approve this gate."
+CheckText "docs\governance\v013-p0-s12-owner-approval-gate.md" "AI must not approve this gate."
+CheckText "docs\governance\v013-p0-s12-owner-approval-gate.md" "Checker scripts must not approve this gate."
+CheckText "docs\governance\v013-p0-s12-owner-approval-gate.md" "The next phase does not begin automatically."
+CheckText "docs\reviews\v013-p0-s12-owner-approval-gate-review.md" "v013-p0-s11 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p0-s12-owner-approval-gate-check.md" "v013-p0-s12 adds static owner approval gate visibility"
+CheckText "docs\progress\v013-p0-s12-evidence.md" "Owner approval gate panel: added."
+CheckText "docs\progress\v013-p0-s12-evidence.md" "Next phase: not started."
+CheckText "docs\evidence\v013-p0-s12-owner-approval-ledger.md" "Owner Approval Ledger"
+CheckText "docs\acceptance-tests\v013-p0-s12.md" "Slice: v013-p0-s12 - Owner approval gate"
+CheckText "docs\dev-prompts\v013-p0-s12.md" "Add the static owner approval gate"
+CheckPath "docs\ui\v013-p0-s12-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p0_s12_check.cmd"
+CheckPath "scripts\master_system_v013_p0_s12_check.ps1"
+CheckPath "Manifest json\v013-p0-s12-manifest.json"
+CheckNotPath "v013-p0-s12-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s11_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s12_owner_approval_gate_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_s12_owner_approval_gate_mode": "static-v013-owner-approval-gate-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s12_manifest": "Manifest json/v013-p0-s12-manifest.json"'
+CheckJsonText "full-roadmap.json" '"owner_approval_gate_added_v013_p0_s12": true'
+CheckJsonText "full-roadmap.json" '"owner_approval_gate_visible": true'
+CheckJsonText "full-roadmap.json" '"owner_approval_phrase_visible": true'
+CheckJsonText "full-roadmap.json" '"passing_checks_approval_disabled": true'
+CheckJsonText "full-roadmap.json" '"ai_approval_disabled": true'
+CheckJsonText "full-roadmap.json" '"checker_script_approval_disabled": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"v013_p1_started": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
 
 Write-Host ""
 Write-Host "Foundation files"
@@ -892,8 +1532,8 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v012-p2-s13"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v012-p2-s14"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"current_phase": "v012-p2"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
@@ -1318,11 +1958,252 @@ CheckJsonText "full-roadmap.json" '"v011_p1_s3_ai_docs_update_review": "docs/rev
 CheckJsonText "full-roadmap.json" '"v011_p1_s2_architecture_update_review": "docs/reviews/v011-p1-s2-architecture-update-review.md"'
 CheckJsonText "full-roadmap.json" '"v011_p1_s1_readme_update_review": "docs/reviews/v011-p1-s1-readme-update-review.md"'
 
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 foundation confirmation"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-foundation-confirmation"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-transition-confirmation-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p0-s12 is recorded as owner-approved and Phase 0 gate-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s1"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s1_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built here."
+CheckText "docs\ui\v013-p1-s1-master-home-foundation-confirmation.md" "v013-p1-s1 - Phase 1 Foundation Confirmation Panel"
+CheckText "docs\governance\v013-p1-s1-static-foundation-confirmation.md" "v013-p1-s1 Static Foundation Confirmation"
+CheckText "docs\governance\v013-p1-s1-static-foundation-confirmation.md" "v013-p1 is now active only because Thor explicitly proceeded after approving v013-p0-s12."
+CheckText "docs\reviews\v013-p1-s1-static-foundation-confirmation-review.md" "v013-p0-s12 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s1-confirmation-check.md" "v013-p1-s1 confirms the static foundation chain after the v013-p0 owner gate."
+CheckText "docs\progress\v013-p1-s1-evidence.md" "v013-p0 owner gate: confirmed."
+CheckText "docs\progress\v013-p1-s1-evidence.md" "Dev Dashboard runtime: not built."
+CheckText "docs\acceptance-tests\v013-p1-s1.md" "Slice: v013-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"
+CheckText "docs\dev-prompts\v013-p1-s1.md" 'Confirm the static foundation, evidence, smoke checks, rollback/rescue notes, and v0.1 lock after `v013-p0-s12` owner approval'
+CheckText "docs\fixes\v013-p1-s1-fix1-checker-alignment.md" "v013-p1-s1-fix1 - checker alignment"
+CheckText "docs\fixes\v013-p1-s1-fix1-checker-alignment.md" "PowerShell backtick literal issue fixed"
+CheckText "docs\fixes\v013-p1-s1-fix1-checker-alignment.md" "v013-p1-s1 remains the current review slice"
+CheckText "docs\smoke\v013-p1-s1-fix1-checker-alignment-check.md" "Checker expectation aligned"
+CheckPath "scripts\master_system_v013_p1_s1_fix1_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s1_fix1_check.ps1"
+CheckPath "Manifest json\v013-p1-s1-fix1-manifest.json"
+CheckNotPath "v013-p1-s1-fix1-manifest.json"
+CheckJsonText "full-roadmap.json" '"v013_p1_s1_fix1_checker_alignment": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s1_fix1_manifest": "Manifest json/v013-p1-s1-fix1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+
+CheckPath "docs\ui\v013-p1-s1-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s1_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s1_check.ps1"
+CheckPath "Manifest json\v013-p1-s1-manifest.json"
+CheckNotPath "v013-p1-s1-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p0_s12_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_started_by_owner_after_p0_gate": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s1_static_foundation_confirmation_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s1_foundation_confirmation_mode": "static-v013-p1-transition-confirmation-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s1_manifest": "Manifest json/v013-p1-s1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"static_foundation_confirmed_v013_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"evidence_confirmed_v013_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"smoke_checks_confirmed_v013_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"rollback_rescue_notes_confirmed_v013_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"v01_lock_chain_confirmed_v013_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"phase_0_owner_gate_confirmed_v013_p1_s1": true'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 safety boundary definition"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-safety-boundary"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-safety-boundary-definition-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s1 is recorded as owner-approved after fix1."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s2"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s2_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Allowed work must remain static, direct-file safe, read-only, and owner-reviewed."
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p1-s2-master-home-safety-boundary.md" "v013-p1-s2 - Phase 1 Safety Boundary Panel"
+CheckText "docs\governance\v013-p1-s2-safety-boundary.md" "v013-p1-s2 Safety Boundary"
+CheckText "docs\governance\v013-p1-s2-safety-boundary.md" "Allowed work must remain static, direct-file safe, read-only, and owner-reviewed."
+CheckText "docs\governance\v013-p1-s2-safety-boundary.md" "Locked work stays not built until a future owner-approved slice explicitly allows it."
+CheckText "docs\reviews\v013-p1-s2-safety-boundary-review.md" "v013-p1-s1 is recorded as owner-approved after fix1."
+CheckText "docs\smoke\v013-p1-s2-safety-boundary-check.md" "v013-p1-s2 defines the Phase 1 safety boundary."
+CheckText "docs\progress\v013-p1-s2-evidence.md" "Safety boundary: defined."
+CheckText "docs\progress\v013-p1-s2-evidence.md" "Dev Dashboard runtime: not built."
+CheckText "docs\acceptance-tests\v013-p1-s2.md" "Slice: v013-p1-s2 - Define safety boundary"
+CheckText "docs\dev-prompts\v013-p1-s2.md" "Define the v013 Phase 1 safety boundary before any Phase 1 not-allowed-work or build/update increment proceeds."
+CheckPath "docs\ui\v013-p1-s2-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s2_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s2_check.ps1"
+CheckPath "Manifest json\v013-p1-s2-manifest.json"
+CheckNotPath "v013-p1-s2-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s1_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s2_safety_boundary_defined": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s2_safety_boundary_mode": "static-v013-p1-safety-boundary-definition-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s2_manifest": "Manifest json/v013-p1-s2-manifest.json"'
+CheckJsonText "full-roadmap.json" '"allowed_work_v013_p1_s2"'
+CheckJsonText "full-roadmap.json" '"locked_work_v013_p1_s2"'
+CheckJsonText "full-roadmap.json" '"static text"'
+CheckJsonText "full-roadmap.json" '"Dev Dashboard runtime"'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
 Write-Host ""
+Write-Host "Checking v013-p1-s3 not-allowed work"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 not-allowed work definition"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-not-allowed-work"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-not-allowed-work-definition-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s2 is recorded as owner-approved after fix1."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s3"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s3_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime or runtime dashboard behavior."
+CheckText "docs\ui\v013-p1-s3-master-home-not-allowed-work.md" "v013-p1-s3 - Phase 1 Not-Allowed Work Panel"
+CheckText "docs\governance\v013-p1-s3-not-allowed-work.md" "v013-p1-s3 Not-Allowed Work Boundary"
+CheckText "docs\governance\v013-p1-s3-not-allowed-work.md" "No API route is added in this slice."
+CheckText "docs\reviews\v013-p1-s3-not-allowed-work-review.md" "v013-p1-s2 is recorded as owner-approved after fix1."
+CheckText "docs\smoke\v013-p1-s3-not-allowed-work-check.md" "v013-p1-s3 defines the Phase 1 not-allowed work boundary."
+CheckText "docs\progress\v013-p1-s3-evidence.md" "Runtime dashboard behavior: not built."
+CheckText "docs\progress\v013-p1-s3-evidence.md" "Static text: allowed."
+CheckText "docs\acceptance-tests\v013-p1-s3.md" "Slice: v013-p1-s3 - Define not-allowed work"
+CheckText "docs\dev-prompts\v013-p1-s3.md" "Define Phase 1 not-allowed work before any Phase 1 file, route, document, or build/update mapping proceeds."
+CheckPath "docs\ui\v013-p1-s3-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s3_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s3_check.ps1"
+CheckPath "Manifest json\v013-p1-s3-manifest.json"
+CheckNotPath "v013-p1-s3-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s2_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_not_allowed_work_defined": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_not_allowed_work_mode": "static-v013-p1-not-allowed-work-definition-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_manifest": "Manifest json/v013-p1-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"not_allowed_work_v013_p1_s3"'
+CheckJsonText "full-roadmap.json" '"runtime dashboard behavior"'
+CheckJsonText "full-roadmap.json" '"Dev Dashboard runtime"'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s3-fix1 roadmap checker alignment"
+CheckText "docs\fixes\v013-p1-s3-fix1-roadmap-checker-alignment.md" "v013-p1-s3-fix1 - Roadmap Checker Alignment"
+CheckText "docs\fixes\v013-p1-s3-fix1-roadmap-checker-alignment.md" '"v013_p1_complete_through": "v013-p1-s2"'
+CheckText "docs\smoke\v013-p1-s3-fix1-roadmap-checker-alignment-check.md" "Roadmap checker alignment fix recorded."
+CheckText "docs\reviews\v013-p1-s3-fix1-roadmap-checker-alignment-review.md" "Both checkers now expect the correct approved carry-forward value"
+CheckText "docs\progress\v013-p1-s3-fix1-evidence.md" 'Roadmap state preserved: `v013-p1-s3` remains the current review slice.'
+CheckPath "Manifest json\v013-p1-s3-fix1-manifest.json"
+CheckNotPath "v013-p1-s3-fix1-manifest.json"
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix1_checker_alignment_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix1_manifest": "Manifest json/v013-p1-s3-fix1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix1_complete_through_checker_aligned": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix1_mode": "checker-alignment-only-no-runtime"'
+
+Write-Host ""
+Write-Host "Checking v013-p1-s3-fix2 checker quote alignment"
+CheckText "docs\fixes\v013-p1-s3-fix2-checker-quote-alignment.md" "v013-p1-s3-fix2 - Checker Quote Alignment"
+CheckText "docs\fixes\v013-p1-s3-fix2-checker-quote-alignment.md" "PowerShell checker string quoting"
+CheckText "docs\smoke\v013-p1-s3-fix2-checker-quote-alignment-check.md" "Checker quote alignment fix recorded."
+CheckText "docs\reviews\v013-p1-s3-fix2-checker-quote-alignment-review.md" "The current review slice remains"
+CheckText "docs\progress\v013-p1-s3-fix2-evidence.md" "Roadmap state preserved: v013-p1-s3 remains the current review slice."
+CheckPath "Manifest json\v013-p1-s3-fix2-manifest.json"
+CheckNotPath "v013-p1-s3-fix2-manifest.json"
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix2_checker_quote_alignment_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix2_manifest": "Manifest json/v013-p1-s3-fix2-manifest.json"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix2_backtick_checker_quoted_safely": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_fix2_mode": "checker-quote-alignment-only-no-runtime"'
+
+
+Write-Host ""
+
+Write-Host ""
+Write-Host "Checking v013-p1-s4 affected files routes docs map"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 affected files/routes/docs map"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-affected-map"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-affected-files-routes-docs-map-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s3 is recorded as owner-approved after fix2."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s4"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s4_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "apps/master-system/web/routes/master/index.html"
+CheckText "apps\master-system\web\routes\master\index.html" "No localhost route is created."
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p1-s4-master-home-affected-map.md" "v013-p1-s4 - Phase 1 Affected Files Routes Docs Map"
+CheckText "docs\governance\v013-p1-s4-affected-files-routes-docs.md" "v013-p1-s4 Affected Files Routes Docs Map"
+CheckText "docs\governance\v013-p1-s4-affected-files-routes-docs.md" "No scaffold build begins in this slice."
+CheckText "docs\reviews\v013-p1-s4-affected-map-review.md" "v013-p1-s3 is recorded as owner-approved after fix2."
+CheckText "docs\smoke\v013-p1-s4-affected-map-check.md" "v013-p1-s4 maps affected files, routes, and docs"
+CheckText "docs\progress\v013-p1-s4-evidence.md" "Affected static file: apps/master-system/web/routes/master/index.html."
+CheckText "docs\progress\v013-p1-s4-evidence.md" "Affected static file Windows anchor: apps/master-system/web/routes/master/index.html."
+CheckText "docs\progress\v013-p1-s4-evidence.md" "Scaffold build: not started."
+CheckText "docs\acceptance-tests\v013-p1-s4.md" "Slice: v013-p1-s4 - Map affected files/routes/docs"
+CheckText "docs\dev-prompts\v013-p1-s4.md" "Map Phase 1 affected files/routes/docs before any Phase 1 Dev Dashboard roadmap visibility scaffold build increment proceeds."
+CheckPath "docs\ui\v013-p1-s4-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s4_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s4_check.ps1"
+CheckPath "Manifest json\v013-p1-s4-manifest.json"
+CheckNotPath "v013-p1-s4-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s3_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s4_affected_files_routes_docs_mapped": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s4_affected_map_mode": "static-v013-p1-affected-files-routes-docs-map-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s4_manifest": "Manifest json/v013-p1-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"affected_files_v013_p1_s4"'
+CheckJsonText "full-roadmap.json" '"affected_routes_v013_p1_s4"'
+CheckJsonText "full-roadmap.json" '"affected_docs_v013_p1_s4"'
+CheckJsonText "full-roadmap.json" '"apps/master-system/web/routes/master/index.html"'
+CheckJsonText "full-roadmap.json" '"/master direct-file static preview only"'
+CheckJsonText "full-roadmap.json" '"scaffold_build_started": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v012-p2-s14"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v012-p2-s13"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v013-p3-s8"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v013-p3-s7"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""
@@ -1332,6 +2213,1545 @@ $TopLevel = Join-Path $PSScriptRoot "master_system_v01_check.ps1"
 if ($LASTEXITCODE -ne 0) {
   Fail "top-level v0.1 foundation checker failed"
 }
+
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s5 planned scaffold increment"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 planned scaffold increment"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-scaffold-increment"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-planned-scaffold-increment-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s4 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "Phase 1 roadmap status, evidence ledger, smoke check status, and owner approval gate stay text-only placeholders."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s5"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s5_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s6 - Add visible/readable evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p1-s5-master-home-scaffold-increment.md" "v013-p1-s5 - Phase 1 Planned Scaffold Increment Panel"
+CheckText "docs\governance\v013-p1-s5-planned-scaffold-increment.md" "v013-p1-s5 Planned Scaffold Increment Boundary"
+CheckText "docs\governance\v013-p1-s5-planned-scaffold-increment.md" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\reviews\v013-p1-s5-scaffold-increment-review.md" "v013-p1-s4 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s5-scaffold-increment-check.md" "v013-p1-s5 adds a static/read-only Phase 1 scaffold increment"
+CheckText "docs\progress\v013-p1-s5-evidence.md" "Planned scaffold increment: added."
+CheckText "docs\progress\v013-p1-s5-evidence.md" "Dev Dashboard runtime: not built."
+CheckText "docs\acceptance-tests\v013-p1-s5.md" "Slice: v013-p1-s5 - Add scaffold or planned build increment"
+CheckText "docs\dev-prompts\v013-p1-s5.md" "Add the static/read-only Phase 1 scaffold or planned build increment"
+CheckPath "docs\ui\v013-p1-s5-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s5_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s5_check.ps1"
+CheckPath "Manifest json\v013-p1-s5-manifest.json"
+CheckNotPath "v013-p1-s5-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s4_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s5_scaffold_increment_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s5_scaffold_increment_mode": "static-v013-p1-planned-scaffold-increment-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s5_manifest": "Manifest json/v013-p1-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"planned_scaffold_increment_added_v013_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"static_scaffold_increment_added_v013_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s6 visible readable evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 visible/readable evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-visible-evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-visible-readable-evidence-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s5 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s6"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s6_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Visible evidence ledger"
+CheckText "apps\master-system\web\routes\master\index.html" "Readable proof chain"
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke evidence link"
+CheckText "apps\master-system\web\routes\master\index.html" "Owner gate evidence"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s7 - Add fallback/error copy"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p1-s6-master-home-visible-readable-evidence.md" "v013-p1-s6 - Visible Readable Evidence Panel"
+CheckText "docs\governance\v013-p1-s6-visible-readable-evidence.md" "v013-p1-s6 Visible Readable Evidence Boundary"
+CheckText "docs\governance\v013-p1-s6-visible-readable-evidence.md" "No live evidence feed is added in this slice."
+CheckText "docs\reviews\v013-p1-s6-visible-readable-evidence-review.md" "v013-p1-s5 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s6-visible-readable-evidence-check.md" "v013-p1-s6 adds static visible/readable evidence"
+CheckText "docs\progress\v013-p1-s6-evidence.md" "Visible evidence ledger: added."
+CheckText "docs\progress\v013-p1-s6-evidence.md" "Live evidence feed: not built."
+CheckText "docs\evidence\v013-p1-s6-visible-readable-evidence-ledger.md" "Visible Readable Evidence Ledger"
+CheckText "docs\acceptance-tests\v013-p1-s6.md" "Slice: v013-p1-s6 - Add visible/readable evidence"
+CheckText "docs\dev-prompts\v013-p1-s6.md" "Add static visible/readable evidence for the Phase 1 Dev Dashboard roadmap visibility scaffold after v013-p1-s5 owner approval."
+CheckPath "docs\ui\v013-p1-s6-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s6_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s6_check.ps1"
+CheckPath "Manifest json\v013-p1-s6-manifest.json"
+CheckNotPath "v013-p1-s6-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s5_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s6_visible_readable_evidence_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s6_visible_readable_evidence_mode": "static-v013-p1-visible-readable-evidence-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s6_manifest": "Manifest json/v013-p1-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"visible_readable_evidence_added_v013_p1_s6": true'
+CheckJsonText "full-roadmap.json" '"visible_evidence_ledger_added_v013_p1_s6": true'
+CheckJsonText "full-roadmap.json" '"readable_proof_chain_added_v013_p1_s6": true'
+CheckJsonText "full-roadmap.json" '"smoke_evidence_link_added_v013_p1_s6": true'
+CheckJsonText "full-roadmap.json" '"owner_gate_evidence_added_v013_p1_s6": true'
+CheckJsonText "full-roadmap.json" '"live_evidence_feed_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s7 fallback/error copy"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 fallback/error copy"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-fallback-error-copy"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-fallback-error-copy-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s6 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s7"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s7_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Roadmap unavailable"
+CheckText "apps\master-system\web\routes\master\index.html" "Evidence unavailable"
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke status unknown"
+CheckText "apps\master-system\web\routes\master\index.html" "Action blocked"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s8 - Add smoke/acceptance checks"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p1-s7-master-home-fallback-error-copy.md" "v013-p1-s7 - Fallback Error Copy Panel"
+CheckText "docs\governance\v013-p1-s7-fallback-error-copy.md" "v013-p1-s7 Fallback Error Copy Boundary"
+CheckText "docs\governance\v013-p1-s7-fallback-error-copy.md" "No live retry behavior is added in this slice."
+CheckText "docs\reviews\v013-p1-s7-fallback-error-copy-review.md" "v013-p1-s6 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s7-fallback-error-copy-check.md" "v013-p1-s7 adds static fallback/error copy"
+CheckText "docs\progress\v013-p1-s7-evidence.md" "Roadmap unavailable copy: added."
+CheckText "docs\progress\v013-p1-s7-evidence.md" "Live retry behavior: not built."
+CheckText "docs\evidence\v013-p1-s7-fallback-error-copy-ledger.md" "Fallback Error Copy Ledger"
+CheckText "docs\acceptance-tests\v013-p1-s7.md" "Slice: v013-p1-s7 - Add fallback/error copy"
+CheckText "docs\dev-prompts\v013-p1-s7.md" "Add static fallback/error copy for the Phase 1 Dev Dashboard roadmap visibility scaffold after v013-p1-s6 owner approval."
+CheckPath "docs\ui\v013-p1-s7-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s7_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s7_check.ps1"
+CheckPath "Manifest json\v013-p1-s7-manifest.json"
+CheckNotPath "v013-p1-s7-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s6_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s7_fallback_error_copy_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s7_fallback_error_copy_mode": "static-v013-p1-fallback-error-copy-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s7_manifest": "Manifest json/v013-p1-s7-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fallback_error_copy_added_v013_p1_s7": true'
+CheckJsonText "full-roadmap.json" '"roadmap_unavailable_copy_added_v013_p1_s7": true'
+CheckJsonText "full-roadmap.json" '"evidence_unavailable_copy_added_v013_p1_s7": true'
+CheckJsonText "full-roadmap.json" '"smoke_status_unknown_copy_added_v013_p1_s7": true'
+CheckJsonText "full-roadmap.json" '"action_blocked_copy_added_v013_p1_s7": true'
+CheckJsonText "full-roadmap.json" '"live_retry_behavior_built": false'
+CheckJsonText "full-roadmap.json" '"reload_behavior_built": false'
+CheckJsonText "full-roadmap.json" '"polling_behavior_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_error_handler_built": false'
+CheckJsonText "full-roadmap.json" '"live_evidence_feed_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s8 smoke/acceptance checks"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 smoke/acceptance checks"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-smoke-acceptance-checks"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-smoke-acceptance-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s7 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s8"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s8_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Smoke check command"
+CheckText "apps\master-system\web\routes\master\index.html" "Acceptance checklist"
+CheckText "apps\master-system\web\routes\master\index.html" "RESULT: PASS"
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this slice"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s9 - Fix any FAIL results"
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p1-s8-master-home-smoke-acceptance-checks.md" "v013-p1-s8 - Phase 1 Smoke Acceptance Checks Panel"
+CheckText "docs\governance\v013-p1-s8-smoke-acceptance-checks.md" "v013-p1-s8 Smoke Acceptance Checks Boundary"
+CheckText "docs\governance\v013-p1-s8-smoke-acceptance-checks.md" "No UI-triggered check runner is built in this slice."
+CheckText "docs\reviews\v013-p1-s8-smoke-acceptance-checks-review.md" "v013-p1-s7 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s8-smoke-acceptance-checks.md" "v013-p1-s8 adds static Phase 1 smoke/acceptance checks visibility."
+CheckText "docs\progress\v013-p1-s8-evidence.md" "Smoke check command visible: added."
+CheckText "docs\progress\v013-p1-s8-evidence.md" "Acceptance automation: not built."
+CheckText "docs\evidence\v013-p1-s8-smoke-acceptance-ledger.md" "Smoke Acceptance Ledger"
+CheckText "docs\acceptance-tests\v013-p1-s8.md" "Slice: v013-p1-s8 - Add smoke/acceptance checks"
+CheckText "docs\dev-prompts\v013-p1-s8.md" "Add static Phase 1 smoke/acceptance checks for the Dev Dashboard roadmap visibility scaffold after v013-p1-s7 owner approval."
+CheckPath "docs\ui\v013-p1-s8-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s8_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s8_check.ps1"
+CheckPath "Manifest json\v013-p1-s8-manifest.json"
+CheckNotPath "v013-p1-s8-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s7_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s8_smoke_acceptance_checks_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s8_smoke_acceptance_checks_mode": "static-v013-p1-smoke-acceptance-checks-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s8_manifest": "Manifest json/v013-p1-s8-manifest.json"'
+CheckJsonText "full-roadmap.json" '"smoke_acceptance_checks_added_v013_p1_s8": true'
+CheckJsonText "full-roadmap.json" '"smoke_check_command_visible_v013_p1_s8": true'
+CheckJsonText "full-roadmap.json" '"acceptance_checklist_visible_v013_p1_s8": true'
+CheckJsonText "full-roadmap.json" '"expected_result_copy_visible_v013_p1_s8": true'
+CheckJsonText "full-roadmap.json" '"owner_approval_rule_visible_v013_p1_s8": true'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s9 FAIL-results review"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 FAIL-results review"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-fail-results-review"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-fail-results-review-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s8 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s9"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s9_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No blocking FAIL results are carried forward."
+CheckText "apps\master-system\web\routes\master\index.html" "Previous checker fixes remain carried forward"
+CheckText "apps\master-system\web\routes\master\index.html" "Live FAIL scanner: not built."
+CheckText "apps\master-system\web\routes\master\index.html" "Automatic fix runner: not built."
+CheckText "apps\master-system\web\routes\master\index.html" "UI-triggered checker: not built."
+CheckText "apps\master-system\web\routes\master\index.html" "Acceptance automation: not built."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s10 - Add rollback/rescue notes"
+CheckText "docs\ui\v013-p1-s9-master-home-fail-results-review.md" "v013-p1-s9 - Phase 1 FAIL Results Review Panel"
+CheckText "docs\governance\v013-p1-s9-fail-results-review.md" "v013-p1-s9 FAIL Results Review Boundary"
+CheckText "docs\governance\v013-p1-s9-fail-results-review.md" "No live FAIL scanner is built in this slice."
+CheckText "docs\reviews\v013-p1-s9-fail-results-review.md" "v013-p1-s8 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s9-fail-results-review-check.md" "v013-p1-s9 records static FAIL-results review handling."
+CheckText "docs\progress\v013-p1-s9-evidence.md" "No blocking FAIL results are carried forward."
+CheckText "docs\progress\v013-p1-s9-evidence.md" "Stop-on-FAIL rule visible: added."
+CheckText "docs\evidence\v013-p1-s9-fail-results-ledger.md" "FAIL Results Ledger"
+CheckText "docs\acceptance-tests\v013-p1-s9.md" "Slice: v013-p1-s9 - Fix any FAIL results"
+CheckText "docs\dev-prompts\v013-p1-s9.md" "Add static Phase 1 FAIL-results review copy for the Dev Dashboard roadmap visibility scaffold after v013-p1-s8 owner approval."
+CheckPath "docs\ui\v013-p1-s9-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s9_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s9_check.ps1"
+CheckPath "Manifest json\v013-p1-s9-manifest.json"
+CheckNotPath "v013-p1-s9-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s8_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s9_fail_results_review_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s9_fail_results_review_mode": "static-v013-p1-fail-results-review-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s9_manifest": "Manifest json/v013-p1-s9-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fail_results_review_added_v013_p1_s9": true'
+CheckJsonText "full-roadmap.json" '"no_blocking_fail_results_carried_forward_v013_p1_s9": true'
+CheckJsonText "full-roadmap.json" '"stop_on_fail_rule_visible_v013_p1_s9": true'
+CheckJsonText "full-roadmap.json" '"previous_checker_fixes_carried_forward_v013_p1_s9"'
+CheckJsonText "full-roadmap.json" '"live_fail_scanner_built": false'
+CheckJsonText "full-roadmap.json" '"automatic_fix_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s10 rollback/rescue notes"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 rollback/rescue notes"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-rollback-rescue-notes"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-rollback-rescue-notes-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s9 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s10"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s10_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Restore the previous static file snapshot only by manual owner action."
+CheckText "apps\master-system\web\routes\master\index.html" "No rollback script is executed."
+CheckText "apps\master-system\web\routes\master\index.html" "No automatic rollback is built."
+CheckText "apps\master-system\web\routes\master\index.html" "No UI file overwrite is built."
+CheckText "apps\master-system\web\routes\master\index.html" "No live rescue runner is built."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s11 - Update roadmap/manifests"
+CheckText "docs\ui\v013-p1-s10-master-home-rollback-rescue-notes.md" "v013-p1-s10 - Phase 1 Rollback Rescue Notes Panel"
+CheckText "docs\rollback\v013-p1-s10-rollback-rescue-notes.md" "Manual Rescue Path"
+CheckText "docs\rollback\v013-p1-s10-rollback-rescue-notes.md" "No rollback script is executed."
+CheckText "docs\rollback\v013-p1-s10-rollback-rescue-notes.md" "No automatic rollback is built."
+CheckText "docs\rollback\v013-p1-s10-rollback-rescue-notes.md" "No UI file overwrite is built."
+CheckText "docs\reviews\v013-p1-s10-rollback-rescue-notes-review.md" "v013-p1-s9 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s10-rollback-rescue-notes-check.md" "v013-p1-s10 records static rollback/rescue notes."
+CheckText "docs\progress\v013-p1-s10-evidence.md" "Rollback/rescue notes panel: added."
+CheckText "docs\progress\v013-p1-s10-evidence.md" "Previous static index snapshot: recorded."
+CheckText "docs\evidence\v013-p1-s10-rollback-rescue-ledger.md" "Rollback Rescue Ledger"
+CheckText "docs\acceptance-tests\v013-p1-s10.md" "Slice: v013-p1-s10 - Add rollback/rescue notes"
+CheckText "docs\dev-prompts\v013-p1-s10.md" "Add static Phase 1 rollback/rescue notes for the Dev Dashboard roadmap visibility scaffold after v013-p1-s9 owner approval."
+CheckPath "docs\ui\v013-p1-s10-master-home-previous-index-snapshot.html.txt"
+CheckPath "scripts\master_system_v013_p1_s10_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s10_check.ps1"
+CheckPath "Manifest json\v013-p1-s10-manifest.json"
+CheckNotPath "v013-p1-s10-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s9_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s10_rollback_rescue_notes_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s10_rollback_rescue_notes_mode": "static-v013-p1-rollback-rescue-notes-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s10_manifest": "Manifest json/v013-p1-s10-manifest.json"'
+CheckJsonText "full-roadmap.json" '"rollback_rescue_notes_added_v013_p1_s10": true'
+CheckJsonText "full-roadmap.json" '"previous_static_index_snapshot_recorded_v013_p1_s10": true'
+CheckJsonText "full-roadmap.json" '"manual_rescue_path_documented_v013_p1_s10": true'
+CheckJsonText "full-roadmap.json" '"previous_checker_rerun_instruction_visible_v013_p1_s10": true'
+CheckJsonText "full-roadmap.json" '"current_checker_command_visible_v013_p1_s10": true'
+CheckJsonText "full-roadmap.json" '"rollback_script_executed": false'
+CheckJsonText "full-roadmap.json" '"automatic_rollback_built": false'
+CheckJsonText "full-roadmap.json" '"live_rescue_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_file_overwrite_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s11 roadmap/manifest update"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 roadmap/manifest update"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-roadmap-manifest-update"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-roadmap-manifest-update-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s10 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s11 updates roadmap/manifests for static review."
+CheckText "apps\master-system\web\routes\master\index.html" "Manifest json/v013-p1-s11-manifest.json records the slice package."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s11_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s11"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s12 - Owner approval gate"
+CheckText "docs\ui\v013-p1-s11-master-home-roadmap-manifest-update.md" "v013-p1-s11 - Phase 1 Roadmap Manifest Update Panel"
+CheckText "docs\roadmap\v013-p1-s11-roadmap-manifest-update.md" "Current review slice: v013-p1-s11"
+CheckText "docs\roadmap\v013-p1-s11-roadmap-manifest-update.md" "No root-level slice manifest is added."
+CheckText "docs\evidence\v013-p1-s11-roadmap-manifest-ledger.md" "Roadmap Manifest Ledger"
+CheckText "docs\reviews\v013-p1-s11-roadmap-manifest-update-review.md" "v013-p1-s10 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s11-roadmap-manifest-update-check.md" "v013-p1-s11 updates roadmap/manifests"
+CheckText "docs\progress\v013-p1-s11-evidence.md" "Roadmap/manifest update panel: added."
+CheckText "docs\progress\v013-p1-s11-evidence.md" "Root-level slice manifest: not added."
+CheckText "docs\acceptance-tests\v013-p1-s11.md" "Slice: v013-p1-s11 - Update roadmap/manifests"
+CheckText "docs\dev-prompts\v013-p1-s11.md" "Add static Phase 1 roadmap/manifest update visibility"
+CheckPath "docs\ui\v013-p1-s11-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p1-s11-patch-readme.md"
+CheckPath "scripts\master_system_v013_p1_s11_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s11_check.ps1"
+CheckPath "Manifest json\v013-p1-s11-manifest.json"
+CheckNotPath "v013-p1-s11-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s10_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s11_roadmap_manifest_update_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s11_roadmap_manifest_update_mode": "static-v013-p1-roadmap-manifest-update-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s11_manifest": "Manifest json/v013-p1-s11-manifest.json"'
+CheckJsonText "full-roadmap.json" '"roadmap_manifest_update_added_v013_p1_s11": true'
+CheckJsonText "full-roadmap.json" '"roadmap_json_updated_v013_p1_s11": true'
+CheckJsonText "full-roadmap.json" '"roadmap_md_updated_v013_p1_s11": true'
+CheckJsonText "full-roadmap.json" '"readme_current_state_updated_v013_p1_s11": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p1_s11": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p1_s11": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p1_s11": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p1_s11": true'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p1-s12 owner approval gate"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 1 owner approval gate"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p1-owner-approval-gate"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p1-owner-approval-gate-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s11 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s12 is the Phase 1 owner approval gate."
+CheckText "apps\master-system\web\routes\master\index.html" "APPROVED: v013-p1-s12"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p1_s12_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "AI must not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "Checker scripts must not approve this gate."
+CheckText "apps\master-system\web\routes\master\index.html" "The next phase does not begin automatically."
+CheckText "apps\master-system\web\routes\master\index.html" "Thor approval is required before beginning v013-p2-s1."
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime is built in this slice."
+CheckText "docs\ui\v013-p1-s12-master-home-owner-approval-gate.md" "v013-p1-s12 - Phase 1 Owner Approval Gate Panel"
+CheckText "docs\governance\v013-p1-s12-owner-approval-gate.md" "v013-p1-s12 Owner Approval Gate"
+CheckText "docs\governance\v013-p1-s12-owner-approval-gate.md" "APPROVED: v013-p1-s12"
+CheckText "docs\governance\v013-p1-s12-owner-approval-gate.md" "Passing checks alone does not approve this gate."
+CheckText "docs\governance\v013-p1-s12-owner-approval-gate.md" "AI must not approve this gate."
+CheckText "docs\governance\v013-p1-s12-owner-approval-gate.md" "Checker scripts must not approve this gate."
+CheckText "docs\governance\v013-p1-s12-owner-approval-gate.md" "The next phase does not begin automatically."
+CheckText "docs\governance\v013-p1-s12-owner-approval-gate.md" "Thor approval is required before beginning v013-p2-s1."
+CheckText "docs\reviews\v013-p1-s12-owner-approval-gate-review.md" "v013-p1-s11 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p1-s12-owner-approval-gate-check.md" "v013-p1-s12 adds static owner approval gate visibility"
+CheckText "docs\progress\v013-p1-s12-evidence.md" "Owner approval gate panel: added."
+CheckText "docs\progress\v013-p1-s12-evidence.md" "Next phase: not started."
+CheckText "docs\evidence\v013-p1-s12-owner-approval-ledger.md" "Owner Approval Ledger"
+CheckText "docs\acceptance-tests\v013-p1-s12.md" "Slice: v013-p1-s12 - Owner approval gate"
+CheckText "docs\dev-prompts\v013-p1-s12.md" "Add static Phase 1 owner approval gate visibility"
+CheckPath "docs\ui\v013-p1-s12-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p1-s12-patch-readme.md"
+CheckPath "scripts\master_system_v013_p1_s12_check.cmd"
+CheckPath "scripts\master_system_v013_p1_s12_check.ps1"
+CheckPath "Manifest json\v013-p1-s12-manifest.json"
+CheckNotPath "v013-p1-s12-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s11_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s12_owner_approval_gate_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_s12_owner_approval_gate_mode": "static-v013-p1-owner-approval-gate-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s12_manifest": "Manifest json/v013-p1-s12-manifest.json"'
+CheckJsonText "full-roadmap.json" '"owner_approval_gate_added_v013_p1_s12": true'
+CheckJsonText "full-roadmap.json" '"owner_approval_gate_visible_v013_p1_s12": true'
+CheckJsonText "full-roadmap.json" '"owner_approval_phrase_visible_v013_p1_s12": true'
+CheckJsonText "full-roadmap.json" '"passing_checks_approval_disabled": true'
+CheckJsonText "full-roadmap.json" '"ai_approval_disabled": true'
+CheckJsonText "full-roadmap.json" '"checker_script_approval_disabled": true'
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'
+CheckJsonText "full-roadmap.json" '"v013_p2_started": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p1_s12": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p1_s12": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p1_s12": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p1_s12": true'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s1 required checks list"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 required checks list"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-required-checks"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-required-checks-list-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p1-s12 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s1 lists the required checks for Phase 2 review."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s1_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Required check: docs existence checks."
+CheckText "apps\master-system\web\routes\master\index.html" "Required check: route/file existence checks."
+CheckText "apps\master-system\web\routes\master\index.html" "Required check: required text checks."
+CheckText "apps\master-system\web\routes\master\index.html" "Required check: JSON validity checks."
+CheckText "apps\master-system\web\routes\master\index.html" "Required check: smoke command visibility checks."
+CheckText "apps\master-system\web\routes\master\index.html" "Required check: evidence log checks."
+CheckText "apps\master-system\web\routes\master\index.html" "Required check: owner evidence review gate checks."
+CheckText "apps\master-system\web\routes\master\index.html" "No Dev Dashboard runtime, live checker runner, or automation is built in this slice."
+CheckText "docs\ui\v013-p2-s1-master-home-required-checks.md" "v013-p2-s1 - Phase 2 Required Checks List Panel"
+CheckText "docs\checks\v013-p2-s1-required-checks-list.md" "v013-p2-s1 Required Checks List"
+CheckText "docs\checks\v013-p2-s1-required-checks-list.md" "Docs existence checks."
+CheckText "docs\checks\v013-p2-s1-required-checks-list.md" "Route/file existence checks."
+CheckText "docs\checks\v013-p2-s1-required-checks-list.md" "JSON validity checks."
+CheckText "docs\reviews\v013-p2-s1-required-checks-review.md" "v013-p1-s12 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s1-required-checks-check.md" "v013-p2-s1 lists the required Phase 2 checks."
+CheckText "docs\progress\v013-p2-s1-evidence.md" "Required checks list panel: added."
+CheckText "docs\progress\v013-p2-s1-evidence.md" "Live checker runner: not built."
+CheckText "docs\acceptance-tests\v013-p2-s1.md" "Slice: v013-p2-s1 - List required checks"
+CheckText "docs\dev-prompts\v013-p2-s1.md" "List required Phase 2 checks for the static Dev Dashboard roadmap visibility scaffold after v013-p1-s12 owner approval."
+CheckPath "docs\ui\v013-p2-s1-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s1-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s1_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s1_check.ps1"
+CheckPath "Manifest json\v013-p2-s1-manifest.json"
+CheckNotPath "v013-p2-s1-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p1_s12_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_owner_gate_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
+CheckJsonText "full-roadmap.json" '"v013_p2_started": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_started_by_owner_after_p1_gate": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_planning_track_active": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s1_required_checks_listed": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s1_required_checks_mode": "static-v013-p2-required-checks-list-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s1_manifest": "Manifest json/v013-p2-s1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"required_checks_listed_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"docs_existence_checks_required_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"route_file_existence_checks_required_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"required_text_checks_required_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"json_validity_checks_required_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"smoke_command_visibility_checks_required_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"evidence_log_checks_required_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"owner_evidence_review_gate_checks_required_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s1": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s1": true'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s2 docs existence checks"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 docs existence checks"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-docs-existence"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-docs-existence-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s1 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s2 adds docs existence checks for Phase 2 review."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s2_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Docs existence check: docs/checks/v013-p2-s1-required-checks-list.md exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Docs existence check: docs/checks/v013-p2-s2-docs-existence-checks.md exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Docs existence check: docs/reviews/v013-p2-s2-docs-existence-review.md exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Docs existence check: docs/smoke/v013-p2-s2-docs-existence-check.md exists."
+CheckText "apps\master-system\web\routes\master\index.html" "No live checker runner, UI-triggered checker, or automation is built in this slice."
+CheckText "docs\ui\v013-p2-s2-master-home-docs-existence-checks.md" "v013-p2-s2 - Phase 2 Docs Existence Checks Panel"
+CheckText "docs\checks\v013-p2-s2-docs-existence-checks.md" "v013-p2-s2 Docs Existence Checks"
+CheckText "docs\checks\v013-p2-s2-docs-existence-checks.md" "Docs Existence Checks Added"
+CheckText "docs\checks\v013-p2-s2-docs-existence-checks.md" "docs/checks/v013-p2-s1-required-checks-list.md"
+CheckText "docs\checks\v013-p2-s2-docs-existence-checks.md" "Manifest json/v013-p2-s2-manifest.json"
+CheckText "docs\reviews\v013-p2-s2-docs-existence-review.md" "v013-p2-s1 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s2-docs-existence-check.md" "v013-p2-s2 adds docs existence checks."
+CheckText "docs\progress\v013-p2-s2-evidence.md" "Docs existence checks panel: added."
+CheckText "docs\progress\v013-p2-s2-evidence.md" "Live checker runner: not built."
+CheckText "docs\acceptance-tests\v013-p2-s2.md" "Slice: v013-p2-s2 - Add docs existence checks"
+CheckText "docs\dev-prompts\v013-p2-s2.md" "Add docs existence checks for the static Phase 2 evidence and smoke-check track after v013-p2-s1 owner approval."
+CheckPath "docs\ui\v013-p2-s2-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s2-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s2_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s2_check.ps1"
+CheckPath "Manifest json\v013-p2-s2-manifest.json"
+CheckNotPath "v013-p2-s2-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s1_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s2_docs_existence_checks_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s2_docs_existence_checks_mode": "static-v013-p2-docs-existence-checks-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s2_manifest": "Manifest json/v013-p2-s2-manifest.json"'
+CheckJsonText "full-roadmap.json" '"docs_existence_checks_added_v013_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"docs_existence_checks_panel_visible_v013_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"docs_existence_checks_document_added_v013_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"docs_existence_check_paths_visible_v013_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s2": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s2": true'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s3 route/file existence checks"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 route/file existence checks"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-route-file-existence"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-route-file-existence-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s2 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s3 adds route/file existence checks for Phase 2 review."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s3_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Route/file existence check: apps/master-system/web/routes/master/index.html exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Route/file existence check: docs/ui/v013-p2-s3-master-home-route-file-existence-checks.md exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Route/file existence check: docs/checks/v013-p2-s3-route-file-existence-checks.md exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Route/file existence check: scripts/master_system_v013_p2_s3_check.cmd exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Route/file existence check: scripts/master_system_v013_p2_s3_check.ps1 exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Route/file existence check: Manifest json/v013-p2-s3-manifest.json exists."
+CheckText "apps\master-system\web\routes\master\index.html" "Direct-file static route only: no localhost route is created."
+CheckText "apps\master-system\web\routes\master\index.html" "No localhost route, runtime router, live checker runner, UI-triggered checker, or automation is built in this slice."
+CheckText "docs\ui\v013-p2-s3-master-home-route-file-existence-checks.md" "v013-p2-s3 - Phase 2 Route/File Existence Checks Panel"
+CheckText "docs\checks\v013-p2-s3-route-file-existence-checks.md" "v013-p2-s3 Route/File Existence Checks"
+CheckText "docs\checks\v013-p2-s3-route-file-existence-checks.md" "Route/File Existence Checks Added"
+CheckText "docs\checks\v013-p2-s3-route-file-existence-checks.md" "apps/master-system/web/routes/master/index.html"
+CheckText "docs\checks\v013-p2-s3-route-file-existence-checks.md" "Manifest json/v013-p2-s3-manifest.json"
+CheckText "docs\reviews\v013-p2-s3-route-file-existence-review.md" "v013-p2-s2 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s3-route-file-existence-check.md" "v013-p2-s3 adds route/file existence checks."
+CheckText "docs\progress\v013-p2-s3-evidence.md" "Route/file existence checks panel: added."
+CheckText "docs\progress\v013-p2-s3-evidence.md" "Static route file checked: apps/master-system/web/routes/master/index.html."
+CheckText "docs\progress\v013-p2-s3-evidence.md" "Live checker runner: not built."
+CheckText "docs\acceptance-tests\v013-p2-s3.md" "Slice: v013-p2-s3 - Add route/file existence checks"
+CheckText "docs\dev-prompts\v013-p2-s3.md" "Add route/file existence checks for the static Phase 2 evidence and smoke-check track after v013-p2-s2 owner approval."
+CheckPath "apps\master-system\web\routes\master\index.html"
+CheckPath "docs\ui\v013-p2-s3-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s3-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s3_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s3_check.ps1"
+CheckPath "Manifest json\v013-p2-s3-manifest.json"
+CheckNotPath "v013-p2-s3-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s2_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s3_route_file_existence_checks_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s3_route_file_existence_checks_mode": "static-v013-p2-route-file-existence-checks-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s3_manifest": "Manifest json/v013-p2-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"route_file_existence_checks_added_v013_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"route_file_existence_checks_panel_visible_v013_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"route_file_existence_checks_document_added_v013_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"route_file_existence_check_paths_visible_v013_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s3": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s3": true'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s4 required text checks"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 required text checks"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-required-text"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-required-text-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s3 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s4 adds required text checks for Phase 2 review."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s4_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Required text check: MY EYES ONLY."
+CheckText "apps\master-system\web\routes\master\index.html" "Required text check: Static / Read-only / No live data."
+CheckText "apps\master-system\web\routes\master\index.html" "Required text check: No Dev Dashboard runtime."
+CheckText "apps\master-system\web\routes\master\index.html" "Required text check: No localhost route is created."
+CheckText "apps\master-system\web\routes\master\index.html" "Required text check: Passing checks alone does not approve this slice."
+CheckText "apps\master-system\web\routes\master\index.html" "Required text check: Stop on RESULT: FAIL and make a reviewed fix patch before moving forward."
+CheckText "apps\master-system\web\routes\master\index.html" "No live checker runner, UI-triggered checker, runtime route, API route, or automation is built in this slice."
+CheckText "docs\ui\v013-p2-s4-master-home-required-text-checks.md" "v013-p2-s4 - Phase 2 Required Text Checks Panel"
+CheckText "docs\checks\v013-p2-s4-required-text-checks.md" "v013-p2-s4 Required Text Checks"
+CheckText "docs\checks\v013-p2-s4-required-text-checks.md" "Required Text Checks Added"
+CheckText "docs\checks\v013-p2-s4-required-text-checks.md" "MY EYES ONLY"
+CheckText "docs\checks\v013-p2-s4-required-text-checks.md" "Manifest json/v013-p2-s4-manifest.json"
+CheckText "docs\reviews\v013-p2-s4-required-text-review.md" "v013-p2-s3 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s4-required-text-check.md" "v013-p2-s4 adds required text checks."
+CheckText "docs\progress\v013-p2-s4-evidence.md" "Required text checks panel: added."
+CheckText "docs\progress\v013-p2-s4-evidence.md" "Live checker runner: not built."
+CheckText "docs\acceptance-tests\v013-p2-s4.md" "Slice: v013-p2-s4 - Add required text checks"
+CheckText "docs\dev-prompts\v013-p2-s4.md" "Add required text checks for the static Phase 2 evidence and smoke-check track after v013-p2-s3 owner approval."
+CheckPath "docs\ui\v013-p2-s4-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s4-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s4_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s4_check.ps1"
+CheckPath "Manifest json\v013-p2-s4-manifest.json"
+CheckNotPath "v013-p2-s4-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s3_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s4_required_text_checks_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s4_required_text_checks_mode": "static-v013-p2-required-text-checks-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s4_manifest": "Manifest json/v013-p2-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"required_text_checks_added_v013_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"required_text_checks_panel_visible_v013_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"required_text_checks_document_added_v013_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"required_text_check_anchors_visible_v013_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s4": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s4": true'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s5 JSON validity checks"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 JSON validity checks"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-json-validity"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-json-validity-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s4 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s5 adds JSON validity checks for Phase 2 review."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s5_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "JSON validity check: full-roadmap.json parses as JSON."
+CheckText "apps\master-system\web\routes\master\index.html" "JSON validity check: Manifest json/v013-p2-s1-manifest.json parses as JSON."
+CheckText "apps\master-system\web\routes\master\index.html" "JSON validity check: Manifest json/v013-p2-s5-manifest.json parses as JSON."
+CheckText "apps\master-system\web\routes\master\index.html" "No live checker runner, UI-triggered checker, runtime route, API route, or automation is built in this slice."
+CheckText "docs\ui\v013-p2-s5-master-home-json-validity-checks.md" "v013-p2-s5 - Phase 2 JSON Validity Checks Panel"
+CheckText "docs\checks\v013-p2-s5-json-validity-checks.md" "v013-p2-s5 JSON Validity Checks"
+CheckText "docs\checks\v013-p2-s5-json-validity-checks.md" "JSON Validity Checks Added"
+CheckText "docs\checks\v013-p2-s5-json-validity-checks.md" "full-roadmap.json"
+CheckText "docs\checks\v013-p2-s5-json-validity-checks.md" "Manifest json/v013-p2-s5-manifest.json"
+CheckText "docs\reviews\v013-p2-s5-json-validity-review.md" "v013-p2-s4 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s5-json-validity-check.md" "v013-p2-s5 adds JSON validity checks."
+CheckText "docs\progress\v013-p2-s5-evidence.md" "JSON validity checks panel: added."
+CheckText "docs\progress\v013-p2-s5-evidence.md" "Static JSON parse checks added to repository checkers."
+CheckText "docs\progress\v013-p2-s5-evidence.md" "Live checker runner: not built."
+CheckText "docs\acceptance-tests\v013-p2-s5.md" "Slice: v013-p2-s5 - Add JSON validity checks"
+CheckText "docs\dev-prompts\v013-p2-s5.md" "Add JSON validity checks for the static Phase 2 evidence and smoke-check track after v013-p2-s4 owner approval."
+CheckPath "docs\ui\v013-p2-s5-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s5-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s5_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s5_check.ps1"
+CheckPath "Manifest json\v013-p2-s5-manifest.json"
+CheckNotPath "v013-p2-s5-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json\v013-p2-s1-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s2-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s3-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s4-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s5-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s4_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s5_json_validity_checks_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s5_json_validity_checks_mode": "static-v013-p2-json-validity-checks-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s5_manifest": "Manifest json/v013-p2-s5-manifest.json"'
+CheckJsonText "full-roadmap.json" '"json_validity_checks_added_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"json_validity_checks_panel_visible_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"json_validity_checks_document_added_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"json_validity_check_targets_visible_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"json_validity_static_parse_checks_added_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s5": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s5": true'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s6 run smoke checks"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 run smoke checks"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-run-smoke"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-run-smoke-checks-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s5 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s6 runs smoke checks for Phase 2 review."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s6_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_smoke_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v01_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "Expected smoke result: RESULT: PASS."
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this slice."
+CheckText "apps\master-system\web\routes\master\index.html" "No live checker runner, UI-triggered checker, runtime route, API route, or automation is built in this slice."
+CheckText "docs\ui\v013-p2-s6-master-home-run-smoke-checks.md" "v013-p2-s6 - Phase 2 Run Smoke Checks Panel"
+CheckText "docs\checks\v013-p2-s6-run-smoke-checks.md" "v013-p2-s6 Run Smoke Checks"
+CheckText "docs\checks\v013-p2-s6-run-smoke-checks.md" "Smoke Checks Added"
+CheckText "docs\checks\v013-p2-s6-run-smoke-checks.md" ".\scripts\master_system_v013_p2_s6_check.cmd"
+CheckText "docs\checks\v013-p2-s6-run-smoke-checks.md" "RESULT: PASS"
+CheckText "docs\reviews\v013-p2-s6-run-smoke-checks-review.md" "v013-p2-s5 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s6-run-smoke-checks-check.md" "v013-p2-s6 runs smoke checks through the terminal wrapper."
+CheckText "docs\progress\v013-p2-s6-evidence.md" "Run smoke checks panel: added."
+CheckText "docs\progress\v013-p2-s6-evidence.md" "Smoke check command visibility: added."
+CheckText "docs\progress\v013-p2-s6-evidence.md" "Live checker runner: not built."
+CheckText "docs\acceptance-tests\v013-p2-s6.md" "Slice: v013-p2-s6 - Run smoke checks"
+CheckText "docs\dev-prompts\v013-p2-s6.md" "Run smoke checks for the static Phase 2 evidence and smoke-check track after v013-p2-s5 owner approval."
+CheckPath "docs\ui\v013-p2-s6-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s6-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s6_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s6_check.ps1"
+CheckPath "Manifest json\v013-p2-s6-manifest.json"
+CheckNotPath "v013-p2-s6-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json\v013-p2-s1-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s2-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s3-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s4-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s5-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s6-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s5_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s6_run_smoke_checks_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s6_run_smoke_checks_mode": "static-v013-p2-run-smoke-checks-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s6_manifest": "Manifest json/v013-p2-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"run_smoke_checks_added_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"run_smoke_checks_panel_visible_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"run_smoke_checks_document_added_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"smoke_check_command_visibility_added_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"aggregate_smoke_command_visibility_added_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"top_level_v01_command_visibility_added_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"expected_result_pass_copy_added_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"stop_on_fail_rule_preserved_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s6": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s6": true'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s7 FAIL-results review"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 FAIL-results review"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-fail-results"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-fail-results-review-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s6 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s7 reviews FAIL results for Phase 2."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s7_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "No blocking FAIL results are carried forward."
+CheckText "apps\master-system\web\routes\master\index.html" "If RESULT: FAIL appears locally, advancement stops until a small reviewed fix patch resolves it."
+CheckText "apps\master-system\web\routes\master\index.html" "Previous checker fixes remain carried forward: v013-p0-s4-fix1, v013-p1-s1-fix1, v013-p1-s2-fix1, and v013-p1-s3-fix2."
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this slice."
+CheckText "docs\ui\v013-p2-s7-master-home-fail-results-review.md" "v013-p2-s7 - Phase 2 FAIL Results Review Panel"
+CheckText "docs\governance\v013-p2-s7-fail-results-review.md" "v013-p2-s7 FAIL Results Review Boundary"
+CheckText "docs\evidence\v013-p2-s7-fail-results-ledger.md" "No blocking FAIL results are carried forward."
+CheckText "docs\reviews\v013-p2-s7-fail-results-review.md" "v013-p2-s6 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s7-fail-results-review-check.md" "v013-p2-s7 records static FAIL-results review handling."
+CheckText "docs\progress\v013-p2-s7-evidence.md" "Static FAIL-results review panel: added."
+CheckText "docs\progress\v013-p2-s7-evidence.md" "No blocking FAIL results are carried forward."
+CheckText "docs\progress\v013-p2-s7-evidence.md" "Live FAIL scanner: not built."
+CheckText "docs\acceptance-tests\v013-p2-s7.md" "Slice: v013-p2-s7 - Fix any FAIL results"
+CheckText "docs\dev-prompts\v013-p2-s7.md" "Add static Phase 2 FAIL-results review copy for the Dev Dashboard roadmap visibility scaffold after v013-p2-s6 owner approval."
+CheckPath "docs\ui\v013-p2-s7-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s7-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s7_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s7_check.ps1"
+CheckPath "Manifest json\v013-p2-s7-manifest.json"
+CheckNotPath "v013-p2-s7-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json\v013-p2-s7-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s6_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s7_fail_results_review_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s7_fail_results_review_mode": "static-v013-p2-fail-results-review-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s7_manifest": "Manifest json/v013-p2-s7-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fail_results_review_added_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"fail_results_panel_visible_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"fail_results_document_added_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"no_blocking_fail_results_carried_forward_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"stop_on_fail_rule_preserved_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"previous_checker_fixes_carried_forward_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s7": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s7": true'
+CheckJsonText "full-roadmap.json" '"live_fail_scanner_built": false'
+CheckJsonText "full-roadmap.json" '"automatic_fix_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "Checking v013-p2-s8 evidence log"
+CheckText "apps\master-system\web\routes\master\index.html" "v013 Phase 2 evidence log"
+CheckText "apps\master-system\web\routes\master\index.html" "data-v013-p2-evidence-log"
+CheckText "apps\master-system\web\routes\master\index.html" "static-v013-p2-evidence-log-no-runtime"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s7 is recorded as owner-approved."
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s8 records the evidence log for Phase 2."
+CheckText "apps\master-system\web\routes\master\index.html" ".\scripts\master_system_v013_p2_s8_check.cmd"
+CheckText "apps\master-system\web\routes\master\index.html" "v013-p2-s9 - Owner evidence review gate"
+CheckText "apps\master-system\web\routes\master\index.html" "Evidence log remains static, readable, and owner-reviewed."
+CheckText "apps\master-system\web\routes\master\index.html" "No live evidence feed, evidence database, automatic evidence logger, or acceptance automation is built."
+CheckText "apps\master-system\web\routes\master\index.html" "Passing checks alone does not approve this slice."
+CheckText "docs\ui\v013-p2-s8-master-home-evidence-log.md" "v013-p2-s8 - Phase 2 Evidence Log Panel"
+CheckText "docs\evidence\v013-p2-s8-evidence-log.md" "v013-p2-s8 Evidence Log"
+CheckText "docs\evidence\v013-p2-s8-evidence-log.md" "Required checks list recorded in v013-p2-s1."
+CheckText "docs\evidence\v013-p2-s8-evidence-log.md" "No live evidence logger is built."
+CheckText "docs\reviews\v013-p2-s8-evidence-log-review.md" "v013-p2-s7 is recorded as owner-approved."
+CheckText "docs\smoke\v013-p2-s8-evidence-log-check.md" "v013-p2-s8 records static evidence log handling."
+CheckText "docs\progress\v013-p2-s8-evidence.md" "Static evidence log panel: added."
+CheckText "docs\progress\v013-p2-s8-evidence.md" "Evidence log ledger: added."
+CheckText "docs\progress\v013-p2-s8-evidence.md" "Live evidence logger: not built."
+CheckText "docs\acceptance-tests\v013-p2-s8.md" "Slice: v013-p2-s8 - Record evidence log"
+CheckText "docs\dev-prompts\v013-p2-s8.md" "Record the static Phase 2 evidence log after v013-p2-s7 owner approval."
+CheckPath "docs\ui\v013-p2-s8-master-home-previous-index-snapshot.html.txt"
+CheckPath "docs\patches\v013-p2-s8-patch-readme.md"
+CheckPath "scripts\master_system_v013_p2_s8_check.cmd"
+CheckPath "scripts\master_system_v013_p2_s8_check.ps1"
+CheckPath "Manifest json\v013-p2-s8-manifest.json"
+CheckNotPath "v013-p2-s8-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json\v013-p2-s8-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s7_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s8_evidence_log_recorded": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s8_evidence_log_mode": "static-v013-p2-evidence-log-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s8_manifest": "Manifest json/v013-p2-s8-manifest.json"'
+CheckJsonText "full-roadmap.json" '"evidence_log_recorded_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"evidence_log_panel_visible_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"evidence_log_document_added_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"progress_evidence_recorded_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"review_evidence_recorded_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"smoke_evidence_recorded_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"approval_evidence_recorded_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s8": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s8": true'
+CheckJsonText "full-roadmap.json" '"live_evidence_logger_built": false'
+CheckJsonText "full-roadmap.json" '"evidence_database_built": false'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 2 owner evidence review gate"
+CheckText "apps/master-system/web/routes/master/index.html" "data-v013-p2-owner-evidence-review-gate"
+CheckText "apps/master-system/web/routes/master/index.html" "static-v013-p2-owner-evidence-review-gate-no-runtime"
+CheckText "apps/master-system/web/routes/master/index.html" "APPROVED: v013-p2-s9"
+CheckText "apps/master-system/web/routes/master/index.html" ".\scripts\master_system_v013_p2_s9_check.cmd"
+CheckText "apps/master-system/web/routes/master/index.html" "Passing checks alone does not approve this gate."
+CheckText "apps/master-system/web/routes/master/index.html" "AI must not approve this gate."
+CheckText "apps/master-system/web/routes/master/index.html" "Checker scripts must not approve this gate."
+CheckText "apps/master-system/web/routes/master/index.html" "The next phase does not begin automatically."
+CheckPath "docs/ui/v013-p2-s9-master-home-owner-evidence-review-gate.md"
+CheckPath "docs/governance/v013-p2-s9-owner-evidence-review-gate.md"
+CheckPath "docs/evidence/v013-p2-s9-owner-evidence-review-gate-ledger.md"
+CheckPath "docs/reviews/v013-p2-s9-owner-evidence-review-gate-review.md"
+CheckPath "docs/smoke/v013-p2-s9-owner-evidence-review-gate-check.md"
+CheckPath "docs/progress/v013-p2-s9-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p2-s9.md"
+CheckPath "docs/dev-prompts/v013-p2-s9.md"
+CheckText "docs/governance/v013-p2-s9-owner-evidence-review-gate.md" "APPROVED: v013-p2-s9"
+CheckText "docs/governance/v013-p2-s9-owner-evidence-review-gate.md" "Passing checks alone does not approve this gate."
+CheckText "docs/governance/v013-p2-s9-owner-evidence-review-gate.md" "AI must not approve this gate."
+CheckText "docs/governance/v013-p2-s9-owner-evidence-review-gate.md" "Checker scripts must not approve this gate."
+CheckText "docs/governance/v013-p2-s9-owner-evidence-review-gate.md" "The next phase does not begin automatically."
+CheckText "docs/reviews/v013-p2-s9-owner-evidence-review-gate-review.md" "v013-p2-s8 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p2-s9-owner-evidence-review-gate-check.md" "owner evidence review gate"
+CheckText "docs/progress/v013-p2-s9-evidence.md" "Owner-only gate rules: recorded."
+CheckText "docs/acceptance-tests/v013-p2-s9.md" "Slice: v013-p2-s9 - Owner evidence review gate"
+CheckText "docs/dev-prompts/v013-p2-s9.md" "Add the static owner evidence review gate after v013-p2-s8 owner approval."
+CheckPath "scripts/master_system_v013_p2_s9_check.cmd"
+CheckPath "scripts/master_system_v013_p2_s9_check.ps1"
+CheckPath "docs/ui/v013-p2-s9-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p2-s9-manifest.json"
+CheckNotPath "v013-p2-s9-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p2-s9-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s8_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s9_owner_evidence_review_gate_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_s9_owner_evidence_review_gate_mode": "static-v013-p2-owner-evidence-review-gate-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s9_manifest": "Manifest json/v013-p2-s9-manifest.json"'
+CheckJsonText "full-roadmap.json" '"owner_evidence_review_gate_added_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"owner_evidence_review_gate_panel_visible_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"owner_evidence_review_gate_document_added_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"owner_approval_phrase_visible_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"ai_checker_no_approval_rules_added_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"next_phase_automatic_start_blocked_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p2_s9": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p2_s9": true'
+CheckJsonText "full-roadmap.json" '"live_evidence_logger_built": false'
+CheckJsonText "full-roadmap.json" '"evidence_database_built": false'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 phase evidence review"
+CheckText "apps/master-system/web/routes/master/index.html" "data-v013-p3-phase-evidence-review"
+CheckText "apps/master-system/web/routes/master/index.html" "static-v013-p3-phase-evidence-review-no-runtime"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p2-s9 is recorded as owner-approved."
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s1 reviews all phase evidence before final smoke/regression checks."
+CheckText "apps/master-system/web/routes/master/index.html" ".\scripts\master_system_v013_p3_s1_check.cmd"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s2 - Run final smoke/regression checks"
+CheckText "apps/master-system/web/routes/master/index.html" "Stop on RESULT: FAIL and make a reviewed fix patch before moving forward."
+CheckPath "docs/ui/v013-p3-s1-master-home-phase-evidence-review.md"
+CheckPath "docs/evidence/v013-p3-s1-phase-evidence-review-ledger.md"
+CheckPath "docs/reviews/v013-p3-s1-phase-evidence-review.md"
+CheckPath "docs/smoke/v013-p3-s1-phase-evidence-review-check.md"
+CheckPath "docs/progress/v013-p3-s1-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s1.md"
+CheckPath "docs/dev-prompts/v013-p3-s1.md"
+CheckPath "docs/patches/v013-p3-s1-patch-readme.md"
+CheckText "docs/evidence/v013-p3-s1-phase-evidence-review-ledger.md" "v013-p0 evidence reviewed"
+CheckText "docs/evidence/v013-p3-s1-phase-evidence-review-ledger.md" "v013-p1 evidence reviewed"
+CheckText "docs/evidence/v013-p3-s1-phase-evidence-review-ledger.md" "v013-p2 evidence reviewed"
+CheckText "docs/reviews/v013-p3-s1-phase-evidence-review.md" "v013-p2-s9 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s1-phase-evidence-review-check.md" "v013-p3-s1 reviews all phase evidence before final smoke/regression checks."
+CheckText "docs/progress/v013-p3-s1-evidence.md" "Phase 0 evidence reviewed: recorded."
+CheckText "docs/progress/v013-p3-s1-evidence.md" "Phase 1 evidence reviewed: recorded."
+CheckText "docs/progress/v013-p3-s1-evidence.md" "Phase 2 evidence reviewed: recorded."
+CheckText "docs/acceptance-tests/v013-p3-s1.md" "Slice: v013-p3-s1 - Review all phase evidence"
+CheckText "docs/dev-prompts/v013-p3-s1.md" "Review all phase evidence after v013-p2-s9 owner approval."
+CheckPath "scripts/master_system_v013_p3_s1_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s1_check.ps1"
+CheckPath "docs/ui/v013-p3-s1-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s1-manifest.json"
+CheckNotPath "v013-p3-s1-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s1-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v013-p3"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p2_s9_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
+CheckJsonText "full-roadmap.json" '"v013_p3_active": true'
+CheckJsonText "full-roadmap.json" '"v013_p3_s1_phase_evidence_review_added": true'
+CheckJsonText "full-roadmap.json" '"v013_p3_s1_phase_evidence_review_mode": "static-v013-p3-phase-evidence-review-no-runtime"'
+CheckJsonText "full-roadmap.json" '"v013_p3_s1_manifest": "Manifest json/v013-p3-s1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"phase_evidence_review_added_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"phase_evidence_review_panel_visible_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"phase_evidence_review_document_added_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"phase_0_evidence_reviewed_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"phase_1_evidence_reviewed_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"phase_2_evidence_reviewed_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"slice_manifest_added_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s1": false'
+CheckJsonText "full-roadmap.json" '"smoke_checker_aligned_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"v01_checker_aligned_v013_p3_s1": true'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'
+CheckJsonText "full-roadmap.json" '"acceptance_automation_built": false'
+CheckJsonText "full-roadmap.json" '"evidence_database_built": false'
+CheckJsonText "full-roadmap.json" '"dev_dashboard_runtime_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_dashboard_built": false'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_router_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"javascript_added": false'
+CheckJsonText "full-roadmap.json" '"enabled_controls_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+
+
+Write-Host ""
+Write-Host "v013-p3-s2 final smoke/regression checks"
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 final smoke/regression checks"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s2 runs final static smoke/regression checks before FAIL-result review."
+CheckText "apps/master-system/web/routes/master/index.html" "Run .\scripts\master_system_v013_p3_s2_check.cmd and expect RESULT: PASS."
+CheckText "apps/master-system/web/routes/master/index.html" "Run .\scripts\master_system_smoke_check.cmd and .\scripts\master_system_v01_check.cmd as static repository checks."
+CheckPath "docs/ui/v013-p3-s2-master-home-final-smoke-regression-checks.md"
+CheckPath "docs/evidence/v013-p3-s2-final-smoke-regression-ledger.md"
+CheckPath "docs/reviews/v013-p3-s2-final-smoke-regression-checks.md"
+CheckPath "docs/smoke/v013-p3-s2-final-smoke-regression-check.md"
+CheckPath "docs/progress/v013-p3-s2-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s2.md"
+CheckPath "docs/dev-prompts/v013-p3-s2.md"
+CheckPath "docs/patches/v013-p3-s2-patch-readme.md"
+CheckText "docs/evidence/v013-p3-s2-final-smoke-regression-ledger.md" "Current slice checker recorded: .\scripts\master_system_v013_p3_s2_check.cmd"
+CheckText "docs/evidence/v013-p3-s2-final-smoke-regression-ledger.md" "Aggregate smoke checker recorded: .\scripts\master_system_smoke_check.cmd"
+CheckText "docs/evidence/v013-p3-s2-final-smoke-regression-ledger.md" "Top-level v0.1 checker recorded: .\scripts\master_system_v01_check.cmd"
+CheckText "docs/evidence/v013-p3-s2-final-smoke-regression-ledger.md" "Expected result recorded: RESULT: PASS"
+CheckText "docs/evidence/v013-p3-s2-final-smoke-regression-ledger.md" "Stop-on-FAIL rule recorded: make a reviewed fix patch before moving forward."
+CheckText "docs/reviews/v013-p3-s2-final-smoke-regression-checks.md" "v013-p3-s1 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s2-final-smoke-regression-check.md" "v013-p3-s2 runs final static smoke/regression checks before FAIL-result review."
+CheckText "docs/progress/v013-p3-s2-evidence.md" "Current checker command: .\scripts\master_system_v013_p3_s2_check.cmd"
+CheckText "docs/progress/v013-p3-s2-evidence.md" "Aggregate smoke command: .\scripts\master_system_smoke_check.cmd"
+CheckText "docs/progress/v013-p3-s2-evidence.md" "Top-level v0.1 checker command: .\scripts\master_system_v01_check.cmd"
+CheckText "docs/progress/v013-p3-s2-evidence.md" "Stop on RESULT: FAIL: recorded."
+CheckText "docs/acceptance-tests/v013-p3-s2.md" "Slice: v013-p3-s2 - Run final smoke/regression checks"
+CheckText "docs/dev-prompts/v013-p3-s2.md" "Run final smoke/regression checks after v013-p3-s1 owner approval."
+CheckPath "scripts/master_system_v013_p3_s2_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s2_check.ps1"
+CheckPath "docs/ui/v013-p3-s2-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s2-manifest.json"
+CheckNotPath "v013-p3-s2-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s2-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s2_manifest": "Manifest json/v013-p3-s2-manifest.json"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"final_smoke_regression_checks_added_v013_p3_s2": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s2": false'.Replace('\"','"')
+
+
+Write-Host ""
+Write-Host "v013-p3-s3 FAIL-results review"
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 FAIL-results review"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s3 records the final FAIL-results review before roadmap and manifest updates."
+CheckText "apps/master-system/web/routes/master/index.html" "Run .\scripts\master_system_v013_p3_s3_check.cmd and expect RESULT: PASS."
+CheckText "apps/master-system/web/routes/master/index.html" "No blocking FAIL results are carried forward from the packaged static validation state."
+CheckPath "docs/ui/v013-p3-s3-master-home-fail-results-review.md"
+CheckPath "docs/evidence/v013-p3-s3-fail-results-review-ledger.md"
+CheckPath "docs/reviews/v013-p3-s3-fail-results-review.md"
+CheckPath "docs/smoke/v013-p3-s3-fail-results-review-check.md"
+CheckPath "docs/progress/v013-p3-s3-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s3.md"
+CheckPath "docs/dev-prompts/v013-p3-s3.md"
+CheckPath "docs/patches/v013-p3-s3-patch-readme.md"
+CheckText "docs/evidence/v013-p3-s3-fail-results-review-ledger.md" "No blocking FAIL results are carried forward."
+CheckText "docs/evidence/v013-p3-s3-fail-results-review-ledger.md" "Stop on RESULT: FAIL and make a reviewed fix patch before moving forward."
+CheckText "docs/evidence/v013-p3-s3-fail-results-review-ledger.md" "Previous checker fixes remain carried forward: v013-p0-s4-fix1, v013-p1-s1-fix1, v013-p1-s2-fix1, and v013-p1-s3-fix2."
+CheckText "docs/reviews/v013-p3-s3-fail-results-review.md" "v013-p3-s2 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s3-fail-results-review-check.md" "v013-p3-s3 records final static FAIL-results review before roadmap and manifest updates."
+CheckText "docs/progress/v013-p3-s3-evidence.md" "Current checker command: .\scripts\master_system_v013_p3_s3_check.cmd"
+CheckText "docs/progress/v013-p3-s3-evidence.md" "No blocking FAIL results carried forward: recorded."
+CheckText "docs/progress/v013-p3-s3-evidence.md" "Stop on RESULT: FAIL: recorded."
+CheckText "docs/acceptance-tests/v013-p3-s3.md" "Slice: v013-p3-s3 - Fix any FAIL results"
+CheckText "docs/dev-prompts/v013-p3-s3.md" "Fix any FAIL results after v013-p3-s2 owner approval."
+CheckPath "scripts/master_system_v013_p3_s3_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s3_check.ps1"
+CheckPath "docs/ui/v013-p3-s3-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s3-manifest.json"
+CheckNotPath "v013-p3-s3-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s3-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p3_s3_manifest": "Manifest json/v013-p3-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"fail_results_review_added_v013_p3_s3": true'
+CheckJsonText "full-roadmap.json" '"no_blocking_fail_results_carried_forward_v013_p3_s3": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s3": false'
+CheckJsonText "full-roadmap.json" '"live_fail_scanner_built": false'
+CheckJsonText "full-roadmap.json" '"automatic_fix_runner_built": false'
+
+
+Write-Host ""
+Write-Host "v013-p3-s4 roadmap and manifest updates"
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 roadmap and manifest updates"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s4 updates roadmap and manifest records for the static v013 Phase 3 closeout track."
+CheckText "apps/master-system/web/routes/master/index.html" "Manifest json/v013-p3-s4-manifest.json"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s5 - Update release notes"
+CheckPath "docs/ui/v013-p3-s4-master-home-roadmap-manifest-updates.md"
+CheckPath "docs/evidence/v013-p3-s4-roadmap-manifest-updates-ledger.md"
+CheckPath "docs/reviews/v013-p3-s4-roadmap-manifest-updates.md"
+CheckPath "docs/smoke/v013-p3-s4-roadmap-manifest-updates-check.md"
+CheckPath "docs/progress/v013-p3-s4-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s4.md"
+CheckPath "docs/dev-prompts/v013-p3-s4.md"
+CheckPath "docs/patches/v013-p3-s4-patch-readme.md"
+CheckText "docs/evidence/v013-p3-s4-roadmap-manifest-updates-ledger.md" "Previous owner-approved slice recorded: v013-p3-s3."
+CheckText "docs/evidence/v013-p3-s4-roadmap-manifest-updates-ledger.md" "Current review slice recorded: v013-p3-s4."
+CheckText "docs/evidence/v013-p3-s4-roadmap-manifest-updates-ledger.md" "Next owner-gated slice recorded: v013-p3-s5 - Update release notes."
+CheckText "docs/evidence/v013-p3-s4-roadmap-manifest-updates-ledger.md" "Manifest path recorded: Manifest json/v013-p3-s4-manifest.json."
+CheckText "docs/evidence/v013-p3-s4-roadmap-manifest-updates-ledger.md" "Root-level slice manifest added: false."
+CheckText "docs/reviews/v013-p3-s4-roadmap-manifest-updates.md" "v013-p3-s3 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s4-roadmap-manifest-updates-check.md" "Run .\scripts\master_system_v013_p3_s4_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v013-p3-s4-evidence.md" "Current checker command: .\scripts\master_system_v013_p3_s4_check.cmd"
+CheckText "docs/progress/v013-p3-s4-evidence.md" "Roadmap update recorded: full-roadmap.json and full-roadmap.md aligned to v013-p3-s4."
+CheckText "docs/progress/v013-p3-s4-evidence.md" "Manifest update recorded: Manifest json/v013-p3-s4-manifest.json added."
+CheckText "docs/acceptance-tests/v013-p3-s4.md" "Slice: v013-p3-s4 - Update roadmap and manifests"
+CheckText "docs/dev-prompts/v013-p3-s4.md" "Update roadmap and manifest records after v013-p3-s3 owner approval."
+CheckText "README.md" "Current slice: v013-p3-s8"
+CheckText "full-roadmap.md" "Current slice: v013-p3-s8"
+CheckText "full-roadmap.md" "## v013-p3-s4 - Update roadmap and manifests"
+CheckPath "scripts/master_system_v013_p3_s4_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s4_check.ps1"
+CheckPath "docs/ui/v013-p3-s4-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s4-manifest.json"
+CheckNotPath "v013-p3-s4-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s4-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'
+CheckJsonText "full-roadmap.json" '"v013_p3_s3_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s7"'
+CheckJsonText "full-roadmap.json" '"v013_p3_s4_manifest": "Manifest json/v013-p3-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"roadmap_manifest_updates_added_v013_p3_s4": true'
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s4": false'
+CheckJsonText "full-roadmap.json" '"roadmap_auto_advance_built": false'
+CheckJsonText "full-roadmap.json" '"manifest_auto_writer_built": false'
+
+
+Write-Host ""
+Write-Host "v013-p3-s5 release notes update"
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 release notes update"
+CheckText "apps/master-system/web/routes/master/index.html" "data-v013-p3-release-notes-update"
+CheckText "apps/master-system/web/routes/master/index.html" "static-v013-p3-release-notes-update-no-runtime"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s4 is recorded as owner-approved."
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s5 updates release notes for the static v013 Phase 3 closeout track."
+CheckText "apps/master-system/web/routes/master/index.html" "docs/releases/v013-p3-s5-release-notes.md"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s6 - Add rollback/rescue summary"
+CheckPath "docs/ui/v013-p3-s5-master-home-release-notes-update.md"
+CheckPath "docs/releases/v013-p3-s5-release-notes.md"
+CheckPath "docs/evidence/v013-p3-s5-release-notes-update-ledger.md"
+CheckPath "docs/reviews/v013-p3-s5-release-notes-update.md"
+CheckPath "docs/smoke/v013-p3-s5-release-notes-update-check.md"
+CheckPath "docs/progress/v013-p3-s5-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s5.md"
+CheckPath "docs/dev-prompts/v013-p3-s5.md"
+CheckPath "docs/patches/v013-p3-s5-patch-readme.md"
+CheckText "docs/releases/v013-p3-s5-release-notes.md" "Slice: v013-p3-s5 - Update release notes"
+CheckText "docs/releases/v013-p3-s5-release-notes.md" "No release publish"
+CheckText "docs/releases/v0.1.0-notes.md" "## v013-p3-s5 - Update release notes"
+CheckText "docs/evidence/v013-p3-s5-release-notes-update-ledger.md" "Release notes path recorded: docs/releases/v013-p3-s5-release-notes.md."
+CheckText "docs/evidence/v013-p3-s5-release-notes-update-ledger.md" "Release published: false."
+CheckText "docs/evidence/v013-p3-s5-release-notes-update-ledger.md" "Git tag created: false."
+CheckText "docs/reviews/v013-p3-s5-release-notes-update.md" "v013-p3-s4 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s5-release-notes-update-check.md" "Run .\scripts\master_system_v013_p3_s5_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v013-p3-s5-evidence.md" "Current checker command: .\scripts\master_system_v013_p3_s5_check.cmd"
+CheckText "docs/acceptance-tests/v013-p3-s5.md" "Slice: v013-p3-s5 - Update release notes"
+CheckText "docs/dev-prompts/v013-p3-s5.md" "Update release notes after v013-p3-s4 owner approval."
+CheckPath "scripts/master_system_v013_p3_s5_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s5_check.ps1"
+CheckPath "docs/ui/v013-p3-s5-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s5-manifest.json"
+CheckNotPath "v013-p3-s5-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s5-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s4_owner_approved": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s5_manifest": "Manifest json/v013-p3-s5-manifest.json"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"release_notes_update_added_v013_p3_s5": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"release_notes_document_added_v013_p3_s5": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"master_release_notes_updated_v013_p3_s5": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s5": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"release_published": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"deployment_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"github_push_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"ui_triggered_check_runner_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"api_route_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"javascript_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'.Replace('\"','"')
+
+
+Write-Host ""
+Write-Host "v013-p3-s6 rollback/rescue summary"
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 rollback/rescue summary"
+CheckText "apps/master-system/web/routes/master/index.html" "data-v013-p3-rollback-rescue-summary"
+CheckText "apps/master-system/web/routes/master/index.html" "static-v013-p3-rollback-rescue-summary-no-runtime"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s5 is recorded as owner-approved."
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s6 adds the static rollback/rescue summary for owner review."
+CheckText "apps/master-system/web/routes/master/index.html" "docs/rollback/v013-p3-s6-rollback-rescue-summary.md"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s7 - Record owner decision"
+CheckPath "docs/ui/v013-p3-s6-master-home-rollback-rescue-summary.md"
+CheckPath "docs/rollback/v013-p3-s6-rollback-rescue-summary.md"
+CheckPath "docs/evidence/v013-p3-s6-rollback-rescue-summary-ledger.md"
+CheckPath "docs/reviews/v013-p3-s6-rollback-rescue-summary.md"
+CheckPath "docs/smoke/v013-p3-s6-rollback-rescue-summary-check.md"
+CheckPath "docs/progress/v013-p3-s6-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s6.md"
+CheckPath "docs/dev-prompts/v013-p3-s6.md"
+CheckPath "docs/patches/v013-p3-s6-patch-readme.md"
+CheckText "docs/rollback/v013-p3-s6-rollback-rescue-summary.md" "Slice: v013-p3-s6 - Add rollback/rescue summary"
+CheckText "docs/rollback/v013-p3-s6-rollback-rescue-summary.md" "No rollback script is executed."
+CheckText "docs/rollback/v013-p3-s6-rollback-rescue-summary.md" "No automatic rollback is built."
+CheckText "docs/rollback/v013-p3-s6-rollback-rescue-summary.md" "Owner approval required: APPROVED: v013-p3-s6."
+CheckText "docs/releases/v0.1.0-notes.md" "## v013-p3-s6 - Add rollback/rescue summary"
+CheckText "docs/evidence/v013-p3-s6-rollback-rescue-summary-ledger.md" "Rollback/rescue summary path recorded: docs/rollback/v013-p3-s6-rollback-rescue-summary.md."
+CheckText "docs/evidence/v013-p3-s6-rollback-rescue-summary-ledger.md" "No rollback script is executed."
+CheckText "docs/evidence/v013-p3-s6-rollback-rescue-summary-ledger.md" "Release published: false."
+CheckText "docs/reviews/v013-p3-s6-rollback-rescue-summary.md" "v013-p3-s5 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s6-rollback-rescue-summary-check.md" "Run .\scripts\master_system_v013_p3_s6_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v013-p3-s6-evidence.md" "Current checker command: .\scripts\master_system_v013_p3_s6_check.cmd"
+CheckText "docs/acceptance-tests/v013-p3-s6.md" "Slice: v013-p3-s6 - Add rollback/rescue summary"
+CheckText "docs/dev-prompts/v013-p3-s6.md" "Add rollback/rescue summary after v013-p3-s5 owner approval."
+CheckPath "scripts/master_system_v013_p3_s6_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s6_check.ps1"
+CheckPath "docs/ui/v013-p3-s6-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s6-manifest.json"
+CheckNotPath "v013-p3-s6-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s6-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s5_owner_approved": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s6_manifest": "Manifest json/v013-p3-s6-manifest.json"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"rollback_rescue_summary_added_v013_p3_s6": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"rollback_rescue_summary_document_added_v013_p3_s6": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"manual_rescue_path_documented_v013_p3_s6": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s6": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"rollback_script_executed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"automatic_rollback_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"live_rescue_runner_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"ui_file_overwrite_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"release_published": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"deployment_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"github_push_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"api_route_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"javascript_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'.Replace('\"','"')
+
+
+Write-Host ""
+Write-Host "v013-p3-s7 owner decision record"
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 owner decision record"
+CheckText "apps/master-system/web/routes/master/index.html" "data-v013-p3-owner-decision-record"
+CheckText "apps/master-system/web/routes/master/index.html" "static-v013-p3-owner-decision-record-no-runtime"
+CheckText "apps/master-system/web/routes/master/index.html" "APPROVED: v013-p3-s6 is recorded."
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s7 records the owner decision for review."
+CheckText "apps/master-system/web/routes/master/index.html" "docs/governance/v013-p3-s7-owner-decision-record.md"
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s8 - Lock phase/version"
+CheckPath "docs/ui/v013-p3-s7-master-home-owner-decision-record.md"
+CheckPath "docs/governance/v013-p3-s7-owner-decision-record.md"
+CheckPath "docs/evidence/v013-p3-s7-owner-decision-record-ledger.md"
+CheckPath "docs/reviews/v013-p3-s7-owner-decision-record.md"
+CheckPath "docs/smoke/v013-p3-s7-owner-decision-record-check.md"
+CheckPath "docs/progress/v013-p3-s7-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s7.md"
+CheckPath "docs/dev-prompts/v013-p3-s7.md"
+CheckPath "docs/patches/v013-p3-s7-patch-readme.md"
+CheckText "docs/governance/v013-p3-s7-owner-decision-record.md" "Slice: v013-p3-s7 - Record owner decision"
+CheckText "docs/governance/v013-p3-s7-owner-decision-record.md" "Owner decision recorded: APPROVED: v013-p3-s6."
+CheckText "docs/governance/v013-p3-s7-owner-decision-record.md" "No phase/version lock is built."
+CheckText "docs/governance/v013-p3-s7-owner-decision-record.md" "Passing checks alone does not approve this slice. Thor must approve with: APPROVED: v013-p3-s7."
+CheckText "docs/releases/v0.1.0-notes.md" "## v013-p3-s7 - Record owner decision"
+CheckText "docs/evidence/v013-p3-s7-owner-decision-record-ledger.md" "Owner decision record path: docs/governance/v013-p3-s7-owner-decision-record.md."
+CheckText "docs/evidence/v013-p3-s7-owner-decision-record-ledger.md" "Phase/version lock built: false."
+CheckText "docs/evidence/v013-p3-s7-owner-decision-record-ledger.md" "Release published: false."
+CheckText "docs/reviews/v013-p3-s7-owner-decision-record.md" "v013-p3-s6 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s7-owner-decision-record-check.md" "Run .\scripts\master_system_v013_p3_s7_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v013-p3-s7-evidence.md" "Current checker command: .\scripts\master_system_v013_p3_s7_check.cmd"
+CheckText "docs/acceptance-tests/v013-p3-s7.md" "Slice: v013-p3-s7 - Record owner decision"
+CheckText "docs/dev-prompts/v013-p3-s7.md" "Record owner decision after v013-p3-s6 owner approval."
+CheckPath "scripts/master_system_v013_p3_s7_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s7_check.ps1"
+CheckPath "docs/ui/v013-p3-s7-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s7-manifest.json"
+CheckNotPath "v013-p3-s7-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s7-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s6_owner_approved": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s7_manifest": "Manifest json/v013-p3-s7-manifest.json"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"owner_decision_recorded_v013_p3_s7": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"owner_decision_document_added_v013_p3_s7": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"phase_version_lock_built_v013_p3_s7": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s7": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"phase_version_lock_built": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"release_published": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"deployment_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"github_push_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"api_route_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"javascript_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'.Replace('\"','"')
+
+
+Write-Host "v013-p3-s8 phase/version lock"
+CheckText "apps/master-system/web/routes/master/index.html" "v013 Phase 3 phase/version lock"
+CheckText "apps/master-system/web/routes/master/index.html" "data-v013-p3-phase-version-lock"
+CheckText "apps/master-system/web/routes/master/index.html" "static-v013-p3-phase-version-lock-no-runtime"
+CheckText "apps/master-system/web/routes/master/index.html" "APPROVED: v013-p3-s7 is recorded."
+CheckText "apps/master-system/web/routes/master/index.html" "v013-p3-s8 records the static phase/version lock for review."
+CheckText "apps/master-system/web/routes/master/index.html" "docs/governance/v013-p3-s8-phase-version-lock.md"
+CheckText "apps/master-system/web/routes/master/index.html" "v014-p0-s1 - List docs existence checks"
+CheckPath "docs/ui/v013-p3-s8-master-home-phase-version-lock.md"
+CheckPath "docs/governance/v013-p3-s8-phase-version-lock.md"
+CheckPath "docs/evidence/v013-p3-s8-phase-version-lock-ledger.md"
+CheckPath "docs/reviews/v013-p3-s8-phase-version-lock.md"
+CheckPath "docs/smoke/v013-p3-s8-phase-version-lock-check.md"
+CheckPath "docs/progress/v013-p3-s8-evidence.md"
+CheckPath "docs/acceptance-tests/v013-p3-s8.md"
+CheckPath "docs/dev-prompts/v013-p3-s8.md"
+CheckPath "docs/patches/v013-p3-s8-patch-readme.md"
+CheckText "docs/governance/v013-p3-s8-phase-version-lock.md" "Slice: v013-p3-s8 - Lock phase/version"
+CheckText "docs/governance/v013-p3-s8-phase-version-lock.md" "Owner decision recorded: APPROVED: v013-p3-s7."
+CheckText "docs/governance/v013-p3-s8-phase-version-lock.md" "v013 is locked for owner review complete through v013-p3-s7."
+CheckText "docs/governance/v013-p3-s8-phase-version-lock.md" "v014 is prepared and locked."
+CheckText "docs/governance/v013-p3-s8-phase-version-lock.md" "The next version does not begin automatically."
+CheckText "docs/governance/v013-p3-s8-phase-version-lock.md" "Passing checks alone does not approve this slice. Thor must approve with: APPROVED: v013-p3-s8."
+CheckText "docs/releases/v0.1.0-notes.md" "## v013-p3-s8 - Lock phase/version"
+CheckText "docs/evidence/v013-p3-s8-phase-version-lock-ledger.md" "Phase/version lock record path: docs/governance/v013-p3-s8-phase-version-lock.md."
+CheckText "docs/evidence/v013-p3-s8-phase-version-lock-ledger.md" "v014 prepared locked: true."
+CheckText "docs/evidence/v013-p3-s8-phase-version-lock-ledger.md" "Release published: false."
+CheckText "docs/reviews/v013-p3-s8-phase-version-lock.md" "v013-p3-s7 is recorded as owner-approved."
+CheckText "docs/smoke/v013-p3-s8-phase-version-lock-check.md" "Run .\scripts\master_system_v013_p3_s8_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v013-p3-s8-evidence.md" "Current checker command: .\scripts\master_system_v013_p3_s8_check.cmd"
+CheckText "docs/acceptance-tests/v013-p3-s8.md" "Slice: v013-p3-s8 - Lock phase/version"
+CheckText "docs/dev-prompts/v013-p3-s8.md" "Lock phase/version after v013-p3-s7 owner approval."
+CheckPath "scripts/master_system_v013_p3_s8_check.cmd"
+CheckPath "scripts/master_system_v013_p3_s8_check.ps1"
+CheckPath "docs/ui/v013-p3-s8-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v013-p3-s8-manifest.json"
+CheckNotPath "v013-p3-s8-manifest.json"
+CheckJsonValid "full-roadmap.json"
+CheckJsonValid "Manifest json/v013-p3-s8-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_slice": "v013-p3-s8"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p0-s1 - List docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s7_owner_approved": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s7"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s8_manifest": "Manifest json/v013-p3-s8-manifest.json"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v013_p3_s8_phase_version_lock_added": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"phase_version_lock_document_added_v013_p3_s8": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v014_prepared_locked": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"v014_next_version_started": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"next_phase_started": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s8": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"phase_version_lock_built": true'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"phase_version_lock_runtime_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"release_published": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"deployment_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"github_push_performed": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"git_tag_created": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"api_route_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"javascript_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'.Replace('\"','"')
 
 if ($issues -eq 0) {
   Write-Host ""

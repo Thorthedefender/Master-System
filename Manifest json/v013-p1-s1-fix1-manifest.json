@@ -1,0 +1,34 @@
+{
+  "slice": "v013-p1-s1-fix1",
+  "fix_for": "v013-p1-s1",
+  "title": "Checker alignment for Markdown backtick literal in v013-p1-s1 dev prompt expectation",
+  "current_slice_preserved": "v013-p1-s1",
+  "last_approved_slice_preserved": "v013-p0-s12",
+  "next_slice_after_owner_approval": "v013-p1-s2 - Define safety boundary",
+  "files_changed": [
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p1_s1_fix1_check.cmd",
+    "scripts/master_system_v013_p1_s1_fix1_check.ps1",
+    "docs/fixes/v013-p1-s1-fix1-checker-alignment.md",
+    "docs/smoke/v013-p1-s1-fix1-checker-alignment-check.md",
+    "docs/reviews/v013-p1-s1-fix1-checker-alignment-review.md",
+    "docs/progress/v013-p1-s1-fix1-evidence.md",
+    "Manifest json/v013-p1-s1-fix1-manifest.json",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md"
+  ],
+  "safety": {
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_server_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "release_deploy_push_tag": false
+  }
+}

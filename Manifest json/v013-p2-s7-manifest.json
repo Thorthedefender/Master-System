@@ -1,0 +1,51 @@
+{
+  "slice": "v013-p2-s7",
+  "title": "Fix any FAIL results",
+  "status": "ready_for_thor_review",
+  "previous_owner_approved_slice": "v013-p2-s6",
+  "current_review_slice": "v013-p2-s7",
+  "next_slice": "v013-p2-s8 - Record evidence log",
+  "mode": "static-v013-p2-fail-results-review-no-runtime",
+  "files_added": [
+    "docs/ui/v013-p2-s7-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v013-p2-s7-master-home-fail-results-review.md",
+    "docs/governance/v013-p2-s7-fail-results-review.md",
+    "docs/evidence/v013-p2-s7-fail-results-ledger.md",
+    "docs/reviews/v013-p2-s7-fail-results-review.md",
+    "docs/smoke/v013-p2-s7-fail-results-review-check.md",
+    "docs/progress/v013-p2-s7-evidence.md",
+    "docs/acceptance-tests/v013-p2-s7.md",
+    "docs/dev-prompts/v013-p2-s7.md",
+    "docs/patches/v013-p2-s7-patch-readme.md",
+    "scripts/master_system_v013_p2_s7_check.cmd",
+    "scripts/master_system_v013_p2_s7_check.ps1",
+    "Manifest json/v013-p2-s7-manifest.json"
+  ],
+  "files_modified": [
+    "apps/master-system/web/routes/master/index.html",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "safety_boundary": {
+    "live_fail_scanner_built": false,
+    "automatic_fix_runner_built": false,
+    "ui_triggered_check_runner_built": false,
+    "acceptance_automation_built": false,
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_router_built": false,
+    "runtime_server_built": false,
+    "api_listener_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "release_deploy_push_tag_performed": false
+  }
+}

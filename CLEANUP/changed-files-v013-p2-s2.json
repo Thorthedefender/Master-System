@@ -1,0 +1,27 @@
+{
+  "slice": "v013-p2-s2",
+  "changed_files": [
+    "Manifest json/v013-p2-s2-manifest.json",
+    "PATCH-INSTRUCTIONS-v013-p2-s2.md",
+    "PATCH-README-v013-p2-s2.md",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v013-p2-s2.md",
+    "docs/checks/v013-p2-s2-docs-existence-checks.md",
+    "docs/dev-prompts/v013-p2-s2.md",
+    "docs/patches/v013-p2-s2-patch-readme.md",
+    "docs/progress/v013-p2-s2-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v013-p2-s2-docs-existence-review.md",
+    "docs/smoke/v013-p2-s2-docs-existence-check.md",
+    "docs/ui/v013-p2-s2-master-home-docs-existence-checks.md",
+    "docs/ui/v013-p2-s2-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v013_p2_s2_check.cmd",
+    "scripts/master_system_v013_p2_s2_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "changed-files-v013-p2-s2.json"
+  ]
+}

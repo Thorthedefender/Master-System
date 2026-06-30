@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p3-s4
-Title: Update roadmap and manifests
+Current slice: v013-p3-s8
+Title: Lock phase/version
 Status: ready for Thor review
-Next required action: Owner may approve v013-p3-s4, then proceed to v013-p3-s5 - Update release notes
+Next required action: Owner may approve v013-p3-s8, then proceed to v014-p0-s1 - List docs existence checks
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -17855,3 +17855,93 @@ No root-level v013-p3-s5-manifest.json added
 The slice manifest remains under Manifest json and no root-level slice manifest is added.
 
 No release publish, deployment, GitHub push, Git tag, runtime route, API route, command runner, JavaScript behavior, enabled controls, live data, automation, or runtime behavior is added.
+
+## v013-p3-s6 - Add rollback/rescue summary
+
+Status: ready for Thor review
+
+Current review slice: v013-p3-s6
+
+Previous owner-approved slice: v013-p3-s5
+
+Next slice after owner approval: v013-p3-s7 - Record owner decision
+
+Mode: static-v013-p3-rollback-rescue-summary-no-runtime
+
+This slice adds static rollback/rescue summary evidence after the release notes update.
+
+Rollback/rescue summary records:
+
+```text
+docs/rollback/v013-p3-s6-rollback-rescue-summary.md added
+docs/ui/v013-p3-s6-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v013-p3-s6
+Manifest json/v013-p3-s6-manifest.json added
+No root-level v013-p3-s6-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No rollback script execution, automatic rollback, live rescue runner, UI file overwrite, runtime route, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+
+## v013-p3-s7 - Record owner decision
+
+Status: owner-approved
+
+Current review slice: v013-p3-s7
+
+Previous owner-approved slice: v013-p3-s6
+
+Next slice after owner approval: v013-p3-s8 - Lock phase/version
+
+Mode: static-v013-p3-owner-decision-record-no-runtime
+
+This slice recorded Thor's owner decision after v013-p3-s6 approval and moved the active static review gate to v013-p3-s7.
+
+Owner decision records:
+
+```text
+docs/governance/v013-p3-s7-owner-decision-record.md added
+docs/ui/v013-p3-s7-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v013-p3-s7
+Manifest json/v013-p3-s7-manifest.json added
+No root-level v013-p3-s7-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No phase/version lock, release publish, deployment, GitHub push, Git tag, runtime route, API route, command runner, JavaScript behavior, enabled controls, live data, automation, or runtime behavior was added.
+
+
+## v013-p3-s8 - Lock phase/version
+
+Status: ready for Thor review
+
+Current review slice: v013-p3-s8
+
+Previous owner-approved slice: v013-p3-s7
+
+Next slice after owner approval: v014-p0-s1 - List docs existence checks
+
+Mode: static-v013-p3-phase-version-lock-no-runtime
+
+This slice adds a static v013 Phase 3 phase/version lock record after Thor approved the owner decision slice.
+
+Phase/version lock records:
+
+```text
+docs/governance/v013-p3-s8-phase-version-lock.md added
+docs/ui/v013-p3-s8-master-home-phase-version-lock.md added
+docs/ui/v013-p3-s8-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v013-p3-s8
+Manifest json/v013-p3-s8-manifest.json added
+No root-level v013-p3-s8-manifest.json added
+```
+
+v013 is locked for owner review complete through v013-p3-s7. v014 is prepared and locked as the next candidate track, but the next version does not begin automatically.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No release publish, deployment, GitHub push, Git tag, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, rollback script execution, automatic rollback, live rescue runner, UI file overwrite, or runtime behavior is added.

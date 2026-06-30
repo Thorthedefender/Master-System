@@ -1,14 +1,8 @@
 {
-  "roadmap_name": "Market Manager Platform — Master System Full Roadmap",
+  "roadmap_name": "Market Manager Platform \u2014 Master System Full Roadmap",
   "generated": "2026-06-26",
   "status": "active_owner_gated",
-  "current_linear_development_slice": {
-    "current_slice": "v013-p3-s5",
-    "title": "Update release notes",
-    "status": "ready for Thor review",
-    "next_required_action": "Owner may approve v013-p3-s5, then proceed to v013-p3-s6 - Add rollback/rescue summary",
-    "static_preview": "apps/master-system/web/routes/master/index.html"
-  },
+  "current_linear_development_slice": "v013-p3-s8",
   "required_foundation_anchors": [
     "Master System is platform-level, not Roadside-only",
     "Roadside Market Manager is not the whole platform",
@@ -238,7 +232,7 @@
       "version": "v0.1.3",
       "version_id": "v013",
       "title": "Dev Dashboard roadmap visibility scaffold",
-      "status": "active",
+      "status": "active_lock_review",
       "expansion_focus": "finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock",
       "safety_rules": [
         "Owner approval required before advancing.",
@@ -475,7 +469,7 @@
         {
           "id": "v013-p3",
           "title": "Rollback and lock",
-          "status": "active",
+          "status": "active_lock_review",
           "owner_gated": true,
           "slices": [
             {
@@ -509,25 +503,28 @@
             {
               "id": "v013-p3-s5",
               "title": "Update release notes",
-              "status": "ready-for-thor-review",
-              "owner_gated": true
+              "status": "owner-approved",
+              "owner_gated": true,
+              "owner_approved": true
             },
             {
               "id": "v013-p3-s6",
               "title": "Add rollback/rescue summary",
-              "status": "planned",
-              "owner_gated": true
+              "status": "owner-approved",
+              "owner_gated": true,
+              "owner_approved": true
             },
             {
               "id": "v013-p3-s7",
               "title": "Record owner decision",
-              "status": "planned",
-              "owner_gated": true
+              "status": "owner-approved",
+              "owner_gated": true,
+              "owner_approved": true
             },
             {
               "id": "v013-p3-s8",
               "title": "Lock phase/version",
-              "status": "planned",
+              "status": "ready-for-thor-review",
               "owner_gated": true
             }
           ]
@@ -540,7 +537,7 @@
       "version": "v0.1.4",
       "version_id": "v014",
       "title": "Smoke check and acceptance evidence polish",
-      "status": "planned",
+      "status": "prepared_locked",
       "expansion_focus": "finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock",
       "safety_rules": [
         "Owner approval required before advancing.",
@@ -58248,13 +58245,13 @@
   },
   "current_status": "ready_for_thor_review",
   "current_phase": "v013-p3",
-  "current_slice": "v013-p3-s5",
-  "last_approved_slice": "v013-p3-s4",
+  "current_slice": "v013-p3-s8",
+  "last_approved_slice": "v013-p3-s7",
   "static_master_home_smoke_checks_added_v012_p2_s10": true,
   "smoke_checks_added_for_p2_static_page": true,
   "smoke_check_mode": "static-repository-check-only-no-runtime",
   "v012_p2_s10_manifest": "Manifest json/v012-p2-s10-manifest.json",
-  "next_slice": "v013-p3-s6 - Add rollback/rescue summary",
+  "next_slice": "v014-p0-s1 - List docs existence checks",
   "smoke_check_json_text_anchor_metadata": {
     "purpose": "Compatibility anchors for static repository smoke CheckJsonText expectations. These anchors do not build runtime behavior.",
     "mode": "static-repository-check-only-no-runtime",
@@ -60002,7 +59999,7 @@
   "smoke_checker_aligned_v013_p3_s1": true,
   "v01_checker_aligned_v013_p3_s1": true,
   "v013_p3_s1_owner_approved": true,
-  "v013_p3_complete_through": "v013-p3-s4",
+  "v013_p3_complete_through": "v013-p3-s7",
   "v013_p3_s2_final_smoke_regression_checks_added": true,
   "v013_p3_s2_final_smoke_regression_checks_mode": "static-v013-p3-final-smoke-regression-checks-no-runtime",
   "v013_p3_s2_manifest": "Manifest json/v013-p3-s2-manifest.json",
@@ -60064,5 +60061,64 @@
   "release_publish_performed_v013_p3_s5": false,
   "deployment_performed_v013_p3_s5": false,
   "github_push_performed_v013_p3_s5": false,
-  "git_tag_created_v013_p3_s5": false
+  "git_tag_created_v013_p3_s5": false,
+  "v013_p3_s5_owner_approved": true,
+  "v013_p3_s6_rollback_rescue_summary_added": true,
+  "v013_p3_s6_rollback_rescue_summary_mode": "static-v013-p3-rollback-rescue-summary-no-runtime",
+  "v013_p3_s6_manifest": "Manifest json/v013-p3-s6-manifest.json",
+  "rollback_rescue_summary_added_v013_p3_s6": true,
+  "rollback_rescue_summary_panel_visible_v013_p3_s6": true,
+  "rollback_rescue_summary_document_added_v013_p3_s6": true,
+  "previous_static_index_snapshot_recorded_v013_p3_s6": true,
+  "manual_rescue_path_documented_v013_p3_s6": true,
+  "current_checker_command_visible_v013_p3_s6": true,
+  "slice_manifest_added_v013_p3_s6": true,
+  "root_level_slice_manifest_added_v013_p3_s6": false,
+  "smoke_checker_aligned_v013_p3_s6": true,
+  "v01_checker_aligned_v013_p3_s6": true,
+  "release_publish_performed_v013_p3_s6": false,
+  "deployment_performed_v013_p3_s6": false,
+  "github_push_performed_v013_p3_s6": false,
+  "git_tag_created_v013_p3_s6": false,
+  "v013_p3_s6_owner_approved": true,
+  "v013_p3_s7_owner_decision_recorded": true,
+  "v013_p3_s7_owner_decision_mode": "static-v013-p3-owner-decision-record-no-runtime",
+  "v013_p3_s7_manifest": "Manifest json/v013-p3-s7-manifest.json",
+  "owner_decision_recorded_v013_p3_s7": true,
+  "owner_decision_panel_visible_v013_p3_s7": true,
+  "owner_decision_document_added_v013_p3_s7": true,
+  "approved_slice_recorded_v013_p3_s7": "v013-p3-s6",
+  "next_lock_slice_recorded_v013_p3_s7": "v013-p3-s8 - Lock phase/version",
+  "owner_approval_phrase_visible_v013_p3_s7": true,
+  "passing_checks_approval_disabled_v013_p3_s7": true,
+  "phase_version_lock_built_v013_p3_s7": false,
+  "slice_manifest_added_v013_p3_s7": true,
+  "root_level_slice_manifest_added_v013_p3_s7": false,
+  "smoke_checker_aligned_v013_p3_s7": true,
+  "v01_checker_aligned_v013_p3_s7": true,
+  "release_publish_performed_v013_p3_s7": false,
+  "deployment_performed_v013_p3_s7": false,
+  "github_push_performed_v013_p3_s7": false,
+  "git_tag_created_v013_p3_s7": false,
+  "phase_version_lock_built": true,
+  "v013_p3_s7_owner_approved": true,
+  "v013_p3_owner_decision_gate_approved": true,
+  "v013_p3_s8_phase_version_lock_added": true,
+  "v013_p3_s8_phase_version_lock_mode": "static-v013-p3-phase-version-lock-no-runtime",
+  "v013_p3_s8_manifest": "Manifest json/v013-p3-s8-manifest.json",
+  "phase_version_lock_panel_visible_v013_p3_s8": true,
+  "phase_version_lock_document_added_v013_p3_s8": true,
+  "v013_phase_version_lock_recorded_v013_p3_s8": true,
+  "v013_locked_complete_through_v013_p3_s8": "v013-p3-s7",
+  "v014_prepared_locked_v013_p3_s8": true,
+  "next_version_candidate_v013_p3_s8": "v014-p0-s1 - List docs existence checks",
+  "slice_manifest_added_v013_p3_s8": true,
+  "root_level_slice_manifest_added_v013_p3_s8": false,
+  "smoke_checker_aligned_v013_p3_s8": true,
+  "v01_checker_aligned_v013_p3_s8": true,
+  "phase_version_lock_runtime_built": false,
+  "version_release_lock_automation_built": false,
+  "v014_prepared_locked": true,
+  "v014_next_version_started": false,
+  "v014_next_phase_started": false
 }

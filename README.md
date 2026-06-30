@@ -45,11 +45,11 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 ```text
 Version track: v013 / v0.1.3
 Current phase: v013-p3 - Rollback and lock
-Current slice: v013-p3-s4
-Next planned slice: v013-p3-s5 - Update release notes
+Current slice: v013-p3-s8
+Next planned slice: v014-p0-s1 - List docs existence checks
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 Phase 3 roadmap and manifest updates layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 Phase 3 phase/version lock layer.
 
 ## Static Preview
 
@@ -99,6 +99,10 @@ v013 Phase 1 foundation confirmation panel
 v013 Phase 2 required checks and evidence panels
 v013 Phase 3 evidence, smoke, FAIL-review, and roadmap/manifest panels
 v013 Phase 3 roadmap and manifest updates panel
+v013 Phase 3 release notes update panel
+v013 Phase 3 rollback/rescue summary panel
+v013 Phase 3 owner decision record panel
+v013 Phase 3 phase/version lock panel
 ```
 
 ## What Does Not Exist Yet
@@ -909,3 +913,45 @@ v013-p3-s6 - Add rollback/rescue summary = next owner-gated slice
 Mode: static-v013-p3-release-notes-update-no-runtime
 
 Release notes updates are static repository evidence only. docs/releases/v013-p3-s5-release-notes.md is added and docs/releases/v0.1.0-notes.md is updated. No release publish, deployment, GitHub push, Git tag, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is performed.
+## v013-p3-s6 Current State
+
+Status: owner-approved
+
+v013-p3-s5 = owner-approved
+
+v013-p3-s6 = owner-approved
+
+v013-p3-s7 - Record owner decision = current review slice
+
+Mode: static-v013-p3-rollback-rescue-summary-no-runtime
+
+Rollback/rescue summary updates are static repository evidence only. docs/rollback/v013-p3-s6-rollback-rescue-summary.md is added and docs/ui/v013-p3-s6-master-home-previous-index-snapshot.html.txt records the prior static page. No rollback script execution, automatic rollback, live rescue runner, UI file overwrite, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+
+## v013-p3-s7 Current State
+
+Status: ready for Thor review
+
+v013-p3-s6 = owner-approved
+
+v013-p3-s7 = current review slice
+
+v013-p3-s8 - Lock phase/version = next owner-gated slice
+
+Mode: static-v013-p3-owner-decision-record-no-runtime
+
+Owner decision record updates are static repository evidence only. docs/governance/v013-p3-s7-owner-decision-record.md is added and docs/ui/v013-p3-s7-master-home-previous-index-snapshot.html.txt records the prior static page. This slice records APPROVED: v013-p3-s6 and prepares the owner review gate for v013-p3-s7. It does not lock the phase/version yet and does not add runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+
+## v013-p3-s7 - Record owner decision
+
+Recorded the owner approval decision for v013-p3-s6 and moved the active review gate to v013-p3-s7.
+
+Recorded owner decision evidence:
+
+```text
+docs/governance/v013-p3-s7-owner-decision-record.md
+docs/ui/v013-p3-s7-master-home-previous-index-snapshot.html.txt
+```
+
+No phase/version lock, release publish, deployment, GitHub push, Git tag, runtime route, API route, command runner, JavaScript behavior, enabled controls, live data, or automation was added.

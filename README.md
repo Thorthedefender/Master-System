@@ -45,11 +45,11 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 ```text
 Version track: v013 / v0.1.3
 Current phase: v013-p2 - Evidence and smoke checks
-Current slice: v013-p2-s5
-Next planned slice: v013-p2-s6 - Run smoke checks
+Current slice: v013-p2-s7
+Next planned slice: v013-p2-s9 - Owner evidence review gate
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 Phase 2 JSON validity checks layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 Phase 2 FAIL-results review layer.
 
 ## Static Preview
 
@@ -802,3 +802,48 @@ v013-p2-s6 - Run smoke checks = next owner-gated slice
 Mode: static-v013-p2-json-validity-checks-no-runtime
 
 JSON validity checks are static repository checks only. No live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+## v013-p2-s6 Current State
+
+Status: ready for Thor review
+
+v013-p2-s5 = owner-approved
+
+v013-p2-s6 = current review slice
+
+v013-p2-s7 - Fix any FAIL results = current review slice
+v013-p2-s8 - Record evidence log = next owner-gated slice
+
+Mode: static-v013-p2-run-smoke-checks-no-runtime
+
+Run smoke checks are static repository checks only. No live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v013-p2-s8 Current State
+
+Status: ready for Thor review
+
+v013-p2-s7 = owner-approved
+
+v013-p2-s8 = current review slice
+
+v013-p2-s9 - Owner evidence review gate = next owner-gated slice
+
+Mode: static-v013-p2-evidence-log-no-runtime
+
+Evidence log records are static repository evidence only. No live evidence logger, evidence database, live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v013-p2-s9 Current State
+
+Status: ready for Thor review
+
+v013-p2-s8 = owner-approved
+
+v013-p2-s9 = current review slice
+
+v013-p3-s1 - Review all phase evidence = next owner-gated slice
+
+Mode: static-v013-p2-owner-evidence-review-gate-no-runtime
+
+Owner evidence review gate records are static repository evidence only. Passing checks alone does not approve this gate. AI and checker scripts must not approve this gate. The next phase does not begin automatically. No live evidence logger, evidence database, live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.

@@ -1,0 +1,50 @@
+{
+  "slice": "v013-p2-s6",
+  "title": "Run smoke checks",
+  "status": "ready_for_thor_review",
+  "previous_owner_approved_slice": "v013-p2-s5",
+  "next_slice": "v013-p2-s7 - Fix any FAIL results",
+  "mode": "static-v013-p2-run-smoke-checks-no-runtime",
+  "files_added": [
+    "docs/acceptance-tests/v013-p2-s6.md",
+    "docs/checks/v013-p2-s6-run-smoke-checks.md",
+    "docs/dev-prompts/v013-p2-s6.md",
+    "docs/patches/v013-p2-s6-patch-readme.md",
+    "docs/progress/v013-p2-s6-evidence.md",
+    "docs/reviews/v013-p2-s6-run-smoke-checks-review.md",
+    "docs/smoke/v013-p2-s6-run-smoke-checks-check.md",
+    "docs/ui/v013-p2-s6-master-home-run-smoke-checks.md",
+    "docs/ui/v013-p2-s6-master-home-previous-index-snapshot.html.txt",
+    "scripts/master_system_v013_p2_s6_check.cmd",
+    "scripts/master_system_v013_p2_s6_check.ps1",
+    "Manifest json/v013-p2-s6-manifest.json"
+  ],
+  "files_updated": [
+    "apps/master-system/web/routes/master/index.html",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "safety_boundary": {
+    "live_checker_runner_built": false,
+    "ui_triggered_check_runner_built": false,
+    "acceptance_automation_built": false,
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_router_built": false,
+    "runtime_server_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false,
+    "release_created": false,
+    "deployment_performed": false,
+    "push_performed": false,
+    "tag_created": false
+  }
+}

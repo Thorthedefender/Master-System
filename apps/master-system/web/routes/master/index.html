@@ -3524,6 +3524,182 @@
       </div>
     </section>
 
+
+    <section class="v013-p2-run-smoke-panel" aria-labelledby="v013-p2-run-smoke-title" data-v013-p2-run-smoke="static-v013-p2-run-smoke-checks-no-runtime">
+      <h2 id="v013-p2-run-smoke-title">v013 Phase 2 run smoke checks</h2>
+      <p>
+        This slice adds static smoke check run visibility for the Phase 2 evidence and smoke-check track.
+        The page lists the terminal commands and expected result for owner review, but it does not run checks from the page and does not enable runtime dashboard behavior.
+      </p>
+
+      <div class="v013-p2-run-smoke-grid" aria-label="v013 Phase 2 smoke check cards">
+        <article class="v013-p2-run-smoke-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s5 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-run-smoke-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s6 runs smoke checks for Phase 2 review.</p>
+        </article>
+
+        <article class="v013-p2-run-smoke-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s6_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-run-smoke-card">
+          <strong>Next check slice</strong>
+          <p>v013-p2-s7 - Fix any FAIL results</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-run-smoke-list">
+        <li>Smoke check command: .\scripts\master_system_v013_p2_s6_check.cmd</li>
+        <li>Aggregate smoke command: .\scripts\master_system_smoke_check.cmd</li>
+        <li>Top-level v0.1 foundation command: .\scripts\master_system_v01_check.cmd</li>
+        <li>Expected smoke result: RESULT: PASS.</li>
+        <li>If RESULT: FAIL appears, stop and make a reviewed fix patch before moving forward.</li>
+        <li>Passing checks alone does not approve this slice.</li>
+      </ol>
+
+      <div class="v013-p2-run-smoke-note">
+        Smoke checks are run from the terminal only. <code>APPROVED: v013-p2-s6</code> is required before
+        <code>v013-p2-s7 - Fix any FAIL results</code>. No live checker runner, UI-triggered checker, runtime route, API route, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p2-fail-results-panel" aria-labelledby="v013-p2-fail-results-title" data-v013-p2-fail-results="static-v013-p2-fail-results-review-no-runtime">
+      <h2 id="v013-p2-fail-results-title">v013 Phase 2 FAIL-results review</h2>
+      <p>
+        This slice records the Phase 2 FAIL-results review after the smoke-check run slice.
+        It is a static owner review record only: no live FAIL scanner, automatic fix runner, UI-triggered checker, or runtime dashboard behavior is built.
+      </p>
+
+      <div class="v013-p2-fail-results-grid" aria-label="v013 Phase 2 FAIL results review cards">
+        <article class="v013-p2-fail-results-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s6 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-fail-results-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s7 reviews FAIL results for Phase 2.</p>
+        </article>
+
+        <article class="v013-p2-fail-results-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s7_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-fail-results-card">
+          <strong>Next evidence slice</strong>
+          <p>v013-p2-s8 - Record evidence log</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-fail-results-list">
+        <li>No blocking FAIL results are carried forward.</li>
+        <li>If RESULT: FAIL appears locally, advancement stops until a small reviewed fix patch resolves it.</li>
+        <li>Previous checker fixes remain carried forward: v013-p0-s4-fix1, v013-p1-s1-fix1, v013-p1-s2-fix1, and v013-p1-s3-fix2.</li>
+        <li>Phase 2 checker commands remain terminal-only and owner-reviewed.</li>
+        <li>Passing checks alone does not approve this slice.</li>
+      </ol>
+
+      <div class="v013-p2-fail-results-note">
+        FAIL-results review is static and owner-gated. <code>APPROVED: v013-p2-s7</code> is required before
+        <code>v013-p2-s8 - Record evidence log</code>. No live FAIL scanner, automatic fix runner, UI-triggered checker, runtime route, API route, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p2-evidence-log-panel" aria-labelledby="v013-p2-evidence-log-title" data-v013-p2-evidence-log="static-v013-p2-evidence-log-no-runtime">
+      <h2 id="v013-p2-evidence-log-title">v013 Phase 2 evidence log</h2>
+      <p>
+        This slice records the Phase 2 evidence log after the FAIL-results review slice.
+        It is a static evidence record only: no live evidence logger, database, UI-triggered checker, runtime route, API route, or automation is built.
+      </p>
+
+      <div class="v013-p2-evidence-log-grid" aria-label="v013 Phase 2 evidence log cards">
+        <article class="v013-p2-evidence-log-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s7 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-evidence-log-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s8 records the evidence log for Phase 2.</p>
+        </article>
+
+        <article class="v013-p2-evidence-log-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s8_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-evidence-log-card">
+          <strong>Next owner gate</strong>
+          <p>v013-p2-s9 - Owner evidence review gate</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-evidence-log-list">
+        <li>Evidence recorded: required checks list, docs existence checks, route/file existence checks, required text checks, JSON validity checks, smoke run record, and FAIL-results review.</li>
+        <li>Evidence log remains static, readable, and owner-reviewed.</li>
+        <li>No live evidence feed, evidence database, automatic evidence logger, or acceptance automation is built.</li>
+        <li>Passing checks alone does not approve this slice.</li>
+      </ol>
+
+      <div class="v013-p2-evidence-log-note">
+        Evidence log review is static and owner-gated. <code>APPROVED: v013-p2-s8</code> is required before
+        <code>v013-p2-s9 - Owner evidence review gate</code>. No live evidence logger, UI-triggered checker, runtime route, API route, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p2-owner-evidence-review-gate-panel" aria-labelledby="v013-p2-owner-evidence-review-gate-title" data-v013-p2-owner-evidence-review-gate="static-v013-p2-owner-evidence-review-gate-no-runtime">
+      <h2 id="v013-p2-owner-evidence-review-gate-title">v013 Phase 2 owner evidence review gate</h2>
+      <p>
+        This slice adds the owner evidence review gate for the Phase 2 evidence and smoke-check track.
+        It is a static owner-gated review record only: no live evidence logger, checker runner, runtime route, API route, or automation is built.
+      </p>
+
+      <div class="v013-p2-owner-evidence-review-gate-grid" aria-label="v013 Phase 2 owner evidence review gate cards">
+        <article class="v013-p2-owner-evidence-review-gate-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s8 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-owner-evidence-review-gate-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s9 is the owner evidence review gate.</p>
+        </article>
+
+        <article class="v013-p2-owner-evidence-review-gate-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s9_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-owner-evidence-review-gate-card">
+          <strong>Required approval phrase</strong>
+          <p>APPROVED: v013-p2-s9</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-owner-evidence-review-gate-list">
+        <li>Evidence is owner-review only until Thor explicitly approves this slice.</li>
+        <li>Passing checks alone does not approve this gate.</li>
+        <li>AI must not approve this gate.</li>
+        <li>Checker scripts must not approve this gate.</li>
+        <li>The next phase does not begin automatically.</li>
+      </ol>
+
+      <div class="v013-p2-owner-evidence-review-gate-note">
+        Owner evidence review remains static and owner-gated. APPROVED: v013-p2-s9 is required before
+        v013-p3-s1 - Review all phase evidence. No live evidence logger, UI-triggered checker, runtime route, API route, or automation is built in this slice.
+      </div>
+    </section>
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -3535,7 +3711,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v013-p2-s5 JSON validity checks</p>
+      Market Manager Platform · Master System · v013-p2-s9 owner evidence review gate</p>
   </main>
 </body>
 </html>

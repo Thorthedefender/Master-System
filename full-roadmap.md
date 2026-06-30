@@ -17589,3 +17589,125 @@ Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
 The slice manifest remains under Manifest json and no root-level slice manifest is added.
 
 No live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+## v013-p2-s6 - Run smoke checks
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s6
+
+Previous owner-approved slice: v013-p2-s5
+
+Next slice after owner approval: v013-p2-s7 - Fix any FAIL results
+
+Mode: static-v013-p2-run-smoke-checks-no-runtime
+
+This slice adds smoke check run visibility for the static Phase 2 evidence and smoke-check track.
+
+Smoke check commands listed:
+
+```text
+.\scripts\master_system_v013_p2_s6_check.cmd
+.\scripts\master_system_smoke_check.cmd
+.\scripts\master_system_v01_check.cmd
+```
+
+Expected result:
+
+```text
+RESULT: PASS
+```
+
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+## v013-p2-s7 - Fix any FAIL results
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s7
+
+Previous owner-approved slice: v013-p2-s6
+
+Next slice after owner approval: v013-p2-s8 - Record evidence log
+
+Mode: static-v013-p2-fail-results-review-no-runtime
+
+This slice records Phase 2 FAIL-result handling after the run-smoke-checks slice was approved.
+
+FAIL-results review added:
+
+```text
+No blocking FAIL results are carried forward.
+If RESULT: FAIL appears, stop and make a reviewed fix patch before moving forward.
+Previous checker fixes remain carried forward.
+Passing checks alone does not approve this slice.
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live FAIL scanner, automatic fix runner, live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+
+## v013-p2-s8 - Record evidence log
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s8
+
+Previous owner-approved slice: v013-p2-s7
+
+Next slice after owner approval: v013-p2-s9 - Owner evidence review gate
+
+Mode: static-v013-p2-evidence-log-no-runtime
+
+This slice records the static Phase 2 evidence log after the FAIL-results review slice.
+
+Evidence log records:
+
+```text
+Required checks list
+Docs existence checks
+Route/file existence checks
+Required text checks
+JSON validity checks
+Smoke run record
+FAIL-results review
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live evidence logger, evidence database, live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s9 - Owner evidence review gate
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s9
+
+Previous owner-approved slice: v013-p2-s8
+
+Next slice after owner approval: v013-p3-s1 - Review all phase evidence
+
+Mode: static-v013-p2-owner-evidence-review-gate-no-runtime
+
+This slice adds the owner evidence review gate for the static Phase 2 evidence and smoke-check track.
+
+Owner evidence review gate records:
+
+```text
+APPROVED: v013-p2-s9
+Passing checks alone does not approve this gate.
+AI must not approve this gate.
+Checker scripts must not approve this gate.
+The next phase does not begin automatically.
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live evidence logger, evidence database, live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.

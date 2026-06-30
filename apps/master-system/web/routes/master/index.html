@@ -3289,6 +3289,241 @@
       </div>
     </section>
 
+
+    <section class="v013-p2-required-checks-panel" aria-labelledby="v013-p2-required-checks-title" data-v013-p2-required-checks="static-v013-p2-required-checks-list-no-runtime">
+      <h2 id="v013-p2-required-checks-title">v013 Phase 2 required checks list</h2>
+      <p>
+        This slice starts the Phase 2 evidence and smoke-check track by listing the required checks for the static Dev Dashboard roadmap visibility scaffold.
+        The list is visible, readable, owner-gated, and direct-file safe. It does not run checks from the page and does not enable runtime dashboard behavior.
+      </p>
+
+      <div class="v013-p2-required-checks-grid" aria-label="v013 Phase 2 required check cards">
+        <article class="v013-p2-required-checks-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p1-s12 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-required-checks-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s1 lists the required checks for Phase 2 review.</p>
+        </article>
+
+        <article class="v013-p2-required-checks-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s1_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-required-checks-card">
+          <strong>Next check slice</strong>
+          <p>v013-p2-s2 - Add docs existence checks</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-required-checks-list">
+        <li>Required check: docs existence checks.</li>
+        <li>Required check: route/file existence checks.</li>
+        <li>Required check: required text checks.</li>
+        <li>Required check: JSON validity checks.</li>
+        <li>Required check: smoke command visibility checks.</li>
+        <li>Required check: evidence log checks.</li>
+        <li>Required check: owner evidence review gate checks.</li>
+        <li>Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+        <li>Passing checks alone does not approve this slice.</li>
+      </ol>
+
+      <div class="v013-p2-required-checks-note">
+        Required-check list only. <code>APPROVED: v013-p2-s1</code> is required before
+        <code>v013-p2-s2 - Add docs existence checks</code>. No Dev Dashboard runtime, live checker runner, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p2-docs-existence-panel" aria-labelledby="v013-p2-docs-existence-title" data-v013-p2-docs-existence="static-v013-p2-docs-existence-checks-no-runtime">
+      <h2 id="v013-p2-docs-existence-title">v013 Phase 2 docs existence checks</h2>
+      <p>
+        This slice adds static docs existence check visibility for the Phase 2 evidence and smoke-check track.
+        The page lists the documentation files that must exist for review, but it does not run checks from the page and does not enable runtime dashboard behavior.
+      </p>
+
+      <div class="v013-p2-docs-existence-grid" aria-label="v013 Phase 2 docs existence check cards">
+        <article class="v013-p2-docs-existence-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s1 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-docs-existence-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s2 adds docs existence checks for Phase 2 review.</p>
+        </article>
+
+        <article class="v013-p2-docs-existence-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s2_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-docs-existence-card">
+          <strong>Next check slice</strong>
+          <p>v013-p2-s3 - Add route/file existence checks</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-docs-existence-list">
+        <li>Docs existence check: docs/checks/v013-p2-s1-required-checks-list.md exists.</li>
+        <li>Docs existence check: docs/checks/v013-p2-s2-docs-existence-checks.md exists.</li>
+        <li>Docs existence check: docs/reviews/v013-p2-s2-docs-existence-review.md exists.</li>
+        <li>Docs existence check: docs/smoke/v013-p2-s2-docs-existence-check.md exists.</li>
+        <li>Docs existence check: docs/progress/v013-p2-s2-evidence.md exists.</li>
+        <li>Docs existence check: docs/acceptance-tests/v013-p2-s2.md exists.</li>
+        <li>Docs existence check: docs/dev-prompts/v013-p2-s2.md exists.</li>
+        <li>Docs existence check: docs/patches/v013-p2-s2-patch-readme.md exists.</li>
+        <li>Docs existence check: Manifest json/v013-p2-s2-manifest.json exists.</li>
+        <li>Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+      </ol>
+
+      <div class="v013-p2-docs-existence-note">
+        Docs existence checks only. <code>APPROVED: v013-p2-s2</code> is required before
+        <code>v013-p2-s3 - Add route/file existence checks</code>. No live checker runner, UI-triggered checker, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p2-route-file-existence-panel" aria-labelledby="v013-p2-route-file-existence-title" data-v013-p2-route-file-existence="static-v013-p2-route-file-existence-checks-no-runtime">
+      <h2 id="v013-p2-route-file-existence-title">v013 Phase 2 route/file existence checks</h2>
+      <p>
+        This slice adds static route and file existence check visibility for the Phase 2 evidence and smoke-check track.
+        The page lists the direct-file static route artifacts that must exist for review, but it does not create a localhost route, start a router, or run checks from the page.
+      </p>
+
+      <div class="v013-p2-route-file-existence-grid" aria-label="v013 Phase 2 route and file existence check cards">
+        <article class="v013-p2-route-file-existence-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s2 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-route-file-existence-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s3 adds route/file existence checks for Phase 2 review.</p>
+        </article>
+
+        <article class="v013-p2-route-file-existence-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s3_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-route-file-existence-card">
+          <strong>Next check slice</strong>
+          <p>v013-p2-s4 - Add required text checks</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-route-file-existence-list">
+        <li>Route/file existence check: apps/master-system/web/routes/master/index.html exists.</li>
+        <li>Route/file existence check: docs/ui/v013-p2-s3-master-home-route-file-existence-checks.md exists.</li>
+        <li>Route/file existence check: docs/checks/v013-p2-s3-route-file-existence-checks.md exists.</li>
+        <li>Route/file existence check: scripts/master_system_v013_p2_s3_check.cmd exists.</li>
+        <li>Route/file existence check: scripts/master_system_v013_p2_s3_check.ps1 exists.</li>
+        <li>Route/file existence check: Manifest json/v013-p2-s3-manifest.json exists.</li>
+        <li>Direct-file static route only: no localhost route is created.</li>
+        <li>Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+      </ol>
+
+      <div class="v013-p2-route-file-existence-note">
+        Route/file existence checks only. <code>APPROVED: v013-p2-s3</code> is required before
+        <code>v013-p2-s4 - Add required text checks</code>. No localhost route, runtime router, live checker runner, UI-triggered checker, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p2-required-text-panel" aria-labelledby="v013-p2-required-text-title" data-v013-p2-required-text="static-v013-p2-required-text-checks-no-runtime">
+      <h2 id="v013-p2-required-text-title">v013 Phase 2 required text checks</h2>
+      <p>
+        This slice adds static required text check visibility for the Phase 2 evidence and smoke-check track.
+        The page lists the review text that must remain present for owner inspection, but it does not run checks from the page and does not enable runtime dashboard behavior.
+      </p>
+
+      <div class="v013-p2-required-text-grid" aria-label="v013 Phase 2 required text check cards">
+        <article class="v013-p2-required-text-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s3 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-required-text-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s4 adds required text checks for Phase 2 review.</p>
+        </article>
+
+        <article class="v013-p2-required-text-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s4_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-required-text-card">
+          <strong>Next check slice</strong>
+          <p>v013-p2-s5 - Add JSON validity checks</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-required-text-list">
+        <li>Required text check: MY EYES ONLY.</li>
+        <li>Required text check: Static / Read-only / No live data.</li>
+        <li>Required text check: No Dev Dashboard runtime.</li>
+        <li>Required text check: No localhost route is created.</li>
+        <li>Required text check: Passing checks alone does not approve this slice.</li>
+        <li>Required text check: Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+      </ol>
+
+      <div class="v013-p2-required-text-note">
+        Required text checks only. <code>APPROVED: v013-p2-s4</code> is required before
+        <code>v013-p2-s5 - Add JSON validity checks</code>. No live checker runner, UI-triggered checker, runtime route, API route, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p2-json-validity-panel" aria-labelledby="v013-p2-json-validity-title" data-v013-p2-json-validity="static-v013-p2-json-validity-checks-no-runtime">
+      <h2 id="v013-p2-json-validity-title">v013 Phase 2 JSON validity checks</h2>
+      <p>
+        This slice adds static JSON validity check visibility for the Phase 2 evidence and smoke-check track.
+        The page lists the JSON files that must parse cleanly for owner review, but it does not run checks from the page and does not enable runtime dashboard behavior.
+      </p>
+
+      <div class="v013-p2-json-validity-grid" aria-label="v013 Phase 2 JSON validity check cards">
+        <article class="v013-p2-json-validity-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p2-s4 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p2-json-validity-card">
+          <strong>Current review slice</strong>
+          <p>v013-p2-s5 adds JSON validity checks for Phase 2 review.</p>
+        </article>
+
+        <article class="v013-p2-json-validity-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p2_s5_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p2-json-validity-card">
+          <strong>Next check slice</strong>
+          <p>v013-p2-s6 - Run smoke checks</p>
+        </article>
+      </div>
+
+      <ol class="v013-p2-json-validity-list">
+        <li>JSON validity check: full-roadmap.json parses as JSON.</li>
+        <li>JSON validity check: Manifest json/v013-p2-s1-manifest.json parses as JSON.</li>
+        <li>JSON validity check: Manifest json/v013-p2-s2-manifest.json parses as JSON.</li>
+        <li>JSON validity check: Manifest json/v013-p2-s3-manifest.json parses as JSON.</li>
+        <li>JSON validity check: Manifest json/v013-p2-s4-manifest.json parses as JSON.</li>
+        <li>JSON validity check: Manifest json/v013-p2-s5-manifest.json parses as JSON.</li>
+        <li>Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+      </ol>
+
+      <div class="v013-p2-json-validity-note">
+        JSON validity checks only. <code>APPROVED: v013-p2-s5</code> is required before
+        <code>v013-p2-s6 - Run smoke checks</code>. No live checker runner, UI-triggered checker, runtime route, API route, or automation is built in this slice.
+      </div>
+    </section>
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -3300,7 +3535,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v013-p1-s12 owner approval gate</p>
+      Market Manager Platform · Master System · v013-p2-s5 JSON validity checks</p>
   </main>
 </body>
 </html>

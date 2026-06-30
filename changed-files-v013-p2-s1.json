@@ -1,0 +1,27 @@
+{
+  "slice": "v013-p2-s1",
+  "changed_files": [
+    "README.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "PATCH-INSTRUCTIONS-v013-p2-s1.md",
+    "PATCH-README-v013-p2-s1.md",
+    "changed-files-v013-p2-s1.json",
+    "Manifest json/v013-p2-s1-manifest.json",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "scripts/master_system_v013_p2_s1_check.cmd",
+    "scripts/master_system_v013_p2_s1_check.ps1",
+    "docs/acceptance-tests/v013-p2-s1.md",
+    "docs/dev-prompts/v013-p2-s1.md",
+    "docs/patches/v013-p2-s1-patch-readme.md",
+    "docs/progress/v013-p2-s1-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v013-p2-s1-required-checks-review.md",
+    "docs/smoke/v013-p2-s1-required-checks-check.md",
+    "docs/ui/v013-p2-s1-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v013-p2-s1-master-home-required-checks.md",
+    "docs/checks/v013-p2-s1-required-checks-list.md",
+    "apps/master-system/web/routes/master/index.html"
+  ]
+}

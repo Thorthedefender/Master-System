@@ -44,12 +44,12 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 
 ```text
 Version track: v013 / v0.1.3
-Current phase: v013-p1 - Build/update increment
-Current slice: v013-p1-s7
-Next planned slice: v013-p1-s8 - Add smoke/acceptance checks
+Current phase: v013-p2 - Evidence and smoke checks
+Current slice: v013-p2-s5
+Next planned slice: v013-p2-s6 - Run smoke checks
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 Phase 1 fallback/error copy layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 Phase 2 JSON validity checks layer.
 
 ## Static Preview
 
@@ -746,3 +746,59 @@ The /master direct-file static page now includes a Phase 1 owner approval gate p
 Passing checks alone does not approve this gate. AI must not approve this gate. Checker scripts must not approve this gate. The next phase does not begin automatically.
 
 No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data connection, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s1 Current State
+
+```text
+v013-p1-s12 = owner-approved
+v013-p2-s1 = current review slice
+v013-p2-s2 - Add docs existence checks = next owner-gated slice
+```
+
+This slice lists the required Phase 2 checks only. It does not build a live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, server route, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag.
+
+
+## v013-p2-s3 Current State
+
+Status: ready for Thor review
+
+v013-p2-s2 = owner-approved
+
+v013-p2-s3 = current review slice
+
+v013-p2-s4 - Add required text checks = next owner-gated slice
+
+Mode: static-v013-p2-route-file-existence-checks-no-runtime
+
+Route/file existence checks are static repository checks only. No localhost route, runtime router, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s4 Current State
+
+Status: ready for Thor review
+
+v013-p2-s3 = owner-approved
+
+v013-p2-s4 = current review slice
+
+v013-p2-s5 - Add JSON validity checks = next owner-gated slice
+
+Mode: static-v013-p2-required-text-checks-no-runtime
+
+Required text checks are static repository checks only. No live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v013-p2-s5 Current State
+
+Status: ready for Thor review
+
+v013-p2-s4 = owner-approved
+
+v013-p2-s5 = current review slice
+
+v013-p2-s6 - Run smoke checks = next owner-gated slice
+
+Mode: static-v013-p2-json-validity-checks-no-runtime
+
+JSON validity checks are static repository checks only. No live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.

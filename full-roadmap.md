@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p1-s12
-Title: Owner approval gate
+Current slice: v013-p2-s3
+Title: Add docs existence checks
 Status: ready for Thor review
-Next required action: Owner may approve v013-p1-s12, then proceed to v013-p2-s1 - List required checks
+Next required action: Owner may approve v013-p2-s3, then proceed to v013-p2-s4 - Add required text checks
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -17418,3 +17418,174 @@ Thor approval is required before beginning v013-p2-s1.
 The slice manifest remains under Manifest json and no root-level slice manifest is added.
 
 No Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s1 - List required checks
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s1
+
+Previous owner-approved slice: v013-p1-s12
+
+Next slice after owner approval: v013-p2-s2 - Add docs existence checks
+
+Mode: static-v013-p2-required-checks-list-no-runtime
+
+This slice starts v013 Phase 2 by listing the required checks for the static Dev Dashboard roadmap visibility scaffold.
+
+Required check categories:
+
+```text
+docs existence checks
+route/file existence checks
+required text checks
+JSON validity checks
+smoke command visibility checks
+evidence log checks
+owner evidence review gate checks
+```
+
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s2 - Add docs existence checks
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s2
+
+Previous owner-approved slice: v013-p2-s2
+
+Next slice after owner approval: v013-p2-s3 - Add route/file existence checks
+
+Mode: static-v013-p2-docs-existence-checks-no-runtime
+
+This slice adds static docs existence checks for the Phase 2 evidence and smoke-check track.
+
+Docs existence checks added:
+
+```text
+docs/checks/v013-p2-s1-required-checks-list.md
+docs/checks/v013-p2-s2-docs-existence-checks.md
+docs/ui/v013-p2-s2-master-home-docs-existence-checks.md
+docs/reviews/v013-p2-s2-docs-existence-review.md
+docs/smoke/v013-p2-s2-docs-existence-check.md
+docs/progress/v013-p2-s2-evidence.md
+docs/acceptance-tests/v013-p2-s2.md
+docs/dev-prompts/v013-p2-s2.md
+docs/patches/v013-p2-s2-patch-readme.md
+Manifest json/v013-p2-s2-manifest.json
+```
+
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s3 - Add route/file existence checks
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s3
+
+Previous owner-approved slice: v013-p2-s2
+
+Next slice after owner approval: v013-p2-s4 - Add required text checks
+
+Mode: static-v013-p2-route-file-existence-checks-no-runtime
+
+This slice adds route/file existence checks for the static Phase 2 evidence and smoke-check track.
+
+Route/file existence checks added:
+
+```text
+apps/master-system/web/routes/master/index.html
+docs/ui/v013-p2-s3-master-home-route-file-existence-checks.md
+docs/checks/v013-p2-s3-route-file-existence-checks.md
+docs/reviews/v013-p2-s3-route-file-existence-review.md
+docs/smoke/v013-p2-s3-route-file-existence-check.md
+docs/progress/v013-p2-s3-evidence.md
+docs/acceptance-tests/v013-p2-s3.md
+docs/dev-prompts/v013-p2-s3.md
+docs/patches/v013-p2-s3-patch-readme.md
+scripts/master_system_v013_p2_s3_check.cmd
+scripts/master_system_v013_p2_s3_check.ps1
+Manifest json/v013-p2-s3-manifest.json
+```
+
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s4 - Add required text checks
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s4
+
+Previous owner-approved slice: v013-p2-s3
+
+Next slice after owner approval: v013-p2-s5 - Add JSON validity checks
+
+Mode: static-v013-p2-required-text-checks-no-runtime
+
+This slice adds required text checks for the static Phase 2 evidence and smoke-check track.
+
+Required text checks added:
+
+```text
+MY EYES ONLY
+Static / Read-only / No live data
+No Dev Dashboard runtime
+No localhost route is created
+Passing checks alone does not approve this slice
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward
+```
+
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p2-s5 - Add JSON validity checks
+
+Status: ready for Thor review
+
+Current review slice: v013-p2-s5
+
+Previous owner-approved slice: v013-p2-s4
+
+Next slice after owner approval: v013-p2-s6 - Run smoke checks
+
+Mode: static-v013-p2-json-validity-checks-no-runtime
+
+This slice adds JSON validity checks for the static Phase 2 evidence and smoke-check track.
+
+JSON validity checks added:
+
+```text
+full-roadmap.json
+Manifest json/v013-p2-s1-manifest.json
+Manifest json/v013-p2-s2-manifest.json
+Manifest json/v013-p2-s3-manifest.json
+Manifest json/v013-p2-s4-manifest.json
+Manifest json/v013-p2-s5-manifest.json
+```
+
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.

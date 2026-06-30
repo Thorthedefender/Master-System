@@ -1,0 +1,38 @@
+{
+  "slice": "v013-p2-s4",
+  "title": "Add required text checks",
+  "status": "ready_for_thor_review",
+  "previous_owner_approved_slice": "v013-p2-s3",
+  "next_slice": "v013-p2-s5 - Add JSON validity checks",
+  "mode": "static-v013-p2-required-text-checks-no-runtime",
+  "files_added_or_updated": [
+    "apps/master-system/web/routes/master/index.html",
+    "docs/ui/v013-p2-s4-master-home-required-text-checks.md",
+    "docs/checks/v013-p2-s4-required-text-checks.md",
+    "docs/reviews/v013-p2-s4-required-text-review.md",
+    "docs/smoke/v013-p2-s4-required-text-check.md",
+    "docs/progress/v013-p2-s4-evidence.md",
+    "docs/acceptance-tests/v013-p2-s4.md",
+    "docs/dev-prompts/v013-p2-s4.md",
+    "docs/patches/v013-p2-s4-patch-readme.md",
+    "scripts/master_system_v013_p2_s4_check.cmd",
+    "scripts/master_system_v013_p2_s4_check.ps1",
+    "Manifest json/v013-p2-s4-manifest.json"
+  ],
+  "safety": {
+    "live_checker_runner_built": false,
+    "ui_triggered_check_runner_built": false,
+    "acceptance_automation_built": false,
+    "dev_dashboard_runtime_built": false,
+    "runtime_dashboard_built": false,
+    "localhost_route_built": false,
+    "runtime_router_built": false,
+    "runtime_server_built": false,
+    "api_route_added": false,
+    "javascript_added": false,
+    "enabled_controls_added": false,
+    "command_runner_added": false,
+    "live_data_connected": false,
+    "automation_enabled": false
+  }
+}

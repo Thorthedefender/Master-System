@@ -17827,3 +17827,31 @@ No root-level v013-p3-s4-manifest.json added
 The slice manifest remains under Manifest json and no root-level slice manifest is added.
 
 No roadmap auto-advance, manifest auto-writer, live checker runner, UI-triggered checker, automated acceptance, evidence database, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+## v013-p3-s5 - Update release notes
+
+Status: ready for Thor review
+
+Current review slice: v013-p3-s5
+
+Previous owner-approved slice: v013-p3-s4
+
+Next slice after owner approval: v013-p3-s6 - Add rollback/rescue summary
+
+Mode: static-v013-p3-release-notes-update-no-runtime
+
+This slice updates static release notes for the v013 Phase 3 closeout track.
+
+Release notes update records:
+
+```text
+docs/releases/v013-p3-s5-release-notes.md added
+docs/releases/v0.1.0-notes.md updated with v013-p3-s5
+README.md aligned to v013-p3-s5
+Manifest json/v013-p3-s5-manifest.json added
+No root-level v013-p3-s5-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No release publish, deployment, GitHub push, Git tag, runtime route, API route, command runner, JavaScript behavior, enabled controls, live data, automation, or runtime behavior is added.

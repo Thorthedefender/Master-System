@@ -895,3 +895,17 @@ v013-p3-s4 - Update roadmap and manifests = next owner-gated slice
 Mode: static-v013-p3-fail-results-review-no-runtime
 
 FAIL-results review is static repository evidence only. No blocking FAIL results are carried forward in the packaged static repository state. If RESULT: FAIL appears locally, advancement stops until a small reviewed fix patch resolves it. No live FAIL scanner, automatic fix runner, live checker runner, UI-triggered checker, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+## v013-p3-s5 Current State
+
+Status: ready for Thor review
+
+v013-p3-s4 = owner-approved
+
+v013-p3-s5 = current review slice
+
+v013-p3-s6 - Add rollback/rescue summary = next owner-gated slice
+
+Mode: static-v013-p3-release-notes-update-no-runtime
+
+Release notes updates are static repository evidence only. docs/releases/v013-p3-s5-release-notes.md is added and docs/releases/v0.1.0-notes.md is updated. No release publish, deployment, GitHub push, Git tag, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is performed.

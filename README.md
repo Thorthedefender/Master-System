@@ -43,13 +43,13 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 ## Current Status
 
 ```text
-Version track: v013 / v0.1.3
-Current phase: v013-p3 - Rollback and lock
-Current slice: v013-p3-s8
-Next planned slice: v014-p0-s1 - List docs existence checks
+Version track: v014 / v0.1.4
+Current phase: v014-p0 - Smoke check scope planning
+Current slice: v014-p0-s7
+Next planned slice: v014-p1-s1 - Add docs existence checks
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 Phase 3 phase/version lock layer.
+The current work is a static, read-only, no-live-data Master System page with a v014 Phase 0 owner smoke-scope gate layer.
 
 ## Static Preview
 
@@ -103,6 +103,11 @@ v013 Phase 3 release notes update panel
 v013 Phase 3 rollback/rescue summary panel
 v013 Phase 3 owner decision record panel
 v013 Phase 3 phase/version lock panel
+v014 Phase 0 docs existence checks list panel
+v014 Phase 0 route/file existence checks list panel
+v014 Phase 0 README/foundation anchors list panel
+v014 Phase 0 roadmap expansion checks list panel
+v014 Phase 0 placeholder tracker checks list panel
 ```
 
 ## What Does Not Exist Yet
@@ -955,3 +960,106 @@ docs/ui/v013-p3-s7-master-home-previous-index-snapshot.html.txt
 ```
 
 No phase/version lock, release publish, deployment, GitHub push, Git tag, runtime route, API route, command runner, JavaScript behavior, enabled controls, live data, or automation was added.
+
+
+
+## v014-p0-s1 Current State
+
+Status: ready for Thor review
+
+v013-p3-s8 = owner-approved
+
+v014-p0-s1 = current review slice
+
+v014-p0-s2 - List route/file existence checks = next owner-gated slice
+
+Mode: static-v014-p0-docs-existence-checks-list-no-runtime
+
+Docs existence check listing is static repository evidence only. docs/ui/v014-p0-s1-master-home-docs-existence-checks.md lists the documentation targets for later v014 checker-update slices, and docs/ui/v014-p0-s1-master-home-previous-index-snapshot.html.txt records the prior static page. This slice records APPROVED: v013-p3-s8 and starts v014 only because Thor explicitly requested v014-p0-s1.
+
+No live checker runner, UI-triggered checker, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+
+## v014-p0-s2 Current State
+
+Status: ready for Thor review
+
+v014-p0-s1 = owner-approved
+
+v014-p0-s2 = current review slice
+
+v014-p0-s3 - List required README and foundation anchors = next owner-gated slice
+
+Mode: static-v014-p0-route-file-existence-checks-list-no-runtime
+
+Route/file existence check listing is static repository evidence only. docs/ui/v014-p0-s2-master-home-route-file-existence-checks.md lists current static route HTML files and route contract files for later v014 checker-update slices, and docs/ui/v014-p0-s2-master-home-previous-index-snapshot.html.txt records the prior static page. This slice records APPROVED: v014-p0-s1 and moves the active review gate to v014-p0-s2.
+
+No live checker runner, UI-triggered checker, route crawler, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+## v014-p0-s3 Current State
+
+Status: ready for Thor review
+
+v014-p0-s2 = owner-approved
+
+v014-p0-s3 = current review slice
+
+v014-p0-s4 - List roadmap expansion checks = next owner-gated slice
+
+Mode: static-v014-p0-readme-foundation-anchors-list-no-runtime
+
+README/foundation anchor listing is static repository evidence only. docs/ui/v014-p0-s3-master-home-readme-foundation-anchors.md lists required README anchors and foundation anchors for later v014 checker-update slices, and docs/ui/v014-p0-s3-master-home-previous-index-snapshot.html.txt records the prior static page. This slice records APPROVED: v014-p0-s2 and moves the active review gate to v014-p0-s3.
+
+No live checker runner, UI-triggered checker, route crawler, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+
+
+## v014-p0-s4 Current State
+
+Status: ready for Thor review
+
+v014-p0-s3 = owner-approved
+
+v014-p0-s4 = current review slice
+
+v014-p0-s5 - List placeholder tracker checks = current owner-gated slice
+v014-p0-s6 - Define PASS/FAIL output cleanup rules = next owner-gated slice
+
+Mode: static-v014-p0-roadmap-expansion-checks-list-no-runtime
+
+Roadmap expansion check listing is static repository evidence only. docs/ui/v014-p0-s4-master-home-roadmap-expansion-checks.md lists roadmap expansion metadata targets for later v014 checker-update slices, and docs/ui/v014-p0-s4-master-home-previous-index-snapshot.html.txt records the prior static page. This slice records APPROVED: v014-p0-s3 and moves the active review gate to v014-p0-s4.
+
+No live checker runner, UI-triggered checker, roadmap parser, route crawler, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+## v014-p0-s6 Current State
+
+Status: ready for Thor review
+
+v014-p0-s5 = owner-approved
+
+v014-p0-s6 = current review slice
+
+v014-p0-s7 - Owner smoke-scope gate = next owner-gated slice
+
+Mode: static-v014-p0-pass-fail-output-cleanup-rules-no-runtime
+
+PASS/FAIL output cleanup rules are static repository evidence only. docs/ui/v014-p0-s6-master-home-pass-fail-output-cleanup-rules.md defines the future checker output cleanup rules for later v014 checker-update slices, and docs/ui/v014-p0-s6-master-home-previous-index-snapshot.html.txt records the prior static page. This slice records APPROVED: v014-p0-s5 and moves the active review gate to v014-p0-s6.
+
+No live checker runner, UI-triggered checker, checker output formatter implementation, parser rewrite, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+## v014-p0-s7 Current State
+
+Status: ready for Thor review
+
+v014-p0-s6 = owner-approved
+
+v014-p0-s7 = current review slice
+
+v014-p1-s1 - Add docs existence checks = next owner-gated slice
+
+Mode: static-v014-p0-owner-smoke-scope-gate-no-runtime
+
+The owner smoke-scope gate is static repository evidence only. docs/ui/v014-p0-s7-master-home-owner-smoke-scope-gate.md and docs/governance/v014-p0-s7-owner-smoke-scope-gate.md define what the next smoke-check update phase is allowed to cover after Thor approves this gate. This slice records APPROVED: v014-p0-s6, moves the active review gate to v014-p0-s7, and keeps v014 Phase 1 locked until explicit owner approval.
+
+No live checker runner, UI-triggered checker, checker implementation change, checker output formatter implementation, parser rewrite, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+

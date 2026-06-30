@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p3-s8
-Title: Lock phase/version
+Current slice: v014-p0-s7
+Title: Owner smoke-scope gate
 Status: ready for Thor review
-Next required action: Owner may approve v013-p3-s8, then proceed to v014-p0-s1 - List docs existence checks
+Next required action: Owner may approve v014-p0-s7, then proceed to v014-p1-s1 - Add docs existence checks
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -17917,7 +17917,7 @@ No phase/version lock, release publish, deployment, GitHub push, Git tag, runtim
 
 ## v013-p3-s8 - Lock phase/version
 
-Status: ready for Thor review
+Status: owner-approved
 
 Current review slice: v013-p3-s8
 
@@ -17945,3 +17945,230 @@ v013 is locked for owner review complete through v013-p3-s7. v014 is prepared an
 The slice manifest remains under Manifest json and no root-level slice manifest is added.
 
 No release publish, deployment, GitHub push, Git tag, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, rollback script execution, automatic rollback, live rescue runner, UI file overwrite, or runtime behavior is added.
+
+
+
+## v014-p0-s1 - List docs existence checks
+
+Status: owner-approved
+
+Current review slice: v014-p0-s1
+
+Previous owner-approved slice: v013-p3-s8
+
+Next slice after owner approval: v014-p0-s2 - List route/file existence checks
+
+Mode: static-v014-p0-docs-existence-checks-list-no-runtime
+
+This slice starts the v014 smoke-check and acceptance-evidence polish track by listing documentation existence targets for later checker updates.
+
+Docs existence check list records:
+
+```text
+docs/ui/v014-p0-s1-master-home-docs-existence-checks.md added
+docs/evidence/v014-p0-s1-docs-existence-checks-ledger.md added
+docs/ui/v014-p0-s1-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s1
+Manifest json/v014-p0-s1-manifest.json added
+No root-level v014-p0-s1-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+Docs existence checks are listed for owner review but are not converted into a live browser runner or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s2 - List route/file existence checks
+
+Status: owner-approved
+
+Current review slice: v014-p0-s2
+
+Previous owner-approved slice: v014-p0-s1
+
+Next slice after owner approval: v014-p0-s3 - List required README and foundation anchors
+
+Mode: static-v014-p0-route-file-existence-checks-list-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by listing static route HTML file targets and route contract file targets for later checker updates.
+
+Route/file existence check list records:
+
+```text
+docs/ui/v014-p0-s2-master-home-route-file-existence-checks.md added
+docs/evidence/v014-p0-s2-route-file-existence-checks-ledger.md added
+docs/ui/v014-p0-s2-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s2
+Manifest json/v014-p0-s2-manifest.json added
+No root-level v014-p0-s2-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+Route/file existence checks are listed for owner review but are not converted into a live browser runner, route crawler, or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s3 - List required README and foundation anchors
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s3
+
+Previous owner-approved slice: v014-p0-s2
+
+Next slice after owner approval: v014-p0-s4 - List roadmap expansion checks
+
+Mode: static-v014-p0-readme-foundation-anchors-list-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by listing required README text anchors and foundation anchors for later checker updates.
+
+README/foundation anchor list records:
+
+```text
+docs/ui/v014-p0-s3-master-home-readme-foundation-anchors.md added
+docs/evidence/v014-p0-s3-readme-foundation-anchors-ledger.md added
+docs/ui/v014-p0-s3-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s3
+Manifest json/v014-p0-s3-manifest.json added
+No root-level v014-p0-s3-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+README/foundation anchor checks are listed for owner review but are not converted into a live browser runner, README parser, route crawler, or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, README parser, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+
+## v014-p0-s4 - List roadmap expansion checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s4
+
+Previous owner-approved slice: v014-p0-s3
+
+Next slice after owner approval: v014-p0-s5 - List placeholder tracker checks
+
+Mode: static-v014-p0-roadmap-expansion-checks-list-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by listing roadmap expansion metadata targets for later checker updates.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p0-s4-master-home-roadmap-expansion-checks.md added
+docs/evidence/v014-p0-s4-roadmap-expansion-checks-ledger.md added
+docs/ui/v014-p0-s4-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s4
+Manifest json/v014-p0-s4-manifest.json added
+No root-level v014-p0-s4-manifest.json added
+```
+
+No live checker runner, UI-triggered checker, roadmap parser, route crawler, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag was added.
+
+
+## v014-p0-s5 Evidence
+
+- Static placeholder tracker checks list added to `/master`.
+- Evidence path: docs/evidence/v014-p0-s5-placeholder-tracker-checks-ledger.md.
+- Review path: docs/reviews/v014-p0-s5-placeholder-tracker-checks.md.
+- Smoke path: docs/smoke/v014-p0-s5-placeholder-tracker-checks-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p0-s5.md.
+- Manifest path: Manifest json/v014-p0-s5-manifest.json.
+- Current checker: .\scripts\master_system_v014_p0_s5_check.cmd.
+- Boundary: placeholder tracker checks listed only; no live checker runner, placeholder tracker parser, deferred tracker parser, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p0-s6 - Define PASS/FAIL output cleanup rules
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s6
+
+Previous owner-approved slice: v014-p0-s5
+
+Next slice after owner approval: v014-p0-s7 - Owner smoke-scope gate
+
+Mode: static-v014-p0-pass-fail-output-cleanup-rules-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by defining future PASS/FAIL output cleanup rules for checker readability and stale-expectation reduction.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p0-s6-master-home-pass-fail-output-cleanup-rules.md added
+docs/evidence/v014-p0-s6-pass-fail-output-cleanup-rules-ledger.md added
+docs/ui/v014-p0-s6-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s6
+Manifest json/v014-p0-s6-manifest.json added
+No root-level v014-p0-s6-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+PASS/FAIL output cleanup rules are defined for owner review but are not converted into a live checker output formatter, parser rewrite, UI-triggered checker, or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, checker output formatter implementation, parser rewrite, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s6 Evidence
+
+- Static PASS/FAIL output cleanup rules added to `/master`.
+- Evidence path: docs/evidence/v014-p0-s6-pass-fail-output-cleanup-rules-ledger.md.
+- Review path: docs/reviews/v014-p0-s6-pass-fail-output-cleanup-rules.md.
+- Smoke path: docs/smoke/v014-p0-s6-pass-fail-output-cleanup-rules-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p0-s6.md.
+- Manifest path: Manifest json/v014-p0-s6-manifest.json.
+- Current checker: .\scripts\master_system_v014_p0_s6_check.cmd.
+- Boundary: PASS/FAIL output cleanup rules defined only; no live checker runner, UI-triggered checker, checker output formatter implementation, parser rewrite, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p0-s7 - Owner smoke-scope gate
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s7
+
+Previous owner-approved slice: v014-p0-s6
+
+Next slice after owner approval: v014-p1-s1 - Add docs existence checks
+
+Mode: static-v014-p0-owner-smoke-scope-gate-no-runtime
+
+This slice completes the v014 Phase 0 smoke-scope planning gate by recording the owner-approved scope that later v014 Phase 1 smoke-check update slices are allowed to implement.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p0-s7-master-home-owner-smoke-scope-gate.md added
+docs/governance/v014-p0-s7-owner-smoke-scope-gate.md added
+docs/evidence/v014-p0-s7-owner-smoke-scope-gate-ledger.md added
+docs/ui/v014-p0-s7-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s7
+Manifest json/v014-p0-s7-manifest.json added
+No root-level v014-p0-s7-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The gate authorizes only the documented smoke-check update scope for later owner-gated slices. It does not implement those checks in this slice and does not approve Phase 1 automatically.
+
+No live checker runner, UI-triggered checker, checker implementation change, checker output formatter implementation, parser rewrite, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s7 Evidence
+
+- Static owner smoke-scope gate added to `/master`.
+- Gate path: docs/governance/v014-p0-s7-owner-smoke-scope-gate.md.
+- Evidence path: docs/evidence/v014-p0-s7-owner-smoke-scope-gate-ledger.md.
+- Review path: docs/reviews/v014-p0-s7-owner-smoke-scope-gate.md.
+- Smoke path: docs/smoke/v014-p0-s7-owner-smoke-scope-gate-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p0-s7.md.
+- Manifest path: Manifest json/v014-p0-s7-manifest.json.
+- Current checker: .\scripts/master_system_v014_p0_s7_check.cmd.
+- Boundary: owner smoke-scope gate only; no live checker runner, UI-triggered checker, checker implementation change, parser rewrite, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+

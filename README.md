@@ -44,12 +44,12 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 
 ```text
 Version track: v013 / v0.1.3
-Current phase: v013-p2 - Evidence and smoke checks
-Current slice: v013-p2-s7
-Next planned slice: v013-p2-s9 - Owner evidence review gate
+Current phase: v013-p3 - Rollback and lock
+Current slice: v013-p3-s4
+Next planned slice: v013-p3-s5 - Update release notes
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v013 Phase 2 FAIL-results review layer.
+The current work is a static, read-only, no-live-data Master System page with a v013 Phase 3 roadmap and manifest updates layer.
 
 ## Static Preview
 
@@ -96,6 +96,9 @@ v013 smoke/acceptance checks panel
 v013 roadmap/manifest update panel
 v013 owner approval gate panel
 v013 Phase 1 foundation confirmation panel
+v013 Phase 2 required checks and evidence panels
+v013 Phase 3 evidence, smoke, FAIL-review, and roadmap/manifest panels
+v013 Phase 3 roadmap and manifest updates panel
 ```
 
 ## What Does Not Exist Yet
@@ -847,3 +850,48 @@ v013-p3-s1 - Review all phase evidence = next owner-gated slice
 Mode: static-v013-p2-owner-evidence-review-gate-no-runtime
 
 Owner evidence review gate records are static repository evidence only. Passing checks alone does not approve this gate. AI and checker scripts must not approve this gate. The next phase does not begin automatically. No live evidence logger, evidence database, live checker runner, UI-triggered checker, automated acceptance, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v013-p3-s1 Current State
+
+Status: ready for Thor review
+
+v013-p2-s9 = owner-approved
+
+v013-p3-s1 = current review slice
+
+v013-p3-s2 - Run final smoke/regression checks = next owner-gated slice
+
+Mode: static-v013-p3-phase-evidence-review-no-runtime
+
+Phase evidence review is static repository evidence only. No live checker runner, UI-triggered checker, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v013-p3-s2 Current State
+
+Status: ready for Thor review
+
+v013-p3-s1 = owner-approved
+
+v013-p3-s2 = current review slice
+
+v013-p3-s3 - Fix any FAIL results = next owner-gated slice
+
+Mode: static-v013-p3-final-smoke-regression-checks-no-runtime
+
+Final smoke/regression checks are static repository evidence only. The current slice checker, aggregate smoke checker, and top-level v0.1 checker are recorded for owner review. No live checker runner, UI-triggered checker, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v013-p3-s3 Current State
+
+Status: ready for Thor review
+
+v013-p3-s2 = owner-approved
+
+v013-p3-s3 = current review slice
+
+v013-p3-s4 - Update roadmap and manifests = next owner-gated slice
+
+Mode: static-v013-p3-fail-results-review-no-runtime
+
+FAIL-results review is static repository evidence only. No blocking FAIL results are carried forward in the packaged static repository state. If RESULT: FAIL appears locally, advancement stops until a small reviewed fix patch resolves it. No live FAIL scanner, automatic fix runner, live checker runner, UI-triggered checker, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deploy, push, or tag is added.

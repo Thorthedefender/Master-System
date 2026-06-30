@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p2-s3
-Title: Add docs existence checks
+Current slice: v013-p3-s4
+Title: Update roadmap and manifests
 Status: ready for Thor review
-Next required action: Owner may approve v013-p2-s3, then proceed to v013-p2-s4 - Add required text checks
+Next required action: Owner may approve v013-p3-s4, then proceed to v013-p3-s5 - Update release notes
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -17711,3 +17711,119 @@ The next phase does not begin automatically.
 The slice manifest remains under Manifest json and no root-level slice manifest is added.
 
 No live evidence logger, evidence database, live checker runner, UI-triggered checker, automated acceptance, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p3-s1 - Review all phase evidence
+
+Status: ready for Thor review
+
+Current review slice: v013-p3-s1
+
+Previous owner-approved slice: v013-p2-s9
+
+Next slice after owner approval: v013-p3-s2 - Run final smoke/regression checks
+
+Mode: static-v013-p3-phase-evidence-review-no-runtime
+
+This slice reviews all static phase evidence before final smoke/regression checks.
+
+Phase evidence reviewed:
+
+```text
+v013-p0 planning/safety/evidence/gate record
+v013-p1 scaffold/evidence/gate record
+v013-p2 required checks/smoke/evidence/gate record
+```
+
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, evidence database, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p3-s2 - Run final smoke/regression checks
+
+Status: ready for Thor review
+
+Current review slice: v013-p3-s2
+
+Previous owner-approved slice: v013-p3-s1
+
+Next slice after owner approval: v013-p3-s3 - Fix any FAIL results
+
+Mode: static-v013-p3-final-smoke-regression-checks-no-runtime
+
+This slice records the final static smoke/regression check plan before FAIL-result review.
+
+Final smoke/regression checks recorded:
+
+```text
+.\scripts\master_system_v013_p3_s2_check.cmd
+.\scripts\master_system_smoke_check.cmd
+.\scripts\master_system_v01_check.cmd
+RESULT: PASS
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live checker runner, UI-triggered checker, automated acceptance, evidence database, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p3-s3 - Fix any FAIL results
+
+Status: ready for Thor review
+
+Current review slice: v013-p3-s3
+
+Previous owner-approved slice: v013-p3-s2
+
+Next slice after owner approval: v013-p3-s4 - Update roadmap and manifests
+
+Mode: static-v013-p3-fail-results-review-no-runtime
+
+This slice records the final FAIL-results review after the Phase 3 final smoke/regression check slice. No blocking FAIL results are carried forward in the packaged static repository state.
+
+FAIL-results review records:
+
+```text
+No blocking FAIL results are carried forward.
+Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.
+Previous checker fixes remain carried forward: v013-p0-s4-fix1, v013-p1-s1-fix1, v013-p1-s2-fix1, and v013-p1-s3-fix2.
+Final smoke/regression checks remain terminal-only and owner-reviewed.
+Passing checks alone does not approve this slice.
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No live FAIL scanner, automatic fix runner, live checker runner, UI-triggered checker, automated acceptance, evidence database, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.
+
+
+## v013-p3-s4 - Update roadmap and manifests
+
+Status: ready for Thor review
+
+Current review slice: v013-p3-s4
+
+Previous owner-approved slice: v013-p3-s3
+
+Next slice after owner approval: v013-p3-s5 - Update release notes
+
+Mode: static-v013-p3-roadmap-manifest-updates-no-runtime
+
+This slice updates static roadmap and manifest records after the Phase 3 FAIL-results review.
+
+Roadmap and manifest update records:
+
+```text
+full-roadmap.json aligned to v013-p3-s4
+full-roadmap.md aligned to v013-p3-s4
+README.md aligned to v013-p3-s4
+Manifest json/v013-p3-s4-manifest.json added
+No root-level v013-p3-s4-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+No roadmap auto-advance, manifest auto-writer, live checker runner, UI-triggered checker, automated acceptance, evidence database, Dev Dashboard runtime, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release, deployment, push, or tag is added.

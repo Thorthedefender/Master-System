@@ -3700,6 +3700,189 @@
       </div>
     </section>
 
+
+
+    <section class="v013-p3-phase-evidence-review-panel" aria-labelledby="v013-p3-phase-evidence-review-title" data-v013-p3-phase-evidence-review="static-v013-p3-phase-evidence-review-no-runtime">
+      <h2 id="v013-p3-phase-evidence-review-title">v013 Phase 3 phase evidence review</h2>
+      <p>
+        This slice reviews the static evidence carried forward from Phase 0 planning, Phase 1 scaffold framing,
+        and Phase 2 evidence/smoke checks. It is a static evidence review record only: no live checker runner,
+        runtime route, API route, evidence database, command runner, or automation is built.
+      </p>
+
+      <div class="v013-p3-phase-evidence-review-grid" aria-label="v013 Phase 3 evidence review cards">
+        <article class="v013-p3-phase-evidence-review-card">
+          <strong>Previous approved gate</strong>
+          <p>v013-p2-s9 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p3-phase-evidence-review-card">
+          <strong>Current review slice</strong>
+          <p>v013-p3-s1 reviews all phase evidence before final smoke/regression checks.</p>
+        </article>
+
+        <article class="v013-p3-phase-evidence-review-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p3_s1_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p3-phase-evidence-review-card">
+          <strong>Next owner-gated slice</strong>
+          <p>v013-p3-s2 - Run final smoke/regression checks</p>
+        </article>
+      </div>
+
+      <ol class="v013-p3-phase-evidence-review-list">
+        <li>Phase 0 evidence reviewed: safety boundary, not-allowed work, planned scaffold, visible evidence, fallback copy, smoke/acceptance checks, FAIL handling, rollback notes, roadmap/manifests, and owner gate.</li>
+        <li>Phase 1 evidence reviewed: scaffold increment, visible evidence, fallback copy, smoke/acceptance checks, FAIL handling, rollback notes, roadmap/manifests, and owner gate.</li>
+        <li>Phase 2 evidence reviewed: required checks, docs existence checks, route/file existence checks, required text checks, JSON validity checks, smoke run record, FAIL handling, evidence log, and owner evidence review gate.</li>
+        <li>Passing checks alone does not approve this slice.</li>
+        <li>Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+      </ol>
+
+      <div class="v013-p3-phase-evidence-review-note">
+        Phase evidence review remains static and owner-gated. APPROVED: v013-p3-s1 is required before
+        v013-p3-s2 - Run final smoke/regression checks. No live checker runner, UI-triggered checker, runtime route, API route, evidence database, command runner, or automation is built in this slice.
+      </div>
+    </section>
+
+
+
+    <section class="v013-p3-final-smoke-regression-panel" aria-labelledby="v013-p3-final-smoke-regression-title" data-v013-p3-final-smoke-regression="static-v013-p3-final-smoke-regression-no-runtime">
+      <h2 id="v013-p3-final-smoke-regression-title">v013 Phase 3 final smoke/regression checks</h2>
+      <p>
+        This slice records the final static smoke/regression check plan after Phase 3 evidence review. It makes the
+        required commands, expected result, and stop-on-FAIL rule visible without adding a live checker runner,
+        runtime route, API route, evidence database, command runner, JavaScript behavior, or automation.
+      </p>
+
+      <div class="v013-p3-final-smoke-regression-grid" aria-label="v013 Phase 3 final smoke and regression cards">
+        <article class="v013-p3-final-smoke-regression-card">
+          <strong>Previous approved gate</strong>
+          <p>v013-p3-s1 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p3-final-smoke-regression-card">
+          <strong>Current review slice</strong>
+          <p>v013-p3-s2 runs final static smoke/regression checks before FAIL-result review.</p>
+        </article>
+
+        <article class="v013-p3-final-smoke-regression-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p3_s2_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p3-final-smoke-regression-card">
+          <strong>Regression coverage</strong>
+          <p>Run .\scripts\master_system_smoke_check.cmd and .\scripts\master_system_v01_check.cmd as static repository checks.</p>
+        </article>
+      </div>
+
+      <ol class="v013-p3-final-smoke-regression-list">
+        <li>Final smoke/regression checks cover Phase 0 evidence, Phase 1 evidence, Phase 2 evidence, and Phase 3 evidence review records.</li>
+        <li>The current slice checker must return RESULT: PASS before owner review can continue.</li>
+        <li>The aggregate smoke checker remains static and repository-only.</li>
+        <li>The top-level v0.1 checker remains static and repository-only.</li>
+        <li>Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+      </ol>
+
+      <div class="v013-p3-final-smoke-regression-note">
+        Final smoke/regression checks remain static and owner-gated. APPROVED: v013-p3-s2 is required before
+        v013-p3-s3 - Fix any FAIL results. No live checker runner, UI-triggered checker, runtime route, API route, evidence database, command runner, JavaScript behavior, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p3-fail-results-review-panel" aria-labelledby="v013-p3-fail-results-review-title" data-v013-p3-fail-results-review="static-v013-p3-fail-results-review-no-runtime">
+      <h2 id="v013-p3-fail-results-review-title">v013 Phase 3 FAIL-results review</h2>
+      <p>
+        This slice reviews final smoke/regression results after v013-p3-s2. No blocking FAIL results are carried forward
+        in the packaged static repository state. If Thor sees RESULT: FAIL locally, advancement stops until a reviewed fix patch resolves it.
+      </p>
+
+      <div class="v013-p3-fail-results-review-grid" aria-label="v013 Phase 3 FAIL-results review cards">
+        <article class="v013-p3-fail-results-review-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p3-s2 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p3-fail-results-review-card">
+          <strong>Current review slice</strong>
+          <p>v013-p3-s3 records the final FAIL-results review before roadmap and manifest updates.</p>
+        </article>
+
+        <article class="v013-p3-fail-results-review-card">
+          <strong>Current checker</strong>
+          <p>Run .\scripts\master_system_v013_p3_s3_check.cmd and expect RESULT: PASS.</p>
+        </article>
+
+        <article class="v013-p3-fail-results-review-card">
+          <strong>Next owner-gated slice</strong>
+          <p>v013-p3-s4 - Update roadmap and manifests</p>
+        </article>
+      </div>
+
+      <ol class="v013-p3-fail-results-review-list">
+        <li>No blocking FAIL results are carried forward from the packaged static validation state.</li>
+        <li>Stop on RESULT: FAIL and make a reviewed fix patch before moving forward.</li>
+        <li>Previous checker fixes remain carried forward: v013-p0-s4-fix1, v013-p1-s1-fix1, v013-p1-s2-fix1, and v013-p1-s3-fix2.</li>
+        <li>Final smoke/regression checks remain terminal-only and owner-reviewed.</li>
+        <li>Passing checks alone does not approve this slice.</li>
+      </ol>
+
+      <div class="v013-p3-fail-results-review-note">
+        FAIL-results review remains static and owner-gated. APPROVED: v013-p3-s3 is required before
+        v013-p3-s4 - Update roadmap and manifests. No live FAIL scanner, automatic fix runner, live checker runner, UI-triggered checker, runtime route, API route, evidence database, command runner, JavaScript behavior, or automation is built in this slice.
+      </div>
+    </section>
+
+
+    <section class="v013-p3-roadmap-manifest-updates-panel" aria-labelledby="v013-p3-roadmap-manifest-updates-title" data-v013-p3-roadmap-manifest-updates="static-v013-p3-roadmap-manifest-updates-no-runtime">
+      <h2 id="v013-p3-roadmap-manifest-updates-title">v013 Phase 3 roadmap and manifest updates</h2>
+      <p>
+        This slice updates the v013 Phase 3 roadmap and manifest records after the final FAIL-results review.
+        It keeps the roadmap, manifest, README, checker, and static evidence trail aligned without adding a runtime route,
+        API route, command runner, JavaScript behavior, live data, release, deployment, push, or tag.
+      </p>
+
+      <div class="v013-p3-roadmap-manifest-updates-grid" aria-label="v013 Phase 3 roadmap and manifest update cards">
+        <article class="v013-p3-roadmap-manifest-updates-card">
+          <strong>Previous approved slice</strong>
+          <p>v013-p3-s3 is recorded as owner-approved.</p>
+        </article>
+
+        <article class="v013-p3-roadmap-manifest-updates-card">
+          <strong>Current review slice</strong>
+          <p>v013-p3-s4 updates roadmap and manifest records for the static v013 Phase 3 closeout track.</p>
+        </article>
+
+        <article class="v013-p3-roadmap-manifest-updates-card">
+          <strong>Current manifest</strong>
+          <p>Manifest json/v013-p3-s4-manifest.json</p>
+        </article>
+
+        <article class="v013-p3-roadmap-manifest-updates-card">
+          <strong>Next owner-gated slice</strong>
+          <p>v013-p3-s5 - Update release notes</p>
+        </article>
+      </div>
+
+      <ol class="v013-p3-roadmap-manifest-updates-list">
+        <li>Current slice recorded as v013-p3-s4.</li>
+        <li>Last approved slice recorded as v013-p3-s3.</li>
+        <li>Next slice recorded as v013-p3-s5 - Update release notes.</li>
+        <li>Roadmap and manifest records remain static repository evidence only.</li>
+        <li>No root-level slice manifest is added.</li>
+      </ol>
+
+      <div class="v013-p3-roadmap-manifest-updates-note">
+        Roadmap and manifest updates remain static and owner-gated. APPROVED: v013-p3-s4 is required before
+        v013-p3-s5 - Update release notes. Passing checks alone does not approve this slice.
+      </div>
+    </section>
+
+
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -3711,7 +3894,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v013-p2-s9 owner evidence review gate</p>
+      Market Manager Platform · Master System · v013-p3-s4 roadmap and manifest updates</p>
   </main>
 </body>
 </html>

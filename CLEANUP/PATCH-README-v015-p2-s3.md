@@ -1,0 +1,5 @@
+# Patch README — v015-p2-s3
+
+Records APPROVED: v015-p2-s2, advances current slice to v015-p2-s3, and adds Phase 2 route/file existence checks as static governance evidence only.
+
+Next locked owner-gated slice: v015-p2-s4 - Add required text checks

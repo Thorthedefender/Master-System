@@ -4065,3 +4065,48 @@ if ($issues -eq 0) {
 # v015-p1-s12 optional audit note
 # Normal per-slice validation for v015-p1-s12 uses scripts/master_system_active_slice_check.ps1.
 # Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s1 optional audit note
+# Normal per-slice validation for v015-p2-s1 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s2 optional audit note
+# Normal per-slice validation for v015-p2-s2 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s3 optional audit note
+# Normal per-slice validation for v015-p2-s3 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s4 optional audit note
+# Normal per-slice validation for v015-p2-s4 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s5 optional audit note
+# Normal per-slice validation for v015-p2-s5 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s6 optional audit note
+# Normal per-slice validation for v015-p2-s6 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s7 optional audit note
+# Normal per-slice validation for v015-p2-s7 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s8 optional audit note
+# Normal per-slice validation for v015-p2-s8 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p2-s9 optional audit note
+# Normal per-slice validation uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative smoke audit remains optional deep-review only.

@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v015-p1-s12
-Title: Owner approval gate
+Current slice: v015-p2-s9
+Title: Owner evidence review gate
 Status: ready for Thor review
-Next required action: Owner may approve v015-p1-s12, then proceed to v015-p2-s1 - List required checks
+Next required action: Owner may approve v015-p2-s9, then proceed to v015-p3-s1 - Review all phase evidence
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -19578,3 +19578,208 @@ Expected result: RESULT: PASS
 ```
 
 The v015-p1-s12 slice makes Phase 1 ready for owner approval. It does not approve Phase 1 automatically, start Phase 2, build runtime behavior, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s1 Current State
+
+```text
+APPROVED: v015-p1-s12 is recorded.
+v015 Phase 1 is owner-approved and locked.
+Current slice: v015-p2-s1
+Purpose: list required Phase 2 checks.
+Required checks: 18
+Check groups: 12
+Phase 2 slice map items: 9
+Next owner-gated slice: v015-p2-s2 - Add docs existence checks
+Normal check: .\scripts\master_system_v015_p2_s1_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s1 slice starts Phase 2 as a required-checks inventory only. It does not implement runtime check execution, start p2-s2 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s2 Current State
+
+```text
+APPROVED: v015-p2-s1 is recorded.
+Current slice: v015-p2-s2
+Purpose: add docs existence checks.
+Docs existence checks: 26
+Docs check groups: 12
+Existence rules: 10
+Next owner-gated slice: v015-p2-s3 - Add route/file existence checks
+Normal check: .\scripts\master_system_v015_p2_s2_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s2 slice adds static documentation-existence checks only. It does not implement runtime check execution, start p2-s3 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s3 Current State
+
+```text
+APPROVED: v015-p2-s2 is recorded.
+Current slice: v015-p2-s3
+Purpose: add route/file existence checks.
+Route/file existence checks: 52
+Route groups: 12
+Existence rules: 11
+Next owner-gated slice: v015-p2-s4 - Add required text checks
+Normal check: .\scripts\master_system_v015_p2_s3_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s3 slice adds static route/file existence checks only. It does not implement runtime check execution, validate live route behavior, start p2-s4 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s4 Current State
+
+```text
+APPROVED: v015-p2-s3 is recorded.
+Current slice: v015-p2-s4
+Purpose: add required text checks.
+Required text checks: 30
+Text check targets: 27
+Text groups: 12
+Next owner-gated slice: v015-p2-s5 - Add JSON validity checks
+Normal check: .\scripts\master_system_v015_p2_s4_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s4 slice adds static required text checks only. It does not implement runtime text-check execution, start p2-s5 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s5 Current State
+
+```text
+APPROVED: v015-p2-s4 is recorded.
+Current slice: v015-p2-s5
+Purpose: add JSON validity checks.
+JSON validity checks: 20
+JSON groups: 12
+Core JSON targets: 16
+Next owner-gated slice: v015-p2-s6 - Run smoke checks
+Normal check: .\scripts\master_system_v015_p2_s5_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s5 slice adds static JSON validity checks only. It validates repository JSON as files and does not implement runtime JSON execution, start p2-s6 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: add smoke checks.
+smoke checks: 20
+smoke groups: 12
+smoke targets: 16
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice adds static smoke checks only. It validates repository smoke-evidence JSON as files and does not implement runtime JSON execution, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: run and record static smoke-check evidence.
+Smoke checks: 20
+Smoke groups: 12
+Smoke targets: 19
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice records smoke-check run evidence only. It does not implement a runtime smoke runner, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: run and record static smoke-check evidence.
+Smoke checks: 20
+Smoke groups: 12
+Smoke targets: 19
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice records smoke-check run evidence only. It does not implement a runtime smoke runner, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: run and record static smoke-check evidence.
+Smoke checks: 20
+Smoke groups: 12
+Smoke targets: 19
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice records smoke-check run evidence only. It does not implement a runtime smoke runner, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s7 Current State
+
+```text
+APPROVED: v015-p2-s6 is recorded.
+Current slice: v015-p2-s7
+Purpose: review Phase 2 smoke/acceptance FAIL results.
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+Next owner-gated slice: v015-p2-s8 - Record evidence log
+Normal check: .\scripts\master_system_v015_p2_s7_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s7 slice records that the approved v015-p2-s6 gate carried forward no blocking FAIL results. It does not build an automatic FAIL repair runner, live checker runner, UI-triggered checker, runtime route, API, server, command runner, automation, live data connection, rollback runner, rescue runner, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p2-s8 Current State
+
+```text
+APPROVED: v015-p2-s7 is recorded.
+Current slice: v015-p2-s8
+Purpose: record the Phase 2 evidence log.
+Evidence log entries: 20
+Evidence families: 12
+Next owner-gated slice: v015-p2-s9 - Owner evidence review gate
+Normal check: .\scripts\master_system_v015_p2_s8_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s8 slice records a static evidence log across the Phase 2 required-checks, docs-existence, route/file-existence, required-text, JSON-validity, smoke-check, and FAIL-results review slices. It does not build a runtime evidence logger, live audit dashboard, route, API, server, command runner, automation, live data, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p2-s9 Current State
+
+```text
+APPROVED: v015-p2-s8 is recorded.
+Current slice: v015-p2-s9
+Purpose: owner evidence review gate for v015 Phase 2.
+Review items: 16
+Approval rules: 12
+Lock items: 12
+Next owner-gated slice: v015-p3-s1 - Review all phase evidence
+Normal check: .\scripts\master_system_v015_p2_s9_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s9 slice records the Phase 2 owner evidence review gate. It makes Phase 2 ready for Thor review, but it does not automatically approve Phase 2, start Phase 3, create a release, deploy, push, tag, build a runtime route/API/server, connect live data, add a command runner, add automation, or bypass the owner gate.

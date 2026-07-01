@@ -5776,6 +5776,261 @@
   <p class="lock-note">Owner approval gate is static evidence only. Thor approval is still required.</p>
 </section>
 
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 static foundation confirmation</h2>
+  <p>This slice confirms that the static foundation, evidence, smoke checks, rollback notes, rescue notes, and v0.1 lock remain intact before the Phase 1 safety boundary slice.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p1-s1</p>
+    </article>
+    <article>
+      <h3>Static foundation confirmed</h3>
+      <p>true</p>
+    </article>
+    <article>
+      <h3>Evidence confirmed</h3>
+      <p>true</p>
+    </article>
+    <article>
+      <h3>Build increment started</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p0-s12 is recorded.</li>
+    <li>Current slice: v015-p1-s1</li>
+    <li>Static foundation confirmed: true</li>
+    <li>Evidence confirmed: true</li>
+    <li>Smoke checks confirmed: true</li>
+    <li>Rollback notes confirmed: true</li>
+    <li>Rescue notes confirmed: true</li>
+    <li>v0.1 lock confirmed: true</li>
+    <li>Build increment started: false</li>
+    <li>Runtime behavior changed: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s1_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>No runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic recovery, or owner-gate bypass is added.</li>
+    <li>v015-p1-s2 - Define safety boundary remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Static foundation confirmation only. Phase 1 safety boundary remains owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 safety boundary</h2>
+  <p>This slice defines the Phase 1 safety boundary before any later scaffold or build increment may continue.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p1-s2</p>
+    </article>
+    <article>
+      <h3>Safety boundary defined</h3>
+      <p>true</p>
+    </article>
+    <article>
+      <h3>Safety items</h3>
+      <p>20</p>
+    </article>
+    <article>
+      <h3>Runtime behavior changed</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p1-s1 is recorded.</li>
+    <li>Current slice: v015-p1-s2</li>
+    <li>Safety boundary defined: true</li>
+    <li>Safety item count: 20</li>
+    <li>Not-allowed category count: 18</li>
+    <li>Evidence target count: 16</li>
+    <li>Runtime behavior changed: false</li>
+    <li>Scaffold activation allowed: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s2_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>No runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic recovery, browser automation, automatic approval, autonomous AI action, or owner-gate bypass is added.</li>
+    <li>v015-p1-s3 - Define not-allowed work remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Safety boundary only. The next not-allowed-work slice remains owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 not-allowed work</h2>
+  <p>This slice defines explicit not-allowed work before mapping affected files, routes, and docs.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p1-s3</p>
+    </article>
+    <article>
+      <h3>Not-allowed work defined</h3>
+      <p>true</p>
+    </article>
+    <article>
+      <h3>Not-allowed items</h3>
+      <p>20</p>
+    </article>
+    <article>
+      <h3>Runtime behavior changed</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p1-s2 is recorded.</li>
+    <li>Current slice: v015-p1-s3</li>
+    <li>Not-allowed work defined: true</li>
+    <li>Not-allowed item count: 20</li>
+    <li>Not-allowed category count: 20</li>
+    <li>Allowed work item count: 10</li>
+    <li>Evidence target count: 16</li>
+    <li>Runtime behavior changed: false</li>
+    <li>Scaffold activation allowed: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s3_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>Phase 1 not-allowed work is defined as explicit guardrails only; this slice does not add runtime behavior, live data, runners, automation, release actions, deployment actions, or owner-gate bypass.</li>
+    <li>v015-p1-s4 - Map affected files/routes/docs remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Not-allowed work only. The affected-scope mapping slice remains owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 affected files/routes/docs map</h2>
+  <p>This slice maps affected files, route areas, and documentation families before the next planned scaffold/build increment.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p1-s4</p>
+    </article>
+    <article>
+      <h3>Affected scope mapped</h3>
+      <p>true</p>
+    </article>
+    <article>
+      <h3>Affected file targets</h3>
+      <p>28</p>
+    </article>
+    <article>
+      <h3>Runtime behavior changed</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p1-s3 is recorded.</li>
+    <li>Current slice: v015-p1-s4</li>
+    <li>Affected scope mapped: true</li>
+    <li>Affected file target count: 28</li>
+    <li>Route area count: 6</li>
+    <li>Documentation family count: 15</li>
+    <li>Future scope note count: 6</li>
+    <li>Runtime behavior changed: false</li>
+    <li>Scaffold activation allowed: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s4_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>This slice maps affected files, routes, and docs only. It does not add runtime routes, runtime server/API behavior, command runners, automation, live data, credential handling, deployment, release, push, tag, scaffold activation, or owner-gate bypass.</li>
+    <li>v015-p1-s5 - Add scaffold or planned build increment remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Scope map only. The next scaffold/build increment remains owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 planned build increment scaffold</h2>
+  <p>This slice adds an inert scaffold/planned build increment without runtime activation.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p1-s5</p>
+    </article>
+    <article>
+      <h3>Scaffold status</h3>
+      <p>inert-planned-only</p>
+    </article>
+    <article>
+      <h3>Activation status</h3>
+      <p>not-started</p>
+    </article>
+    <article>
+      <h3>Runtime behavior changed</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p1-s4 is recorded.</li>
+    <li>Current slice: v015-p1-s5</li>
+    <li>Scaffold added: true</li>
+    <li>Planned build increment added: true</li>
+    <li>Scaffold status: inert-planned-only</li>
+    <li>Activation status: not-started</li>
+    <li>Scaffold item count: 12</li>
+    <li>Planned increment step count: 7</li>
+    <li>Runtime behavior changed: false</li>
+    <li>Data connection status: not-started</li>
+    <li>Owner gate required before activation: true</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s5_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>This slice adds an inert planned-build-increment scaffold only. It does not activate the scaffold, add runtime routes, add server/API behavior, connect data, request credentials, run commands, enable automation, publish, deploy, push, tag, or bypass owner approval.</li>
+    <li>v015-p1-s6 - Add visible/readable evidence remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Scaffold only. Activation and the next evidence slice remain owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 visible/readable evidence</h2>
+  <p>This slice makes the inert Phase 1 scaffold status visible and readable without runtime activation.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p1-s6</p>
+    </article>
+    <article>
+      <h3>Visible evidence</h3>
+      <p>added</p>
+    </article>
+    <article>
+      <h3>Scaffold status</h3>
+      <p>inert-planned-only</p>
+    </article>
+    <article>
+      <h3>Activation status</h3>
+      <p>not-started</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p1-s5 is recorded.</li>
+    <li>Current slice: v015-p1-s6</li>
+    <li>Visible/readable evidence added: true</li>
+    <li>Phase 1 scaffold visibility confirmed: true</li>
+    <li>Scaffold status: inert-planned-only</li>
+    <li>Activation status: not-started</li>
+    <li>Runtime behavior changed: false</li>
+    <li>Data connection status: not-started</li>
+    <li>Visible evidence item count: 12</li>
+    <li>Readability rule count: 8</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s6_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>This slice adds visible/readable evidence for the Phase 1 scaffold only. It does not activate the scaffold, add runtime behavior, connect live data, request credentials, run commands, enable automation, publish, deploy, push, tag, add fallback runtime handling, or bypass owner approval.</li>
+    <li>v015-p1-s7 - Add fallback/error copy remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Visible/readable evidence only. Fallback/error copy and later slices remain owner-gated.</p>
+</section>
+
 </main>
 </body>
 </html>

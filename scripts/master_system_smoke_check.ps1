@@ -5089,3 +5089,15 @@ if ($issues -eq 0) {
   Write-Host ("RESULT: FAIL (" + $issues + " issue(s))")
   exit 1
 }
+
+# v015-p1-s1 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+# v015-p1-s2 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+# v015-p1-s3 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+# v015-p1-s4 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+# v015-p1-s5 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+# v015-p1-s6 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.

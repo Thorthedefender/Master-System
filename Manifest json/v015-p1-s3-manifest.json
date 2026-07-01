@@ -1,0 +1,20 @@
+{
+  "slice": "v015-p1-s3",
+  "title": "Define not-allowed work",
+  "status": "ready for Thor review",
+  "last_approved_slice": "v015-p1-s2",
+  "next_owner_gated_slice": "v015-p1-s4 - Map affected files/routes/docs",
+  "mode": "static-v015-p1-not-allowed-work-definition-no-runtime",
+  "expected_result": "RESULT: PASS",
+  "normal_check": "scripts/master_system_v015_p1_s3_check.cmd",
+  "full_cumulative_smoke_default": false,
+  "not_allowed_work_defined": true,
+  "not_allowed_item_count": 20,
+  "not_allowed_category_count": 20,
+  "allowed_work_item_count": 10,
+  "evidence_target_count": 16,
+  "verification_rule_count": 10,
+  "changed_files_count": 27,
+  "changed_files_path": "CLEANUP/changed-files-v015-p1-s3.json",
+  "boundary": "Phase 1 not-allowed work is defined as explicit guardrails only; this slice does not add runtime behavior, live data, runners, automation, release actions, deployment actions, or owner-gate bypass."
+}

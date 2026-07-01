@@ -44,12 +44,12 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 
 ```text
 Version track: v015 / v0.1.5
-Current phase: v015-p0 - Planning and scope
-Current slice: v015-p0-s12
-Next planned slice: v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Current phase: v015-p1 - Build/update increment
+Current slice: v015-p1-s6
+Next planned slice: v015-p1-s7 - Add fallback/error copy
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v015 Phase 0 owner approval gate slice. The normal checker remains short through active-slice validation, and the full cumulative audit remains optional deep-review evidence only.
+The current work is a static, read-only, no-live-data Master System page with a v015 Phase 1 visible/readable evidence slice. The normal checker remains short through active-slice validation, and the full cumulative audit remains optional deep-review evidence only.
 
 ## Static Preview
 
@@ -1991,3 +1991,87 @@ The normal checker remains short and active-slice-only.
 ```
 
 Boundary: owner approval gate evidence only; no automatic approval, no owner-gate bypass, no v015-p1 start, no release publish, deploy, push, tag, runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic recovery.
+
+
+## v015-p1-s1 Current State
+
+```text
+APPROVED: v015-p0-s12 is recorded.
+Current slice: v015-p1-s1
+Purpose: confirm static foundation, evidence, smoke checks, rollback notes, rescue notes, and v0.1 lock before Phase 1 safety-boundary work.
+Next planned slice: v015-p1-s2 - Define safety boundary
+Normal check: .\scripts\master_system_v015_p1_s1_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s1 slice confirms the existing static foundation and lock evidence. It does not start runtime behavior, connect live data, add a command runner, enable automation, publish, deploy, push, or tag.
+
+
+## v015-p1-s2 Current State
+
+```text
+APPROVED: v015-p1-s1 is recorded.
+Current slice: v015-p1-s2
+Purpose: define the Phase 1 safety boundary before any later scaffold/build increment may continue.
+Next planned slice: v015-p1-s3 - Define not-allowed work
+Normal check: .\scripts\master_system_v015_p1_s2_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s2 slice defines the Phase 1 safety boundary. It does not start runtime behavior, connect live data, add a command runner, enable automation, publish, deploy, push, tag, or bypass owner approval.
+
+
+## v015-p1-s3 Current State
+
+```text
+APPROVED: v015-p1-s2 is recorded.
+Current slice: v015-p1-s3
+Purpose: define explicit not-allowed work before mapping affected files/routes/docs.
+Next planned slice: v015-p1-s4 - Map affected files/routes/docs
+Normal check: .\scripts\master_system_v015_p1_s3_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s3 slice defines explicit not-allowed work for Phase 1. It does not start runtime behavior, connect live data, add a command runner, enable automation, publish, deploy, push, tag, delete history, or bypass owner approval.
+
+
+## v015-p1-s4 Current State
+
+```text
+APPROVED: v015-p1-s3 is recorded.
+Current slice: v015-p1-s4
+Purpose: map affected files, routes, and docs before adding the next scaffold or planned build increment.
+Next planned slice: v015-p1-s5 - Add scaffold or planned build increment
+Normal check: .\scripts\master_system_v015_p1_s4_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s4 slice maps affected files, route areas, and documentation families. It does not add runtime behavior, connect live data, add a command runner, enable automation, publish, deploy, push, tag, activate a scaffold, or bypass owner approval.
+
+
+## v015-p1-s5 Current State
+
+```text
+APPROVED: v015-p1-s4 is recorded.
+Current slice: v015-p1-s5
+Purpose: add an inert scaffold/planned build increment without runtime activation.
+Next planned slice: v015-p1-s6 - Add visible/readable evidence
+Normal check: .\scripts\master_system_v015_p1_s5_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s5 slice adds a planned-build-increment scaffold as inert evidence only. It does not activate the scaffold, add runtime behavior, connect live data, add a command runner, enable automation, publish, deploy, push, tag, or bypass owner approval.
+
+
+## v015-p1-s6 Current State
+
+```text
+APPROVED: v015-p1-s5 is recorded.
+Current slice: v015-p1-s6
+Purpose: add visible/readable evidence for the inert Phase 1 scaffold.
+Next planned slice: v015-p1-s7 - Add fallback/error copy
+Normal check: .\scripts\master_system_v015_p1_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s6 slice makes Phase 1 scaffold status visible and readable for owner review. It does not activate the scaffold, add runtime behavior, connect live data, add a command runner, enable automation, publish, deploy, push, tag, or bypass owner approval.

@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v015-p0-s12
-Title: Owner approval gate
+Current slice: v015-p1-s6
+Title: Add visible/readable evidence
 Status: ready for Thor review
-Next required action: Owner may approve v015-p0-s12, then proceed to v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Next required action: Owner may approve v015-p1-s6, then proceed to v015-p1-s7 - Add fallback/error copy
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -19308,3 +19308,155 @@ Passing checks approve next slice: false
 ```
 
 Boundary: owner approval gate evidence only; no automatic approval, no owner-gate bypass, no v015-p1 start, no release publish, deploy, push, tag, runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic recovery.
+
+
+## v015-p1-s1 Static Foundation Confirmation
+
+```text
+APPROVED: v015-p0-s12 is recorded.
+Current slice: v015-p1-s1
+Phase: v015-p1 - Build/update increment
+Purpose: confirm the static foundation, evidence, smoke checks, rollback notes, rescue notes, and v0.1 lock before the Phase 1 safety boundary.
+Next owner-gated slice: v015-p1-s2 - Define safety boundary
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s1_check.cmd
+```
+
+```text
+Static foundation confirmed: true
+Evidence confirmed: true
+Smoke checks confirmed: true
+Rollback notes confirmed: true
+Rescue notes confirmed: true
+v0.1 lock confirmed: true
+Build increment started: false
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+This slice is static confirmation evidence only. It does not publish a release, deploy, push, tag, start a runtime server, add an API, add a command runner, enable automation, connect live data, add a database, handle credentials, run rollback/rescue actions, or bypass Thor approval.
+
+
+## v015-p1-s2 Safety Boundary Definition
+
+```text
+APPROVED: v015-p1-s1 is recorded.
+Current slice: v015-p1-s2
+Phase: v015-p1 - Build/update increment
+Purpose: define the Phase 1 safety boundary before any later scaffold/build increment may continue.
+Next owner-gated slice: v015-p1-s3 - Define not-allowed work
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s2_check.cmd
+```
+
+```text
+Safety boundary defined: true
+Safety item count: 20
+Not-allowed category count: 18
+Evidence target count: 16
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+No runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic recovery, browser automation, automatic approval, autonomous AI action, or owner-gate bypass is added.
+
+
+## v015-p1-s3 Not-Allowed Work Definition
+
+```text
+APPROVED: v015-p1-s2 is recorded.
+Current slice: v015-p1-s3
+Phase: v015-p1 - Build/update increment
+Purpose: define explicit not-allowed work before mapping affected files/routes/docs.
+Next owner-gated slice: v015-p1-s4 - Map affected files/routes/docs
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s3_check.cmd
+```
+
+```text
+Not-allowed work defined: true
+Not-allowed item count: 20
+Not-allowed category count: 20
+Allowed work item count: 10
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+Phase 1 not-allowed work is defined as explicit guardrails only; this slice does not add runtime behavior, live data, runners, automation, release actions, deployment actions, or owner-gate bypass.
+
+
+## v015-p1-s4 Affected Files Routes Docs Map
+
+```text
+APPROVED: v015-p1-s3 is recorded.
+Current slice: v015-p1-s4
+Phase: v015-p1 - Build/update increment
+Purpose: map affected files, routes, and docs before adding the next scaffold or planned build increment.
+Next owner-gated slice: v015-p1-s5 - Add scaffold or planned build increment
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s4_check.cmd
+```
+
+```text
+Affected scope mapped: true
+Affected file target count: 28
+Route area count: 6
+Documentation family count: 15
+Future scope note count: 6
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+This slice maps affected files, routes, and docs only. It does not add runtime routes, runtime server/API behavior, command runners, automation, live data, credential handling, deployment, release, push, tag, scaffold activation, or owner-gate bypass.
+
+
+## v015-p1-s5 Planned Build Increment Scaffold
+
+```text
+APPROVED: v015-p1-s4 is recorded.
+Current slice: v015-p1-s5
+Phase: v015-p1 - Build/update increment
+Purpose: add an inert scaffold/planned build increment without runtime activation.
+Next owner-gated slice: v015-p1-s6 - Add visible/readable evidence
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s5_check.cmd
+```
+
+```text
+Scaffold added: true
+Planned build increment added: true
+Scaffold status: inert-planned-only
+Activation status: not-started
+Scaffold item count: 12
+Planned increment step count: 7
+Runtime behavior changed: false
+Owner gate required before activation: true
+```
+
+This slice adds an inert planned-build-increment scaffold only. It does not activate the scaffold, add runtime routes, add server/API behavior, connect data, request credentials, run commands, enable automation, publish, deploy, push, tag, or bypass owner approval.
+
+
+## v015-p1-s6 Visible/Readable Evidence
+
+```text
+APPROVED: v015-p1-s5 is recorded.
+Current slice: v015-p1-s6
+Phase: v015-p1 - Build/update increment
+Purpose: add visible/readable evidence for the inert Phase 1 scaffold.
+Next owner-gated slice: v015-p1-s7 - Add fallback/error copy
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s6_check.cmd
+```
+
+```text
+Visible/readable evidence added: true
+Phase 1 scaffold visibility confirmed: true
+Scaffold status: inert-planned-only
+Activation status: not-started
+Runtime behavior changed: false
+Data connection status: not-started
+Visible evidence item count: 12
+Readability rule count: 8
+```
+
+This slice adds visible/readable evidence for the Phase 1 scaffold only. It does not activate the scaffold, add runtime behavior, connect live data, request credentials, run commands, enable automation, publish, deploy, push, tag, add fallback runtime handling, or bypass owner approval.

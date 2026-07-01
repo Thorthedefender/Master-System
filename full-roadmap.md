@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v015-p0-s6
-Title: Add visible/readable evidence
+Current slice: v015-p0-s12
+Title: Owner approval gate
 Status: ready for Thor review
-Next required action: Owner may approve v015-p0-s6, then proceed to v015-p0-s7 - Add fallback/error copy
+Next required action: Owner may approve v015-p0-s12, then proceed to v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -536,17 +536,17 @@ status: planned / owner-gated
 
 #### v015-p0 — Planning and scope
 
-Status: `active-visible-readable-evidence`
+Status: `active-smoke-acceptance-checks`
 
 - `v015-p0-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock — approved
 - `v015-p0-s2` — Define safety boundary — approved
 - `v015-p0-s3` — Define not-allowed work — approved
 - `v015-p0-s4` — Map affected files/routes/docs — approved
 - `v015-p0-s5` — Add scaffold or planned build increment — approved
-- `v015-p0-s6` — Add visible/readable evidence — current owner-review slice
-- `v015-p0-s7` — Add fallback/error copy — locked next candidate
-- `v015-p0-s8` — Add smoke/acceptance checks
-- `v015-p0-s9` — Fix any FAIL results
+- `v015-p0-s6` — Add visible/readable evidence — approved
+- `v015-p0-s7` — Add fallback/error copy — approved
+- `v015-p0-s8` — Add smoke/acceptance checks — current owner-review slice
+- `v015-p0-s9` — Fix any FAIL results — locked next candidate
 - `v015-p0-s10` — Add rollback/rescue notes
 - `v015-p0-s11` — Update roadmap/manifests
 - `v015-p0-s12` — Owner approval gate
@@ -19153,3 +19153,158 @@ v015-p0-s7 - Add fallback/error copy remains locked until Thor approves v015-p0-
 ```
 
 Boundary: visible/readable evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s7 Current State
+
+```text
+Current slice: v015-p0-s7
+Title: Add fallback/error copy
+Status: ready for Thor review
+Last approved slice: v015-p0-s6
+Next owner-gated slice: v015-p0-s8 - Add smoke/acceptance checks
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Fallback/error copy:
+
+```text
+APPROVED: v015-p0-s6 is recorded before v015-p0-s7 begins.
+v015-p0-s7 adds static owner-facing fallback/error copy for planned and not-built v015 surfaces.
+The copy is not runtime code and is not connected to data, actions, routes, APIs, command runners, automation, deployment, credentials, live checker execution, fallback handlers, or automatic error handling.
+Passing checks alone does not approve the next slice.
+v015-p0-s8 - Add smoke/acceptance checks remains locked until Thor approves v015-p0-s7.
+```
+
+Boundary: fallback/error copy only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s8 Current State
+
+```text
+Current slice: v015-p0-s8
+Title: Add smoke/acceptance checks
+Status: ready for Thor review
+Last approved slice: v015-p0-s7
+Next owner-gated slice: v015-p0-s9 - Fix any FAIL results
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Smoke/acceptance checks:
+
+```text
+APPROVED: v015-p0-s7 is recorded before v015-p0-s8 begins.
+v015-p0-s8 adds static smoke/acceptance check evidence for the v015 Phase 0 planning/scaffold track.
+Smoke checks are validation evidence and do not create runtime browser automation or live checker execution.
+Acceptance checks are owner-review criteria and do not approve the next slice automatically.
+Passing checks alone does not approve the next slice.
+v015-p0-s9 - Fix any FAIL results remains locked until Thor approves v015-p0-s8.
+```
+
+Boundary: smoke/acceptance checks only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+### v015-p0-s9 - Fix any FAIL results
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s8
+Next owner-gated slice: v015-p0-s10 - Add rollback/rescue notes
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s9 records the final FAIL-results review for the v015 Phase 0 smoke/acceptance gate.
+
+```text
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+v015-p0-s10 started automatically: false
+Passing checks approve next slice: false
+```
+
+Boundary: FAIL-result review and zero-fix evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+### v015-p0-s10 - Add rollback/rescue notes
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s9
+Next owner-gated slice: v015-p0-s11 - Update roadmap/manifests
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s10 records rollback and rescue notes for safe owner-gated patch recovery.
+
+```text
+Rollback note count: 12
+Rescue note count: 10
+Verification note count: 8
+Executable rollback/rescue path added: false
+v015-p0-s11 - Update roadmap/manifests started automatically: false
+Passing checks approve next slice: false
+```
+
+Boundary: rollback and rescue notes only; no rollback runner, rescue runner, command runner, shell runner, runtime route, server, API, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, automatic recovery, or owner-gate bypass.
+
+
+### v015-p0-s11 - Update roadmap/manifests
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s10
+Next owner-gated slice: v015-p0-s12 - Owner approval gate
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s11 refreshes roadmap and manifest evidence so the visible current state, JSON state, manifest records, and /master panel agree before the owner approval gate slice.
+
+```text
+Roadmap update count: 12
+Manifest update count: 10
+Verification update count: 8
+Owner approval gate started: false
+v015-p0-s12 - Owner approval gate started automatically: false
+Passing checks approve next slice: false
+```
+
+Boundary: roadmap and manifest update only; no owner approval gate start, release publish, deploy, push, tag, runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic approval, or owner-gate bypass.
+
+
+### v015-p0-s12 - Owner approval gate
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s11
+Next owner-gated slice: v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s12 opens the static owner approval gate for v015 Phase 0. It records that p0 is a completion candidate, but it does not approve the phase automatically and it does not start v015-p1.
+
+```text
+Gate check count: 10
+Approval rule count: 8
+Lock item count: 10
+Phase completion candidate: true
+Phase approved by owner: false
+v015-p1-s1 started automatically: false
+Passing checks approve Phase 0: false
+Passing checks approve next slice: false
+```
+
+Boundary: owner approval gate evidence only; no automatic approval, no owner-gate bypass, no v015-p1 start, no release publish, deploy, push, tag, runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic recovery.

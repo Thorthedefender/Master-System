@@ -3,9 +3,9 @@ $ErrorActionPreference = "Stop"
 Write-Host "Master System active slice check"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Write-Host "Repo root: repository root resolved from scripts directory"
-Write-Host "Active slice: v015-p0-s6"
-Write-Host "Last approved slice: v015-p0-s5"
-Write-Host "Next owner-gated slice: v015-p0-s7 - Add fallback/error copy"
+Write-Host "Active slice: v015-p0-s12"
+Write-Host "Last approved slice: v015-p0-s11"
+Write-Host "Next owner-gated slice: v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"
 Write-Host "Mode: active-slice validation only; full cumulative audit is not run by this command"
 
 $issues = 0
@@ -22,136 +22,163 @@ function CheckJsonText($rel, $needle) { $path = Join-Path $RepoRoot $rel; if (-n
 Write-Host ""
 Write-Host "Active-slice metadata"
 CheckJsonValid "full-roadmap.json"
-CheckJsonText "full-roadmap.json" '"current_linear_development_slice": "v015-p0-s6"'
-CheckJsonText "full-roadmap.json" '"current_status": "v015-p0-s6 ready for Thor review"'
-CheckJsonText "full-roadmap.json" '"current_phase": "v015-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v015-p0-s6"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v015-p0-s5"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v015-p0-s7 - Add fallback/error copy"'
-CheckJsonText "full-roadmap.json" '"v015_p0_s5_owner_approved": true'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_visible_readable_evidence_added": true'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_visible_evidence_doc_path": "docs/evidence/v015-p0-s6-visible-readable-evidence.md"'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_manifest_path": "Manifest json/v015-p0-s6-manifest.json"'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_changed_files_path": "CLEANUP/changed-files-v015-p0-s6.json"'
-CheckJsonText "full-roadmap.json" '"normal_slice_check_remains_short_v015_p0_s6": true'
-CheckJsonText "full-roadmap.json" '"full_cumulative_smoke_not_default_per_slice_v015_p0_s6": true'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_result_target": "RESULT: PASS"'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_issue_count": 0'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_visible_item_count": 10'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_readability_rule_count": 6'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_evidence_target_count": 15'
-CheckJsonText "full-roadmap.json" '"v015_p0_s6_not_started_count": 10'
-CheckJsonText "full-roadmap.json" '"v015_p0_s7_started_automatically_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"passing_checks_approve_next_slice_v015_p0_s6": false'
+CheckJsonText "full-roadmap.json" "\"current_linear_development_slice\": \"v015-p0-s12\""
+CheckJsonText "full-roadmap.json" "\"current_status\": \"v015-p0-s12 ready for Thor review\""
+CheckJsonText "full-roadmap.json" "\"current_phase\": \"v015-p0\""
+CheckJsonText "full-roadmap.json" "\"current_slice\": \"v015-p0-s12\""
+CheckJsonText "full-roadmap.json" "\"last_approved_slice\": \"v015-p0-s11\""
+CheckJsonText "full-roadmap.json" "\"next_slice\": \"v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock\""
+CheckJsonText "full-roadmap.json" "\"v015_p0_s11_owner_approved\": true"
+CheckJsonText "full-roadmap.json" "\"v015_p0_complete_through\": \"v015-p0-s11\""
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_owner_approval_gate_added\": true"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_owner_approval_gate_ready\": true"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_phase_completion_candidate\": true"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_phase_approved_by_owner\": false"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_phase_locked_by_owner\": false"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_manifest_path\": \"Manifest json/v015-p0-s12-manifest.json\""
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_changed_files_path\": \"CLEANUP/changed-files-v015-p0-s12.json\""
+CheckJsonText "full-roadmap.json" "\"normal_slice_check_remains_short_v015_p0_s12\": true"
+CheckJsonText "full-roadmap.json" "\"full_cumulative_smoke_not_default_per_slice_v015_p0_s12\": true"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_result_target\": \"RESULT: PASS\""
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_issue_count\": 0"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_gate_check_count\": 10"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_approval_rule_count\": 8"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_lock_item_count\": 10"
+CheckJsonText "full-roadmap.json" "\"v015_p0_s12_not_started_count\": 12"
+CheckJsonText "full-roadmap.json" "\"v015_p1_s1_started_automatically_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"passing_checks_approve_next_slice_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"passing_checks_approve_phase_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"automatic_approval_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"owner_gate_bypass_enabled_v015_p0_s12\": false"
 
 Write-Host ""
 Write-Host "Current-slice artifacts"
-CheckPath "docs/evidence/v015-p0-s6-visible-readable-evidence.md"
-CheckPath "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md"
-CheckPath "docs/planning/v015-p0-s6-visible-readable-evidence-map.md"
-CheckPath "docs/planning/v015-p0-s6-visible-readable-evidence.json"
-CheckPath "docs/ui/v015-p0-s6-master-home-visible-readable-evidence.md"
-CheckPath "docs/reviews/v015-p0-s6-visible-readable-evidence-review.md"
-CheckPath "docs/smoke/v015-p0-s6-visible-readable-evidence-smoke.md"
-CheckPath "docs/progress/v015-p0-s6-evidence.md"
-CheckPath "docs/acceptance-tests/v015-p0-s6.md"
-CheckPath "docs/dev-prompts/v015-p0-s6.md"
-CheckPath "docs/patches/v015-p0-s6-patch-readme.md"
-CheckPath "docs/releases/v015-p0-s6-visible-readable-evidence-note.md"
-CheckPath "docs/ui/v015-p0-s6-master-home-previous-index-snapshot.html.txt"
-CheckPath "Manifest json/v015-p0-s6-manifest.json"
-CheckPath "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s6.md"
-CheckPath "CLEANUP/PATCH-README-v015-p0-s6.md"
-CheckPath "CLEANUP/changed-files-v015-p0-s6.json"
-CheckNotPath "v015-p0-s6-manifest.json"
-CheckJsonValid "docs/planning/v015-p0-s6-visible-readable-evidence.json"
-CheckJsonValid "Manifest json/v015-p0-s6-manifest.json"
-CheckJsonValid "CLEANUP/changed-files-v015-p0-s6.json"
+CheckPath "docs/gates/v015-p0-s12-owner-approval-gate.md"
+CheckPath "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md"
+CheckPath "docs/planning/v015-p0-s12-owner-approval-gate-map.md"
+CheckPath "docs/gates/v015-p0-s12-owner-approval-gate.json"
+CheckPath "docs/ui/v015-p0-s12-master-home-owner-approval-gate.md"
+CheckPath "docs/reviews/v015-p0-s12-owner-approval-gate-review.md"
+CheckPath "docs/smoke/v015-p0-s12-owner-approval-gate-smoke.md"
+CheckPath "docs/progress/v015-p0-s12-evidence.md"
+CheckPath "docs/acceptance-tests/v015-p0-s12.md"
+CheckPath "docs/dev-prompts/v015-p0-s12.md"
+CheckPath "docs/patches/v015-p0-s12-patch-readme.md"
+CheckPath "docs/releases/v015-p0-s12-owner-approval-gate-note.md"
+CheckPath "docs/ui/v015-p0-s12-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v015-p0-s12-manifest.json"
+CheckPath "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s12.md"
+CheckPath "CLEANUP/PATCH-README-v015-p0-s12.md"
+CheckPath "CLEANUP/changed-files-v015-p0-s12.json"
+CheckPath "scripts/master_system_v015_p0_s12_check.cmd"
+CheckPath "scripts/master_system_v015_p0_s12_check.ps1"
+CheckNotPath "v015-p0-s12-manifest.json"
+CheckJsonValid "docs/gates/v015-p0-s12-owner-approval-gate.json"
+CheckJsonValid "Manifest json/v015-p0-s12-manifest.json"
+CheckJsonValid "CLEANUP/changed-files-v015-p0-s12.json"
 
 Write-Host ""
-Write-Host "Visible/readable evidence"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence.md" "Visible/Readable Evidence"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence.md" "The evidence is intentionally plain-language and static"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence.md" "v015-p0-s7 does not begin automatically."
-CheckText "docs/planning/v015-p0-s6-visible-readable-evidence-map.md" "visible/readable owner evidence appears"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md" "Visible item count: 10"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md" "Readability rule count: 6"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md" "Evidence target count: 15"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md" "Not-started item count: 10"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md" "Expected normal result: RESULT: PASS"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md" "v015-p0-s7 started automatically: false"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md" "Passing checks approve next slice: false"
-CheckText "docs/smoke/v015-p0-s6-visible-readable-evidence-smoke.md" "RESULT: PASS"
-CheckText "docs/progress/v015-p0-s6-evidence.md" "v015-p0-s7 - Add fallback/error copy remains locked until owner approval."
-CheckText "docs/acceptance-tests/v015-p0-s6.md" "v015_p0_s6_visible_readable_evidence_added is true."
-CheckText "docs/patches/v015-p0-s6-patch-readme.md" "static visible/readable evidence"
-CheckText "docs/releases/v015-p0-s6-visible-readable-evidence-note.md" "This is not a release publish note."
+Write-Host "Owner approval gate evidence"
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "Owner Approval Gate"
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "This slice opens the static owner approval gate for v015 Phase 0."
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "does not approve itself"
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "does not start v015-p1"
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "Gate Checks"
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "Approval Rules"
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "Lock Items"
+CheckText "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md" "Gate check count: 10"
+CheckText "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md" "Approval rule count: 8"
+CheckText "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md" "Lock item count: 10"
+CheckText "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md" "Phase completion candidate: true"
+CheckText "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md" "Phase approved by owner: false"
+CheckText "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md" "v015-p1-s1 started automatically: false"
+CheckText "docs/evidence/v015-p0-s12-owner-approval-gate-ledger.md" "Passing checks approve Phase 0: false"
+CheckText "docs/planning/v015-p0-s12-owner-approval-gate-map.md" "Owner Approval Gate Map"
+CheckText "docs/planning/v015-p0-s12-owner-approval-gate-map.md" "no approving button is added"
+CheckText "docs/planning/v015-p0-s12-owner-approval-gate-map.md" "no runtime route added"
+CheckText "docs/ui/v015-p0-s12-master-home-owner-approval-gate.md" "v015 Phase 0 owner approval gate"
+CheckText "docs/ui/v015-p0-s12-master-home-owner-approval-gate.md" "Phase approved by owner: false"
+CheckText "docs/ui/v015-p0-s12-master-home-owner-approval-gate.md" "v015-p1-s1 remains locked until owner approval and explicit proceed intent."
+CheckText "docs/reviews/v015-p0-s12-owner-approval-gate-review.md" "Phase 0 completion candidate is true."
+CheckText "docs/reviews/v015-p0-s12-owner-approval-gate-review.md" "Passing checks alone do not approve Phase 0."
+CheckText "docs/smoke/v015-p0-s12-owner-approval-gate-smoke.md" "RESULT: PASS"
+CheckText "docs/smoke/v015-p0-s12-owner-approval-gate-smoke.md" "does not approve the gate"
+CheckText "docs/smoke/v015-p0-s12-owner-approval-gate-smoke.md" "does not approve the gate, complete the phase, or start v015-p1"
+CheckText "docs/progress/v015-p0-s12-evidence.md" "v015-p1-s1 remains locked until owner approval and explicit proceed intent."
+CheckText "docs/acceptance-tests/v015-p0-s12.md" "Phase approved by owner is false."
+CheckText "docs/acceptance-tests/v015-p0-s12.md" "v015-p1-s1 started automatically is false."
+CheckText "docs/acceptance-tests/v015-p0-s12.md" "Passing checks approve Phase 0 is false."
+CheckText "docs/patches/v015-p0-s12-patch-readme.md" "This patch opens the static owner approval gate"
+CheckText "docs/releases/v015-p0-s12-owner-approval-gate-note.md" "This is not a release publish note."
 
 Write-Host ""
 Write-Host "Visible current state"
 CheckText "README.md" "Current phase: v015-p0 - Planning and scope"
-CheckText "README.md" "Current slice: v015-p0-s6"
-CheckText "README.md" "Next planned slice: v015-p0-s7 - Add fallback/error copy"
-CheckText "README.md" "## v015-p0-s6 Current State"
-CheckText "full-roadmap.md" "Current slice: v015-p0-s6"
-CheckText "full-roadmap.md" "Next owner-gated slice: v015-p0-s7 - Add fallback/error copy"
-CheckText "apps/master-system/web/routes/master/index.html" "v015 Phase 0 visible/readable evidence"
-CheckText "apps/master-system/web/routes/master/index.html" "Visible evidence items"
-CheckText "apps/master-system/web/routes/master/index.html" "Readability rules"
-CheckText "apps/master-system/web/routes/master/index.html" "Evidence targets"
-CheckText "apps/master-system/web/routes/master/index.html" "v015-p0-s7 - Add fallback/error copy remains locked until owner approval."
+CheckText "README.md" "Current slice: v015-p0-s12"
+CheckText "README.md" "Next planned slice: v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"
+CheckText "README.md" "## v015-p0-s12 Current State"
+CheckText "full-roadmap.md" "Current slice: v015-p0-s12"
+CheckText "full-roadmap.md" "Next owner-gated slice: v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"
+CheckText "apps/master-system/web/routes/master/index.html" "v015 Phase 0 owner approval gate"
+CheckText "apps/master-system/web/routes/master/index.html" "Gate check count: 10"
+CheckText "apps/master-system/web/routes/master/index.html" "Approval rule count: 8"
+CheckText "apps/master-system/web/routes/master/index.html" "Phase completion candidate: true"
+CheckText "apps/master-system/web/routes/master/index.html" "Phase approved by owner: false"
+CheckText "apps/master-system/web/routes/master/index.html" "Passing checks approve Phase 0: false"
+CheckText "apps/master-system/web/routes/master/index.html" "v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock remains locked until owner approval and explicit proceed intent."
 
 Write-Host ""
 Write-Host "Short-check continuity"
 CheckPath "scripts/master_system_active_slice_check.ps1"
 CheckPath "scripts/master_system_quick_check.cmd"
 CheckPath "scripts/master_system_quick_check.ps1"
-CheckPath "scripts/master_system_v015_p0_s6_check.cmd"
-CheckPath "scripts/master_system_v015_p0_s6_check.ps1"
-CheckText "scripts/master_system_v015_p0_s6_check.ps1" "active-slice validation"
+CheckPath "scripts/master_system_v015_p0_s12_check.cmd"
+CheckPath "scripts/master_system_v015_p0_s12_check.ps1"
+CheckText "scripts/master_system_v015_p0_s12_check.ps1" "active-slice validation"
 CheckText "scripts/master_system_quick_check.ps1" "master_system_active_slice_check.ps1"
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence.md" "Normal v015-p0-s6 check uses the fast active-slice checker."
-CheckText "docs/evidence/v015-p0-s6-visible-readable-evidence.md" "Full cumulative audit is retained for intentional deep review only."
+CheckText "docs/gates/v015-p0-s12-owner-approval-gate.md" "The full cumulative smoke audit remains optional deep review only."
 
 Write-Host ""
 Write-Host "Stale current-state guard"
-CheckNoText "scripts/master_system_v015_p0_s6_check.ps1" "Active slice: v015-p0-s5"
-CheckNoText "scripts/master_system_v015_p0_s6_check.ps1" "Last approved slice: v015-p0-s4"
-CheckNoText "scripts/master_system_v015_p0_s6_check.ps1" "Next owner-gated slice: v015-p0-s6 - Add visible/readable evidence"
+CheckNoText "scripts/master_system_v015_p0_s12_check.ps1" "Active slice: v015-p0-s11"
+CheckNoText "scripts/master_system_v015_p0_s12_check.ps1" "Last approved slice: v015-p0-s10"
+CheckNoText "scripts/master_system_v015_p0_s12_check.ps1" "Next owner-gated slice: v015-p0-s12 - Owner approval gate"
 
 Write-Host ""
 Write-Host "Safety boundary flags"
-CheckJsonText "full-roadmap.json" '"release_published_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"deployment_performed_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"github_push_performed_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"git_tag_created_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"runtime_route_server_api_built_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"api_route_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"route_handler_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"server_process_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"command_runner_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"shell_runner_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"automation_enabled_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"database_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"database_migration_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"external_network_integration_added_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"credentials_requested_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"secrets_stored_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"live_checker_runner_built_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"ui_triggered_checker_built_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"rollback_runner_built_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"rescue_runner_built_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"automatic_fix_runner_built_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"live_data_connected_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"actual_build_started_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"runtime_scaffold_executed_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"live_feature_scaffolded_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"scaffold_activated_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"scaffold_made_clickable_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"scaffold_connected_to_data_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"future_slice_auto_start_enabled_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"roadmap_text_release_authorization_enabled_v015_p0_s6": false'
-CheckJsonText "full-roadmap.json" '"full_cumulative_audit_default_gate_built_v015_p0_s6": false'
+CheckJsonText "full-roadmap.json" "\"automatic_approval_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"owner_gate_bypass_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"future_slice_auto_start_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"v015_p1_start_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"release_published_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"deployment_performed_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"github_push_performed_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"git_tag_created_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"runtime_route_server_api_built_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"api_route_added_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"route_handler_added_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"server_process_added_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"command_runner_added_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"shell_runner_added_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"automation_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"database_added_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"external_network_integration_added_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"credentials_requested_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"secrets_stored_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"live_checker_runner_built_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"ui_triggered_checker_built_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"rollback_runner_built_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"rescue_runner_built_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"automatic_fix_runner_built_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"automatic_recovery_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"automatic_rollback_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"automatic_rescue_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"live_data_connected_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"actual_build_started_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"roadmap_text_release_authorization_enabled_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"full_cumulative_audit_default_gate_built_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"owner_gate_panel_made_approving_v015_p0_s12\": false"
+CheckJsonText "full-roadmap.json" "\"owner_gate_panel_made_clickable_v015_p0_s12\": false"
 
 if ($issues -eq 0) {
   Write-Host ""

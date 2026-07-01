@@ -1,11 +1,12 @@
+# Latest active slice packaged: v015-p0-s9
 $ErrorActionPreference = "Stop"
 
 Write-Host "Master System v0.1 foundation check"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Write-Host "Repo root: repository root resolved from scripts directory"
-Write-Host "Active slice: v015-p0-s6"
-Write-Host "Last approved slice: v015-p0-s5"
-Write-Host "Next owner-gated slice: v015-p0-s7 - Add fallback/error copy"
+Write-Host "Active slice: v015-p0-s8"
+Write-Host "Last approved slice: v015-p0-s7"
+Write-Host "Next owner-gated slice: v015-p0-s9 - Fix any FAIL results"
 
 $issues = 0
 

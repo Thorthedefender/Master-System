@@ -5549,6 +5549,233 @@
   <p class="lock-note">Visible/readable evidence only. Future fallback/error copy remains owner-gated.</p>
 </section>
 
+
+<section class="v015-p0-fallback-error-copy-panel" aria-label="v015 Phase 0 fallback error copy">
+  <h2>v015 Phase 0 fallback/error copy</h2>
+  <p>This static owner-review panel defines what planned or not-built v015 surfaces should say before runtime behavior exists.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current review slice</h3>
+      <p>v015-p0-s7</p>
+    </article>
+    <article>
+      <h3>Fallback copy items</h3>
+      <p>12 items</p>
+    </article>
+    <article>
+      <h3>Error copy rules</h3>
+      <p>7 rules</p>
+    </article>
+    <article>
+      <h3>Copy targets</h3>
+      <p>15 targets</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p0-s6 is recorded.</li>
+    <li>Fallback/error copy is static owner-facing text only.</li>
+    <li>The copy explains planned, locked, read-only, or not-built surfaces without pretending runtime behavior exists.</li>
+    <li>No runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic fix runner, runtime fallback handler, or automatic error handling is added.</li>
+    <li>v015-p0-s8 - Add smoke/acceptance checks remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Fallback/error copy only. Future smoke/acceptance checks remain owner-gated.</p>
+</section>
+
+
+<section class="v015-p0-smoke-acceptance-panel" aria-label="v015 Phase 0 smoke acceptance checks">
+  <h2>v015 Phase 0 smoke/acceptance checks</h2>
+  <p>This static owner-review panel records the short smoke checks and acceptance criteria for the v015 Phase 0 planning/scaffold track.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current review slice</h3>
+      <p>v015-p0-s8</p>
+    </article>
+    <article>
+      <h3>Smoke checks</h3>
+      <p>14 checks</p>
+    </article>
+    <article>
+      <h3>Acceptance checks</h3>
+      <p>16 checks</p>
+    </article>
+    <article>
+      <h3>Check targets</h3>
+      <p>23 targets</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p0-s7 is recorded.</li>
+    <li>Smoke checks are static validation evidence, not browser automation or live checker execution.</li>
+    <li>Acceptance checks are owner-review criteria, not automatic approval.</li>
+    <li>Normal command: .\scripts\master_system_v015_p0_s8_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>No runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic fix runner, actual browser automation, automatic acceptance approval, or owner-gate bypass is added.</li>
+    <li>v015-p0-s9 - Fix any FAIL results remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Smoke/acceptance checks only. Future FAIL-result fixes remain owner-gated.</p>
+</section>
+
+
+<section class="v015-p0-fail-results-review-panel" aria-label="v015 Phase 0 FAIL results review">
+  <h2>v015 Phase 0 FAIL-results review</h2>
+  <p>This static owner-review panel records whether the v015-p0-s8 smoke/acceptance gate produced any FAIL results that must be fixed before rollback/rescue notes begin.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current review slice</h3>
+      <p>v015-p0-s9</p>
+    </article>
+    <article>
+      <h3>Final FAIL results to fix</h3>
+      <p>0 results</p>
+    </article>
+    <article>
+      <h3>Blocking FAILs carried forward</h3>
+      <p>false</p>
+    </article>
+    <article>
+      <h3>Code fix required</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p0-s8 is recorded.</li>
+    <li>Final FAIL results to fix: 0</li>
+    <li>Blocking FAIL results carried forward: false</li>
+    <li>Code fix required: false</li>
+    <li>Fixes applied in this slice: 0</li>
+    <li>Normal command: .\scripts\master_system_v015_p0_s9_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>No automatic fix runner, live checker runner, UI-triggered checker, runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, rollback runner, rescue runner, automatic FAIL repair, or owner-gate bypass is added.</li>
+    <li>v015-p0-s10 - Add rollback/rescue notes remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">FAIL-results review only. Future rollback/rescue notes remain owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 0</div>
+  <h2>v015 Phase 0 rollback/rescue notes</h2>
+  <p>This slice records the owner-safe rollback and rescue guidance for v015 Phase 0 without creating any executable recovery path.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p0-s10</p>
+    </article>
+    <article>
+      <h3>Rollback notes</h3>
+      <p>12 notes</p>
+    </article>
+    <article>
+      <h3>Rescue notes</h3>
+      <p>10 notes</p>
+    </article>
+    <article>
+      <h3>Executable path added</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p0-s9 is recorded.</li>
+    <li>Rollback note count: 12</li>
+    <li>Rescue note count: 10</li>
+    <li>Verification note count: 8</li>
+    <li>Executable rollback or rescue path added: false</li>
+    <li>Rollback runner built: false</li>
+    <li>Rescue runner built: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p0_s10_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>No rollback runner, rescue runner, command runner, shell runner, runtime route/server/API, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, automatic recovery, or owner-gate bypass is added.</li>
+    <li>v015-p0-s11 - Update roadmap/manifests remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Rollback/rescue notes only. Future roadmap/manifest update remains owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 0</div>
+  <h2>v015 Phase 0 roadmap/manifest update</h2>
+  <p>This slice refreshes the roadmap and manifest records before the owner approval gate. It is static governance evidence only.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p0-s11</p>
+    </article>
+    <article>
+      <h3>Roadmap updates</h3>
+      <p>12 updates</p>
+    </article>
+    <article>
+      <h3>Manifest updates</h3>
+      <p>10 updates</p>
+    </article>
+    <article>
+      <h3>Owner gate started</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p0-s10 is recorded.</li>
+    <li>Roadmap update count: 12</li>
+    <li>Manifest update count: 10</li>
+    <li>Verification update count: 8</li>
+    <li>Owner approval gate started: false</li>
+    <li>Automatic approval enabled: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p0_s11_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>No owner approval gate start, automatic approval, release publish, deploy, push, tag, runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or owner-gate bypass is added.</li>
+    <li>v015-p0-s12 - Owner approval gate remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Roadmap/manifest evidence only. Owner approval gate remains locked.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 0</div>
+  <h2>v015 Phase 0 owner approval gate</h2>
+  <p>This static gate records Phase 0 as ready for Thor review. It does not approve itself and it does not start v015-p1.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p0-s12</p>
+    </article>
+    <article>
+      <h3>Gate checks</h3>
+      <p>10 checks</p>
+    </article>
+    <article>
+      <h3>Approval rules</h3>
+      <p>8 rules</p>
+    </article>
+    <article>
+      <h3>Phase approved</h3>
+      <p>false</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p0-s11 is recorded.</li>
+    <li>Gate check count: 10</li>
+    <li>Approval rule count: 8</li>
+    <li>Lock item count: 10</li>
+    <li>Phase completion candidate: true</li>
+    <li>Phase approved by owner: false</li>
+    <li>Phase locked by owner: false</li>
+    <li>v015-p1-s1 started automatically: false</li>
+    <li>Passing checks approve Phase 0: false</li>
+    <li>Passing checks approve next slice: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p0_s12_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>No automatic approval, owner-gate bypass, v015-p1 start, release publish, deploy, push, tag, runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic recovery is added.</li>
+    <li>v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock remains locked until owner approval and explicit proceed intent.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Owner approval gate is static evidence only. Thor approval is still required.</p>
+</section>
+
 </main>
 </body>
 </html>

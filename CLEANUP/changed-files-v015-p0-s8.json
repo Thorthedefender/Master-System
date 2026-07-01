@@ -1,0 +1,44 @@
+{
+  "slice": "v015-p0-s8",
+  "generated_from": "Master-System-dev-v015-p0-s7.zip",
+  "patch_type": "static smoke/acceptance checks",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s8.md",
+    "CLEANUP/PATCH-README-v015-p0-s8.md",
+    "CLEANUP/changed-files-v015-p0-s8.json",
+    "Manifest json/v015-p0-s8-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v015-p0-s8.md",
+    "docs/checks/v015-p0-s8-smoke-acceptance-checks.md",
+    "docs/dev-prompts/v015-p0-s8.md",
+    "docs/evidence/v015-p0-s8-smoke-acceptance-ledger.md",
+    "docs/patches/v015-p0-s8-patch-readme.md",
+    "docs/planning/v015-p0-s8-smoke-acceptance-checks.json",
+    "docs/planning/v015-p0-s8-smoke-acceptance-map.md",
+    "docs/progress/v015-p0-s8-evidence.md",
+    "docs/releases/v015-p0-s8-smoke-acceptance-note.md",
+    "docs/reviews/v015-p0-s8-smoke-acceptance-review.md",
+    "docs/smoke/v015-p0-s8-smoke-acceptance-checks-smoke.md",
+    "docs/ui/v015-p0-s8-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v015-p0-s8-master-home-smoke-acceptance-checks.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v015_p0_s8_check.cmd",
+    "scripts/master_system_v015_p0_s8_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "counts": {
+    "changed_files": 26
+  },
+  "notes": [
+    "Normal slice check stays short.",
+    "Smoke checks are static validation evidence only.",
+    "Acceptance checks are owner-review criteria only.",
+    "v015-p0-s9 does not begin automatically.",
+    "No runtime/live/release/deploy behavior is enabled.",
+    "No browser automation, live checker runner, or owner-gate bypass is enabled."
+  ]
+}

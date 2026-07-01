@@ -1,0 +1,31 @@
+{
+  "slice": "v015-p0-s10",
+  "changed_files": [
+    "docs/ui/v015-p0-s10-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "README.md",
+    "full-roadmap.md",
+    "docs/rollback/v015-p0-s10-rollback-rescue-notes.md",
+    "docs/evidence/v015-p0-s10-rollback-rescue-ledger.md",
+    "docs/planning/v015-p0-s10-rollback-rescue-map.md",
+    "docs/planning/v015-p0-s10-rollback-rescue-notes.json",
+    "docs/ui/v015-p0-s10-master-home-rollback-rescue-notes.md",
+    "docs/reviews/v015-p0-s10-rollback-rescue-review.md",
+    "docs/smoke/v015-p0-s10-rollback-rescue-smoke.md",
+    "docs/progress/v015-p0-s10-evidence.md",
+    "docs/acceptance-tests/v015-p0-s10.md",
+    "docs/dev-prompts/v015-p0-s10.md",
+    "docs/patches/v015-p0-s10-patch-readme.md",
+    "docs/releases/v015-p0-s10-rollback-rescue-note.md",
+    "apps/master-system/web/routes/master/index.html",
+    "scripts/master_system_v015_p0_s10_check.cmd",
+    "scripts/master_system_v015_p0_s10_check.ps1",
+    "scripts/master_system_active_slice_check.ps1",
+    "Manifest json/v015-p0-s10-manifest.json",
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s10.md",
+    "CLEANUP/PATCH-README-v015-p0-s10.md",
+    "docs/releases/v0.1.0-notes.md",
+    "CLEANUP/changed-files-v015-p0-s10.json"
+  ],
+  "count": 25
+}

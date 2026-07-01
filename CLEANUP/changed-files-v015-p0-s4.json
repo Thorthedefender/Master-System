@@ -1,0 +1,42 @@
+{
+  "slice": "v015-p0-s4",
+  "generated_from": "Master-System-dev-v015-p0-s3.zip",
+  "patch_type": "static affected files/routes/docs map evidence",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s4.md",
+    "CLEANUP/PATCH-README-v015-p0-s4.md",
+    "CLEANUP/changed-files-v015-p0-s4.json",
+    "Manifest json/v015-p0-s4-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v015-p0-s4.md",
+    "docs/dev-prompts/v015-p0-s4.md",
+    "docs/evidence/v015-p0-s4-affected-map-ledger.md",
+    "docs/patches/v015-p0-s4-patch-readme.md",
+    "docs/planning/v015-p0-s4-affected-files-routes-docs-map.md",
+    "docs/progress/v015-p0-s4-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/releases/v015-p0-s4-affected-map-note.md",
+    "docs/reviews/v015-p0-s4-affected-map-review.md",
+    "docs/smoke/v015-p0-s4-affected-map-smoke.md",
+    "docs/ui/v015-p0-s4-master-home-affected-map.md",
+    "docs/ui/v015-p0-s4-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v015_p0_s4_check.cmd",
+    "scripts/master_system_v015_p0_s4_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "counts": {
+    "changed_files": 25
+  },
+  "notes": [
+    "Normal slice check stays short.",
+    "Affected files/routes/docs are mapped for planning/evidence only.",
+    "v015-p0-s5 does not begin automatically.",
+    "The map does not authorize edits to every mapped target.",
+    "Blocked release/deploy/runtime/API/automation/live-data/database/network/credential/checker-runner/rollback/rescue/fix-runner categories remain blocked."
+  ]
+}

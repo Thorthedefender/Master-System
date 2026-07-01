@@ -1,0 +1,44 @@
+{
+  "slice": "v015-p0-s5",
+  "generated_from": "Master-System-dev-v015-p0-s4.zip",
+  "patch_type": "inert planned build increment scaffold evidence",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s5.md",
+    "CLEANUP/PATCH-README-v015-p0-s5.md",
+    "CLEANUP/changed-files-v015-p0-s5.json",
+    "Manifest json/v015-p0-s5-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v015-p0-s5.md",
+    "docs/dev-prompts/v015-p0-s5.md",
+    "docs/evidence/v015-p0-s5-planned-build-increment-ledger.md",
+    "docs/patches/v015-p0-s5-patch-readme.md",
+    "docs/planning/v015-p0-s5-planned-build-increment-plan.md",
+    "docs/progress/v015-p0-s5-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/releases/v015-p0-s5-planned-build-increment-note.md",
+    "docs/reviews/v015-p0-s5-planned-build-increment-review.md",
+    "docs/scaffolds/v015-p0-s5-planned-build-increment-scaffold.json",
+    "docs/scaffolds/v015-p0-s5-planned-build-increment-scaffold.md",
+    "docs/smoke/v015-p0-s5-planned-build-increment-smoke.md",
+    "docs/ui/v015-p0-s5-master-home-planned-build-increment.md",
+    "docs/ui/v015-p0-s5-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v015_p0_s5_check.cmd",
+    "scripts/master_system_v015_p0_s5_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "counts": {
+    "changed_files": 27
+  },
+  "notes": [
+    "Normal slice check stays short.",
+    "Planned build increment scaffold is documentation and descriptor evidence only.",
+    "v015-p0-s6 does not begin automatically.",
+    "No runtime/live/release/deploy behavior is enabled.",
+    "Blocked runtime/API/command/automation/live-data/database/network/credential/checker-runner/rollback/rescue/fix-runner categories remain blocked."
+  ]
+}

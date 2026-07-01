@@ -1,0 +1,41 @@
+{
+  "slice": "v015-p0-s3",
+  "generated_from": "Master-System-dev-v015-p0-s2.zip",
+  "patch_type": "static not-allowed work definition evidence",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s3.md",
+    "CLEANUP/PATCH-README-v015-p0-s3.md",
+    "CLEANUP/changed-files-v015-p0-s3.json",
+    "Manifest json/v015-p0-s3-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v015-p0-s3.md",
+    "docs/dev-prompts/v015-p0-s3.md",
+    "docs/evidence/v015-p0-s3-not-allowed-work-ledger.md",
+    "docs/governance/v015-p0-s3-not-allowed-work.md",
+    "docs/patches/v015-p0-s3-patch-readme.md",
+    "docs/progress/v015-p0-s3-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/releases/v015-p0-s3-not-allowed-work-note.md",
+    "docs/reviews/v015-p0-s3-not-allowed-work-review.md",
+    "docs/smoke/v015-p0-s3-not-allowed-work-smoke.md",
+    "docs/ui/v015-p0-s3-master-home-not-allowed-work.md",
+    "docs/ui/v015-p0-s3-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v015_p0_s3_check.cmd",
+    "scripts/master_system_v015_p0_s3_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "counts": {
+    "changed_files": 25
+  },
+  "notes": [
+    "Normal slice check stays short.",
+    "Not-allowed work defined before future mapping/build work.",
+    "v015-p0-s4 does not begin automatically.",
+    "Blocked release/deploy/runtime/API/automation/live-data/database/network/credential/checker-runner/rollback/rescue/fix-runner categories remain blocked."
+  ]
+}

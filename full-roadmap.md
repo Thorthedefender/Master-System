@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v014-p3-s5
-Title: Run final smoke check
+Current slice: v015-p0-s6
+Title: Add visible/readable evidence
 Status: ready for Thor review
-Next required action: Owner may approve v014-p3-s5, then proceed to v014-p3-s6 - Fix final FAIL results
+Next required action: Owner may approve v015-p0-s6, then proceed to v015-p0-s7 - Add fallback/error copy
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -536,15 +536,15 @@ status: planned / owner-gated
 
 #### v015-p0 — Planning and scope
 
-Status: `planned`
+Status: `active-visible-readable-evidence`
 
-- `v015-p0-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
-- `v015-p0-s2` — Define safety boundary
-- `v015-p0-s3` — Define not-allowed work
-- `v015-p0-s4` — Map affected files/routes/docs
-- `v015-p0-s5` — Add scaffold or planned build increment
-- `v015-p0-s6` — Add visible/readable evidence
-- `v015-p0-s7` — Add fallback/error copy
+- `v015-p0-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock — approved
+- `v015-p0-s2` — Define safety boundary — approved
+- `v015-p0-s3` — Define not-allowed work — approved
+- `v015-p0-s4` — Map affected files/routes/docs — approved
+- `v015-p0-s5` — Add scaffold or planned build increment — approved
+- `v015-p0-s6` — Add visible/readable evidence — current owner-review slice
+- `v015-p0-s7` — Add fallback/error copy — locked next candidate
 - `v015-p0-s8` — Add smoke/acceptance checks
 - `v015-p0-s9` — Fix any FAIL results
 - `v015-p0-s10` — Add rollback/rescue notes
@@ -18943,8 +18943,8 @@ Boundary: final smoke-check evidence only; no live checker runner, UI-triggered 
 ## v014-p3-s6 Current State
 
 ```text
-Current slice: v014-p3-s7
-Title: Phase approval lock
+Current slice: v015-p0-s1
+Title: Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
 Status: ready for Thor review
 Last approved slice: v014-p3-s5
 Next owner-gated slice: v014-p3-s7 - Phase approval lock
@@ -18996,3 +18996,160 @@ v015-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback 
 ```
 
 Boundary: phase approval lock evidence only; no v015 start, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, or UI-triggered checker.
+
+
+## v015-p0-s1 Current State
+
+```text
+Current slice: v015-p0-s1
+Title: Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Status: ready for Thor review
+Last approved slice: v014-p3-s7
+Next owner-gated slice: v015-p0-s2 - Define safety boundary
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Foundation/v0.1 lock confirmation evidence:
+
+```text
+APPROVED: v014-p3-s7 is recorded before v015 begins.
+v015 starts only because Thor explicitly approved v014-p3-s7 and requested v015-p0-s1.
+Static foundation, evidence, smoke checks, rollback/rescue notes, and v0.1 lock evidence are confirmed for owner review.
+Passing checks alone does not approve the next slice.
+v015-p0-s2 - Define safety boundary remains locked until Thor approves v015-p0-s1.
+```
+
+Boundary: foundation/v0.1 lock confirmation evidence only; no release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, or UI-triggered checker.
+
+
+## v015-p0-s2 Current State
+
+```text
+Current slice: v015-p0-s2
+Title: Define safety boundary
+Status: ready for Thor review
+Last approved slice: v015-p0-s1
+Next owner-gated slice: v015-p0-s3 - Define not-allowed work
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Safety boundary evidence:
+
+```text
+APPROVED: v015-p0-s1 is recorded before v015-p0-s2 begins.
+v015-p0-s2 defines what v015 work is not allowed to do before any later scaffold/build increment.
+No scaffold/build increment starts in this slice.
+Passing checks alone does not approve the next slice.
+v015-p0-s3 - Define not-allowed work remains locked until Thor approves v015-p0-s2.
+```
+
+Boundary: safety-boundary definition evidence only; no scaffold/build increment, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, UI-triggered checker, database migration, network integration, credential handling, or enabled operational control.
+
+
+## v015-p0-s3 Current State
+
+```text
+Current slice: v015-p0-s3
+Title: Define not-allowed work
+Status: ready for Thor review
+Last approved slice: v015-p0-s2
+Next owner-gated slice: v015-p0-s4 - Map affected files/routes/docs
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Not-allowed work evidence:
+
+```text
+APPROVED: v015-p0-s2 is recorded before v015-p0-s3 begins.
+v015-p0-s3 defines work that is explicitly not allowed before future v015 mapping/build slices.
+No scaffold/build increment starts in this slice.
+Passing checks alone does not approve the next slice.
+v015-p0-s4 - Map affected files/routes/docs remains locked until Thor approves v015-p0-s3.
+```
+
+Boundary: not-allowed work definition evidence only; no scaffold/build increment, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s4 Current State
+
+```text
+Current slice: v015-p0-s4
+Title: Map affected files/routes/docs
+Status: ready for Thor review
+Last approved slice: v015-p0-s3
+Next owner-gated slice: v015-p0-s5 - Add scaffold or planned build increment
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Affected files/routes/docs evidence:
+
+```text
+APPROVED: v015-p0-s3 is recorded before v015-p0-s4 begins.
+v015-p0-s4 maps the affected files, route areas, and document families for the current static planning/evidence slice.
+The map does not authorize edits to every mapped target.
+No scaffold/build increment starts in this slice.
+Passing checks alone does not approve the next slice.
+v015-p0-s5 - Add scaffold or planned build increment remains locked until Thor approves v015-p0-s4.
+```
+
+Boundary: affected files/routes/docs mapping evidence only; no scaffold/build increment, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s5 Current State
+
+```text
+Current slice: v015-p0-s5
+Title: Add scaffold or planned build increment
+Status: ready for Thor review
+Last approved slice: v015-p0-s4
+Next owner-gated slice: v015-p0-s6 - Add visible/readable evidence
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Planned build increment scaffold evidence:
+
+```text
+APPROVED: v015-p0-s4 is recorded before v015-p0-s5 begins.
+v015-p0-s5 adds an inert planned build increment scaffold and descriptor for the static v015 foundation lock.
+The scaffold is not runtime code and is not connected to data, actions, routes, APIs, command runners, automation, deployment, credentials, or live checker execution.
+Passing checks alone does not approve the next slice.
+v015-p0-s6 - Add visible/readable evidence remains locked until Thor approves v015-p0-s5.
+```
+
+Boundary: planned build increment scaffold evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s6 Current State
+
+```text
+Current slice: v015-p0-s6
+Title: Add visible/readable evidence
+Status: ready for Thor review
+Last approved slice: v015-p0-s5
+Next owner-gated slice: v015-p0-s7 - Add fallback/error copy
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Visible/readable evidence:
+
+```text
+APPROVED: v015-p0-s5 is recorded before v015-p0-s6 begins.
+v015-p0-s6 adds static owner-readable evidence for the v015 foundation lock and planned scaffold.
+The evidence is not runtime code and is not connected to data, actions, routes, APIs, command runners, automation, deployment, credentials, or live checker execution.
+Passing checks alone does not approve the next slice.
+v015-p0-s7 - Add fallback/error copy remains locked until Thor approves v015-p0-s6.
+```
+
+Boundary: visible/readable evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.

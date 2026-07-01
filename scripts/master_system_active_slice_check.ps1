@@ -1,132 +1,157 @@
 $ErrorActionPreference = "Stop"
-
-Write-Host "Master System active slice check"
-$RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
-Write-Host "Repo root: repository root resolved from scripts directory"
-Write-Host "Active slice: v015-p2-s9"
-Write-Host "Last approved slice: v015-p2-s8"
-Write-Host "Next owner-gated slice: v015-p3-s1 - Review all phase evidence"
-Write-Host "Mode: active-slice validation only; full cumulative audit is not run by this command"
-
+$RepoRoot = Split-Path -Parent $PSScriptRoot
 $issues = 0
-function Pass($msg) { Write-Host "PASS: $msg" }
-function Fail($msg) { Write-Host "FAIL: $msg"; $script:issues += 1 }
-function CheckPath($rel) { $path = Join-Path $RepoRoot $rel; if (Test-Path $path) { Pass "$rel exists" } else { Fail "$rel missing" } }
-function CheckNotPath($rel) { $path = Join-Path $RepoRoot $rel; if (Test-Path $path) { Fail "$rel should not exist" } else { Pass "$rel absent as expected" } }
-function CheckText($rel, $needle) { $path = Join-Path $RepoRoot $rel; if (-not (Test-Path $path)) { Fail "$rel missing"; return }; $text = Get-Content $path -Raw; if ($text.Contains($needle)) { Pass "$rel contains [$needle]" } else { Fail "missing text [$needle] in $rel" } }
-function CheckNoText($rel, $needle) { $path = Join-Path $RepoRoot $rel; if (-not (Test-Path $path)) { Fail "$rel missing"; return }; $text = Get-Content $path -Raw; if ($text.Contains($needle)) { Fail "$rel contains stale text [$needle]" } else { Pass "$rel does not contain stale text [$needle]" } }
-function CheckJsonValid($rel) { $path = Join-Path $RepoRoot $rel; if (-not (Test-Path $path)) { Fail "$rel missing"; return }; try { $null = (Get-Content $path -Raw) | ConvertFrom-Json; Pass "$rel valid JSON" } catch { Fail "$rel is not valid JSON" } }
-function CheckJsonText($rel, $needle) { $path = Join-Path $RepoRoot $rel; if (-not (Test-Path $path)) { Fail "$rel missing"; return }; try { $raw = Get-Content $path -Raw; $null = $raw | ConvertFrom-Json; if ($raw.Contains($needle)) { Pass "$rel valid JSON and contains [$needle]" } else { Fail "missing JSON text [$needle] in $rel" } } catch { Fail "$rel is not valid JSON" } }
+
+function Fail([string]$message) {
+  Write-Host "FAIL $message"
+  $script:issues += 1
+}
+function CheckPath([string]$rel) {
+  $p = Join-Path $RepoRoot $rel
+  if (Test-Path $p) { Write-Host "OK path $rel" } else { Fail "missing path $rel" }
+}
+function CheckNoPath([string]$rel) {
+  $p = Join-Path $RepoRoot $rel
+  if (Test-Path $p) { Fail "unexpected path $rel" } else { Write-Host "OK absent $rel" }
+}
+function CheckText([string]$rel, [string]$needle) {
+  $p = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $p)) { Fail "missing file $rel"; return }
+  $text = Get-Content -Raw $p
+  if ($text.Contains($needle)) { Write-Host "OK text $rel :: $needle" } else { Fail "missing text in $rel :: $needle" }
+}
+function CheckNoText([string]$rel, [string]$needle) {
+  $p = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $p)) { Fail "missing file $rel"; return }
+  $text = Get-Content -Raw $p
+  if ($text.Contains($needle)) { Fail "stale text in $rel :: $needle" } else { Write-Host "OK no stale text $rel :: $needle" }
+}
+function CheckJsonText([string]$rel, [string]$needle) {
+  $p = Join-Path $RepoRoot $rel
+  if (-not (Test-Path $p)) { Fail "missing JSON file $rel"; return }
+  $raw = Get-Content -Raw $p
+  try { $null = $raw | ConvertFrom-Json } catch { Fail "invalid JSON $rel :: $($_.Exception.Message)"; return }
+  if ($raw.Contains($needle)) { Write-Host "OK json $rel :: $needle" } else { Fail "missing JSON text in $rel :: $needle" }
+}
+
+Write-Host "Master System active-slice validation"
+Write-Host "Active slice: v015-p3-s8"
+Write-Host "Last approved slice: v015-p3-s7"
+Write-Host "Next owner-gated slice: none - v015 lock review final; next version requires explicit Thor request"
+
 Write-Host ""
-Write-Host "Active-slice metadata"
-CheckJsonText "full-roadmap.json" "\"current_linear_development_slice\": \"v015-p2-s9\""
-CheckJsonText "full-roadmap.json" "\"current_status\": \"v015-p2-s9 ready for Thor review\""
-CheckJsonText "full-roadmap.json" "\"current_phase\": \"v015-p2\""
-CheckJsonText "full-roadmap.json" "\"current_slice\": \"v015-p2-s9\""
-CheckJsonText "full-roadmap.json" "\"last_approved_slice\": \"v015-p2-s8\""
-CheckJsonText "full-roadmap.json" "\"next_slice\": \"v015-p3-s1 - Review all phase evidence\""
-CheckJsonText "full-roadmap.json" "\"v015_p2_s8_owner_approved\": true"
-CheckJsonText "full-roadmap.json" "\"v015_p2_complete_through\": \"v015-p2-s8\""
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_owner_evidence_review_gate_added\": true"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_phase2_ready_for_owner_review\": true"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_phase2_automatically_approved\": false"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_phase2_owner_approved\": false"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_phase3_started_automatically\": false"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_review_item_count\": 16"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_approval_rule_count\": 12"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_lock_item_count\": 12"
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_result_target\": \"RESULT: PASS\""
-CheckJsonText "full-roadmap.json" "\"v015_p2_s9_next_slice_locked_until_owner_approval\": true"
-CheckJsonText "full-roadmap.json" "\"normal_slice_check_remains_short_v015_p2_s9\": true"
-CheckJsonText "full-roadmap.json" "\"full_cumulative_smoke_not_default_per_slice_v015_p2_s9\": true"
+Write-Host "Required files"
+$required = @(
+  'README.md',
+  'full-roadmap.md',
+  'full-roadmap.json',
+  'apps/master-system/web/routes/master/index.html',
+  'docs/checks/v015-p3-s8-phase-version-lock-check.md',
+  'docs/evidence/v015-p3-s8-phase-version-lock-ledger.md',
+  'docs/evidence/v015-p3-s8-phase-version-lock.json',
+  'docs/maps/v015-p3-s8-phase-version-lock-map.md',
+  'docs/ui/v015-p3-s8-master-home-phase-version-lock.md',
+  'docs/ui/v015-p3-s8-master-home-previous-index-snapshot.html.txt',
+  'docs/governance/v015-p3-s8-phase-version-lock.md',
+  'docs/reviews/v015-p3-s8-phase-version-lock.md',
+  'docs/smoke/v015-p3-s8-phase-version-lock-smoke.md',
+  'docs/progress/v015-p3-s8-evidence.md',
+  'docs/acceptance-tests/v015-p3-s8.md',
+  'docs/dev-prompts/v015-p3-s8.md',
+  'docs/patches/v015-p3-s8-patch-readme.md',
+  'docs/releases/v0.1.0-notes.md',
+  'Manifest json/v015-p3-s8-manifest.json',
+  'CLEANUP/changed-files-v015-p3-s8.json',
+  'CLEANUP/PATCH-INSTRUCTIONS-v015-p3-s8.md',
+  'CLEANUP/PATCH-README-v015-p3-s8.md',
+  'scripts/master_system_active_slice_check.ps1',
+  'scripts/master_system_v015_p3_s8_check.ps1',
+  'scripts/master_system_v015_p3_s8_check.cmd'
+)
+foreach ($rel in $required) { CheckPath $rel }
+CheckNoPath 'v015-p3-s8-manifest.json'
+
 Write-Host ""
-Write-Host "Current-slice artifacts"
-CheckPath "docs/checks/v015-p2-s9-owner-evidence-review-gate.md"
-CheckPath "docs/evidence/v015-p2-s9-owner-evidence-review-ledger.md"
-CheckPath "docs/evidence/v015-p2-s9-owner-evidence-review.json"
-CheckPath "docs/maps/v015-p2-s9-owner-evidence-review-map.md"
-CheckPath "docs/ui/v015-p2-s9-master-home-owner-evidence-review-gate.md"
-CheckPath "docs/reviews/v015-p2-s9-owner-evidence-review.md"
-CheckPath "docs/smoke/v015-p2-s9-owner-evidence-review-smoke.md"
-CheckPath "docs/progress/v015-p2-s9-evidence.md"
-CheckPath "docs/acceptance-tests/v015-p2-s9.md"
-CheckPath "docs/dev-prompts/v015-p2-s9.md"
-CheckPath "docs/patches/v015-p2-s9-patch-readme.md"
-CheckPath "docs/releases/v015-p2-s9-owner-evidence-review-note.md"
-CheckPath "Manifest json/v015-p2-s9-manifest.json"
-CheckPath "CLEANUP/changed-files-v015-p2-s9.json"
-CheckPath "CLEANUP/PATCH-INSTRUCTIONS-v015-p2-s9.md"
-CheckPath "CLEANUP/PATCH-README-v015-p2-s9.md"
-CheckPath "scripts/master_system_active_slice_check.ps1"
-CheckPath "scripts/master_system_v015_p2_s9_check.ps1"
-CheckPath "scripts/master_system_v015_p2_s9_check.cmd"
-CheckNotPath "v015-p2-s9-manifest.json"
-CheckJsonValid "Manifest json/v015-p2-s9-manifest.json"
-CheckJsonValid "CLEANUP/changed-files-v015-p2-s9.json"
-CheckJsonValid "docs/evidence/v015-p2-s9-owner-evidence-review.json"
+Write-Host "Roadmap JSON state"
+CheckJsonText 'full-roadmap.json' '"current_linear_development_slice": "v015-p3-s8"'
+CheckJsonText 'full-roadmap.json' '"current_status": "v015-p3-s8 ready for Thor review"'
+CheckJsonText 'full-roadmap.json' '"current_phase": "v015-p3"'
+CheckJsonText 'full-roadmap.json' '"current_slice": "v015-p3-s8"'
+CheckJsonText 'full-roadmap.json' '"last_approved_slice": "v015-p3-s7"'
+CheckJsonText 'full-roadmap.json' '"next_slice": "none - v015 lock review final; next version requires explicit Thor request"'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s7_owner_approved": true'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s8_phase_version_lock_record_added": true'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s8_root_level_manifest_created": false'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s8_lock_item_count": 12'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s8_verification_rule_count": 12'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s8_evidence_target_count": 25'
+CheckJsonText 'full-roadmap.json' '"phase_version_locked_for_owner_review_v015_p3_s8": true'
+CheckJsonText 'full-roadmap.json' '"phase_version_locked_v015_p3_s8": true'
+CheckJsonText 'full-roadmap.json' '"release_published_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"deployment_performed_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"github_push_performed_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"git_tag_created_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s8_next_version_started_automatically": false'
+CheckJsonText 'full-roadmap.json' '"v015_p3_s8_next_phase_started_automatically": false'
+CheckJsonText 'full-roadmap.json' '"owner_gate_bypass_enabled_v015_p3_s8": false'
+
 Write-Host ""
-Write-Host "Owner evidence review gate evidence"
-CheckText "docs/checks/v015-p2-s9-owner-evidence-review-gate.md" "Owner Evidence Review Gate"
-CheckText "docs/checks/v015-p2-s9-owner-evidence-review-gate.md" "Normal p2-s9 check uses the fast active-slice checker."
-CheckText "docs/evidence/v015-p2-s9-owner-evidence-review-ledger.md" "Phase 2 automatically approved: false"
-CheckText "docs/evidence/v015-p2-s9-owner-evidence-review-ledger.md" "Review item count: 16"
-CheckText "docs/evidence/v015-p2-s9-owner-evidence-review-ledger.md" "Approval rule count: 12"
-CheckText "docs/evidence/v015-p2-s9-owner-evidence-review-ledger.md" "Phase 3 started automatically: false"
-CheckText "docs/progress/v015-p2-s9-evidence.md" "v015-p3-s1 - Review all phase evidence remains locked until owner approval."
-CheckText "docs/acceptance-tests/v015-p2-s9.md" "Phase 2 automatically approved is false."
-CheckText "docs/patches/v015-p2-s9-patch-readme.md" "Phase 2 owner evidence review gate"
+Write-Host "Readable docs and static UI"
+CheckText 'README.md' 'Current slice: v015-p3-s8'
+CheckText 'README.md' 'Next planned slice: none - v015 lock review final; next version requires explicit Thor request'
+CheckText 'README.md' 'Phase/version lock record: docs/governance/v015-p3-s8-phase-version-lock.md'
+CheckText 'full-roadmap.md' 'Current slice: v015-p3-s8'
+CheckText 'full-roadmap.md' 'Title: Lock phase/version'
+CheckText 'full-roadmap.md' 'No next phase or next version begins automatically'
+CheckText 'apps/master-system/web/routes/master/index.html' 'data-slice="v015-p3-s8"'
+CheckText 'apps/master-system/web/routes/master/index.html' 'APPROVED: v015-p3-s7 recorded'
+CheckText 'apps/master-system/web/routes/master/index.html' 'Phase/version lock record added:'
+CheckText 'apps/master-system/web/routes/master/index.html' 'Next version started automatically:'
+CheckText 'apps/master-system/web/routes/master/index.html' 'Owner-gate bypass enabled:'
+CheckText 'docs/governance/v015-p3-s8-phase-version-lock.md' 'Passing checks alone does not approve this slice.'
+CheckText 'docs/evidence/v015-p3-s8-phase-version-lock-ledger.md' '## Not started / not built'
+
 Write-Host ""
-Write-Host "Visible current state"
-CheckText "README.md" "Current phase: v015-p2 - Evidence and smoke checks"
-CheckText "README.md" "Current slice: v015-p2-s9"
-CheckText "README.md" "Next planned slice: v015-p3-s1 - Review all phase evidence"
-CheckText "README.md" "## v015-p2-s9 Current State"
-CheckText "full-roadmap.md" "Current slice: v015-p2-s9"
-CheckText "full-roadmap.md" "Next owner-gated slice: v015-p3-s1 - Review all phase evidence"
-CheckText "apps/master-system/web/routes/master/index.html" "v015 Phase 2 owner evidence review gate"
-CheckText "apps/master-system/web/routes/master/index.html" "Phase 2 automatically approved:"
-CheckText "apps/master-system/web/routes/master/index.html" "Phase 3 started automatically:"
-CheckText "apps/master-system/web/routes/master/index.html" "Owner-gate bypass built:"
-CheckText "apps/master-system/web/routes/master/index.html" "v015-p3-s1 - Review all phase evidence remains locked until owner approval."
-Write-Host ""
-Write-Host "Short-check continuity"
-CheckPath "scripts/master_system_active_slice_check.ps1"
-CheckPath "scripts/master_system_quick_check.cmd"
-CheckPath "scripts/master_system_quick_check.ps1"
-CheckPath "scripts/master_system_v015_p2_s9_check.cmd"
-CheckPath "scripts/master_system_v015_p2_s9_check.ps1"
-CheckText "scripts/master_system_v015_p2_s9_check.ps1" "active-slice validation"
-CheckText "scripts/master_system_quick_check.ps1" "master_system_active_slice_check.ps1"
-CheckText "docs/checks/v015-p2-s9-owner-evidence-review-gate.md" "Full cumulative audit is not the default per-slice gate."
+Write-Host "Checker continuity"
+CheckPath 'scripts/master_system_quick_check.cmd'
+CheckPath 'scripts/master_system_quick_check.ps1'
+CheckPath 'scripts/master_system_smoke_check.cmd'
+CheckPath 'scripts/master_system_smoke_check.ps1'
+CheckPath 'scripts/master_system_v01_check.cmd'
+CheckPath 'scripts/master_system_v01_check.ps1'
+CheckText 'scripts/master_system_v015_p3_s8_check.ps1' 'active-slice validation'
+CheckText 'scripts/master_system_quick_check.ps1' 'master_system_active_slice_check.ps1'
+CheckText 'docs/checks/v015-p3-s8-phase-version-lock-check.md' 'Full cumulative smoke is not the default per-slice gate.'
+
 Write-Host ""
 Write-Host "Stale current-state guard"
-CheckNoText "scripts/master_system_v015_p2_s9_check.ps1" "Active slice: v015-p2-s8"
-CheckNoText "scripts/master_system_v015_p2_s9_check.ps1" "Last approved slice: v015-p2-s7"
-CheckNoText "scripts/master_system_v015_p2_s9_check.ps1" "Next owner-gated slice: v015-p2-s9 - Owner evidence review gate"
+CheckNoText 'scripts/master_system_v015_p3_s8_check.ps1' 'Active slice: v015-p3-s7'
+CheckNoText 'scripts/master_system_v015_p3_s8_check.ps1' 'Last approved slice: v015-p3-s6'
+CheckNoText 'scripts/master_system_v015_p3_s8_check.ps1' 'Next owner-gated slice: v015-p3-s8 - Lock phase/version'
+
 Write-Host ""
 Write-Host "Safety boundary"
-CheckJsonText "full-roadmap.json" "\"release_published_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"deployment_performed_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"github_push_performed_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"git_tag_created_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"automatic_approval_enabled_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"owner_gate_bypass_enabled_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"phase3_auto_start_enabled_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"v015_p3_s1_auto_started_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"runtime_owner_evidence_review_gate_built_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"approving_ui_button_built_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"unlocking_ui_button_built_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"runtime_route_server_api_built_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"api_route_added_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"command_runner_added_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"automation_enabled_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"live_data_connected_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"database_added_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"credentials_requested_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"live_checker_runner_built_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"ui_triggered_checker_built_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"runtime_evidence_logger_built_v015_p2_s9\": false"
-CheckJsonText "full-roadmap.json" "\"live_audit_dashboard_built_v015_p2_s9\": false"
+CheckJsonText 'full-roadmap.json' '"release_package_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"release_artifact_uploaded_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"production_release_created_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"runtime_route_server_api_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"api_route_added_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"command_runner_added_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"automation_enabled_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"live_checker_runner_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"ui_triggered_checker_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"live_data_connected_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"database_added_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"credentials_requested_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"rollback_script_executed_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"automatic_rollback_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"rescue_runner_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"live_rescue_runner_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"automatic_recovery_enabled_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"ui_file_overwrite_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"state_restore_runner_built_v015_p3_s8": false'
+CheckJsonText 'full-roadmap.json' '"snapshot_restore_runner_built_v015_p3_s8": false'
+
 Write-Host ""
 if ($issues -eq 0) {
   Write-Host "RESULT: PASS"

@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v015-p2-s9
-Title: Owner evidence review gate
+Current slice: v015-p3-s8
+Title: Lock phase/version
 Status: ready for Thor review
-Next required action: Owner may approve v015-p2-s9, then proceed to v015-p3-s1 - Review all phase evidence
+Next required action: Owner may approve v015-p3-s8 to complete the v015 lock review; no next version starts automatically
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -570,7 +570,7 @@ Status: `planned`
 
 #### v015-p2 — Evidence and smoke checks
 
-Status: `planned`
+Status: `approved_locked`
 
 - `v015-p2-s1` — List required checks
 - `v015-p2-s2` — Add docs existence checks
@@ -584,7 +584,7 @@ Status: `planned`
 
 #### v015-p3 — Rollback and lock
 
-Status: `planned`
+Status: `active-phase-evidence-review`
 
 - `v015-p3-s1` — Review all phase evidence
 - `v015-p3-s2` — Run final smoke/regression checks
@@ -19783,3 +19783,174 @@ Expected result: RESULT: PASS
 ```
 
 The v015-p2-s9 slice records the Phase 2 owner evidence review gate. It makes Phase 2 ready for Thor review, but it does not automatically approve Phase 2, start Phase 3, create a release, deploy, push, tag, build a runtime route/API/server, connect live data, add a command runner, add automation, or bypass the owner gate.
+
+## v015-p3-s1 Current State
+
+```text
+APPROVED: v015-p2-s9 is recorded.
+Current slice: v015-p3-s1
+Purpose: review all v015 phase evidence.
+Phase 2 owner approved: true
+Phase 3 started by owner approval: true
+Phase 3 started automatically: false
+Review items: 16
+Approval rules: 12
+Lock items: 12
+Next owner-gated slice: v015-p3-s2 - Run final smoke/regression checks
+Normal check: .\scripts\master_system_v015_p3_s1_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s1 slice records a static review of v015 Phase 0 planning/scope evidence, Phase 1 build/update evidence, and Phase 2 evidence/smoke-check evidence. It does not build a runtime evidence logger, live audit dashboard, route, API, server, command runner, automation, live data, release, deploy, push, tag, rollback execution, rescue execution, or owner-gate bypass.
+
+## v015-p3-s2 Current State
+
+```text
+APPROVED: v015-p3-s1 is recorded.
+Current slice: v015-p3-s2
+Purpose: run final smoke/regression checks before FAIL-results review.
+Final smoke/regression checks recorded: true
+Smoke checks: 20
+Regression checks: 12
+Smoke groups: 12
+Blocking FAIL results carried forward: false
+Next owner-gated slice: v015-p3-s3 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p3_s2_check.cmd
+Optional deep audit: .\scripts\master_system_smoke_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s2 slice records static final smoke/regression check evidence after APPROVED: v015-p3-s1. It does not build runtime smoke/regression runners, live checker execution, UI-triggered checking, routes, APIs, servers, command runners, automation, live data, release, deploy, push, tag, rollback execution, rescue execution, or owner-gate bypass.
+
+
+
+## v015-p3-s3 Current State
+
+```text
+APPROVED: v015-p3-s2 is recorded.
+Current slice: v015-p3-s3
+Purpose: review final smoke/regression FAIL results and record no-fix-required evidence.
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+Next owner-gated slice: v015-p3-s4 - Update roadmap and manifests
+Normal check: .\scripts\master_system_v015_p3_s3_check.cmd
+Optional deep audit: .\scripts\master_system_smoke_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s3 slice records 0 final FAIL results to fix after APPROVED: v015-p3-s2. It does not build automatic FAIL repair, runtime FAIL parsing, live checker execution, UI-triggered checking, routes, APIs, servers, command runners, automation, live data, release, deploy, push, tag, rollback execution, rescue execution, or owner-gate bypass.
+
+
+## v015-p3-s4 Current State
+
+```text
+APPROVED: v015-p3-s3 is recorded.
+Current slice: v015-p3-s4
+Purpose: update roadmap and manifests for Phase 3.
+Roadmap JSON updated: true
+Full roadmap markdown updated: true
+README current state updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Roadmap/manifest items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s5 - Update release notes
+Normal check: .\scripts\\master_system_v015_p3_s4_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s4 slice records static roadmap and manifest updates after APPROVED: v015-p3-s3. It does not publish a release, deploy, push, tag, build runtime behavior, execute rollback/rescue actions, start v015-p3-s5 automatically, or bypass the owner gate.
+
+
+## v015-p3-s5 Current State
+
+```text
+APPROVED: v015-p3-s4 is recorded.
+Current slice: v015-p3-s5
+Purpose: update release notes for Phase 3.
+Slice release note added: true
+Master release notes updated: true
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Release-note items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s6 - Add rollback/rescue summary
+Normal check: .\scripts\master_system_v015_p3_s5_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s5 slice records static release-note updates after APPROVED: v015-p3-s4. It does not publish a release, build a release package, upload an artifact, deploy, push, tag, build runtime behavior, execute rollback/rescue actions, start v015-p3-s6 automatically, or bypass the owner gate.
+
+
+## v015-p3-s6 Current State
+
+```text
+APPROVED: v015-p3-s5 is recorded.
+Current slice: v015-p3-s6
+Purpose: add rollback/rescue summary for Phase 3.
+Rollback summary added: true
+Manual rescue summary added: true
+Previous static index snapshot recorded: true
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Rollback/rescue items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s7 - Record owner decision
+Normal check: .\scripts\master_system_v015_p3_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s6 slice records static rollback/rescue summary evidence after APPROVED: v015-p3-s5. It does not execute rollback/rescue actions, restore files, overwrite UI files, build runtime behavior, publish a release, deploy, push, tag, start v015-p3-s7 automatically, or bypass the owner gate.
+
+
+## v015-p3-s7 Current State
+
+```text
+APPROVED: v015-p3-s6 is recorded.
+Current slice: v015-p3-s7
+Purpose: record owner decision for Phase 3.
+Owner decision record added: true
+Owner approval phrase visible: true
+Previous static index snapshot recorded: true
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Owner decision items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s8 - Lock phase/version
+Normal check: .\scripts\master_system_v015_p3_s7_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s7 slice records static owner-decision evidence after APPROVED: v015-p3-s6. It does not lock the phase/version, publish a release, deploy, push, tag, start v015-p3-s8 automatically, build runtime behavior, execute rollback/rescue actions, or bypass the owner gate.
+
+
+## v015-p3-s8 Current State
+
+```text
+APPROVED: v015-p3-s7 is recorded.
+Current slice: v015-p3-s8
+Purpose: lock v015 Phase 3/version review state.
+Phase/version lock record added: true
+Phase/version locked for owner review: true
+Next version started automatically: false
+Next phase started automatically: false
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Lock items: 12
+Verification rules: 12
+Next state: none - v015 lock review final; next version requires explicit Thor request
+Normal check: .\scripts\master_system_v015_p3_s8_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s8 slice records static phase/version lock evidence after APPROVED: v015-p3-s7. It does not publish a release, deploy, push, tag, start a next version automatically, build runtime behavior, execute rollback/rescue actions, or bypass the owner gate. No next phase or next version begins automatically.

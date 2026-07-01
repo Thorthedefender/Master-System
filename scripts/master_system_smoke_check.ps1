@@ -1,12 +1,12 @@
-# Latest active slice packaged: v015-p0-s9
+# Latest active slice packaged: v015-p3-s8
 $ErrorActionPreference = "Stop"
 
 Write-Host "Master System smoke check"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Write-Host "Repo root: repository root resolved from scripts directory"
-Write-Host "Active slice: v015-p0-s8"
-Write-Host "Last approved slice: v015-p0-s7"
-Write-Host "Next owner-gated slice: v015-p0-s9 - Fix any FAIL results"
+Write-Host "Active slice: v015-p3-s8"
+Write-Host "Last approved slice: v015-p3-s7"
+Write-Host "Next owner-gated slice: none - v015 lock review final; next version requires explicit Thor request"
 
 $issues = 0
 
@@ -5168,5 +5168,25 @@ if ($issues -eq 0) {
 
 
 # v015-p2-s9 optional audit note
+# Normal per-slice validation uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative smoke audit remains optional deep-review only.
+
+
+# v015-p3-s3 optional audit note
+# Normal per-slice validation uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative smoke audit remains optional deep-review only.
+
+
+# v015-p3-s4 optional audit note
+# Normal per-slice validation uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative smoke audit remains optional deep-review only.
+
+
+# v015-p3-s5 optional audit note
+# Normal per-slice validation uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative smoke audit remains optional deep-review only.
+
+
+# v015-p3-s6 optional audit note
 # Normal per-slice validation uses scripts/master_system_active_slice_check.ps1.
 # Full cumulative smoke audit remains optional deep-review only.

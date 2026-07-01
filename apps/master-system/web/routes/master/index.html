@@ -6408,6 +6408,224 @@
   <p>v015-p3-s1 - Review all phase evidence remains locked until owner approval.</p>
 </section>
 
+
+<section class="panel" data-slice="v015-p3-s1">
+  <h2>v015 Phase 3 phase evidence review</h2>
+  <p>APPROVED: v015-p2-s9 recorded. This static review confirms v015 Phase 0, Phase 1, and Phase 2 evidence before final smoke/regression checks.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s1</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p3-s2 - Run final smoke/regression checks</dd>
+    <dt>Phase 2 owner approved:</dt><dd>true</dd>
+    <dt>Phase 3 started by owner approval:</dt><dd>true</dd>
+    <dt>Phase 3 started automatically:</dt><dd>false</dd>
+    <dt>Review items:</dt><dd>16</dd>
+    <dt>Approval rules:</dt><dd>12</dd>
+    <dt>Lock items:</dt><dd>12</dd>
+    <dt>Owner-gate bypass built:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Live checker runner built:</dt><dd>false</dd>
+    <dt>UI-triggered checker built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s1_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p3-s2 - Run final smoke/regression checks remains locked until owner approval.</p>
+</section>
+
+
+<section class="panel" data-slice="v015-p3-s2">
+  <h2>v015 Phase 3 final smoke/regression checks</h2>
+  <p>APPROVED: v015-p3-s1 recorded. This static slice records final smoke/regression check evidence before FAIL-results review.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s2</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p3-s3 - Fix any FAIL results</dd>
+    <dt>Final smoke/regression checks recorded:</dt><dd>true</dd>
+    <dt>Smoke checks:</dt><dd>20</dd>
+    <dt>Regression checks:</dt><dd>12</dd>
+    <dt>Smoke groups:</dt><dd>12</dd>
+    <dt>Blocking FAIL results carried forward:</dt><dd>false</dd>
+    <dt>p3-s3 started automatically:</dt><dd>false</dd>
+    <dt>Runtime smoke runner built:</dt><dd>false</dd>
+    <dt>Runtime regression runner built:</dt><dd>false</dd>
+    <dt>Live checker runner built:</dt><dd>false</dd>
+    <dt>UI-triggered checker built:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s2_check.cmd</dd>
+    <dt>Optional deep audit:</dt><dd>.\scripts\master_system_smoke_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p3-s3 - Fix any FAIL results remains locked until owner approval.</p>
+</section>
+
+
+<section class="panel" data-slice="v015-p3-s3">
+  <h2>v015 Phase 3 FAIL-results review</h2>
+  <p>APPROVED: v015-p3-s2 recorded. This static slice reviews final smoke/regression FAIL results and records that no code fix is required.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s3</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p3-s4 - Update roadmap and manifests</dd>
+    <dt>Final FAIL results to fix:</dt><dd>0</dd>
+    <dt>Blocking FAIL results carried forward:</dt><dd>false</dd>
+    <dt>Code fix required:</dt><dd>false</dd>
+    <dt>Fixes applied in this slice:</dt><dd>0</dd>
+    <dt>p3-s4 started automatically:</dt><dd>false</dd>
+    <dt>Automatic FAIL repair runner built:</dt><dd>false</dd>
+    <dt>Runtime FAIL parser built:</dt><dd>false</dd>
+    <dt>Live checker runner built:</dt><dd>false</dd>
+    <dt>UI-triggered checker built:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s3_check.cmd</dd>
+    <dt>Optional deep audit:</dt><dd>.\scripts\master_system_smoke_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p3-s4 - Update roadmap and manifests remains locked until owner approval.</p>
+</section>
+
+
+<section class="panel" data-slice="v015-p3-s4">
+  <h2>v015 Phase 3 roadmap/manifest update</h2>
+  <p>APPROVED: v015-p3-s3 recorded. This static slice updates roadmap and manifest evidence for the Phase 3 release-lock path without starting release-note work automatically.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s4</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p3-s5 - Update release notes</dd>
+    <dt>Roadmap JSON updated:</dt><dd>true</dd>
+    <dt>Full roadmap markdown updated:</dt><dd>true</dd>
+    <dt>README current state updated:</dt><dd>true</dd>
+    <dt>Slice manifest added:</dt><dd>true</dd>
+    <dt>Changed-files manifest added:</dt><dd>true</dd>
+    <dt>Roadmap/manifest items:</dt><dd>12</dd>
+    <dt>Verification rules:</dt><dd>12</dd>
+    <dt>p3-s5 started automatically:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Live checker runner built:</dt><dd>false</dd>
+    <dt>UI-triggered checker built:</dt><dd>false</dd>
+    <dt>Command runner built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s4_check.cmd</dd>
+    <dt>Optional deep audit:</dt><dd>.\scripts\master_system_smoke_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p3-s5 - Update release notes remains locked until owner approval.</p>
+</section>
+
+
+<section class="panel" data-slice="v015-p3-s5">
+  <h2>v015 Phase 3 release-note update</h2>
+  <p>APPROVED: v015-p3-s4 recorded. This static slice updates release-note evidence for the Phase 3 release-lock path without publishing a release or starting rollback/rescue work automatically.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s5</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p3-s6 - Add rollback/rescue summary</dd>
+    <dt>Slice release note added:</dt><dd>true</dd>
+    <dt>Master release notes updated:</dt><dd>true</dd>
+    <dt>README current state updated:</dt><dd>true</dd>
+    <dt>Roadmap JSON updated:</dt><dd>true</dd>
+    <dt>Slice manifest added:</dt><dd>true</dd>
+    <dt>Changed-files manifest added:</dt><dd>true</dd>
+    <dt>Release-note items:</dt><dd>12</dd>
+    <dt>Verification rules:</dt><dd>12</dd>
+    <dt>p3-s6 started automatically:</dt><dd>false</dd>
+    <dt>Release published:</dt><dd>false</dd>
+    <dt>Deploy/push/tag performed:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Rollback/rescue runner built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s5_check.cmd</dd>
+    <dt>Optional deep audit:</dt><dd>.\scripts\master_system_smoke_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p3-s6 - Add rollback/rescue summary remains locked until owner approval.</p>
+</section>
+
+
+<section class="panel" data-slice="v015-p3-s6">
+  <h2>v015 Phase 3 rollback/rescue summary</h2>
+  <p>APPROVED: v015-p3-s5 recorded. This static slice documents manual rollback/rescue references for the Phase 3 release-lock path without executing rollback, rescue, restore, deployment, or release actions.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s6</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p3-s7 - Record owner decision</dd>
+    <dt>Rollback summary added:</dt><dd>true</dd>
+    <dt>Manual rescue summary added:</dt><dd>true</dd>
+    <dt>Previous static index snapshot recorded:</dt><dd>true</dd>
+    <dt>README current state updated:</dt><dd>true</dd>
+    <dt>Roadmap JSON updated:</dt><dd>true</dd>
+    <dt>Slice manifest added:</dt><dd>true</dd>
+    <dt>Changed-files manifest added:</dt><dd>true</dd>
+    <dt>Rollback/rescue items:</dt><dd>12</dd>
+    <dt>Verification rules:</dt><dd>12</dd>
+    <dt>p3-s7 started automatically:</dt><dd>false</dd>
+    <dt>Rollback script executed:</dt><dd>false</dd>
+    <dt>Automatic rollback built:</dt><dd>false</dd>
+    <dt>Live rescue runner built:</dt><dd>false</dd>
+    <dt>UI file overwrite built:</dt><dd>false</dd>
+    <dt>Release/deploy/push/tag performed:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s6_check.cmd</dd>
+    <dt>Optional deep audit:</dt><dd>.\scripts\master_system_smoke_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p3-s7 - Record owner decision remains locked until owner approval.</p>
+</section>
+
+
+<section class="panel" data-slice="v015-p3-s7">
+  <h2>v015 Phase 3 owner decision record</h2>
+  <p>APPROVED: v015-p3-s6 recorded. This static slice records Thor's owner decision for the Phase 3 release-lock path without locking the phase/version, publishing a release, deploying, pushing, tagging, or starting the next slice automatically.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s7</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p3-s8 - Lock phase/version</dd>
+    <dt>Owner decision record added:</dt><dd>true</dd>
+    <dt>Owner decision record path:</dt><dd>docs/governance/v015-p3-s7-owner-decision-record.md</dd>
+    <dt>Owner approval phrase:</dt><dd>APPROVED: v015-p3-s7</dd>
+    <dt>Passing checks approve this slice:</dt><dd>false</dd>
+    <dt>Previous static index snapshot recorded:</dt><dd>true</dd>
+    <dt>README current state updated:</dt><dd>true</dd>
+    <dt>Roadmap JSON updated:</dt><dd>true</dd>
+    <dt>Slice manifest added:</dt><dd>true</dd>
+    <dt>Changed-files manifest added:</dt><dd>true</dd>
+    <dt>Owner decision items:</dt><dd>12</dd>
+    <dt>Verification rules:</dt><dd>12</dd>
+    <dt>p3-s8 started automatically:</dt><dd>false</dd>
+    <dt>Phase/version locked:</dt><dd>false</dd>
+    <dt>Release/deploy/push/tag performed:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Rollback/rescue action executed:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s7_check.cmd</dd>
+    <dt>Optional deep audit:</dt><dd>.\scripts\master_system_smoke_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p3-s8 - Lock phase/version remains locked until owner approval.</p>
+</section>
+
+
+<section class="panel" data-slice="v015-p3-s8">
+  <h2>v015 Phase 3 phase/version lock</h2>
+  <p>APPROVED: v015-p3-s7 recorded. This static slice records the v015 Phase 3 phase/version lock review without publishing a release, deploying, pushing, tagging, or starting a next version automatically.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p3-s8</dd>
+    <dt>Next state:</dt><dd>none - v015 lock review final; next version requires explicit Thor request</dd>
+    <dt>Phase/version lock record added:</dt><dd>true</dd>
+    <dt>Phase/version lock record path:</dt><dd>docs/governance/v015-p3-s8-phase-version-lock.md</dd>
+    <dt>Phase/version locked for owner review:</dt><dd>true</dd>
+    <dt>Owner approval phrase:</dt><dd>APPROVED: v015-p3-s8</dd>
+    <dt>Passing checks approve this slice:</dt><dd>false</dd>
+    <dt>Previous static index snapshot recorded:</dt><dd>true</dd>
+    <dt>README current state updated:</dt><dd>true</dd>
+    <dt>Roadmap JSON updated:</dt><dd>true</dd>
+    <dt>Slice manifest added:</dt><dd>true</dd>
+    <dt>Changed-files manifest added:</dt><dd>true</dd>
+    <dt>Lock items:</dt><dd>12</dd>
+    <dt>Verification rules:</dt><dd>12</dd>
+    <dt>Next version started automatically:</dt><dd>false</dd>
+    <dt>Next phase started automatically:</dt><dd>false</dd>
+    <dt>Release package built:</dt><dd>false</dd>
+    <dt>Release/deploy/push/tag performed:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Rollback/rescue action executed:</dt><dd>false</dd>
+    <dt>Owner-gate bypass enabled:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p3_s8_check.cmd</dd>
+    <dt>Optional deep audit:</dt><dd>.\scripts\master_system_smoke_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>No next phase or next version begins automatically. Thor must explicitly approve this lock review and separately request any future version work.</p>
+</section>
+
 </main>
 </body>
 </html>

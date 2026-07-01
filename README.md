@@ -45,11 +45,11 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 ```text
 Version track: v014 / v0.1.4
 Current phase: v014-p1 - Smoke check updates
-Current slice: v014-p1-s6
-Next planned slice: v014-p1-s7 - Add PASS/FAIL output cleanup
+Current slice: v014-p1-s9
+Next planned slice: v014-p2-s1 - Run smoke check
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v014 Phase 1 placeholder tracker checks implementation layer.
+The current work is a static, read-only, no-live-data Master System page with a v014 Phase 1 owner checker review gate that keeps the normal checker short and keeps Phase 2 locked until owner approval.
 
 ## Static Preview
 
@@ -116,7 +116,71 @@ v014 Phase 1 required text checks implementation panel
 v014 Phase 1 JSON validity checks implementation panel
 v014 Phase 1 roadmap expansion checks implementation panel
 v014 Phase 1 placeholder tracker checks implementation panel
+v014 Phase 1 PASS/FAIL output cleanup implementation panel
+v014 Phase 1 stale checker expectation verification and fast active-slice check panel
+v014 Phase 1 owner checker review gate panel
 ```
+
+
+## v014-p1-s7 Current State
+
+```text
+Version track: v014 / v0.1.4
+Current phase: v014-p1 - Smoke check updates
+Current slice: v014-p1-s7
+Last approved slice: v014-p1-s6
+Next planned slice: v014-p1-s8 - Verify no stale checker expectations
+Current checker command: .\scripts\master_system_v014_p1_s7_check.cmd
+```
+
+v014-p1-s7 implements static PASS/FAIL output cleanup in the aggregate smoke checker and v0.1 checker.
+
+The checker output now prints the active slice, last approved slice, and next owner-gated slice once near the top; uses standardized `PASS:` and `FAIL:` prefixes; avoids machine-specific owner-facing repository root output; and still emits exactly one final `RESULT:` line.
+
+No live checker runner, UI-triggered checker, browser parser, route crawler, runtime route/server/API, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+
+## v014-p1-s8 Current State
+
+```text
+Version track: v014 / v0.1.4
+Current phase: v014-p1 - Smoke check updates
+Current slice: v014-p1-s8
+Last approved slice: v014-p1-s7
+Next planned slice: v014-p1-s9 - Owner checker review gate
+Normal current-slice checker command: .\scripts\master_system_v014_p1_s8_check.cmd
+Quick current-slice checker command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+```
+
+v014-p1-s8 records Thor's approval of v014-p1-s7 and verifies that the checker state no longer carries stale `current_slice`, `last_approved_slice`, or `next_slice` expectations from the prior slice.
+
+This slice also changes the normal owner-gated slice-check pattern: the per-slice checker now uses a fast active-slice validation path instead of running the full cumulative smoke audit every time. The full cumulative smoke check is retained for deeper periodic audits, but it should not be the default command for every small slice because it now contains thousands of historical assertions.
+
+No live checker runner, UI-triggered checker, server, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag is added.
+
+
+## v014-p1-s9 Current State
+
+```text
+Version track: v014 / v0.1.4
+Current phase: v014-p1 - Smoke check updates
+Current slice: v014-p1-s9
+Last approved slice: v014-p1-s8
+Next planned slice: v014-p2-s1 - Run smoke check
+Normal current-slice checker command: .\scripts\master_system_v014_p1_s9_check.cmd
+Quick current-slice checker command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+```
+
+v014-p1-s9 records Thor's approval of v014-p1-s8 and acts as the owner checker review gate for the v014 Phase 1 smoke-check update run.
+
+The normal slice checker remains short by using active-slice validation. The full cumulative smoke audit is retained for intentional deep reviews, but it is not the default per-slice command because it checks thousands of historical assertions.
+
+Phase 2 does not begin automatically. Passing checks alone does not approve Phase 2. Thor must explicitly approve v014-p1-s9 before proceeding to v014-p2-s1.
+
+No live checker runner, UI-triggered checker, server, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag is added.
 
 ## What Does Not Exist Yet
 

@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v014-p1-s6
-Title: Add placeholder tracker checks
+Current slice: v014-p1-s9
+Title: Owner checker review gate
 Status: ready for Thor review
-Next required action: Owner may approve v014-p1-s6, then proceed to v014-p1-s7 - Add PASS/FAIL output cleanup
+Next required action: Owner may approve v014-p1-s9, then proceed to v014-p2-s1 - Run smoke check
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -18485,3 +18485,79 @@ The checker update remains repository-static. It does not create a live checker 
 - Placeholder tracker checks implemented in aggregate smoke checker: true.
 - Placeholder tracker checks implemented in v0.1 checker: true.
 - Boundary: static repository checks only; no live checker runner, UI-triggered checker, placeholder parser, deferred parser, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s7 - Add PASS/FAIL output cleanup
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s6
+
+Current slice: v014-p1-s7
+
+Next owner-gated slice: v014-p1-s8 - Verify no stale checker expectations
+
+Implementation summary:
+
+```text
+PASS/FAIL output cleanup implemented in aggregate smoke checker: true
+PASS/FAIL output cleanup implemented in v0.1 checker: true
+Output cleanup rule count carried forward from v014-p0-s6: 18
+Final RESULT line remains singular and explicit
+No live checker runner is built
+No UI-triggered checker is built
+```
+
+Boundary: this slice changes local static checker output formatting only. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s8 - Verify no stale checker expectations
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s7
+
+Current slice: v014-p1-s8
+
+Next owner-gated slice: v014-p1-s9 - Owner checker review gate
+
+Implementation summary:
+
+```text
+Stale current-slice checker expectations verified: true
+Normal slice checker shortened to active-slice validation: true
+Quick current-slice checker added: true
+Full cumulative smoke audit retained: true
+Full cumulative smoke audit is no longer the normal per-slice command: true
+No live checker runner is built
+No UI-triggered checker is built
+```
+
+Boundary: this slice changes local static checker organization only. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s9 - Owner checker review gate
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s8
+
+Current slice: v014-p1-s9
+
+Next owner-gated slice: v014-p2-s1 - Run smoke check
+
+Gate summary:
+
+```text
+Owner approval for v014-p1-s8 recorded: true
+Normal slice checker remains shortened to active-slice validation: true
+Quick current-slice checker retained: true
+Full cumulative smoke audit retained: true
+Full cumulative smoke audit is not the normal per-slice command: true
+Phase 2 started automatically: false
+Passing checks alone approves Phase 2: false
+No live checker runner is built
+No UI-triggered checker is built
+```
+
+Boundary: this slice records the owner checker review gate and preserves the short-check policy. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.

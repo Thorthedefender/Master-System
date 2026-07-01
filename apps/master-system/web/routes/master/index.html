@@ -4875,6 +4875,92 @@
   <div class="v014-p1-placeholder-tracker-checks-note">Placeholder tracker checks are static repository assertions only. APPROVED: v014-p1-s6 is required before v014-p1-s7 - Add PASS/FAIL output cleanup. Passing checks alone does not approve this slice.</div>
 </section>
 
+
+<section class="v014-p1-pass-fail-output-cleanup-panel" aria-labelledby="v014-p1-pass-fail-output-cleanup-title" data-v014-p1-pass-fail-output-cleanup="static-v014-p1-pass-fail-output-cleanup-implemented-no-runtime">
+  <h2 id="v014-p1-pass-fail-output-cleanup-title">v014 Phase 1 PASS/FAIL output cleanup</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s6. It implements the PASS/FAIL output cleanup rules
+    defined in v014-p0-s6 inside the aggregate smoke checker and the v0.1 checker. The cleanup is local checker-output
+    formatting only: it does not run from the browser, start a server, parse logs from a UI, add an API, connect live data,
+    or approve work automatically.
+  </p>
+  <div class="v014-p1-pass-fail-output-cleanup-grid" aria-label="v014 Phase 1 PASS/FAIL output cleanup cards">
+    <article class="v014-p1-pass-fail-output-cleanup-card"><strong>Recorded owner approval</strong><p>APPROVED: v014-p1-s6 is recorded.</p></article>
+    <article class="v014-p1-pass-fail-output-cleanup-card"><strong>Current review slice</strong><p>v014-p1-s7 implements PASS/FAIL output cleanup for owner review.</p></article>
+    <article class="v014-p1-pass-fail-output-cleanup-card"><strong>Output cleanup scope</strong><p>The checker prints active slice context once, uses PASS:/FAIL: prefixes, and keeps one final RESULT line.</p></article>
+    <article class="v014-p1-pass-fail-output-cleanup-card"><strong>Boundary</strong><p>No live checker runner, UI-triggered checker, parser, API, automation, release, deploy, push, or tag is added.</p></article>
+  </div>
+  <ol class="v014-p1-pass-fail-output-cleanup-list">
+    <li>Current slice recorded as v014-p1-s7.</li>
+    <li>Last approved slice recorded as v014-p1-s6.</li>
+    <li>PASS/FAIL output cleanup implemented in aggregate smoke checker: true.</li>
+    <li>PASS/FAIL output cleanup implemented in v0.1 checker: true.</li>
+    <li>Output cleanup rule count carried forward from v014-p0-s6: 18.</li>
+    <li>Checker context header added: active slice, last approved slice, and next owner-gated slice.</li>
+    <li>PASS and FAIL prefixes standardized as PASS: and FAIL:.</li>
+    <li>Final RESULT line remains singular and explicit: RESULT: PASS or RESULT: FAIL (N issue(s)).</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s7_check.cmd</li>
+    <li>Next owner-gated slice: v014-p1-s8 - Verify no stale checker expectations.</li>
+    <li>No live checker runner, UI-triggered checker, checker log parser, roadmap parser, route crawler, README parser, runtime JSON rewrite, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+  <div class="v014-p1-pass-fail-output-cleanup-note">PASS/FAIL output cleanup is a local static checker formatting change only. APPROVED: v014-p1-s7 is required before v014-p1-s8 - Verify no stale checker expectations. Passing checks alone does not approve this slice.</div>
+</section>
+
+
+<section class="v014-p1-stale-checker-expectations-panel" aria-labelledby="v014-p1-stale-checker-expectations-title" data-v014-p1-stale-checker-expectations="static-v014-p1-stale-checker-expectation-verification-and-fast-active-slice-check-no-runtime">
+  <h2 id="v014-p1-stale-checker-expectations-title">v014 Phase 1 stale checker expectation verification</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s7. It verifies that stale checker expectations are not
+    carried forward as the current slice advances, and it shortens the normal owner-gated slice check so each slice does not
+    pay for the full cumulative historical smoke audit.
+  </p>
+  <div class="v014-p1-stale-checker-expectations-grid" aria-label="v014 Phase 1 stale checker expectation verification cards">
+    <article class="v014-p1-stale-checker-expectations-card"><strong>Recorded owner approval</strong><p>APPROVED: v014-p1-s7 is recorded.</p></article>
+    <article class="v014-p1-stale-checker-expectations-card"><strong>Current review slice</strong><p>v014-p1-s8 verifies stale checker expectations for owner review.</p></article>
+    <article class="v014-p1-stale-checker-expectations-card"><strong>Short normal check</strong><p>The normal slice command uses active-slice validation instead of the full cumulative audit.</p></article>
+    <article class="v014-p1-stale-checker-expectations-card"><strong>Deep audit retained</strong><p>The full cumulative smoke check remains available for rare deep review.</p></article>
+  </div>
+  <ol class="v014-p1-stale-checker-expectations-list">
+    <li>Current slice recorded as v014-p1-s8.</li>
+    <li>Last approved slice recorded as v014-p1-s7.</li>
+    <li>Next owner-gated slice recorded as v014-p1-s9 - Owner checker review gate.</li>
+    <li>Normal checker command: .\scripts\master_system_v014_p1_s8_check.cmd.</li>
+    <li>Quick checker command: .\scripts\master_system_quick_check.cmd.</li>
+    <li>Full cumulative audit remains available at .\scripts\master_system_smoke_check.cmd.</li>
+    <li>The normal slice check validates current-state metadata, required s8 artifacts, stale expectation absence, and safety boundaries only.</li>
+    <li>No live checker runner, UI-triggered checker, checker log parser, API route, command runner, automation, release, deployment, push, or tag is added.</li>
+  </ol>
+  <div class="v014-p1-stale-checker-expectations-note">Shortening the normal slice check does not approve the slice automatically. Owner approval remains required before v014-p1-s9.</div>
+</section>
+
+
+<section class="v014-p1-owner-checker-review-gate-panel" aria-labelledby="v014-p1-owner-checker-review-gate-title" data-v014-p1-owner-checker-review-gate="static-v014-p1-owner-checker-review-gate-no-runtime">
+  <h2 id="v014-p1-owner-checker-review-gate-title">v014 Phase 1 owner checker review gate</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s8. It records the owner checker review gate and keeps the
+    shortened normal slice-check pattern intact: the normal slice command uses active-slice validation, while the full cumulative
+    smoke audit remains available only for intentional deep review.
+  </p>
+  <div class="v014-p1-owner-checker-review-gate-grid" aria-label="v014 Phase 1 owner checker review gate cards">
+    <article class="v014-p1-owner-checker-review-gate-card"><strong>Recorded owner approval</strong><p>APPROVED: v014-p1-s8 is recorded.</p></article>
+    <article class="v014-p1-owner-checker-review-gate-card"><strong>Current review slice</strong><p>v014-p1-s9 is the owner checker review gate for Phase 1.</p></article>
+    <article class="v014-p1-owner-checker-review-gate-card"><strong>Short normal check</strong><p>The normal checker remains active-slice validation, not the full cumulative audit.</p></article>
+    <article class="v014-p1-owner-checker-review-gate-card"><strong>Phase 2 locked</strong><p>v014-p2-s1 stays locked until Thor explicitly approves this gate.</p></article>
+  </div>
+  <ol class="v014-p1-owner-checker-review-gate-list">
+    <li>Current slice recorded as v014-p1-s9.</li>
+    <li>Last approved slice recorded as v014-p1-s8.</li>
+    <li>Next owner-gated slice recorded as v014-p2-s1 - Run smoke check.</li>
+    <li>Normal checker command: .\scripts\master_system_v014_p1_s9_check.cmd.</li>
+    <li>Quick checker command: .\scripts\master_system_quick_check.cmd.</li>
+    <li>Full cumulative audit remains available at .\scripts\master_system_smoke_check.cmd for intentional deep review.</li>
+    <li>The normal slice check remains short and validates current-state metadata, p1-s9 artifacts, short-check wiring, stale expectation absence, and safety boundaries.</li>
+    <li>Passing checks alone does not approve Phase 2.</li>
+    <li>No live checker runner, UI-triggered checker, checker log parser, API route, command runner, automation, release, deployment, push, or tag is added.</li>
+  </ol>
+  <div class="v014-p1-owner-checker-review-gate-note">Owner approval remains required before v014-p2-s1. The full cumulative smoke audit is retained, but it is no longer the normal per-slice check path.</div>
+</section>
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -4886,7 +4972,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v014-p1-s6 placeholder tracker checks</p>
+      Market Manager Platform · Master System · v014-p1-s9 owner checker review gate</p>
   </main>
 </body>
 </html>

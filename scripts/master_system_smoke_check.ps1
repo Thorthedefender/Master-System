@@ -3,9 +3,9 @@ $ErrorActionPreference = "Stop"
 Write-Host "Master System smoke check"
 $RepoRoot = Resolve-Path (Join-Path $PSScriptRoot "..")
 Write-Host "Repo root: repository root resolved from scripts directory"
-Write-Host "Active slice: v014-p1-s9"
-Write-Host "Last approved slice: v014-p1-s8"
-Write-Host "Next owner-gated slice: v014-p2-s1 - Run smoke check"
+Write-Host "Active slice: v014-p3-s7"
+Write-Host "Last approved slice: v014-p3-s6"
+Write-Host "Next owner-gated slice: v015-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"
 
 $issues = 0
 

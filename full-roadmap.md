@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v014-p2-s7
-Title: Owner evidence gate
+Current slice: v014-p3-s5
+Title: Run final smoke check
 Status: ready for Thor review
-Next required action: Owner may approve v014-p2-s7, then proceed to v014-p3-s1 - Document checker design
+Next required action: Owner may approve v014-p3-s5, then proceed to v014-p3-s6 - Fix final FAIL results
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -18812,3 +18812,187 @@ Git tag created: false
 ```
 
 Boundary: this slice records owner evidence gate readiness only. It does not start v014-p3-s1, publish a release, build a release artifact, deploy, push, tag, add a browser runner, add a runtime route, add an API route, add JavaScript behavior, parse checker logs at runtime, write runtime logs, import logs automatically, rewrite files at runtime, add a command runner, add live data, or enable automation.
+
+
+## v014-p3-s1 Current State
+
+```text
+Current slice: v014-p3-s1
+Title: Document checker design
+Status: ready for Thor review
+Last approved slice: v014-p2-s7
+Next owner-gated slice: v014-p3-s2 - Document known false-positive risks
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Checker design intent:
+
+```text
+Normal slice checks should stay short.
+Active-slice checks validate current metadata, current artifacts, current safety boundaries, and stale expectation guards.
+Historical slices remain documented evidence but are not all re-run as the default per-slice gate.
+The full cumulative audit remains available for intentional deep review.
+Passing checks alone does not approve the next slice.
+```
+
+Boundary: checker design documentation only; no checker implementation rewrite, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s2 Current State
+
+```text
+Current slice: v014-p3-s2
+Title: Document known false-positive risks
+Status: ready for Thor review
+Last approved slice: v014-p3-s1
+Next owner-gated slice: v014-p3-s3 - Add rollback notes
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Known false-positive risk intent:
+
+```text
+Strict checks are useful only when their expected text and state move with the current slice.
+Historical current-state snapshots must remain historical, not active default gates.
+Counts and generated artifact lists can drift as evidence files are added.
+Windows path and PowerShell differences can produce local-only failures.
+The full cumulative audit must stay a deliberate deep-audit command, not the normal owner-gate command.
+```
+
+Boundary: known false-positive risk documentation only; no checker rewrite, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s3 Current State
+
+```text
+Current slice: v014-p3-s3
+Title: Add rollback notes
+Status: ready for Thor review
+Last approved slice: v014-p3-s2
+Next owner-gated slice: v014-p3-s4 - Add rescue notes
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Checker rollback notes:
+
+```text
+Rollback is owner-directed.
+Previous owner-approved full repo zip is the safest restore point.
+Failed slice evidence is preserved.
+Forward progress stays locked until the owner approves the fixed/restored state.
+No rollback tooling is implemented in this slice.
+```
+
+Boundary: rollback notes documentation only; no rollback runner, automatic rollback, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s4 Current State
+
+```text
+Current slice: v014-p3-s4
+Title: Add rescue notes
+Status: ready for Thor review
+Last approved slice: v014-p3-s3
+Next owner-gated slice: v014-p3-s5 - Run final smoke check
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Checker rescue notes:
+
+```text
+Rescue is owner-directed.
+Start by isolating wrapper vs checker vs local PowerShell vs stale expectation vs JSON artifact failure.
+Use the latest owner-approved full repo zip as the safest rescue baseline.
+Forward progress stays locked until Thor approves the fixed/rescued state.
+No rescue tooling is implemented in this slice.
+```
+
+Boundary: rescue notes documentation only; no rescue runner, automatic repair, rollback runner, automatic rollback, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s5 Current State
+
+```text
+Current slice: v014-p3-s5
+Title: Run final smoke check
+Status: ready for Thor review
+Last approved slice: v014-p3-s4
+Next owner-gated slice: v014-p3-s6 - Fix final FAIL results
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Final smoke-check evidence:
+
+```text
+The normal p3-s5 check validates active slice metadata, evidence, manifests, safety boundaries, and short-check wiring.
+It does not run the full cumulative audit by default.
+The optional full cumulative audit remains available for intentional deep review.
+No FAIL results are intentionally carried forward.
+v014-p3-s6 remains locked until owner approval.
+```
+
+Boundary: final smoke-check evidence only; no live checker runner, UI-triggered checker, full cumulative audit as default gate, runtime server/API, command runner, automation, release publish, deploy, push, or tag.
+
+
+## v014-p3-s6 Current State
+
+```text
+Current slice: v014-p3-s7
+Title: Phase approval lock
+Status: ready for Thor review
+Last approved slice: v014-p3-s5
+Next owner-gated slice: v014-p3-s7 - Phase approval lock
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Final FAIL-results review:
+
+```text
+The approved p3-s5 final smoke evidence carries forward 0 blocking FAIL results.
+The p3-s6 final FAIL-results review records 0 final FAIL results to fix.
+Code fix required is false.
+The normal p3-s6 check validates active slice metadata, evidence, manifests, safety boundaries, and short-check wiring.
+It does not run the full cumulative audit by default.
+The optional full cumulative audit remains available for intentional deep review.
+v014-p3-s7 remains locked until owner approval.
+```
+
+Boundary: final FAIL-results review evidence only; no automatic fix runner, live checker runner, UI-triggered checker, full cumulative audit as default gate, runtime server/API, command runner, automation, release publish, deploy, push, or tag.
+
+## v014-p3-s6-fix1 Current-State Note
+
+`v014-p3-s6-fix1` fixes a PowerShell backtick escaping issue in the active-slice checker. Forward progress remains stopped at `v014-p3-s6`; `v014-p3-s7 - Phase approval lock` remains locked until owner approval after rerun.
+
+
+## v014-p3-s7 Current State
+
+```text
+Current slice: v014-p3-s7
+Title: Phase approval lock
+Status: ready for Thor review
+Last approved slice: v014-p3-s6
+Next owner-gated slice: v015-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Phase approval lock evidence:
+
+```text
+APPROVED: v014-p3-s6 is recorded before this slice.
+v014 Phase 3 evidence is complete through v014-p3-s6.
+v014-p3-s7 is the owner review gate for the v014 phase approval lock.
+Passing checks alone does not approve the phase lock.
+v015-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock remains locked until Thor approves v014-p3-s7 and explicitly requests v015.
+```
+
+Boundary: phase approval lock evidence only; no v015 start, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, or UI-triggered checker.

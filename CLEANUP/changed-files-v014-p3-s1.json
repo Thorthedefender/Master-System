@@ -1,0 +1,29 @@
+{
+  "slice": "v014-p3-s1",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p3-s1.md",
+    "CLEANUP/PATCH-README-v014-p3-s1.md",
+    "CLEANUP/changed-files-v014-p3-s1.json",
+    "Manifest json/v014-p3-s1-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v014-p3-s1.md",
+    "docs/checks/v014-p3-s1-checker-design.md",
+    "docs/dev-prompts/v014-p3-s1.md",
+    "docs/evidence/v014-p3-s1-checker-design-ledger.md",
+    "docs/patches/v014-p3-s1-patch-readme.md",
+    "docs/progress/v014-p3-s1-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v014-p3-s1-checker-design-review.md",
+    "docs/smoke/v014-p3-s1-checker-design-smoke.md",
+    "docs/ui/v014-p3-s1-master-home-checker-design.md",
+    "docs/ui/v014-p3-s1-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_v014_p3_s1_check.cmd",
+    "scripts/master_system_v014_p3_s1_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

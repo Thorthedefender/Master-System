@@ -1,0 +1,30 @@
+{
+  "slice": "v014-p3-s2",
+  "changed_files": [
+    "docs/ui/v014-p3-s2-master-home-previous-index-snapshot.html.txt",
+    "README.md",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "docs/checks/v014-p3-s2-known-false-positive-risks.md",
+    "docs/ui/v014-p3-s2-master-home-false-positive-risks.md",
+    "docs/evidence/v014-p3-s2-false-positive-risk-ledger.md",
+    "docs/reviews/v014-p3-s2-false-positive-risk-review.md",
+    "docs/smoke/v014-p3-s2-false-positive-risk-smoke.md",
+    "docs/progress/v014-p3-s2-evidence.md",
+    "docs/acceptance-tests/v014-p3-s2.md",
+    "docs/dev-prompts/v014-p3-s2.md",
+    "docs/patches/v014-p3-s2-patch-readme.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/releases/v0.1.0-notes.md",
+    "scripts/master_system_v014_p3_s2_check.cmd",
+    "scripts/master_system_v014_p3_s2_check.ps1",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p3-s2.md",
+    "CLEANUP/PATCH-README-v014-p3-s2.md",
+    "Manifest json/v014-p3-s2-manifest.json",
+    "CLEANUP/changed-files-v014-p3-s2.json"
+  ],
+  "count": 24
+}

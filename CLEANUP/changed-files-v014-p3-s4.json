@@ -1,0 +1,29 @@
+{
+  "slice": "v014-p3-s4",
+  "changed_files": [
+    "docs/ui/v014-p3-s4-master-home-previous-index-snapshot.html.txt",
+    "README.md",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "docs/checks/v014-p3-s4-checker-rescue-notes.md",
+    "docs/ui/v014-p3-s4-master-home-rescue-notes.md",
+    "docs/evidence/v014-p3-s4-rescue-notes-ledger.md",
+    "docs/reviews/v014-p3-s4-rescue-notes-review.md",
+    "docs/smoke/v014-p3-s4-rescue-notes-smoke.md",
+    "docs/progress/v014-p3-s4-evidence.md",
+    "docs/acceptance-tests/v014-p3-s4.md",
+    "docs/dev-prompts/v014-p3-s4.md",
+    "docs/patches/v014-p3-s4-patch-readme.md",
+    "apps/master-system/web/routes/master/index.html",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_v014_p3_s4_check.ps1",
+    "scripts/master_system_v014_p3_s4_check.cmd",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "docs/releases/v0.1.0-notes.md",
+    "Manifest json/v014-p3-s4-manifest.json",
+    "CLEANUP/changed-files-v014-p3-s4.json",
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p3-s4.md",
+    "CLEANUP/PATCH-README-v014-p3-s4.md"
+  ]
+}

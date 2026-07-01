@@ -5128,6 +5128,177 @@
   <div class="v014-p2-owner-evidence-gate-note">The normal check remains short. v014 Phase 3 remains locked until owner approval.</div>
 </section>
 
+
+
+<section class="v014-p3-checker-design-panel" aria-label="v014 Phase 3 checker design documentation">
+  <h2>v014 Phase 3 checker design documentation</h2>
+  <p>This static panel records the checker design after <code>APPROVED: v014-p2-s7</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p3-s1</code>.</li>
+    <li>Last approved slice: <code>v014-p2-s7</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p3-s2 - Document known false-positive risks</code>.</li>
+    <li>Checker design document: <code>docs/checks/v014-p3-s1-checker-design.md</code>.</li>
+    <li>Normal checker command: <code>.\scripts\master_system_v014_p3_s1_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>v0.1 foundation audit command: <code>.\scripts\master_system_v01_check.cmd</code>.</li>
+    <li>Checker design items recorded: <code>12</code>.</li>
+    <li>Normal checks remain fast active-slice validation.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+    <li>Stale current-state expectations must advance with each slice.</li>
+    <li>Passing checks alone does not approve v014-p3-s2.</li>
+    <li>Checker implementation rewrite: <code>false</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+  </ol>
+  <div class="v014-p3-checker-design-note">The normal check remains short. v014-p3-s2 remains locked until owner approval.</div>
+</section>
+
+    
+
+<section class="v014-p3-false-positive-risk-panel" aria-label="v014 Phase 3 known false-positive risk documentation">
+  <h2>v014 Phase 3 known false-positive risk documentation</h2>
+  <p>This static panel records checker false-positive risks after <code>APPROVED: v014-p3-s1</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p3-s2</code>.</li>
+    <li>Last approved slice: <code>v014-p3-s1</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p3-s3 - Add rollback notes</code>.</li>
+    <li>False-positive risk document: <code>docs/checks/v014-p3-s2-known-false-positive-risks.md</code>.</li>
+    <li>Normal checker command: <code>.\scripts\master_system_v014_p3_s2_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>False-positive risk items recorded: <code>14</code>.</li>
+    <li>Normal checks remain fast active-slice validation.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+    <li>Historical current-state text must remain historical, not the normal active gate.</li>
+    <li>Passing checks alone does not approve v014-p3-s3.</li>
+    <li>Checker implementation rewrite: <code>false</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+  </ol>
+  <div class="v014-p3-false-positive-risk-note">The normal check remains short. v014-p3-s3 remains locked until owner approval.</div>
+</section>
+
+
+
+<section class="v014-p3-rollback-notes-panel" aria-label="v014 Phase 3 checker rollback notes">
+  <h2>v014 Phase 3 checker rollback notes</h2>
+  <p>This static panel records checker rollback notes after <code>APPROVED: v014-p3-s2</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p3-s3</code>.</li>
+    <li>Last approved slice: <code>v014-p3-s2</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p3-s4 - Add rescue notes</code>.</li>
+    <li>Rollback notes document: <code>docs/checks/v014-p3-s3-checker-rollback-notes.md</code>.</li>
+    <li>Normal checker command: <code>.\scripts\master_system_v014_p3_s3_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Rollback note items recorded: <code>12</code>.</li>
+    <li>Rollback source of truth: latest owner-approved full repo zip.</li>
+    <li>Normal checks remain fast active-slice validation.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+    <li>Passing checks alone does not approve v014-p3-s4.</li>
+    <li>Rollback runner built: <code>false</code>.</li>
+    <li>Automatic rollback built: <code>false</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+  </ol>
+  <div class="v014-p3-rollback-notes-note">The normal check remains short. v014-p3-s4 remains locked until owner approval.</div>
+</section>
+
+
+
+<section class="v014-p3-rescue-notes-panel" aria-label="v014 Phase 3 checker rescue notes">
+  <h2>v014 Phase 3 checker rescue notes</h2>
+  <p>This static panel records checker rescue notes after <code>APPROVED: v014-p3-s3</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p3-s4</code>.</li>
+    <li>Last approved slice: <code>v014-p3-s3</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p3-s5 - Run final smoke check</code>.</li>
+    <li>Rescue notes document: <code>docs/checks/v014-p3-s4-checker-rescue-notes.md</code>.</li>
+    <li>Normal checker command: <code>.\scripts\master_system_v014_p3_s4_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Rescue note items recorded: <code>14</code>.</li>
+    <li>Rescue baseline: latest owner-approved full repo zip.</li>
+    <li>Normal checks remain fast active-slice validation.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+    <li>Passing checks alone does not approve v014-p3-s5.</li>
+    <li>Rescue runner built: <code>false</code>.</li>
+    <li>Automatic repair built: <code>false</code>.</li>
+    <li>Rollback runner built: <code>false</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+  </ol>
+  <div class="v014-p3-rescue-notes-note">The normal check remains short. v014-p3-s5 remains locked until owner approval.</div>
+</section>
+
+
+
+<section class="v014-p3-final-smoke-check-panel" aria-label="v014 Phase 3 final smoke check">
+  <h2>v014 Phase 3 final smoke check</h2>
+  <p>This static panel records final smoke-check evidence after <code>APPROVED: v014-p3-s4</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p3-s5</code>.</li>
+    <li>Last approved slice: <code>v014-p3-s4</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p3-s6 - Fix final FAIL results</code>.</li>
+    <li>Final smoke document: <code>docs/checks/v014-p3-s5-final-smoke-check.md</code>.</li>
+    <li>Normal checker command: <code>.\scripts\master_system_v014_p3_s5_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Optional full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Expected normal result: <code>RESULT: PASS</code>.</li>
+    <li>Recorded active-slice issue count: <code>0</code>.</li>
+    <li>Final smoke evidence items recorded: <code>12</code>.</li>
+    <li>Normal checks remain fast active-slice validation.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+    <li>No FAIL results are intentionally carried into v014-p3-s6.</li>
+    <li>Passing checks alone does not approve v014-p3-s6.</li>
+    <li>Full cumulative audit default gate: <code>false</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+  </ol>
+  <div class="v014-p3-final-smoke-note">The normal check remains short. v014-p3-s6 remains locked until owner approval.</div>
+</section>
+
+
+<section class="v014-p3-final-fail-results-panel" aria-label="v014 Phase 3 final FAIL results review">
+  <h2>v014 Phase 3 final FAIL results review</h2>
+  <p>This static panel records final FAIL-results review evidence after <code>APPROVED: v014-p3-s5</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p3-s6</code>.</li>
+    <li>Last approved slice: <code>v014-p3-s5</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p3-s7 - Phase approval lock</code>.</li>
+    <li>Final FAIL-results document: <code>docs/checks/v014-p3-s6-final-fail-results-review.md</code>.</li>
+    <li>Normal checker command: <code>.\scripts\master_system_v014_p3_s6_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Optional full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Expected normal result: <code>RESULT: PASS</code>.</li>
+    <li>Recorded active-slice issue count: <code>0</code>.</li>
+    <li>Blocking FAIL results carried forward: <code>false</code>.</li>
+    <li>Final FAIL results to fix: <code>0</code>.</li>
+    <li>Code fix required: <code>false</code>.</li>
+    <li>Final FAIL-results evidence items recorded: <code>11</code>.</li>
+    <li>Normal checks remain fast active-slice validation.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+    <li>Passing checks alone does not approve v014-p3-s7.</li>
+    <li>Full cumulative audit default gate: <code>false</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+  </ol>
+  <div class="v014-p3-final-fail-results-note">The normal check remains short. v014-p3-s7 remains locked until owner approval.</div>
+</section>
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -5139,7 +5310,40 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v014-p2-s7 owner evidence gate</p>
-  </main>
+      Market Manager Platform · Master System · v014-p3-s6 final FAIL results review</p>
+  
+
+<section class="v014-p3-phase-approval-lock-panel" aria-label="v014 Phase 3 phase approval lock">
+  <h2>v014 Phase 3 phase approval lock</h2>
+  <p>This static owner-review panel records the v014 Phase 3 approval lock for Thor review.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current review slice</h3>
+      <p>v014-p3-s7</p>
+    </article>
+    <article>
+      <h3>Phase complete through</h3>
+      <p>v014-p3-s6</p>
+    </article>
+    <article>
+      <h3>Next locked candidate</h3>
+      <p>v015-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock</p>
+    </article>
+    <article>
+      <h3>Normal checker path</h3>
+      <p>Fast active-slice validation only</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v014-p3-s6 is recorded.</li>
+    <li>v014 Phase 3 complete through: v014-p3-s6</li>
+    <li>v015 does not begin automatically.</li>
+    <li>APPROVED: v014-p3-s7 is required before v015 work may start.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Phase approval lock evidence only. No v015 start, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, or UI-triggered checker.</p>
+</section>
+
+</main>
 </body>
 </html>

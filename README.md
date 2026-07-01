@@ -45,11 +45,11 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 ```text
 Version track: v015 / v0.1.5
 Current phase: v015-p1 - Build/update increment
-Current slice: v015-p1-s6
-Next planned slice: v015-p1-s7 - Add fallback/error copy
+Current slice: v015-p1-s12
+Next planned slice: v015-p2-s1 - List required checks
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v015 Phase 1 visible/readable evidence slice. The normal checker remains short through active-slice validation, and the full cumulative audit remains optional deep-review evidence only.
+The current work is a static, read-only, no-live-data Phase 1 owner approval gate. It prepares Phase 1 for owner review only; Phase 2 remains locked until explicit approval.
 
 ## Static Preview
 
@@ -2075,3 +2075,98 @@ Expected result: RESULT: PASS
 ```
 
 The v015-p1-s6 slice makes Phase 1 scaffold status visible and readable for owner review. It does not activate the scaffold, add runtime behavior, connect live data, add a command runner, enable automation, publish, deploy, push, tag, or bypass owner approval.
+
+
+## v015-p1-s7 Current State
+
+```text
+APPROVED: v015-p1-s6 is recorded.
+Current slice: v015-p1-s7
+Purpose: add static fallback/error copy for the inert Phase 1 scaffold.
+Next planned slice: v015-p1-s8 - Add smoke/acceptance checks
+Normal check: .\scripts\master_system_v015_p1_s7_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s7 slice adds owner-readable fallback/error copy. It does not build runtime fallback handling, automatic error handling, a server route, an API, live data, a command runner, automation, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s8 Current State
+
+```text
+APPROVED: v015-p1-s7 is recorded.
+Current slice: v015-p1-s8
+Purpose: add documented smoke/acceptance checks for the inert Phase 1 scaffold.
+Next planned slice: v015-p1-s9 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p1_s8_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s8 slice adds documented smoke and acceptance checks only. It does not build browser automation, automatic acceptance approval, runtime smoke runners, live checker runners, UI-triggered checkers, runtime routes, APIs, servers, command runners, automation, live data, deployment, release, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s9 Current State
+
+```text
+APPROVED: v015-p1-s8 is recorded.
+Current slice: v015-p1-s9
+Purpose: review Phase 1 smoke/acceptance FAIL results and record no-fix-required evidence.
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+Next planned slice: v015-p1-s10 - Add rollback/rescue notes
+Normal check: .\scripts\master_system_v015_p1_s9_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s9 slice records 0 FAIL results to fix after the approved v015-p1-s8 smoke/acceptance gate. It does not build automatic FAIL repair, runtime parsing, live checker behavior, UI-triggered checks, routes, APIs, servers, command runners, automation, live data, release, deploy, push, tag, rollback execution, rescue execution, or owner-gate bypass.
+
+
+## v015-p1-s10 Current State
+
+```text
+APPROVED: v015-p1-s9 is recorded.
+Current slice: v015-p1-s10
+Purpose: add rollback/rescue notes for Phase 1 without executable recovery behavior.
+Rollback notes: 12
+Rescue notes: 10
+Next planned slice: v015-p1-s11 - Update roadmap/manifests
+Normal check: .\scripts\master_system_v015_p1_s10_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s10 slice is documentation/evidence only. It does not build rollback runners, rescue runners, command runners, automation, live data, runtime routes, APIs, servers, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s11 Current State
+
+```text
+APPROVED: v015-p1-s10 is recorded.
+Current slice: v015-p1-s11
+Purpose: update roadmap/manifests without runtime behavior.
+Roadmap updates: 12
+Manifest updates: 10
+Next planned slice: v015-p1-s12 - Owner approval gate
+Normal check: .\scripts\master_system_v015_p1_s11_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s11 slice is governance housekeeping only. It does not start the owner approval gate, build runtime routes, APIs, servers, command runners, automation, live data, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s12 Current State
+
+```text
+APPROVED: v015-p1-s11 is recorded.
+Current slice: v015-p1-s12
+Purpose: Phase 1 owner approval gate.
+Gate checks: 12
+Approval rules: 10
+Lock items: 12
+Next planned slice: v015-p2-s1 - List required checks
+Normal check: .\scripts\master_system_v015_p1_s12_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s12 slice is governance evidence only. It does not automatically approve Phase 1, start Phase 2, build runtime routes, APIs, servers, command runners, automation, live data, release, deploy, push, tag, or owner-gate bypass.

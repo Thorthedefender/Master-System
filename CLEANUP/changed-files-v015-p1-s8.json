@@ -1,0 +1,33 @@
+{
+  "slice": "v015-p1-s8",
+  "changed_files": [
+    "docs/ui/v015-p1-s8-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md",
+    "docs/checks/v015-p1-s8-smoke-acceptance-checks.md",
+    "docs/evidence/v015-p1-s8-smoke-acceptance-ledger.md",
+    "docs/evidence/v015-p1-s8-smoke-acceptance.json",
+    "docs/maps/v015-p1-s8-smoke-acceptance-map.md",
+    "docs/ui/v015-p1-s8-master-home-smoke-acceptance-checks.md",
+    "docs/reviews/v015-p1-s8-smoke-acceptance-review.md",
+    "docs/smoke/v015-p1-s8-smoke-acceptance-smoke.md",
+    "docs/progress/v015-p1-s8-evidence.md",
+    "docs/acceptance-tests/v015-p1-s8.md",
+    "docs/dev-prompts/v015-p1-s8.md",
+    "docs/patches/v015-p1-s8-patch-readme.md",
+    "docs/releases/v015-p1-s8-smoke-acceptance-note.md",
+    "docs/releases/v0.1.0-notes.md",
+    "apps/master-system/web/routes/master/index.html",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_v015_p1_s8_check.ps1",
+    "scripts/master_system_v015_p1_s8_check.cmd",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "Manifest json/v015-p1-s8-manifest.json",
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p1-s8.md",
+    "CLEANUP/PATCH-README-v015-p1-s8.md",
+    "CLEANUP/changed-files-v015-p1-s8.json"
+  ],
+  "count": 27
+}

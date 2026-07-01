@@ -6031,6 +6031,173 @@
   <p class="lock-note">Visible/readable evidence only. Fallback/error copy and later slices remain owner-gated.</p>
 </section>
 
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 fallback/error copy</h2>
+  <p>This slice adds static fallback/error copy for owner review without runtime fallback handling.</p>
+  <div class="status-grid">
+    <article><h3>Current slice</h3><p>v015-p1-s7</p></article>
+    <article><h3>Fallback/error copy</h3><p>added</p></article>
+    <article><h3>Runtime handler</h3><p>not-started</p></article>
+    <article><h3>Automatic error handling</h3><p>false</p></article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p1-s6 is recorded.</li>
+    <li>Current slice: v015-p1-s7</li>
+    <li>Fallback/error copy added: true</li>
+    <li>Runtime fallback handler status: not-started</li>
+    <li>Automatic error handling built: false</li>
+    <li>Runtime behavior changed: false</li>
+    <li>Data connection status: not-started</li>
+    <li>Fallback copy item count: 12</li>
+    <li>Error copy rule count: 10</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s7_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>This slice adds static fallback/error copy for owner review only. It does not build runtime fallback handling, automatic error handling, a server route, an API, a command runner, automation, live data, credentials, rollback/rescue runners, deployment, release, push, tag, or owner-gate bypass.</li>
+    <li>v015-p1-s8 - Add smoke/acceptance checks remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Static fallback/error copy only. Smoke/acceptance checks remain owner-gated.</p>
+</section>
+
+
+<section class="panel">
+  <div class="section-kicker">v015 Phase 1</div>
+  <h2>v015 Phase 1 smoke/acceptance checks</h2>
+  <p>This slice documents smoke and acceptance checks for owner review without creating runtime runners or browser automation.</p>
+  <div class="status-grid">
+    <article>
+      <h3>Current slice</h3>
+      <p>v015-p1-s8</p>
+    </article>
+    <article>
+      <h3>Smoke checks</h3>
+      <p>15</p>
+    </article>
+    <article>
+      <h3>Acceptance checks</h3>
+      <p>16</p>
+    </article>
+    <article>
+      <h3>Runtime runners</h3>
+      <p>not-started</p>
+    </article>
+  </div>
+  <ul>
+    <li>APPROVED: v015-p1-s7 is recorded.</li>
+    <li>Current slice: v015-p1-s8</li>
+    <li>Smoke/acceptance checks added: true</li>
+    <li>Phase 1 smoke/acceptance confirmed: true</li>
+    <li>Checks documented only: true</li>
+    <li>Smoke check count: 15</li>
+    <li>Acceptance check count: 16</li>
+    <li>Check target count: 24</li>
+    <li>Browser automation built: false</li>
+    <li>Automatic acceptance approval enabled: false</li>
+    <li>Runtime smoke runner built: false</li>
+    <li>Runtime acceptance runner built: false</li>
+    <li>Live checker runner built: false</li>
+    <li>UI-triggered checker built: false</li>
+    <li>Normal command: .\scripts\master_system_v015_p1_s8_check.cmd</li>
+    <li>Expected normal result: RESULT: PASS</li>
+    <li>This slice adds documented smoke and acceptance checks for owner review only. It does not build browser automation, automatic acceptance approval, runtime smoke runners, live checker runners, UI-triggered checkers, runtime routes, APIs, servers, command runners, automation, live data, credential handling, deployment, release, push, tag, or owner-gate bypass.</li>
+    <li>v015-p1-s9 - Fix any FAIL results remains locked until owner approval.</li>
+    <li>Full cumulative audit remains optional deep review only.</li>
+  </ul>
+  <p class="lock-note">Smoke/acceptance evidence only. FAIL repair remains owner-gated in the next slice if real FAILs appear.</p>
+</section>
+
+
+
+<section class="panel" data-slice="v015-p1-s9">
+  <h2>v015 Phase 1 FAIL-results review</h2>
+  <p>APPROVED: v015-p1-s8 is recorded. This slice reviews Phase 1 smoke/acceptance FAIL results and records that no blocking FAILs carried forward.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p1-s9</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p1-s10 - Add rollback/rescue notes</dd>
+    <dt>Final FAIL results to fix:</dt><dd>0</dd>
+    <dt>Blocking FAIL results carried forward:</dt><dd>false</dd>
+    <dt>Code fix required:</dt><dd>false</dd>
+    <dt>Fixes applied in this slice:</dt><dd>0</dd>
+    <dt>Automatic FAIL repair runner built:</dt><dd>false</dd>
+    <dt>Live checker runner built:</dt><dd>false</dd>
+    <dt>UI-triggered checker built:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p1_s9_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p1-s10 - Add rollback/rescue notes remains locked until owner approval.</p>
+</section>
+
+
+
+<section class="panel" data-slice="v015-p1-s10">
+  <h2>v015 Phase 1 rollback/rescue notes</h2>
+  <p>APPROVED: v015-p1-s9 is recorded. This slice adds manual rollback and rescue notes as static evidence only.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p1-s10</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p1-s11 - Update roadmap/manifests</dd>
+    <dt>Rollback notes:</dt><dd>12</dd>
+    <dt>Rescue notes:</dt><dd>10</dd>
+    <dt>Verification notes:</dt><dd>10</dd>
+    <dt>Rollback runner built:</dt><dd>false</dd>
+    <dt>Rescue runner built:</dt><dd>false</dd>
+    <dt>Automatic recovery enabled:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Command runner built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p1_s10_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p1-s11 - Update roadmap/manifests remains locked until owner approval.</p>
+</section>
+
+
+
+<section class="panel" data-slice="v015-p1-s11">
+  <h2>v015 Phase 1 roadmap/manifest update</h2>
+  <p>APPROVED: v015-p1-s10 is recorded. This slice updates roadmap and manifest evidence as static governance housekeeping only.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p1-s11</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p1-s12 - Owner approval gate</dd>
+    <dt>Roadmap updates:</dt><dd>12</dd>
+    <dt>Manifest updates:</dt><dd>10</dd>
+    <dt>Verification updates:</dt><dd>10</dd>
+    <dt>Owner approval gate started:</dt><dd>false</dd>
+    <dt>Automatic approval enabled:</dt><dd>false</dd>
+    <dt>Owner-gate bypass enabled:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Command runner built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p1_s11_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p1-s12 - Owner approval gate remains locked until owner approval.</p>
+</section>
+
+
+
+<section class="panel" data-slice="v015-p1-s12">
+  <h2>v015 Phase 1 owner approval gate</h2>
+  <p>APPROVED: v015-p1-s11 is recorded. This slice prepares Phase 1 for Thor approval without approving it automatically.</p>
+  <dl>
+    <dt>Current slice:</dt><dd>v015-p1-s12</dd>
+    <dt>Next owner-gated slice:</dt><dd>v015-p2-s1 - List required checks</dd>
+    <dt>Gate checks:</dt><dd>12</dd>
+    <dt>Approval rules:</dt><dd>10</dd>
+    <dt>Lock items:</dt><dd>12</dd>
+    <dt>Phase owner approval pending:</dt><dd>true</dd>
+    <dt>Phase owner approved:</dt><dd>false</dd>
+    <dt>Phase 2 started automatically:</dt><dd>false</dd>
+    <dt>Automatic approval enabled:</dt><dd>false</dd>
+    <dt>Owner-gate bypass enabled:</dt><dd>false</dd>
+    <dt>Runtime route/API/server built:</dt><dd>false</dd>
+    <dt>Command runner built:</dt><dd>false</dd>
+    <dt>Normal check:</dt><dd>.\scripts\master_system_v015_p1_s12_check.cmd</dd>
+    <dt>Expected result:</dt><dd>RESULT: PASS</dd>
+  </dl>
+  <p>v015-p2-s1 - List required checks remains locked until owner approval.</p>
+</section>
+
 </main>
 </body>
 </html>

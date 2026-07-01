@@ -1,0 +1,33 @@
+{
+  "slice": "v015-p1-s9",
+  "changed_files": [
+    "docs/ui/v015-p1-s9-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md",
+    "docs/checks/v015-p1-s9-fail-results-review.md",
+    "docs/evidence/v015-p1-s9-fail-results-ledger.md",
+    "docs/evidence/v015-p1-s9-fail-results.json",
+    "docs/maps/v015-p1-s9-fail-results-map.md",
+    "docs/ui/v015-p1-s9-master-home-fail-results-review.md",
+    "docs/reviews/v015-p1-s9-fail-results-review.md",
+    "docs/smoke/v015-p1-s9-fail-results-smoke.md",
+    "docs/progress/v015-p1-s9-evidence.md",
+    "docs/acceptance-tests/v015-p1-s9.md",
+    "docs/dev-prompts/v015-p1-s9.md",
+    "docs/patches/v015-p1-s9-patch-readme.md",
+    "docs/releases/v015-p1-s9-fail-results-note.md",
+    "apps/master-system/web/routes/master/index.html",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_v015_p1_s9_check.ps1",
+    "scripts/master_system_v015_p1_s9_check.cmd",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "docs/releases/v0.1.0-notes.md",
+    "Manifest json/v015-p1-s9-manifest.json",
+    "CLEANUP/changed-files-v015-p1-s9.json",
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p1-s9.md",
+    "CLEANUP/PATCH-README-v015-p1-s9.md"
+  ],
+  "count": 27
+}

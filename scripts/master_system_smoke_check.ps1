@@ -5101,3 +5101,27 @@ if ($issues -eq 0) {
 # v015-p1-s5 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
 
 # v015-p1-s6 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+# v015-p1-s7 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+# v015-p1-s8 note: normal slice checks use master_system_active_slice_check.ps1; this file remains optional deep audit evidence.
+
+
+# v015-p1-s9 optional audit note
+# Normal per-slice validation for v015-p1-s9 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p1-s10 optional audit note
+# Normal per-slice validation for v015-p1-s10 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p1-s11 optional audit note
+# Normal per-slice validation for v015-p1-s11 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.
+
+
+# v015-p1-s12 optional audit note
+# Normal per-slice validation for v015-p1-s12 uses scripts/master_system_active_slice_check.ps1.
+# Full cumulative audit remains optional deep review only.

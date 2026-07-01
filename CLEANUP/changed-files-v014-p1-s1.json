@@ -1,0 +1,27 @@
+{
+  "slice": "v014-p1-s1",
+  "changed_files": [
+    "README.md",
+    "full-roadmap.md",
+    "full-roadmap.json",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/ui/v014-p1-s1-master-home-docs-existence-checks-implementation.md",
+    "docs/ui/v014-p1-s1-master-home-previous-index-snapshot.html.txt",
+    "docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md",
+    "docs/reviews/v014-p1-s1-docs-existence-checks-implementation.md",
+    "docs/smoke/v014-p1-s1-docs-existence-checks-implementation-check.md",
+    "docs/progress/v014-p1-s1-evidence.md",
+    "docs/acceptance-tests/v014-p1-s1.md",
+    "docs/dev-prompts/v014-p1-s1.md",
+    "docs/patches/v014-p1-s1-patch-readme.md",
+    "docs/releases/v0.1.0-notes.md",
+    "Manifest json/v014-p1-s1-manifest.json",
+    "scripts/master_system_v014_p1_s1_check.cmd",
+    "scripts/master_system_v014_p1_s1_check.ps1",
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p1-s1.md",
+    "CLEANUP/PATCH-README-v014-p1-s1.md",
+    "CLEANUP/changed-files-v014-p1-s1.json",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

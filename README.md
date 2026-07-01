@@ -44,12 +44,12 @@ The current v013 work is static/read-only/no-live-data planning and scaffold-bou
 
 ```text
 Version track: v014 / v0.1.4
-Current phase: v014-p0 - Smoke check scope planning
-Current slice: v014-p0-s7
-Next planned slice: v014-p1-s1 - Add docs existence checks
+Current phase: v014-p1 - Smoke check updates
+Current slice: v014-p1-s6
+Next planned slice: v014-p1-s7 - Add PASS/FAIL output cleanup
 ```
 
-The current work is a static, read-only, no-live-data Master System page with a v014 Phase 0 owner smoke-scope gate layer.
+The current work is a static, read-only, no-live-data Master System page with a v014 Phase 1 placeholder tracker checks implementation layer.
 
 ## Static Preview
 
@@ -108,6 +108,14 @@ v014 Phase 0 route/file existence checks list panel
 v014 Phase 0 README/foundation anchors list panel
 v014 Phase 0 roadmap expansion checks list panel
 v014 Phase 0 placeholder tracker checks list panel
+v014 Phase 0 PASS/FAIL output cleanup rules panel
+v014 Phase 0 owner smoke-scope gate panel
+v014 Phase 1 docs existence checks implementation panel
+v014 Phase 1 route existence checks implementation panel
+v014 Phase 1 required text checks implementation panel
+v014 Phase 1 JSON validity checks implementation panel
+v014 Phase 1 roadmap expansion checks implementation panel
+v014 Phase 1 placeholder tracker checks implementation panel
 ```
 
 ## What Does Not Exist Yet
@@ -1063,3 +1071,132 @@ The owner smoke-scope gate is static repository evidence only. docs/ui/v014-p0-s
 
 No live checker runner, UI-triggered checker, checker implementation change, checker output formatter implementation, parser rewrite, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
 
+## v014-p1-s1 Current State
+
+Status: ready for Thor review
+
+v014-p0-s7 = owner-approved
+
+v014-p1-s1 = current review slice
+
+v014-p1-s2 - Add route existence checks = next owner-gated slice
+
+Mode: static-v014-p1-docs-existence-checks-implemented-no-runtime
+
+This slice starts v014 Phase 1 only after Thor explicitly approved v014-p0-s7. It implements the first aggregate smoke-check update by adding static documentation existence checks for the 23 targets listed in v014-p0-s1 planning evidence.
+
+The checks are repository-static `CheckPath` assertions inside `scripts/master_system_smoke_check.ps1` and `scripts/master_system_v01_check.ps1`. They do not run from the browser, do not start a server, do not crawl routes, do not add an API route, and do not automate owner approval.
+
+No live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+## v014-p1-s1-fix1 Checker Alignment
+
+Status: ready for Thor review
+
+Reported result: RESULT: FAIL (35 issue(s))
+
+v014-p1-s1 remains the current review slice.
+
+v014-p0-s7 remains the last owner-approved slice.
+
+v014-p1-s2 - Add route existence checks remains the next locked owner-gated slice.
+
+Fix: stale current_phase checker expectations were aligned from v014-p0 to v014-p1 in `scripts/master_system_smoke_check.ps1` and `scripts/master_system_v01_check.ps1`.
+
+Current checker command: .\scripts\master_system_v014_p1_s1_fix1_check.cmd
+
+This fix does not advance to v014-p1-s2 and does not add a live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime route, API route, command runner, JavaScript behavior, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+## v014-p1-s2 Current State
+
+Status: ready for Thor review
+
+v014-p1-s1 = owner-approved
+
+v014-p1-s2 = current review slice
+
+v014-p1-s3 - Add required text checks = next owner-gated slice
+
+Mode: static-v014-p1-route-existence-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after Thor explicitly approved v014-p1-s1. It implements static route/file existence checks for the 73 targets listed in v014-p0-s2 planning evidence: 31 static route HTML files and 42 route contract JSON files.
+
+The checks are repository-static `CheckPath` assertions inside `scripts/master_system_smoke_check.ps1` and `scripts/master_system_v01_check.ps1`. They do not run from the browser, do not start a server, do not crawl routes, do not parse JSON payloads, do not add an API route, and do not automate owner approval.
+
+No live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, JSON validity parser, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+## v014-p1-s3 Current State
+
+Status: ready for Thor review
+
+v014-p1-s2 = owner-approved
+
+v014-p1-s3 = current review slice
+
+v014-p1-s4 - Add JSON validity checks = next owner-gated slice
+
+Mode: static-v014-p1-required-text-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after Thor explicitly approved v014-p1-s2. It implements static required text checks for the README and foundation anchors listed in v014-p0-s3 planning evidence, with current-state anchors updated to this review slice.
+
+The checks are repository-static `CheckText` assertions inside `scripts/master_system_smoke_check.ps1` and `scripts/master_system_v01_check.ps1`. They do not run from the browser, do not start a server, do not parse README from the UI, do not add an API route, and do not automate owner approval.
+
+No live checker runner, UI-triggered checker, README parser, roadmap parser, route crawler, JSON validity parser, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+
+
+## v014-p1-s4 Current State
+
+Status: ready for Thor review
+
+v014-p1-s3 = owner-approved
+
+v014-p1-s4 = current review slice
+
+v014-p1-s5 - Add roadmap expansion checks = next owner-gated slice
+
+Mode: static-v014-p1-json-validity-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after Thor explicitly approved v014-p1-s3. It implements static JSON validity checks for known repository JSON artifacts: `full-roadmap.json`, route contract JSON files, Manifest json files, CLEANUP changed-file ledgers, and docs metadata JSON files.
+
+The checks are repository-static `CheckJsonValid` assertions inside `scripts/master_system_smoke_check.ps1` and `scripts/master_system_v01_check.ps1`. They validate JSON syntax using the local checker only. They do not run from the browser, do not start a server, do not crawl routes, do not rewrite JSON, do not add an API route, and do not automate owner approval.
+
+No live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime JSON rewrite, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+
+## v014-p1-s5 Current State
+
+Status: ready for Thor review
+
+v014-p1-s4 = owner-approved
+
+v014-p1-s5 = current review slice
+
+v014-p1-s6 - Add placeholder tracker checks = next owner-gated slice
+
+Mode: static-v014-p1-roadmap-expansion-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after Thor explicitly approved v014-p1-s4. It implements the roadmap expansion checks that were listed in v014-p0-s4 planning evidence. The checks assert roadmap spine, owner-gated state, current slice metadata, v014 phase/slice structure, expansion model, and global not-built flags.
+
+The checks are repository-static `CheckPath`, `CheckText`, `CheckJsonText`, and `CheckJsonValid` assertions inside `scripts/master_system_smoke_check.ps1` and `scripts/master_system_v01_check.ps1`. They do not run from the browser, do not start a server, do not crawl routes, do not parse or rewrite the roadmap at runtime, do not add an API route, and do not automate owner approval.
+
+No live checker runner, UI-triggered checker, roadmap parser, route crawler, README parser, JSON rewrite, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.
+
+
+## v014-p1-s6 Current State
+
+Status: ready for Thor review
+
+v014-p1-s5 = owner-approved
+
+v014-p1-s6 = current review slice
+
+v014-p1-s7 - Add PASS/FAIL output cleanup = next owner-gated slice
+
+Mode: static-v014-p1-placeholder-tracker-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after Thor explicitly approved v014-p1-s5. It implements the placeholder/deferred tracker checks that were listed in v014-p0-s5 planning evidence. The checks assert that deferred trackers, placeholder page records, API placeholder contracts, AI placeholder boundaries, environment boundaries, and full-roadmap placeholder-tracker metadata remain visible and owner-gated.
+
+The checks are repository-static `CheckPath`, `CheckText`, `CheckJsonText`, and `CheckJsonValid` assertions inside `scripts/master_system_smoke_check.ps1` and `scripts/master_system_v01_check.ps1`. They do not run from the browser, do not start a server, do not crawl routes, do not parse tracker files from the UI, do not add an API route, and do not automate owner approval.
+
+No live checker runner, UI-triggered checker, placeholder tracker parser, deferred tracker parser, roadmap parser, route crawler, README parser, JSON rewrite, automated acceptance, evidence database, runtime dashboard behavior, localhost route, runtime router, runtime server, API listener, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag is performed.

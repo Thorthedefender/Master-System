@@ -695,7 +695,7 @@ CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
 CheckJsonText "full-roadmap.json" '"automation_enabled": false'
 CheckJsonText "full-roadmap.json" '"v012_p2_s9_fix3_manifest": "Manifest json/v012-p2-s9-fix3-manifest.json"' 
 CheckJsonText "full-roadmap.json" '"checker_alignment_fixed_v012_p2_s9_fix2": true'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"localhost_route_plan_added_to_roadmap": true'
 CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
@@ -724,8 +724,8 @@ CheckPath "docs\ui\v012-p2-s10-master-home-previous-index-snapshot.html.txt"
 CheckPath "scripts\master_system_v012_p2_s10_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s10_check.ps1"
 CheckPath "Manifest json\v012-p2-s10-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"static_master_home_smoke_checks_added_v012_p2_s10": true'
 CheckJsonText "full-roadmap.json" '"smoke_checks_added_for_p2_static_page": true'
@@ -750,8 +750,8 @@ CheckText "docs\smoke\v012-p2-s11-master-home-rollback-notes-check.md" "Static r
 CheckPath "scripts\master_system_v012_p2_s11_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s11_check.ps1"
 CheckPath "docs\ui\v012-p2-s11-master-home-previous-index-snapshot.html.txt"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
 CheckJsonText "full-roadmap.json" '"static_master_home_rollback_notes_added_v012_p2_s11": true'
 CheckJsonText "full-roadmap.json" '"rollback_notes_added_for_p2_static_page": true'
 CheckJsonText "full-roadmap.json" '"rollback_note_mode": "static-repository-note-only-no-runtime"'
@@ -784,8 +784,8 @@ CheckPath "scripts\master_system_v012_p2_s12_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s12_check.ps1"
 CheckPath "docs\ui\v012-p2-s12-master-home-previous-index-snapshot.html.txt"
 CheckPath "Manifest json\v012-p2-s12-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
 CheckJsonText "full-roadmap.json" '"static_master_home_owner_visual_review_gate_added_v012_p2_s12": true'
 CheckJsonText "full-roadmap.json" '"owner_visual_review_gate_added_for_p2_static_page": true'
 CheckJsonText "full-roadmap.json" '"owner_visual_review_gate_mode": "owner-approval-gate-static-review-only-no-runtime"'
@@ -816,8 +816,8 @@ CheckPath "scripts\master_system_v012_p2_s13_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s13_check.ps1"
 CheckPath "docs\ui\v012-p2-s13-master-home-previous-index-snapshot.html.txt"
 CheckPath "Manifest json\v012-p2-s13-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
 CheckJsonText "full-roadmap.json" '"static_master_home_polish_pass_added_v012_p2_s13": true'
 CheckJsonText "full-roadmap.json" '"polish_pass_added_for_p2_static_page": true'
 CheckJsonText "full-roadmap.json" '"polish_pass_mode": "static-polish-pass-only-no-runtime"'
@@ -852,8 +852,8 @@ CheckPath "scripts\master_system_v012_p2_s14_check.cmd"
 CheckPath "scripts\master_system_v012_p2_s14_check.ps1"
 CheckPath "docs\ui\v012-p2-s14-master-home-previous-index-snapshot.html.txt"
 CheckPath "Manifest json\v012-p2-s14-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
 CheckJsonText "full-roadmap.json" '"v012_p2_phase_2_approval_lock": true'
 CheckJsonText "full-roadmap.json" '"v012_p2_complete_through": "v012-p2-s14"'
 CheckJsonText "full-roadmap.json" '"v013_prepared_locked": true'
@@ -887,10 +887,10 @@ CheckPath "docs\ui\v013-p0-s1-master-home-previous-index-snapshot.html.txt"
 CheckPath "scripts\master_system_v013_p0_s1_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s1_check.ps1"
 CheckPath "Manifest json\v013-p0-s1-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v012_p2_phase_2_approval_lock": true'
 CheckJsonText "full-roadmap.json" '"v012_p2_complete_through": "v012-p2-s14"'
 CheckJsonText "full-roadmap.json" '"v013_started_by_owner_after_v012_lock": true'
@@ -931,10 +931,10 @@ CheckPath "docs\ui\v013-p0-s2-master-home-previous-index-snapshot.html.txt"
 CheckPath "scripts\master_system_v013_p0_s2_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s2_check.ps1"
 CheckPath "Manifest json\v013-p0-s2-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s1_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s2_safety_boundary_defined": true'
@@ -974,10 +974,10 @@ CheckPath "docs\ui\v013-p0-s3-master-home-previous-index-snapshot.html.txt"
 CheckPath "scripts\master_system_v013_p0_s3_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s3_check.ps1"
 CheckPath "Manifest json\v013-p0-s3-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s2_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s3_not_allowed_work_defined": true'
@@ -1027,10 +1027,10 @@ CheckPath "scripts\master_system_v013_p0_s4_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s4_check.ps1"
 CheckPath "Manifest json\v013-p0-s4-manifest.json"
 CheckNotPath "v013-p0-s4-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s3_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s4_affected_files_routes_docs_mapped": true'
@@ -1076,10 +1076,10 @@ CheckPath "scripts\master_system_v013_p0_s5_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s5_check.ps1"
 CheckPath "Manifest json\v013-p0-s5-manifest.json"
 CheckNotPath "v013-p0-s5-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s4_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s5_static_scaffold_increment_added": true'
@@ -1129,10 +1129,10 @@ CheckPath "scripts\master_system_v013_p0_s6_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s6_check.ps1"
 CheckPath "Manifest json\v013-p0-s6-manifest.json"
 CheckNotPath "v013-p0-s6-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s5_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s6_visible_readable_evidence_added": true'
@@ -1181,10 +1181,10 @@ CheckPath "scripts\master_system_v013_p0_s7_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s7_check.ps1"
 CheckPath "Manifest json\v013-p0-s7-manifest.json"
 CheckNotPath "v013-p0-s7-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s6_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s7_fallback_error_copy_added": true'
@@ -1237,10 +1237,10 @@ CheckPath "scripts\master_system_v013_p0_s8_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s8_check.ps1"
 CheckPath "Manifest json\v013-p0-s8-manifest.json"
 CheckNotPath "v013-p0-s8-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s7_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s8_smoke_acceptance_checks_added": true'
@@ -1290,10 +1290,10 @@ CheckPath "scripts\master_system_v013_p0_s9_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s9_check.ps1"
 CheckPath "Manifest json\v013-p0-s9-manifest.json"
 CheckNotPath "v013-p0-s9-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s8_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s9_fail_results_review_added": true'
@@ -1344,10 +1344,10 @@ CheckPath "scripts\master_system_v013_p0_s10_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s10_check.ps1"
 CheckPath "Manifest json\v013-p0-s10-manifest.json"
 CheckNotPath "v013-p0-s10-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s9_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s10_rollback_rescue_notes_added": true'
@@ -1396,10 +1396,10 @@ CheckPath "scripts\master_system_v013_p0_s11_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s11_check.ps1"
 CheckPath "Manifest json\v013-p0-s11-manifest.json"
 CheckNotPath "v013-p0-s11-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s10_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s11_roadmap_manifest_update_added": true'
@@ -1454,10 +1454,10 @@ CheckPath "scripts\master_system_v013_p0_s12_check.cmd"
 CheckPath "scripts\master_system_v013_p0_s12_check.ps1"
 CheckPath "Manifest json\v013-p0-s12-manifest.json"
 CheckNotPath "v013-p0-s12-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s11_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s12_owner_approval_gate_added": true'
@@ -1532,8 +1532,8 @@ CheckText "docs\architecture\master-system-overview.md" "Master System is platfo
 
 Write-Host ""
 Write-Host "Current roadmap state"
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
 CheckJsonText "full-roadmap.json" '"current_status": "ready_for_thor_review"'
 CheckJsonText "full-roadmap.json" '"current_phase": "v012-p2"'
 CheckJsonText "full-roadmap.json" '"master_system_smoke_check_cmd": "scripts/master_system_smoke_check.cmd"'
@@ -1986,18 +1986,18 @@ CheckPath "Manifest json\v013-p1-s1-fix1-manifest.json"
 CheckNotPath "v013-p1-s1-fix1-manifest.json"
 CheckJsonText "full-roadmap.json" '"v013_p1_s1_fix1_checker_alignment": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_s1_fix1_manifest": "Manifest json/v013-p1-s1-fix1-manifest.json"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
 
 CheckPath "docs\ui\v013-p1-s1-master-home-previous-index-snapshot.html.txt"
 CheckPath "scripts\master_system_v013_p1_s1_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s1_check.ps1"
 CheckPath "Manifest json\v013-p1-s1-manifest.json"
 CheckNotPath "v013-p1-s1-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p0_s12_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p0_complete_through": "v013-p0-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_started_by_owner_after_p0_gate": true'
@@ -2045,10 +2045,10 @@ CheckPath "scripts\master_system_v013_p1_s2_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s2_check.ps1"
 CheckPath "Manifest json\v013-p1-s2-manifest.json"
 CheckNotPath "v013-p1-s2-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s1_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s2_safety_boundary_defined": true'
@@ -2093,10 +2093,10 @@ CheckPath "scripts\master_system_v013_p1_s3_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s3_check.ps1"
 CheckPath "Manifest json\v013-p1-s3-manifest.json"
 CheckNotPath "v013-p1-s3-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s2_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s3_not_allowed_work_defined": true'
@@ -2174,10 +2174,10 @@ CheckPath "scripts\master_system_v013_p1_s4_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s4_check.ps1"
 CheckPath "Manifest json\v013-p1-s4-manifest.json"
 CheckNotPath "v013-p1-s4-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s3_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s4_affected_files_routes_docs_mapped": true'
@@ -2202,8 +2202,8 @@ CheckJsonText "full-roadmap.json" '"automation_enabled": false'
 
 Write-Host "Top-level v0.1 checker static inspection"
 CheckText "scripts\master_system_v01_check.ps1" "Master System v0.1 foundation check"
-CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v014-p0-s7"'
-CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v014-p0-s6"'
+CheckText "scripts\master_system_v01_check.ps1" '"current_slice": "v014-p1-s6"'
+CheckText "scripts\master_system_v01_check.ps1" '"last_approved_slice": "v014-p1-s5"'
 CheckText "scripts\master_system_v01_check.ps1" "RESULT: PASS"
 
 Write-Host ""
@@ -2241,10 +2241,10 @@ CheckPath "scripts\master_system_v013_p1_s5_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s5_check.ps1"
 CheckPath "Manifest json\v013-p1-s5-manifest.json"
 CheckNotPath "v013-p1-s5-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s4_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s5_scaffold_increment_added": true'
@@ -2293,10 +2293,10 @@ CheckPath "scripts\master_system_v013_p1_s6_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s6_check.ps1"
 CheckPath "Manifest json\v013-p1-s6-manifest.json"
 CheckNotPath "v013-p1-s6-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s5_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s6_visible_readable_evidence_added": true'
@@ -2349,10 +2349,10 @@ CheckPath "scripts\master_system_v013_p1_s7_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s7_check.ps1"
 CheckPath "Manifest json\v013-p1-s7-manifest.json"
 CheckNotPath "v013-p1-s7-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s6_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s7_fallback_error_copy_added": true'
@@ -2409,10 +2409,10 @@ CheckPath "scripts\master_system_v013_p1_s8_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s8_check.ps1"
 CheckPath "Manifest json\v013-p1-s8-manifest.json"
 CheckNotPath "v013-p1-s8-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s7_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s8_smoke_acceptance_checks_added": true'
@@ -2467,10 +2467,10 @@ CheckPath "scripts\master_system_v013_p1_s9_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s9_check.ps1"
 CheckPath "Manifest json\v013-p1-s9-manifest.json"
 CheckNotPath "v013-p1-s9-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s8_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s9_fail_results_review_added": true'
@@ -2527,10 +2527,10 @@ CheckPath "scripts\master_system_v013_p1_s10_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s10_check.ps1"
 CheckPath "Manifest json\v013-p1-s10-manifest.json"
 CheckNotPath "v013-p1-s10-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s9_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s10_rollback_rescue_notes_added": true'
@@ -2584,10 +2584,10 @@ CheckPath "scripts\master_system_v013_p1_s11_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s11_check.ps1"
 CheckPath "Manifest json\v013-p1-s11-manifest.json"
 CheckNotPath "v013-p1-s11-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s10_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s11_roadmap_manifest_update_added": true'
@@ -2650,10 +2650,10 @@ CheckPath "scripts\master_system_v013_p1_s12_check.cmd"
 CheckPath "scripts\master_system_v013_p1_s12_check.ps1"
 CheckPath "Manifest json\v013-p1-s12-manifest.json"
 CheckNotPath "v013-p1-s12-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s11_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s12_owner_approval_gate_added": true'
@@ -2717,10 +2717,10 @@ CheckPath "scripts\master_system_v013_p2_s1_check.cmd"
 CheckPath "scripts\master_system_v013_p2_s1_check.ps1"
 CheckPath "Manifest json\v013-p2-s1-manifest.json"
 CheckNotPath "v013-p2-s1-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p1_s12_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_owner_gate_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p1_complete_through": "v013-p1-s12"'
@@ -2788,10 +2788,10 @@ CheckPath "scripts\master_system_v013_p2_s2_check.cmd"
 CheckPath "scripts\master_system_v013_p2_s2_check.ps1"
 CheckPath "Manifest json\v013-p2-s2-manifest.json"
 CheckNotPath "v013-p2-s2-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s1_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s2_docs_existence_checks_added": true'
@@ -2856,10 +2856,10 @@ CheckPath "scripts\master_system_v013_p2_s3_check.cmd"
 CheckPath "scripts\master_system_v013_p2_s3_check.ps1"
 CheckPath "Manifest json\v013-p2-s3-manifest.json"
 CheckNotPath "v013-p2-s3-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s2_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s3_route_file_existence_checks_added": true'
@@ -2921,10 +2921,10 @@ CheckPath "scripts\master_system_v013_p2_s4_check.cmd"
 CheckPath "scripts\master_system_v013_p2_s4_check.ps1"
 CheckPath "Manifest json\v013-p2-s4-manifest.json"
 CheckNotPath "v013-p2-s4-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s3_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s4_required_text_checks_added": true'
@@ -2990,10 +2990,10 @@ CheckJsonValid "Manifest json\v013-p2-s2-manifest.json"
 CheckJsonValid "Manifest json\v013-p2-s3-manifest.json"
 CheckJsonValid "Manifest json\v013-p2-s4-manifest.json"
 CheckJsonValid "Manifest json\v013-p2-s5-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s4_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s5_json_validity_checks_added": true'
@@ -3062,10 +3062,10 @@ CheckJsonValid "Manifest json\v013-p2-s3-manifest.json"
 CheckJsonValid "Manifest json\v013-p2-s4-manifest.json"
 CheckJsonValid "Manifest json\v013-p2-s5-manifest.json"
 CheckJsonValid "Manifest json\v013-p2-s6-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s5_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s6_run_smoke_checks_added": true'
@@ -3129,10 +3129,10 @@ CheckPath "Manifest json\v013-p2-s7-manifest.json"
 CheckNotPath "v013-p2-s7-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json\v013-p2-s7-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s6_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s7_fail_results_review_added": true'
@@ -3196,10 +3196,10 @@ CheckPath "Manifest json\v013-p2-s8-manifest.json"
 CheckNotPath "v013-p2-s8-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json\v013-p2-s8-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s7_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s8_evidence_log_recorded": true'
@@ -3269,10 +3269,10 @@ CheckPath "Manifest json/v013-p2-s9-manifest.json"
 CheckNotPath "v013-p2-s9-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p2-s9-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s8_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s9_owner_evidence_review_gate_added": true'
@@ -3339,10 +3339,10 @@ CheckPath "Manifest json/v013-p3-s1-manifest.json"
 CheckNotPath "v013-p3-s1-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s1-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_phase": "v014-p0"'
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p2_s9_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p2_complete_through": "v013-p2-s9"'
 CheckJsonText "full-roadmap.json" '"v013_p3_active": true'
@@ -3410,9 +3410,9 @@ CheckPath "Manifest json/v013-p3-s2-manifest.json"
 CheckNotPath "v013-p3-s2-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s2-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s2_manifest": "Manifest json/v013-p3-s2-manifest.json"'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"final_smoke_regression_checks_added_v013_p3_s2": true'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"root_level_slice_manifest_added_v013_p3_s2": false'.Replace('\"','"')
@@ -3449,9 +3449,9 @@ CheckPath "Manifest json/v013-p3-s3-manifest.json"
 CheckNotPath "v013-p3-s3-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s3-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s3_manifest": "Manifest json/v013-p3-s3-manifest.json"'
 CheckJsonText "full-roadmap.json" '"fail_results_review_added_v013_p3_s3": true'
 CheckJsonText "full-roadmap.json" '"no_blocking_fail_results_carried_forward_v013_p3_s3": true'
@@ -3486,8 +3486,8 @@ CheckText "docs/progress/v013-p3-s4-evidence.md" "Roadmap update recorded: full-
 CheckText "docs/progress/v013-p3-s4-evidence.md" "Manifest update recorded: Manifest json/v013-p3-s4-manifest.json added."
 CheckText "docs/acceptance-tests/v013-p3-s4.md" "Slice: v013-p3-s4 - Update roadmap and manifests"
 CheckText "docs/dev-prompts/v013-p3-s4.md" "Update roadmap and manifest records after v013-p3-s3 owner approval."
-CheckText "README.md" "Current slice: v014-p0-s7"
-CheckText "full-roadmap.md" "Current slice: v014-p0-s7"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
 CheckText "full-roadmap.md" "## v013-p3-s4 - Update roadmap and manifests"
 CheckPath "scripts/master_system_v013_p3_s4_check.cmd"
 CheckPath "scripts/master_system_v013_p3_s4_check.ps1"
@@ -3496,9 +3496,9 @@ CheckPath "Manifest json/v013-p3-s4-manifest.json"
 CheckNotPath "v013-p3-s4-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s4-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s3_owner_approved": true'
 CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s8"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s4_manifest": "Manifest json/v013-p3-s4-manifest.json"'
@@ -3544,9 +3544,9 @@ CheckPath "Manifest json/v013-p3-s5-manifest.json"
 CheckNotPath "v013-p3-s5-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s5-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s4_owner_approved": true'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s8"'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_s5_manifest": "Manifest json/v013-p3-s5-manifest.json"'.Replace('\"','"')
@@ -3605,9 +3605,9 @@ CheckPath "Manifest json/v013-p3-s6-manifest.json"
 CheckNotPath "v013-p3-s6-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s6-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s5_owner_approved": true'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s8"'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_s6_manifest": "Manifest json/v013-p3-s6-manifest.json"'.Replace('\"','"')
@@ -3668,9 +3668,9 @@ CheckPath "Manifest json/v013-p3-s7-manifest.json"
 CheckNotPath "v013-p3-s7-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s7-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s6_owner_approved": true'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s8"'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_s7_manifest": "Manifest json/v013-p3-s7-manifest.json"'.Replace('\"','"')
@@ -3729,9 +3729,9 @@ CheckPath "Manifest json/v013-p3-s8-manifest.json"
 CheckNotPath "v013-p3-s8-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v013-p3-s8-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('\"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('\"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s7_owner_approved": true'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_complete_through": "v013-p3-s8"'.Replace('\"','"')
 CheckJsonText "full-roadmap.json" '"v013_p3_s8_manifest": "Manifest json/v013-p3-s8-manifest.json"'.Replace('\"','"')
@@ -3790,9 +3790,9 @@ CheckPath "Manifest json/v014-p0-s1-manifest.json"
 CheckNotPath "v014-p0-s1-manifest.json"
 CheckJsonValid "full-roadmap.json"
 CheckJsonValid "Manifest json/v014-p0-s1-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v013_p3_s8_owner_approved": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_started_by_owner_after_v013_lock": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_planning_track_active": true'.Replace('"','"')
@@ -3814,8 +3814,8 @@ CheckJsonText "full-roadmap.json" '"automation_enabled": false'.Replace('"','"')
 
 Write-Host ""
 Write-Host "v014-p0-s2 route/file existence checks list"
-CheckText "README.md" "Current slice: v014-p0-s7"
-CheckText "full-roadmap.md" "Current slice: v014-p0-s7"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
 CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 0 route/file existence checks list"
 CheckText "apps/master-system/web/routes/master/index.html" "v014-p0-s2 lists route/file existence checks for owner review."
 CheckText "apps/master-system/web/routes/master/index.html" "docs/ui/v014-p0-s2-master-home-route-file-existence-checks.md"
@@ -3847,9 +3847,9 @@ CheckNotPath "v014-p0-s2-manifest.json"
 CheckPath "scripts/master_system_v014_p0_s2_check.cmd"
 CheckPath "scripts/master_system_v014_p0_s2_check.ps1"
 CheckJsonValid "Manifest json/v014-p0-s2-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"route_file_existence_checks_listed_v014_p0_s2": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s2_manifest": "Manifest json/v014-p0-s2-manifest.json"'.Replace('"','"')
 CheckJsonText "Manifest json/v014-p0-s2-manifest.json" '"route_file_checks_implemented": false'.Replace('"','"')
@@ -3859,8 +3859,8 @@ CheckText "docs/patches/v014-p0-s2-patch-readme.md" "No live checker runner, UI-
 
 Write-Host ""
 Write-Host "v014-p0-s3 README/foundation anchors list"
-CheckText "README.md" "Current slice: v014-p0-s7"
-CheckText "full-roadmap.md" "Current slice: v014-p0-s7"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
 CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 0 README/foundation anchors list"
 CheckText "apps/master-system/web/routes/master/index.html" "v014-p0-s3 lists required README and foundation anchors for owner review."
 CheckText "apps/master-system/web/routes/master/index.html" "docs/ui/v014-p0-s3-master-home-readme-foundation-anchors.md"
@@ -3892,9 +3892,9 @@ CheckNotPath "v014-p0-s3-manifest.json"
 CheckPath "scripts/master_system_v014_p0_s3_check.cmd"
 CheckPath "scripts/master_system_v014_p0_s3_check.ps1"
 CheckJsonValid "Manifest json/v014-p0-s3-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v014_p0_s2_owner_approved": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s3_readme_foundation_anchors_listed": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s3_manifest": "Manifest json/v014-p0-s3-manifest.json"'.Replace('"','"')
@@ -3934,8 +3934,8 @@ CheckPath "docs\edge\restart-and-self-healing-boundary.md"
 
 Write-Host ""
 Write-Host "v014-p0-s4 roadmap expansion checks list"
-CheckText "README.md" "Current slice: v014-p0-s7"
-CheckText "full-roadmap.md" "Current slice: v014-p0-s7"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
 CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 0 roadmap expansion checks list"
 CheckText "apps/master-system/web/routes/master/index.html" "data-v014-p0-roadmap-expansion-checks"
 CheckText "apps/master-system/web/routes/master/index.html" "static-v014-p0-roadmap-expansion-checks-list-no-runtime"
@@ -3969,9 +3969,9 @@ CheckNotPath "v014-p0-s4-manifest.json"
 CheckPath "scripts/master_system_v014_p0_s4_check.cmd"
 CheckPath "scripts/master_system_v014_p0_s4_check.ps1"
 CheckJsonValid "Manifest json/v014-p0-s4-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v014_p0_s3_owner_approved": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s4_roadmap_expansion_checks_listed": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s4_manifest": "Manifest json/v014-p0-s4-manifest.json"'.Replace('"','"')
@@ -3983,8 +3983,8 @@ CheckText "docs/patches/v014-p0-s4-patch-readme.md" "No live checker runner, UI-
 
 Write-Host ""
 Write-Host "v014-p0-s5 placeholder tracker checks list"
-CheckText "README.md" "Current slice: v014-p0-s7"
-CheckText "full-roadmap.md" "Current slice: v014-p0-s7"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
 CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 0 placeholder tracker checks list"
 CheckText "apps/master-system/web/routes/master/index.html" "data-v014-p0-placeholder-tracker-checks"
 CheckText "apps/master-system/web/routes/master/index.html" "static-v014-p0-placeholder-tracker-checks-list-no-runtime"
@@ -4018,9 +4018,9 @@ CheckNotPath "v014-p0-s5-manifest.json"
 CheckPath "scripts/master_system_v014_p0_s5_check.cmd"
 CheckPath "scripts/master_system_v014_p0_s5_check.ps1"
 CheckJsonValid "Manifest json/v014-p0-s5-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v014_p0_s4_owner_approved": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s5_placeholder_tracker_checks_listed": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s5_manifest": "Manifest json/v014-p0-s5-manifest.json"'.Replace('"','"')
@@ -4032,8 +4032,8 @@ CheckText "docs/patches/v014-p0-s5-patch-readme.md" "No live checker runner, UI-
 
 Write-Host ""
 Write-Host "v014-p0-s6 PASS/FAIL output cleanup rules"
-CheckText "README.md" "Current slice: v014-p0-s7"
-CheckText "full-roadmap.md" "Current slice: v014-p0-s7"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
 CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 0 PASS/FAIL output cleanup rules"
 CheckText "apps/master-system/web/routes/master/index.html" "data-v014-p0-pass-fail-output-cleanup-rules"
 CheckText "apps/master-system/web/routes/master/index.html" "static-v014-p0-pass-fail-output-cleanup-rules-no-runtime"
@@ -4067,9 +4067,9 @@ CheckNotPath "v014-p0-s6-manifest.json"
 CheckPath "scripts/master_system_v014_p0_s6_check.cmd"
 CheckPath "scripts/master_system_v014_p0_s6_check.ps1"
 CheckJsonValid "Manifest json/v014-p0-s6-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v014_p0_s5_owner_approved": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s6_pass_fail_output_cleanup_rules_defined": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s6_manifest": "Manifest json/v014-p0-s6-manifest.json"'.Replace('"','"')
@@ -4082,8 +4082,8 @@ CheckText "docs/patches/v014-p0-s6-patch-readme.md" "No live checker runner, UI-
 
 Write-Host ""
 Write-Host "v014-p0-s7 owner smoke-scope gate"
-CheckText "README.md" "Current slice: v014-p0-s7"
-CheckText "full-roadmap.md" "Current slice: v014-p0-s7"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
 CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 0 owner smoke-scope gate"
 CheckText "apps/master-system/web/routes/master/index.html" "data-v014-p0-owner-smoke-scope-gate"
 CheckText "apps/master-system/web/routes/master/index.html" "static-v014-p0-owner-smoke-scope-gate-no-runtime"
@@ -4120,9 +4120,9 @@ CheckNotPath "v014-p0-s7-manifest.json"
 CheckPath "scripts/master_system_v014_p0_s7_check.cmd"
 CheckPath "scripts/master_system_v014_p0_s7_check.ps1"
 CheckJsonValid "Manifest json/v014-p0-s7-manifest.json"
-CheckJsonText "full-roadmap.json" '"current_slice": "v014-p0-s7"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p0-s6"'.Replace('"','"')
-CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s1 - Add docs existence checks"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
 CheckJsonText "full-roadmap.json" '"v014_p0_s6_owner_approved": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s7_owner_smoke_scope_gate_recorded": true'.Replace('"','"')
 CheckJsonText "full-roadmap.json" '"v014_p0_s7_manifest": "Manifest json/v014-p0-s7-manifest.json"'.Replace('"','"')
@@ -4131,6 +4131,838 @@ CheckJsonText "full-roadmap.json" '"checker_updates_implemented_v014_p0_s7": fal
 CheckJsonText "Manifest json/v014-p0-s7-manifest.json" '"phase1_started_automatically": false'.Replace('"','"')
 CheckJsonText "Manifest json/v014-p0-s7-manifest.json" '"checker_updates_implemented_in_this_slice": false'.Replace('"','"')
 CheckText "docs/patches/v014-p0-s7-patch-readme.md" "No live checker runner, UI-triggered checker, checker implementation change"
+
+
+Write-Host ""
+Write-Host "v014-p1-s1 docs existence checks"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
+CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 1 docs existence checks"
+CheckText "apps/master-system/web/routes/master/index.html" "data-v014-p1-docs-existence-checks"
+CheckText "apps/master-system/web/routes/master/index.html" "static-v014-p1-docs-existence-checks-implemented-no-runtime"
+CheckText "apps/master-system/web/routes/master/index.html" "v014-p1-s1 implements docs existence checks for owner review."
+CheckText "apps/master-system/web/routes/master/index.html" "23 documentation targets are asserted with static CheckPath checks."
+CheckText "apps/master-system/web/routes/master/index.html" "v014-p1-s2 - Add route existence checks"
+CheckPath "docs/ui/v014-p1-s1-master-home-docs-existence-checks-implementation.md"
+CheckPath "docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md"
+CheckPath "docs/reviews/v014-p1-s1-docs-existence-checks-implementation.md"
+CheckPath "docs/smoke/v014-p1-s1-docs-existence-checks-implementation-check.md"
+CheckPath "docs/progress/v014-p1-s1-evidence.md"
+CheckPath "docs/acceptance-tests/v014-p1-s1.md"
+CheckPath "docs/dev-prompts/v014-p1-s1.md"
+CheckPath "docs/patches/v014-p1-s1-patch-readme.md"
+CheckPath "docs/ui/v014-p1-s1-master-home-previous-index-snapshot.html.txt"
+CheckText "docs/ui/v014-p1-s1-master-home-docs-existence-checks-implementation.md" "This slice starts v014 Phase 1 smoke-check updates."
+CheckText "docs/ui/v014-p1-s1-master-home-docs-existence-checks-implementation.md" "Documentation existence targets implemented"
+CheckText "docs/ui/v014-p1-s1-master-home-docs-existence-checks-implementation.md" "No live checker runner is built."
+CheckText "docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md" "Docs existence checks implemented in aggregate smoke checker: true."
+CheckText "docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md" "Docs existence check target count: 23."
+CheckText "docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md" "Route crawler built: false."
+CheckText "docs/reviews/v014-p1-s1-docs-existence-checks-implementation.md" "v014-p0-s7 is recorded as owner-approved."
+CheckText "docs/smoke/v014-p1-s1-docs-existence-checks-implementation-check.md" "Run .\scripts/master_system_v014_p1_s1_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v014-p1-s1-evidence.md" "Current checker command: .\scripts/master_system_v014_p1_s1_check.cmd"
+CheckText "docs/acceptance-tests/v014-p1-s1.md" "Slice: v014-p1-s1 - Add docs existence checks"
+CheckText "docs/dev-prompts/v014-p1-s1.md" "Add docs existence checks after v014-p0-s7 owner approval."
+CheckText "docs/releases/v0.1.0-notes.md" "## v014-p1-s1 - Add docs existence checks"
+CheckPath "Manifest json/v014-p1-s1-manifest.json"
+CheckNotPath "v014-p1-s1-manifest.json"
+CheckPath "scripts/master_system_v014_p1_s1_check.cmd"
+CheckPath "scripts/master_system_v014_p1_s1_check.ps1"
+CheckJsonValid "Manifest json/v014-p1-s1-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
+CheckJsonText "full-roadmap.json" '"v014_p0_s7_owner_approved": true'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_docs_existence_checks_added": true'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"docs_existence_checks_implemented_v014_p1_s1": true'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"docs_existence_check_target_count_v014_p1_s1": 23'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_manifest": "Manifest json/v014-p1-s1-manifest.json"'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built_v014_p1_s1": false'.Replace('"','"')
+CheckJsonText "full-roadmap.json" '"route_crawler_built_v014_p1_s1": false'.Replace('"','"')
+CheckJsonText "Manifest json/v014-p1-s1-manifest.json" '"docs_existence_checks_implemented": true'.Replace('"','"')
+CheckJsonText "Manifest json/v014-p1-s1-manifest.json" '"docs_existence_check_target_count": 23'.Replace('"','"')
+CheckJsonText "Manifest json/v014-p1-s1-manifest.json" '"live_checker_runner_built": false'.Replace('"','"')
+CheckText "docs/patches/v014-p1-s1-patch-readme.md" "No live checker runner, UI-triggered checker, route crawler"
+
+Write-Host ""
+Write-Host "v014-p1-s1 implemented documentation existence targets"
+CheckPath "README.md"
+CheckPath "full-roadmap.json"
+CheckPath "full-roadmap.md"
+CheckPath "docs/README.md"
+CheckPath "docs/releases/v0.1.0-notes.md"
+CheckPath "docs/architecture/master-system-overview.md"
+CheckPath "docs/architecture/environment-boundaries.md"
+CheckPath "docs/architecture/client-server-boundary.md"
+CheckPath "docs/architecture/data-boundary.md"
+CheckPath "docs/architecture/safety-and-approval-boundary.md"
+CheckPath "docs/governance/thor-approval-gate.md"
+CheckPath "docs/governance/v013-p3-s8-phase-version-lock.md"
+CheckPath "docs/ui/v014-p0-s1-master-home-docs-existence-checks.md"
+CheckPath "docs/evidence/v014-p0-s1-docs-existence-checks-ledger.md"
+CheckPath "docs/reviews/v014-p0-s1-docs-existence-checks.md"
+CheckPath "docs/smoke/v014-p0-s1-docs-existence-checks-check.md"
+CheckPath "docs/progress/v014-p0-s1-evidence.md"
+CheckPath "docs/acceptance-tests/v014-p0-s1.md"
+CheckPath "docs/dev-prompts/v014-p0-s1.md"
+CheckPath "docs/patches/v014-p0-s1-patch-readme.md"
+CheckPath "Manifest json/v014-p0-s1-manifest.json"
+CheckPath "scripts/master_system_v014_p0_s1_check.cmd"
+CheckPath "scripts/master_system_v014_p0_s1_check.ps1"
+
+
+
+Write-Host ""
+Write-Host "v014-p1-s1-fix1 current phase checker alignment"
+CheckText "apps/master-system/web/routes/master/index.html" "v014-p1-s1-fix1 current phase checker alignment"
+CheckText "apps/master-system/web/routes/master/index.html" "RESULT: FAIL (35 issue(s))"
+CheckText "apps/master-system/web/routes/master/index.html" "current_phase checker expectations now point to v014-p1."
+CheckText "docs/fixes/v014-p1-s1-fix1-current-phase-checker-alignment.md" "stale assertions caused a FAIL result"
+CheckText "docs/fixes/v014-p1-s1-fix1-current-phase-checker-alignment.md" "v014-p1-s1 remains the current review slice."
+CheckText "docs/smoke/v014-p1-s1-fix1-current-phase-checker-alignment-check.md" "Run:"
+CheckText "docs/reviews/v014-p1-s1-fix1-current-phase-checker-alignment.md" "Failure cause identified"
+CheckText "docs/progress/v014-p1-s1-fix1-evidence.md" "RESULT: FAIL (35 issue(s))"
+CheckText "docs/acceptance-tests/v014-p1-s1-fix1.md" "Slice: v014-p1-s1-fix1 - Current phase checker alignment"
+CheckText "docs/dev-prompts/v014-p1-s1-fix1.md" "Fix the v014-p1-s1 checker failure without advancing to v014-p1-s2."
+CheckText "docs/patches/v014-p1-s1-fix1-patch-readme.md" "You may also rerun the original v014-p1-s1 checker"
+CheckPath "Manifest json/v014-p1-s1-fix1-manifest.json"
+CheckNotPath "v014-p1-s1-fix1-manifest.json"
+CheckPath "scripts/master_system_v014_p1_s1_fix1_check.cmd"
+CheckPath "scripts/master_system_v014_p1_s1_fix1_check.ps1"
+CheckJsonValid "Manifest json/v014-p1-s1-fix1-manifest.json"
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_fix1_checker_phase_alignment": true'
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_fix1_failed_issue_count_reported": 35'
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_fix1_manifest": "Manifest json/v014-p1-s1-fix1-manifest.json"'
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_fix1_current_slice_preserved": "v014-p1-s1"'
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_fix1_next_slice_preserved": "v014-p1-s2 - Add route existence checks"'
+CheckJsonText "Manifest json/v014-p1-s1-fix1-manifest.json" '"fix_type": "checker-alignment-only-no-runtime"'
+CheckJsonText "Manifest json/v014-p1-s1-fix1-manifest.json" '"current_phase_expectation_aligned_to": "v014-p1"'
+CheckJsonText "Manifest json/v014-p1-s1-fix1-manifest.json" '"stale_current_phase_expectation_removed": "v014-p0"'
+CheckText "docs/releases/v0.1.0-notes.md" "## v014-p1-s1-fix1 - Current phase checker alignment"
+CheckText "README.md" "## v014-p1-s1-fix1 Checker Alignment"
+CheckText "full-roadmap.md" "## v014-p1-s1-fix1 - Current phase checker alignment"
+
+
+Write-Host ""
+Write-Host "v014-p1-s2 implemented route/file existence targets"
+CheckPath "docs/ui/v014-p1-s2-master-home-route-existence-checks-implementation.md"
+CheckPath "docs/evidence/v014-p1-s2-route-existence-checks-implementation-ledger.md"
+CheckPath "docs/reviews/v014-p1-s2-route-existence-checks-implementation.md"
+CheckPath "docs/smoke/v014-p1-s2-route-existence-checks-implementation-check.md"
+CheckPath "docs/progress/v014-p1-s2-evidence.md"
+CheckPath "docs/acceptance-tests/v014-p1-s2.md"
+CheckPath "docs/dev-prompts/v014-p1-s2.md"
+CheckPath "docs/patches/v014-p1-s2-patch-readme.md"
+CheckPath "docs/ui/v014-p1-s2-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v014-p1-s2-manifest.json"
+CheckPath "scripts/master_system_v014_p1_s2_check.cmd"
+CheckPath "scripts/master_system_v014_p1_s2_check.ps1"
+CheckNotPath "v014-p1-s2-manifest.json"
+CheckJsonValid "Manifest json/v014-p1-s2-manifest.json"
+CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 1 route existence checks"
+CheckText "apps/master-system/web/routes/master/index.html" "31 static route HTML targets are asserted with CheckPath checks."
+CheckText "apps/master-system/web/routes/master/index.html" "42 route contract targets are asserted with CheckPath checks."
+CheckText "docs/ui/v014-p1-s2-master-home-route-existence-checks-implementation.md" "This slice continues v014 Phase 1 smoke-check updates."
+CheckText "docs/ui/v014-p1-s2-master-home-route-existence-checks-implementation.md" "Total route/file target count: 73."
+CheckText "docs/evidence/v014-p1-s2-route-existence-checks-implementation-ledger.md" "Route/file existence checks implemented in aggregate smoke checker: true."
+CheckText "docs/evidence/v014-p1-s2-route-existence-checks-implementation-ledger.md" "Total route/file check target count: 73."
+CheckText "docs/reviews/v014-p1-s2-route-existence-checks-implementation.md" "v014-p1-s1 is recorded as owner-approved."
+CheckText "docs/smoke/v014-p1-s2-route-existence-checks-implementation-check.md" "Run .\scripts/master_system_v014_p1_s2_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v014-p1-s2-evidence.md" "Current checker command: .\scripts/master_system_v014_p1_s2_check.cmd"
+CheckText "docs/acceptance-tests/v014-p1-s2.md" "Slice: v014-p1-s2 - Add route existence checks"
+CheckText "docs/dev-prompts/v014-p1-s2.md" "Add route existence checks after v014-p1-s1 owner approval."
+CheckText "docs/releases/v0.1.0-notes.md" "## v014-p1-s2 - Add route existence checks"
+CheckText "README.md" "## v014-p1-s2 Current State"
+CheckText "full-roadmap.md" "## v014-p1-s2 - Add route existence checks"
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
+CheckJsonText "full-roadmap.json" '"v014_p1_s1_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v014_p1_s2_route_existence_checks_added": true'
+CheckJsonText "full-roadmap.json" '"route_existence_checks_implemented_v014_p1_s2": true'
+CheckJsonText "full-roadmap.json" '"static_route_html_check_target_count_v014_p1_s2": 31'
+CheckJsonText "full-roadmap.json" '"route_contract_check_target_count_v014_p1_s2": 42'
+CheckJsonText "full-roadmap.json" '"route_file_check_target_count_v014_p1_s2": 73'
+CheckJsonText "full-roadmap.json" '"v014_p1_s2_manifest": "Manifest json/v014-p1-s2-manifest.json"'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built_v014_p1_s2": false'
+CheckJsonText "full-roadmap.json" '"route_crawler_built_v014_p1_s2": false'
+CheckJsonText "Manifest json/v014-p1-s2-manifest.json" '"route_existence_checks_implemented": true'
+CheckJsonText "Manifest json/v014-p1-s2-manifest.json" '"route_file_check_target_count": 73'
+CheckJsonText "Manifest json/v014-p1-s2-manifest.json" '"live_checker_runner_built": false'
+CheckText "docs/patches/v014-p1-s2-patch-readme.md" "No live checker runner, UI-triggered checker, route crawler"
+
+Write-Host ""
+Write-Host "v014-p1-s2 route/file target CheckPath assertions"
+CheckPath "apps/master-system/web/routes/master/ai/approval-gate/index.html"
+CheckPath "apps/master-system/web/routes/master/ai/index.html"
+CheckPath "apps/master-system/web/routes/master/ai/memory/index.html"
+CheckPath "apps/master-system/web/routes/master/ai/proposals/index.html"
+CheckPath "apps/master-system/web/routes/master/ai/review-queue/index.html"
+CheckPath "apps/master-system/web/routes/master/apps/index.html"
+CheckPath "apps/master-system/web/routes/master/audit/index.html"
+CheckPath "apps/master-system/web/routes/master/backups/index.html"
+CheckPath "apps/master-system/web/routes/master/control/index.html"
+CheckPath "apps/master-system/web/routes/master/dashboard/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/blockers/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/bugs/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/cycles/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/deferred/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/evidence/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/focus/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/modules/index.html"
+CheckPath "apps/master-system/web/routes/master/dev/prompts/index.html"
+CheckPath "apps/master-system/web/routes/master/environments/index.html"
+CheckPath "apps/master-system/web/routes/master/index.html"
+CheckPath "apps/master-system/web/routes/master/lab/index.html"
+CheckPath "apps/master-system/web/routes/master/lab/results/index.html"
+CheckPath "apps/master-system/web/routes/master/lab/tests/index.html"
+CheckPath "apps/master-system/web/routes/master/lab/visualizer/index.html"
+CheckPath "apps/master-system/web/routes/master/local-model/index.html"
+CheckPath "apps/master-system/web/routes/master/migrations/index.html"
+CheckPath "apps/master-system/web/routes/master/releases/index.html"
+CheckPath "apps/master-system/web/routes/master/restores/index.html"
+CheckPath "apps/master-system/web/routes/master/settings/index.html"
+CheckPath "apps/master-system/web/routes/master/updates/index.html"
+CheckPath "apps/master-system/route-contracts/ai-approval-gate-route.json"
+CheckPath "apps/master-system/route-contracts/ai-handoff-boundary.json"
+CheckPath "apps/master-system/route-contracts/ai-lab-edge-api-routes.json"
+CheckPath "apps/master-system/route-contracts/ai-review-queue-route.json"
+CheckPath "apps/master-system/route-contracts/apps-route.json"
+CheckPath "apps/master-system/route-contracts/audit-route.json"
+CheckPath "apps/master-system/route-contracts/backups-route.json"
+CheckPath "apps/master-system/route-contracts/blockers-route.json"
+CheckPath "apps/master-system/route-contracts/bugs-route.json"
+CheckPath "apps/master-system/route-contracts/control-route.json"
+CheckPath "apps/master-system/route-contracts/cycles-route.json"
+CheckPath "apps/master-system/route-contracts/dashboard-route.json"
+CheckPath "apps/master-system/route-contracts/deferred-route.json"
+CheckPath "apps/master-system/route-contracts/dev-console-api-routes.json"
+CheckPath "apps/master-system/route-contracts/dev-route.json"
+CheckPath "apps/master-system/route-contracts/do-not-touch-yet-structure.json"
+CheckPath "apps/master-system/route-contracts/environments-route.json"
+CheckPath "apps/master-system/route-contracts/evidence-route.json"
+CheckPath "apps/master-system/route-contracts/focus-route.json"
+CheckPath "apps/master-system/route-contracts/health-api-route.json"
+CheckPath "apps/master-system/route-contracts/lab-ai-isolation-rules.json"
+CheckPath "apps/master-system/route-contracts/lab-ai-results-route.json"
+CheckPath "apps/master-system/route-contracts/lab-ai-route.json"
+CheckPath "apps/master-system/route-contracts/lab-ai-tests-route.json"
+CheckPath "apps/master-system/route-contracts/lab-ai-visualizer-route.json"
+CheckPath "apps/master-system/route-contracts/local-model-boundary-route.json"
+CheckPath "apps/master-system/route-contracts/master-ai-memory-route.json"
+CheckPath "apps/master-system/route-contracts/master-ai-proposals-route.json"
+CheckPath "apps/master-system/route-contracts/master-ai-route.json"
+CheckPath "apps/master-system/route-contracts/master-ai-safety-rules.json"
+CheckPath "apps/master-system/route-contracts/master-console-api-routes.json"
+CheckPath "apps/master-system/route-contracts/master-route.json"
+CheckPath "apps/master-system/route-contracts/master-status-api-route.json"
+CheckPath "apps/master-system/route-contracts/migrations-route.json"
+CheckPath "apps/master-system/route-contracts/modules-route.json"
+CheckPath "apps/master-system/route-contracts/private-access-policy.json"
+CheckPath "apps/master-system/route-contracts/prompts-route.json"
+CheckPath "apps/master-system/route-contracts/push-updates-policy.json"
+CheckPath "apps/master-system/route-contracts/releases-route.json"
+CheckPath "apps/master-system/route-contracts/restores-route.json"
+CheckPath "apps/master-system/route-contracts/settings-route.json"
+CheckPath "apps/master-system/route-contracts/updates-route.json"
+
+
+Write-Host ""
+Write-Host "v014-p1-s3 implemented required README/foundation text targets"
+CheckPath "docs/ui/v014-p1-s3-master-home-required-text-checks-implementation.md"
+CheckPath "docs/evidence/v014-p1-s3-required-text-checks-implementation-ledger.md"
+CheckPath "docs/reviews/v014-p1-s3-required-text-checks-implementation.md"
+CheckPath "docs/smoke/v014-p1-s3-required-text-checks-implementation-check.md"
+CheckPath "docs/progress/v014-p1-s3-evidence.md"
+CheckPath "docs/acceptance-tests/v014-p1-s3.md"
+CheckPath "docs/dev-prompts/v014-p1-s3.md"
+CheckPath "docs/patches/v014-p1-s3-patch-readme.md"
+CheckPath "docs/ui/v014-p1-s3-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json/v014-p1-s3-manifest.json"
+CheckPath "scripts/master_system_v014_p1_s3_check.cmd"
+CheckPath "scripts/master_system_v014_p1_s3_check.ps1"
+CheckNotPath "v014-p1-s3-manifest.json"
+CheckJsonValid "Manifest json/v014-p1-s3-manifest.json"
+CheckText "apps/master-system/web/routes/master/index.html" "v014 Phase 1 required text checks"
+CheckText "apps/master-system/web/routes/master/index.html" "15 README text anchors are asserted with CheckText checks."
+CheckText "apps/master-system/web/routes/master/index.html" "9 foundation text anchors are asserted with CheckText checks."
+CheckText "docs/ui/v014-p1-s3-master-home-required-text-checks-implementation.md" "This slice continues v014 Phase 1 smoke-check updates."
+CheckText "docs/ui/v014-p1-s3-master-home-required-text-checks-implementation.md" "Total required text target count: 24."
+CheckText "docs/ui/v014-p1-s3-master-home-required-text-checks-implementation.md" "Current-state anchors updated to v014-p1-s3 and v014-p1-s4 - Add JSON validity checks."
+CheckText "docs/evidence/v014-p1-s3-required-text-checks-implementation-ledger.md" "Required text checks implemented in aggregate smoke checker: true."
+CheckText "docs/evidence/v014-p1-s3-required-text-checks-implementation-ledger.md" "Total required text check target count: 24."
+CheckText "docs/reviews/v014-p1-s3-required-text-checks-implementation.md" "v014-p1-s2 is recorded as owner-approved."
+CheckText "docs/smoke/v014-p1-s3-required-text-checks-implementation-check.md" "Run .\scripts/master_system_v014_p1_s3_check.cmd and expect RESULT: PASS."
+CheckText "docs/progress/v014-p1-s3-evidence.md" "Current checker command: .\scripts/master_system_v014_p1_s3_check.cmd"
+CheckText "docs/acceptance-tests/v014-p1-s3.md" "Slice: v014-p1-s3 - Add required text checks"
+CheckText "docs/dev-prompts/v014-p1-s3.md" "Add required text checks after v014-p1-s2 owner approval."
+CheckText "docs/releases/v0.1.0-notes.md" "## v014-p1-s3 - Add required text checks"
+CheckText "README.md" "## v014-p1-s3 Current State"
+CheckText "full-roadmap.md" "## v014-p1-s3 - Add required text checks"
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
+CheckJsonText "full-roadmap.json" '"v014_p1_s2_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v014_p1_s3_required_text_checks_added": true'
+CheckJsonText "full-roadmap.json" '"required_text_checks_implemented_v014_p1_s3": true'
+CheckJsonText "full-roadmap.json" '"readme_anchor_check_target_count_v014_p1_s3": 15'
+CheckJsonText "full-roadmap.json" '"foundation_anchor_check_target_count_v014_p1_s3": 9'
+CheckJsonText "full-roadmap.json" '"required_text_check_target_count_v014_p1_s3": 24'
+CheckJsonText "full-roadmap.json" '"v014_p1_s3_manifest": "Manifest json/v014-p1-s3-manifest.json"'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built_v014_p1_s3": false'
+CheckJsonText "full-roadmap.json" '"readme_parser_built_v014_p1_s3": false'
+CheckJsonText "Manifest json/v014-p1-s3-manifest.json" '"required_text_checks_implemented": true'
+CheckJsonText "Manifest json/v014-p1-s3-manifest.json" '"required_text_check_target_count": 24'
+CheckJsonText "Manifest json/v014-p1-s3-manifest.json" '"live_checker_runner_built": false'
+CheckText "docs/patches/v014-p1-s3-patch-readme.md" "No live checker runner, UI-triggered checker, README parser"
+
+Write-Host ""
+Write-Host "v014-p1-s3 required README anchor CheckText assertions"
+CheckText "README.md" "# Master System"
+CheckText "README.md" "MY EYES ONLY owner/developer system for the Market Manager Platform."
+CheckText "README.md" "Master System is Thor's private command-and-review system for the Market Manager Platform."
+CheckText "README.md" "Master System is platform-level, not Roadside-only"
+CheckText "README.md" "Roadside Market Manager is not the whole platform"
+CheckText "README.md" "v0.1.0 is not released in this slice"
+CheckText "README.md" "The current foundation does not contain a runtime server"
+CheckText "README.md" "Market Manager Platform is the overall platform family."
+CheckText "README.md" "Roadside Market Manager is the first app inside the Market Manager Platform."
+CheckText "README.md" "Master System is the private owner/developer-only system above individual apps."
+CheckText "README.md" "static/read-only/no-live-data planning and scaffold-boundary work only"
+CheckText "README.md" "Version track: v014 / v0.1.4"
+CheckText "README.md" "Current phase: v014-p1 - Smoke check updates"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "README.md" "Next planned slice: v014-p1-s7 - Add PASS/FAIL output cleanup"
+
+Write-Host ""
+Write-Host "v014-p1-s3 required foundation anchor CheckText assertions"
+CheckText "README.md" "Master System is platform-level, not Roadside-only"
+CheckText "README.md" "Roadside Market Manager is not the whole platform"
+CheckText "README.md" "Master System is Thor's private owner/developer-only command system for the Market Manager Platform"
+CheckText "README.md" "v0.1.0 is not released in this slice"
+CheckText "README.md" "The current foundation does not contain a runtime server"
+CheckText "README.md" "The current foundation does not contain an API listener"
+CheckText "README.md" "The current foundation does not contain AI execution"
+CheckText "README.md" "Passing checks alone does not approve work"
+CheckText "README.md" "The next phase does not begin automatically"
+
+
+Write-Host ""
+Write-Host "v014-p1-s4 implemented JSON validity checks"
+CheckPath "docs\ui\v014-p1-s4-master-home-json-validity-checks-implementation.md"
+CheckPath "docs\evidence\v014-p1-s4-json-validity-checks-implementation-ledger.md"
+CheckPath "docs\reviews\v014-p1-s4-json-validity-checks-implementation.md"
+CheckPath "docs\smoke\v014-p1-s4-json-validity-checks-implementation-check.md"
+CheckPath "docs\progress\v014-p1-s4-evidence.md"
+CheckPath "docs\acceptance-tests\v014-p1-s4.md"
+CheckPath "docs\dev-prompts\v014-p1-s4.md"
+CheckPath "docs\patches\v014-p1-s4-patch-readme.md"
+CheckPath "docs\ui\v014-p1-s4-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json\v014-p1-s4-manifest.json"
+CheckPath "scripts\master_system_v014_p1_s4_check.cmd"
+CheckPath "scripts\master_system_v014_p1_s4_check.ps1"
+CheckNotPath "v014-p1-s4-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s4-manifest.json"
+CheckText "apps\master-system\web\routes\master\index.html" "v014 Phase 1 JSON validity checks"
+CheckText "apps\master-system\web\routes\master\index.html" "v014-p1-s4 implements JSON validity checks for owner review."
+CheckText "docs\ui\v014-p1-s4-master-home-json-validity-checks-implementation.md" "This slice continues v014 Phase 1 smoke-check updates."
+CheckText "docs\ui\v014-p1-s4-master-home-json-validity-checks-implementation.md" "JSON validity target count: 278."
+CheckText "docs\evidence\v014-p1-s4-json-validity-checks-implementation-ledger.md" "JSON validity checks implemented in aggregate smoke checker: true."
+CheckText "docs\evidence\v014-p1-s4-json-validity-checks-implementation-ledger.md" "JSON validity target count: 278."
+CheckText "docs\reviews\v014-p1-s4-json-validity-checks-implementation.md" "v014-p1-s3 is recorded as owner-approved."
+CheckText "docs\smoke\v014-p1-s4-json-validity-checks-implementation-check.md" "Run .\scripts\master_system_v014_p1_s4_check.cmd and expect RESULT: PASS."
+CheckText "docs\progress\v014-p1-s4-evidence.md" "Current checker command: .\scripts\master_system_v014_p1_s4_check.cmd"
+CheckText "docs\acceptance-tests\v014-p1-s4.md" "Slice: v014-p1-s4 - Add JSON validity checks"
+CheckText "docs\dev-prompts\v014-p1-s4.md" "Add JSON validity checks after v014-p1-s3 owner approval."
+CheckText "docs\releases\v0.1.0-notes.md" "## v014-p1-s4 - Add JSON validity checks"
+CheckText "README.md" "## v014-p1-s4 Current State"
+CheckText "full-roadmap.md" "## v014-p1-s4 - Add JSON validity checks"
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
+CheckJsonText "full-roadmap.json" '"v014_p1_s3_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"v014_p1_s4_json_validity_checks_added": true'
+CheckJsonText "full-roadmap.json" '"json_validity_checks_implemented_v014_p1_s4": true'
+CheckJsonText "full-roadmap.json" '"json_validity_target_count_v014_p1_s4": 278'
+CheckJsonText "full-roadmap.json" '"v014_p1_s4_manifest": "Manifest json/v014-p1-s4-manifest.json"'
+CheckJsonText "full-roadmap.json" '"live_checker_runner_built_v014_p1_s4": false'
+CheckJsonText "full-roadmap.json" '"runtime_json_rewrite_built_v014_p1_s4": false'
+CheckJsonText "Manifest json\v014-p1-s4-manifest.json" '"json_validity_checks_implemented": true'
+CheckJsonText "Manifest json\v014-p1-s4-manifest.json" '"json_validity_target_count": 278'
+CheckJsonText "Manifest json\v014-p1-s4-manifest.json" '"runtime_json_rewrite_built": false'
+CheckText "docs\patches\v014-p1-s4-patch-readme.md" "No live checker runner, UI-triggered checker, route crawler"
+
+Write-Host ""
+Write-Host "v014-p1-s4 static JSON validity target assertions"
+CheckJsonValid "CLEANUP\changed-files-v012-p2-s10.json"
+CheckJsonValid "CLEANUP\changed-files-v012-p2-s11.json"
+CheckJsonValid "CLEANUP\changed-files-v012-p2-s12.json"
+CheckJsonValid "CLEANUP\changed-files-v012-p2-s13.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p0-s4-fix1.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p0-s6.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p0-s7.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p0-s8.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s1-fix1.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s10.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s12.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s2-fix1.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s2.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s3-fix1.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s3.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s4.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s5.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s6.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s8.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p1-s9.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p2-s1.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p2-s2.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p2-s3.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p2-s4.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p3-s2.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p3-s3.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p3-s4.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p3-s5.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p3-s6.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p3-s7.json"
+CheckJsonValid "CLEANUP\changed-files-v013-p3-s8.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p0-s1.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p0-s2.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p0-s3.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p0-s4.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p0-s5.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p0-s6.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p0-s7.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p1-s1-fix1.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p1-s1.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p1-s2.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p1-s3.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p1-s4.json"
+CheckJsonValid "Manifest json\v010-p0-s1-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p0-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p0-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p0-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p0-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p0-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p0-s6-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s1-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s6-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p1-s6-manifest.json"
+CheckJsonValid "Manifest json\v010-p2-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p2-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p2-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p2-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p2-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p2-s6-manifest.json"
+CheckJsonValid "Manifest json\v010-p3-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p3-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p3-s3-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p3-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p3-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p3-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p3-s6-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s1-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s6-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s7-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s8-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s9-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p4-s9-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s6-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s6-fix2-manifest.json"
+CheckJsonValid "Manifest json\v010-p5-s6-manifest.json"
+CheckJsonValid "Manifest json\v010-p6-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p6-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p6-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p6-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p6-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p6-s6-manifest.json"
+CheckJsonValid "Manifest json\v010-p7-s1-fix1-manifest.json"
+CheckJsonValid "Manifest json\v010-p7-s1-manifest.json"
+CheckJsonValid "Manifest json\v010-p7-s2-manifest.json"
+CheckJsonValid "Manifest json\v010-p7-s3-manifest.json"
+CheckJsonValid "Manifest json\v010-p7-s4-manifest.json"
+CheckJsonValid "Manifest json\v010-p7-s5-manifest.json"
+CheckJsonValid "Manifest json\v010-p7-s6-manifest.json"
+CheckJsonValid "Manifest json\v011-p0-s1-manifest.json"
+CheckJsonValid "Manifest json\v011-p0-s2-manifest.json"
+CheckJsonValid "Manifest json\v011-p0-s3-manifest.json"
+CheckJsonValid "Manifest json\v011-p0-s4-manifest.json"
+CheckJsonValid "Manifest json\v011-p0-s5-manifest.json"
+CheckJsonValid "Manifest json\v011-p1-s1-manifest.json"
+CheckJsonValid "Manifest json\v011-p1-s2-manifest.json"
+CheckJsonValid "Manifest json\v011-p1-s3-manifest.json"
+CheckJsonValid "Manifest json\v011-p1-s4-manifest.json"
+CheckJsonValid "Manifest json\v011-p1-s5-manifest.json"
+CheckJsonValid "Manifest json\v011-p1-s6-manifest.json"
+CheckJsonValid "Manifest json\v011-p2-s1-manifest.json"
+CheckJsonValid "Manifest json\v011-p2-s2-manifest.json"
+CheckJsonValid "Manifest json\v011-p2-s3-manifest.json"
+CheckJsonValid "Manifest json\v011-p2-s4-manifest.json"
+CheckJsonValid "Manifest json\v011-p2-s5-manifest.json"
+CheckJsonValid "Manifest json\v011-p2-s6-manifest.json"
+CheckJsonValid "Manifest json\v012-p0-s1-fix1-manifest.json"
+CheckJsonValid "Manifest json\v012-p0-s1-manifest.json"
+CheckJsonValid "Manifest json\v012-p0-s2-manifest.json"
+CheckJsonValid "Manifest json\v012-p0-s3-manifest.json"
+CheckJsonValid "Manifest json\v012-p0-s4-manifest.json"
+CheckJsonValid "Manifest json\v012-p0-s5-manifest.json"
+CheckJsonValid "Manifest json\v012-p0-s6-manifest.json"
+CheckJsonValid "Manifest json\v012-p1-s1-manifest.json"
+CheckJsonValid "Manifest json\v012-p1-s2-manifest.json"
+CheckJsonValid "Manifest json\v012-p1-s3-manifest.json"
+CheckJsonValid "Manifest json\v012-p1-s4-manifest.json"
+CheckJsonValid "Manifest json\v012-p1-s5-manifest.json"
+CheckJsonValid "Manifest json\v012-p1-s6-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s1-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s10-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s11-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s12-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s13-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s14-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s2-fix1-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s2-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s3-fix1-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s3-fix2-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s3-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s4-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s5-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s6-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s7-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s8-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s9-fix1-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s9-fix2-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s9-fix3-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s9-fix4-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s9-fix5-manifest.json"
+CheckJsonValid "Manifest json\v012-p2-s9-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s1-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s10-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s11-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s12-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s2-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s3-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s4-fix1-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s4-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s5-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s6-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s7-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s8-manifest.json"
+CheckJsonValid "Manifest json\v013-p0-s9-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s1-fix1-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s1-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s10-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s11-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s12-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s2-fix1-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s2-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s3-fix1-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s3-fix2-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s3-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s4-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s5-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s6-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s7-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s8-manifest.json"
+CheckJsonValid "Manifest json\v013-p1-s9-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s1-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s2-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s3-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s4-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s5-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s6-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s7-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s8-manifest.json"
+CheckJsonValid "Manifest json\v013-p2-s9-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s1-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s2-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s3-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s4-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s5-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s6-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s7-manifest.json"
+CheckJsonValid "Manifest json\v013-p3-s8-manifest.json"
+CheckJsonValid "Manifest json\v014-p0-s1-manifest.json"
+CheckJsonValid "Manifest json\v014-p0-s2-manifest.json"
+CheckJsonValid "Manifest json\v014-p0-s3-manifest.json"
+CheckJsonValid "Manifest json\v014-p0-s4-manifest.json"
+CheckJsonValid "Manifest json\v014-p0-s5-manifest.json"
+CheckJsonValid "Manifest json\v014-p0-s6-manifest.json"
+CheckJsonValid "Manifest json\v014-p0-s7-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s1-fix1-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s1-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s2-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s3-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s4-manifest.json"
+CheckJsonValid "apps\master-system\api\routes\health\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\ai\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\ai\status\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\console\actions\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\console\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\console\status\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\dev\evidence\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\dev\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\dev\roadmap\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\dev\status\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\edge\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\edge\status\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\lab\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\lab\status\response.json"
+CheckJsonValid "apps\master-system\api\routes\master\status\response.json"
+CheckJsonValid "apps\master-system\dev-data\ai-handoff-boundary.json"
+CheckJsonValid "apps\master-system\dev-data\ai-review-queue.json"
+CheckJsonValid "apps\master-system\dev-data\do-not-touch-yet.json"
+CheckJsonValid "apps\master-system\route-contracts\ai-approval-gate-route.json"
+CheckJsonValid "apps\master-system\route-contracts\ai-handoff-boundary.json"
+CheckJsonValid "apps\master-system\route-contracts\ai-lab-edge-api-routes.json"
+CheckJsonValid "apps\master-system\route-contracts\ai-review-queue-route.json"
+CheckJsonValid "apps\master-system\route-contracts\apps-route.json"
+CheckJsonValid "apps\master-system\route-contracts\audit-route.json"
+CheckJsonValid "apps\master-system\route-contracts\backups-route.json"
+CheckJsonValid "apps\master-system\route-contracts\blockers-route.json"
+CheckJsonValid "apps\master-system\route-contracts\bugs-route.json"
+CheckJsonValid "apps\master-system\route-contracts\control-route.json"
+CheckJsonValid "apps\master-system\route-contracts\cycles-route.json"
+CheckJsonValid "apps\master-system\route-contracts\dashboard-route.json"
+CheckJsonValid "apps\master-system\route-contracts\deferred-route.json"
+CheckJsonValid "apps\master-system\route-contracts\dev-console-api-routes.json"
+CheckJsonValid "apps\master-system\route-contracts\dev-route.json"
+CheckJsonValid "apps\master-system\route-contracts\do-not-touch-yet-structure.json"
+CheckJsonValid "apps\master-system\route-contracts\environments-route.json"
+CheckJsonValid "apps\master-system\route-contracts\evidence-route.json"
+CheckJsonValid "apps\master-system\route-contracts\focus-route.json"
+CheckJsonValid "apps\master-system\route-contracts\health-api-route.json"
+CheckJsonValid "apps\master-system\route-contracts\lab-ai-isolation-rules.json"
+CheckJsonValid "apps\master-system\route-contracts\lab-ai-results-route.json"
+CheckJsonValid "apps\master-system\route-contracts\lab-ai-route.json"
+CheckJsonValid "apps\master-system\route-contracts\lab-ai-tests-route.json"
+CheckJsonValid "apps\master-system\route-contracts\lab-ai-visualizer-route.json"
+CheckJsonValid "apps\master-system\route-contracts\local-model-boundary-route.json"
+CheckJsonValid "apps\master-system\route-contracts\master-ai-memory-route.json"
+CheckJsonValid "apps\master-system\route-contracts\master-ai-proposals-route.json"
+CheckJsonValid "apps\master-system\route-contracts\master-ai-route.json"
+CheckJsonValid "apps\master-system\route-contracts\master-ai-safety-rules.json"
+CheckJsonValid "apps\master-system\route-contracts\master-console-api-routes.json"
+CheckJsonValid "apps\master-system\route-contracts\master-route.json"
+CheckJsonValid "apps\master-system\route-contracts\master-status-api-route.json"
+CheckJsonValid "apps\master-system\route-contracts\migrations-route.json"
+CheckJsonValid "apps\master-system\route-contracts\modules-route.json"
+CheckJsonValid "apps\master-system\route-contracts\private-access-policy.json"
+CheckJsonValid "apps\master-system\route-contracts\prompts-route.json"
+CheckJsonValid "apps\master-system\route-contracts\push-updates-policy.json"
+CheckJsonValid "apps\master-system\route-contracts\releases-route.json"
+CheckJsonValid "apps\master-system\route-contracts\restores-route.json"
+CheckJsonValid "apps\master-system\route-contracts\settings-route.json"
+CheckJsonValid "apps\master-system\route-contracts\updates-route.json"
+CheckJsonValid "apps\master-system\web\fixtures\v012-p2-s6-master-home-cards.json"
+CheckJsonValid "apps\master-system\web\route-contracts\master-route-normalization-gaps.json"
+CheckJsonValid "apps\master-system\web\route-contracts\master-route-normalization.json"
+CheckJsonValid "docs\planning\missing-deferred-v0.2-plus.json"
+CheckJsonValid "full-roadmap.json"
+
+Write-Host "v014-p1-s5 implemented roadmap expansion checks"
+CheckPath "docs\ui\v014-p1-s5-master-home-roadmap-expansion-checks-implementation.md"
+CheckPath "docs\evidence\v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md"
+CheckPath "docs\reviews\v014-p1-s5-roadmap-expansion-checks-implementation.md"
+CheckPath "docs\smoke\v014-p1-s5-roadmap-expansion-checks-implementation-check.md"
+CheckPath "docs\progress\v014-p1-s5-evidence.md"
+CheckPath "docs\acceptance-tests\v014-p1-s5.md"
+CheckPath "docs\dev-prompts\v014-p1-s5.md"
+CheckPath "docs\patches\v014-p1-s5-patch-readme.md"
+CheckPath "docs\ui\v014-p1-s5-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json\v014-p1-s5-manifest.json"
+CheckPath "scripts\master_system_v014_p1_s5_check.cmd"
+CheckPath "scripts\master_system_v014_p1_s5_check.ps1"
+CheckNotPath "v014-p1-s5-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s5-manifest.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p1-s5.json"
+CheckText "apps\master-system\web\routes\master\index.html" "v014-p1-s5 implements roadmap expansion checks for owner review."
+CheckText "docs\ui\v014-p1-s5-master-home-roadmap-expansion-checks-implementation.md" "This slice continues v014 Phase 1 smoke-check updates."
+CheckText "docs\ui\v014-p1-s5-master-home-roadmap-expansion-checks-implementation.md" "Roadmap expansion target count: 20."
+CheckText "docs\evidence\v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md" "Roadmap expansion checks implemented in aggregate smoke checker: true."
+CheckText "docs\evidence\v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md" "Roadmap expansion target count: 20."
+CheckText "docs\reviews\v014-p1-s5-roadmap-expansion-checks-implementation.md" "v014-p1-s4 is recorded as owner-approved."
+CheckText "docs\smoke\v014-p1-s5-roadmap-expansion-checks-implementation-check.md" "Run .\scripts\master_system_v014_p1_s5_check.cmd and expect RESULT: PASS."
+CheckText "docs\progress\v014-p1-s5-evidence.md" "Current checker command: .\scripts\master_system_v014_p1_s5_check.cmd"
+CheckText "docs\acceptance-tests\v014-p1-s5.md" "Slice: v014-p1-s5 - Add roadmap expansion checks"
+CheckText "docs\dev-prompts\v014-p1-s5.md" "Add roadmap expansion checks after v014-p1-s4 owner approval."
+CheckText "docs\releases\v0.1.0-notes.md" "## v014-p1-s5 - Add roadmap expansion checks"
+CheckText "README.md" "## v014-p1-s5 Current State"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "## v014-p1-s5 - Add roadmap expansion checks"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
+CheckJsonText "full-roadmap.json" '"current_linear_development_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"current_status": "v014-p1-s6 ready for Thor review"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
+CheckJsonText "full-roadmap.json" '"roadmap_name": "Market Manager Platform \u2014 Master System Full Roadmap"'
+CheckJsonText "full-roadmap.json" '"status": "active_owner_gated"'
+CheckJsonText "full-roadmap.json" '"Master System is platform-level, not Roadside-only"'
+CheckJsonText "full-roadmap.json" '"Master System is Thor''s private owner/developer-only command system for the Market Manager Platform"'
+CheckJsonText "full-roadmap.json" '"approved_in": "v012-p1-s4"'
+CheckJsonText "full-roadmap.json" '"Original roadmap = strategic order. Expanded phases and slices = tactical build depth."'
+CheckJsonText "full-roadmap.json" '"localhost_route_built": false'
+CheckJsonText "full-roadmap.json" '"runtime_server_built": false'
+CheckJsonText "full-roadmap.json" '"api_listener_built": false'
+CheckJsonText "full-roadmap.json" '"api_route_added": false'
+CheckJsonText "full-roadmap.json" '"api_write_added": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added": false'
+CheckJsonText "full-roadmap.json" '"live_data_connected": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled": false'
+CheckJsonText "full-roadmap.json" '"release_published": false'
+CheckJsonText "full-roadmap.json" '"github_push_performed": false'
+CheckJsonText "full-roadmap.json" '"deployment_performed": false'
+CheckJsonText "full-roadmap.json" '"version_id": "v014"'
+CheckJsonText "full-roadmap.json" '"title": "Smoke check and acceptance evidence polish"'
+CheckJsonText "full-roadmap.json" '"expansion_focus": "finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock"'
+CheckJsonText "full-roadmap.json" '"Owner approval required before advancing."'
+CheckJsonText "full-roadmap.json" '"Passing checks alone does not approve work."'
+CheckJsonText "full-roadmap.json" '"id": "v014-p0"'
+CheckJsonText "full-roadmap.json" '"id": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"id": "v014-p2"'
+CheckJsonText "full-roadmap.json" '"id": "v014-p3"'
+CheckJsonText "full-roadmap.json" '"id": "v014-p0-s1"'
+CheckJsonText "full-roadmap.json" '"id": "v014-p0-s7"'
+CheckJsonText "full-roadmap.json" '"id": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"title": "Add roadmap expansion checks"'
+CheckJsonText "full-roadmap.json" '"total_phases": 4'
+CheckJsonText "full-roadmap.json" '"total_slices": 30'
+CheckJsonText "full-roadmap.json" '"v014_p1_s4_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"roadmap_expansion_checks_implemented_v014_p1_s5": true'
+CheckJsonText "full-roadmap.json" '"roadmap_expansion_check_target_count_v014_p1_s5": 20'
+CheckJsonText "full-roadmap.json" '"v014_p1_s5_manifest": "Manifest json/v014-p1-s5-manifest.json"'
+CheckJsonText "Manifest json\v014-p1-s5-manifest.json" '"roadmap_expansion_checks_implemented": true'
+CheckJsonText "Manifest json\v014-p1-s5-manifest.json" '"roadmap_expansion_target_count": 20'
+CheckJsonText "Manifest json\v014-p1-s5-manifest.json" '"roadmap_parser_built": false'
+CheckText "docs\patches\v014-p1-s5-patch-readme.md" "No live checker runner, UI-triggered checker, roadmap parser"
+
+Write-Host "v014-p1-s6 implemented placeholder tracker checks"
+CheckPath "docs\ui\v014-p1-s6-master-home-placeholder-tracker-checks-implementation.md"
+CheckPath "docs\evidence\v014-p1-s6-placeholder-tracker-checks-implementation-ledger.md"
+CheckPath "docs\reviews\v014-p1-s6-placeholder-tracker-checks-implementation.md"
+CheckPath "docs\smoke\v014-p1-s6-placeholder-tracker-checks-implementation-check.md"
+CheckPath "docs\progress\v014-p1-s6-evidence.md"
+CheckPath "docs\acceptance-tests\v014-p1-s6.md"
+CheckPath "docs\dev-prompts\v014-p1-s6.md"
+CheckPath "docs\patches\v014-p1-s6-patch-readme.md"
+CheckPath "docs\ui\v014-p1-s6-master-home-previous-index-snapshot.html.txt"
+CheckPath "Manifest json\v014-p1-s6-manifest.json"
+CheckPath "scripts\master_system_v014_p1_s6_check.cmd"
+CheckPath "scripts\master_system_v014_p1_s6_check.ps1"
+CheckNotPath "v014-p1-s6-manifest.json"
+CheckJsonValid "Manifest json\v014-p1-s6-manifest.json"
+CheckJsonValid "CLEANUP\changed-files-v014-p1-s6.json"
+CheckText "apps\master-system\web\routes\master\index.html" "v014-p1-s6 implements placeholder tracker checks for owner review."
+CheckText "docs\ui\v014-p1-s6-master-home-placeholder-tracker-checks-implementation.md" "This slice continues v014 Phase 1 smoke-check updates."
+CheckText "docs\ui\v014-p1-s6-master-home-placeholder-tracker-checks-implementation.md" "Placeholder tracker check target count: 24."
+CheckText "docs\evidence\v014-p1-s6-placeholder-tracker-checks-implementation-ledger.md" "Placeholder tracker checks implemented: true."
+CheckText "docs\evidence\v014-p1-s6-placeholder-tracker-checks-implementation-ledger.md" "Placeholder tracker target count: 24."
+CheckText "docs\reviews\v014-p1-s6-placeholder-tracker-checks-implementation.md" "v014-p1-s5 is recorded as owner-approved."
+CheckText "docs\smoke\v014-p1-s6-placeholder-tracker-checks-implementation-check.md" "Run .\scripts\master_system_v014_p1_s6_check.cmd and expect RESULT: PASS."
+CheckText "docs\progress\v014-p1-s6-evidence.md" "Current checker command: .\scripts\master_system_v014_p1_s6_check.cmd"
+CheckText "docs\acceptance-tests\v014-p1-s6.md" "Slice: v014-p1-s6 - Add placeholder tracker checks"
+CheckText "docs\dev-prompts\v014-p1-s6.md" "Add placeholder tracker checks after v014-p1-s5 owner approval."
+CheckText "docs\releases\v0.1.0-notes.md" "## v014-p1-s6 - Add placeholder tracker checks"
+CheckText "README.md" "## v014-p1-s6 Current State"
+CheckText "README.md" "Current slice: v014-p1-s6"
+CheckText "full-roadmap.md" "## v014-p1-s6 - Add placeholder tracker checks"
+CheckText "full-roadmap.md" "Current slice: v014-p1-s6"
+CheckPath "docs\planning\deferred-tracker.md"
+CheckText "docs\planning\deferred-tracker.md" "Deferred work must not be silently built early."
+CheckPath "docs\tracking\missing-deferred-tracker.md"
+CheckText "docs\tracking\missing-deferred-tracker.md" "A listed item is not permission to build it."
+CheckPath "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md"
+CheckText "docs\placeholder-pages\v012-p0-s1-placeholder-pages-review.md" "A placeholder page review is not permission to build the page."
+CheckPath "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "A placeholder gap record is not permission to build."
+CheckPath "docs\reviews\v012-p0-s1-placeholder-pages-review-summary.md"
+CheckText "docs\reviews\v012-p0-s1-placeholder-pages-review-summary.md" "Placeholder page review boundary recorded."
+CheckPath "docs\reviews\v012-p0-s2-placeholder-page-gaps-review.md"
+CheckText "docs\reviews\v012-p0-s2-placeholder-page-gaps-review.md" "Placeholder page gaps record created."
+CheckPath "docs\smoke\v012-p0-s1-placeholder-pages-review-check.md"
+CheckText "docs\smoke\v012-p0-s1-placeholder-pages-review-check.md" "This check confirms that placeholder page review was recorded without page implementation, runtime work, or release work."
+CheckPath "docs\smoke\v012-p0-s2-placeholder-page-gaps-check.md"
+CheckText "docs\smoke\v012-p0-s2-placeholder-page-gaps-check.md" "This check confirms that placeholder page gaps were recorded without implementation."
+CheckPath "docs\architecture\api-placeholder-layer.md"
+CheckText "docs\architecture\api-placeholder-layer.md" "These are static API placeholder contracts only."
+CheckPath "docs\architecture\master-ai-placeholder-routes.md"
+CheckText "docs\architecture\master-ai-placeholder-routes.md" "These routes create private owner/developer Master AI placeholder shells for future AI boundary work."
+CheckPath "docs\architecture\lab-ai-placeholder-routes.md"
+CheckText "docs\architecture\lab-ai-placeholder-routes.md" "These routes create private owner/developer Lab AI placeholder shells for future AI testing and proof-boundary work."
+CheckPath "docs\architecture\local-model-boundary-placeholder.md"
+CheckText "docs\architecture\local-model-boundary-placeholder.md" "This route creates a private owner/developer local model boundary placeholder shell for future local model handoff and update-boundary work."
+CheckPath "docs\architecture\ai-approval-gate-placeholder.md"
+CheckText "docs\architecture\ai-approval-gate-placeholder.md" "This route creates a private owner/developer AI approval gate placeholder shell for future approval review work."
+CheckPath "docs\architecture\ai-review-queue-placeholder.md"
+CheckText "docs\architecture\ai-review-queue-placeholder.md" "This route creates a private owner/developer AI review queue placeholder shell for future review-only AI work."
+CheckPath "docs\api\health-placeholder.md"
+CheckText "docs\api\health-placeholder.md" "It is a static API placeholder contract only."
+CheckPath "docs\api\master-status-placeholder.md"
+CheckText "docs\api\master-status-placeholder.md" "It is a static API placeholder contract only."
+CheckPath "docs\api\master-console-placeholder-routes.md"
+CheckText "docs\api\master-console-placeholder-routes.md" "They are static API placeholder contracts only."
+CheckPath "docs\api\dev-console-placeholder-routes.md"
+CheckText "docs\api\dev-console-placeholder-routes.md" "They are static API placeholder contracts only."
+CheckPath "docs\api\ai-lab-edge-placeholder-routes.md"
+CheckText "docs\api\ai-lab-edge-placeholder-routes.md" "They are static API placeholder contracts only."
+CheckPath "docs\architecture\dev-route-shell.md"
+CheckText "docs\architecture\dev-route-shell.md" "- Deferred tracker placeholder"
+CheckPath "docs\architecture\environment-boundaries.md"
+CheckText "docs\architecture\environment-boundaries.md" "Development may contain shells, placeholders, test fixtures, documentation, acceptance checks, and unfinished future planning."
+CheckPath "docs\tracking\missing-deferred-tracker.md"
+CheckText "docs\tracking\missing-deferred-tracker.md" "No missing or deferred item is being built in this slice."
+CheckPath "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md"
+CheckText "docs\placeholder-pages\v012-p0-s2-placeholder-page-gaps-record.md" "Placeholder pages exist as review candidates."
+CheckJsonValid "full-roadmap.json"
+CheckJsonText "full-roadmap.json" '"placeholder_tracker_checks_implemented_v014_p0_s5": false'
+CheckJsonText "full-roadmap.json" '"current_linear_development_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"current_status": "v014-p1-s6 ready for Thor review"'
+CheckJsonText "full-roadmap.json" '"current_phase": "v014-p1"'
+CheckJsonText "full-roadmap.json" '"current_slice": "v014-p1-s6"'
+CheckJsonText "full-roadmap.json" '"last_approved_slice": "v014-p1-s5"'
+CheckJsonText "full-roadmap.json" '"next_slice": "v014-p1-s7 - Add PASS/FAIL output cleanup"'
+CheckJsonText "full-roadmap.json" '"v014_p1_s5_owner_approved": true'
+CheckJsonText "full-roadmap.json" '"placeholder_tracker_checks_implemented_v014_p1_s6": true'
+CheckJsonText "full-roadmap.json" '"placeholder_tracker_check_target_count_v014_p1_s6": 24'
+CheckJsonText "full-roadmap.json" '"v014_p1_s6_manifest": "Manifest json/v014-p1-s6-manifest.json"'
+CheckJsonText "full-roadmap.json" '"placeholder_tracker_parser_built_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"deferred_tracker_parser_built_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"runtime_route_server_api_built_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"api_route_added_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"command_runner_added_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"automation_enabled_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"release_published_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"github_push_performed_v014_p1_s6": false'
+CheckJsonText "full-roadmap.json" '"deployment_performed_v014_p1_s6": false'
+CheckJsonText "Manifest json\v014-p1-s6-manifest.json" '"placeholder_tracker_checks_implemented": true'
+CheckJsonText "Manifest json\v014-p1-s6-manifest.json" '"placeholder_tracker_target_count": 24'
+CheckJsonText "Manifest json\v014-p1-s6-manifest.json" '"placeholder_tracker_parser_built": false'
+CheckJsonText "Manifest json\v014-p1-s6-manifest.json" '"deferred_tracker_parser_built": false'
+CheckText "docs\patches\v014-p1-s6-patch-readme.md" "No live checker runner, UI-triggered checker, placeholder tracker parser"
 
 if ($issues -eq 0) {
   Write-Host ""

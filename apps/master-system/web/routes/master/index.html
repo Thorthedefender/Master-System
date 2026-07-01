@@ -4598,6 +4598,283 @@
   </div>
 </section>
 
+
+<section class="v014-p1-docs-existence-checks-panel" aria-labelledby="v014-p1-docs-existence-checks-title" data-v014-p1-docs-existence-checks="static-v014-p1-docs-existence-checks-implemented-no-runtime">
+  <h2 id="v014-p1-docs-existence-checks-title">v014 Phase 1 docs existence checks</h2>
+  <p>
+    This slice starts v014 Phase 1 after Thor approved v014-p0-s7. It implements the first aggregate smoke-check update by adding
+    static documentation existence checks for the 23 targets listed in v014-p0-s1. These are repository-only CheckPath assertions;
+    they do not run from the browser, start a server, crawl routes, add an API, connect live data, or approve work automatically.
+  </p>
+
+  <div class="v014-p1-docs-existence-checks-grid" aria-label="v014 Phase 1 docs existence checks cards">
+    <article class="v014-p1-docs-existence-checks-card">
+      <strong>Recorded owner approval</strong>
+      <p>APPROVED: v014-p0-s7 is recorded.</p>
+    </article>
+
+    <article class="v014-p1-docs-existence-checks-card">
+      <strong>Current review slice</strong>
+      <p>v014-p1-s1 implements docs existence checks for owner review.</p>
+    </article>
+
+    <article class="v014-p1-docs-existence-checks-card">
+      <strong>Docs targets checked</strong>
+      <p>23 documentation targets are asserted with static CheckPath checks.</p>
+    </article>
+
+    <article class="v014-p1-docs-existence-checks-card">
+      <strong>Next owner-gated slice</strong>
+      <p>v014-p1-s2 - Add route existence checks</p>
+    </article>
+  </div>
+
+  <ol class="v014-p1-docs-existence-checks-list">
+    <li>Current slice recorded as v014-p1-s1.</li>
+    <li>Last approved slice recorded as v014-p0-s7.</li>
+    <li>Docs existence checks implemented in aggregate smoke checker: true.</li>
+    <li>Docs existence check target count: 23.</li>
+    <li>Checker files updated: scripts/master_system_smoke_check.ps1 and scripts/master_system_v01_check.ps1.</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s1_check.cmd</li>
+    <li>No live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+
+  <div class="v014-p1-docs-existence-checks-note">
+    Docs existence checks are static repository assertions only. APPROVED: v014-p1-s1 is required before
+    v014-p1-s2 - Add route existence checks. Passing checks alone does not approve this slice.
+  </div>
+</section>
+
+
+<section class="v014-p1-s1-fix1-current-phase-checker-alignment-panel" aria-labelledby="v014-p1-s1-fix1-current-phase-checker-alignment-title" data-v014-p1-s1-fix1-current-phase-checker-alignment="static-v014-p1-s1-fix1-current-phase-checker-alignment-no-runtime">
+  <h2 id="v014-p1-s1-fix1-current-phase-checker-alignment-title">v014-p1-s1-fix1 current phase checker alignment</h2>
+  <p>
+    This fix responds to the owner-reported RESULT: FAIL (35 issue(s)) for v014-p1-s1. The roadmap correctly moved to
+    current_phase v014-p1, but stale carried-forward checker expectations still looked for current_phase v014-p0.
+    The fix aligns the aggregate smoke checker and v0.1 checker to v014-p1 without advancing to v014-p1-s2.
+  </p>
+
+  <div class="v014-p1-s1-fix1-current-phase-checker-alignment-grid" aria-label="v014-p1-s1-fix1 current phase checker alignment cards">
+    <article class="v014-p1-s1-fix1-current-phase-checker-alignment-card">
+      <strong>Failed result recorded</strong>
+      <p>RESULT: FAIL (35 issue(s))</p>
+    </article>
+
+    <article class="v014-p1-s1-fix1-current-phase-checker-alignment-card">
+      <strong>Alignment target</strong>
+      <p>current_phase checker expectations now point to v014-p1.</p>
+    </article>
+
+    <article class="v014-p1-s1-fix1-current-phase-checker-alignment-card">
+      <strong>Current review slice preserved</strong>
+      <p>v014-p1-s1 remains the current owner-review slice.</p>
+    </article>
+
+    <article class="v014-p1-s1-fix1-current-phase-checker-alignment-card">
+      <strong>Next owner-gated slice</strong>
+      <p>v014-p1-s2 - Add route existence checks remains locked.</p>
+    </article>
+  </div>
+
+  <ol class="v014-p1-s1-fix1-current-phase-checker-alignment-list">
+    <li>Current slice remains v014-p1-s1.</li>
+    <li>Last approved slice remains v014-p0-s7.</li>
+    <li>Checker alignment changed stale current_phase expectations from v014-p0 to v014-p1.</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s1_fix1_check.cmd</li>
+    <li>No live checker runner, UI-triggered checker, route crawler, parser rewrite, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+</section>
+
+
+<section class="v014-p1-route-existence-checks-panel" aria-labelledby="v014-p1-route-existence-checks-title" data-v014-p1-route-existence-checks="static-v014-p1-route-existence-checks-implemented-no-runtime">
+  <h2 id="v014-p1-route-existence-checks-title">v014 Phase 1 route existence checks</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s1. It implements aggregate smoke-check updates by adding
+    static route/file existence checks for the targets listed in v014-p0-s2: 31 static route HTML files and 42 route contract JSON files.
+    These are repository-only CheckPath assertions; they do not run from the browser, start a server, crawl routes, parse JSON validity,
+    add an API, connect live data, or approve work automatically.
+  </p>
+
+  <div class="v014-p1-route-existence-checks-grid" aria-label="v014 Phase 1 route existence checks cards">
+    <article class="v014-p1-route-existence-checks-card">
+      <strong>Recorded owner approval</strong>
+      <p>APPROVED: v014-p1-s1 is recorded.</p>
+    </article>
+
+    <article class="v014-p1-route-existence-checks-card">
+      <strong>Current review slice</strong>
+      <p>v014-p1-s2 implements route/file existence checks for owner review.</p>
+    </article>
+
+    <article class="v014-p1-route-existence-checks-card">
+      <strong>Route targets checked</strong>
+      <p>31 static route HTML targets are asserted with CheckPath checks.</p>
+    </article>
+
+    <article class="v014-p1-route-existence-checks-card">
+      <strong>Contract targets checked</strong>
+      <p>42 route contract targets are asserted with CheckPath checks.</p>
+    </article>
+  </div>
+
+  <ol class="v014-p1-route-existence-checks-list">
+    <li>Current slice recorded as v014-p1-s2.</li>
+    <li>Last approved slice recorded as v014-p1-s1.</li>
+    <li>Route/file existence checks implemented in aggregate smoke checker: true.</li>
+    <li>Static route HTML check target count: 31.</li>
+    <li>Route contract check target count: 42.</li>
+    <li>Total route/file check target count: 73.</li>
+    <li>Checker files updated: scripts/master_system_smoke_check.ps1 and scripts/master_system_v01_check.ps1.</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s2_check.cmd</li>
+    <li>Next owner-gated slice: v014-p1-s3 - Add required text checks.</li>
+    <li>No live checker runner, UI-triggered checker, route crawler, JSON validity parser, README parser, roadmap parser, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+
+  <div class="v014-p1-route-existence-checks-note">
+    Route/file existence checks are static repository assertions only. APPROVED: v014-p1-s2 is required before
+    v014-p1-s3 - Add required text checks. Passing checks alone does not approve this slice.
+  </div>
+</section>
+
+
+<section class="v014-p1-required-text-checks-panel" aria-labelledby="v014-p1-required-text-checks-title" data-v014-p1-required-text-checks="static-v014-p1-required-text-checks-implemented-no-runtime">
+  <h2 id="v014-p1-required-text-checks-title">v014 Phase 1 required text checks</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s2. It implements aggregate smoke-check updates by adding
+    static CheckText assertions for README and foundation anchors from v014-p0-s3, with current-state anchors aligned to v014-p1-s3.
+    These are repository-only text assertions; they do not run from the browser, start a server, parse README from the UI,
+    add an API, connect live data, or approve work automatically.
+  </p>
+
+  <div class="v014-p1-required-text-checks-grid" aria-label="v014 Phase 1 required text checks cards">
+    <article class="v014-p1-required-text-checks-card">
+      <strong>Recorded owner approval</strong>
+      <p>APPROVED: v014-p1-s2 is recorded.</p>
+    </article>
+
+    <article class="v014-p1-required-text-checks-card">
+      <strong>Current review slice</strong>
+      <p>v014-p1-s3 implements required text checks for owner review.</p>
+    </article>
+
+    <article class="v014-p1-required-text-checks-card">
+      <strong>README anchors checked</strong>
+      <p>15 README text anchors are asserted with CheckText checks.</p>
+    </article>
+
+    <article class="v014-p1-required-text-checks-card">
+      <strong>Foundation anchors checked</strong>
+      <p>9 foundation text anchors are asserted with CheckText checks.</p>
+    </article>
+  </div>
+
+  <ol class="v014-p1-required-text-checks-list">
+    <li>Current slice recorded as v014-p1-s3.</li>
+    <li>Last approved slice recorded as v014-p1-s2.</li>
+    <li>Required text checks implemented in aggregate smoke checker: true.</li>
+    <li>README text anchor check target count: 15.</li>
+    <li>Foundation text anchor check target count: 9.</li>
+    <li>Total required text check target count: 24.</li>
+    <li>Checker files updated: scripts/master_system_smoke_check.ps1 and scripts/master_system_v01_check.ps1.</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s3_check.cmd</li>
+    <li>Next owner-gated slice: v014-p1-s4 - Add JSON validity checks.</li>
+    <li>No live checker runner, UI-triggered checker, README parser, roadmap parser, route crawler, JSON validity parser, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+
+  <div class="v014-p1-required-text-checks-note">
+    Required text checks are static repository assertions only. APPROVED: v014-p1-s3 is required before
+    v014-p1-s4 - Add JSON validity checks. Passing checks alone does not approve this slice.
+  </div>
+</section>
+
+
+<section class="v014-p1-json-validity-checks-panel" aria-labelledby="v014-p1-json-validity-checks-title" data-v014-p1-json-validity-checks="static-v014-p1-json-validity-checks-implemented-no-runtime">
+  <h2 id="v014-p1-json-validity-checks-title">v014 Phase 1 JSON validity checks</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s3. It implements aggregate smoke-check updates by adding
+    static CheckJsonValid assertions for known repository JSON artifacts. The checker validates JSON syntax locally;
+    it does not run from the browser, start a server, crawl routes, rewrite JSON, add an API, connect live data, or approve work automatically.
+  </p>
+  <div class="v014-p1-json-validity-checks-grid" aria-label="v014 Phase 1 JSON validity checks cards">
+    <article class="v014-p1-json-validity-checks-card"><strong>Recorded owner approval</strong><p>APPROVED: v014-p1-s3 is recorded.</p></article>
+    <article class="v014-p1-json-validity-checks-card"><strong>Current review slice</strong><p>v014-p1-s4 implements JSON validity checks for owner review.</p></article>
+    <article class="v014-p1-json-validity-checks-card"><strong>JSON check scope</strong><p>Known roadmap, manifest, route contract, docs metadata, and cleanup JSON artifacts are validated with CheckJsonValid.</p></article>
+    <article class="v014-p1-json-validity-checks-card"><strong>Boundary</strong><p>No live checker runner, browser trigger, runtime JSON rewrite, API, automation, release, deploy, push, or tag is added.</p></article>
+  </div>
+  <ol class="v014-p1-json-validity-checks-list">
+    <li>Current slice recorded as v014-p1-s4.</li>
+    <li>Last approved slice recorded as v014-p1-s3.</li>
+    <li>JSON validity checks implemented in aggregate smoke checker: true.</li>
+    <li>JSON validity checks implemented in v0.1 checker: true.</li>
+    <li>Scope includes full-roadmap.json, route contracts, manifests, docs metadata JSON, and CLEANUP changed-file ledgers.</li>
+    <li>Checker files updated: scripts/master_system_smoke_check.ps1 and scripts/master_system_v01_check.ps1.</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s4_check.cmd</li>
+    <li>Next owner-gated slice: v014-p1-s5 - Add roadmap expansion checks.</li>
+    <li>No live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime JSON rewrite, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+  <div class="v014-p1-json-validity-checks-note">JSON validity checks are static repository assertions only. APPROVED: v014-p1-s4 is required before v014-p1-s5 - Add roadmap expansion checks. Passing checks alone does not approve this slice.</div>
+</section>
+
+
+<section class="v014-p1-roadmap-expansion-checks-panel" aria-labelledby="v014-p1-roadmap-expansion-checks-title" data-v014-p1-roadmap-expansion-checks="static-v014-p1-roadmap-expansion-checks-implemented-no-runtime">
+  <h2 id="v014-p1-roadmap-expansion-checks-title">v014 Phase 1 roadmap expansion checks</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s4. It implements static smoke-check assertions for the roadmap
+    expansion metadata listed during v014 Phase 0: roadmap spine, owner gates, current slice state, v014 phase/slice structure,
+    expansion model, and global not-built flags. The checker reads local repository files only; it does not run from the browser,
+    start a server, crawl routes, rewrite JSON, add an API, connect live data, or approve work automatically.
+  </p>
+  <div class="v014-p1-roadmap-expansion-checks-grid" aria-label="v014 Phase 1 roadmap expansion checks cards">
+    <article class="v014-p1-roadmap-expansion-checks-card"><strong>Recorded owner approval</strong><p>APPROVED: v014-p1-s4 is recorded.</p></article>
+    <article class="v014-p1-roadmap-expansion-checks-card"><strong>Current review slice</strong><p>v014-p1-s5 implements roadmap expansion checks for owner review.</p></article>
+    <article class="v014-p1-roadmap-expansion-checks-card"><strong>Roadmap check scope</strong><p>20 roadmap expansion targets are checked against full-roadmap.json, full-roadmap.md, and README anchors.</p></article>
+    <article class="v014-p1-roadmap-expansion-checks-card"><strong>Boundary</strong><p>No live checker runner, roadmap parser, runtime JSON rewrite, API, automation, release, deploy, push, or tag is added.</p></article>
+  </div>
+  <ol class="v014-p1-roadmap-expansion-checks-list">
+    <li>Current slice recorded as v014-p1-s5.</li>
+    <li>Last approved slice recorded as v014-p1-s4.</li>
+    <li>Roadmap expansion checks implemented in aggregate smoke checker: true.</li>
+    <li>Roadmap expansion checks implemented in v0.1 checker: true.</li>
+    <li>Roadmap expansion target count: 20.</li>
+    <li>Scope includes roadmap name, active owner-gated status, current slice metadata, foundation anchors, expansion model, global not-built flags, and v014 phase/slice structure.</li>
+    <li>Checker files updated: scripts/master_system_smoke_check.ps1 and scripts/master_system_v01_check.ps1.</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s5_check.cmd</li>
+    <li>Next owner-gated slice: v014-p1-s6 - Add placeholder tracker checks.</li>
+    <li>No live checker runner, UI-triggered checker, roadmap parser, route crawler, README parser, runtime JSON rewrite, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+  <div class="v014-p1-roadmap-expansion-checks-note">Roadmap expansion checks are static repository assertions only. APPROVED: v014-p1-s5 is required before v014-p1-s6 - Add placeholder tracker checks. Passing checks alone does not approve this slice.</div>
+</section>
+
+
+<section class="v014-p1-placeholder-tracker-checks-panel" aria-labelledby="v014-p1-placeholder-tracker-checks-title" data-v014-p1-placeholder-tracker-checks="static-v014-p1-placeholder-tracker-checks-implemented-no-runtime">
+  <h2 id="v014-p1-placeholder-tracker-checks-title">v014 Phase 1 placeholder tracker checks</h2>
+  <p>
+    This slice continues v014 Phase 1 after Thor approved v014-p1-s5. It implements static smoke-check assertions for the placeholder
+    and deferred tracker boundaries listed during v014 Phase 0. The checker confirms that placeholder pages, deferred trackers,
+    API placeholder contracts, AI placeholder boundaries, environment boundaries, and roadmap metadata still prove that planned work
+    is not silently promoted into live/runtime behavior.
+  </p>
+  <div class="v014-p1-placeholder-tracker-checks-grid" aria-label="v014 Phase 1 placeholder tracker checks cards">
+    <article class="v014-p1-placeholder-tracker-checks-card"><strong>Recorded owner approval</strong><p>APPROVED: v014-p1-s5 is recorded.</p></article>
+    <article class="v014-p1-placeholder-tracker-checks-card"><strong>Current review slice</strong><p>v014-p1-s6 implements placeholder tracker checks for owner review.</p></article>
+    <article class="v014-p1-placeholder-tracker-checks-card"><strong>Placeholder check scope</strong><p>24 placeholder/deferred tracker targets are checked with static repository assertions.</p></article>
+    <article class="v014-p1-placeholder-tracker-checks-card"><strong>Boundary</strong><p>No live checker runner, placeholder parser, deferred parser, runtime API, automation, release, deploy, push, or tag is added.</p></article>
+  </div>
+  <ol class="v014-p1-placeholder-tracker-checks-list">
+    <li>Current slice recorded as v014-p1-s6.</li>
+    <li>Last approved slice recorded as v014-p1-s5.</li>
+    <li>Placeholder tracker checks implemented in aggregate smoke checker: true.</li>
+    <li>Placeholder tracker checks implemented in v0.1 checker: true.</li>
+    <li>Placeholder/deferred tracker check target count: 24.</li>
+    <li>Scope includes deferred trackers, placeholder page records, API placeholder contracts, Master AI/Lab AI/local model/approval queue boundaries, environment boundaries, and roadmap placeholder metadata.</li>
+    <li>Checker files updated: scripts/master_system_smoke_check.ps1 and scripts/master_system_v01_check.ps1.</li>
+    <li>Current checker command: .\scripts\master_system_v014_p1_s6_check.cmd</li>
+    <li>Next owner-gated slice: v014-p1-s7 - Add PASS/FAIL output cleanup.</li>
+    <li>No live checker runner, UI-triggered checker, placeholder tracker parser, deferred tracker parser, roadmap parser, route crawler, README parser, runtime JSON rewrite, runtime route, API route, command runner, JavaScript behavior, live data, release, deployment, push, tag, or automation is added.</li>
+  </ol>
+  <div class="v014-p1-placeholder-tracker-checks-note">Placeholder tracker checks are static repository assertions only. APPROVED: v014-p1-s6 is required before v014-p1-s7 - Add PASS/FAIL output cleanup. Passing checks alone does not approve this slice.</div>
+</section>
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -4609,7 +4886,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v014-p0-s7 owner smoke-scope gate</p>
+      Market Manager Platform · Master System · v014-p1-s6 placeholder tracker checks</p>
   </main>
 </body>
 </html>

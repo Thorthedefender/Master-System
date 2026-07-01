@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v014-p0-s7
-Title: Owner smoke-scope gate
+Current slice: v014-p1-s6
+Title: Add placeholder tracker checks
 Status: ready for Thor review
-Next required action: Owner may approve v014-p0-s7, then proceed to v014-p1-s1 - Add docs existence checks
+Next required action: Owner may approve v014-p1-s6, then proceed to v014-p1-s7 - Add PASS/FAIL output cleanup
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -18172,3 +18172,316 @@ No live checker runner, UI-triggered checker, checker implementation change, che
 - Current checker: .\scripts/master_system_v014_p0_s7_check.cmd.
 - Boundary: owner smoke-scope gate only; no live checker runner, UI-triggered checker, checker implementation change, parser rewrite, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
 
+## v014-p1-s1 - Add docs existence checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s1
+
+Previous owner-approved slice: v014-p0-s7
+
+Next slice after owner approval: v014-p1-s2 - Add route existence checks
+
+Mode: static-v014-p1-docs-existence-checks-implemented-no-runtime
+
+This slice starts v014 Phase 1 smoke-check updates after explicit owner approval of v014-p0-s7. It implements documentation existence checks in the aggregate static smoke checker for the 23 targets listed during v014-p0-s1 planning.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s1-master-home-docs-existence-checks-implementation.md added
+docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md added
+docs/ui/v014-p1-s1-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s1-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with docs existence CheckPath assertions
+scripts/master_system_v01_check.ps1 updated with docs existence CheckPath assertions
+No root-level v014-p1-s1-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+
+## v014-p1-s1 Evidence
+
+- Static docs existence implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s1-docs-existence-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s1-docs-existence-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s1.md.
+- Manifest path: Manifest json/v014-p1-s1-manifest.json.
+- Current checker: .\scripts/master_system_v014_p1_s1_check.cmd.
+- Docs existence targets implemented in aggregate smoke checker: 23.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p1-s1-fix1 - Current phase checker alignment
+
+Status: ready for Thor review
+
+Reported failure:
+
+```text
+RESULT: FAIL (35 issue(s))
+```
+
+Current review slice preserved: v014-p1-s1
+
+Previous owner-approved slice preserved: v014-p0-s7
+
+Next slice after owner approval preserved: v014-p1-s2 - Add route existence checks
+
+Mode: checker-alignment-only-no-runtime
+
+This fix aligns stale current_phase checker expectations after v014 Phase 1 started. The roadmap correctly records `current_phase: v014-p1`; stale checker expectations still looked for `current_phase: v014-p0`, causing the owner-side fail cluster.
+
+Files added/updated:
+
+```text
+docs/fixes/v014-p1-s1-fix1-current-phase-checker-alignment.md added
+docs/smoke/v014-p1-s1-fix1-current-phase-checker-alignment-check.md added
+docs/reviews/v014-p1-s1-fix1-current-phase-checker-alignment.md added
+Manifest json/v014-p1-s1-fix1-manifest.json added
+scripts/master_system_smoke_check.ps1 aligned
+scripts/master_system_v01_check.ps1 aligned
+scripts/master_system_v014_p1_s1_fix1_check.cmd added
+scripts/master_system_v014_p1_s1_fix1_check.ps1 added
+No root-level v014-p1-s1-fix1-manifest.json added
+```
+
+The fix does not advance to v014-p1-s2. No live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+## v014-p1-s1-fix1 Evidence
+
+- Failure report recorded: RESULT: FAIL (35 issue(s)).
+- Fix path: docs/fixes/v014-p1-s1-fix1-current-phase-checker-alignment.md.
+- Smoke path: docs/smoke/v014-p1-s1-fix1-current-phase-checker-alignment-check.md.
+- Review path: docs/reviews/v014-p1-s1-fix1-current-phase-checker-alignment.md.
+- Manifest path: Manifest json/v014-p1-s1-fix1-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s1_fix1_check.cmd.
+- Boundary: checker alignment only; no forward slice advancement or runtime behavior.
+
+## v014-p1-s2 - Add route existence checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s2
+
+Previous owner-approved slice: v014-p1-s1
+
+Next slice after owner approval: v014-p1-s3 - Add required text checks
+
+Mode: static-v014-p1-route-existence-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s1. It implements route/file existence checks in the aggregate static smoke checker for the 73 targets listed during v014-p0-s2 planning: 31 static route HTML files and 42 route contract JSON files.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s2-master-home-route-existence-checks-implementation.md added
+docs/evidence/v014-p1-s2-route-existence-checks-implementation-ledger.md added
+docs/ui/v014-p1-s2-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s2-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with route/file existence CheckPath assertions
+scripts/master_system_v01_check.ps1 updated with route/file existence CheckPath assertions
+No root-level v014-p1-s2-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, JSON validity parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+
+## v014-p1-s2 Evidence
+
+- Static route existence implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s2-route-existence-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s2-route-existence-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s2-route-existence-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s2.md.
+- Manifest path: Manifest json/v014-p1-s2-manifest.json.
+- Current checker: .\scripts/master_system_v014_p1_s2_check.cmd.
+- Static route HTML targets implemented in aggregate smoke checker: 31.
+- Route contract targets implemented in aggregate smoke checker: 42.
+- Total route/file targets implemented in aggregate smoke checker: 73.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p1-s3 - Add required text checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s3
+
+Previous owner-approved slice: v014-p1-s2
+
+Next slice after owner approval: v014-p1-s4 - Add JSON validity checks
+
+Mode: static-v014-p1-required-text-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s2. It implements required text checks in the aggregate static smoke checker and v0.1 checker for the README/foundation anchor targets listed during v014-p0-s3 planning, with current-state anchors aligned to v014-p1-s3.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s3-master-home-required-text-checks-implementation.md added
+docs/evidence/v014-p1-s3-required-text-checks-implementation-ledger.md added
+docs/ui/v014-p1-s3-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s3-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with README/foundation CheckText assertions
+scripts/master_system_v01_check.ps1 updated with README/foundation CheckText assertions
+No root-level v014-p1-s3-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, README parser, roadmap parser, route crawler, JSON validity parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+
+## v014-p1-s3 Evidence
+
+- Static required text checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s3-required-text-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s3-required-text-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s3-required-text-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s3.md.
+- Manifest path: Manifest json/v014-p1-s3-manifest.json.
+- Current checker: .\scripts/master_system_v014_p1_s3_check.cmd.
+- README anchor text targets implemented in aggregate smoke checker: 15.
+- Foundation anchor text targets implemented in aggregate smoke checker: 9.
+- Total required text targets implemented in aggregate smoke checker: 24.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, README parser, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+
+## v014-p1-s4 - Add JSON validity checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s4
+
+Previous owner-approved slice: v014-p1-s3
+
+Next slice after owner approval: v014-p1-s5 - Add roadmap expansion checks
+
+Mode: static-v014-p1-json-validity-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s3. It implements static JSON validity checks in the aggregate static smoke checker and v0.1 checker for known repository JSON artifacts.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s4-master-home-json-validity-checks-implementation.md added
+docs/evidence/v014-p1-s4-json-validity-checks-implementation-ledger.md added
+docs/ui/v014-p1-s4-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s4-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with JSON validity CheckJsonValid assertions
+scripts/master_system_v01_check.ps1 updated with JSON validity CheckJsonValid assertions
+No root-level v014-p1-s4-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime JSON rewrite, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+## v014-p1-s4 Evidence
+
+- Static JSON validity checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s4-json-validity-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s4-json-validity-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s4-json-validity-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s4.md.
+- Manifest path: Manifest json/v014-p1-s4-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s4_check.cmd.
+- JSON validity checks implemented in aggregate smoke checker: true.
+- JSON validity checks implemented in v0.1 checker: true.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, route crawler, JSON rewrite, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s5 - Add roadmap expansion checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s5
+
+Previous owner-approved slice: v014-p1-s4
+
+Next slice after owner approval: v014-p1-s6 - Add placeholder tracker checks
+
+Mode: static-v014-p1-roadmap-expansion-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s4. It implements the roadmap expansion checks listed in v014-p0-s4 by adding static assertions to the aggregate smoke checker and the v0.1 checker.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s5-master-home-roadmap-expansion-checks-implementation.md added
+docs/evidence/v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md added
+docs/ui/v014-p1-s5-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s5-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with roadmap expansion CheckPath/CheckText/CheckJsonText assertions
+scripts/master_system_v01_check.ps1 updated with roadmap expansion CheckPath/CheckText/CheckJsonText assertions
+No root-level v014-p1-s5-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, roadmap parser, route crawler, README parser, runtime JSON rewrite, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+## v014-p1-s5 Evidence
+
+- Static roadmap expansion checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s5-roadmap-expansion-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s5-roadmap-expansion-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s5.md.
+- Manifest path: Manifest json/v014-p1-s5-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s5_check.cmd.
+- Roadmap expansion check target count: 20.
+- Roadmap expansion checks implemented in aggregate smoke checker: true.
+- Roadmap expansion checks implemented in v0.1 checker: true.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, roadmap parser, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s6 - Add placeholder tracker checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s6
+
+Previous owner-approved slice: v014-p1-s5
+
+Next slice after owner approval: v014-p1-s7 - Add PASS/FAIL output cleanup
+
+Mode: static-v014-p1-placeholder-tracker-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s5. It implements the placeholder/deferred tracker checks listed in v014-p0-s5 by adding static assertions to the aggregate smoke checker and the v0.1 checker.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s6-master-home-placeholder-tracker-checks-implementation.md added
+docs/evidence/v014-p1-s6-placeholder-tracker-checks-implementation-ledger.md added
+docs/ui/v014-p1-s6-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s6-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with placeholder/deferred tracker CheckPath, CheckText, CheckJsonText, and CheckJsonValid assertions
+scripts/master_system_v01_check.ps1 updated with placeholder/deferred tracker CheckPath, CheckText, CheckJsonText, and CheckJsonValid assertions
+No root-level v014-p1-s6-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, placeholder tracker parser, deferred tracker parser, roadmap parser, route crawler, README parser, runtime JSON rewrite, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+## v014-p1-s6 Evidence
+
+- Static placeholder tracker checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s6-placeholder-tracker-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s6-placeholder-tracker-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s6-placeholder-tracker-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s6.md.
+- Manifest path: Manifest json/v014-p1-s6-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s6_check.cmd.
+- Placeholder tracker check target count: 24.
+- Placeholder tracker checks implemented in aggregate smoke checker: true.
+- Placeholder tracker checks implemented in v0.1 checker: true.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, placeholder parser, deferred parser, runtime route, API route, command runner, automation, release, deploy, push, or tag.

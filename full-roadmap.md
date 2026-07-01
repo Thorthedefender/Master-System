@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v014-p1-s9
-Title: Owner checker review gate
+Current slice: v014-p2-s7
+Title: Owner evidence gate
 Status: ready for Thor review
-Next required action: Owner may approve v014-p1-s9, then proceed to v014-p2-s1 - Run smoke check
+Next required action: Owner may approve v014-p2-s7, then proceed to v014-p3-s1 - Document checker design
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -18561,3 +18561,254 @@ No UI-triggered checker is built
 ```
 
 Boundary: this slice records the owner checker review gate and preserves the short-check policy. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s1 - Run smoke check
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s9
+
+Current slice: v014-p2-s1
+
+Next owner-gated slice: v014-p2-s2 - Fix any FAIL results
+
+Smoke evidence summary:
+
+```text
+Owner approval for v014-p1-s9 recorded: true
+Normal smoke check command: .\scripts\master_system_v014_p2_s1_check.cmd
+Quick current-slice check command: .\scripts\master_system_quick_check.cmd
+Expected result: RESULT: PASS
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Passing checks alone approves next slice: false
+```
+
+Boundary: this slice records the Phase 2 smoke-check evidence run. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s2 - Fix any FAIL results
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s1
+
+Current slice: v014-p2-s2
+
+Next owner-gated slice: v014-p2-s3 - Record smoke log
+
+FAIL-results review summary:
+
+```text
+Owner approval for v014-p2-s1 recorded: true
+Blocking FAIL results carried forward: false
+FAIL results to fix in this slice: 0
+Code fix required in this slice: false
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Passing checks alone approves next slice: false
+```
+
+Boundary: this slice records the FAIL-results review/fix evidence after the approved p2-s1 smoke-check gate. It does not add a browser runner, runtime route, API route, JavaScript behavior, automatic fix runner, runtime file rewrite, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s3 - Record smoke log
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s2
+
+Current slice: v014-p2-s3
+
+Next owner-gated slice: v014-p2-s4 - Record acceptance checklist
+
+Smoke-log evidence summary:
+
+```text
+Owner approval for v014-p2-s2 recorded: true
+Normal current-slice smoke command: .\scripts\master_system_v014_p2_s3_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Recorded result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner smoke rerun required: true
+Passing checks alone approves next slice: false
+```
+
+Boundary: this slice records smoke-log evidence only. It does not add a browser runner, runtime route, API route, JavaScript behavior, checker log parser, runtime log writer, automatic log import, runtime file rewrite, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s4 - Record acceptance checklist
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s3
+
+Current slice: v014-p2-s4
+
+Next owner-gated slice: v014-p2-s5 - Update release note
+
+Acceptance checklist evidence summary:
+
+```text
+Owner approval for v014-p2-s3 recorded: true
+Normal current-slice check command: .\scripts\master_system_v014_p2_s4_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Acceptance checklist recorded: true
+Acceptance checklist item count: 10
+Acceptance result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner acceptance rerun required: true
+Passing checks alone approves next slice: false
+```
+
+Acceptance items recorded:
+
+1. APPROVED: v014-p2-s3 recorded.
+2. Current slice is v014-p2-s4.
+3. Next owner-gated slice remains v014-p2-s5 - Update release note.
+4. Normal check remains fast active-slice validation.
+5. Full cumulative smoke audit remains optional deep audit only.
+6. Smoke log is recorded before acceptance checklist.
+7. Acceptance checklist result target is RESULT: PASS.
+8. Local owner rerun is required because PowerShell is unavailable in sandbox.
+9. Passing checks alone does not approve v014-p2-s5.
+10. No runtime/live behavior is added.
+
+Boundary: this slice records acceptance checklist evidence only. It does not add a browser runner, runtime route, API route, JavaScript behavior, checker log parser, runtime log writer, automatic log import, runtime file rewrite, command runner, live data, automation, release note update, release, deploy, push, or tag.
+
+
+## v014-p2-s5 - Update release note
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s4
+
+Current slice: v014-p2-s5
+
+Next owner-gated slice: v014-p2-s6 - Update roadmap/manifests
+
+Release-note update summary:
+
+```text
+Owner approval for v014-p2-s4 recorded: true
+Release note path: docs/releases/v014-p2-s5-release-note.md
+Master release notes path: docs/releases/v0.1.0-notes.md
+Normal current-slice check command: .\scripts\master_system_v014_p2_s5_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Release-note update recorded: true
+Release-note update item count: 12
+Release-note update result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner release-note rerun required: true
+Passing checks alone approves next slice: false
+Release published: false
+Deployment performed: false
+GitHub push performed: false
+Git tag created: false
+```
+
+Boundary: this slice updates static release-note evidence only. It does not publish a release, build a release artifact, deploy, push, tag, add a browser runner, add a runtime route, add an API route, add JavaScript behavior, parse checker logs at runtime, write runtime logs, import logs automatically, rewrite files at runtime, add a command runner, add live data, or enable automation.
+
+
+## v014-p2-s6 - Update roadmap/manifests
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s5
+
+Current slice: v014-p2-s6
+
+Next owner-gated slice: v014-p2-s7 - Owner evidence gate
+
+Roadmap/manifest update summary:
+
+```text
+Owner approval for v014-p2-s5 recorded: true
+full-roadmap.json updated: true
+full-roadmap.md updated: true
+README.md updated: true
+Master page roadmap/manifest panel added: true
+Slice manifest path: Manifest json/v014-p2-s6-manifest.json
+Changed-files manifest path: CLEANUP/changed-files-v014-p2-s6.json
+Normal current-slice check command: .\scripts\master_system_v014_p2_s6_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Roadmap/manifest update item count: 14
+Roadmap/manifest update result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner roadmap/manifest rerun required: true
+Passing checks alone approves next slice: false
+Release published: false
+Deployment performed: false
+GitHub push performed: false
+Git tag created: false
+```
+
+Boundary: this slice updates roadmap and manifest evidence only. It does not publish a release, build a release artifact, deploy, push, tag, add a browser runner, add a runtime route, add an API route, add JavaScript behavior, parse checker logs at runtime, write runtime logs, import logs automatically, rewrite files at runtime, add a command runner, add live data, or enable automation.
+
+
+## v014-p2-s7 - Owner evidence gate
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s6
+
+Current slice: v014-p2-s7
+
+Next owner-gated slice: v014-p3-s1 - Document checker design
+
+Owner evidence gate summary:
+
+```text
+Owner approval for v014-p2-s6 recorded: true
+Phase 2 evidence gate recorded: true
+Smoke-check run evidence exists: true
+FAIL-results review evidence exists: true
+Smoke-log evidence exists: true
+Acceptance checklist evidence exists: true
+Release-note evidence exists: true
+Roadmap/manifest evidence exists: true
+Slice manifest path: Manifest json/v014-p2-s7-manifest.json
+Changed-files manifest path: CLEANUP/changed-files-v014-p2-s7.json
+Normal current-slice check command: .\scripts\master_system_v014_p2_s7_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Owner evidence gate item count: 12
+Owner evidence gate result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner rerun required: true
+Passing checks alone approves next slice: false
+v014-p3-s1 started automatically: false
+Release published: false
+Deployment performed: false
+GitHub push performed: false
+Git tag created: false
+```
+
+Boundary: this slice records owner evidence gate readiness only. It does not start v014-p3-s1, publish a release, build a release artifact, deploy, push, tag, add a browser runner, add a runtime route, add an API route, add JavaScript behavior, parse checker logs at runtime, write runtime logs, import logs automatically, rewrite files at runtime, add a command runner, add live data, or enable automation.

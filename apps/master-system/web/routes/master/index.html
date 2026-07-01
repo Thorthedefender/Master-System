@@ -4961,6 +4961,173 @@
   <div class="v014-p1-owner-checker-review-gate-note">Owner approval remains required before v014-p2-s1. The full cumulative smoke audit is retained, but it is no longer the normal per-slice check path.</div>
 </section>
 
+
+<section class="v014-p2-smoke-check-run-panel" aria-labelledby="v014-p2-smoke-check-run-title" data-v014-p2-smoke-check-run="static-v014-p2-smoke-check-run-evidence-no-runtime">
+  <h2 id="v014-p2-smoke-check-run-title">v014 Phase 2 smoke-check run evidence</h2>
+  <p>
+    This slice starts v014 Phase 2 after Thor approved v014-p1-s9. It records the smoke-check run evidence for owner review
+    while preserving the shortened checker pattern: the normal slice command uses active-slice validation, and the full cumulative
+    audit remains available only for intentional deep review.
+  </p>
+  <div class="v014-p2-smoke-check-run-grid" aria-label="v014 Phase 2 smoke-check run evidence cards">
+    <article class="v014-p2-smoke-check-run-card"><strong>Recorded owner approval</strong><p>APPROVED: v014-p1-s9 is recorded.</p></article>
+    <article class="v014-p2-smoke-check-run-card"><strong>Current review slice</strong><p>v014-p2-s1 records the smoke-check run evidence for Phase 2.</p></article>
+    <article class="v014-p2-smoke-check-run-card"><strong>Normal smoke check</strong><p>.\scripts\master_system_v014_p2_s1_check.cmd uses the fast active-slice checker.</p></article>
+    <article class="v014-p2-smoke-check-run-card"><strong>Next slice locked</strong><p>v014-p2-s2 stays locked until Thor reviews this smoke evidence.</p></article>
+  </div>
+  <ol class="v014-p2-smoke-check-run-list">
+    <li>Current slice recorded as v014-p2-s1.</li>
+    <li>Last approved slice recorded as v014-p1-s9.</li>
+    <li>Next owner-gated slice recorded as v014-p2-s2 - Fix any FAIL results.</li>
+    <li>Normal smoke-check command: .\scripts\master_system_v014_p2_s1_check.cmd.</li>
+    <li>Quick checker command: .\scripts\master_system_quick_check.cmd.</li>
+    <li>Expected smoke result: RESULT: PASS.</li>
+    <li>Full cumulative audit remains available at .\scripts\master_system_smoke_check.cmd for intentional deep review only.</li>
+    <li>Passing checks alone does not approve v014-p2-s2.</li>
+    <li>No live checker runner, UI-triggered checker, checker log parser, API route, command runner, automation, release, deployment, push, or tag is added.</li>
+  </ol>
+  <div class="v014-p2-smoke-check-run-note">This is smoke evidence, not automatic approval. Owner approval remains required before v014-p2-s2.</div>
+</section>
+
+<section class="v014-p2-fail-results-fix-panel" data-slice="v014-p2-s2">
+  <h2>v014 Phase 2 FAIL-results review/fix evidence</h2>
+  <p>APPROVED: v014-p2-s1 is recorded. v014-p2-s2 is the owner-gated review slice for fixing any FAIL results before smoke-log recording.</p>
+  <ol>
+    <li>Current slice: v014-p2-s2.</li>
+    <li>Last approved slice: v014-p2-s1.</li>
+    <li>Next locked slice: v014-p2-s3 - Record smoke log.</li>
+    <li>Blocking FAIL results carried forward: false.</li>
+    <li>FAIL results to fix in this slice: 0.</li>
+    <li>Normal check command: .\scripts\master_system_v014_p2_s2_check.cmd.</li>
+    <li>Expected result: RESULT: PASS.</li>
+    <li>Full cumulative audit remains optional for intentional deep review only.</li>
+    <li>Passing checks alone does not approve v014-p2-s3.</li>
+    <li>No live checker runner, UI-triggered checker, automatic fix runner, runtime rewrite, command runner, automation, release, deployment, push, or tag is added.</li>
+  </ol>
+  <div class="v014-p2-fail-results-fix-note">This slice records that there are no blocking FAIL results to repair from the approved p2-s1 gate.</div>
+</section>
+
+<section class="v014-p2-smoke-log-panel" aria-label="v014 Phase 2 smoke-log evidence">
+  <h2>v014 Phase 2 smoke-log evidence</h2>
+  <p>This static panel records the smoke-log evidence slice after <code>APPROVED: v014-p2-s2</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p2-s3</code>.</li>
+    <li>Last approved slice: <code>v014-p2-s2</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p2-s4 - Record acceptance checklist</code>.</li>
+    <li>Normal smoke command: <code>.\scripts\master_system_v014_p2_s3_check.cmd</code>.</li>
+    <li>Quick smoke command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Recorded active-slice smoke result target: <code>RESULT: PASS</code>.</li>
+    <li>Recorded active-slice issue count: <code>0</code>.</li>
+    <li>PowerShell is unavailable in the Linux sandbox, so local owner rerun is still required.</li>
+    <li>Passing checks alone does not approve v014-p2-s4.</li>
+    <li>No live checker runner, UI-triggered checker, checker log parser, runtime log writer, automatic log import, command runner, automation, release, deployment, push, or tag is added.</li>
+  </ol>
+  <div class="v014-p2-smoke-log-note">The normal check remains short. The full cumulative audit remains optional deep-review evidence.</div>
+</section>
+
+
+<section class="v014-p2-acceptance-checklist-panel" aria-label="v014 Phase 2 acceptance-checklist evidence">
+  <h2>v014 Phase 2 acceptance-checklist evidence</h2>
+  <p>This static panel records the acceptance checklist after <code>APPROVED: v014-p2-s3</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p2-s4</code>.</li>
+    <li>Last approved slice: <code>v014-p2-s3</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p2-s5 - Update release note</code>.</li>
+    <li>Normal acceptance command: <code>.\scripts\master_system_v014_p2_s4_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Acceptance checklist items recorded: <code>10</code>.</li>
+    <li>Acceptance result target: <code>RESULT: PASS</code>.</li>
+    <li>Recorded active-slice issue count: <code>0</code>.</li>
+    <li>PowerShell is unavailable in the Linux sandbox, so local owner rerun is still required.</li>
+    <li>Passing checks alone does not approve v014-p2-s5.</li>
+    <li>No live checker runner, UI-triggered checker, checker log parser, runtime log writer, automatic log import, release note update, command runner, automation, release, deployment, push, or tag is added.</li>
+  </ol>
+  <div class="v014-p2-acceptance-checklist-note">The normal check remains short. Release-note updating remains locked until owner approval.</div>
+</section>
+
+
+<section class="v014-p2-release-note-update-panel" aria-label="v014 Phase 2 release-note update evidence">
+  <h2>v014 Phase 2 release-note update evidence</h2>
+  <p>This static panel records the release-note update after <code>APPROVED: v014-p2-s4</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p2-s5</code>.</li>
+    <li>Last approved slice: <code>v014-p2-s4</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p2-s6 - Update roadmap/manifests</code>.</li>
+    <li>Release note updated: <code>docs/releases/v014-p2-s5-release-note.md</code>.</li>
+    <li>Master release notes updated: <code>docs/releases/v0.1.0-notes.md</code>.</li>
+    <li>Normal release-note check: <code>.\scripts\master_system_v014_p2_s5_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Release-note update items recorded: <code>12</code>.</li>
+    <li>Release-note result target: <code>RESULT: PASS</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+    <li>Passing checks alone does not approve v014-p2-s6.</li>
+  </ol>
+  <div class="v014-p2-release-note-update-note">The normal check remains short. Roadmap/manifest updating remains locked until owner approval.</div>
+</section>
+
+
+<section class="v014-p2-roadmap-manifest-update-panel" aria-label="v014 Phase 2 roadmap/manifests update evidence">
+  <h2>v014 Phase 2 roadmap/manifests update evidence</h2>
+  <p>This static panel records the roadmap and manifest update after <code>APPROVED: v014-p2-s5</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p2-s6</code>.</li>
+    <li>Last approved slice: <code>v014-p2-s5</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p2-s7 - Owner evidence gate</code>.</li>
+    <li>Roadmap JSON updated: <code>full-roadmap.json</code>.</li>
+    <li>Roadmap markdown updated: <code>full-roadmap.md</code>.</li>
+    <li>README current state updated: <code>README.md</code>.</li>
+    <li>Slice manifest added: <code>Manifest json/v014-p2-s6-manifest.json</code>.</li>
+    <li>Changed-files manifest added: <code>CLEANUP/changed-files-v014-p2-s6.json</code>.</li>
+    <li>Normal roadmap/manifest check: <code>.\scripts\master_system_v014_p2_s6_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Roadmap/manifest update items recorded: <code>14</code>.</li>
+    <li>Roadmap/manifest result target: <code>RESULT: PASS</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+    <li>Passing checks alone does not approve v014-p2-s7.</li>
+  </ol>
+  <div class="v014-p2-roadmap-manifest-update-note">The normal check remains short. Owner evidence gate work remains locked until owner approval.</div>
+</section>
+
+
+<section class="v014-p2-owner-evidence-gate-panel" aria-label="v014 Phase 2 owner evidence gate">
+  <h2>v014 Phase 2 owner evidence gate</h2>
+  <p>This static panel records the owner evidence gate after <code>APPROVED: v014-p2-s6</code>.</p>
+  <ol>
+    <li>Current slice: <code>v014-p2-s7</code>.</li>
+    <li>Last approved slice: <code>v014-p2-s6</code>.</li>
+    <li>Next owner-gated slice: <code>v014-p3-s1 - Document checker design</code>.</li>
+    <li>Smoke-check run evidence: <code>docs/smoke/v014-p2-s1-smoke-check-run.md</code>.</li>
+    <li>FAIL-results review evidence: <code>docs/evidence/v014-p2-s2-fail-results-ledger.md</code>.</li>
+    <li>Smoke-log evidence: <code>docs/smoke/v014-p2-s3-smoke-log.md</code>.</li>
+    <li>Acceptance checklist evidence: <code>docs/acceptance-tests/v014-p2-s4.md</code>.</li>
+    <li>Release-note evidence: <code>docs/releases/v014-p2-s5-release-note.md</code>.</li>
+    <li>Roadmap/manifest evidence: <code>Manifest json/v014-p2-s6-manifest.json</code>.</li>
+    <li>Owner evidence gate manifest: <code>Manifest json/v014-p2-s7-manifest.json</code>.</li>
+    <li>Normal owner-gate check: <code>.\scripts\master_system_v014_p2_s7_check.cmd</code>.</li>
+    <li>Quick current-slice command: <code>.\scripts\master_system_quick_check.cmd</code>.</li>
+    <li>Full cumulative audit command: <code>.\scripts\master_system_smoke_check.cmd</code>.</li>
+    <li>Owner evidence gate items recorded: <code>12</code>.</li>
+    <li>Owner evidence result target: <code>RESULT: PASS</code>.</li>
+    <li>v014-p3-s1 started automatically: <code>false</code>.</li>
+    <li>Release published: <code>false</code>.</li>
+    <li>Deployment performed: <code>false</code>.</li>
+    <li>GitHub push performed: <code>false</code>.</li>
+    <li>Git tag created: <code>false</code>.</li>
+    <li>Passing checks alone does not approve v014-p3-s1.</li>
+  </ol>
+  <div class="v014-p2-owner-evidence-gate-note">The normal check remains short. v014 Phase 3 remains locked until owner approval.</div>
+</section>
+
     <section class="build-note">
       <strong>Build note:</strong> This page is intentionally visible but safe. It proves the top-level /master entry,
       owner-only framing, static scaffold layout, and future console zones without adding runtime behavior.
@@ -4972,7 +5139,7 @@
     </section>
 
     <p class="footer">
-      Market Manager Platform · Master System · v014-p1-s9 owner checker review gate</p>
+      Market Manager Platform · Master System · v014-p2-s7 owner evidence gate</p>
   </main>
 </body>
 </html>

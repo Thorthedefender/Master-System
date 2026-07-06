@@ -1,0 +1,52 @@
+{
+  "slice_id": "v015-p1-s5",
+  "phase_id": "v015-p1",
+  "scaffold_name": "v015 Phase 1 planned build increment scaffold",
+  "scaffold_status": "inert-planned-only",
+  "activation_status": "not-started",
+  "runtime_behavior_changed": false,
+  "data_connection_status": "not-started",
+  "owner_gate_required": true,
+  "next_slice": "v015-p1-s6 - Add visible/readable evidence",
+  "normal_check": "scripts/master_system_v015_p1_s5_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "scaffold_items": [
+    "Create an inert Phase 1 scaffold descriptor for the planned build increment.",
+    "Name the planned increment without enabling runtime behavior.",
+    "List intended static evidence files before any later activation slice.",
+    "Record owner gate requirements before the scaffold can become functional.",
+    "Keep the /master update as direct-file static evidence only.",
+    "Keep p1-s6 locked until owner approval.",
+    "Keep all route/server/API behavior unchanged.",
+    "Keep live data, credentials, network calls, and database work not started.",
+    "Keep command runners, automation, rollback runners, and rescue runners not started.",
+    "Keep full cumulative smoke audit optional, not the normal per-slice gate.",
+    "Keep the normal p1-s5 checker on the active-slice path.",
+    "Record planned build increment status as inert scaffold only."
+  ],
+  "planned_increment_steps": [
+    "Confirm approved Phase 1 safety boundary and not-allowed work list.",
+    "Add inert scaffold descriptor and human-readable scaffold plan.",
+    "Expose the scaffold status on /master as static evidence.",
+    "Add smoke/acceptance references that verify the scaffold is not active.",
+    "Record explicit p1-s6 evidence-readability next step.",
+    "Require owner approval before any further build increment slice.",
+    "Leave runtime activation to a future separately approved slice only."
+  ],
+  "not_started_categories": [
+    "runtime route/server/API",
+    "route handler or listener",
+    "command runner or shell runner",
+    "automation or background job",
+    "live data connection",
+    "database/schema/cache/storage write",
+    "credential/secret/token handling",
+    "external network integration",
+    "release/deploy/push/tag",
+    "live checker or UI-triggered checker",
+    "rollback/rescue executable runner",
+    "scaffold activation",
+    "automatic approval or owner-gate bypass"
+  ],
+  "boundary": "This slice adds an inert planned-build-increment scaffold only. It does not activate the scaffold, add runtime routes, add server/API behavior, connect data, request credentials, run commands, enable automation, publish, deploy, push, tag, or bypass owner approval."
+}

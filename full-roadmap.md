@@ -19,10 +19,10 @@ The next phase does not begin automatically.
 ## Current Linear Development Slice
 
 ```text
-Current slice: v013-p3-s8
+Current slice: v015-p3-s8
 Title: Lock phase/version
 Status: ready for Thor review
-Next required action: Owner may approve v013-p3-s8, then proceed to v014-p0-s1 - List docs existence checks
+Next required action: Owner may approve v015-p3-s8 to complete the v015 lock review; no next version starts automatically
 Static preview: apps\master-system\web\routes\master\index.html
 ```
 
@@ -536,17 +536,17 @@ status: planned / owner-gated
 
 #### v015-p0 — Planning and scope
 
-Status: `planned`
+Status: `active-smoke-acceptance-checks`
 
-- `v015-p0-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
-- `v015-p0-s2` — Define safety boundary
-- `v015-p0-s3` — Define not-allowed work
-- `v015-p0-s4` — Map affected files/routes/docs
-- `v015-p0-s5` — Add scaffold or planned build increment
-- `v015-p0-s6` — Add visible/readable evidence
-- `v015-p0-s7` — Add fallback/error copy
-- `v015-p0-s8` — Add smoke/acceptance checks
-- `v015-p0-s9` — Fix any FAIL results
+- `v015-p0-s1` — Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock — approved
+- `v015-p0-s2` — Define safety boundary — approved
+- `v015-p0-s3` — Define not-allowed work — approved
+- `v015-p0-s4` — Map affected files/routes/docs — approved
+- `v015-p0-s5` — Add scaffold or planned build increment — approved
+- `v015-p0-s6` — Add visible/readable evidence — approved
+- `v015-p0-s7` — Add fallback/error copy — approved
+- `v015-p0-s8` — Add smoke/acceptance checks — current owner-review slice
+- `v015-p0-s9` — Fix any FAIL results — locked next candidate
 - `v015-p0-s10` — Add rollback/rescue notes
 - `v015-p0-s11` — Update roadmap/manifests
 - `v015-p0-s12` — Owner approval gate
@@ -570,7 +570,7 @@ Status: `planned`
 
 #### v015-p2 — Evidence and smoke checks
 
-Status: `planned`
+Status: `approved_locked`
 
 - `v015-p2-s1` — List required checks
 - `v015-p2-s2` — Add docs existence checks
@@ -584,7 +584,7 @@ Status: `planned`
 
 #### v015-p3 — Rollback and lock
 
-Status: `planned`
+Status: `active-phase-evidence-review`
 
 - `v015-p3-s1` — Review all phase evidence
 - `v015-p3-s2` — Run final smoke/regression checks
@@ -17917,7 +17917,7 @@ No phase/version lock, release publish, deployment, GitHub push, Git tag, runtim
 
 ## v013-p3-s8 - Lock phase/version
 
-Status: ready for Thor review
+Status: owner-approved
 
 Current review slice: v013-p3-s8
 
@@ -17945,3 +17945,2012 @@ v013 is locked for owner review complete through v013-p3-s7. v014 is prepared an
 The slice manifest remains under Manifest json and no root-level slice manifest is added.
 
 No release publish, deployment, GitHub push, Git tag, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, rollback script execution, automatic rollback, live rescue runner, UI file overwrite, or runtime behavior is added.
+
+
+
+## v014-p0-s1 - List docs existence checks
+
+Status: owner-approved
+
+Current review slice: v014-p0-s1
+
+Previous owner-approved slice: v013-p3-s8
+
+Next slice after owner approval: v014-p0-s2 - List route/file existence checks
+
+Mode: static-v014-p0-docs-existence-checks-list-no-runtime
+
+This slice starts the v014 smoke-check and acceptance-evidence polish track by listing documentation existence targets for later checker updates.
+
+Docs existence check list records:
+
+```text
+docs/ui/v014-p0-s1-master-home-docs-existence-checks.md added
+docs/evidence/v014-p0-s1-docs-existence-checks-ledger.md added
+docs/ui/v014-p0-s1-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s1
+Manifest json/v014-p0-s1-manifest.json added
+No root-level v014-p0-s1-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+Docs existence checks are listed for owner review but are not converted into a live browser runner or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s2 - List route/file existence checks
+
+Status: owner-approved
+
+Current review slice: v014-p0-s2
+
+Previous owner-approved slice: v014-p0-s1
+
+Next slice after owner approval: v014-p0-s3 - List required README and foundation anchors
+
+Mode: static-v014-p0-route-file-existence-checks-list-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by listing static route HTML file targets and route contract file targets for later checker updates.
+
+Route/file existence check list records:
+
+```text
+docs/ui/v014-p0-s2-master-home-route-file-existence-checks.md added
+docs/evidence/v014-p0-s2-route-file-existence-checks-ledger.md added
+docs/ui/v014-p0-s2-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s2
+Manifest json/v014-p0-s2-manifest.json added
+No root-level v014-p0-s2-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+Route/file existence checks are listed for owner review but are not converted into a live browser runner, route crawler, or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s3 - List required README and foundation anchors
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s3
+
+Previous owner-approved slice: v014-p0-s2
+
+Next slice after owner approval: v014-p0-s4 - List roadmap expansion checks
+
+Mode: static-v014-p0-readme-foundation-anchors-list-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by listing required README text anchors and foundation anchors for later checker updates.
+
+README/foundation anchor list records:
+
+```text
+docs/ui/v014-p0-s3-master-home-readme-foundation-anchors.md added
+docs/evidence/v014-p0-s3-readme-foundation-anchors-ledger.md added
+docs/ui/v014-p0-s3-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s3
+Manifest json/v014-p0-s3-manifest.json added
+No root-level v014-p0-s3-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+README/foundation anchor checks are listed for owner review but are not converted into a live browser runner, README parser, route crawler, or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, README parser, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+
+## v014-p0-s4 - List roadmap expansion checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s4
+
+Previous owner-approved slice: v014-p0-s3
+
+Next slice after owner approval: v014-p0-s5 - List placeholder tracker checks
+
+Mode: static-v014-p0-roadmap-expansion-checks-list-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by listing roadmap expansion metadata targets for later checker updates.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p0-s4-master-home-roadmap-expansion-checks.md added
+docs/evidence/v014-p0-s4-roadmap-expansion-checks-ledger.md added
+docs/ui/v014-p0-s4-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s4
+Manifest json/v014-p0-s4-manifest.json added
+No root-level v014-p0-s4-manifest.json added
+```
+
+No live checker runner, UI-triggered checker, roadmap parser, route crawler, runtime server, API route, JavaScript behavior, enabled controls, command runner, live data, automation, release publish, deployment, GitHub push, or Git tag was added.
+
+
+## v014-p0-s5 Evidence
+
+- Static placeholder tracker checks list added to `/master`.
+- Evidence path: docs/evidence/v014-p0-s5-placeholder-tracker-checks-ledger.md.
+- Review path: docs/reviews/v014-p0-s5-placeholder-tracker-checks.md.
+- Smoke path: docs/smoke/v014-p0-s5-placeholder-tracker-checks-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p0-s5.md.
+- Manifest path: Manifest json/v014-p0-s5-manifest.json.
+- Current checker: .\scripts\master_system_v014_p0_s5_check.cmd.
+- Boundary: placeholder tracker checks listed only; no live checker runner, placeholder tracker parser, deferred tracker parser, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p0-s6 - Define PASS/FAIL output cleanup rules
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s6
+
+Previous owner-approved slice: v014-p0-s5
+
+Next slice after owner approval: v014-p0-s7 - Owner smoke-scope gate
+
+Mode: static-v014-p0-pass-fail-output-cleanup-rules-no-runtime
+
+This slice continues the v014 smoke-check and acceptance-evidence polish track by defining future PASS/FAIL output cleanup rules for checker readability and stale-expectation reduction.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p0-s6-master-home-pass-fail-output-cleanup-rules.md added
+docs/evidence/v014-p0-s6-pass-fail-output-cleanup-rules-ledger.md added
+docs/ui/v014-p0-s6-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s6
+Manifest json/v014-p0-s6-manifest.json added
+No root-level v014-p0-s6-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+PASS/FAIL output cleanup rules are defined for owner review but are not converted into a live checker output formatter, parser rewrite, UI-triggered checker, or automatic approval system in this slice.
+
+No live checker runner, UI-triggered checker, checker output formatter implementation, parser rewrite, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s6 Evidence
+
+- Static PASS/FAIL output cleanup rules added to `/master`.
+- Evidence path: docs/evidence/v014-p0-s6-pass-fail-output-cleanup-rules-ledger.md.
+- Review path: docs/reviews/v014-p0-s6-pass-fail-output-cleanup-rules.md.
+- Smoke path: docs/smoke/v014-p0-s6-pass-fail-output-cleanup-rules-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p0-s6.md.
+- Manifest path: Manifest json/v014-p0-s6-manifest.json.
+- Current checker: .\scripts\master_system_v014_p0_s6_check.cmd.
+- Boundary: PASS/FAIL output cleanup rules defined only; no live checker runner, UI-triggered checker, checker output formatter implementation, parser rewrite, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p0-s7 - Owner smoke-scope gate
+
+Status: ready for Thor review
+
+Current review slice: v014-p0-s7
+
+Previous owner-approved slice: v014-p0-s6
+
+Next slice after owner approval: v014-p1-s1 - Add docs existence checks
+
+Mode: static-v014-p0-owner-smoke-scope-gate-no-runtime
+
+This slice completes the v014 Phase 0 smoke-scope planning gate by recording the owner-approved scope that later v014 Phase 1 smoke-check update slices are allowed to implement.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p0-s7-master-home-owner-smoke-scope-gate.md added
+docs/governance/v014-p0-s7-owner-smoke-scope-gate.md added
+docs/evidence/v014-p0-s7-owner-smoke-scope-gate-ledger.md added
+docs/ui/v014-p0-s7-master-home-previous-index-snapshot.html.txt added
+README.md aligned to v014-p0-s7
+Manifest json/v014-p0-s7-manifest.json added
+No root-level v014-p0-s7-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The gate authorizes only the documented smoke-check update scope for later owner-gated slices. It does not implement those checks in this slice and does not approve Phase 1 automatically.
+
+No live checker runner, UI-triggered checker, checker implementation change, checker output formatter implementation, parser rewrite, route crawler, automated acceptance, evidence database, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+
+## v014-p0-s7 Evidence
+
+- Static owner smoke-scope gate added to `/master`.
+- Gate path: docs/governance/v014-p0-s7-owner-smoke-scope-gate.md.
+- Evidence path: docs/evidence/v014-p0-s7-owner-smoke-scope-gate-ledger.md.
+- Review path: docs/reviews/v014-p0-s7-owner-smoke-scope-gate.md.
+- Smoke path: docs/smoke/v014-p0-s7-owner-smoke-scope-gate-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p0-s7.md.
+- Manifest path: Manifest json/v014-p0-s7-manifest.json.
+- Current checker: .\scripts/master_system_v014_p0_s7_check.cmd.
+- Boundary: owner smoke-scope gate only; no live checker runner, UI-triggered checker, checker implementation change, parser rewrite, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p1-s1 - Add docs existence checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s1
+
+Previous owner-approved slice: v014-p0-s7
+
+Next slice after owner approval: v014-p1-s2 - Add route existence checks
+
+Mode: static-v014-p1-docs-existence-checks-implemented-no-runtime
+
+This slice starts v014 Phase 1 smoke-check updates after explicit owner approval of v014-p0-s7. It implements documentation existence checks in the aggregate static smoke checker for the 23 targets listed during v014-p0-s1 planning.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s1-master-home-docs-existence-checks-implementation.md added
+docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md added
+docs/ui/v014-p1-s1-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s1-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with docs existence CheckPath assertions
+scripts/master_system_v01_check.ps1 updated with docs existence CheckPath assertions
+No root-level v014-p1-s1-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+
+## v014-p1-s1 Evidence
+
+- Static docs existence implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s1-docs-existence-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s1-docs-existence-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s1-docs-existence-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s1.md.
+- Manifest path: Manifest json/v014-p1-s1-manifest.json.
+- Current checker: .\scripts/master_system_v014_p1_s1_check.cmd.
+- Docs existence targets implemented in aggregate smoke checker: 23.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p1-s1-fix1 - Current phase checker alignment
+
+Status: ready for Thor review
+
+Reported failure:
+
+```text
+RESULT: FAIL (35 issue(s))
+```
+
+Current review slice preserved: v014-p1-s1
+
+Previous owner-approved slice preserved: v014-p0-s7
+
+Next slice after owner approval preserved: v014-p1-s2 - Add route existence checks
+
+Mode: checker-alignment-only-no-runtime
+
+This fix aligns stale current_phase checker expectations after v014 Phase 1 started. The roadmap correctly records `current_phase: v014-p1`; stale checker expectations still looked for `current_phase: v014-p0`, causing the owner-side fail cluster.
+
+Files added/updated:
+
+```text
+docs/fixes/v014-p1-s1-fix1-current-phase-checker-alignment.md added
+docs/smoke/v014-p1-s1-fix1-current-phase-checker-alignment-check.md added
+docs/reviews/v014-p1-s1-fix1-current-phase-checker-alignment.md added
+Manifest json/v014-p1-s1-fix1-manifest.json added
+scripts/master_system_smoke_check.ps1 aligned
+scripts/master_system_v01_check.ps1 aligned
+scripts/master_system_v014_p1_s1_fix1_check.cmd added
+scripts/master_system_v014_p1_s1_fix1_check.ps1 added
+No root-level v014-p1-s1-fix1-manifest.json added
+```
+
+The fix does not advance to v014-p1-s2. No live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag is added.
+
+## v014-p1-s1-fix1 Evidence
+
+- Failure report recorded: RESULT: FAIL (35 issue(s)).
+- Fix path: docs/fixes/v014-p1-s1-fix1-current-phase-checker-alignment.md.
+- Smoke path: docs/smoke/v014-p1-s1-fix1-current-phase-checker-alignment-check.md.
+- Review path: docs/reviews/v014-p1-s1-fix1-current-phase-checker-alignment.md.
+- Manifest path: Manifest json/v014-p1-s1-fix1-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s1_fix1_check.cmd.
+- Boundary: checker alignment only; no forward slice advancement or runtime behavior.
+
+## v014-p1-s2 - Add route existence checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s2
+
+Previous owner-approved slice: v014-p1-s1
+
+Next slice after owner approval: v014-p1-s3 - Add required text checks
+
+Mode: static-v014-p1-route-existence-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s1. It implements route/file existence checks in the aggregate static smoke checker for the 73 targets listed during v014-p0-s2 planning: 31 static route HTML files and 42 route contract JSON files.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s2-master-home-route-existence-checks-implementation.md added
+docs/evidence/v014-p1-s2-route-existence-checks-implementation-ledger.md added
+docs/ui/v014-p1-s2-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s2-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with route/file existence CheckPath assertions
+scripts/master_system_v01_check.ps1 updated with route/file existence CheckPath assertions
+No root-level v014-p1-s2-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, JSON validity parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+
+## v014-p1-s2 Evidence
+
+- Static route existence implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s2-route-existence-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s2-route-existence-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s2-route-existence-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s2.md.
+- Manifest path: Manifest json/v014-p1-s2-manifest.json.
+- Current checker: .\scripts/master_system_v014_p1_s2_check.cmd.
+- Static route HTML targets implemented in aggregate smoke checker: 31.
+- Route contract targets implemented in aggregate smoke checker: 42.
+- Total route/file targets implemented in aggregate smoke checker: 73.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, route crawler, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+## v014-p1-s3 - Add required text checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s3
+
+Previous owner-approved slice: v014-p1-s2
+
+Next slice after owner approval: v014-p1-s4 - Add JSON validity checks
+
+Mode: static-v014-p1-required-text-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s2. It implements required text checks in the aggregate static smoke checker and v0.1 checker for the README/foundation anchor targets listed during v014-p0-s3 planning, with current-state anchors aligned to v014-p1-s3.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s3-master-home-required-text-checks-implementation.md added
+docs/evidence/v014-p1-s3-required-text-checks-implementation-ledger.md added
+docs/ui/v014-p1-s3-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s3-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with README/foundation CheckText assertions
+scripts/master_system_v01_check.ps1 updated with README/foundation CheckText assertions
+No root-level v014-p1-s3-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, README parser, roadmap parser, route crawler, JSON validity parser, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+
+## v014-p1-s3 Evidence
+
+- Static required text checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s3-required-text-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s3-required-text-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s3-required-text-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s3.md.
+- Manifest path: Manifest json/v014-p1-s3-manifest.json.
+- Current checker: .\scripts/master_system_v014_p1_s3_check.cmd.
+- README anchor text targets implemented in aggregate smoke checker: 15.
+- Foundation anchor text targets implemented in aggregate smoke checker: 9.
+- Total required text targets implemented in aggregate smoke checker: 24.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, README parser, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+
+## v014-p1-s4 - Add JSON validity checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s4
+
+Previous owner-approved slice: v014-p1-s3
+
+Next slice after owner approval: v014-p1-s5 - Add roadmap expansion checks
+
+Mode: static-v014-p1-json-validity-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s3. It implements static JSON validity checks in the aggregate static smoke checker and v0.1 checker for known repository JSON artifacts.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s4-master-home-json-validity-checks-implementation.md added
+docs/evidence/v014-p1-s4-json-validity-checks-implementation-ledger.md added
+docs/ui/v014-p1-s4-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s4-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with JSON validity CheckJsonValid assertions
+scripts/master_system_v01_check.ps1 updated with JSON validity CheckJsonValid assertions
+No root-level v014-p1-s4-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, route crawler, README parser, roadmap parser, runtime JSON rewrite, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+## v014-p1-s4 Evidence
+
+- Static JSON validity checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s4-json-validity-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s4-json-validity-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s4-json-validity-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s4.md.
+- Manifest path: Manifest json/v014-p1-s4-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s4_check.cmd.
+- JSON validity checks implemented in aggregate smoke checker: true.
+- JSON validity checks implemented in v0.1 checker: true.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, route crawler, JSON rewrite, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s5 - Add roadmap expansion checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s5
+
+Previous owner-approved slice: v014-p1-s4
+
+Next slice after owner approval: v014-p1-s6 - Add placeholder tracker checks
+
+Mode: static-v014-p1-roadmap-expansion-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s4. It implements the roadmap expansion checks listed in v014-p0-s4 by adding static assertions to the aggregate smoke checker and the v0.1 checker.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s5-master-home-roadmap-expansion-checks-implementation.md added
+docs/evidence/v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md added
+docs/ui/v014-p1-s5-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s5-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with roadmap expansion CheckPath/CheckText/CheckJsonText assertions
+scripts/master_system_v01_check.ps1 updated with roadmap expansion CheckPath/CheckText/CheckJsonText assertions
+No root-level v014-p1-s5-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, roadmap parser, route crawler, README parser, runtime JSON rewrite, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+## v014-p1-s5 Evidence
+
+- Static roadmap expansion checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s5-roadmap-expansion-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s5-roadmap-expansion-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s5.md.
+- Manifest path: Manifest json/v014-p1-s5-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s5_check.cmd.
+- Roadmap expansion check target count: 20.
+- Roadmap expansion checks implemented in aggregate smoke checker: true.
+- Roadmap expansion checks implemented in v0.1 checker: true.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, roadmap parser, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s6 - Add placeholder tracker checks
+
+Status: ready for Thor review
+
+Current review slice: v014-p1-s6
+
+Previous owner-approved slice: v014-p1-s5
+
+Next slice after owner approval: v014-p1-s7 - Add PASS/FAIL output cleanup
+
+Mode: static-v014-p1-placeholder-tracker-checks-implemented-no-runtime
+
+This slice continues v014 Phase 1 smoke-check updates after explicit owner approval of v014-p1-s5. It implements the placeholder/deferred tracker checks listed in v014-p0-s5 by adding static assertions to the aggregate smoke checker and the v0.1 checker.
+
+Files added/updated:
+
+```text
+docs/ui/v014-p1-s6-master-home-placeholder-tracker-checks-implementation.md added
+docs/evidence/v014-p1-s6-placeholder-tracker-checks-implementation-ledger.md added
+docs/ui/v014-p1-s6-master-home-previous-index-snapshot.html.txt added
+Manifest json/v014-p1-s6-manifest.json added
+scripts/master_system_smoke_check.ps1 updated with placeholder/deferred tracker CheckPath, CheckText, CheckJsonText, and CheckJsonValid assertions
+scripts/master_system_v01_check.ps1 updated with placeholder/deferred tracker CheckPath, CheckText, CheckJsonText, and CheckJsonValid assertions
+No root-level v014-p1-s6-manifest.json added
+```
+
+The slice manifest remains under Manifest json and no root-level slice manifest is added.
+
+The checker update remains repository-static. It does not create a live checker runner, UI-triggered checker, placeholder tracker parser, deferred tracker parser, roadmap parser, route crawler, README parser, runtime JSON rewrite, runtime route, runtime router, runtime server, API listener, API route, command runner, JavaScript behavior, enabled controls, live data, automation, release publish, deployment, GitHub push, or Git tag.
+
+## v014-p1-s6 Evidence
+
+- Static placeholder tracker checks implementation panel added to `/master`.
+- Evidence path: docs/evidence/v014-p1-s6-placeholder-tracker-checks-implementation-ledger.md.
+- Review path: docs/reviews/v014-p1-s6-placeholder-tracker-checks-implementation.md.
+- Smoke path: docs/smoke/v014-p1-s6-placeholder-tracker-checks-implementation-check.md.
+- Acceptance path: docs/acceptance-tests/v014-p1-s6.md.
+- Manifest path: Manifest json/v014-p1-s6-manifest.json.
+- Current checker: .\scripts\master_system_v014_p1_s6_check.cmd.
+- Placeholder tracker check target count: 24.
+- Placeholder tracker checks implemented in aggregate smoke checker: true.
+- Placeholder tracker checks implemented in v0.1 checker: true.
+- Boundary: static repository checks only; no live checker runner, UI-triggered checker, placeholder parser, deferred parser, runtime route, API route, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s7 - Add PASS/FAIL output cleanup
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s6
+
+Current slice: v014-p1-s7
+
+Next owner-gated slice: v014-p1-s8 - Verify no stale checker expectations
+
+Implementation summary:
+
+```text
+PASS/FAIL output cleanup implemented in aggregate smoke checker: true
+PASS/FAIL output cleanup implemented in v0.1 checker: true
+Output cleanup rule count carried forward from v014-p0-s6: 18
+Final RESULT line remains singular and explicit
+No live checker runner is built
+No UI-triggered checker is built
+```
+
+Boundary: this slice changes local static checker output formatting only. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s8 - Verify no stale checker expectations
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s7
+
+Current slice: v014-p1-s8
+
+Next owner-gated slice: v014-p1-s9 - Owner checker review gate
+
+Implementation summary:
+
+```text
+Stale current-slice checker expectations verified: true
+Normal slice checker shortened to active-slice validation: true
+Quick current-slice checker added: true
+Full cumulative smoke audit retained: true
+Full cumulative smoke audit is no longer the normal per-slice command: true
+No live checker runner is built
+No UI-triggered checker is built
+```
+
+Boundary: this slice changes local static checker organization only. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p1-s9 - Owner checker review gate
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s8
+
+Current slice: v014-p1-s9
+
+Next owner-gated slice: v014-p2-s1 - Run smoke check
+
+Gate summary:
+
+```text
+Owner approval for v014-p1-s8 recorded: true
+Normal slice checker remains shortened to active-slice validation: true
+Quick current-slice checker retained: true
+Full cumulative smoke audit retained: true
+Full cumulative smoke audit is not the normal per-slice command: true
+Phase 2 started automatically: false
+Passing checks alone approves Phase 2: false
+No live checker runner is built
+No UI-triggered checker is built
+```
+
+Boundary: this slice records the owner checker review gate and preserves the short-check policy. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s1 - Run smoke check
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p1-s9
+
+Current slice: v014-p2-s1
+
+Next owner-gated slice: v014-p2-s2 - Fix any FAIL results
+
+Smoke evidence summary:
+
+```text
+Owner approval for v014-p1-s9 recorded: true
+Normal smoke check command: .\scripts\master_system_v014_p2_s1_check.cmd
+Quick current-slice check command: .\scripts\master_system_quick_check.cmd
+Expected result: RESULT: PASS
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Passing checks alone approves next slice: false
+```
+
+Boundary: this slice records the Phase 2 smoke-check evidence run. It does not add a browser runner, runtime route, API route, JavaScript behavior, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s2 - Fix any FAIL results
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s1
+
+Current slice: v014-p2-s2
+
+Next owner-gated slice: v014-p2-s3 - Record smoke log
+
+FAIL-results review summary:
+
+```text
+Owner approval for v014-p2-s1 recorded: true
+Blocking FAIL results carried forward: false
+FAIL results to fix in this slice: 0
+Code fix required in this slice: false
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Passing checks alone approves next slice: false
+```
+
+Boundary: this slice records the FAIL-results review/fix evidence after the approved p2-s1 smoke-check gate. It does not add a browser runner, runtime route, API route, JavaScript behavior, automatic fix runner, runtime file rewrite, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s3 - Record smoke log
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s2
+
+Current slice: v014-p2-s3
+
+Next owner-gated slice: v014-p2-s4 - Record acceptance checklist
+
+Smoke-log evidence summary:
+
+```text
+Owner approval for v014-p2-s2 recorded: true
+Normal current-slice smoke command: .\scripts\master_system_v014_p2_s3_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Recorded result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner smoke rerun required: true
+Passing checks alone approves next slice: false
+```
+
+Boundary: this slice records smoke-log evidence only. It does not add a browser runner, runtime route, API route, JavaScript behavior, checker log parser, runtime log writer, automatic log import, runtime file rewrite, command runner, live data, automation, release, deploy, push, or tag.
+
+
+## v014-p2-s4 - Record acceptance checklist
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s3
+
+Current slice: v014-p2-s4
+
+Next owner-gated slice: v014-p2-s5 - Update release note
+
+Acceptance checklist evidence summary:
+
+```text
+Owner approval for v014-p2-s3 recorded: true
+Normal current-slice check command: .\scripts\master_system_v014_p2_s4_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Acceptance checklist recorded: true
+Acceptance checklist item count: 10
+Acceptance result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner acceptance rerun required: true
+Passing checks alone approves next slice: false
+```
+
+Acceptance items recorded:
+
+1. APPROVED: v014-p2-s3 recorded.
+2. Current slice is v014-p2-s4.
+3. Next owner-gated slice remains v014-p2-s5 - Update release note.
+4. Normal check remains fast active-slice validation.
+5. Full cumulative smoke audit remains optional deep audit only.
+6. Smoke log is recorded before acceptance checklist.
+7. Acceptance checklist result target is RESULT: PASS.
+8. Local owner rerun is required because PowerShell is unavailable in sandbox.
+9. Passing checks alone does not approve v014-p2-s5.
+10. No runtime/live behavior is added.
+
+Boundary: this slice records acceptance checklist evidence only. It does not add a browser runner, runtime route, API route, JavaScript behavior, checker log parser, runtime log writer, automatic log import, runtime file rewrite, command runner, live data, automation, release note update, release, deploy, push, or tag.
+
+
+## v014-p2-s5 - Update release note
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s4
+
+Current slice: v014-p2-s5
+
+Next owner-gated slice: v014-p2-s6 - Update roadmap/manifests
+
+Release-note update summary:
+
+```text
+Owner approval for v014-p2-s4 recorded: true
+Release note path: docs/releases/v014-p2-s5-release-note.md
+Master release notes path: docs/releases/v0.1.0-notes.md
+Normal current-slice check command: .\scripts\master_system_v014_p2_s5_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Release-note update recorded: true
+Release-note update item count: 12
+Release-note update result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner release-note rerun required: true
+Passing checks alone approves next slice: false
+Release published: false
+Deployment performed: false
+GitHub push performed: false
+Git tag created: false
+```
+
+Boundary: this slice updates static release-note evidence only. It does not publish a release, build a release artifact, deploy, push, tag, add a browser runner, add a runtime route, add an API route, add JavaScript behavior, parse checker logs at runtime, write runtime logs, import logs automatically, rewrite files at runtime, add a command runner, add live data, or enable automation.
+
+
+## v014-p2-s6 - Update roadmap/manifests
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s5
+
+Current slice: v014-p2-s6
+
+Next owner-gated slice: v014-p2-s7 - Owner evidence gate
+
+Roadmap/manifest update summary:
+
+```text
+Owner approval for v014-p2-s5 recorded: true
+full-roadmap.json updated: true
+full-roadmap.md updated: true
+README.md updated: true
+Master page roadmap/manifest panel added: true
+Slice manifest path: Manifest json/v014-p2-s6-manifest.json
+Changed-files manifest path: CLEANUP/changed-files-v014-p2-s6.json
+Normal current-slice check command: .\scripts\master_system_v014_p2_s6_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Roadmap/manifest update item count: 14
+Roadmap/manifest update result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner roadmap/manifest rerun required: true
+Passing checks alone approves next slice: false
+Release published: false
+Deployment performed: false
+GitHub push performed: false
+Git tag created: false
+```
+
+Boundary: this slice updates roadmap and manifest evidence only. It does not publish a release, build a release artifact, deploy, push, tag, add a browser runner, add a runtime route, add an API route, add JavaScript behavior, parse checker logs at runtime, write runtime logs, import logs automatically, rewrite files at runtime, add a command runner, add live data, or enable automation.
+
+
+## v014-p2-s7 - Owner evidence gate
+
+Status: ready for Thor review
+
+Previous owner-approved slice: v014-p2-s6
+
+Current slice: v014-p2-s7
+
+Next owner-gated slice: v014-p3-s1 - Document checker design
+
+Owner evidence gate summary:
+
+```text
+Owner approval for v014-p2-s6 recorded: true
+Phase 2 evidence gate recorded: true
+Smoke-check run evidence exists: true
+FAIL-results review evidence exists: true
+Smoke-log evidence exists: true
+Acceptance checklist evidence exists: true
+Release-note evidence exists: true
+Roadmap/manifest evidence exists: true
+Slice manifest path: Manifest json/v014-p2-s7-manifest.json
+Changed-files manifest path: CLEANUP/changed-files-v014-p2-s7.json
+Normal current-slice check command: .\scripts\master_system_v014_p2_s7_check.cmd
+Quick current-slice command: .\scripts\master_system_quick_check.cmd
+Full cumulative audit command: .\scripts\master_system_smoke_check.cmd
+Normal checker remains shortened to active-slice validation: true
+Full cumulative audit retained for intentional deep review: true
+Full cumulative audit is not the normal per-slice command: true
+Owner evidence gate item count: 12
+Owner evidence gate result target: RESULT: PASS
+Recorded active-slice issue count: 0
+PowerShell unavailable in sandbox: true
+Local owner rerun required: true
+Passing checks alone approves next slice: false
+v014-p3-s1 started automatically: false
+Release published: false
+Deployment performed: false
+GitHub push performed: false
+Git tag created: false
+```
+
+Boundary: this slice records owner evidence gate readiness only. It does not start v014-p3-s1, publish a release, build a release artifact, deploy, push, tag, add a browser runner, add a runtime route, add an API route, add JavaScript behavior, parse checker logs at runtime, write runtime logs, import logs automatically, rewrite files at runtime, add a command runner, add live data, or enable automation.
+
+
+## v014-p3-s1 Current State
+
+```text
+Current slice: v014-p3-s1
+Title: Document checker design
+Status: ready for Thor review
+Last approved slice: v014-p2-s7
+Next owner-gated slice: v014-p3-s2 - Document known false-positive risks
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Checker design intent:
+
+```text
+Normal slice checks should stay short.
+Active-slice checks validate current metadata, current artifacts, current safety boundaries, and stale expectation guards.
+Historical slices remain documented evidence but are not all re-run as the default per-slice gate.
+The full cumulative audit remains available for intentional deep review.
+Passing checks alone does not approve the next slice.
+```
+
+Boundary: checker design documentation only; no checker implementation rewrite, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s2 Current State
+
+```text
+Current slice: v014-p3-s2
+Title: Document known false-positive risks
+Status: ready for Thor review
+Last approved slice: v014-p3-s1
+Next owner-gated slice: v014-p3-s3 - Add rollback notes
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Known false-positive risk intent:
+
+```text
+Strict checks are useful only when their expected text and state move with the current slice.
+Historical current-state snapshots must remain historical, not active default gates.
+Counts and generated artifact lists can drift as evidence files are added.
+Windows path and PowerShell differences can produce local-only failures.
+The full cumulative audit must stay a deliberate deep-audit command, not the normal owner-gate command.
+```
+
+Boundary: known false-positive risk documentation only; no checker rewrite, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s3 Current State
+
+```text
+Current slice: v014-p3-s3
+Title: Add rollback notes
+Status: ready for Thor review
+Last approved slice: v014-p3-s2
+Next owner-gated slice: v014-p3-s4 - Add rescue notes
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Checker rollback notes:
+
+```text
+Rollback is owner-directed.
+Previous owner-approved full repo zip is the safest restore point.
+Failed slice evidence is preserved.
+Forward progress stays locked until the owner approves the fixed/restored state.
+No rollback tooling is implemented in this slice.
+```
+
+Boundary: rollback notes documentation only; no rollback runner, automatic rollback, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s4 Current State
+
+```text
+Current slice: v014-p3-s4
+Title: Add rescue notes
+Status: ready for Thor review
+Last approved slice: v014-p3-s3
+Next owner-gated slice: v014-p3-s5 - Run final smoke check
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+```
+
+Checker rescue notes:
+
+```text
+Rescue is owner-directed.
+Start by isolating wrapper vs checker vs local PowerShell vs stale expectation vs JSON artifact failure.
+Use the latest owner-approved full repo zip as the safest rescue baseline.
+Forward progress stays locked until Thor approves the fixed/rescued state.
+No rescue tooling is implemented in this slice.
+```
+
+Boundary: rescue notes documentation only; no rescue runner, automatic repair, rollback runner, automatic rollback, live checker runner, UI-triggered checker, runtime server/API, command runner, automation, release, deploy, push, or tag.
+
+
+## v014-p3-s5 Current State
+
+```text
+Current slice: v014-p3-s5
+Title: Run final smoke check
+Status: ready for Thor review
+Last approved slice: v014-p3-s4
+Next owner-gated slice: v014-p3-s6 - Fix final FAIL results
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Final smoke-check evidence:
+
+```text
+The normal p3-s5 check validates active slice metadata, evidence, manifests, safety boundaries, and short-check wiring.
+It does not run the full cumulative audit by default.
+The optional full cumulative audit remains available for intentional deep review.
+No FAIL results are intentionally carried forward.
+v014-p3-s6 remains locked until owner approval.
+```
+
+Boundary: final smoke-check evidence only; no live checker runner, UI-triggered checker, full cumulative audit as default gate, runtime server/API, command runner, automation, release publish, deploy, push, or tag.
+
+
+## v014-p3-s6 Current State
+
+```text
+Current slice: v015-p0-s1
+Title: Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Status: ready for Thor review
+Last approved slice: v014-p3-s5
+Next owner-gated slice: v014-p3-s7 - Phase approval lock
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Final FAIL-results review:
+
+```text
+The approved p3-s5 final smoke evidence carries forward 0 blocking FAIL results.
+The p3-s6 final FAIL-results review records 0 final FAIL results to fix.
+Code fix required is false.
+The normal p3-s6 check validates active slice metadata, evidence, manifests, safety boundaries, and short-check wiring.
+It does not run the full cumulative audit by default.
+The optional full cumulative audit remains available for intentional deep review.
+v014-p3-s7 remains locked until owner approval.
+```
+
+Boundary: final FAIL-results review evidence only; no automatic fix runner, live checker runner, UI-triggered checker, full cumulative audit as default gate, runtime server/API, command runner, automation, release publish, deploy, push, or tag.
+
+## v014-p3-s6-fix1 Current-State Note
+
+`v014-p3-s6-fix1` fixes a PowerShell backtick escaping issue in the active-slice checker. Forward progress remains stopped at `v014-p3-s6`; `v014-p3-s7 - Phase approval lock` remains locked until owner approval after rerun.
+
+
+## v014-p3-s7 Current State
+
+```text
+Current slice: v014-p3-s7
+Title: Phase approval lock
+Status: ready for Thor review
+Last approved slice: v014-p3-s6
+Next owner-gated slice: v015-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Phase approval lock evidence:
+
+```text
+APPROVED: v014-p3-s6 is recorded before this slice.
+v014 Phase 3 evidence is complete through v014-p3-s6.
+v014-p3-s7 is the owner review gate for the v014 phase approval lock.
+Passing checks alone does not approve the phase lock.
+v015-p0-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock remains locked until Thor approves v014-p3-s7 and explicitly requests v015.
+```
+
+Boundary: phase approval lock evidence only; no v015 start, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, or UI-triggered checker.
+
+
+## v015-p0-s1 Current State
+
+```text
+Current slice: v015-p0-s1
+Title: Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Status: ready for Thor review
+Last approved slice: v014-p3-s7
+Next owner-gated slice: v015-p0-s2 - Define safety boundary
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Foundation/v0.1 lock confirmation evidence:
+
+```text
+APPROVED: v014-p3-s7 is recorded before v015 begins.
+v015 starts only because Thor explicitly approved v014-p3-s7 and requested v015-p0-s1.
+Static foundation, evidence, smoke checks, rollback/rescue notes, and v0.1 lock evidence are confirmed for owner review.
+Passing checks alone does not approve the next slice.
+v015-p0-s2 - Define safety boundary remains locked until Thor approves v015-p0-s1.
+```
+
+Boundary: foundation/v0.1 lock confirmation evidence only; no release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, or UI-triggered checker.
+
+
+## v015-p0-s2 Current State
+
+```text
+Current slice: v015-p0-s2
+Title: Define safety boundary
+Status: ready for Thor review
+Last approved slice: v015-p0-s1
+Next owner-gated slice: v015-p0-s3 - Define not-allowed work
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Safety boundary evidence:
+
+```text
+APPROVED: v015-p0-s1 is recorded before v015-p0-s2 begins.
+v015-p0-s2 defines what v015 work is not allowed to do before any later scaffold/build increment.
+No scaffold/build increment starts in this slice.
+Passing checks alone does not approve the next slice.
+v015-p0-s3 - Define not-allowed work remains locked until Thor approves v015-p0-s2.
+```
+
+Boundary: safety-boundary definition evidence only; no scaffold/build increment, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, live checker runner, UI-triggered checker, database migration, network integration, credential handling, or enabled operational control.
+
+
+## v015-p0-s3 Current State
+
+```text
+Current slice: v015-p0-s3
+Title: Define not-allowed work
+Status: ready for Thor review
+Last approved slice: v015-p0-s2
+Next owner-gated slice: v015-p0-s4 - Map affected files/routes/docs
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Not-allowed work evidence:
+
+```text
+APPROVED: v015-p0-s2 is recorded before v015-p0-s3 begins.
+v015-p0-s3 defines work that is explicitly not allowed before future v015 mapping/build slices.
+No scaffold/build increment starts in this slice.
+Passing checks alone does not approve the next slice.
+v015-p0-s4 - Map affected files/routes/docs remains locked until Thor approves v015-p0-s3.
+```
+
+Boundary: not-allowed work definition evidence only; no scaffold/build increment, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s4 Current State
+
+```text
+Current slice: v015-p0-s4
+Title: Map affected files/routes/docs
+Status: ready for Thor review
+Last approved slice: v015-p0-s3
+Next owner-gated slice: v015-p0-s5 - Add scaffold or planned build increment
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Affected files/routes/docs evidence:
+
+```text
+APPROVED: v015-p0-s3 is recorded before v015-p0-s4 begins.
+v015-p0-s4 maps the affected files, route areas, and document families for the current static planning/evidence slice.
+The map does not authorize edits to every mapped target.
+No scaffold/build increment starts in this slice.
+Passing checks alone does not approve the next slice.
+v015-p0-s5 - Add scaffold or planned build increment remains locked until Thor approves v015-p0-s4.
+```
+
+Boundary: affected files/routes/docs mapping evidence only; no scaffold/build increment, release publish, deploy, push, tag, runtime server/API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s5 Current State
+
+```text
+Current slice: v015-p0-s5
+Title: Add scaffold or planned build increment
+Status: ready for Thor review
+Last approved slice: v015-p0-s4
+Next owner-gated slice: v015-p0-s6 - Add visible/readable evidence
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Planned build increment scaffold evidence:
+
+```text
+APPROVED: v015-p0-s4 is recorded before v015-p0-s5 begins.
+v015-p0-s5 adds an inert planned build increment scaffold and descriptor for the static v015 foundation lock.
+The scaffold is not runtime code and is not connected to data, actions, routes, APIs, command runners, automation, deployment, credentials, or live checker execution.
+Passing checks alone does not approve the next slice.
+v015-p0-s6 - Add visible/readable evidence remains locked until Thor approves v015-p0-s5.
+```
+
+Boundary: planned build increment scaffold evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s6 Current State
+
+```text
+Current slice: v015-p0-s6
+Title: Add visible/readable evidence
+Status: ready for Thor review
+Last approved slice: v015-p0-s5
+Next owner-gated slice: v015-p0-s7 - Add fallback/error copy
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Visible/readable evidence:
+
+```text
+APPROVED: v015-p0-s5 is recorded before v015-p0-s6 begins.
+v015-p0-s6 adds static owner-readable evidence for the v015 foundation lock and planned scaffold.
+The evidence is not runtime code and is not connected to data, actions, routes, APIs, command runners, automation, deployment, credentials, or live checker execution.
+Passing checks alone does not approve the next slice.
+v015-p0-s7 - Add fallback/error copy remains locked until Thor approves v015-p0-s6.
+```
+
+Boundary: visible/readable evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s7 Current State
+
+```text
+Current slice: v015-p0-s7
+Title: Add fallback/error copy
+Status: ready for Thor review
+Last approved slice: v015-p0-s6
+Next owner-gated slice: v015-p0-s8 - Add smoke/acceptance checks
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Fallback/error copy:
+
+```text
+APPROVED: v015-p0-s6 is recorded before v015-p0-s7 begins.
+v015-p0-s7 adds static owner-facing fallback/error copy for planned and not-built v015 surfaces.
+The copy is not runtime code and is not connected to data, actions, routes, APIs, command runners, automation, deployment, credentials, live checker execution, fallback handlers, or automatic error handling.
+Passing checks alone does not approve the next slice.
+v015-p0-s8 - Add smoke/acceptance checks remains locked until Thor approves v015-p0-s7.
+```
+
+Boundary: fallback/error copy only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+## v015-p0-s8 Current State
+
+```text
+Current slice: v015-p0-s8
+Title: Add smoke/acceptance checks
+Status: ready for Thor review
+Last approved slice: v015-p0-s7
+Next owner-gated slice: v015-p0-s9 - Fix any FAIL results
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected normal result: RESULT: PASS
+```
+
+Smoke/acceptance checks:
+
+```text
+APPROVED: v015-p0-s7 is recorded before v015-p0-s8 begins.
+v015-p0-s8 adds static smoke/acceptance check evidence for the v015 Phase 0 planning/scaffold track.
+Smoke checks are validation evidence and do not create runtime browser automation or live checker execution.
+Acceptance checks are owner-review criteria and do not approve the next slice automatically.
+Passing checks alone does not approve the next slice.
+v015-p0-s9 - Fix any FAIL results remains locked until Thor approves v015-p0-s8.
+```
+
+Boundary: smoke/acceptance checks only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+### v015-p0-s9 - Fix any FAIL results
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s8
+Next owner-gated slice: v015-p0-s10 - Add rollback/rescue notes
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s9 records the final FAIL-results review for the v015 Phase 0 smoke/acceptance gate.
+
+```text
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+v015-p0-s10 started automatically: false
+Passing checks approve next slice: false
+```
+
+Boundary: FAIL-result review and zero-fix evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner.
+
+
+### v015-p0-s10 - Add rollback/rescue notes
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s9
+Next owner-gated slice: v015-p0-s11 - Update roadmap/manifests
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s10 records rollback and rescue notes for safe owner-gated patch recovery.
+
+```text
+Rollback note count: 12
+Rescue note count: 10
+Verification note count: 8
+Executable rollback/rescue path added: false
+v015-p0-s11 - Update roadmap/manifests started automatically: false
+Passing checks approve next slice: false
+```
+
+Boundary: rollback and rescue notes only; no rollback runner, rescue runner, command runner, shell runner, runtime route, server, API, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, automatic recovery, or owner-gate bypass.
+
+
+### v015-p0-s11 - Update roadmap/manifests
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s10
+Next owner-gated slice: v015-p0-s12 - Owner approval gate
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s11 refreshes roadmap and manifest evidence so the visible current state, JSON state, manifest records, and /master panel agree before the owner approval gate slice.
+
+```text
+Roadmap update count: 12
+Manifest update count: 10
+Verification update count: 8
+Owner approval gate started: false
+v015-p0-s12 - Owner approval gate started automatically: false
+Passing checks approve next slice: false
+```
+
+Boundary: roadmap and manifest update only; no owner approval gate start, release publish, deploy, push, tag, runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic approval, or owner-gate bypass.
+
+
+### v015-p0-s12 - Owner approval gate
+
+```text
+Status: ready for Thor review
+Last approved slice: v015-p0-s11
+Next owner-gated slice: v015-p1-s1 - Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock
+Normal check: fast active-slice validation
+Full cumulative audit: optional deep review only
+Expected result: RESULT: PASS
+```
+
+v015-p0-s12 opens the static owner approval gate for v015 Phase 0. It records that p0 is a completion candidate, but it does not approve the phase automatically and it does not start v015-p1.
+
+```text
+Gate check count: 10
+Approval rule count: 8
+Lock item count: 10
+Phase completion candidate: true
+Phase approved by owner: false
+v015-p1-s1 started automatically: false
+Passing checks approve Phase 0: false
+Passing checks approve next slice: false
+```
+
+Boundary: owner approval gate evidence only; no automatic approval, no owner-gate bypass, no v015-p1 start, no release publish, deploy, push, tag, runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic recovery.
+
+
+## v015-p1-s1 Static Foundation Confirmation
+
+```text
+APPROVED: v015-p0-s12 is recorded.
+Current slice: v015-p1-s1
+Phase: v015-p1 - Build/update increment
+Purpose: confirm the static foundation, evidence, smoke checks, rollback notes, rescue notes, and v0.1 lock before the Phase 1 safety boundary.
+Next owner-gated slice: v015-p1-s2 - Define safety boundary
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s1_check.cmd
+```
+
+```text
+Static foundation confirmed: true
+Evidence confirmed: true
+Smoke checks confirmed: true
+Rollback notes confirmed: true
+Rescue notes confirmed: true
+v0.1 lock confirmed: true
+Build increment started: false
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+This slice is static confirmation evidence only. It does not publish a release, deploy, push, tag, start a runtime server, add an API, add a command runner, enable automation, connect live data, add a database, handle credentials, run rollback/rescue actions, or bypass Thor approval.
+
+
+## v015-p1-s2 Safety Boundary Definition
+
+```text
+APPROVED: v015-p1-s1 is recorded.
+Current slice: v015-p1-s2
+Phase: v015-p1 - Build/update increment
+Purpose: define the Phase 1 safety boundary before any later scaffold/build increment may continue.
+Next owner-gated slice: v015-p1-s3 - Define not-allowed work
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s2_check.cmd
+```
+
+```text
+Safety boundary defined: true
+Safety item count: 20
+Not-allowed category count: 18
+Evidence target count: 16
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+No runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic recovery, browser automation, automatic approval, autonomous AI action, or owner-gate bypass is added.
+
+
+## v015-p1-s3 Not-Allowed Work Definition
+
+```text
+APPROVED: v015-p1-s2 is recorded.
+Current slice: v015-p1-s3
+Phase: v015-p1 - Build/update increment
+Purpose: define explicit not-allowed work before mapping affected files/routes/docs.
+Next owner-gated slice: v015-p1-s4 - Map affected files/routes/docs
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s3_check.cmd
+```
+
+```text
+Not-allowed work defined: true
+Not-allowed item count: 20
+Not-allowed category count: 20
+Allowed work item count: 10
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+Phase 1 not-allowed work is defined as explicit guardrails only; this slice does not add runtime behavior, live data, runners, automation, release actions, deployment actions, or owner-gate bypass.
+
+
+## v015-p1-s4 Affected Files Routes Docs Map
+
+```text
+APPROVED: v015-p1-s3 is recorded.
+Current slice: v015-p1-s4
+Phase: v015-p1 - Build/update increment
+Purpose: map affected files, routes, and docs before adding the next scaffold or planned build increment.
+Next owner-gated slice: v015-p1-s5 - Add scaffold or planned build increment
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s4_check.cmd
+```
+
+```text
+Affected scope mapped: true
+Affected file target count: 28
+Route area count: 6
+Documentation family count: 15
+Future scope note count: 6
+Runtime behavior changed: false
+Passing checks approve next slice: false
+```
+
+This slice maps affected files, routes, and docs only. It does not add runtime routes, runtime server/API behavior, command runners, automation, live data, credential handling, deployment, release, push, tag, scaffold activation, or owner-gate bypass.
+
+
+## v015-p1-s5 Planned Build Increment Scaffold
+
+```text
+APPROVED: v015-p1-s4 is recorded.
+Current slice: v015-p1-s5
+Phase: v015-p1 - Build/update increment
+Purpose: add an inert scaffold/planned build increment without runtime activation.
+Next owner-gated slice: v015-p1-s6 - Add visible/readable evidence
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s5_check.cmd
+```
+
+```text
+Scaffold added: true
+Planned build increment added: true
+Scaffold status: inert-planned-only
+Activation status: not-started
+Scaffold item count: 12
+Planned increment step count: 7
+Runtime behavior changed: false
+Owner gate required before activation: true
+```
+
+This slice adds an inert planned-build-increment scaffold only. It does not activate the scaffold, add runtime routes, add server/API behavior, connect data, request credentials, run commands, enable automation, publish, deploy, push, tag, or bypass owner approval.
+
+
+## v015-p1-s6 Visible/Readable Evidence
+
+```text
+APPROVED: v015-p1-s5 is recorded.
+Current slice: v015-p1-s6
+Phase: v015-p1 - Build/update increment
+Purpose: add visible/readable evidence for the inert Phase 1 scaffold.
+Next owner-gated slice: v015-p1-s7 - Add fallback/error copy
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s6_check.cmd
+```
+
+```text
+Visible/readable evidence added: true
+Phase 1 scaffold visibility confirmed: true
+Scaffold status: inert-planned-only
+Activation status: not-started
+Runtime behavior changed: false
+Data connection status: not-started
+Visible evidence item count: 12
+Readability rule count: 8
+```
+
+This slice adds visible/readable evidence for the Phase 1 scaffold only. It does not activate the scaffold, add runtime behavior, connect live data, request credentials, run commands, enable automation, publish, deploy, push, tag, add fallback runtime handling, or bypass owner approval.
+
+
+## v015-p1-s7 Fallback/Error Copy
+
+```text
+APPROVED: v015-p1-s6 is recorded.
+Current slice: v015-p1-s7
+Phase: v015-p1 - Build/update increment
+Purpose: add static fallback/error copy for the inert Phase 1 scaffold.
+Next owner-gated slice: v015-p1-s8 - Add smoke/acceptance checks
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s7_check.cmd
+```
+
+```text
+Fallback/error copy added: true
+Runtime fallback handler status: not-started
+Automatic error handling built: false
+Runtime behavior changed: false
+Data connection status: not-started
+Fallback copy item count: 12
+Error copy rule count: 10
+```
+
+This slice adds static fallback/error copy for owner review only. It does not build runtime fallback handling, automatic error handling, a server route, an API, a command runner, automation, live data, credentials, rollback/rescue runners, deployment, release, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s8 Smoke/Acceptance Checks
+
+```text
+APPROVED: v015-p1-s7 is recorded.
+Current slice: v015-p1-s8
+Phase: v015-p1 - Build/update increment
+Purpose: add documented smoke/acceptance checks for the inert Phase 1 scaffold.
+Next owner-gated slice: v015-p1-s9 - Fix any FAIL results
+Expected result: RESULT: PASS
+Normal check: .\scripts\master_system_v015_p1_s8_check.cmd
+```
+
+```text
+Smoke/acceptance checks added: true
+Checks documented only: true
+Smoke check count: 15
+Acceptance check count: 16
+Check target count: 24
+Browser automation built: false
+Automatic acceptance approval enabled: false
+Runtime smoke runner built: false
+```
+
+This slice adds documented smoke and acceptance checks for owner review only. It does not build browser automation, automatic acceptance approval, runtime smoke runners, live checker runners, UI-triggered checkers, runtime routes, APIs, servers, command runners, automation, live data, credential handling, deployment, release, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s9 Current State
+
+```text
+APPROVED: v015-p1-s8 is recorded.
+Current slice: v015-p1-s9
+Purpose: review Phase 1 smoke/acceptance FAIL results.
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+Next owner-gated slice: v015-p1-s10 - Add rollback/rescue notes
+Normal check: .\scripts\master_system_v015_p1_s9_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s9 slice records that the approved v015-p1-s8 gate carried forward no blocking FAIL results. It does not build an automatic FAIL repair runner, live checker runner, UI-triggered checker, runtime route, API, server, command runner, automation, live data connection, rollback runner, rescue runner, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s10 Current State
+
+```text
+APPROVED: v015-p1-s9 is recorded.
+Current slice: v015-p1-s10
+Purpose: add Phase 1 rollback/rescue notes as static evidence only.
+Rollback notes: 12
+Rescue notes: 10
+Next owner-gated slice: v015-p1-s11 - Update roadmap/manifests
+Normal check: .\scripts\master_system_v015_p1_s10_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s10 slice documents manual rollback and rescue guidance only. It does not build rollback execution, rescue execution, command runners, automation, live data, route/API/server behavior, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p1-s11 Current State
+
+```text
+APPROVED: v015-p1-s10 is recorded.
+Current slice: v015-p1-s11
+Purpose: update Phase 1 roadmap/manifests as static governance housekeeping only.
+Roadmap updates: 12
+Manifest updates: 10
+Next owner-gated slice: v015-p1-s12 - Owner approval gate
+Normal check: .\scripts\master_system_v015_p1_s11_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s11 slice updates roadmap and manifest evidence only. It does not start the owner approval gate, approve future work, build runtime behavior, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p1-s12 Current State
+
+```text
+APPROVED: v015-p1-s11 is recorded.
+Current slice: v015-p1-s12
+Purpose: Phase 1 owner approval gate as static evidence only.
+Gate checks: 12
+Approval rules: 10
+Lock items: 12
+Next owner-gated slice: v015-p2-s1 - List required checks
+Normal check: .\scripts\master_system_v015_p1_s12_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p1-s12 slice makes Phase 1 ready for owner approval. It does not approve Phase 1 automatically, start Phase 2, build runtime behavior, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s1 Current State
+
+```text
+APPROVED: v015-p1-s12 is recorded.
+v015 Phase 1 is owner-approved and locked.
+Current slice: v015-p2-s1
+Purpose: list required Phase 2 checks.
+Required checks: 18
+Check groups: 12
+Phase 2 slice map items: 9
+Next owner-gated slice: v015-p2-s2 - Add docs existence checks
+Normal check: .\scripts\master_system_v015_p2_s1_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s1 slice starts Phase 2 as a required-checks inventory only. It does not implement runtime check execution, start p2-s2 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s2 Current State
+
+```text
+APPROVED: v015-p2-s1 is recorded.
+Current slice: v015-p2-s2
+Purpose: add docs existence checks.
+Docs existence checks: 26
+Docs check groups: 12
+Existence rules: 10
+Next owner-gated slice: v015-p2-s3 - Add route/file existence checks
+Normal check: .\scripts\master_system_v015_p2_s2_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s2 slice adds static documentation-existence checks only. It does not implement runtime check execution, start p2-s3 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s3 Current State
+
+```text
+APPROVED: v015-p2-s2 is recorded.
+Current slice: v015-p2-s3
+Purpose: add route/file existence checks.
+Route/file existence checks: 52
+Route groups: 12
+Existence rules: 11
+Next owner-gated slice: v015-p2-s4 - Add required text checks
+Normal check: .\scripts\master_system_v015_p2_s3_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s3 slice adds static route/file existence checks only. It does not implement runtime check execution, validate live route behavior, start p2-s4 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s4 Current State
+
+```text
+APPROVED: v015-p2-s3 is recorded.
+Current slice: v015-p2-s4
+Purpose: add required text checks.
+Required text checks: 30
+Text check targets: 27
+Text groups: 12
+Next owner-gated slice: v015-p2-s5 - Add JSON validity checks
+Normal check: .\scripts\master_system_v015_p2_s4_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s4 slice adds static required text checks only. It does not implement runtime text-check execution, start p2-s5 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s5 Current State
+
+```text
+APPROVED: v015-p2-s4 is recorded.
+Current slice: v015-p2-s5
+Purpose: add JSON validity checks.
+JSON validity checks: 20
+JSON groups: 12
+Core JSON targets: 16
+Next owner-gated slice: v015-p2-s6 - Run smoke checks
+Normal check: .\scripts\master_system_v015_p2_s5_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s5 slice adds static JSON validity checks only. It validates repository JSON as files and does not implement runtime JSON execution, start p2-s6 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: add smoke checks.
+smoke checks: 20
+smoke groups: 12
+smoke targets: 16
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice adds static smoke checks only. It validates repository smoke-evidence JSON as files and does not implement runtime JSON execution, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: run and record static smoke-check evidence.
+Smoke checks: 20
+Smoke groups: 12
+Smoke targets: 19
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice records smoke-check run evidence only. It does not implement a runtime smoke runner, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: run and record static smoke-check evidence.
+Smoke checks: 20
+Smoke groups: 12
+Smoke targets: 19
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice records smoke-check run evidence only. It does not implement a runtime smoke runner, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s6 Current State
+
+```text
+APPROVED: v015-p2-s5 is recorded.
+Current slice: v015-p2-s6
+Purpose: run and record static smoke-check evidence.
+Smoke checks: 20
+Smoke groups: 12
+Smoke targets: 19
+Next owner-gated slice: v015-p2-s7 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p2_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s6 slice records smoke-check run evidence only. It does not implement a runtime smoke runner, start p2-s7 automatically, build live checker runners, connect live data, release, deploy, push, tag, or bypass owner gates.
+
+
+## v015-p2-s7 Current State
+
+```text
+APPROVED: v015-p2-s6 is recorded.
+Current slice: v015-p2-s7
+Purpose: review Phase 2 smoke/acceptance FAIL results.
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+Next owner-gated slice: v015-p2-s8 - Record evidence log
+Normal check: .\scripts\master_system_v015_p2_s7_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s7 slice records that the approved v015-p2-s6 gate carried forward no blocking FAIL results. It does not build an automatic FAIL repair runner, live checker runner, UI-triggered checker, runtime route, API, server, command runner, automation, live data connection, rollback runner, rescue runner, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p2-s8 Current State
+
+```text
+APPROVED: v015-p2-s7 is recorded.
+Current slice: v015-p2-s8
+Purpose: record the Phase 2 evidence log.
+Evidence log entries: 20
+Evidence families: 12
+Next owner-gated slice: v015-p2-s9 - Owner evidence review gate
+Normal check: .\scripts\master_system_v015_p2_s8_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s8 slice records a static evidence log across the Phase 2 required-checks, docs-existence, route/file-existence, required-text, JSON-validity, smoke-check, and FAIL-results review slices. It does not build a runtime evidence logger, live audit dashboard, route, API, server, command runner, automation, live data, release, deploy, push, tag, or owner-gate bypass.
+
+
+## v015-p2-s9 Current State
+
+```text
+APPROVED: v015-p2-s8 is recorded.
+Current slice: v015-p2-s9
+Purpose: owner evidence review gate for v015 Phase 2.
+Review items: 16
+Approval rules: 12
+Lock items: 12
+Next owner-gated slice: v015-p3-s1 - Review all phase evidence
+Normal check: .\scripts\master_system_v015_p2_s9_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p2-s9 slice records the Phase 2 owner evidence review gate. It makes Phase 2 ready for Thor review, but it does not automatically approve Phase 2, start Phase 3, create a release, deploy, push, tag, build a runtime route/API/server, connect live data, add a command runner, add automation, or bypass the owner gate.
+
+## v015-p3-s1 Current State
+
+```text
+APPROVED: v015-p2-s9 is recorded.
+Current slice: v015-p3-s1
+Purpose: review all v015 phase evidence.
+Phase 2 owner approved: true
+Phase 3 started by owner approval: true
+Phase 3 started automatically: false
+Review items: 16
+Approval rules: 12
+Lock items: 12
+Next owner-gated slice: v015-p3-s2 - Run final smoke/regression checks
+Normal check: .\scripts\master_system_v015_p3_s1_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s1 slice records a static review of v015 Phase 0 planning/scope evidence, Phase 1 build/update evidence, and Phase 2 evidence/smoke-check evidence. It does not build a runtime evidence logger, live audit dashboard, route, API, server, command runner, automation, live data, release, deploy, push, tag, rollback execution, rescue execution, or owner-gate bypass.
+
+## v015-p3-s2 Current State
+
+```text
+APPROVED: v015-p3-s1 is recorded.
+Current slice: v015-p3-s2
+Purpose: run final smoke/regression checks before FAIL-results review.
+Final smoke/regression checks recorded: true
+Smoke checks: 20
+Regression checks: 12
+Smoke groups: 12
+Blocking FAIL results carried forward: false
+Next owner-gated slice: v015-p3-s3 - Fix any FAIL results
+Normal check: .\scripts\master_system_v015_p3_s2_check.cmd
+Optional deep audit: .\scripts\master_system_smoke_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s2 slice records static final smoke/regression check evidence after APPROVED: v015-p3-s1. It does not build runtime smoke/regression runners, live checker execution, UI-triggered checking, routes, APIs, servers, command runners, automation, live data, release, deploy, push, tag, rollback execution, rescue execution, or owner-gate bypass.
+
+
+
+## v015-p3-s3 Current State
+
+```text
+APPROVED: v015-p3-s2 is recorded.
+Current slice: v015-p3-s3
+Purpose: review final smoke/regression FAIL results and record no-fix-required evidence.
+Final FAIL results to fix: 0
+Blocking FAIL results carried forward: false
+Code fix required: false
+Fixes applied in this slice: 0
+Next owner-gated slice: v015-p3-s4 - Update roadmap and manifests
+Normal check: .\scripts\master_system_v015_p3_s3_check.cmd
+Optional deep audit: .\scripts\master_system_smoke_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s3 slice records 0 final FAIL results to fix after APPROVED: v015-p3-s2. It does not build automatic FAIL repair, runtime FAIL parsing, live checker execution, UI-triggered checking, routes, APIs, servers, command runners, automation, live data, release, deploy, push, tag, rollback execution, rescue execution, or owner-gate bypass.
+
+
+## v015-p3-s4 Current State
+
+```text
+APPROVED: v015-p3-s3 is recorded.
+Current slice: v015-p3-s4
+Purpose: update roadmap and manifests for Phase 3.
+Roadmap JSON updated: true
+Full roadmap markdown updated: true
+README current state updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Roadmap/manifest items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s5 - Update release notes
+Normal check: .\scripts\\master_system_v015_p3_s4_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s4 slice records static roadmap and manifest updates after APPROVED: v015-p3-s3. It does not publish a release, deploy, push, tag, build runtime behavior, execute rollback/rescue actions, start v015-p3-s5 automatically, or bypass the owner gate.
+
+
+## v015-p3-s5 Current State
+
+```text
+APPROVED: v015-p3-s4 is recorded.
+Current slice: v015-p3-s5
+Purpose: update release notes for Phase 3.
+Slice release note added: true
+Master release notes updated: true
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Release-note items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s6 - Add rollback/rescue summary
+Normal check: .\scripts\master_system_v015_p3_s5_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s5 slice records static release-note updates after APPROVED: v015-p3-s4. It does not publish a release, build a release package, upload an artifact, deploy, push, tag, build runtime behavior, execute rollback/rescue actions, start v015-p3-s6 automatically, or bypass the owner gate.
+
+
+## v015-p3-s6 Current State
+
+```text
+APPROVED: v015-p3-s5 is recorded.
+Current slice: v015-p3-s6
+Purpose: add rollback/rescue summary for Phase 3.
+Rollback summary added: true
+Manual rescue summary added: true
+Previous static index snapshot recorded: true
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Rollback/rescue items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s7 - Record owner decision
+Normal check: .\scripts\master_system_v015_p3_s6_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s6 slice records static rollback/rescue summary evidence after APPROVED: v015-p3-s5. It does not execute rollback/rescue actions, restore files, overwrite UI files, build runtime behavior, publish a release, deploy, push, tag, start v015-p3-s7 automatically, or bypass the owner gate.
+
+
+## v015-p3-s7 Current State
+
+```text
+APPROVED: v015-p3-s6 is recorded.
+Current slice: v015-p3-s7
+Purpose: record owner decision for Phase 3.
+Owner decision record added: true
+Owner approval phrase visible: true
+Previous static index snapshot recorded: true
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Owner decision items: 12
+Verification rules: 12
+Next owner-gated slice: v015-p3-s8 - Lock phase/version
+Normal check: .\scripts\master_system_v015_p3_s7_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s7 slice records static owner-decision evidence after APPROVED: v015-p3-s6. It does not lock the phase/version, publish a release, deploy, push, tag, start v015-p3-s8 automatically, build runtime behavior, execute rollback/rescue actions, or bypass the owner gate.
+
+
+## v015-p3-s8 Current State
+
+```text
+APPROVED: v015-p3-s7 is recorded.
+Current slice: v015-p3-s8
+Purpose: lock v015 Phase 3/version review state.
+Phase/version lock record added: true
+Phase/version locked for owner review: true
+Next version started automatically: false
+Next phase started automatically: false
+README current state updated: true
+Roadmap JSON updated: true
+Slice manifest added: true
+Changed-files manifest added: true
+Lock items: 12
+Verification rules: 12
+Next state: none - v015 lock review final; next version requires explicit Thor request
+Normal check: .\scripts\master_system_v015_p3_s8_check.cmd
+Expected result: RESULT: PASS
+```
+
+The v015-p3-s8 slice records static phase/version lock evidence after APPROVED: v015-p3-s7. It does not publish a release, deploy, push, tag, start a next version automatically, build runtime behavior, execute rollback/rescue actions, or bypass the owner gate. No next phase or next version begins automatically.

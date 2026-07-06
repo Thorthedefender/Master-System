@@ -1,0 +1,18 @@
+{
+  "slice": "v015-p1-s1",
+  "title": "Confirm finish static foundation, evidence, smoke checks, rollback notes, and v0.1 lock",
+  "status": "ready for Thor review",
+  "last_approved_slice": "v015-p0-s12",
+  "next_owner_gated_slice": "v015-p1-s2 - Define safety boundary",
+  "mode": "static-v015-p1-foundation-confirmation-no-runtime",
+  "expected_result": "RESULT: PASS",
+  "normal_check": "scripts/master_system_v015_p1_s1_check.cmd",
+  "full_cumulative_smoke_default": false,
+  "confirmation_item_count": 12,
+  "evidence_item_count": 10,
+  "lock_item_count": 8,
+  "not_started_count": 14,
+  "changed_files_count": 27,
+  "changed_files_path": "CLEANUP/changed-files-v015-p1-s1.json",
+  "boundary": "No runtime route/server/API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, automatic recovery, or owner-gate bypass is added."
+}

@@ -1,0 +1,21 @@
+{
+  "slice": "v014-p3-s6-fix1",
+  "changed_files": [
+    "scripts/master_system_active_slice_check.ps1",
+    "docs/evidence/v014-p3-s6-final-fail-results-ledger.md",
+    "scripts/master_system_v014_p3_s6_fix1_check.cmd",
+    "scripts/master_system_v014_p3_s6_fix1_check.ps1",
+    "docs/fixes/v014-p3-s6-fix1-checktext-backtick-escape.md",
+    "docs/smoke/v014-p3-s6-fix1-smoke.md",
+    "docs/acceptance-tests/v014-p3-s6-fix1.md",
+    "docs/progress/v014-p3-s6-fix1-evidence.md",
+    "docs/patches/v014-p3-s6-fix1-patch-readme.md",
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p3-s6-fix1.md",
+    "CLEANUP/PATCH-README-v014-p3-s6-fix1.md",
+    "full-roadmap.json",
+    "README.md",
+    "full-roadmap.md",
+    "Manifest json/v014-p3-s6-fix1-manifest.json",
+    "CLEANUP/changed-files-v014-p3-s6-fix1.json"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "slice": "v014-p1-s8",
+  "changed_file_count": 25,
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p1-s8.md",
+    "CLEANUP/PATCH-README-v014-p1-s8.md",
+    "CLEANUP/changed-files-v014-p1-s8.json",
+    "Manifest json/v014-p1-s8-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v014-p1-s8.md",
+    "docs/dev-prompts/v014-p1-s8.md",
+    "docs/evidence/v014-p1-s8-stale-checker-expectations-verification-ledger.md",
+    "docs/patches/v014-p1-s8-patch-readme.md",
+    "docs/progress/v014-p1-s8-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v014-p1-s8-stale-checker-expectations-verification.md",
+    "docs/smoke/v014-p1-s8-stale-checker-expectations-verification-check.md",
+    "docs/ui/v014-p1-s8-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v014-p1-s8-master-home-stale-checker-expectations-verification.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_quick_check.cmd",
+    "scripts/master_system_quick_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v014_p1_s8_check.cmd",
+    "scripts/master_system_v014_p1_s8_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

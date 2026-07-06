@@ -1,0 +1,27 @@
+{
+  "slice": "v014-p2-s5",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p2-s5.md",
+    "CLEANUP/PATCH-README-v014-p2-s5.md",
+    "CLEANUP/changed-files-v014-p2-s5.json",
+    "Manifest json/v014-p2-s5-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v014-p2-s5.md",
+    "docs/dev-prompts/v014-p2-s5.md",
+    "docs/evidence/v014-p2-s5-release-note-ledger.md",
+    "docs/patches/v014-p2-s5-patch-readme.md",
+    "docs/progress/v014-p2-s5-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/releases/v014-p2-s5-release-note.md",
+    "docs/reviews/v014-p2-s5-release-note-review.md",
+    "docs/smoke/v014-p2-s5-release-note-smoke.md",
+    "docs/ui/v014-p2-s5-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v014-p2-s5-master-home-release-note-update.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_v014_p2_s5_check.cmd",
+    "scripts/master_system_v014_p2_s5_check.ps1"
+  ]
+}

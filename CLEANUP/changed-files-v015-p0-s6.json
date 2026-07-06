@@ -1,0 +1,43 @@
+{
+  "slice": "v015-p0-s6",
+  "generated_from": "Master-System-dev-v015-p0-s5.zip",
+  "patch_type": "static visible/readable evidence",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s6.md",
+    "CLEANUP/PATCH-README-v015-p0-s6.md",
+    "CLEANUP/changed-files-v015-p0-s6.json",
+    "Manifest json/v015-p0-s6-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v015-p0-s6.md",
+    "docs/dev-prompts/v015-p0-s6.md",
+    "docs/evidence/v015-p0-s6-visible-readable-evidence-ledger.md",
+    "docs/evidence/v015-p0-s6-visible-readable-evidence.md",
+    "docs/patches/v015-p0-s6-patch-readme.md",
+    "docs/planning/v015-p0-s6-visible-readable-evidence-map.md",
+    "docs/planning/v015-p0-s6-visible-readable-evidence.json",
+    "docs/progress/v015-p0-s6-evidence.md",
+    "docs/releases/v015-p0-s6-visible-readable-evidence-note.md",
+    "docs/reviews/v015-p0-s6-visible-readable-evidence-review.md",
+    "docs/smoke/v015-p0-s6-visible-readable-evidence-smoke.md",
+    "docs/ui/v015-p0-s6-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v015-p0-s6-master-home-visible-readable-evidence.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v015_p0_s6_check.cmd",
+    "scripts/master_system_v015_p0_s6_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "counts": {
+    "changed_files": 26
+  },
+  "notes": [
+    "Normal slice check stays short.",
+    "Visible/readable evidence is static owner-facing evidence only.",
+    "v015-p0-s7 does not begin automatically.",
+    "No runtime/live/release/deploy behavior is enabled.",
+    "Blocked runtime/API/command/automation/live-data/database/network/credential/checker-runner/rollback/rescue/fix-runner categories remain blocked."
+  ]
+}

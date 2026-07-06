@@ -1,0 +1,29 @@
+{
+  "slice": "v014-p1-s9",
+  "changed_file_count": 23,
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p1-s9.md",
+    "CLEANUP/PATCH-README-v014-p1-s9.md",
+    "CLEANUP/changed-files-v014-p1-s9.json",
+    "Manifest json/v014-p1-s9-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v014-p1-s9.md",
+    "docs/dev-prompts/v014-p1-s9.md",
+    "docs/evidence/v014-p1-s9-owner-checker-review-gate-ledger.md",
+    "docs/patches/v014-p1-s9-patch-readme.md",
+    "docs/progress/v014-p1-s9-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v014-p1-s9-owner-checker-review-gate.md",
+    "docs/smoke/v014-p1-s9-owner-checker-review-gate-check.md",
+    "docs/ui/v014-p1-s9-master-home-owner-checker-review-gate.md",
+    "docs/ui/v014-p1-s9-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v014_p1_s9_check.cmd",
+    "scripts/master_system_v014_p1_s9_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

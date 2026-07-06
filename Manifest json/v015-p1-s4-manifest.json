@@ -1,0 +1,20 @@
+{
+  "slice": "v015-p1-s4",
+  "title": "Map affected files/routes/docs",
+  "status": "ready for Thor review",
+  "last_approved_slice": "v015-p1-s3",
+  "next_owner_gated_slice": "v015-p1-s5 - Add scaffold or planned build increment",
+  "mode": "static-v015-p1-affected-files-routes-docs-map-no-runtime",
+  "expected_result": "RESULT: PASS",
+  "normal_check": "scripts/master_system_v015_p1_s4_check.cmd",
+  "full_cumulative_smoke_default": false,
+  "affected_scope_mapped": true,
+  "affected_file_target_count": 28,
+  "route_area_count": 6,
+  "documentation_family_count": 15,
+  "future_scope_note_count": 6,
+  "verification_rule_count": 12,
+  "changed_files_count": 26,
+  "changed_files_path": "CLEANUP/changed-files-v015-p1-s4.json",
+  "boundary": "This slice maps affected files, routes, and docs only. It does not add runtime routes, runtime server/API behavior, command runners, automation, live data, credential handling, deployment, release, push, tag, scaffold activation, or owner-gate bypass."
+}

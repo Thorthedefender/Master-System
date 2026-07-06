@@ -1,0 +1,33 @@
+{
+  "slice": "v015-p1-s5",
+  "changed_files": [
+    "docs/ui/v015-p1-s5-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md",
+    "docs/scaffolds/v015-p1-s5-planned-build-increment-scaffold.md",
+    "docs/scaffolds/v015-p1-s5-planned-build-increment-scaffold.json",
+    "docs/planning/v015-p1-s5-planned-build-increment-plan.md",
+    "docs/evidence/v015-p1-s5-scaffold-ledger.md",
+    "docs/ui/v015-p1-s5-master-home-scaffold.md",
+    "docs/reviews/v015-p1-s5-scaffold-review.md",
+    "docs/smoke/v015-p1-s5-scaffold-smoke.md",
+    "docs/progress/v015-p1-s5-evidence.md",
+    "docs/acceptance-tests/v015-p1-s5.md",
+    "docs/dev-prompts/v015-p1-s5.md",
+    "docs/patches/v015-p1-s5-patch-readme.md",
+    "docs/releases/v015-p1-s5-scaffold-note.md",
+    "docs/releases/v0.1.0-notes.md",
+    "apps/master-system/web/routes/master/index.html",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_v015_p1_s5_check.ps1",
+    "scripts/master_system_v015_p1_s5_check.cmd",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "Manifest json/v015-p1-s5-manifest.json",
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p1-s5.md",
+    "CLEANUP/PATCH-README-v015-p1-s5.md",
+    "CLEANUP/changed-files-v015-p1-s5.json"
+  ],
+  "count": 27
+}

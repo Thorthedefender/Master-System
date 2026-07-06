@@ -1,0 +1,30 @@
+{
+  "slice": "v014-p1-s5",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p1-s5.md",
+    "CLEANUP/PATCH-README-v014-p1-s5.md",
+    "CLEANUP/changed-files-v014-p1-s5.json",
+    "Manifest json/v014-p1-s5-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v014-p1-s5.md",
+    "docs/dev-prompts/v014-p1-s5.md",
+    "docs/evidence/v014-p1-s5-roadmap-expansion-checks-implementation-ledger.md",
+    "docs/patches/v014-p1-s5-patch-readme.md",
+    "docs/progress/v014-p1-s5-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v014-p1-s5-roadmap-expansion-checks-implementation.md",
+    "docs/smoke/v014-p1-s5-roadmap-expansion-checks-implementation-check.md",
+    "docs/ui/v014-p1-s5-master-home-previous-index-snapshot.html.txt",
+    "docs/ui/v014-p1-s5-master-home-roadmap-expansion-checks-implementation.md",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v014_p1_s5_check.cmd",
+    "scripts/master_system_v014_p1_s5_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "count": 22,
+  "root_level_manifest_added": false,
+  "boundary": "static repository assertions only; no runtime behavior added"
+}

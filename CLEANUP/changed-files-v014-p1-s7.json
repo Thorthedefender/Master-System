@@ -1,0 +1,30 @@
+{
+  "slice": "v014-p1-s7",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p1-s7.md",
+    "CLEANUP/PATCH-README-v014-p1-s7.md",
+    "CLEANUP/changed-files-v014-p1-s7.json",
+    "Manifest json/v014-p1-s7-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v014-p1-s7.md",
+    "docs/dev-prompts/v014-p1-s7.md",
+    "docs/evidence/v014-p1-s7-pass-fail-output-cleanup-implementation-ledger.md",
+    "docs/patches/v014-p1-s7-patch-readme.md",
+    "docs/progress/v014-p1-s7-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/reviews/v014-p1-s7-pass-fail-output-cleanup-implementation.md",
+    "docs/smoke/v014-p1-s7-pass-fail-output-cleanup-implementation-check.md",
+    "docs/ui/v014-p1-s7-master-home-pass-fail-output-cleanup-implementation.md",
+    "docs/ui/v014-p1-s7-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v014_p1_s7_check.cmd",
+    "scripts/master_system_v014_p1_s7_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "count": 22,
+  "root_level_manifest_added": false,
+  "boundary": "static checker output cleanup only; no runtime behavior added"
+}

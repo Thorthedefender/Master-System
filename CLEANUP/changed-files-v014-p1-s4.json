@@ -1,0 +1,28 @@
+{
+  "slice": "v014-p1-s4",
+  "title": "Add JSON validity checks",
+  "changed_files": [
+    "docs/ui/v014-p1-s4-master-home-previous-index-snapshot.html.txt",
+    "README.md",
+    "full-roadmap.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/ui/v014-p1-s4-master-home-json-validity-checks-implementation.md",
+    "docs/evidence/v014-p1-s4-json-validity-checks-implementation-ledger.md",
+    "docs/reviews/v014-p1-s4-json-validity-checks-implementation.md",
+    "docs/smoke/v014-p1-s4-json-validity-checks-implementation-check.md",
+    "docs/progress/v014-p1-s4-evidence.md",
+    "docs/acceptance-tests/v014-p1-s4.md",
+    "docs/dev-prompts/v014-p1-s4.md",
+    "docs/patches/v014-p1-s4-patch-readme.md",
+    "docs/releases/v0.1.0-notes.md",
+    "full-roadmap.json",
+    "Manifest json/v014-p1-s4-manifest.json",
+    "scripts/master_system_v014_p1_s4_check.cmd",
+    "scripts/master_system_v014_p1_s4_check.ps1",
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p1-s4.md",
+    "CLEANUP/PATCH-README-v014-p1-s4.md",
+    "CLEANUP/changed-files-v014-p1-s4.json",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ]
+}

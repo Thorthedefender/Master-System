@@ -1,0 +1,41 @@
+{
+  "slice": "v015-p0-s1",
+  "generated_from": "Master-System-dev-v014-p3-s7.zip",
+  "patch_type": "static foundation and v0.1 lock confirmation evidence",
+  "changed_files": [
+    "CLEANUP/PATCH-INSTRUCTIONS-v015-p0-s1.md",
+    "CLEANUP/PATCH-README-v015-p0-s1.md",
+    "CLEANUP/changed-files-v015-p0-s1.json",
+    "Manifest json/v015-p0-s1-manifest.json",
+    "README.md",
+    "apps/master-system/web/routes/master/index.html",
+    "docs/acceptance-tests/v015-p0-s1.md",
+    "docs/dev-prompts/v015-p0-s1.md",
+    "docs/evidence/v015-p0-s1-foundation-lock-ledger.md",
+    "docs/governance/v015-p0-s1-static-foundation-v01-lock-confirmation.md",
+    "docs/patches/v015-p0-s1-patch-readme.md",
+    "docs/progress/v015-p0-s1-evidence.md",
+    "docs/releases/v0.1.0-notes.md",
+    "docs/releases/v015-p0-s1-foundation-v01-lock-confirmation-note.md",
+    "docs/reviews/v015-p0-s1-foundation-lock-review.md",
+    "docs/smoke/v015-p0-s1-foundation-lock-smoke.md",
+    "docs/ui/v015-p0-s1-master-home-foundation-lock-confirmation.md",
+    "docs/ui/v015-p0-s1-master-home-previous-index-snapshot.html.txt",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "scripts/master_system_active_slice_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v015_p0_s1_check.cmd",
+    "scripts/master_system_v015_p0_s1_check.ps1",
+    "scripts/master_system_v01_check.ps1"
+  ],
+  "counts": {
+    "changed_files": 25
+  },
+  "notes": [
+    "Normal slice check stays short.",
+    "v015 starts only after explicit owner approval and request.",
+    "v015-p0-s2 does not begin automatically.",
+    "No release/deploy/push/tag/runtime work included."
+  ]
+}

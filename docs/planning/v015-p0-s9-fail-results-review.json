@@ -1,0 +1,55 @@
+{
+  "slice": "v015-p0-s9",
+  "title": "Fix any FAIL results",
+  "status": "ready for Thor review",
+  "last_approved_slice": "v015-p0-s8",
+  "next_owner_gated_slice": "v015-p0-s10 - Add rollback/rescue notes",
+  "mode": "static-v015-p0-fail-results-review-no-runtime",
+  "final_fail_results_to_fix": 0,
+  "blocking_fail_results_carried_forward": false,
+  "code_fix_required": false,
+  "fixes_applied_count": 0,
+  "review_items": [
+    "Record APPROVED: v015-p0-s8 before starting v015-p0-s9.",
+    "Confirm v015-p0-s8 had no carried-forward FAIL output at the owner approval gate.",
+    "Record final FAIL results to fix as 0.",
+    "Record blocking FAIL results carried forward as false.",
+    "Record code fix required as false.",
+    "Confirm no automatic fix runner is added.",
+    "Confirm no live checker runner is added.",
+    "Confirm no UI-triggered checker is added.",
+    "Confirm normal p0-s9 check remains the fast active-slice checker.",
+    "Confirm full cumulative smoke audit remains optional deep review only.",
+    "Keep v015-p0-s10 locked until owner approval.",
+    "Require Thor approval before rollback/rescue notes begin."
+  ],
+  "fail_sources": [
+    "Owner approval for v015-p0-s8 indicates the short smoke/acceptance gate passed locally before p0-s9 began.",
+    "The packaged v015-p0-s8 active-slice emulation recorded 113 checks, 0 issues, and valid repo JSON.",
+    "No new FAIL transcript was provided with this approval message.",
+    "Therefore p0-s9 records zero FAIL results to fix and no code fix required."
+  ],
+  "fix_actions": [
+    "No source-code fix is applied in this slice.",
+    "No checker repair is applied in this slice.",
+    "No runtime behavior is changed in this slice.",
+    "Roadmap, evidence, docs, manifests, /master, and active checker are updated to record the zero-FAIL review."
+  ],
+  "not_started": [
+    "runtime route/server/API",
+    "command runner or shell runner",
+    "automation, scheduler, worker, or queue",
+    "database, migration, schema write, seed write, or cache write",
+    "network integration or external service dependency",
+    "credential or secret handling",
+    "release publish, deploy, push, or tag",
+    "live checker runner or UI-triggered checker",
+    "rollback/rescue/fix runner",
+    "live data or operational control",
+    "automatic FAIL repair",
+    "owner gate bypass"
+  ],
+  "normal_check": "scripts/master_system_v015_p0_s9_check.cmd",
+  "expected_result": "RESULT: PASS",
+  "boundary": "FAIL-result review and zero-fix evidence only; no runtime route, server, API, command runner, automation, live data, database, network integration, credential handling, release publish, deploy, push, tag, live checker runner, UI-triggered checker, rollback runner, rescue runner, or automatic fix runner"
+}

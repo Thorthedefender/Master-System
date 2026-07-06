@@ -1,0 +1,27 @@
+{
+  "slice": "v014-p0-s4",
+  "changed_files": [
+    "apps/master-system/web/routes/master/index.html",
+    "docs/ui/v014-p0-s4-master-home-roadmap-expansion-checks.md",
+    "docs/ui/v014-p0-s4-master-home-previous-index-snapshot.html.txt",
+    "docs/evidence/v014-p0-s4-roadmap-expansion-checks-ledger.md",
+    "docs/reviews/v014-p0-s4-roadmap-expansion-checks.md",
+    "docs/smoke/v014-p0-s4-roadmap-expansion-checks-check.md",
+    "docs/progress/v014-p0-s4-evidence.md",
+    "docs/acceptance-tests/v014-p0-s4.md",
+    "docs/dev-prompts/v014-p0-s4.md",
+    "docs/patches/v014-p0-s4-patch-readme.md",
+    "Manifest json/v014-p0-s4-manifest.json",
+    "scripts/master_system_v014_p0_s4_check.cmd",
+    "scripts/master_system_v014_p0_s4_check.ps1",
+    "scripts/master_system_smoke_check.ps1",
+    "scripts/master_system_v01_check.ps1",
+    "full-roadmap.json",
+    "full-roadmap.md",
+    "README.md",
+    "docs/releases/v0.1.0-notes.md",
+    "CLEANUP/PATCH-INSTRUCTIONS-v014-p0-s4.md",
+    "CLEANUP/PATCH-README-v014-p0-s4.md",
+    "CLEANUP/changed-files-v014-p0-s4.json"
+  ]
+}

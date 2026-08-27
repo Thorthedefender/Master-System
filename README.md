@@ -1,58 +1,66 @@
 # Market Manager Platform — Master System
 
-## Functional local runtime
+## Docker runtime
 
-The repository has moved beyond the static-only scaffold. A safe local runtime is now included:
+The Master System is now a functional self-hosted command center rather than a static collection of route shells.
 
-```text
-python server.py
+```bash
+docker compose up --build
 ```
 
-or on Windows:
+Open **http://localhost:8000/master**.
 
-```text
-run-master.cmd
-```
+### What the runtime does
 
-Then open:
+- Serves every existing `/master/*` route through one functional command-center UI.
+- Discovers the existing route tree and route contracts at runtime.
+- Reads the roadmap, dev-data policies, AI boundary, and documentation inventory from the repository.
+- Persists owner decisions, proposals, tasks, notes, settings, and run history in SQLite.
+- Creates local backups of persistent Master state.
+- Provides Docker health checks and a real `/api/health` endpoint.
+- Keeps the existing documentation and contracts as source-of-truth inputs instead of duplicating them into hard-coded UI claims.
 
-```text
-http://127.0.0.1:8000/master
-```
+### Functional API
 
-### What is live now
-
-- Local HTTP routing for `/master` and all existing `/master/...` page shells.
 - `GET /api/health`
 - `GET /api/master/status`
+- `GET /api/master/routes`
 - `GET /api/master/apps`
+- `GET /api/master/contracts`
+- `GET /api/master/roadmap`
+- `GET /api/master/docs`
+- `GET /api/master/dnt`
 - `GET /api/master/ai`
-- `GET /api/master/dev`
-- `GET /api/master/decisions`
-- `POST /api/master/decisions` for explicit local approve/reject/defer audit records.
-- `GET/POST /api/master/proposals` for local proposal drafts.
-- Live dashboard refresh every 10 seconds.
-- Route registry generated from the actual route files.
-- Existing roadmap/dev-data contracts are read by the runtime instead of being displayed only as hard-coded static evidence.
+- `GET/POST /api/master/decisions`
+- `GET/POST /api/master/proposals`
+- `GET/POST /api/master/tasks`
+- `GET/POST /api/master/notes`
+- `GET /api/master/runs`
+- `GET/POST /api/master/settings`
+- `POST /api/master/backup`
 
-### Deliberately not live
+### Persistence
 
-The runtime does **not** execute shell commands, modify the project through arbitrary UI actions, deploy, push/tag Git, call external models, execute AI-generated code, or self-approve work. Those remain explicit future boundaries.
+Docker stores runtime state in the `master_state` named volume mounted at `/data`. This keeps application state separate from the repository itself.
 
-The intent is now:
+### Safety boundary
 
-```text
-inspect real state -> make an explicit decision/proposal -> record the decision -> keep execution gated
-```
+The runtime intentionally does **not** execute arbitrary shell commands, deploy, push/tag Git, call external AI models, execute AI-generated code, mutate live systems, or self-approve changes. Those are separate capabilities that should only be enabled through explicit owner-approved workflows with preflight, evidence, canary, and rollback controls.
 
-rather than:
+The operating model is now:
 
 ```text
-static page -> static claim that something could exist later
+repository/docs/contracts
+        ↓
+  live inspection
+        ↓
+  Master command center
+        ↓
+ proposals / tasks / evidence
+        ↓
+ explicit Thor decision
+        ↓
+ controlled execution boundary (future)
 ```
 
-## Current roadmap position
-
-The repository's documented lock point is `v015-p3-s8`. The functional runtime establishes the next practical foundation: a local `/master` boundary with real read APIs and safe local interaction logging.
-
-See `full-roadmap.md` for the strategic roadmap and safety rules.
+See `DOCKER.md` and `full-roadmap.md` for the architecture and original roadmap.

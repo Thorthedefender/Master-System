@@ -1,0 +1,15 @@
+services:
+  master-system:
+    build: .
+    container_name: master-system
+    ports:
+      - "8000:8000"
+    volumes:
+      - master_state:/data
+    restart: unless-stopped
+    environment:
+      MASTER_HOST: 0.0.0.0
+      MASTER_PORT: 8000
+      MASTER_DATA_DIR: /data
+volumes:
+  master_state:

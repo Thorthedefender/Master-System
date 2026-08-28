@@ -159,9 +159,18 @@ class H(BaseHTTPRequestHandler):
         if u.path.startswith('/api/'):
             status,p=api('GET',u.path,{}); return self.json(status,p)
         if u.path.startswith('/assets/'):
-            p=safe_path('apps/master-system/web/'+u.path[len('/assets/'):])
-            if p and p.exists():
-                raw=p.read_bytes(); ct='text/css' if p.suffix=='.css' else 'application/javascript'; self.send_response(200); self.send_header('Content-Type',ct); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw); return
+            # Serve only the known Master web asset directory. Do not resolve the
+            # request against a relative string because Docker/runtime cwd changes
+            # can make an otherwise valid asset appear to be missing.
+            rel = u.path[len('/assets/'):].lstrip('/')
+            p = (WEB / rel).resolve()
+            if WEB.resolve() in p.parents and p.is_file():
+                raw=p.read_bytes()
+                types={'.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.ico':'image/x-icon','.svg':'image/svg+xml'}
+                ct=types.get(p.suffix.lower(),'application/octet-stream')
+                self.send_response(200); self.send_header('Content-Type',ct); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw); return
+            self.send_error(404)
+            return
         if u.path=='/' or u.path.startswith('/master'): return self.page()
         self.send_error(404)
     def do_POST(self):

@@ -64,3 +64,17 @@ repository/docs/contracts
 ```
 
 See `DOCKER.md` and `full-roadmap.md` for the architecture and original roadmap.
+
+
+## Live State Engine
+
+Master now performs a real repository scan and persists the observed inventory in SQLite.
+
+From the Command Center, open **System State** or call:
+
+- `GET /api/master/state/scan` — latest scan and issues
+- `POST /api/master/state/scan` — run a fresh scan
+- `GET /api/master/state/files` — current file inventory
+- `GET /api/master/state/summary` — category/extension/issue summary
+
+Each file receives a SHA-256 digest and a deterministic manifest hash is stored for the scan.

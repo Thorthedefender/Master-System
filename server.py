@@ -12,6 +12,7 @@ import json, os, sqlite3, uuid, datetime, hashlib, re, shutil, subprocess
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "apps" / "master-system" / "web"
+ASSETS = WEB / "assets"
 DOCS = ROOT / "docs"
 CONTRACTS = ROOT / "apps" / "master-system" / "route-contracts"
 DEV_DATA = ROOT / "apps" / "master-system" / "dev-data"
@@ -36,6 +37,31 @@ def init_db():
     CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, created_at TEXT, title TEXT, area TEXT, status TEXT, priority TEXT, source TEXT);
     CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, created_at TEXT, kind TEXT, target TEXT, status TEXT, result TEXT);
     CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+    CREATE TABLE IF NOT EXISTS scans(
+        id TEXT PRIMARY KEY, created_at TEXT, root TEXT, file_count INTEGER,
+        dir_count INTEGER, total_bytes INTEGER, manifest_hash TEXT, status TEXT
+    );
+    CREATE TABLE IF NOT EXISTS project_items(
+        path TEXT PRIMARY KEY, kind TEXT, size INTEGER, mtime REAL, sha256 TEXT,
+        extension TEXT, category TEXT, scanned_at TEXT
+    );
+    CREATE TABLE IF NOT EXISTS scan_issues(
+        id TEXT PRIMARY KEY, scan_id TEXT, severity TEXT, code TEXT, path TEXT, message TEXT
+    );
+    CREATE TABLE IF NOT EXISTS health_runs(
+        id TEXT PRIMARY KEY, created_at TEXT, status TEXT, summary TEXT, duration_ms INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS health_checks(
+        id TEXT PRIMARY KEY, run_id TEXT, created_at TEXT, name TEXT, status TEXT, severity TEXT, target TEXT, message TEXT, evidence TEXT
+    );
+    CREATE TABLE IF NOT EXISTS issues(
+        id TEXT PRIMARY KEY, created_at TEXT, updated_at TEXT, severity TEXT, status TEXT, source TEXT, code TEXT, title TEXT, target TEXT, message TEXT, evidence TEXT
+    );
+    CREATE TABLE IF NOT EXISTS capabilities(
+        route TEXT PRIMARY KEY, title TEXT, contract_status TEXT, contract_file TEXT, page_file TEXT,
+        page_role TEXT, implementation_status TEXT, health_status TEXT, classification TEXT, scope TEXT,
+        evidence TEXT, scanned_at TEXT
+    );
     '''); c.commit(); c.close()
 init_db()
 
@@ -47,6 +73,7 @@ def one(sql,args=()):
 def write(sql,args=()):
     c=db(); c.execute(sql,args); c.commit(); c.close()
 
+# The first scan is created lazily after the DB helpers are defined.
 def load_json(p, default=None):
     try: return json.loads(p.read_text(encoding='utf-8'))
     except Exception: return default
@@ -67,6 +94,67 @@ def route_registry():
         routes.append({'route':route,'file':str(p.relative_to(ROOT)).replace('\\','/'),'title':contract.get('title',route),'status':contract.get('status','implemented'),'contract':bool(contract)})
     return routes
 
+def capability_registry():
+    """Build a deterministic capability inventory from route files + contracts + actual runtime code paths."""
+    contracts=all_contracts()
+    by_route={c.get('route'):c for c in contracts if c.get('route')}
+    # Routes handled by the current functional frontend rather than placeholder HTML shells.
+    functional_ui={
+        '/master','/master/state','/master/health','/master/operations','/master/ai',
+        '/master/ai/proposals','/master/apps','/master/dev/modules','/master/audit',
+        '/master/backups','/master/dev','/master/settings','/master/dev/evidence',
+    }
+    base=WEB/'routes'/'master'
+    rows=[]
+    for p in sorted(base.rglob('index.html')) if base.exists() else []:
+        rel=p.relative_to(base).as_posix()
+        route='/master' + ('' if rel=='index.html' else '/'+rel[:-10].rstrip('/'))
+        c=by_route.get(route,{})
+        contract_status=str(c.get('status','missing_contract'))
+        role=str(c.get('page_role',''))
+        if route in functional_ui:
+            impl='implemented'
+        elif any(token in role.lower() for token in ('placeholder','shell','planned','deferred')):
+            impl='placeholder'
+        else:
+            # A route page exists but is not wired into the functional frontend.
+            impl='shell'
+        if contract_status in {'placeholder_contract','planned_structure_only','deferred_roadmap_drift','shell'} and impl=='implemented':
+            impl='implemented_with_placeholder_contract'
+        rows.append({
+            'route':route,'title':c.get('title',route),'contract_status':contract_status,
+            'contract_file':c.get('_file'),'page_file':str(p.relative_to(ROOT)).replace('\\','/'),
+            'page_role':role,'implementation_status':impl,'health_status':'unknown',
+            'classification':c.get('classification'),'scope':c.get('scope'),
+            'evidence':{'route_file_exists':True,'contract_exists':bool(c),'functional_ui_wiring':route in functional_ui}
+        })
+    return rows
+
+def scan_capabilities():
+    rows=capability_registry(); ts=now()
+    # Enrich with latest health observations where the target is the route.
+    latest=latest_health() or {}; checks=latest.get('checks',[])
+    health_by_target={x.get('target'):x.get('status') for x in checks}
+    for r in rows:
+        r['health_status']=health_by_target.get(r['route'],'unknown')
+    c=db()
+    c.execute('DELETE FROM capabilities')
+    c.executemany('INSERT INTO capabilities VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',[
+        (r['route'],r['title'],r['contract_status'],r['contract_file'],r['page_file'],r['page_role'],
+         r['implementation_status'],r['health_status'],r['classification'],r['scope'],json.dumps(r['evidence'],default=str),ts)
+        for r in rows
+    ])
+    c.commit(); c.close()
+    return rows
+
+def latest_capabilities():
+    rows=q('SELECT * FROM capabilities ORDER BY route')
+    if not rows: return scan_capabilities()
+    for r in rows:
+        try:r['evidence']=json.loads(r['evidence'])
+        except Exception:pass
+    return rows
+
 def roadmap_snapshot():
     r=load_json(ROOT/'full-roadmap.json',{}) or {}
     return {'versions':len(r.get('versions',[])) if isinstance(r,dict) else 0,'current_slice':'v015-p3-s8','current_version':'v0.1.5','status':'owner_review_lock','next_version':'v0.2.x'}
@@ -83,10 +171,207 @@ def project_files():
                 files.append({'path':str(p.relative_to(ROOT)).replace('\\','/'),'size':size,'ext':p.suffix.lower()})
     return sorted(files,key=lambda x:x['path'])
 
+IGNORED_DIRS={'.git','__pycache__','.pytest_cache','.mypy_cache','.venv','venv','node_modules',
+              '.next','.nuxt','dist','build','.idea','.vscode','.master-runtime','coverage'}
+IGNORED_FILES={'.DS_Store','Thumbs.db'}
+TEXT_EXTS={'.py','.js','.ts','.tsx','.jsx','.css','.html','.md','.json','.yaml','.yml','.toml',
+           '.ini','.txt','.sh','.ps1','.cmd','.sql','.env.example','.xml','.csv'}
+def category_for(rel):
+    parts=Path(rel).parts
+    if parts and parts[0]=='apps': return 'app'
+    if parts and parts[0]=='services': return 'service'
+    if parts and parts[0]=='docs': return 'documentation'
+    if parts and parts[0] in {'tests','test'}: return 'test'
+    if parts and parts[0] in {'scripts','tools'}: return 'tooling'
+    if parts and parts[0] in {'CLEANUP','_archive','archive'}: return 'archive'
+    if rel in {'Dockerfile','docker-compose.yml','.dockerignore'} or rel.endswith(('.dockerfile',)): return 'infrastructure'
+    return 'project'
+
+def scan_project():
+    started=now(); items=[]; dirs=0; total=0
+    for p in ROOT.rglob('*'):
+        try:
+            rel=p.relative_to(ROOT).as_posix()
+        except ValueError: continue
+        if any(part in IGNORED_DIRS for part in p.parts) or p.name in IGNORED_FILES:
+            continue
+        if p.is_dir():
+            dirs+=1; continue
+        try:
+            st=p.stat()
+            digest=hashlib.sha256()
+            with p.open('rb') as f:
+                for chunk in iter(lambda:f.read(1024*1024),b''): digest.update(chunk)
+            size=st.st_size; total+=size
+            items.append({'path':rel,'kind':'file','size':size,'mtime':st.st_mtime,
+                          'sha256':digest.hexdigest(),'extension':p.suffix.lower(),
+                          'category':category_for(rel)})
+        except (OSError,PermissionError): continue
+    manifest=''.join(f"{x['path']}|{x['size']}|{x['sha256']}\n" for x in sorted(items,key=lambda x:x['path']))
+    mh=hashlib.sha256(manifest.encode()).hexdigest()
+    sid=str(uuid.uuid4()); ts=now()
+    c=db()
+    c.execute('INSERT INTO scans VALUES (?,?,?,?,?,?,?,?)',(sid,ts,str(ROOT),len(items),dirs,total,mh,'complete'))
+    c.execute('DELETE FROM project_items')
+    c.executemany('INSERT INTO project_items VALUES (?,?,?,?,?,?,?,?)',
+                  [(x['path'],x['kind'],x['size'],x['mtime'],x['sha256'],x['extension'],x['category'],ts) for x in items])
+    c.commit(); c.close()
+    issues=[]
+    # Detect common structural problems instead of pretending documentation is evidence.
+    required=[('server.py','missing_runtime'),('apps/master-system/web/assets/master.js','missing_frontend_js'),
+              ('apps/master-system/web/assets/master.css','missing_frontend_css')]
+    existing={x['path'] for x in items}
+    for path,code in required:
+        if path not in existing: issues.append(('error',code,path,f'Required runtime file is missing: {path}'))
+    for p in [x['path'] for x in items if x['extension'] in {'.json','.yaml','.yml'}]:
+        if p.endswith('.json'):
+            try: json.loads((ROOT/p).read_text(encoding='utf-8'))
+            except Exception as e: issues.append(('warning','invalid_json',p,f'JSON could not be parsed: {e}'))
+    c=db()
+    c.executemany('INSERT INTO scan_issues VALUES (?,?,?,?,?,?)',
+                  [(str(uuid.uuid4()),sid,*i) for i in issues])
+    c.commit(); c.close()
+    return {'id':sid,'created_at':ts,'file_count':len(items),'dir_count':dirs,'total_bytes':total,
+            'manifest_hash':mh,'status':'complete','issues':len(issues)}
+
+def latest_scan():
+    return one('SELECT * FROM scans ORDER BY created_at DESC LIMIT 1')
+
+
+def create_issue(severity, source, code, title, target, message, evidence):
+    existing=one("SELECT * FROM issues WHERE code=? AND target=? AND status='open'",(code,target))
+    ts=now()
+    if existing:
+        write('UPDATE issues SET updated_at=?, severity=?, message=?, evidence=? WHERE id=?',(ts,severity,message,json.dumps(evidence,default=str),existing['id']))
+        return existing['id']
+    i=str(uuid.uuid4())
+    write('INSERT INTO issues VALUES (?,?,?,?,?,?,?,?,?,?,?)',(i,ts,ts,severity,'open',source,code,title[:240],target[:240],message[:2000],json.dumps(evidence,default=str)))
+    return i
+
+def resolve_issue(code,target):
+    write("UPDATE issues SET status='resolved', updated_at=? WHERE code=? AND target=? AND status='open'",(now(),code,target))
+
+def run_health():
+    started=datetime.datetime.now(datetime.timezone.utc)
+    checks=[]
+    def check(name,status,severity,target,message,evidence=None):
+        checks.append((name,status,severity,target,message,evidence or {}))
+    # Runtime fundamentals
+    check('database','pass' if DB.is_file() else 'fail','critical','sqlite',
+          'SQLite state database is available' if DB.is_file() else 'SQLite state database is missing',{'path':str(DB),'size':DB.stat().st_size if DB.is_file() else 0})
+    for label,path in [('master.css',ASSETS/'master.css'),('master.js',ASSETS/'master.js')]:
+        ok=path.is_file() and path.stat().st_size>0
+        check('asset:'+label,'pass' if ok else 'fail','critical',f'/assets/{label}',
+              'Asset exists and is non-empty' if ok else 'Asset is missing or empty',{'path':str(path),'size':path.stat().st_size if path.exists() else 0})
+    routes=route_registry()
+    check('route_registry','pass' if routes else 'warn','warning','/master',f'{len(routes)} route entries discovered',{'count':len(routes)})
+    contracts=all_contracts()
+    missing_contracts=[r['route'] for r in routes if not r['contract']]
+    check('route_contracts','pass' if not missing_contracts else 'warn','warning','route-contracts',
+          'All discovered routes have contracts' if not missing_contracts else f'{len(missing_contracts)} discovered routes lack contracts',{'missing':missing_contracts[:100],'count':len(missing_contracts)})
+    scan=latest_scan()
+    check('state_scan','pass' if scan and scan.get('status')=='complete' else 'fail','critical','repository',
+          'Repository state scan is complete' if scan and scan.get('status')=='complete' else 'Repository state scan is unavailable',{'scan':scan})
+    # Validate the current API model without network recursion.
+    status_payload=snapshot()
+    check('runtime_snapshot','pass' if status_payload.get('safe_mode') else 'fail','critical','/api/master/status',
+          'Master snapshot is readable and safe mode is enabled' if status_payload.get('safe_mode') else 'Safe mode is disabled',{'safe_mode':status_payload.get('safe_mode')})
+    failures=[x for x in checks if x[1]=='fail']; warnings=[x for x in checks if x[1]=='warn']
+    overall='failed' if failures else ('degraded' if warnings else 'healthy')
+    elapsed=int((datetime.datetime.now(datetime.timezone.utc)-started).total_seconds()*1000)
+    rid=str(uuid.uuid4()); ts=now(); summary={'checks':len(checks),'passed':sum(x[1]=='pass' for x in checks),'warnings':len(warnings),'failures':len(failures)}
+    write('INSERT INTO health_runs VALUES (?,?,?,?,?)',(rid,ts,overall,json.dumps(summary),elapsed))
+    c=db(); c.executemany('INSERT INTO health_checks VALUES (?,?,?,?,?,?,?,?,?)',[(str(uuid.uuid4()),rid,ts,x[0],x[1],x[2],x[3],x[4],json.dumps(x[5],default=str)) for x in checks]); c.commit(); c.close()
+    for x in checks:
+        name,status,severity,target,message,evidence=x
+        code='health_'+name.replace(':','_').replace('/','_')
+        if status in {'fail','warn'}:
+            create_issue('critical' if severity=='critical' and status=='fail' else 'warning','health',code,name.replace(':',' ').title(),target,message,evidence)
+        else:
+            resolve_issue(code,target)
+    return {'run':one('SELECT * FROM health_runs WHERE id=?',(rid,)),
+            'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY status DESC,name',(rid,)),
+            'overall':overall}
+
+def latest_health():
+    run=one('SELECT * FROM health_runs ORDER BY created_at DESC LIMIT 1')
+    if not run: return None
+    return {'run':run,'checks':q('SELECT * FROM health_checks WHERE run_id=? ORDER BY name',(run['id'],))}
+
+
+def sync_work():
+    """Materialize detected operational gaps into the existing issue/task/proposal queues.
+    Idempotent: repeated syncs never create duplicate open work for the same source.
+    """
+    # Capability gaps -> issues. Keep existing manually-created issues intact.
+    caps=latest_capabilities()
+    for c in caps:
+        impl=c.get('implementation_status','unknown')
+        contract=c.get('contract_status','')
+        if impl in {'implemented','healthy'} and contract not in {'placeholder_contract','planned_structure_only','deferred_roadmap_drift'}:
+            continue
+        route=c.get('route','')
+        if not route: continue
+        code='capability_gap'
+        existing=one("SELECT id FROM issues WHERE code=? AND target=? AND status='open'",(code,route))
+        if not existing:
+            sev='high' if impl in {'placeholder','shell'} else 'warning'
+            create_issue(sev,'capability',code,f'Capability gap: {route}',route,
+                         f'Capability is classified as {impl}; contract status is {contract or "missing"}.',c)
+    # Health warnings/failures -> issues. Use latest check rows only.
+    lh=latest_health()
+    if lh:
+        for h in lh['checks']:
+            if h.get('status') in {'warn','fail'}:
+                code='health_'+h.get('name','unknown').replace(':','_').replace('/','_')
+                create_issue('critical' if h.get('status')=='fail' and h.get('severity')=='critical' else 'warning',
+                             'health',code,h.get('name','Health check'),h.get('target',''),h.get('message',''),h.get('evidence',{}))
+    # Open issues -> tasks.
+    for i in q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC"):
+        source=f"issue:{i['id']}"
+        if not one("SELECT id FROM tasks WHERE source=? AND status!='done'",(source,)):
+            write('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(str(uuid.uuid4()),now(),i['title'],'issue', 'todo', i['severity'], source))
+    # Tasks generated from issues -> draft proposals. Manual tasks remain untouched.
+    for t in q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%'"):
+        target=f"task:{t['id']}"
+        if not one("SELECT id FROM proposals WHERE target=? AND status NOT IN ('rejected','completed')",(target,)):
+            write('INSERT INTO proposals VALUES (?,?,?,?,?,?,?)',(str(uuid.uuid4()),now(),
+                  f"Resolve: {t['title']}",
+                  f"Resolve the linked operational issue through a controlled, testable change. Source task: {t['id']}",
+                  'draft',t.get('priority','unknown'),target))
+    return work_summary()
+
+def work_summary():
+    return {
+        'open_issues':one("SELECT COUNT(*) n FROM issues WHERE status='open'")['n'],
+        'open_tasks':one("SELECT COUNT(*) n FROM tasks WHERE status NOT IN ('done','cancelled')")['n'],
+        'draft_proposals':one("SELECT COUNT(*) n FROM proposals WHERE status='draft'")['n'],
+        'approved_proposals':one("SELECT COUNT(*) n FROM proposals WHERE status='approved'")['n'],
+        'generated_tasks':one("SELECT COUNT(*) n FROM tasks WHERE source LIKE 'issue:%'")['n'],
+        'generated_proposals':one("SELECT COUNT(*) n FROM proposals WHERE target LIKE 'task:%'")['n']
+    }
+
+if latest_scan() is None:
+    scan_project()
+if not one('SELECT route FROM capabilities LIMIT 1'):
+    scan_capabilities()
+
 def snapshot():
     dnt=load_json(DEV_DATA/'do-not-touch-yet.json',{}) or {}
     ai=load_json(DEV_DATA/'ai-handoff-boundary.json',{}) or {}
-    return {'system':'Master System','platform':'Market Manager Platform','classification':'MY_EYES_ONLY','visibility':'private_owner_developer_only','runtime':'docker/local','safe_mode':True,'current_slice':roadmap_snapshot()['current_slice'],'current_version':roadmap_snapshot()['current_version'],'next_version':'v0.2.x','route_count':len(route_registry()),'contract_count':len(all_contracts()),'project_file_count':len(project_files()),'docs_count':len(project_files()),'do_not_touch_count':len(dnt.get('initial_entries',[])),'ai_mode':'proposal_only','ai_flow':ai.get('ai_flow'),'decisions':one('SELECT COUNT(*) n FROM decisions')['n'],'proposals':one('SELECT COUNT(*) n FROM proposals')['n'],'tasks':one("SELECT COUNT(*) n FROM tasks WHERE status!='done'")['n']}
+    scan=latest_scan()
+    file_count=scan['file_count'] if scan else 0
+    return {'system':'Master System','platform':'Market Manager Platform',
+            'classification':'MY_EYES_ONLY','visibility':'private_owner_developer_only',
+            'runtime':'docker/local','safe_mode':True,
+            'current_slice':roadmap_snapshot()['current_slice'],'current_version':roadmap_snapshot()['current_version'],
+            'next_version':'v0.2.x','route_count':len(route_registry()),'contract_count':len(all_contracts()),
+            'project_file_count':file_count,'docs_count':sum(1 for x in q("SELECT path FROM project_items WHERE category='documentation'")) if scan else 0,
+            'do_not_touch_count':len(dnt.get('initial_entries',[])),'ai_mode':'proposal_only',
+            'ai_flow':ai.get('ai_flow'),'decisions':one('SELECT COUNT(*) n FROM decisions')['n'],
+            'proposals':one('SELECT COUNT(*) n FROM proposals')['n'],
+            'tasks':one("SELECT COUNT(*) n FROM tasks WHERE status!='done'")['n'],
+            'last_scan':scan,'health':(latest_health() or {}).get('run')}
 
 
 def safe_path(rel):
@@ -103,6 +388,57 @@ def api(method,path,body):
     if path=='/api/master/docs':
         items=[f for f in project_files() if f['path'].startswith('docs/')]
         return 200,{'items':items,'count':len(items)}
+    if path=='/api/master/health':
+        if method=='GET': return 200, latest_health() or run_health()
+        if method=='POST': return 201, run_health()
+        return 405,{'error':'GET or POST required'}
+    if path=='/api/master/issues':
+        if method=='GET': return 200,{'items':q('SELECT * FROM issues ORDER BY CASE severity WHEN \'critical\' THEN 0 WHEN \'error\' THEN 1 ELSE 2 END, updated_at DESC')}
+        if method=='POST':
+            sev=str(body.get('severity','warning')); title=str(body.get('title','')).strip(); msg=str(body.get('message','')).strip()
+            if not title or not msg:return 400,{'error':'title and message are required'}
+            i=create_issue(sev,str(body.get('source','manual')),str(body.get('code','manual'))[:80],title,str(body.get('target',''))[:240],msg,body.get('evidence',{})); return 201,{'ok':True,'item':one('SELECT * FROM issues WHERE id=?',(i,))}
+        return 405,{'error':'GET or POST required'}
+    if path=='/api/master/operations':
+        h=latest_health() or run_health(); issues=q("SELECT * FROM issues WHERE status='open' ORDER BY CASE severity WHEN 'critical' THEN 0 WHEN 'error' THEN 1 ELSE 2 END, updated_at DESC"); tasks=q("SELECT * FROM tasks WHERE status!='done' ORDER BY created_at DESC LIMIT 20"); proposals=q('SELECT * FROM proposals ORDER BY created_at DESC LIMIT 10'); decisions=q('SELECT * FROM decisions ORDER BY created_at DESC LIMIT 10');
+        return 200,{'health':h,'issues':issues,'tasks':tasks,'proposals':proposals,'decisions':decisions,'status':snapshot()}
+    if path=='/api/master/state/scan':
+        if method=='GET': return 200,{'scan':latest_scan(),'issues':q('SELECT * FROM scan_issues ORDER BY severity, path')}
+        if method=='POST': return 201,{'scan':scan_project()}
+        return 405,{'error':'GET or POST required'}
+    if path=='/api/master/state/files':
+        rows=q('SELECT * FROM project_items ORDER BY path')
+        return 200,{'items':rows,'count':len(rows)}
+    if path=='/api/master/state/summary':
+        scan=latest_scan()
+        cats=q("SELECT category, COUNT(*) count, COALESCE(SUM(size),0) bytes FROM project_items GROUP BY category ORDER BY category")
+        exts=q("SELECT extension, COUNT(*) count, COALESCE(SUM(size),0) bytes FROM project_items GROUP BY extension ORDER BY count DESC")
+        issues=q("SELECT severity, COUNT(*) count FROM scan_issues GROUP BY severity ORDER BY severity")
+        return 200,{'scan':scan,'categories':cats,'extensions':exts,'issues':issues}
+    if path=='/api/master/capabilities':
+        if method=='GET':
+            rows=latest_capabilities(); return 200,{'items':rows,'count':len(rows),'summary':{k:sum(1 for r in rows if r.get('implementation_status')==k) for k in sorted({r.get('implementation_status') for r in rows})}}
+        if method=='POST':
+            rows=scan_capabilities(); return 201,{'items':rows,'count':len(rows)}
+        return 405,{'error':'GET or POST required'}
+    if path=='/api/master/capabilities/summary':
+        rows=latest_capabilities();
+        return 200,{'count':len(rows),'implementation':q('SELECT implementation_status,COUNT(*) count FROM capabilities GROUP BY implementation_status ORDER BY implementation_status'),'contracts':q('SELECT contract_status,COUNT(*) count FROM capabilities GROUP BY contract_status ORDER BY contract_status'),'health':q('SELECT health_status,COUNT(*) count FROM capabilities GROUP BY health_status ORDER BY health_status')}
+    if path=='/api/master/work':
+        if method=='POST':
+            return 201,{'ok':True,'summary':sync_work()}
+        sync_work()
+        return 200,{'summary':work_summary(),'issues':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC"),
+                     'tasks':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC"),
+                     'proposals':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC")}
+    if path=='/api/master/work/issues':
+        sync_work(); return 200,{'items':q("SELECT * FROM issues WHERE status='open' ORDER BY updated_at DESC")}
+    if path=='/api/master/work/tasks':
+        sync_work(); return 200,{'items':q("SELECT * FROM tasks WHERE status NOT IN ('done','cancelled') AND source LIKE 'issue:%' ORDER BY created_at DESC")}
+    if path=='/api/master/work/proposals':
+        sync_work(); return 200,{'items':q("SELECT * FROM proposals WHERE target LIKE 'task:%' ORDER BY created_at DESC")}
+    if path=='/api/master/work/summary':
+        sync_work(); return 200,work_summary()
     if path=='/api/master/dnt': return 200,load_json(DEV_DATA/'do-not-touch-yet.json',{})
     if path=='/api/master/ai':
         return 200,{'mode':'proposal_only','execution_enabled':False,'flow':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('ai_flow'),'handoffs':load_json(DEV_DATA/'ai-handoff-boundary.json',{}).get('handoff_steps',[]),'queue':load_json(DEV_DATA/'ai-review-queue.json',{}),'proposals':q('SELECT * FROM proposals ORDER BY created_at DESC')}
@@ -163,8 +499,8 @@ class H(BaseHTTPRequestHandler):
             # request against a relative string because Docker/runtime cwd changes
             # can make an otherwise valid asset appear to be missing.
             rel = u.path[len('/assets/'):].lstrip('/')
-            p = (WEB / rel).resolve()
-            if WEB.resolve() in p.parents and p.is_file():
+            p = (ASSETS / rel).resolve()
+            if ASSETS.resolve() in p.parents and p.is_file():
                 raw=p.read_bytes()
                 types={'.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.ico':'image/x-icon','.svg':'image/svg+xml'}
                 ct=types.get(p.suffix.lower(),'application/octet-stream')

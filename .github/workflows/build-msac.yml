@@ -29,14 +29,35 @@ jobs:
           unzip -q msac-src.zip -d msac
           sed -i 's/import android.app\.\*;import android.os\.\*;/import android.app.*;import android.app.job.*;import android.os.*;/' msac/app/src/main/java/com/msc/msac/MainActivity.java
       - name: Build signed debug APK
-        run: gradle --no-daemon -p msac :app:assembleDebug
+        id: compile
+        shell: bash
+        run: |
+          set +e
+          gradle --no-daemon -p msac :app:assembleDebug > build.log 2>&1
+          code=$?
+          grep -E -C 4 'error:|FAILURE:|What went wrong|Execution failed|cannot find symbol|incompatible types|does not exist' build.log > compile-errors.txt || true
+          cat compile-errors.txt
+          exit $code
+      - name: Upload compiler diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSAC-compiler-diagnostics
+          path: |
+            build.log
+            compile-errors.txt
+          if-no-files-found: warn
+          retention-days: 2
       - name: Verify APK
+        if: success()
         run: |
           test -f msac/app/build/outputs/apk/debug/app-debug.apk
           $ANDROID_HOME/build-tools/36.0.0/apksigner verify --verbose msac/app/build/outputs/apk/debug/app-debug.apk
           cp msac/app/build/outputs/apk/debug/app-debug.apk MSAC-Galaxy-Z-Fold7.apk
           sha256sum MSAC-Galaxy-Z-Fold7.apk > MSAC-Galaxy-Z-Fold7.apk.sha256
-      - uses: actions/upload-artifact@v4
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
         with:
           name: MSAC-Galaxy-Z-Fold7-APK
           path: |

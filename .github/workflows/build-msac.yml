@@ -43,3 +43,4 @@ jobs:
             MSAC-Galaxy-Z-Fold7.apk.sha256
           if-no-files-found: error
           retention-days: 7
+# retrigger after chunked source repair

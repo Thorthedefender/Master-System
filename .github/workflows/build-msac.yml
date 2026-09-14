@@ -27,6 +27,7 @@ jobs:
           unzip -t msac-src.zip
           mkdir -p msac
           unzip -q msac-src.zip -d msac
+          sed -i 's/import android.app\.\*;import android.os\.\*;/import android.app.*;import android.app.job.*;import android.os.*;/' msac/app/src/main/java/com/msc/msac/MainActivity.java
       - name: Build signed debug APK
         run: gradle --no-daemon -p msac :app:assembleDebug
       - name: Verify APK
@@ -43,4 +44,3 @@ jobs:
             MSAC-Galaxy-Z-Fold7.apk.sha256
           if-no-files-found: error
           retention-days: 7
-# retrigger after chunked source repair

@@ -21,8 +21,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.6.0'
-      - name: Unpack MSAC source
-        run: mkdir -p msac && unzip -q msac-src.zip -d msac
+      - name: Reconstruct and verify MSAC source
+        run: |
+          cat msac-src.b64.00 msac-src.b64.01 msac-src.b64.02 msac-src.b64.03 | base64 -d > msac-src.zip
+          unzip -t msac-src.zip
+          mkdir -p msac
+          unzip -q msac-src.zip -d msac
       - name: Build signed debug APK
         run: gradle --no-daemon -p msac :app:assembleDebug
       - name: Verify APK

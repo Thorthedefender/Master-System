@@ -27,6 +27,7 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private TextView status;
     private SharedPreferences prefs;
+    private boolean mainFrameFailed = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,7 +61,11 @@ public class MainActivity extends Activity {
 
         Button reload = new Button(this);
         reload.setText("Reload");
-        reload.setOnClickListener(v -> webView.reload());
+        reload.setOnClickListener(v -> {
+            mainFrameFailed = false;
+            status.setText("Connecting…");
+            webView.reload();
+        });
         bar.addView(reload);
 
         Button server = new Button(this);
@@ -99,10 +104,16 @@ public class MainActivity extends Activity {
         });
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
-                status.setText("Connected · " + url.replace("http://", "").replace("https://", ""));
+                if (!mainFrameFailed) {
+                    status.setText("Connected · " + url.replace("http://", "").replace("https://", ""));
+                }
             }
+
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) status.setText("Connection failed · check server address and Wi-Fi");
+                if (request.isForMainFrame()) {
+                    mainFrameFailed = true;
+                    status.setText("Connection failed · " + error.getDescription());
+                }
             }
         });
         root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -112,7 +123,7 @@ public class MainActivity extends Activity {
     private void showServerDialog(boolean required) {
         EditText input = new EditText(this);
         input.setSingleLine(true);
-        input.setHint("http://192.168.1.100:8000/master");
+        input.setHint("http://192.168.1.100:8010/msc");
         String current = prefs.getString(KEY_URL, "");
         if (current != null && !current.isEmpty()) input.setText(current);
         int pad = dp(20);
@@ -121,8 +132,8 @@ public class MainActivity extends Activity {
         wrap.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
-            .setTitle("Master System server")
-            .setMessage("Enter the address of the computer running Master System. Your phone and computer should be on the same network.")
+            .setTitle("MSC server")
+            .setMessage("Enter the complete MSC address exactly as it should be opened, including its path (for example /msc). Your phone and computer should be on the same network.")
             .setView(wrap)
             .setPositiveButton("Connect", null);
         if (!required) b.setNegativeButton("Cancel", null);
@@ -145,14 +156,17 @@ public class MainActivity extends Activity {
         String s = value == null ? "" : value.trim();
         if (s.isEmpty()) return "";
         if (!s.startsWith("http://") && !s.startsWith("https://")) s = "http://" + s;
-        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        if (!s.endsWith("/master")) s += "/master";
+        while (s.endsWith("/") && s.length() > "http://x".length()) {
+            s = s.substring(0, s.length() - 1);
+        }
         return s;
     }
 
     private void load(String url) {
+        String normalized = normalize(url);
+        mainFrameFailed = false;
         status.setText("Connecting…");
-        webView.loadUrl(normalize(url));
+        webView.loadUrl(normalized);
     }
 
     @Override public void onBackPressed() {

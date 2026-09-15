@@ -12,9 +12,12 @@ services:
       MASTER_PORT: 8000
       MASTER_DATA_DIR: /data
       MASTER_INGEST_URL: http://msc-ingest-node:8085
+      MASTER_SANDBOX_URL: http://msc-receipt-sandbox:8090
       MASTER_INGEST_PROXY_MAX_BODY: '${MASTER_INGEST_PROXY_MAX_BODY:-67108864}'
     depends_on:
       msc-ingest-node:
+        condition: service_healthy
+      msc-receipt-sandbox:
         condition: service_healthy
 
   msc-ingest-node:
@@ -31,14 +34,40 @@ services:
       MSC_INGEST_MAX_UPLOAD_BYTES: '${MSC_INGEST_MAX_UPLOAD_BYTES:-67108864}'
       MSC_INGEST_DELIVERY_MAX_BYTES: '${MSC_INGEST_DELIVERY_MAX_BYTES:-8388608}'
       MSC_INGEST_DELIVERY_TIMEOUT_SECONDS: '${MSC_INGEST_DELIVERY_TIMEOUT_SECONDS:-10}'
-      MSC_INGEST_PERSON_STORE_URL: '${MSC_INGEST_PERSON_STORE_URL:-}'
-      MSC_INGEST_GROWTH_URL: '${MSC_INGEST_GROWTH_URL:-}'
-      MSC_INGEST_KNOWLEDGE_URL: '${MSC_INGEST_KNOWLEDGE_URL:-}'
-      MSC_INGEST_CALIBRATION_CANDIDATE_URL: '${MSC_INGEST_CALIBRATION_CANDIDATE_URL:-}'
-      MSC_INGEST_ARCHIVE_URL: '${MSC_INGEST_ARCHIVE_URL:-}'
+      # Repository/dev defaults point at the isolated non-authoritative receipt sandbox.
+      # Set any variable explicitly to replace that adapter with a real destination API.
+      MSC_INGEST_PERSON_STORE_URL: '${MSC_INGEST_PERSON_STORE_URL:-http://msc-receipt-sandbox:8090/ingest/person-store}'
+      MSC_INGEST_GROWTH_URL: '${MSC_INGEST_GROWTH_URL:-http://msc-receipt-sandbox:8090/ingest/growth-engine}'
+      MSC_INGEST_KNOWLEDGE_URL: '${MSC_INGEST_KNOWLEDGE_URL:-http://msc-receipt-sandbox:8090/ingest/knowledge-fabric}'
+      MSC_INGEST_CALIBRATION_CANDIDATE_URL: '${MSC_INGEST_CALIBRATION_CANDIDATE_URL:-http://msc-receipt-sandbox:8090/ingest/calibration-candidate-registry}'
+      MSC_INGEST_ARCHIVE_URL: '${MSC_INGEST_ARCHIVE_URL:-http://msc-receipt-sandbox:8090/ingest/project-artifact-archive}'
     volumes:
       - '${MSC_INGEST_DROP_HOST:-./runtime/ingest-drop}:/drop:ro'
       - msc_ingest_data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+    depends_on:
+      msc-receipt-sandbox:
+        condition: service_healthy
+
+  msc-receipt-sandbox:
+    build:
+      context: .
+      dockerfile: docker/msc-receipt-sandbox/Dockerfile
+    environment:
+      MSC_SANDBOX_HOST: 0.0.0.0
+      MSC_SANDBOX_PORT: 8090
+      MSC_SANDBOX_DATA_DIR: /data
+      MSC_SANDBOX_MAX_BODY_BYTES: '${MSC_SANDBOX_MAX_BODY_BYTES:-12582912}'
+    volumes:
+      - msc_receipt_sandbox_data:/data
     read_only: true
     tmpfs:
       - /tmp
@@ -52,3 +81,4 @@ services:
 volumes:
   master_state:
   msc_ingest_data:
+  msc_receipt_sandbox_data:

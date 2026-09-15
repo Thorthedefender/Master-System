@@ -1,0 +1,50 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "msc-node-inspector-v0.1",
+  "route": "/master/node",
+  "title": "MSC Node Inspector",
+  "status": "implemented",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "page_role": "reusable live drill-down surface for system, adapter, and person nodes",
+  "public_facing": false,
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/node/index.html",
+    "client": "apps/master-system/web/assets/node.js",
+    "server": "server_integrated.py"
+  },
+  "supported_nodes": [
+    "master",
+    "ingest",
+    "people",
+    "person",
+    "adapters",
+    "adapter",
+    "sandbox",
+    "connector"
+  ],
+  "visual_layers": [
+    "node health/state pill",
+    "node-scoped metric cards",
+    "inputs to node to outputs flow",
+    "runtime fact grid",
+    "capability cards",
+    "child entity drill-down",
+    "recent activity trace"
+  ],
+  "interactions": [
+    "manual refresh",
+    "15 second auto refresh",
+    "node-specific safe primary action",
+    "open full subsystem surface",
+    "drill from adapter registry into individual adapter nodes",
+    "drill from person routing inventory into individual person nodes"
+  ],
+  "safety_boundary": [
+    "No direct database access",
+    "No arbitrary shell execution",
+    "Connector inspector performs no connector API probes or mutations while paused",
+    "Node actions use existing explicit HTTP APIs only",
+    "Unavailable subsystems render degraded state instead of fabricated health"
+  ]
+}

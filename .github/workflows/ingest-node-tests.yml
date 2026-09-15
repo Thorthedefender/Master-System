@@ -1,0 +1,38 @@
+name: Ingest Node Tests
+
+on:
+  push:
+    branches:
+      - msc-ingest-node-v01
+    paths:
+      - "services/ingest/**"
+      - "docker/msc-ingest/**"
+      - "docker/compose/msc.ingest.fragment.yml"
+      - "tests/ingest/**"
+      - ".github/workflows/ingest-node-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile ingest modules
+        run: python -m compileall -q services/ingest
+
+      - name: Run ingest tests
+        run: python -m unittest discover -s tests/ingest -p "test_*.py" -v
+
+      - name: Build ingest image
+        run: docker build -f docker/msc-ingest/Dockerfile -t msc-ingest-node:test .

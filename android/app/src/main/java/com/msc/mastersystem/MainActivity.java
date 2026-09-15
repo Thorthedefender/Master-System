@@ -172,6 +172,15 @@ public class MainActivity extends Activity {
                 }
             }
         });
+        webView.setDownloadListener((url, userAgent, contentDisposition, mimeType, contentLength) -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                startActivity(Intent.createChooser(intent, "Download MSC update"));
+                status.setText("Opening verified update download…");
+            } catch (Exception e) {
+                status.setText("Download handoff failed · " + e.getMessage());
+            }
+        });
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public void onPageFinished(WebView view, String url) {
@@ -315,10 +324,13 @@ public class MainActivity extends Activity {
                 JSONObject payload = new JSONObject(text.toString());
                 JSONObject manifest = payload.optJSONObject("manifest");
                 JSONObject android = manifest == null ? null : manifest.optJSONObject("android");
+                JSONObject clients = payload.optJSONObject("clients");
+                JSONObject staged = clients == null ? null : clients.optJSONObject("android");
                 String latest = android == null ? BuildConfig.VERSION_NAME : android.optString("version", BuildConfig.VERSION_NAME);
                 boolean available = isNewerVersion(latest, BuildConfig.VERSION_NAME);
+                boolean stagedReady = staged != null && staged.optBoolean("available", false) && isNewerVersion(staged.optString("version", latest), BuildConfig.VERSION_NAME);
                 runOnUiThread(() -> {
-                    updateStatus.setText(available ? "Update v" + latest + " ›" : "App v" + BuildConfig.VERSION_NAME);
+                    updateStatus.setText(available ? (stagedReady ? "Update v" + latest + " ready ›" : "Update v" + latest + " ›") : "App v" + BuildConfig.VERSION_NAME);
                     updateStatus.setTextColor(available ? Color.rgb(246, 196, 83) : Color.rgb(110, 231, 249));
                     updateStatus.setOnClickListener(v -> load(updateCenterPageUrl(normalized)));
                 });

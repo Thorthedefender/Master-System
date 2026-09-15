@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - msc-android-round-sync
+      - msc-ui-update-round-v02
       - main
     paths:
       - 'android/**'
+      - 'config/msc-update-manifest.json'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
@@ -39,20 +41,20 @@ jobs:
         run: |
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee ../MSC-Control-Center-v1.1.0.signature.txt
+          "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk | tee ../MSC-Control-Center-v1.2.0.signature.txt
 
       - name: Prepare named APK and checksum
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk ../MSC-Control-Center-v1.1.0.apk
-          sha256sum ../MSC-Control-Center-v1.1.0.apk > ../MSC-Control-Center-v1.1.0.apk.sha256
+          cp app/build/outputs/apk/debug/app-debug.apk ../MSC-Control-Center-v1.2.0.apk
+          sha256sum ../MSC-Control-Center-v1.2.0.apk > ../MSC-Control-Center-v1.2.0.apk.sha256
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: MSC-Control-Center-v1.1.0
+          name: MSC-Control-Center-v1.2.0
           path: |
-            MSC-Control-Center-v1.1.0.apk
-            MSC-Control-Center-v1.1.0.apk.sha256
-            MSC-Control-Center-v1.1.0.signature.txt
+            MSC-Control-Center-v1.2.0.apk
+            MSC-Control-Center-v1.2.0.apk.sha256
+            MSC-Control-Center-v1.2.0.signature.txt
           if-no-files-found: error
           retention-days: 30

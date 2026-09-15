@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Master System — Ingest Queue</title>
+<link rel="stylesheet" href="/assets/master.css">
+<style>
+  .ingest-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+  .ingest-head h1{margin:.1rem 0 .4rem;font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.05em}
+  .mode{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--warn);display:inline-block;margin-right:6px}
+  .dot.live{background:var(--good)}
+  .queue{display:grid;gap:8px}
+  .queue-row{width:100%;text-align:left;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,.8fr) auto;gap:10px;align-items:center;padding:13px;border:1px solid var(--line);border-radius:14px;background:#0b1320;color:var(--text);cursor:pointer}
+  .queue-row:hover,.queue-row.active{border-color:var(--accent);background:#0e1b2b}
+  .queue-row small{display:block;color:var(--muted)}
+  .badge{display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:999px;padding:4px 8px;font-size:.75rem;white-space:nowrap}
+  .badge.good{color:var(--good);border-color:#285c43}.badge.warn{color:var(--warn);border-color:#6b5727}.badge.bad{color:var(--bad);border-color:#6b3340}
+  .inspect{display:grid;grid-template-columns:150px 1fr;gap:7px 12px;margin:12px 0}.inspect dt{color:var(--muted)}.inspect dd{margin:0;overflow-wrap:anywhere}
+  .hash{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.8rem}
+  .artifact-list{display:grid;gap:7px;margin-top:10px}.artifact{padding:10px;border:1px solid var(--line);border-radius:12px;background:#08111d;cursor:pointer}.artifact.active{border-color:var(--accent)}
+  .audit{max-height:250px;overflow:auto}.audit .item{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.8rem}
+  .quiet{color:var(--muted)}.hidden{display:none!important}
+  @media(max-width:700px){.ingest-head{display:block}.queue-row{grid-template-columns:1fr auto}.queue-row .source-project{grid-column:1/-1}.inspect{grid-template-columns:1fr}.inspect dt{margin-top:6px}}
+</style>
+</head>
+<body>
+<div class="shell" data-route="/master/ingest" data-mode="stage-only">
+  <header class="top">
+    <div class="brand">MASTER SYSTEM<small>Ingest boundary · stage / review / handoff</small></div>
+    <div class="pill" id="runtime-pill"><span class="dot" id="mode-dot"></span><span id="mode-label">fixture</span></div>
+  </header>
+
+  <nav class="mainnav">
+    <a href="/master">Home</a>
+    <a href="/master/dashboard">Dashboard</a>
+    <a class="active" href="/master/ingest">Ingest</a>
+    <a href="/master/audit">Audit</a>
+  </nav>
+
+  <section class="hero">
+    <div class="ingest-head">
+      <div>
+        <div class="label">Controlled file-drop boundary</div>
+        <h1>Ingest Queue</h1>
+        <p>Inspect what MSC found, confirm who it belongs to, reroute when needed, and approve only the staged handoff. This surface never writes directly into a person's database, calibration state, or another authoritative store.</p>
+      </div>
+      <div class="mode">
+        <button class="btn primary" id="refresh">Refresh</button>
+        <button class="btn" id="scan">Scan drop</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="grid" aria-label="Ingest queue counts">
+    <div class="card"><div class="label">File drops</div><div class="value" id="jobs-total">—</div></div>
+    <div class="card"><div class="label">Auto-staged</div><div class="value ok" id="auto-stage">—</div></div>
+    <div class="card"><div class="label">Review required</div><div class="value warn" id="review-required">—</div></div>
+    <div class="card"><div class="label">Quarantine</div><div class="value" id="quarantine">—</div></div>
+  </section>
+
+  <section class="section two">
+    <div class="card">
+      <div class="label">Staged sources</div>
+      <h2>Queue</h2>
+      <div class="queue" id="queue"></div>
+    </div>
+
+    <div class="card">
+      <div class="label">Selected source</div>
+      <h2 id="job-title">Nothing selected</h2>
+      <dl class="inspect" id="job-inspector"></dl>
+      <div class="label">Artifacts</div>
+      <div class="artifact-list" id="artifacts"></div>
+    </div>
+  </section>
+
+  <section class="section two">
+    <div class="card">
+      <div class="label">Artifact inspector</div>
+      <h2 id="artifact-title">Select an artifact</h2>
+      <dl class="inspect" id="artifact-inspector"></dl>
+      <div class="actions" id="review-actions">
+        <button class="btn primary" id="approve" disabled>Approve handoff</button>
+        <button class="btn" id="reroute" disabled>Reroute</button>
+        <button class="btn danger" id="reject" disabled>Reject</button>
+      </div>
+      <p class="quiet" id="decision-note">Approval means ready for a downstream importer. It is not a database write.</p>
+    </div>
+
+    <div class="card">
+      <div class="label">Trace</div>
+      <h2>Audit events</h2>
+      <div class="list audit" id="audit"></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="notice"><b>Safety invariant:</b> this UI can classify, stage, review, reroute, reject, and produce a handoff envelope. Authoritative downstream writes remain disabled until a destination adapter validates its own contract and returns a receipt.</div>
+  </section>
+
+  <div class="footer" id="status">Loading ingest fixture…</div>
+</div>
+
+<script>
+(() => {
+  const FIXTURE_URL = '/fixtures/msc-ingest-control-center-v1.json';
+  const API = '/api/ingest';
+  let state = { mode: 'fixture', summary: {}, jobs: [], events: [], selectedJob: null, selectedArtifact: null };
+
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
+  const dispositionClass = d => d === 'AUTO_STAGE' || d === 'APPROVED_FOR_DOWNSTREAM_IMPORT' ? 'good' : d === 'QUARANTINE' || d === 'REJECTED' ? 'bad' : 'warn';
+  const setStatus = message => $('status').textContent = message;
+
+  function setMode(mode) {
+    state.mode = mode;
+    $('mode-label').textContent = mode === 'live' ? 'live ingest API' : 'fixture mode';
+    $('mode-dot').classList.toggle('live', mode === 'live');
+    $('scan').disabled = mode !== 'live';
+  }
+
+  async function request(url, options = {}) {
+    const response = await fetch(url, {cache:'no-store', ...options});
+    if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+    return response.json();
+  }
+
+  async function loadFixture() {
+    const fixture = await request(FIXTURE_URL);
+    state.summary = fixture.summary || {};
+    state.jobs = fixture.jobs || [];
+    state.events = fixture.events || [];
+    setMode('fixture');
+    setStatus('Fixture mode: interactions are local browser simulation only. No runtime data is changed.');
+  }
+
+  async function loadLive() {
+    const [summary, jobs] = await Promise.all([
+      request(`${API}/summary`),
+      request(`${API}/jobs?limit=100`)
+    ]);
+    state.summary = summary.queue || {};
+    state.jobs = jobs.jobs || [];
+    state.events = [];
+    setMode('live');
+    setStatus('Live ingest API connected. Review actions are audit-recorded; downstream writes remain disabled.');
+  }
+
+  async function refresh({preferLive = true} = {}) {
+    const priorJob = state.selectedJob?.id;
+    const priorArtifact = state.selectedArtifact?.id;
+    try {
+      if (!preferLive) throw new Error('fixture requested');
+      await loadLive();
+    } catch (error) {
+      await loadFixture();
+    }
+    render();
+    if (priorJob) selectJob(priorJob, priorArtifact);
+  }
+
+  function count(summary, ...keys) {
+    for (const key of keys) if (summary[key] !== undefined) return summary[key];
+    return 0;
+  }
+
+  function renderCounts() {
+    $('jobs-total').textContent = count(state.summary, 'jobs_total');
+    $('auto-stage').textContent = count(state.summary, 'artifacts_auto_stage');
+    $('review-required').textContent = count(state.summary, 'artifacts_review_required');
+    $('quarantine').textContent = count(state.summary, 'artifacts_quarantine');
+  }
+
+  function renderQueue() {
+    const root = $('queue');
+    root.innerHTML = '';
+    if (!state.jobs.length) {
+      root.innerHTML = '<div class="quiet">No ingest jobs yet.</div>';
+      return;
+    }
+    for (const job of state.jobs) {
+      const button = document.createElement('button');
+      button.className = `queue-row${state.selectedJob?.id === job.id ? ' active' : ''}`;
+      const artifactCount = job.artifact_count ?? job.artifacts?.length ?? job.summary?.artifact_count ?? 0;
+      button.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(artifactCount)} artifact(s) · ${esc(job.status)}</small></span><span class="source-project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
+      button.addEventListener('click', () => selectJob(job.id));
+      root.appendChild(button);
+    }
+  }
+
+  async function hydrateLiveJob(job) {
+    if (state.mode !== 'live') return job;
+    const response = await request(`${API}/jobs/${encodeURIComponent(job.id)}`);
+    return response.job || job;
+  }
+
+  async function selectJob(jobId, artifactId = null) {
+    let job = state.jobs.find(j => j.id === jobId);
+    if (!job) return;
+    try { job = await hydrateLiveJob(job); } catch (error) { setStatus(`Could not load job detail: ${error.message}`); }
+    state.selectedJob = job;
+    state.selectedArtifact = null;
+    renderQueue();
+    renderJob();
+    await loadEvents(job.id);
+    if (artifactId) selectArtifact(artifactId);
+    else if (job.artifacts?.length) selectArtifact(job.artifacts[0].id);
+  }
+
+  async function loadEvents(jobId) {
+    if (state.mode === 'live') {
+      try {
+        const payload = await request(`${API}/events?job_id=${encodeURIComponent(jobId)}`);
+        state.events = payload.events || [];
+      } catch (error) {
+        state.events = [];
+      }
+    }
+    renderAudit();
+  }
+
+  function renderJob() {
+    const job = state.selectedJob;
+    if (!job) return;
+    $('job-title').textContent = job.source_name || job.id;
+    $('job-inspector').innerHTML = [
+      ['Project', job.source_project],
+      ['Job ID', job.id],
+      ['Status', job.status],
+      ['Disposition', job.disposition],
+      ['Source hash', `<span class="hash">${esc(job.source_sha256)}</span>`]
+    ].map(([k,v]) => `<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+
+    const root = $('artifacts');
+    root.innerHTML = '';
+    for (const artifact of job.artifacts || []) {
+      const div = document.createElement('div');
+      div.className = `artifact${state.selectedArtifact?.id === artifact.id ? ' active' : ''}`;
+      div.innerHTML = `<strong>${esc(artifact.relative_path)}</strong><small class="quiet">${esc(artifact.domain)} · ${esc(artifact.person_ref || 'unassigned')} · ${esc(artifact.disposition)}</small>`;
+      div.addEventListener('click', () => selectArtifact(artifact.id));
+      root.appendChild(div);
+    }
+  }
+
+  async function selectArtifact(artifactId) {
+    let artifact = state.selectedJob?.artifacts?.find(a => a.id === artifactId);
+    if (!artifact) return;
+    if (state.mode === 'live') {
+      try {
+        const payload = await request(`${API}/artifacts/${encodeURIComponent(artifactId)}`);
+        artifact = payload.artifact || artifact;
+      } catch (error) {
+        setStatus(`Could not load artifact detail: ${error.message}`);
+      }
+    }
+    state.selectedArtifact = artifact;
+    renderJob();
+    renderArtifact();
+  }
+
+  function renderArtifact() {
+    const a = state.selectedArtifact;
+    const enabled = Boolean(a);
+    for (const id of ['approve','reroute','reject']) $(id).disabled = !enabled || a?.status === 'REJECTED';
+    if (!a) return;
+    $('artifact-title').textContent = a.relative_path || a.id;
+    $('artifact-inspector').innerHTML = [
+      ['Type', a.artifact_type],
+      ['Domain', a.domain],
+      ['Person', a.effective_person_ref ?? a.person_ref ?? 'unassigned'],
+      ['Confidence', a.confidence],
+      ['Status', a.status],
+      ['Disposition', a.disposition],
+      ['Proposed route', `<span class="hash">${esc(a.proposed_route)}</span>`],
+      ['Effective route', `<span class="hash">${esc(a.effective_route || a.proposed_route)}</span>`],
+      ['Reason', a.reason],
+      ['SHA-256', `<span class="hash">${esc(a.sha256)}</span>`]
+    ].map(([k,v]) => `<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+  }
+
+  function renderAudit() {
+    const root = $('audit');
+    const events = state.events.filter(e => !state.selectedJob || e.job_id === state.selectedJob.id);
+    root.innerHTML = events.length ? events.map(e => `<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')}<br>${esc(e.artifact_id || e.job_id || '')}</span></div>`).join('') : '<div class="quiet">No audit events loaded.</div>';
+  }
+
+  function render() {
+    renderCounts();
+    renderQueue();
+    if (!state.selectedJob) {
+      $('job-title').textContent = 'Nothing selected';
+      $('job-inspector').innerHTML = '';
+      $('artifacts').innerHTML = '';
+      $('artifact-title').textContent = 'Select an artifact';
+      $('artifact-inspector').innerHTML = '';
+      state.selectedArtifact = null;
+      for (const id of ['approve','reroute','reject']) $(id).disabled = true;
+    }
+    renderAudit();
+  }
+
+  function fixtureDecision(action, route = null, personRef = undefined) {
+    const a = state.selectedArtifact;
+    if (!a) return;
+    if (action === 'reroute') {
+      a.effective_route = route;
+      if (personRef !== undefined && personRef !== '') a.effective_person_ref = personRef;
+      a.disposition = 'REVIEW_REQUIRED';
+      a.status = 'STAGED';
+    } else if (action === 'approve') {
+      a.status = 'APPROVED';
+      a.disposition = 'APPROVED_FOR_DOWNSTREAM_IMPORT';
+    } else {
+      a.status = 'REJECTED';
+      a.disposition = 'REJECTED';
+    }
+    state.events.unshift({job_id: state.selectedJob.id, artifact_id:a.id, event_type:`FIXTURE_${action.toUpperCase()}`, created_at:new Date().toISOString()});
+    renderArtifact();
+    renderJob();
+    renderAudit();
+    setStatus(`Fixture simulation: ${action} recorded only in this browser session.`);
+  }
+
+  async function decide(action) {
+    const a = state.selectedArtifact;
+    if (!a) return;
+    let route = null, personRef;
+    if (action === 'reroute') {
+      route = prompt('Effective route', a.effective_route || a.proposed_route);
+      if (!route) return;
+      personRef = prompt('Person reference (leave unchanged if correct)', a.effective_person_ref ?? a.person_ref ?? '');
+    }
+
+    if (state.mode === 'fixture') {
+      fixtureDecision(action, route, personRef);
+      return;
+    }
+
+    const payload = {action, actor:'control-center'};
+    if (route) payload.route = route;
+    if (personRef !== undefined) payload.person_ref = personRef;
+    try {
+      const result = await request(`${API}/artifacts/${encodeURIComponent(a.id)}/decision`, {
+        method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)
+      });
+      state.selectedArtifact = result.artifact;
+      setStatus(`Live decision recorded: ${action}. No authoritative downstream write performed.`);
+      await refresh();
+      await selectJob(state.selectedJob.id, a.id);
+    } catch (error) {
+      setStatus(`Decision failed: ${error.message}`);
+    }
+  }
+
+  $('refresh').addEventListener('click', () => refresh());
+  $('scan').addEventListener('click', async () => {
+    if (state.mode !== 'live') return;
+    try {
+      const result = await request(`${API}/scan`, {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'});
+      setStatus(`Scan completed: ${(result.processed || []).length} source(s) processed.`);
+      await refresh();
+    } catch (error) { setStatus(`Scan failed: ${error.message}`); }
+  });
+  $('approve').addEventListener('click', () => decide('approve'));
+  $('reroute').addEventListener('click', () => decide('reroute'));
+  $('reject').addEventListener('click', () => decide('reject'));
+
+  refresh().catch(error => setStatus(`Unable to load ingest UI: ${error.message}`));
+})();
+</script>
+</body>
+</html>

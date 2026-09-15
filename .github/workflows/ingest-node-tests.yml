@@ -34,6 +34,8 @@ on:
       - "apps/master-system/route-contracts/node-route.json"
       - "apps/master-system/route-contracts/people-route.json"
       - "apps/master-system/route-contracts/handoff-lab-route.json"
+      - "apps/master-system/route-contracts/updates-route.json"
+      - "apps/master-system/route-contracts/push-updates-policy.json"
       - "config/msc-update-manifest.json"
       - "ops/auto-update/**"
       - "server_integrated.py"

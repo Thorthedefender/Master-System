@@ -36,9 +36,13 @@ def normalize_url(value: str) -> str:
     return text
 
 
-def update_status_url(server_url: str) -> str:
+def absolute_server_url(server_url: str, path: str) -> str:
     parsed = urllib.parse.urlparse(normalize_url(server_url))
-    return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, "/api/update/status", "", "", ""))
+    return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, path, "", "", ""))
+
+
+def update_status_url(server_url: str) -> str:
+    return absolute_server_url(server_url, "/api/update/status")
 
 
 def version_tuple(value: str) -> tuple[int, ...]:
@@ -52,6 +56,7 @@ def version_tuple(value: str) -> tuple[int, ...]:
 
 
 def client_update_status(server_url: str, timeout: float = 3.0) -> dict[str, object]:
+    server_url = normalize_url(server_url)
     url = update_status_url(server_url)
     request = urllib.request.Request(
         url,
@@ -62,15 +67,24 @@ def client_update_status(server_url: str, timeout: float = 3.0) -> dict[str, obj
         with urllib.request.urlopen(request, timeout=timeout) as response:
             payload = json.loads(response.read().decode("utf-8"))
     except Exception as exc:
-        return {"ok": False, "current": APP_VERSION, "available": False, "error": str(exc), "url": url}
+        return {"ok": False, "current": APP_VERSION, "available": False, "artifact_ready": False, "error": str(exc), "url": url}
     latest = str(((payload.get("manifest") or {}).get("desktop") or {}).get("version") or APP_VERSION)
+    artifact = ((payload.get("clients") or {}).get("desktop") or {})
+    artifact_version = str(artifact.get("version") or latest)
+    artifact_ready = bool(artifact.get("available")) and version_tuple(artifact_version) > version_tuple(APP_VERSION)
+    download_path = str(artifact.get("download_url") or "")
     return {
         "ok": True,
         "current": APP_VERSION,
         "latest": latest,
         "available": version_tuple(latest) > version_tuple(APP_VERSION),
+        "artifact_ready": artifact_ready,
+        "artifact_version": artifact_version if artifact.get("available") else None,
+        "download_url": absolute_server_url(server_url, download_path) if download_path.startswith("/") else None,
+        "sha256": artifact.get("sha256") if artifact.get("available") else None,
+        "size_bytes": artifact.get("size_bytes") if artifact.get("available") else None,
         "url": url,
-        "update_center": urllib.parse.urlunparse((urllib.parse.urlparse(server_url).scheme, urllib.parse.urlparse(server_url).netloc, "/master/updates", "", "", "")),
+        "update_center": absolute_server_url(server_url, "/master/updates"),
     }
 
 
@@ -139,7 +153,7 @@ const box=document.getElementById('server'), msg=document.getElementById('messag
 async function connect(){msg.className='';msg.textContent='Checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}
 function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}
 async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}
-async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?`Desktop update available · ${r.current} → ${r.latest}`:`Desktop is current · ${r.current}`;}
+async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest} · binary not staged yet`):`Desktop is current · ${r.current}`;}
 box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
 </script>
 </body>
@@ -175,13 +189,15 @@ class Bridge:
         try:
             return client_update_status(normalize_url(value))
         except Exception as exc:
-            return {"ok": False, "current": APP_VERSION, "available": False, "error": str(exc)}
+            return {"ok": False, "current": APP_VERSION, "available": False, "artifact_ready": False, "error": str(exc)}
 
 
 def startup_probe(window: webview.Window, url: str) -> None:
     status = client_update_status(url)
-    if status.get("ok") and status.get("available"):
-        window.set_title(f"{APP_NAME} · update {status.get('latest')} available")
+    if status.get("ok") and status.get("artifact_ready"):
+        window.set_title(f"{APP_NAME} · update {status.get('artifact_version')} ready")
+    elif status.get("ok") and status.get("available"):
+        window.set_title(f"{APP_NAME} · update {status.get('latest')} listed")
     else:
         window.set_title(f"{APP_NAME} · v{APP_VERSION}")
 
@@ -197,6 +213,7 @@ def main() -> None:
         assert normalize_url("127.0.0.1:8010/msc") == DEFAULT_URL
         assert normalize_url(DEFAULT_URL + "/") == DEFAULT_URL
         assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
+        assert absolute_server_url(DEFAULT_URL, "/api/update/download/desktop") == "http://127.0.0.1:8010/api/update/download/desktop"
         assert version_tuple("1.2.0") > version_tuple("1.1.9")
         config_path().parent.mkdir(parents=True, exist_ok=True)
         return

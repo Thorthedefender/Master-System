@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, urlparse
 import msc_ingest_node as runtime
 from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
 from msc_ingest_review import IngestReview
+from msc_ingest_upload import UploadError, UploadTooLarge, receive_upload
 
 
 REVIEW = IngestReview(runtime.STORE)
@@ -46,9 +47,9 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
 
 
 class Handler(runtime.Handler):
-    """v0.3 review + receipt-driven downstream handoff API."""
+    """v0.4 upload + review + receipt-driven downstream handoff API."""
 
-    server_version = "MSCIngest/0.3"
+    server_version = "MSCIngest/0.4"
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -62,11 +63,12 @@ class Handler(runtime.Handler):
                 {
                     "ok": True,
                     "service": "msc-ingest-node",
-                    "version": "0.3.0",
+                    "version": "0.4.0",
                     "drop_dir": str(runtime.DROP_DIR),
                     "data_dir": str(runtime.DATA_DIR),
                     "queue": runtime.STORE.queue_counts(),
                     "adapters": adapter_status(),
+                    "upload_enabled": True,
                     "authoritative_writes": False,
                 },
             )
@@ -207,10 +209,42 @@ class Handler(runtime.Handler):
         status = HTTPStatus.OK if result.get("ok") else HTTPStatus.CONFLICT
         self._send(status, result)
 
+    def _upload(self, query: dict[str, list[str]]) -> None:
+        filename = query.get("filename", [""])[0]
+        try:
+            content_length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid Content-Length"})
+            return
+
+        try:
+            result = receive_upload(
+                runtime,
+                self.rfile,
+                content_length=content_length,
+                filename=filename,
+            )
+        except UploadTooLarge as exc:
+            self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "upload_too_large", "detail": str(exc)})
+            return
+        except UploadError as exc:
+            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_upload", "detail": str(exc)})
+            return
+        except Exception as exc:
+            self._send(HTTPStatus.UNPROCESSABLE_ENTITY, {"ok": False, "error": "ingest_upload_failed", "detail": str(exc)})
+            return
+
+        self._send(HTTPStatus.OK if result.get("deduplicated") else HTTPStatus.CREATED, result)
+
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
+        query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path == "/api/ingest/upload":
+            self._upload(query)
+            return
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "promotions"]:
             action = parts[4].lower()
@@ -259,8 +293,8 @@ def main() -> None:
     server.daemon_threads = True
     server.timeout = 1
     print(
-        f"MSC Ingest Node 0.3 listening on http://{runtime.HOST}:{runtime.PORT} "
-        f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} review=enabled delivery=enabled",
+        f"MSC Ingest Node 0.4 listening on http://{runtime.HOST}:{runtime.PORT} "
+        f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} upload=enabled review=enabled delivery=enabled",
         flush=True,
     )
     try:

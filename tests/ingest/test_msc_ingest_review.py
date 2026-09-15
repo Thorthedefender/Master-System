@@ -1,0 +1,129 @@
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+INGEST_DIR = REPO_ROOT / "services" / "ingest"
+sys.path.insert(0, str(INGEST_DIR))
+
+from msc_ingest_review import IngestReview, normalize_route  # noqa: E402
+from msc_ingest_store import IngestStore  # noqa: E402
+
+
+class IngestReviewTests(unittest.TestCase):
+    def _build_store(self, root: Path) -> tuple[IngestStore, IngestReview]:
+        store = IngestStore(root / "ingest.sqlite3")
+        store.create_job(
+            job_id="ing_review_test",
+            source_name="export.zip",
+            source_path="/drop/export.zip",
+            source_sha256="a" * 64,
+            size_bytes=1024,
+            source_project="Project-X",
+        )
+        store.add_artifact(
+            {
+                "id": "art_calibration",
+                "job_id": "ing_review_test",
+                "relative_path": "calibration/new.json",
+                "sha256": "b" * 64,
+                "size_bytes": 128,
+                "media_type": "application/json",
+                "artifact_type": "calibration_candidate",
+                "domain": "calibration",
+                "person_ref": "bob",
+                "confidence": 0.95,
+                "proposed_route": "calibration/candidates/bob/new.json",
+                "disposition": "REVIEW_REQUIRED",
+                "status": "STAGED",
+                "staged_path": "/data/staged/ing_review_test/routes/calibration/candidates/bob/new.json",
+                "reason": "calibration always requires review",
+                "metadata": {},
+            }
+        )
+        store.finish_job(
+            "ing_review_test",
+            status="STAGED",
+            disposition="REVIEW_REQUIRED",
+            summary={"authoritative_write_performed": False},
+        )
+        return store, IngestReview(store)
+
+    def test_reroute_then_approve_builds_handoff_without_mutating_classifier_output(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            store, review = self._build_store(Path(td))
+
+            reroute = review.decide(
+                "art_calibration",
+                action="reroute",
+                route="people/bob/calibration/candidates/new.json",
+                actor="control-center",
+                note="person scope confirmed",
+            )
+            self.assertEqual(reroute["status"], "STAGED")
+            self.assertEqual(reroute["disposition"], "REVIEW_REQUIRED")
+            self.assertFalse(reroute["authoritative_write_performed"])
+
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(
+                artifact["proposed_route"],
+                "calibration/candidates/bob/new.json",
+            )
+            self.assertEqual(
+                artifact["effective_route"],
+                "people/bob/calibration/candidates/new.json",
+            )
+
+            approval = review.decide(
+                "art_calibration",
+                action="approve",
+                actor="control-center",
+                note="approved as candidate only",
+            )
+            self.assertEqual(approval["status"], "APPROVED")
+            self.assertEqual(
+                approval["effective_route"],
+                "people/bob/calibration/candidates/new.json",
+            )
+
+            ready = review.ready_for_promotion()
+            self.assertEqual(len(ready), 1)
+            envelope = ready[0]
+            self.assertEqual(envelope["schema"], "MSC-INGEST-PROMOTION-ENVELOPE-1.0")
+            self.assertEqual(envelope["mode"], "HANDOFF_ONLY")
+            self.assertEqual(envelope["artifact_id"], "art_calibration")
+            self.assertEqual(envelope["approval"]["effective_person_ref"], "bob")
+            self.assertEqual(
+                envelope["approval"]["effective_route"],
+                "people/bob/calibration/candidates/new.json",
+            )
+            self.assertFalse(envelope["authoritative_write_performed"])
+
+            events = store.list_events(job_id="ing_review_test")
+            review_events = [e for e in events if e["event_type"] == "ARTIFACT_REVIEW_DECISION"]
+            self.assertEqual(len(review_events), 2)
+
+    def test_rejection_removes_artifact_from_ready_queue_and_is_terminal(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            _store, review = self._build_store(Path(td))
+            review.decide("art_calibration", action="approve")
+            self.assertEqual(len(review.ready_for_promotion()), 1)
+
+            review.decide("art_calibration", action="reject", note="withdraw approval")
+            self.assertEqual(review.ready_for_promotion(), [])
+
+            with self.assertRaises(ValueError):
+                review.decide("art_calibration", action="approve")
+
+    def test_unsafe_reroute_is_rejected(self):
+        self.assertEqual(normalize_route("people/alice/growth"), "people/alice/growth")
+        with self.assertRaises(ValueError):
+            normalize_route("../../somewhere")
+        with self.assertRaises(ValueError):
+            normalize_route("/absolute/path")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,73 +1,64 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Master System Dashboard</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Master System — Dashboard</title>
+<link rel="stylesheet" href="/assets/master.css">
+<style>
+.dashboard-hero{display:flex;justify-content:space-between;gap:22px;align-items:flex-end}.dashboard-hero h1{max-width:760px}.dashboard-actions{min-width:270px}.metrics{grid-template-columns:repeat(6,1fr)}
+.topology{position:relative;display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding-top:12px}.node{position:relative;min-height:150px;border:1px solid var(--line);border-radius:18px;padding:17px;background:#0b1320;overflow:hidden}.node:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:#475569}.node[data-state="online"]:before{background:var(--good)}.node[data-state="blocked"]:before,.node[data-state="paused"]:before{background:var(--warn)}.node[data-state="offline"]:before{background:var(--bad)}.node .node-head{display:flex;justify-content:space-between;gap:8px;align-items:flex-start}.node .node-state{font-size:.72rem;letter-spacing:.08em;border:1px solid var(--line);border-radius:999px;padding:4px 7px;color:var(--muted)}.node[data-state="online"] .node-state{color:var(--good);border-color:#285c43}.node[data-state="blocked"] .node-state,.node[data-state="paused"] .node-state{color:var(--warn);border-color:#6b5727}.node[data-state="offline"] .node-state{color:var(--bad);border-color:#6b3340}.node p{color:var(--muted);margin:.6rem 0 0;font-size:.9rem}.node .node-links{margin-top:15px;display:flex;gap:7px;flex-wrap:wrap}.node .node-links a{font-size:.8rem;text-decoration:none;padding:5px 8px;border:1px solid var(--line);border-radius:9px}
+.activity{display:grid;gap:8px;max-height:560px;overflow:auto}.activity-item{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:start;padding:11px 0;border-bottom:1px solid var(--line)}.activity-item:last-child{border-bottom:0}.activity-dot{width:8px;height:8px;border-radius:50%;margin-top:7px;background:var(--accent)}.activity-dot.good{background:var(--good)}.activity-dot.warn{background:var(--warn)}.activity-dot.bad{background:var(--bad)}.activity-item strong,.activity-item span,.activity-item small{display:block}.activity-item span,.activity-item small{color:var(--muted)}.activity-item small{font-size:.76rem}.activity-item em{font-style:normal;color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.07em}
+.attention{display:grid;gap:8px}.attention-row{display:grid;grid-template-columns:1fr auto;gap:3px 12px;padding:12px;border:1px solid var(--line);border-radius:13px;background:#0b1320;text-decoration:none;color:var(--text)}.attention-row strong,.attention-row span{display:block}.attention-row span{color:var(--muted);font-size:.86rem}.attention-row b{grid-column:2;grid-row:1/3;align-self:center;color:var(--accent);font-size:.8rem}.attention-row.warn{border-color:#5a4b26}.attention-row.bad{border-color:#68313c}.attention-row.good{border-color:#28523d}
+.adapter-row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}.adapter-row:last-child{border-bottom:0}.adapter-row strong,.adapter-row span{display:block}.adapter-row span{color:var(--muted);font-size:.82rem}.adapter-row b{font-size:.75rem}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.status-pill[data-state="online"]{color:var(--good);border-color:#285c43}.status-pill[data-state="degraded"]{color:var(--warn);border-color:#6b5727}.micro{color:var(--muted);font-size:.82rem;margin-top:7px}
+@media(max-width:1080px){.metrics{grid-template-columns:repeat(3,1fr)}.topology{grid-template-columns:repeat(2,1fr)}}@media(max-width:760px){.dashboard-hero{display:block}.dashboard-actions{min-width:0;margin-top:18px}.metrics,.topology{grid-template-columns:1fr}.activity-item{grid-template-columns:10px 1fr}.activity-item em{display:none}}
+</style>
 </head>
 <body>
-  <main data-route="/master/dashboard" data-slice="v010-p1-s2">
-    <h1>Master System Dashboard</h1>
+<main class="shell" data-route="/master/dashboard" data-role="functional-live-dashboard">
+<header class="top"><a class="brand" href="/master">MASTER SYSTEM<small>Operational dashboard · private owner surface</small></a><div class="pill status-pill" id="overall" data-state="degraded">connecting…</div></header>
+<nav class="mainnav"><a href="/master">Home</a><a class="active" href="/master/dashboard">Dashboard</a><a href="/master/control">Control</a><a href="/master/ingest">Ingest</a><a href="/master/capabilities">Capabilities</a><a href="/master/audit">Audit</a></nav>
 
-    <p>
-      Private owner/developer dashboard shell for the Market Manager Platform.
-    </p>
+<section class="hero">
+  <div class="dashboard-hero">
+    <div><span class="label">Live operational view</span><h1>See what MSC is doing,<br>not just what exists.</h1><p>This surface combines Master state, ingest activity, review pressure, adapter readiness, receipts, and recent events. It uses explicit service APIs and degrades cleanly when a subsystem is unavailable.</p></div>
+    <div class="dashboard-actions"><div class="actions"><button class="btn primary" id="refresh">Refresh</button><button class="btn" id="auto">Auto refresh: off</button><button class="btn" id="health">Run health</button><button class="btn" id="scan">Scan ingest</button></div><div class="micro">Last refresh: <span id="last-refresh">—</span></div></div>
+  </div>
+</section>
 
-    <section aria-labelledby="status-heading">
-      <h2 id="status-heading">Dashboard Status</h2>
-      <p>
-        v010-p1-s2 dashboard route shell only. Live status cards, monitoring,
-        alerts, AI state, edge watchdog state, and child app connections are not active yet.
-      </p>
-    </section>
+<section class="grid metrics" aria-label="Operational metrics">
+  <div class="card"><div class="label">System</div><div class="value" id="system-state">—</div></div>
+  <div class="card"><div class="label">Needs review</div><div class="value" id="review-count">—</div></div>
+  <div class="card"><div class="label">Ready handoff</div><div class="value" id="ready-count">—</div></div>
+  <div class="card"><div class="label">Adapters</div><div class="value" id="adapter-count">—</div></div>
+  <div class="card"><div class="label">Receipts</div><div class="value" id="receipt-count">—</div></div>
+  <div class="card"><div class="label">Recent events</div><div class="value" id="event-count">—</div></div>
+</section>
 
-    <section aria-labelledby="scope-heading">
-      <h2 id="scope-heading">Platform Scope</h2>
-      <p>
-        This dashboard is platform-level, not Roadside-only.
-      </p>
-      <p>
-        Roadside Market Manager is the first child app that will eventually be summarized here.
-      </p>
-    </section>
+<section class="section card">
+  <div class="label">System topology</div><h2>Operational nodes</h2>
+  <div class="topology">
+    <article class="node" id="node-master" data-state="offline"><div class="node-head"><div><span class="label">Core</span><h3>Master Runtime</h3></div><span class="node-state" data-role="state">OFFLINE</span></div><p data-role="detail">Waiting for Master API…</p><div class="node-links"><a href="/master/control">Control</a><a href="/master/health">Health</a></div></article>
+    <article class="node" id="node-ingest" data-state="offline"><div class="node-head"><div><span class="label">Boundary</span><h3>Ingest Node</h3></div><span class="node-state" data-role="state">OFFLINE</span></div><p data-role="detail">Waiting for ingest API…</p><div class="node-links"><a href="/master/ingest">Open queue</a></div></article>
+    <article class="node" id="node-adapters" data-state="blocked"><div class="node-head"><div><span class="label">Handoff</span><h3>Destination Adapters</h3></div><span class="node-state" data-role="state">BLOCKED</span></div><p data-role="detail">Waiting for adapter registry…</p><div class="node-links"><a href="/master/ingest">Inspect adapters</a></div></article>
+    <article class="node" id="node-connector" data-state="paused"><div class="node-head"><div><span class="label">Edge</span><h3>Node Connector</h3></div><span class="node-state" data-role="state">PAUSED</span></div><p data-role="detail">Connector intentionally parked for this build</p><div class="node-links"><span class="quiet">No action required</span></div></article>
+  </div>
+</section>
 
-    <section aria-labelledby="visibility-heading">
-      <h2 id="visibility-heading">Visibility Boundary</h2>
-      <p>
-        For Thor's eyes only. Not for customers, vendors, suppliers, employees,
-        clients, or outside users.
-      </p>
-    </section>
+<section class="section two">
+  <div class="card"><div class="label">Attention queue</div><h2>What needs a human</h2><div class="attention" id="attention"></div></div>
+  <div class="card"><div class="label">Downstream state</div><h2>Adapter readiness</h2><div id="adapters"></div></div>
+</section>
 
-    <section aria-labelledby="future-heading">
-      <h2 id="future-heading">Future Dashboard Areas</h2>
-      <ul>
-        <li>Master System health placeholder</li>
-        <li>Child app status placeholder</li>
-        <li>Environment status placeholder</li>
-        <li>Edge watchdog status placeholder</li>
-        <li>Alert status placeholder</li>
-        <li>AI status placeholder</li>
-      </ul>
-      <p>
-        These are listed as planned dashboard areas only. They are not live runtime features in this slice.
-      </p>
-    </section>
+<section class="section two">
+  <div class="card"><div class="label">Live trace</div><h2>Recent activity</h2><div class="activity" id="activity"></div></div>
+  <div class="card"><div class="label">Runtime notes</div><h2>Current boundaries</h2><div class="list"><div class="item"><strong>Master</strong><span id="runtime-note">Loading…</span></div><div class="item"><strong>Ingest</strong><span id="ingest-note">Loading…</span></div><div class="item"><strong>Connector</strong><span>Paused. This dashboard does not probe or mutate the connector while that repair is deferred.</span></div><div class="item"><strong>Writes</strong><span>Ingest handoffs remain API/receipt driven. No downstream SQLite volume is opened by the dashboard or ingest node.</span></div></div></div>
+</section>
 
-    <section aria-labelledby="private-boundary-heading" data-boundary="private-owner-developer-only">
-      <h2 id="private-boundary-heading">Private Owner/Developer Boundary</h2>
-      <p>
-        MY EYES ONLY. This Master System surface is for Thor as owner/developer only.
-      </p>
-      <p>
-        It is not public-facing and is not for customers, vendors, suppliers,
-        employees, clients, outside users, or general operators.
-      </p>
-      <p>
-        Access, review, control, AI actions, and future automation must remain
-        Thor-approved and owner-gated.
-      </p>
-    </section>
-  </main>
+<section class="section"><div class="notice" id="message">Loading live system state…</div></section>
+<footer>Operational dashboard · live API state · explicit safe actions · partial-service tolerant</footer>
+</main>
+<script src="/assets/dashboard.js"></script>
 </body>
 </html>

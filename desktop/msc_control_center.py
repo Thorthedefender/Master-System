@@ -12,7 +12,7 @@ from pathlib import Path
 import webview
 
 APP_NAME = "MSC Control Center"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 DEFAULT_URL = "http://127.0.0.1:8010/msc"
 
 
@@ -34,6 +34,44 @@ def normalize_url(value: str) -> str:
     while text.endswith("/"):
         text = text[:-1]
     return text
+
+
+def update_status_url(server_url: str) -> str:
+    parsed = urllib.parse.urlparse(normalize_url(server_url))
+    return urllib.parse.urlunparse((parsed.scheme, parsed.netloc, "/api/update/status", "", "", ""))
+
+
+def version_tuple(value: str) -> tuple[int, ...]:
+    parts = []
+    for token in str(value or "").split("."):
+        digits = "".join(ch for ch in token if ch.isdigit())
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts or [0])
+
+
+def client_update_status(server_url: str, timeout: float = 3.0) -> dict[str, object]:
+    url = update_status_url(server_url)
+    request = urllib.request.Request(
+        url,
+        headers={"Accept": "application/json", "User-Agent": f"MSC-Control-Center/{APP_VERSION}"},
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        return {"ok": False, "current": APP_VERSION, "available": False, "error": str(exc), "url": url}
+    latest = str(((payload.get("manifest") or {}).get("desktop") or {}).get("version") or APP_VERSION)
+    return {
+        "ok": True,
+        "current": APP_VERSION,
+        "latest": latest,
+        "available": version_tuple(latest) > version_tuple(APP_VERSION),
+        "url": url,
+        "update_center": urllib.parse.urlunparse((urllib.parse.urlparse(server_url).scheme, urllib.parse.urlparse(server_url).netloc, "/master/updates", "", "", "")),
+    }
 
 
 def load_saved_url() -> str:
@@ -87,24 +125,21 @@ button{border:1px solid #35516b;border-radius:12px;padding:12px 16px;background:
 <body>
 <main>
   <div class="status">MSC runtime not reached yet</div>
-  <div class="eyebrow">Windows Control Surface · v1.1.0</div>
+  <div class="eyebrow">Windows Control Surface · v1.2.0</div>
   <h1>MSC Control Center</h1>
-  <p>The desktop shell is ready. Enter the MSC gateway address and connect. Once the gateway is available, this window becomes the live Control Center with the same dashboard, ingest, person routing, node inspectors, and handoff visuals as the main program.</p>
+  <p>The desktop shell is ready. Enter the MSC gateway address and connect. Once the gateway is available, this window becomes the live Control Center.</p>
   <label for="server">MSC server</label>
   <div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div>
-  <div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open in browser</button></div>
+  <div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open in browser</button><button onclick="checkUpdate()">Check app update</button></div>
   <div id="message">Waiting for MSC…</div>
-  <div class="foot">This app stores only the server address in %APPDATA%\MSC. It does not bypass MSC review, routing, or authorization boundaries.</div>
+  <div class="foot">Native update checks go through MSC's Update Center. The desktop client does not contain private GitHub credentials.</div>
 </main>
 <script>
 const box=document.getElementById('server'), msg=document.getElementById('message');
-async function connect(){
-  msg.className=''; msg.textContent='Checking MSC…';
-  const r=await pywebview.api.connect(box.value);
-  if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}
-}
+async function connect(){msg.className='';msg.textContent='Checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}
 function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}
 async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}
+async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?`Desktop update available · ${r.current} → ${r.latest}`:`Desktop is current · ${r.current}`;}
 box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
 </script>
 </body>
@@ -136,6 +171,20 @@ class Bridge:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def check_update(self, value: str) -> dict[str, object]:
+        try:
+            return client_update_status(normalize_url(value))
+        except Exception as exc:
+            return {"ok": False, "current": APP_VERSION, "available": False, "error": str(exc)}
+
+
+def startup_probe(window: webview.Window, url: str) -> None:
+    status = client_update_status(url)
+    if status.get("ok") and status.get("available"):
+        window.set_title(f"{APP_NAME} · update {status.get('latest')} available")
+    else:
+        window.set_title(f"{APP_NAME} · v{APP_VERSION}")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="MSC Control Center Windows shell")
@@ -147,6 +196,8 @@ def main() -> None:
     if args.self_test:
         assert normalize_url("127.0.0.1:8010/msc") == DEFAULT_URL
         assert normalize_url(DEFAULT_URL + "/") == DEFAULT_URL
+        assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
+        assert version_tuple("1.2.0") > version_tuple("1.1.9")
         config_path().parent.mkdir(parents=True, exist_ok=True)
         return
 
@@ -173,8 +224,8 @@ def main() -> None:
         background_color="#08111c",
     )
     bridge = Bridge(window)
-    window.expose(bridge.connect, bridge.open_browser)
-    webview.start(debug=False, private_mode=False)
+    window.expose(bridge.connect, bridge.open_browser, bridge.check_update)
+    webview.start(lambda: startup_probe(window, url), debug=False, private_mode=False)
 
 
 if __name__ == "__main__":

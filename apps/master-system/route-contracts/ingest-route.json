@@ -1,25 +1,29 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "msc-ingest-v0.3",
+  "schema_version": "1.1.0",
+  "slice": "msc-ingest-v0.4",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
   "status": "implemented",
   "visibility": "private_owner_developer_only",
   "scope": "platform_level",
-  "page_role": "functional ingest review and downstream handoff surface",
+  "page_role": "functional ingest file intake, review, and downstream handoff surface",
   "parent_route": "/master",
   "classification": "MY_EYES_ONLY",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/ingest/index.html",
     "client": "apps/master-system/web/assets/ingest.js",
+    "upload_client": "apps/master-system/web/assets/ingest-upload.js",
     "proxy": "server_integrated.py",
     "api_prefix": "/api/ingest",
     "upstream_env": "MASTER_INGEST_URL",
-    "default_upstream": "http://msc-ingest-node:8085"
+    "default_upstream": "http://msc-ingest-node:8085",
+    "default_browser_upload_limit_bytes": 67108864
   },
   "interactions": [
-    "scan ingest drop",
+    "drag and drop project export files into ingest",
+    "choose multiple local files for ingest upload",
+    "scan watched ingest drop",
     "inspect source jobs and artifacts",
     "approve staged handoff",
     "reroute staged artifact",
@@ -30,6 +34,15 @@
     "inspect delivery attempts and receipts",
     "inspect ingest audit events"
   ],
+  "upload_flow": [
+    "browser posts raw bytes to /api/ingest/upload with an explicit filename",
+    "Master proxy enforces a configurable body limit",
+    "ingest writes only to ingest-owned temporary incoming storage",
+    "the existing process_source pipeline performs hashing, dedupe, classification, staging and source archival",
+    "temporary incoming bytes are removed after processing",
+    "UPLOAD_RECEIVED is added to the ingest audit ledger",
+    "no upload directly mutates a destination store"
+  ],
   "safety_boundary": [
     "No direct writes to downstream SQLite databases",
     "No shared downstream database volumes",
@@ -38,6 +51,7 @@
     "Calibration artifacts can only enter the calibration candidate adapter",
     "Artifact bytes are SHA-256 verified immediately before dispatch",
     "Successful delivery requires a destination receipt",
-    "Repeated dispatch of an already delivered approval is idempotent"
+    "Repeated dispatch of an already delivered approval is idempotent",
+    "Browser uploads pass through the same staging and review pipeline as watched drop files"
   ]
 }

@@ -23,10 +23,20 @@ function Resolve-DeployRoot {
     return Join-Path $env:USERPROFILE 'MSC'
 }
 
+function Resolve-StateRoot {
+    if ($env:MSC_UPDATE_STATE_DIR) {
+        $root = [System.IO.Path]::GetFullPath($env:MSC_UPDATE_STATE_DIR)
+    } elseif ($env:LOCALAPPDATA) {
+        $root = Join-Path $env:LOCALAPPDATA 'MSC'
+    } else {
+        $root = Join-Path ([System.IO.Path]::GetTempPath()) 'MSC'
+    }
+    New-Item -ItemType Directory -Path $root -Force | Out-Null
+    return $root
+}
+
 function Get-StatePath {
-    $base = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'MSC' } else { Join-Path ([System.IO.Path]::GetTempPath()) 'MSC' }
-    New-Item -ItemType Directory -Path $base -Force | Out-Null
-    return Join-Path $base 'update-status.json'
+    return Join-Path (Resolve-StateRoot) 'update-status.json'
 }
 
 function Write-UpdateState([hashtable]$State) {

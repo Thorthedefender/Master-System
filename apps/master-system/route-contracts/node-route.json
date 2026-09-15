@@ -1,12 +1,12 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "msc-node-inspector-v0.1",
+  "schema_version": "1.1.0",
+  "slice": "msc-node-inspector-v0.2",
   "route": "/master/node",
   "title": "MSC Node Inspector",
   "status": "implemented",
   "visibility": "private_owner_developer_only",
-  "scope": "platform_level",
-  "page_role": "reusable live drill-down surface for system, adapter, and person nodes",
+  "scope": "platform_and_lineage_level",
+  "page_role": "reusable live drill-down surface for system, identity, adapter, source-job, artifact, and receipt nodes",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/node/index.html",
@@ -16,20 +16,24 @@
   "supported_nodes": [
     "master",
     "ingest",
+    "job",
     "people",
     "person",
     "adapters",
     "adapter",
+    "artifact",
     "sandbox",
+    "receipt",
     "connector"
   ],
+  "lineage_path": "source job -> artifact -> effective person/route -> adapter -> delivery -> receipt",
   "visual_layers": [
     "node health/state pill",
     "node-scoped metric cards",
     "inputs to node to outputs flow",
     "runtime fact grid",
     "capability cards",
-    "child entity drill-down",
+    "child and neighbor entity drill-down",
     "recent activity trace"
   ],
   "interactions": [
@@ -37,14 +41,19 @@
     "15 second auto refresh",
     "node-specific safe primary action",
     "open full subsystem surface",
+    "drill from ingest into individual source-job nodes",
+    "drill from source jobs and people into individual artifact nodes",
     "drill from adapter registry into individual adapter nodes",
-    "drill from person routing inventory into individual person nodes"
+    "drill from person routing inventory into individual person nodes",
+    "drill from delivery and Handoff Lab surfaces into individual receipt nodes",
+    "walk backward from a receipt to artifact, source job, person, and adapter"
   ],
   "safety_boundary": [
-    "No direct database access",
+    "No direct database access from the Control Center",
     "No arbitrary shell execution",
+    "Receipt detail API returns metadata only and never delivered bytes",
+    "Artifact validation uses the existing explicit handoff API",
     "Connector inspector performs no connector API probes or mutations while paused",
-    "Node actions use existing explicit HTTP APIs only",
     "Unavailable subsystems render degraded state instead of fabricated health"
   ]
 }

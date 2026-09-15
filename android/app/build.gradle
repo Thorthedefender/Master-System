@@ -6,6 +6,10 @@ android {
     namespace 'com.msc.mastersystem'
     compileSdk 35
 
+    buildFeatures {
+        buildConfig true
+    }
+
     signingConfigs {
         internal {
             storeFile file('../keystore/msc-internal-debug.keystore')

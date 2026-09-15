@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "msc-ingest-v0.3",
+  "route": "/master/ingest",
+  "title": "Ingest Control Center",
+  "status": "implemented",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "page_role": "functional ingest review and downstream handoff surface",
+  "parent_route": "/master",
+  "classification": "MY_EYES_ONLY",
+  "public_facing": false,
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/ingest/index.html",
+    "client": "apps/master-system/web/assets/ingest.js",
+    "proxy": "server_integrated.py",
+    "api_prefix": "/api/ingest",
+    "upstream_env": "MASTER_INGEST_URL",
+    "default_upstream": "http://msc-ingest-node:8085"
+  },
+  "interactions": [
+    "scan ingest drop",
+    "inspect source jobs and artifacts",
+    "approve staged handoff",
+    "reroute staged artifact",
+    "reject staged artifact",
+    "inspect adapter configuration",
+    "validate an approved promotion",
+    "dispatch an approved promotion to a configured HTTP adapter",
+    "inspect delivery attempts and receipts",
+    "inspect ingest audit events"
+  ],
+  "safety_boundary": [
+    "No direct writes to downstream SQLite databases",
+    "No shared downstream database volumes",
+    "Destination APIs must be explicitly configured",
+    "Unknown destinations fail closed",
+    "Calibration artifacts can only enter the calibration candidate adapter",
+    "Artifact bytes are SHA-256 verified immediately before dispatch",
+    "Successful delivery requires a destination receipt",
+    "Repeated dispatch of an already delivered approval is idempotent"
+  ]
+}

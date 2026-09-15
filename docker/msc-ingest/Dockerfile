@@ -9,6 +9,7 @@ COPY services/ingest/msc_ingest_node.py ./msc_ingest_node.py
 COPY services/ingest/msc_ingest_store.py ./msc_ingest_store.py
 COPY services/ingest/msc_ingest_classifier.py ./msc_ingest_classifier.py
 COPY services/ingest/msc_ingest_review.py ./msc_ingest_review.py
+COPY services/ingest/msc_ingest_delivery.py ./msc_ingest_delivery.py
 COPY services/ingest/msc_ingest_api.py ./msc_ingest_api.py
 
 RUN useradd -r -u 10001 -m -d /nonexistent msc \

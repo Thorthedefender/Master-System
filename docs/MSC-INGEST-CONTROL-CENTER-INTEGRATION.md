@@ -14,6 +14,7 @@ browser
        -> /master/dashboard
        -> /master/control
        -> /master/ingest
+       -> /master/people
        -> /api/master/*
        -> /api/ingest/* proxy
             -> msc-ingest-node :8085
@@ -39,6 +40,7 @@ Live operational overview with:
 - merged recent Master + ingest activity;
 - manual refresh and 15-second auto refresh;
 - **Run Master health** and **Scan ingest** interactions;
+- direct navigation to the person-routing inventory;
 - the connector shown explicitly as **PAUSED**, with no connector API probes or mutations in this slice.
 
 The dashboard is partial-service tolerant. A missing subsystem degrades its own state instead of fabricating a healthy result.
@@ -54,7 +56,7 @@ Cross-system overview with:
 - configured adapter count;
 - explicit **Run Master health** interaction;
 - explicit **Scan ingest drop** interaction;
-- navigation into Dashboard, Ingest, Capabilities, Audit, and Dev surfaces.
+- navigation into Dashboard, Ingest, Person Routing, Capabilities, Audit, and Dev surfaces.
 
 ### `/master/ingest`
 
@@ -71,13 +73,29 @@ Dedicated ingest surface with:
 - dispatch with receipt requirement;
 - delivery attempt/receipt ledger;
 - ingest audit events;
+- direct navigation to Person Routing;
 - offline fixture fallback when the ingest service is unavailable.
 
 Fixture mode never pretends to upload or dispatch data. Review changes in fixture mode are browser-local only and dispatch buttons remain disabled.
 
+### `/master/people`
+
+Staged person-routing inventory with:
+
+- discovered effective person references;
+- known-person, staged-artifact, unassigned, and review-required counts;
+- All / Needs Review / Unassigned filters;
+- domain and status counts for the selected person;
+- effective routes after human reroute decisions;
+- classification person vs effective reviewed person metadata;
+- source/project trace for each staged route;
+- conservative ingest-manifest hint generation for an existing person reference.
+
+This surface is deliberately **routing metadata only**. It does not read staged artifact contents, mount a Person Store, or write any person's authoritative database.
+
 ## Browser file intake
 
-The Control Center can now post a file directly to:
+The Control Center can post a file directly to:
 
 ```text
 POST /api/ingest/upload?filename=<original-name>
@@ -110,6 +128,18 @@ browser file
 ```
 
 The upload API never writes directly into a Person Store, Growth Engine, Knowledge Fabric, or calibration database.
+
+## Person-routing inventory
+
+The ingest node exposes:
+
+```text
+GET /api/ingest/people?limit=5000
+```
+
+The response groups staged artifacts by **effective** person reference. A human review reroute therefore changes the routing inventory without modifying the original classification metadata. Unknown/unassigned material remains visible as its own review bucket.
+
+The inventory reads only ingest-owned metadata tables. It does not inspect a person's destination database and does not read the staged file contents.
 
 ## Downstream adapter boundary
 
@@ -157,6 +187,7 @@ GET  /api/ingest/summary
 GET  /api/ingest/jobs
 GET  /api/ingest/jobs/<job_id>
 GET  /api/ingest/events
+GET  /api/ingest/people
 GET  /api/ingest/adapters
 GET  /api/ingest/ready
 GET  /api/ingest/promotions/<artifact_id>
@@ -190,10 +221,11 @@ When the live gateway source is synchronized, the intended transplant is:
 /msc/dashboard     -> equivalent live Dashboard
 /msc/control       -> equivalent Control page
 /msc/ingest        -> equivalent Ingest page
+/msc/people        -> equivalent Person Routing page
 /msc/api/ingest/*  -> internal msc-ingest-node:8085
 ```
 
-The ingest service, upload path, review ledger and adapter code should remain unchanged; only the live gateway route prefix and gateway proxy wiring need to be adapted.
+The ingest service, upload path, person-routing inventory, review ledger and adapter code should remain unchanged; only the live gateway route prefix and gateway proxy wiring need to be adapted.
 
 ## Connector
 

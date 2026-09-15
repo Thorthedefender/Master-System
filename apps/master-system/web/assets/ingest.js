@@ -1,0 +1,289 @@
+(() => {
+  const API = '/api/ingest';
+  const FIXTURE = '/fixtures/msc-ingest-control-center-v1.json';
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const state = {
+    mode: 'fixture', summary: {}, jobs: [], events: [], adapters: [], ready: [], deliveries: [],
+    selectedJob: null, selectedArtifact: null
+  };
+
+  function setStatus(text) { $('status').textContent = text; }
+  function setMode(mode) {
+    state.mode = mode;
+    $('mode-label').textContent = mode === 'live' ? 'live ingest API' : 'fixture / offline';
+    $('mode-dot').classList.toggle('live', mode === 'live');
+    $('scan').disabled = mode !== 'live';
+  }
+
+  async function request(url, options = {}) {
+    const response = await fetch(url, {cache:'no-store', ...options});
+    let payload = {};
+    try { payload = await response.json(); } catch (_) { payload = {}; }
+    if (!response.ok) {
+      const error = new Error(payload.detail || payload.error || `${response.status} ${response.statusText}`);
+      error.payload = payload;
+      throw error;
+    }
+    return payload;
+  }
+
+  async function post(url, body = {}) {
+    return request(url, {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+  }
+
+  const fallbackAdapters = () => [
+    ['person-store','Person Store','MSC_INGEST_PERSON_STORE_URL'],
+    ['growth-engine','Growth Engine','MSC_INGEST_GROWTH_URL'],
+    ['knowledge-fabric','Knowledge Fabric','MSC_INGEST_KNOWLEDGE_URL'],
+    ['calibration-candidate-registry','Calibration Candidate Registry','MSC_INGEST_CALIBRATION_CANDIDATE_URL'],
+    ['project-artifact-archive','Project Artifact Archive','MSC_INGEST_ARCHIVE_URL']
+  ].map(([adapter_id,title,env_var]) => ({adapter_id,title,env_var,configured:false,endpoint:null}));
+
+  function fixtureAdapter(artifact) {
+    if (!artifact) return null;
+    const route = String(artifact.effective_route || artifact.proposed_route || '').toLowerCase();
+    const domain = String(artifact.domain || '').toLowerCase();
+    let id = null;
+    if (domain === 'calibration') id = 'calibration-candidate-registry';
+    else if (route.startsWith('growth/') || domain === 'growth') id = 'growth-engine';
+    else if (route.startsWith('knowledge/') || route.startsWith('timeline/') || ['knowledge','timeline'].includes(domain)) id = 'knowledge-fabric';
+    else if (route.startsWith('person/') || route.startsWith('people/') || domain === 'person') id = 'person-store';
+    else if (route.startsWith('archive/') || route.startsWith('project/')) id = 'project-artifact-archive';
+    return state.adapters.find(a => a.adapter_id === id) || null;
+  }
+
+  function fixturePromotion(artifact) {
+    if (!artifact || artifact.status !== 'APPROVED') return null;
+    const adapter = fixtureAdapter(artifact);
+    return {
+      schema:'MSC-INGEST-PROMOTION-ENVELOPE-1.0', mode:'HANDOFF_ONLY',
+      job_id: state.selectedJob?.id, artifact_id: artifact.id,
+      source:{name:state.selectedJob?.source_name,sha256:state.selectedJob?.source_sha256,project:state.selectedJob?.source_project},
+      artifact:{relative_path:artifact.relative_path,sha256:artifact.sha256,size_bytes:artifact.size_bytes || 0,staged_path:artifact.staged_path || '/data/staged/fixture',domain:artifact.domain,artifact_type:artifact.artifact_type,classification_person_ref:artifact.person_ref,classification_route:artifact.proposed_route,confidence:artifact.confidence},
+      approval:{decision_id:artifact.latest_decision?.decision_id || 'fixture-decision',actor:'fixture',approved_at:artifact.updated_at || 'fixture',effective_route:artifact.effective_route || artifact.proposed_route,effective_person_ref:artifact.effective_person_ref ?? artifact.person_ref},
+      authoritative_write_performed:false,
+      adapter: adapter ? {adapter_id:adapter.adapter_id,title:adapter.title,configured:false} : {adapter_id:null,title:'No safe adapter',configured:false}
+    };
+  }
+
+  async function loadLive() {
+    const [summary, jobs, adapters, ready, deliveries] = await Promise.all([
+      request(`${API}/summary`),
+      request(`${API}/jobs?limit=100`),
+      request(`${API}/adapters`),
+      request(`${API}/ready?limit=100`),
+      request(`${API}/deliveries?limit=100`)
+    ]);
+    state.summary = summary.queue || {};
+    state.jobs = jobs.jobs || [];
+    state.adapters = adapters.adapters || [];
+    state.ready = ready.envelopes || [];
+    state.deliveries = deliveries.deliveries || [];
+    state.events = [];
+    setMode('live');
+    setStatus('Live: review and adapter handoff API connected.');
+  }
+
+  async function loadFixture() {
+    const fixture = await request(FIXTURE);
+    state.summary = fixture.summary || {};
+    state.jobs = fixture.jobs || [];
+    state.events = fixture.events || [];
+    state.adapters = fixture.adapters || fallbackAdapters();
+    state.deliveries = fixture.deliveries || [];
+    state.ready = fixture.ready || [];
+    setMode('fixture');
+    setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');
+  }
+
+  async function refresh() {
+    const priorJob = state.selectedJob?.id;
+    const priorArtifact = state.selectedArtifact?.id;
+    try { await loadLive(); }
+    catch (_) { await loadFixture(); }
+    state.selectedJob = null;
+    state.selectedArtifact = null;
+    renderAll();
+    if (priorJob && state.jobs.some(j => j.id === priorJob)) await selectJob(priorJob, priorArtifact);
+  }
+
+  function n(...keys) {
+    for (const key of keys) if (state.summary[key] !== undefined) return Number(state.summary[key]) || 0;
+    return 0;
+  }
+
+  function renderCounts() {
+    $('jobs-total').textContent = n('jobs_total');
+    $('review-total').textContent = n('artifacts_review_required');
+    const ready = state.ready.length || n('artifacts_approved_for_downstream_import');
+    $('ready-total').textContent = ready;
+    $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
+  }
+
+  function renderAdapters() {
+    const root = $('adapters');
+    if (!state.adapters.length) { root.innerHTML = '<div class="notice">No adapter registry loaded.</div>'; return; }
+    root.innerHTML = state.adapters.map(a => `
+      <div class="adapter">
+        <strong>${esc(a.title || a.adapter_id)}</strong>
+        <span class="${a.configured?'good':'warn'}">${a.configured?'CONFIGURED':'BLOCKED · NOT CONFIGURED'}</span>
+        <span>${esc(a.adapter_id)}</span>
+        <span class="mono">${esc(a.endpoint || a.env_var || '')}</span>
+      </div>`).join('');
+  }
+
+  function dispositionClass(value) {
+    const x = String(value || '');
+    if (x.includes('APPROVED') || x === 'AUTO_STAGE' || x === 'DELIVERED') return 'good';
+    if (x === 'QUARANTINE' || x === 'REJECTED' || x === 'FAILED') return 'bad';
+    return 'warn';
+  }
+
+  function renderQueue() {
+    const root = $('queue'); root.innerHTML = '';
+    if (!state.jobs.length) { root.innerHTML = '<div class="notice">No ingest jobs.</div>'; return; }
+    for (const job of state.jobs) {
+      const row = document.createElement('button');
+      row.className = `queue-row${state.selectedJob?.id===job.id?' active':''}`;
+      const count = job.artifact_count ?? job.artifacts?.length ?? job.summary?.artifact_count ?? 0;
+      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
+      row.onclick = () => selectJob(job.id);
+      root.appendChild(row);
+    }
+  }
+
+  async function selectJob(jobId, artifactId = null) {
+    let job = state.jobs.find(j => j.id === jobId); if (!job) return;
+    if (state.mode === 'live') {
+      try { job = (await request(`${API}/jobs/${encodeURIComponent(jobId)}`)).job || job; }
+      catch (e) { setStatus(`Job detail failed: ${e.message}`); }
+    }
+    state.selectedJob = job; state.selectedArtifact = null;
+    renderQueue(); renderJob();
+    await loadEvents(jobId);
+    if (artifactId && job.artifacts?.some(a => a.id === artifactId)) await selectArtifact(artifactId);
+    else if (job.artifacts?.length) await selectArtifact(job.artifacts[0].id);
+  }
+
+  function renderJob() {
+    const job = state.selectedJob;
+    $('job-title').textContent = job?.source_name || 'Nothing selected';
+    $('job-inspector').innerHTML = job ? [
+      ['Project',job.source_project || '—'],['Job ID',job.id],['Status',job.status],['Disposition',job.disposition],['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
+    ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') : '';
+    const root = $('artifacts'); root.innerHTML='';
+    for (const a of job?.artifacts || []) {
+      const row=document.createElement('button'); row.className=`artifact-row${state.selectedArtifact?.id===a.id?' active':''}`;
+      row.innerHTML=`<strong>${esc(a.relative_path)}</strong><small>${esc(a.domain)} · ${esc(a.person_ref || 'unassigned')} · ${esc(a.status)} / ${esc(a.disposition)}</small>`;
+      row.onclick=()=>selectArtifact(a.id); root.appendChild(row);
+    }
+  }
+
+  async function selectArtifact(id) {
+    let a = state.selectedJob?.artifacts?.find(x => x.id === id); if (!a) return;
+    if (state.mode === 'live') {
+      try { a = (await request(`${API}/artifacts/${encodeURIComponent(id)}`)).artifact || a; }
+      catch (e) { setStatus(`Artifact detail failed: ${e.message}`); }
+    }
+    state.selectedArtifact = a; renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
+  }
+
+  function renderArtifact() {
+    const a=state.selectedArtifact;
+    $('artifact-title').textContent=a?.relative_path || 'Select an artifact';
+    $('artifact-inspector').innerHTML = a ? [
+      ['Type',a.artifact_type],['Domain',a.domain],['Person',a.effective_person_ref ?? a.person_ref ?? 'unassigned'],['Confidence',a.confidence],['Status',a.status],['Disposition',a.disposition],['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
+    ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('') : '';
+    const terminal = !a || a.status === 'REJECTED';
+    $('approve').disabled = terminal || a.status === 'APPROVED';
+    $('reroute').disabled = terminal || a.status === 'APPROVED';
+    $('reject').disabled = terminal;
+  }
+
+  function currentPromotion() {
+    const id=state.selectedArtifact?.id; if (!id) return null;
+    return state.ready.find(x=>x.artifact_id===id) || (state.mode==='fixture' ? fixturePromotion(state.selectedArtifact) : null);
+  }
+
+  function renderHandoff() {
+    const promotion=currentPromotion();
+    const box=$('handoff-state'), inspector=$('handoff-inspector');
+    if (!promotion) {
+      box.className='notice'; box.textContent='Artifact is not approved for downstream handoff.'; inspector.innerHTML='';
+      $('validate').disabled=true; $('dispatch').disabled=true; return;
+    }
+    const a=promotion.adapter || {}; const configured=Boolean(a.configured);
+    box.className=`notice ${configured?'good':'warn'}`;
+    box.textContent = configured ? 'Approved and adapter configured. Validate before dispatch.' : 'Approved, but destination adapter is not configured.';
+    inspector.innerHTML=[['Adapter',a.title || a.adapter_id || 'No safe adapter'],['Adapter ID',a.adapter_id],['Configured',configured],['Decision',promotion.approval?.decision_id],['Effective person',promotion.approval?.effective_person_ref],['Effective route',`<span class="mono">${esc(promotion.approval?.effective_route)}</span>`]].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+    $('validate').disabled = state.mode!=='live';
+    $('dispatch').disabled = state.mode!=='live' || !configured;
+  }
+
+  function renderDeliveries() {
+    const id=state.selectedArtifact?.id;
+    const rows=state.deliveries.filter(d=>!id || d.artifact_id===id);
+    $('deliveries').innerHTML = rows.length ? rows.map(d=>`<div class="item"><strong class="${dispositionClass(d.status)}">${esc(d.status)} · ${esc(d.adapter_id || 'no adapter')}</strong><span>${esc(d.created_at || '')}${d.receipt_id?` · receipt=${esc(d.receipt_id)}`:''}</span>${d.error?`<small class="bad">${esc(d.error)}</small>`:''}</div>`).join('') : '<div class="notice">No delivery attempts for this selection.</div>';
+  }
+
+  async function loadEvents(jobId) {
+    if (state.mode==='live') {
+      try { state.events=(await request(`${API}/events?job_id=${encodeURIComponent(jobId)}`)).events || []; }
+      catch (_) { state.events=[]; }
+    }
+    renderAudit();
+  }
+
+  function renderAudit() {
+    const rows=state.events.filter(e=>!state.selectedJob || e.job_id===state.selectedJob.id);
+    $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
+  }
+
+  function renderAll() { renderCounts(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+
+  async function review(action) {
+    const a=state.selectedArtifact; if (!a) return;
+    if (state.mode==='fixture') {
+      if (action==='reroute') {
+        const route=prompt('Effective route',a.effective_route || a.proposed_route); if (!route) return;
+        const person=prompt('Person ref (blank = unchanged)',a.effective_person_ref ?? a.person_ref ?? '') ?? '';
+        a.effective_route=route; if(person.trim())a.effective_person_ref=person.trim(); a.disposition='REVIEW_REQUIRED'; a.status='STAGED';
+      } else if (action==='approve') {
+        a.status='APPROVED'; a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT'; a.latest_decision={decision_id:'fixture-'+Date.now(),action:'APPROVE',route:a.effective_route || a.proposed_route,person_ref:a.effective_person_ref ?? a.person_ref};
+      } else { a.status='REJECTED'; a.disposition='REJECTED'; }
+      renderAll(); setStatus(`Fixture simulation: ${action} applied locally only.`); return;
+    }
+    const body={actor:'control-center'};
+    if (action==='reroute') {
+      const route=prompt('Effective route',a.effective_route || a.proposed_route); if (!route) return;
+      const person=prompt('Person ref (blank = unchanged)',a.effective_person_ref ?? a.person_ref ?? '');
+      body.route=route; if(person!==null && person.trim())body.person_ref=person.trim();
+    }
+    try { await post(`${API}/artifacts/${encodeURIComponent(a.id)}/${action}`,body); setStatus(`${action} recorded.`); await refresh(); await selectJob(state.selectedJob?.id || a.job_id,a.id); }
+    catch(e){setStatus(`${action} blocked: ${e.message}`);}
+  }
+
+  async function handoff(action) {
+    const a=state.selectedArtifact; if(!a || state.mode!=='live')return;
+    try {
+      const result=await post(`${API}/promotions/${encodeURIComponent(a.id)}/${action}`,{});
+      setStatus(action==='validate'?'Adapter validation passed.':`Delivered${result.delivery?.receipt_id?` · receipt ${result.delivery.receipt_id}`:''}.`);
+      const fresh=await request(`${API}/deliveries?limit=100`); state.deliveries=fresh.deliveries || []; renderCounts(); renderDeliveries(); renderHandoff(); await loadEvents(state.selectedJob?.id);
+    } catch(e) {
+      setStatus(`${action} blocked: ${e.message}`);
+      try { const fresh=await request(`${API}/deliveries?limit=100`); state.deliveries=fresh.deliveries || []; renderDeliveries(); } catch(_) {}
+    }
+  }
+
+  $('refresh').onclick=()=>refresh();
+  $('scan').onclick=async()=>{try{const r=await post(`${API}/scan`,{});setStatus(`Scan complete · ${r.processed?.length || 0} processed.`);await refresh();}catch(e){setStatus(`Scan failed: ${e.message}`)}};
+  $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');
+  $('validate').onclick=()=>handoff('validate'); $('dispatch').onclick=()=>handoff('dispatch');
+
+  refresh();
+})();

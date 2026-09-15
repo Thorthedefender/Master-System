@@ -1,0 +1,184 @@
+import hashlib
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+INGEST_DIR = REPO_ROOT / "services" / "ingest"
+sys.path.insert(0, str(INGEST_DIR))
+
+from msc_ingest_delivery import IngestDelivery, select_adapter  # noqa: E402
+from msc_ingest_review import IngestReview  # noqa: E402
+from msc_ingest_store import IngestStore  # noqa: E402
+
+
+class IngestDeliveryTests(unittest.TestCase):
+    ENV_VARS = (
+        "MSC_INGEST_PERSON_STORE_URL",
+        "MSC_INGEST_GROWTH_URL",
+        "MSC_INGEST_KNOWLEDGE_URL",
+        "MSC_INGEST_CALIBRATION_CANDIDATE_URL",
+        "MSC_INGEST_ARCHIVE_URL",
+    )
+
+    def setUp(self):
+        self._saved = {key: os.environ.get(key) for key in self.ENV_VARS}
+        for key in self.ENV_VARS:
+            os.environ.pop(key, None)
+
+    def tearDown(self):
+        for key, value in self._saved.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+
+    def _ready_growth(self, root: Path):
+        data = b'{"growth": true, "score": 3}'
+        staged = root / "staged" / "growth.json"
+        staged.parent.mkdir(parents=True)
+        staged.write_bytes(data)
+        digest = hashlib.sha256(data).hexdigest()
+
+        store = IngestStore(root / "ingest.sqlite3")
+        store.create_job(
+            job_id="ing_delivery_test",
+            source_name="growth-export.zip",
+            source_path="/drop/growth-export.zip",
+            source_sha256="a" * 64,
+            size_bytes=1024,
+            source_project="Project-X",
+        )
+        store.add_artifact(
+            {
+                "id": "art_growth",
+                "job_id": "ing_delivery_test",
+                "relative_path": "people/alice/growth.json",
+                "sha256": digest,
+                "size_bytes": len(data),
+                "media_type": "application/json",
+                "artifact_type": "growth_data",
+                "domain": "growth",
+                "person_ref": "alice",
+                "confidence": 0.98,
+                "proposed_route": "growth/alice",
+                "disposition": "AUTO_STAGE",
+                "status": "STAGED",
+                "staged_path": str(staged),
+                "reason": "test growth artifact",
+                "metadata": {},
+            }
+        )
+        store.finish_job(
+            "ing_delivery_test",
+            status="STAGED",
+            disposition="AUTO_STAGE",
+            summary={"authoritative_write_performed": False},
+        )
+        review = IngestReview(store)
+        review.decide("art_growth", action="approve", actor="test")
+        envelope = review.ready_for_promotion()[0]
+        return store, review, envelope, staged
+
+    def test_unconfigured_adapter_is_visible_but_blocked(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            delivery = IngestDelivery(store, transport=lambda *_: {})
+            result = delivery.validate(envelope)
+            self.assertFalse(result["ok"])
+            self.assertFalse(result["configured"])
+            self.assertEqual(result["validation"]["status"], "BLOCKED_NOT_CONFIGURED")
+            self.assertEqual(result["adapter"]["adapter_id"], "growth-engine")
+
+    def test_dispatch_requires_receipt_and_is_idempotent_after_success(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            calls = []
+
+            def transport(url, payload, timeout):
+                calls.append((url, payload, timeout))
+                return {"ok": True, "receipt_id": "receipt-001", "version": 4}
+
+            delivery = IngestDelivery(store, transport=transport)
+            validated = delivery.validate(envelope)
+            self.assertTrue(validated["ok"])
+            self.assertEqual(validated["validation"]["status"], "VALIDATED")
+
+            first = delivery.dispatch(envelope)
+            self.assertTrue(first["ok"])
+            self.assertFalse(first["deduplicated"])
+            self.assertEqual(first["delivery"]["status"], "DELIVERED")
+            self.assertEqual(first["delivery"]["receipt_id"], "receipt-001")
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(calls[0][1]["schema"], "MSC-INGEST-DELIVERY-1.0")
+            self.assertEqual(calls[0][1]["adapter_id"], "growth-engine")
+            self.assertEqual(calls[0][1]["content"]["sha256"], envelope["artifact"]["sha256"])
+
+            second = delivery.dispatch(envelope)
+            self.assertTrue(second["ok"])
+            self.assertTrue(second["deduplicated"])
+            self.assertEqual(len(calls), 1)
+
+            events = store.list_events(job_id="ing_delivery_test")
+            delivered = [x for x in events if x["event_type"] == "ARTIFACT_DELIVERED"]
+            self.assertEqual(len(delivered), 1)
+
+    def test_success_without_receipt_is_recorded_as_failure(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            delivery = IngestDelivery(store, transport=lambda *_: {"ok": True})
+            result = delivery.dispatch(envelope)
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["delivery"]["status"], "FAILED")
+            self.assertIn("receipt", result["error"])
+
+    def test_staged_bytes_are_hash_checked_before_transport(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
+            store, _review, envelope, staged = self._ready_growth(Path(td))
+            os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            staged.write_bytes(b"changed after approval")
+            calls = []
+            delivery = IngestDelivery(store, transport=lambda *args: calls.append(args) or {"receipt_id": "x"})
+            result = delivery.dispatch(envelope)
+            self.assertFalse(result["ok"])
+            self.assertIn("SHA-256", result["error"])
+            self.assertEqual(calls, [])
+
+    def test_calibration_cannot_escape_candidate_adapter_by_reroute(self):
+        envelope = {
+            "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
+            "mode": "HANDOFF_ONLY",
+            "job_id": "j",
+            "artifact_id": "a",
+            "source": {"name": "x", "sha256": "a" * 64, "project": None},
+            "artifact": {
+                "relative_path": "calibration/new.json",
+                "sha256": "b" * 64,
+                "size_bytes": 1,
+                "staged_path": "/tmp/x",
+                "domain": "calibration",
+                "artifact_type": "calibration_candidate",
+                "classification_person_ref": "alice",
+                "classification_route": "calibration/candidates/alice",
+                "confidence": 1.0,
+            },
+            "approval": {
+                "decision_id": "d",
+                "actor": "test",
+                "approved_at": "now",
+                "effective_route": "growth/alice",
+                "effective_person_ref": "alice",
+            },
+            "authoritative_write_performed": False,
+        }
+        with self.assertRaises(ValueError):
+            select_adapter(envelope)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -142,7 +141,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="MSC Control Center Windows shell")
     parser.add_argument("--server", help="MSC server URL, e.g. http://127.0.0.1:8010/msc")
     parser.add_argument("--reset-server", action="store_true", help="Forget the saved server URL")
+    parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+
+    if args.self_test:
+        assert normalize_url("127.0.0.1:8010/msc") == DEFAULT_URL
+        assert normalize_url(DEFAULT_URL + "/") == DEFAULT_URL
+        config_path().parent.mkdir(parents=True, exist_ok=True)
+        return
 
     if args.reset_server:
         try:

@@ -1,0 +1,34 @@
+services:
+  msc-ingest-node:
+    build:
+      context: ../..
+      dockerfile: docker/msc-ingest/Dockerfile
+    environment:
+      MSC_INGEST_HOST: 0.0.0.0
+      MSC_INGEST_PORT: '8085'
+      MSC_INGEST_DROP_DIR: /drop
+      MSC_INGEST_DATA_DIR: /data
+      MSC_INGEST_SCAN_SECONDS: '${MSC_INGEST_SCAN_SECONDS:-5}'
+      MSC_INGEST_SETTLE_SECONDS: '${MSC_INGEST_SETTLE_SECONDS:-3}'
+      MSC_INGEST_MAX_FILE_BYTES: '${MSC_INGEST_MAX_FILE_BYTES:-536870912}'
+      MSC_INGEST_MAX_ARCHIVE_MEMBERS: '${MSC_INGEST_MAX_ARCHIVE_MEMBERS:-5000}'
+      MSC_INGEST_MAX_UNPACKED_BYTES: '${MSC_INGEST_MAX_UNPACKED_BYTES:-2147483648}'
+    volumes:
+      # Read-only host drop box. The ingest node never mutates exported source files.
+      - '${MSC_INGEST_DROP_HOST:-../../runtime/ingest-drop}:/drop:ro'
+      # Independent writable persistence; never share another service's SQLite volume.
+      - msc-ingest-data:/data
+    read_only: true
+    tmpfs: [/tmp, /run]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    networks: [msc-internal]
+    labels:
+      msc.component: ingest-node
+      msc.persistence: isolated-sqlite-volume
+      msc.ingest-mode: stage-only
+      msc.authoritative-write-enabled: 'false'
+
+volumes:
+  msc-ingest-data:

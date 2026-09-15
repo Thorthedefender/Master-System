@@ -2,7 +2,7 @@
 
 Status: **implemented on `msc-ingest-node-v01` for the repository Master runtime**
 
-This layer turns the ingest prototype into a visible, reviewable subsystem of the Master System without giving ingest direct access to another service's persistence.
+This layer turns the ingest prototype into a visible, interactive subsystem of the Master System without giving ingest direct access to another service's persistence.
 
 ## Runtime wiring
 
@@ -11,18 +11,37 @@ The repository Compose model now starts:
 ```text
 browser
   -> master-system :8000
+       -> /master/dashboard
        -> /master/control
        -> /master/ingest
        -> /api/master/*
        -> /api/ingest/* proxy
             -> msc-ingest-node :8085
                  -> ingest-owned SQLite + staging volume
+                 -> ingest-owned temporary upload area
                  -> configured downstream HTTP adapters only
 ```
 
 `msc-ingest-node` is intentionally not published on a host port in the repository Compose model. The Master runtime reaches it through the Compose network using `MASTER_INGEST_URL=http://msc-ingest-node:8085`.
 
 ## Basic UIs
+
+### `/master/dashboard`
+
+Live operational overview with:
+
+- Master and ingest service state;
+- review pressure and ready-handoff counts;
+- adapter readiness;
+- delivered receipt count;
+- service topology cards;
+- a human-attention queue;
+- merged recent Master + ingest activity;
+- manual refresh and 15-second auto refresh;
+- **Run Master health** and **Scan ingest** interactions;
+- the connector shown explicitly as **PAUSED**, with no connector API probes or mutations in this slice.
+
+The dashboard is partial-service tolerant. A missing subsystem degrades its own state instead of fabricating a healthy result.
 
 ### `/master/control`
 
@@ -35,12 +54,14 @@ Cross-system overview with:
 - configured adapter count;
 - explicit **Run Master health** interaction;
 - explicit **Scan ingest drop** interaction;
-- navigation into Ingest, Capabilities, Audit, and Dev surfaces.
+- navigation into Dashboard, Ingest, Capabilities, Audit, and Dev surfaces.
 
 ### `/master/ingest`
 
 Dedicated ingest surface with:
 
+- drag-and-drop or multi-file browser upload;
+- watched drop-folder scan;
 - source queue and artifact selection;
 - classification, person attribution, confidence and routing inspection;
 - approve / reroute / reject review actions;
@@ -52,7 +73,43 @@ Dedicated ingest surface with:
 - ingest audit events;
 - offline fixture fallback when the ingest service is unavailable.
 
-Fixture mode never pretends to dispatch data. Review changes in fixture mode are browser-local only and dispatch buttons remain disabled.
+Fixture mode never pretends to upload or dispatch data. Review changes in fixture mode are browser-local only and dispatch buttons remain disabled.
+
+## Browser file intake
+
+The Control Center can now post a file directly to:
+
+```text
+POST /api/ingest/upload?filename=<original-name>
+Content-Type: application/octet-stream
+```
+
+The default browser-upload limit is 64 MiB per file and is controlled by both:
+
+- `MASTER_INGEST_PROXY_MAX_BODY` on the Master proxy; and
+- `MSC_INGEST_MAX_UPLOAD_BYTES` on the ingest node.
+
+The first implementation buffers the proxied request body in the Master process, so this limit is intentionally conservative. A later large-export layer should replace that hop with streaming rather than simply raising the limit indefinitely.
+
+Upload processing is deliberately not a bypass. The flow is:
+
+```text
+browser file
+   -> Master ingest proxy
+   -> ingest-owned /data/incoming temporary source
+   -> existing process_source pipeline
+        -> hash
+        -> dedupe
+        -> safe ZIP inspection
+        -> classify
+        -> person/domain route proposal
+        -> stage
+        -> source archive
+        -> audit
+   -> remove temporary incoming copy
+```
+
+The upload API never writes directly into a Person Store, Growth Engine, Knowledge Fabric, or calibration database.
 
 ## Downstream adapter boundary
 
@@ -91,24 +148,31 @@ Before network dispatch the ingest node re-reads the staged bytes and verifies t
 
 A destination must return JSON containing either `receipt_id` or `id`. A successful HTTP response without a receipt is recorded as a failed delivery. A delivered approval is idempotent: repeating dispatch returns the existing delivery record rather than sending the bytes again.
 
-## Delivery API
+## Ingest API
 
 ```text
+POST /api/ingest/upload?filename=<name>
+POST /api/ingest/scan
+GET  /api/ingest/summary
+GET  /api/ingest/jobs
+GET  /api/ingest/jobs/<job_id>
+GET  /api/ingest/events
 GET  /api/ingest/adapters
 GET  /api/ingest/ready
 GET  /api/ingest/promotions/<artifact_id>
 GET  /api/ingest/deliveries?artifact_id=<artifact_id>
+POST /api/ingest/artifacts/<artifact_id>/approve
+POST /api/ingest/artifacts/<artifact_id>/reroute
+POST /api/ingest/artifacts/<artifact_id>/reject
 POST /api/ingest/promotions/<artifact_id>/validate
 POST /api/ingest/promotions/<artifact_id>/dispatch
 ```
 
-Existing queue/review APIs remain available.
-
 ## Persistence boundary
 
-`delivery_attempts` is stored in the ingest-owned SQLite database. It records adapter, endpoint, envelope hash, status, receipt, response metadata and errors. It does **not** become authoritative destination state.
+`delivery_attempts`, staging state, review decisions and upload audit events are stored in the ingest-owned SQLite database. They do **not** become authoritative destination state.
 
-No adapter is allowed to:
+No ingest adapter is allowed to:
 
 - mount a destination SQLite volume;
 - open a destination database file;
@@ -118,18 +182,19 @@ No adapter is allowed to:
 
 ## Live `8010/msc` Control Center
 
-The repository runtime is now wired and testable at the Master System layer. The user's currently running `8010/msc` gateway is a separate/local integrated tree that is ahead of the repository baseline. This branch deliberately does **not** claim that the new pages are already served by that live gateway.
+The repository runtime is wired and testable at the Master System layer. The currently running `8010/msc` gateway is a separate/local integrated tree that is ahead of the repository baseline. This branch deliberately does **not** claim that these pages are already served by that live gateway.
 
-When the live gateway source is synchronized, the intended transplant is small:
+When the live gateway source is synchronized, the intended transplant is:
 
 ```text
+/msc/dashboard     -> equivalent live Dashboard
 /msc/control       -> equivalent Control page
 /msc/ingest        -> equivalent Ingest page
 /msc/api/ingest/*  -> internal msc-ingest-node:8085
 ```
 
-The adapter and ingest service code should remain unchanged; only the gateway route prefix needs to be adapted to the live Control Center.
+The ingest service, upload path, review ledger and adapter code should remain unchanged; only the live gateway route prefix and gateway proxy wiring need to be adapted.
 
 ## Connector
 
-The node connector remains intentionally outside this work. Its paused SQLite permission problem is not changed by this integration.
+The node connector remains intentionally outside this work. Its paused SQLite permission problem is not changed or probed by this integration.

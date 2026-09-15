@@ -77,6 +77,16 @@ class ReceiptSandboxTests(unittest.TestCase):
         self.assertEqual(rows[0]["route"], "growth/alice")
         self.assertNotIn("data", rows[0])
 
+    def test_receipt_can_be_resolved_by_receipt_id_for_drill_down(self):
+        result = sandbox.accept_delivery(payload(), "growth-engine")
+        receipt = sandbox.get_receipt(result["receipt_id"])
+        self.assertIsNotNone(receipt)
+        self.assertEqual(receipt["receipt_id"], result["receipt_id"])
+        self.assertEqual(receipt["artifact_id"], "art_sandbox_test")
+        self.assertEqual(receipt["job_id"], "ing_sandbox_test")
+        self.assertEqual(receipt["person_ref"], "alice")
+        self.assertIsNone(sandbox.get_receipt("rcpt_missing"))
+
     def test_repeated_idempotency_key_returns_same_receipt(self):
         first = sandbox.accept_delivery(payload(), "growth-engine")
         second = sandbox.accept_delivery(payload(), "growth-engine")

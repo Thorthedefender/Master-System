@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:msc:ingest:manifest:1.0",
+  "title": "MSC Ingest Manifest 1.0",
+  "type": "object",
+  "required": ["schema"],
+  "properties": {
+    "schema": {
+      "const": "MSC-INGEST-MANIFEST-1.0"
+    },
+    "source_project": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "export_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "person_ref": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "defaults": {
+      "$ref": "#/$defs/routingHints"
+    },
+    "artifacts": {
+      "type": "array",
+      "items": {
+        "allOf": [
+          {"$ref": "#/$defs/routingHints"},
+          {
+            "type": "object",
+            "required": ["path"],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              }
+            }
+          }
+        ]
+      }
+    }
+  },
+  "$defs": {
+    "routingHints": {
+      "type": "object",
+      "properties": {
+        "domain": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "artifact_type": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "person_ref": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "destination": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "require_review": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

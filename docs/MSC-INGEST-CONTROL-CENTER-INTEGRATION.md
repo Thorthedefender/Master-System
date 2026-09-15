@@ -15,15 +15,19 @@ browser
        -> /master/control
        -> /master/ingest
        -> /master/people
+       -> /master/handoff-lab
        -> /api/master/*
        -> /api/ingest/* proxy
             -> msc-ingest-node :8085
                  -> ingest-owned SQLite + staging volume
                  -> ingest-owned temporary upload area
                  -> configured downstream HTTP adapters only
+       -> /api/sandbox/* proxy
+            -> msc-receipt-sandbox :8090
+                 -> isolated receipt metadata SQLite volume
 ```
 
-`msc-ingest-node` is intentionally not published on a host port in the repository Compose model. The Master runtime reaches it through the Compose network using `MASTER_INGEST_URL=http://msc-ingest-node:8085`.
+Neither `msc-ingest-node` nor `msc-receipt-sandbox` needs a host port in the repository Compose model. The Master runtime reaches both through the Compose network.
 
 ## Basic UIs
 
@@ -47,16 +51,7 @@ The dashboard is partial-service tolerant. A missing subsystem degrades its own 
 
 ### `/master/control`
 
-Cross-system overview with:
-
-- Master runtime status;
-- latest Master health state;
-- ingest availability;
-- ingest review count;
-- configured adapter count;
-- explicit **Run Master health** interaction;
-- explicit **Scan ingest drop** interaction;
-- navigation into Dashboard, Ingest, Person Routing, Capabilities, Audit, and Dev surfaces.
+Cross-system overview with Master state, ingest state, review count, adapter readiness, safe health/scan controls, and navigation into the working Control Center surfaces.
 
 ### `/master/ingest`
 
@@ -93,6 +88,19 @@ Staged person-routing inventory with:
 
 This surface is deliberately **routing metadata only**. It does not read staged artifact contents, mount a Person Store, or write any person's authoritative database.
 
+### `/master/handoff-lab`
+
+Non-authoritative destination proving ground with:
+
+- real receipts returned to ingest over HTTP;
+- receipt totals and people-seen counts;
+- per-adapter destination-lane totals;
+- route, person, project/source, hash, size, and receipt metadata;
+- no persisted delivery contents;
+- idempotent receipt behavior.
+
+The Handoff Lab allows the complete UI → ingest → approved promotion → destination HTTP API → receipt → UI loop to be exercised before any real destination service is trusted with writes.
+
 ## Browser file intake
 
 The Control Center can post a file directly to:
@@ -102,14 +110,11 @@ POST /api/ingest/upload?filename=<original-name>
 Content-Type: application/octet-stream
 ```
 
-The default browser-upload limit is 64 MiB per file and is controlled by both:
-
-- `MASTER_INGEST_PROXY_MAX_BODY` on the Master proxy; and
-- `MSC_INGEST_MAX_UPLOAD_BYTES` on the ingest node.
+The default browser-upload limit is 64 MiB per file and is controlled by both `MASTER_INGEST_PROXY_MAX_BODY` and `MSC_INGEST_MAX_UPLOAD_BYTES`.
 
 The first implementation buffers the proxied request body in the Master process, so this limit is intentionally conservative. A later large-export layer should replace that hop with streaming rather than simply raising the limit indefinitely.
 
-Upload processing is deliberately not a bypass. The flow is:
+Upload processing is deliberately not a bypass:
 
 ```text
 browser file
@@ -139,11 +144,11 @@ GET /api/ingest/people?limit=5000
 
 The response groups staged artifacts by **effective** person reference. A human review reroute therefore changes the routing inventory without modifying the original classification metadata. Unknown/unassigned material remains visible as its own review bucket.
 
-The inventory reads only ingest-owned metadata tables. It does not inspect a person's destination database and does not read the staged file contents.
+The inventory reads only ingest-owned metadata tables. It does not inspect a person's destination database and does not read staged file contents.
 
 ## Downstream adapter boundary
 
-Adapters are explicit and opt-in:
+Adapters remain explicit:
 
 | Adapter | Environment variable | Intended domain |
 | --- | --- | --- |
@@ -153,11 +158,41 @@ Adapters are explicit and opt-in:
 | Calibration Candidate Registry | `MSC_INGEST_CALIBRATION_CANDIDATE_URL` | calibration candidate only |
 | Project Artifact Archive | `MSC_INGEST_ARCHIVE_URL` | explicitly archived project material |
 
-An unset or invalid endpoint remains visible in the UI as **BLOCKED / NOT CONFIGURED**. It is not treated as an error that should be bypassed.
+In the repository/dev Compose model these variables default to matching endpoints on `msc-receipt-sandbox`. Any variable can be explicitly replaced with a real service URL later. The live/integrated fragment keeps downstream endpoints opt-in rather than silently assuming sandbox or production destinations.
+
+## Receipt sandbox
+
+`msc-receipt-sandbox` is a separate service with its own SQLite volume. It is intentionally **non-authoritative**.
+
+It accepts the five adapter lanes at:
+
+```text
+POST /ingest/person-store
+POST /ingest/growth-engine
+POST /ingest/knowledge-fabric
+POST /ingest/calibration-candidate-registry
+POST /ingest/project-artifact-archive
+```
+
+Before returning a receipt it checks:
+
+- `MSC-INGEST-DELIVERY-1.0` schema;
+- adapter ID matches the endpoint;
+- promotion remains `HANDOFF_ONLY`;
+- decoded byte length matches `size_bytes`;
+- delivered bytes match the supplied SHA-256;
+- promotion artifact SHA-256 matches the delivered content;
+- person-scoped lanes have an effective person reference;
+- calibration stays in `calibration/candidates/`;
+- repeated idempotency keys return the original receipt.
+
+The sandbox decodes bytes only to validate them. It persists receipt metadata and hashes, **not the delivered file contents**.
+
+A CI integration test now starts the actual sandbox HTTP handler and sends a real approved growth promotion through `IngestDelivery` using its default HTTP transport. The test verifies a returned receipt, matching person/hash/adapter metadata, and idempotent redispatch.
 
 ## Delivery protocol v1
 
-Approved material is wrapped in the existing `MSC-INGEST-PROMOTION-ENVELOPE-1.0` and dispatched as:
+Approved material is wrapped in `MSC-INGEST-PROMOTION-ENVELOPE-1.0` and dispatched as:
 
 ```json
 {
@@ -174,11 +209,11 @@ Approved material is wrapped in the existing `MSC-INGEST-PROMOTION-ENVELOPE-1.0`
 }
 ```
 
-Before network dispatch the ingest node re-reads the staged bytes and verifies their SHA-256 against the approved promotion envelope. v1 inline delivery is capped by `MSC_INGEST_DELIVERY_MAX_BYTES` (8 MiB by default). Larger artifacts fail closed until a streaming adapter is added.
+Before network dispatch the ingest node re-reads staged bytes and verifies their SHA-256 against the approved promotion envelope. v1 inline delivery is capped by `MSC_INGEST_DELIVERY_MAX_BYTES` (8 MiB by default). Larger artifacts fail closed until a streaming adapter is added.
 
-A destination must return JSON containing either `receipt_id` or `id`. A successful HTTP response without a receipt is recorded as a failed delivery. A delivered approval is idempotent: repeating dispatch returns the existing delivery record rather than sending the bytes again.
+A destination must return JSON containing either `receipt_id` or `id`. A successful HTTP response without a receipt is recorded as a failed delivery. A delivered approval is idempotent: repeating dispatch returns the existing delivery record rather than sending bytes again.
 
-## Ingest API
+## API surface
 
 ```text
 POST /api/ingest/upload?filename=<name>
@@ -197,13 +232,16 @@ POST /api/ingest/artifacts/<artifact_id>/reroute
 POST /api/ingest/artifacts/<artifact_id>/reject
 POST /api/ingest/promotions/<artifact_id>/validate
 POST /api/ingest/promotions/<artifact_id>/dispatch
+
+GET  /api/sandbox/summary
+GET  /api/sandbox/receipts
 ```
 
 ## Persistence boundary
 
-`delivery_attempts`, staging state, review decisions and upload audit events are stored in the ingest-owned SQLite database. They do **not** become authoritative destination state.
+Ingest state and sandbox receipts use separate isolated SQLite volumes. Neither becomes authoritative destination state.
 
-No ingest adapter is allowed to:
+No ingest adapter or sandbox component is allowed to:
 
 - mount a destination SQLite volume;
 - open a destination database file;
@@ -218,14 +256,16 @@ The repository runtime is wired and testable at the Master System layer. The cur
 When the live gateway source is synchronized, the intended transplant is:
 
 ```text
-/msc/dashboard     -> equivalent live Dashboard
-/msc/control       -> equivalent Control page
-/msc/ingest        -> equivalent Ingest page
-/msc/people        -> equivalent Person Routing page
-/msc/api/ingest/*  -> internal msc-ingest-node:8085
+/msc/dashboard       -> equivalent live Dashboard
+/msc/control         -> equivalent Control page
+/msc/ingest          -> equivalent Ingest page
+/msc/people          -> equivalent Person Routing page
+/msc/handoff-lab     -> equivalent receipt/sandbox page where desired
+/msc/api/ingest/*    -> internal msc-ingest-node:8085
+/msc/api/sandbox/*   -> internal receipt sandbox in development/test environments only
 ```
 
-The ingest service, upload path, person-routing inventory, review ledger and adapter code should remain unchanged; only the live gateway route prefix and gateway proxy wiring need to be adapted.
+The ingest service, upload path, person-routing inventory, review ledger and adapter contracts should remain unchanged; only the live gateway route prefix and proxy wiring need to be adapted.
 
 ## Connector
 

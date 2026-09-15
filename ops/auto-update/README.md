@@ -1,4 +1,4 @@
-# MSC runtime update system
+# MSC update system
 
 MSC uses two delivery paths for the same CI-approved runtime commit:
 
@@ -11,15 +11,15 @@ The pull path exists specifically for cases where the push runner was offline, W
 
 `main` is the source branch, but **`main` itself is not the deployment approval signal**.
 
-A successful `Ingest Node Tests` run advances the repository branch/reference:
+Every push to `main` runs the integrated `Ingest Node Tests` workflow. A successful run advances:
 
 ```text
 deploy-approved
 ```
 
-Both push and pull deployment paths accept only that approved SHA. This prevents the pull checker from racing ahead to an untested `main` commit.
+Both push and pull deployment paths accept only that approved SHA. This prevents the pull checker from racing ahead to a newer untested `main` commit.
 
-## Shared deployment engine
+## Shared runtime deployment engine
 
 Both delivery paths call:
 
@@ -59,8 +59,10 @@ Recommended repository variables:
 | `MSC_DEPLOY_COMPOSE_FILE` | `C:\Users\joe70\MSC\docker\compose\msc.integrated.yml` once synchronized into `main` |
 | `MSC_DEPLOY_PROJECT` | `msc` |
 | `MSC_DEPLOY_HEALTH_URL` | `http://127.0.0.1:8010/api/health` |
+| `MSC_STAGE_CLIENT_UPDATES` | `true` after the same runner is ready to receive verified EXE/APK builds |
+| `MSC_UPDATE_CACHE_DIR` | optional; defaults to `C:\Users\joe70\MSC\runtime\update-cache` |
 
-Keep `MSC_AUTO_DEPLOY_ENABLED` unset/false until the self-hosted runner and live compose path are confirmed.
+Keep `MSC_AUTO_DEPLOY_ENABLED` and `MSC_STAGE_CLIENT_UPDATES` unset/false until the self-hosted runner and live compose path are confirmed.
 
 ## One-time pull-safety-net setup
 
@@ -88,13 +90,13 @@ C:\Users\joe70\MSC\runtime\update-state
 
 The repository Compose model mounts that directory read-only into Master at `/update-state`, allowing `/master/updates` and `/api/update/status` to show updater state without giving the web UI permission to execute host commands.
 
-## Update flow
+## Runtime update flow
 
 ```text
 merge to main
     |
     v
-Ingest Node Tests
+integrated tests
     |
     +-- fail --> deploy-approved does not move
     |
@@ -125,14 +127,46 @@ self-hosted runner         scheduled Windows checker
  record SHA       restore previous SHA
 ```
 
-## Desktop and Android clients
+## Desktop and Android client builds
 
-Most visible MSC changes are server/UI changes. Both the Windows and Android apps are thin shells around the live MSC Control Center, so those changes appear after the runtime updates without replacing the native client.
+Most visible MSC changes are server/UI changes. Both native apps are thin shells around the live MSC Control Center, so normal dashboard/UI changes appear after the runtime updates without replacing the EXE/APK.
 
-Native client binaries are a separate lane:
+When native code changes, the client workflows build and verify new binaries. If `MSC_STAGE_CLIENT_UPDATES=true`, a second job on the trusted Windows `msc-deploy` runner downloads the just-built GitHub Actions artifact and passes it through:
 
-- Windows EXE replacement will use a prompted native updater rather than silently replacing the running process.
-- Android APK replacement will use an Android-supported prompted install/update flow.
-- Clients should ask MSC's Update Center for version information instead of embedding private GitHub credentials.
+```text
+ops/auto-update/stage-client-artifact.ps1
+```
+
+The staging script:
+
+- requires a SHA-256 sidecar;
+- recalculates and compares the artifact hash;
+- copies only a known desktop EXE or Android APK lane;
+- preserves versioned client filenames;
+- writes a small `latest.json` receipt containing version, hash, size, and download path;
+- optionally retains the Android signature-verification report.
+
+The default cache is:
+
+```text
+C:\Users\joe70\MSC\runtime\update-cache
+```
+
+Master mounts it **read-only** at `/update-cache`. `/api/update/status` exposes metadata about staged clients, and the only binary download routes are:
+
+```text
+/api/update/download/desktop
+/api/update/download/android
+```
+
+No arbitrary filesystem path is accepted by those routes.
+
+### Client trust model
+
+- Native clients ask MSC's Update Center for version/build metadata; they do not carry private GitHub credentials.
+- A staged client build has already been built/verified by GitHub Actions and SHA-256 verified again on the MSC host before it becomes downloadable.
+- The client is expected to verify the advertised SHA-256 again after download before installation.
+- Windows EXE replacement is a **prompted** native update path, not silent replacement.
+- Android APK replacement remains an **Android-confirmed** install/update flow.
 
 The current update manifest is `config/msc-update-manifest.json`.

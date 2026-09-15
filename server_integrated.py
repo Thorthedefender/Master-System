@@ -2,8 +2,9 @@
 """Master System runtime with basic cross-system Control Center wiring.
 
 The existing Master runtime remains authoritative for its own state. This layer
-adds two dedicated UI surfaces and one explicit service proxy:
+adds dedicated UI surfaces and one explicit service proxy:
 
+- /master/dashboard serves the live operational dashboard.
 - /master/control serves a basic Master + ingest system control page.
 - /master/ingest serves the ingest review/delivery Control Center.
 - /api/ingest/* proxies to the internal ingest node.
@@ -25,6 +26,7 @@ import server as master
 
 
 INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/")
+DASHBOARD_PAGE = master.WEB / "routes" / "master" / "dashboard" / "index.html"
 CONTROL_PAGE = master.WEB / "routes" / "master" / "control" / "index.html"
 INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
@@ -97,6 +99,8 @@ class H(master.H):
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         route = parsed.path.rstrip("/")
+        if route == "/master/dashboard":
+            return self._send_file(DASHBOARD_PAGE, "text/html; charset=utf-8")
         if route == "/master/control":
             return self._send_file(CONTROL_PAGE, "text/html; charset=utf-8")
         if route == "/master/ingest":
@@ -118,6 +122,7 @@ if __name__ == "__main__":
     host = os.environ.get("MASTER_HOST", "0.0.0.0")
     port = int(os.environ.get("MASTER_PORT", "8000"))
     print(f"Master System: http://{host}:{port}/master")
+    print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
     print(f"Control UI: http://{host}:{port}/master/control")
     print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")
     ThreadingHTTPServer((host, port), H).serve_forever()

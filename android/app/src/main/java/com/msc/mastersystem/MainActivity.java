@@ -24,6 +24,13 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -36,6 +43,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ProgressBar progress;
     private TextView status;
+    private TextView updateStatus;
     private SharedPreferences prefs;
     private boolean mainFrameFailed = false;
     private ValueCallback<Uri[]> pendingFileCallback;
@@ -81,6 +89,7 @@ public class MainActivity extends Activity {
             mainFrameFailed = false;
             status.setText("Connecting…");
             webView.reload();
+            checkNativeUpdate(prefs.getString(KEY_URL, DEFAULT_URL));
         });
         bar.addView(reload);
 
@@ -103,8 +112,16 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setText("Not connected");
         status.setTextColor(Color.LTGRAY);
-        status.setPadding(dp(8), 0, 0, 0);
+        status.setPadding(dp(8), 0, dp(8), 0);
         statusRow.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+
+        updateStatus = new TextView(this);
+        updateStatus.setText("App v" + BuildConfig.VERSION_NAME);
+        updateStatus.setTextColor(Color.rgb(110, 231, 249));
+        updateStatus.setTextSize(12);
+        updateStatus.setPadding(dp(8), dp(4), dp(8), dp(4));
+        updateStatus.setOnClickListener(v -> load(updateCenterPageUrl(prefs.getString(KEY_URL, DEFAULT_URL))));
+        statusRow.addView(updateStatus);
         root.addView(statusRow);
 
         webView = new WebView(this);
@@ -214,7 +231,7 @@ public class MainActivity extends Activity {
 
         AlertDialog.Builder b = new AlertDialog.Builder(this)
             .setTitle("MSC server")
-            .setMessage("Enter the complete MSC address exactly as it should be opened, including /msc. File uploads from the Ingest Control Center are supported through Android's document picker.")
+            .setMessage("Enter the complete MSC address exactly as it should be opened, including /msc. File uploads use Android's document picker; native update checks ask MSC's Update Center rather than GitHub directly.")
             .setView(wrap)
             .setPositiveButton("Connect", null);
         if (!required) b.setNegativeButton("Cancel", null);
@@ -244,6 +261,78 @@ public class MainActivity extends Activity {
         return s;
     }
 
+    private String apiRoot(String serverUrl) {
+        Uri uri = Uri.parse(normalize(serverUrl));
+        return uri.getScheme() + "://" + uri.getEncodedAuthority();
+    }
+
+    private String updateStatusUrl(String serverUrl) {
+        return apiRoot(serverUrl) + "/api/update/status";
+    }
+
+    private String updateCenterPageUrl(String serverUrl) {
+        return apiRoot(serverUrl) + "/master/updates";
+    }
+
+    private boolean isNewerVersion(String candidate, String current) {
+        String[] a = candidate == null ? new String[0] : candidate.split("\\.");
+        String[] b = current == null ? new String[0] : current.split("\\.");
+        int length = Math.max(a.length, b.length);
+        for (int i = 0; i < length; i++) {
+            int av = i < a.length ? numericVersionPart(a[i]) : 0;
+            int bv = i < b.length ? numericVersionPart(b[i]) : 0;
+            if (av != bv) return av > bv;
+        }
+        return false;
+    }
+
+    private int numericVersionPart(String value) {
+        String digits = value == null ? "" : value.replaceAll("[^0-9].*$", "").replaceAll("[^0-9]", "");
+        if (digits.isEmpty()) return 0;
+        try { return Integer.parseInt(digits); } catch (NumberFormatException e) { return 0; }
+    }
+
+    private void checkNativeUpdate(String serverUrl) {
+        final String normalized = normalize(serverUrl);
+        if (normalized.isEmpty()) return;
+        updateStatus.setText("App v" + BuildConfig.VERSION_NAME + " · checking");
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(updateStatusUrl(normalized)).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(3000);
+                connection.setReadTimeout(3000);
+                connection.setRequestProperty("Accept", "application/json");
+                connection.setRequestProperty("User-Agent", "MSC-Control-Center/" + BuildConfig.VERSION_NAME);
+                int code = connection.getResponseCode();
+                if (code < 200 || code >= 300) throw new IllegalStateException("HTTP " + code);
+                BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
+                StringBuilder text = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) text.append(line);
+                reader.close();
+                JSONObject payload = new JSONObject(text.toString());
+                JSONObject manifest = payload.optJSONObject("manifest");
+                JSONObject android = manifest == null ? null : manifest.optJSONObject("android");
+                String latest = android == null ? BuildConfig.VERSION_NAME : android.optString("version", BuildConfig.VERSION_NAME);
+                boolean available = isNewerVersion(latest, BuildConfig.VERSION_NAME);
+                runOnUiThread(() -> {
+                    updateStatus.setText(available ? "Update v" + latest + " ›" : "App v" + BuildConfig.VERSION_NAME);
+                    updateStatus.setTextColor(available ? Color.rgb(246, 196, 83) : Color.rgb(110, 231, 249));
+                    updateStatus.setOnClickListener(v -> load(updateCenterPageUrl(normalized)));
+                });
+            } catch (Exception ignored) {
+                runOnUiThread(() -> {
+                    updateStatus.setText("App v" + BuildConfig.VERSION_NAME);
+                    updateStatus.setTextColor(Color.LTGRAY);
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "msc-update-check").start();
+    }
+
     private void load(String url) {
         String normalized = normalize(url);
         if (normalized.isEmpty()) {
@@ -253,6 +342,7 @@ public class MainActivity extends Activity {
         mainFrameFailed = false;
         status.setText("Connecting…");
         webView.loadUrl(normalized);
+        checkNativeUpdate(normalized);
     }
 
     @Override

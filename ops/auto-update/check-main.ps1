@@ -1,7 +1,8 @@
 param(
     [switch]$DeployIfBehind,
     [switch]$ValidateOnly,
-    [string]$ApprovedRef = 'origin/deploy-approved'
+    [string]$ApprovedRef = 'origin/deploy-approved',
+    [string]$StateDir = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,7 +25,9 @@ function Resolve-DeployRoot {
 }
 
 function Resolve-StateRoot {
-    if ($env:MSC_UPDATE_STATE_DIR) {
+    if ($StateDir) {
+        $root = [System.IO.Path]::GetFullPath($StateDir)
+    } elseif ($env:MSC_UPDATE_STATE_DIR) {
         $root = [System.IO.Path]::GetFullPath($env:MSC_UPDATE_STATE_DIR)
     } elseif ($env:LOCALAPPDATA) {
         $root = Join-Path $env:LOCALAPPDATA 'MSC'
@@ -35,8 +38,11 @@ function Resolve-StateRoot {
     return $root
 }
 
+$resolvedStateRoot = Resolve-StateRoot
+$env:MSC_UPDATE_STATE_DIR = $resolvedStateRoot
+
 function Get-StatePath {
-    return Join-Path (Resolve-StateRoot) 'update-status.json'
+    return Join-Path $resolvedStateRoot 'update-status.json'
 }
 
 function Write-UpdateState([hashtable]$State) {
@@ -56,6 +62,7 @@ function Write-UpdateState([hashtable]$State) {
 if ($ValidateOnly) {
     Require-Command 'git'
     Write-Host 'Pull-checker syntax/preflight loaded successfully.'
+    Write-Host "State directory: $resolvedStateRoot"
     Write-Host 'No fetch or deployment is performed in ValidateOnly mode.'
     exit 0
 }

@@ -1,0 +1,23 @@
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /opt/msc/services/ingest
+
+COPY services/ingest/msc_ingest_node.py ./msc_ingest_node.py
+COPY services/ingest/msc_ingest_store.py ./msc_ingest_store.py
+COPY services/ingest/msc_ingest_classifier.py ./msc_ingest_classifier.py
+
+RUN useradd -r -u 10001 -m -d /nonexistent msc \
+    && mkdir -p /data /drop \
+    && chown -R 10001:10001 /data /drop /opt/msc/services/ingest
+
+USER 10001:10001
+
+EXPOSE 8085
+
+HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
+  CMD python -c "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8085/health', timeout=2)); raise SystemExit(0 if d.get('ok') else 1)"
+
+CMD ["python", "/opt/msc/services/ingest/msc_ingest_node.py"]

@@ -22,6 +22,18 @@ function Resolve-DeployRoot {
     return Join-Path $env:USERPROFILE 'MSC'
 }
 
+function Resolve-StateRoot {
+    if ($env:MSC_UPDATE_STATE_DIR) {
+        $root = [System.IO.Path]::GetFullPath($env:MSC_UPDATE_STATE_DIR)
+    } elseif ($env:LOCALAPPDATA) {
+        $root = Join-Path $env:LOCALAPPDATA 'MSC'
+    } else {
+        $root = Join-Path ([System.IO.Path]::GetTempPath()) 'MSC'
+    }
+    New-Item -ItemType Directory -Path $root -Force | Out-Null
+    return $root
+}
+
 function Resolve-ComposeFile([string]$Root) {
     if ($env:MSC_DEPLOY_COMPOSE_FILE) {
         $candidate = $env:MSC_DEPLOY_COMPOSE_FILE
@@ -57,8 +69,7 @@ function Test-HttpHealth([string]$Url, [int]$TimeoutSeconds = 90) {
 }
 
 function Write-DeployState([string]$Sha, [string]$ComposeFile, [string]$HealthUrl) {
-    $base = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'MSC' } else { Join-Path ([System.IO.Path]::GetTempPath()) 'MSC' }
-    New-Item -ItemType Directory -Path $base -Force | Out-Null
+    $base = Resolve-StateRoot
     $state = [ordered]@{
         deployed_sha = $Sha
         deployed_at_utc = (Get-Date).ToUniversalTime().ToString('o')
@@ -165,6 +176,7 @@ try {
             throw "Deployment failed and rollback did not restore health. Original error: $($deployError.Exception.Message)"
         }
 
+        Write-DeployState $previousSha $rollbackCompose $healthUrl
         throw "Deployment failed; previous version restored successfully. Original error: $($deployError.Exception.Message)"
     }
 }

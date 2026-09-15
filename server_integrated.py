@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Master System runtime with the ingest Control Center surface wired in.
+
+This keeps the existing Master runtime intact and adds one explicit integration
+boundary:
+
+- /master/ingest serves the dedicated ingest UI.
+- /api/ingest/* proxies to the internal ingest node.
+- /fixtures/msc-ingest-control-center-v1.json is available as an offline demo.
+
+The proxy never opens the ingest database and never opens a downstream service
+volume. All cross-service communication stays on HTTP boundaries.
+"""
+from __future__ import annotations
+
+import json
+import os
+from http.client import HTTPResponse
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+
+import server as master
+
+
+INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/")
+INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
+INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
+PROXY_MAX_BODY = 2_000_000
+PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "12"))
+
+
+class H(master.H):
+    server_version = "MasterSystem/ingest-integrated"
+
+    def _send_file(self, path: Path, content_type: str) -> None:
+        try:
+            raw = path.read_bytes()
+        except OSError:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _proxy_ingest(self, method: str) -> None:
+        parsed = urlparse(self.path)
+        if not parsed.path.startswith("/api/ingest"):
+            self.send_error(404)
+            return
+
+        body = None
+        if method == "POST":
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid Content-Length"})
+            if length > PROXY_MAX_BODY:
+                return self.json(413, {"ok": False, "error": "payload too large"})
+            body = self.rfile.read(length) if length else b"{}"
+
+        target = INGEST_UPSTREAM + self.path
+        headers = {"Accept": "application/json"}
+        if method == "POST":
+            headers["Content-Type"] = self.headers.get("Content-Type", "application/json")
+        request = Request(target, data=body, method=method, headers=headers)
+
+        try:
+            with urlopen(request, timeout=PROXY_TIMEOUT) as response:
+                self._relay(response.status, response.headers.get("Content-Type"), response.read())
+        except HTTPError as exc:
+            self._relay(exc.code, exc.headers.get("Content-Type"), exc.read())
+        except (URLError, TimeoutError, OSError) as exc:
+            self.json(
+                502,
+                {
+                    "ok": False,
+                    "error": "ingest_upstream_unavailable",
+                    "detail": str(exc),
+                    "upstream": INGEST_UPSTREAM,
+                },
+            )
+
+    def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type or "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path.rstrip("/") == "/master/ingest":
+            return self._send_file(INGEST_PAGE, "text/html; charset=utf-8")
+        if parsed.path == "/fixtures/msc-ingest-control-center-v1.json":
+            return self._send_file(INGEST_FIXTURE, "application/json; charset=utf-8")
+        if parsed.path.startswith("/api/ingest"):
+            return self._proxy_ingest("GET")
+        return super().do_GET()
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        if parsed.path.startswith("/api/ingest"):
+            return self._proxy_ingest("POST")
+        return super().do_POST()
+
+
+if __name__ == "__main__":
+    host = os.environ.get("MASTER_HOST", "0.0.0.0")
+    port = int(os.environ.get("MASTER_PORT", "8000"))
+    print(f"Master System: http://{host}:{port}/master")
+    print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")
+    ThreadingHTTPServer((host, port), H).serve_forever()

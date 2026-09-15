@@ -6,6 +6,7 @@ services:
       - "8000:8000"
     volumes:
       - master_state:/data
+      - '${MSC_UPDATE_STATE_HOST:-./runtime/update-state}:/update-state:ro'
     restart: unless-stopped
     environment:
       MASTER_HOST: 0.0.0.0
@@ -13,6 +14,8 @@ services:
       MASTER_DATA_DIR: /data
       MASTER_INGEST_URL: http://msc-ingest-node:8085
       MASTER_SANDBOX_URL: http://msc-receipt-sandbox:8090
+      MASTER_UPDATE_STATE_DIR: /update-state
+      MASTER_UPDATE_MANIFEST: /app/config/msc-update-manifest.json
       MASTER_INGEST_PROXY_MAX_BODY: '${MASTER_INGEST_PROXY_MAX_BODY:-67108864}'
     depends_on:
       msc-ingest-node:

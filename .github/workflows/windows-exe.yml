@@ -41,6 +41,12 @@ jobs:
           pyinstaller --noconfirm --clean --onefile --windowed --name MSC-Control-Center --collect-all webview desktop/msc_control_center.py
           if (-not (Test-Path 'dist/MSC-Control-Center.exe')) { throw 'MSC-Control-Center.exe was not produced' }
 
+      - name: Smoke-test packaged EXE
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath 'dist/MSC-Control-Center.exe' -ArgumentList '--self-test' -PassThru -Wait
+          if ($p.ExitCode -ne 0) { throw "Packaged EXE self-test failed with exit code $($p.ExitCode)" }
+
       - name: Create checksum
         shell: pwsh
         run: |

@@ -13,6 +13,14 @@ services:
       MSC_INGEST_MAX_FILE_BYTES: '${MSC_INGEST_MAX_FILE_BYTES:-536870912}'
       MSC_INGEST_MAX_ARCHIVE_MEMBERS: '${MSC_INGEST_MAX_ARCHIVE_MEMBERS:-5000}'
       MSC_INGEST_MAX_UNPACKED_BYTES: '${MSC_INGEST_MAX_UNPACKED_BYTES:-2147483648}'
+      MSC_INGEST_DELIVERY_MAX_BYTES: '${MSC_INGEST_DELIVERY_MAX_BYTES:-8388608}'
+      MSC_INGEST_DELIVERY_TIMEOUT_SECONDS: '${MSC_INGEST_DELIVERY_TIMEOUT_SECONDS:-10}'
+      # Downstream HTTP APIs are opt-in. Blank means visible-but-blocked in Control Center.
+      MSC_INGEST_PERSON_STORE_URL: '${MSC_INGEST_PERSON_STORE_URL:-}'
+      MSC_INGEST_GROWTH_URL: '${MSC_INGEST_GROWTH_URL:-}'
+      MSC_INGEST_KNOWLEDGE_URL: '${MSC_INGEST_KNOWLEDGE_URL:-}'
+      MSC_INGEST_CALIBRATION_CANDIDATE_URL: '${MSC_INGEST_CALIBRATION_CANDIDATE_URL:-}'
+      MSC_INGEST_ARCHIVE_URL: '${MSC_INGEST_ARCHIVE_URL:-}'
     volumes:
       # Read-only host drop box. The ingest node never mutates exported source files.
       - '${MSC_INGEST_DROP_HOST:-../../runtime/ingest-drop}:/drop:ro'
@@ -27,7 +35,7 @@ services:
     labels:
       msc.component: ingest-node
       msc.persistence: isolated-sqlite-volume
-      msc.ingest-mode: stage-only
+      msc.ingest-mode: review-and-handoff
       msc.authoritative-write-enabled: 'false'
 
 volumes:

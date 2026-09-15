@@ -214,6 +214,18 @@ def list_receipts(*, limit: int = 100, adapter_id: Optional[str] = None) -> list
     return [dict(row) for row in rows]
 
 
+def get_receipt(receipt_id: str) -> Optional[dict[str, Any]]:
+    receipt_id = str(receipt_id or "").strip()
+    if not receipt_id:
+        return None
+    with connect() as c:
+        row = c.execute(
+            "SELECT * FROM receipts WHERE receipt_id=?",
+            (receipt_id,),
+        ).fetchone()
+    return _row(row)
+
+
 def summary() -> dict[str, Any]:
     with connect() as c:
         total = c.execute("SELECT COUNT(*) AS n FROM receipts").fetchone()["n"]
@@ -234,7 +246,7 @@ def summary() -> dict[str, Any]:
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "MSCReceiptSandbox/0.1"
+    server_version = "MSCReceiptSandbox/0.2"
 
     def log_message(self, fmt: str, *args: object) -> None:
         print(f"[receipt-sandbox] {self.address_string()} {fmt % args}", flush=True)
@@ -265,6 +277,22 @@ class Handler(BaseHTTPRequestHandler):
                 limit = 100
             adapter = query.get("adapter_id", [None])[0]
             self.send_json(HTTPStatus.OK, {"ok": True, "receipts": list_receipts(limit=limit, adapter_id=adapter)})
+            return
+        if path.startswith("/api/sandbox/receipts/"):
+            receipt_id = path.split("/")[-1]
+            receipt = get_receipt(receipt_id)
+            if not receipt:
+                self.send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "receipt_not_found"})
+                return
+            self.send_json(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "mode": "SANDBOX_NON_AUTHORITATIVE",
+                    "authoritative_writes": False,
+                    "receipt": receipt,
+                },
+            )
             return
         self.send_json(HTTPStatus.NOT_FOUND, {"ok": False, "error": "not_found", "path": path})
 

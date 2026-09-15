@@ -18,7 +18,7 @@
 <body>
 <main class="shell" data-route="/master/dashboard" data-role="functional-live-dashboard">
 <header class="top"><a class="brand" href="/master">MASTER SYSTEM<small>Operational dashboard · private owner surface</small></a><div class="pill status-pill" id="overall" data-state="degraded">connecting…</div></header>
-<nav class="mainnav"><a href="/master">Home</a><a class="active" href="/master/dashboard">Dashboard</a><a href="/master/control">Control</a><a href="/master/ingest">Ingest</a><a href="/master/capabilities">Capabilities</a><a href="/master/audit">Audit</a></nav>
+<nav class="mainnav"><a href="/master">Home</a><a class="active" href="/master/dashboard">Dashboard</a><a href="/master/control">Control</a><a href="/master/ingest">Ingest</a><a href="/master/people">People</a><a href="/master/capabilities">Capabilities</a><a href="/master/audit">Audit</a></nav>
 
 <section class="hero">
   <div class="dashboard-hero">
@@ -40,7 +40,7 @@
   <div class="label">System topology</div><h2>Operational nodes</h2>
   <div class="topology">
     <article class="node" id="node-master" data-state="offline"><div class="node-head"><div><span class="label">Core</span><h3>Master Runtime</h3></div><span class="node-state" data-role="state">OFFLINE</span></div><p data-role="detail">Waiting for Master API…</p><div class="node-links"><a href="/master/control">Control</a><a href="/master/health">Health</a></div></article>
-    <article class="node" id="node-ingest" data-state="offline"><div class="node-head"><div><span class="label">Boundary</span><h3>Ingest Node</h3></div><span class="node-state" data-role="state">OFFLINE</span></div><p data-role="detail">Waiting for ingest API…</p><div class="node-links"><a href="/master/ingest">Open queue</a></div></article>
+    <article class="node" id="node-ingest" data-state="offline"><div class="node-head"><div><span class="label">Boundary</span><h3>Ingest Node</h3></div><span class="node-state" data-role="state">OFFLINE</span></div><p data-role="detail">Waiting for ingest API…</p><div class="node-links"><a href="/master/ingest">Open queue</a><a href="/master/people">Person routes</a></div></article>
     <article class="node" id="node-adapters" data-state="blocked"><div class="node-head"><div><span class="label">Handoff</span><h3>Destination Adapters</h3></div><span class="node-state" data-role="state">BLOCKED</span></div><p data-role="detail">Waiting for adapter registry…</p><div class="node-links"><a href="/master/ingest">Inspect adapters</a></div></article>
     <article class="node" id="node-connector" data-state="paused"><div class="node-head"><div><span class="label">Edge</span><h3>Node Connector</h3></div><span class="node-state" data-role="state">PAUSED</span></div><p data-role="detail">Connector intentionally parked for this build</p><div class="node-links"><span class="quiet">No action required</span></div></article>
   </div>

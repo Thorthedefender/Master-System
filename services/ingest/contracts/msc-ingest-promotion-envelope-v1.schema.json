@@ -1,0 +1,78 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "msc-ingest-promotion-envelope-v1.schema.json",
+  "title": "MSC Ingest Promotion Envelope v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "mode",
+    "job_id",
+    "artifact_id",
+    "source",
+    "artifact",
+    "approval",
+    "authoritative_write_performed"
+  ],
+  "properties": {
+    "schema": {"const": "MSC-INGEST-PROMOTION-ENVELOPE-1.0"},
+    "mode": {"const": "HANDOFF_ONLY"},
+    "job_id": {"type": "string", "minLength": 1},
+    "artifact_id": {"type": "string", "minLength": 1},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256", "project"],
+      "properties": {
+        "name": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "project": {"type": ["string", "null"]}
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "relative_path",
+        "sha256",
+        "size_bytes",
+        "staged_path",
+        "domain",
+        "artifact_type",
+        "classification_person_ref",
+        "classification_route",
+        "confidence"
+      ],
+      "properties": {
+        "relative_path": {"type": "string", "minLength": 1},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+        "size_bytes": {"type": "integer", "minimum": 0},
+        "staged_path": {"type": ["string", "null"]},
+        "domain": {"type": "string", "minLength": 1},
+        "artifact_type": {"type": "string", "minLength": 1},
+        "classification_person_ref": {"type": ["string", "null"]},
+        "classification_route": {"type": "string", "minLength": 1},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1}
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "decision_id",
+        "actor",
+        "approved_at",
+        "effective_route",
+        "effective_person_ref"
+      ],
+      "properties": {
+        "decision_id": {"type": "string", "minLength": 1},
+        "actor": {"type": "string", "minLength": 1},
+        "approved_at": {"type": "string", "minLength": 1},
+        "effective_route": {"type": "string", "minLength": 1},
+        "effective_person_ref": {"type": ["string", "null"]}
+      }
+    },
+    "authoritative_write_performed": {"const": false}
+  }
+}

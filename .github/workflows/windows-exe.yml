@@ -1,0 +1,60 @@
+name: Build Windows Control Center
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/windows-exe.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install builder
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pyinstaller pywebview
+
+      - name: Validate desktop shell
+        shell: pwsh
+        run: |
+          python -m py_compile desktop/msc_control_center.py
+          python -c "import webview; print('pywebview import OK')"
+
+      - name: Build Windows EXE
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed --name MSC-Control-Center --collect-all webview desktop/msc_control_center.py
+          if (-not (Test-Path 'dist/MSC-Control-Center.exe')) { throw 'MSC-Control-Center.exe was not produced' }
+
+      - name: Create checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash 'dist/MSC-Control-Center.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  MSC-Control-Center.exe" | Set-Content -Encoding ascii 'dist/MSC-Control-Center.exe.sha256'
+          Get-Item 'dist/MSC-Control-Center.exe' | Select-Object Name,Length
+          Get-Content 'dist/MSC-Control-Center.exe.sha256'
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSC-Control-Center-Windows-v1.1.0
+          path: |
+            dist/MSC-Control-Center.exe
+            dist/MSC-Control-Center.exe.sha256
+          if-no-files-found: error
+          retention-days: 30

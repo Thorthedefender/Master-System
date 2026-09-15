@@ -2,17 +2,19 @@
 """Master System runtime with basic cross-system Control Center wiring.
 
 The existing Master runtime remains authoritative for its own state. This layer
-adds dedicated UI surfaces and one explicit service proxy:
+adds dedicated UI surfaces and explicit HTTP service proxies:
 
 - /master/dashboard serves the live operational dashboard.
 - /master/control serves a basic Master + ingest system control page.
 - /master/ingest serves the ingest review/delivery Control Center.
 - /master/people serves staged person-routing metadata.
+- /master/handoff-lab serves the non-authoritative receipt sandbox view.
 - /api/ingest/* proxies to the internal ingest node.
+- /api/sandbox/* proxies to the isolated receipt sandbox.
 - /fixtures/msc-ingest-control-center-v1.json supports offline UI development.
 
-The proxy never opens the ingest database and never opens a downstream service
-volume. All cross-service communication stays on HTTP boundaries.
+The proxies never open service databases or downstream volumes. Cross-service
+communication stays on HTTP boundaries.
 """
 from __future__ import annotations
 
@@ -27,10 +29,12 @@ import server as master
 
 
 INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/")
+SANDBOX_UPSTREAM = os.environ.get("MASTER_SANDBOX_URL", "http://msc-receipt-sandbox:8090").rstrip("/")
 DASHBOARD_PAGE = master.WEB / "routes" / "master" / "dashboard" / "index.html"
 CONTROL_PAGE = master.WEB / "routes" / "master" / "control" / "index.html"
 INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
 PEOPLE_PAGE = master.WEB / "routes" / "master" / "people" / "index.html"
+HANDOFF_LAB_PAGE = master.WEB / "routes" / "master" / "handoff-lab" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
 PROXY_MAX_BODY = int(os.environ.get("MASTER_INGEST_PROXY_MAX_BODY", str(64 * 1024 * 1024)))
 PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "12"))
@@ -52,14 +56,11 @@ class H(master.H):
         self.end_headers()
         self.wfile.write(raw)
 
-    def _proxy_ingest(self, method: str) -> None:
-        parsed = urlparse(self.path)
-        if not parsed.path.startswith("/api/ingest"):
-            self.send_error(404)
-            return
-
+    def _proxy(self, method: str, upstream: str, *, label: str, allow_body: bool) -> None:
         body = None
         if method == "POST":
+            if not allow_body:
+                return self.json(405, {"ok": False, "error": "method_not_allowed"})
             try:
                 length = int(self.headers.get("Content-Length", "0"))
             except ValueError:
@@ -68,7 +69,7 @@ class H(master.H):
                 return self.json(413, {"ok": False, "error": "payload too large"})
             body = self.rfile.read(length) if length else b"{}"
 
-        target = INGEST_UPSTREAM + self.path
+        target = upstream + self.path
         headers = {"Accept": "application/json"}
         if method == "POST":
             headers["Content-Type"] = self.headers.get("Content-Type", "application/json")
@@ -84,9 +85,9 @@ class H(master.H):
                 502,
                 {
                     "ok": False,
-                    "error": "ingest_upstream_unavailable",
+                    "error": f"{label}_upstream_unavailable",
                     "detail": str(exc),
-                    "upstream": INGEST_UPSTREAM,
+                    "upstream": upstream,
                 },
             )
 
@@ -109,16 +110,22 @@ class H(master.H):
             return self._send_file(INGEST_PAGE, "text/html; charset=utf-8")
         if route == "/master/people":
             return self._send_file(PEOPLE_PAGE, "text/html; charset=utf-8")
+        if route == "/master/handoff-lab":
+            return self._send_file(HANDOFF_LAB_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/fixtures/msc-ingest-control-center-v1.json":
             return self._send_file(INGEST_FIXTURE, "application/json; charset=utf-8")
         if parsed.path.startswith("/api/ingest"):
-            return self._proxy_ingest("GET")
+            return self._proxy("GET", INGEST_UPSTREAM, label="ingest", allow_body=True)
+        if parsed.path.startswith("/api/sandbox"):
+            return self._proxy("GET", SANDBOX_UPSTREAM, label="sandbox", allow_body=False)
         return super().do_GET()
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         if parsed.path.startswith("/api/ingest"):
-            return self._proxy_ingest("POST")
+            return self._proxy("POST", INGEST_UPSTREAM, label="ingest", allow_body=True)
+        if parsed.path.startswith("/api/sandbox"):
+            return self._proxy("POST", SANDBOX_UPSTREAM, label="sandbox", allow_body=False)
         return super().do_POST()
 
 
@@ -130,4 +137,5 @@ if __name__ == "__main__":
     print(f"Control UI: http://{host}:{port}/master/control")
     print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")
     print(f"People UI: http://{host}:{port}/master/people")
+    print(f"Handoff Lab: http://{host}:{port}/master/handoff-lab -> {SANDBOX_UPSTREAM}")
     ThreadingHTTPServer((host, port), H).serve_forever()

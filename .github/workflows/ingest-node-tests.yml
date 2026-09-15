@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - msc-ingest-node-v01
+      - msc-ui-update-round-v02
       - main
     paths:
       - "services/ingest/**"
@@ -18,6 +19,7 @@ on:
       - "apps/master-system/web/routes/master/node/**"
       - "apps/master-system/web/routes/master/people/**"
       - "apps/master-system/web/routes/master/handoff-lab/**"
+      - "apps/master-system/web/routes/master/updates/**"
       - "apps/master-system/web/assets/ingest.js"
       - "apps/master-system/web/assets/ingest-upload.js"
       - "apps/master-system/web/assets/control.js"
@@ -25,11 +27,14 @@ on:
       - "apps/master-system/web/assets/node.js"
       - "apps/master-system/web/assets/people.js"
       - "apps/master-system/web/assets/handoff-lab.js"
+      - "apps/master-system/web/assets/updates.js"
+      - "apps/master-system/web/assets/master.css"
       - "apps/master-system/route-contracts/ingest-route.json"
       - "apps/master-system/route-contracts/dashboard-route.json"
       - "apps/master-system/route-contracts/node-route.json"
       - "apps/master-system/route-contracts/people-route.json"
       - "apps/master-system/route-contracts/handoff-lab-route.json"
+      - "config/msc-update-manifest.json"
       - "ops/auto-update/**"
       - "server_integrated.py"
       - "server.py"
@@ -69,10 +74,17 @@ jobs:
           node --check apps/master-system/web/assets/node.js
           node --check apps/master-system/web/assets/people.js
           node --check apps/master-system/web/assets/handoff-lab.js
+          node --check apps/master-system/web/assets/updates.js
 
-      - name: Validate auto-update deployment script
+      - name: Validate auto-update scripts
         shell: pwsh
-        run: ./ops/auto-update/deploy-main.ps1 -ValidateOnly
+        run: |
+          ./ops/auto-update/deploy-main.ps1 -ValidateOnly
+          ./ops/auto-update/check-main.ps1 -ValidateOnly -StateDir ./runtime/update-state-ci
+          ./ops/auto-update/install-pull-checker.ps1 -ValidateOnly -StateDir ./runtime/update-state-ci
+
+      - name: Validate update manifest
+        run: python -m json.tool config/msc-update-manifest.json >/dev/null
 
       - name: Run ingest and Control Center tests
         run: python -m unittest discover -s tests/ingest -p "test_*.py" -v

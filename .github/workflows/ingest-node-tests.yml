@@ -47,6 +47,11 @@ jobs:
           ./ops/auto-update/deploy-main.ps1 -ValidateOnly
           ./ops/auto-update/check-main.ps1 -ValidateOnly -StateDir ./runtime/update-state-ci
           ./ops/auto-update/install-pull-checker.ps1 -ValidateOnly -StateDir ./runtime/update-state-ci
+          New-Item -ItemType Directory -Path ./runtime/update-artifact-ci -Force | Out-Null
+          Set-Content -Path ./runtime/update-artifact-ci/dummy.exe -Value 'msc-update-test' -Encoding ascii
+          $hash = (Get-FileHash ./runtime/update-artifact-ci/dummy.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  dummy.exe" | Set-Content -Path ./runtime/update-artifact-ci/dummy.exe.sha256 -Encoding ascii
+          ./ops/auto-update/stage-client-artifact.ps1 -Platform desktop -Version 0.0.0-test -ArtifactPath ./runtime/update-artifact-ci/dummy.exe -Sha256Path ./runtime/update-artifact-ci/dummy.exe.sha256 -CacheRoot ./runtime/update-cache-ci -ValidateOnly
 
       - name: Validate update manifest
         run: python -m json.tool config/msc-update-manifest.json >/dev/null

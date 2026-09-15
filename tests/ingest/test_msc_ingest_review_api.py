@@ -1,0 +1,149 @@
+import os
+import subprocess
+import sys
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+INGEST_DIR = REPO_ROOT / "services" / "ingest"
+
+
+class IngestReviewApiTests(unittest.TestCase):
+    def test_http_reroute_approve_and_ready_envelope(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-api-") as td:
+            root = Path(td)
+            drop = root / "drop"
+            data = root / "data"
+            drop.mkdir()
+            data.mkdir()
+
+            env = os.environ.copy()
+            env.update(
+                {
+                    "PYTHONPATH": str(INGEST_DIR),
+                    "MSC_INGEST_DROP_DIR": str(drop),
+                    "MSC_INGEST_DATA_DIR": str(data),
+                    "MSC_INGEST_SETTLE_SECONDS": "0",
+                    "MSC_INGEST_SCAN_SECONDS": "999",
+                }
+            )
+
+            script = textwrap.dedent(
+                r'''
+                import json
+                import threading
+                import urllib.request
+
+                import msc_ingest_node as runtime
+                import msc_ingest_api as api
+
+                runtime.STORE.create_job(
+                    job_id="ing_api_test",
+                    source_name="project-export.zip",
+                    source_path="/drop/project-export.zip",
+                    source_sha256="c" * 64,
+                    size_bytes=2048,
+                    source_project="Project-Y",
+                )
+                runtime.STORE.add_artifact(
+                    {
+                        "id": "art_api_growth",
+                        "job_id": "ing_api_test",
+                        "relative_path": "growth/alice.json",
+                        "sha256": "d" * 64,
+                        "size_bytes": 256,
+                        "media_type": "application/json",
+                        "artifact_type": "growth_data",
+                        "domain": "growth",
+                        "person_ref": "alice",
+                        "confidence": 0.80,
+                        "proposed_route": "people/alice/growth/alice.json",
+                        "disposition": "REVIEW_REQUIRED",
+                        "status": "STAGED",
+                        "staged_path": "/data/staged/ing_api_test/routes/people/alice/growth/alice.json",
+                        "reason": "test fixture",
+                        "metadata": {},
+                    }
+                )
+                runtime.STORE.finish_job(
+                    "ing_api_test",
+                    status="STAGED",
+                    disposition="REVIEW_REQUIRED",
+                    summary={"authoritative_write_performed": False},
+                )
+
+                server = runtime.ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+
+                def post(path, payload):
+                    req = urllib.request.Request(
+                        base + path,
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=3) as response:
+                        return json.load(response)
+
+                def get(path):
+                    with urllib.request.urlopen(base + path, timeout=3) as response:
+                        return json.load(response)
+
+                try:
+                    reroute = post(
+                        "/api/ingest/artifacts/art_api_growth/decision",
+                        {
+                            "action": "reroute",
+                            "route": "people/alice/growth/imported/alice.json",
+                            "actor": "control-center-test",
+                        },
+                    )
+                    assert reroute["ok"], reroute
+                    assert reroute["artifact"]["status"] == "STAGED", reroute
+                    assert reroute["artifact"]["effective_route"].endswith("imported/alice.json")
+
+                    approved = post(
+                        "/api/ingest/artifacts/art_api_growth/approve",
+                        {"actor": "control-center-test", "note": "looks correct"},
+                    )
+                    assert approved["ok"], approved
+                    assert approved["artifact"]["status"] == "APPROVED", approved
+
+                    ready = get("/api/ingest/ready")
+                    assert ready["ok"], ready
+                    assert ready["authoritative_writes"] is False, ready
+                    assert len(ready["envelopes"]) == 1, ready
+                    envelope = ready["envelopes"][0]
+                    assert envelope["artifact_id"] == "art_api_growth", envelope
+                    assert envelope["approval"]["effective_person_ref"] == "alice", envelope
+                    assert envelope["authoritative_write_performed"] is False, envelope
+
+                    detail = get("/api/ingest/artifacts/art_api_growth")
+                    assert len(detail["artifact"]["latest_decision"]["decision_id"]) > 10
+                    print("MSC_INGEST_REVIEW_API_PASS")
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=3)
+                '''
+            )
+
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(INGEST_DIR),
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, msg=result.stdout + result.stderr)
+            self.assertIn("MSC_INGEST_REVIEW_API_PASS", result.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

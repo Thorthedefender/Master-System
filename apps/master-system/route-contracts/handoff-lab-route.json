@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "msc-handoff-lab-v0.1",
+  "route": "/master/handoff-lab",
+  "title": "Handoff Lab",
+  "status": "implemented",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "non-authoritative destination receipt sandbox and end-to-end handoff inspection surface",
+  "public_facing": false,
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/handoff-lab/index.html",
+    "client": "apps/master-system/web/assets/handoff-lab.js",
+    "service": "services/sandbox/msc_receipt_sandbox.py",
+    "api_prefix": "/api/sandbox",
+    "upstream_env": "MASTER_SANDBOX_URL",
+    "default_upstream": "http://msc-receipt-sandbox:8090"
+  },
+  "interactions": [
+    "refresh sandbox summary",
+    "inspect receipts grouped by destination adapter",
+    "inspect person/domain/effective-route metadata for validated handoffs",
+    "navigate back to ingest for review and dispatch"
+  ],
+  "validation_boundary": [
+    "delivery schema must be MSC-INGEST-DELIVERY-1.0",
+    "endpoint adapter must equal payload adapter_id",
+    "promotion must remain HANDOFF_ONLY",
+    "decoded bytes must match size and SHA-256",
+    "promotion artifact hash must match content hash",
+    "person-scoped lanes require effective_person_ref",
+    "calibration lane accepts calibration/candidates routes only",
+    "idempotency key returns the same receipt on repeated delivery"
+  ],
+  "persistence_boundary": [
+    "Receipt metadata is stored in an isolated sandbox SQLite volume",
+    "Delivered file contents are not persisted by the sandbox",
+    "Sandbox never becomes authoritative destination state",
+    "Sandbox has no connector dependency"
+  ]
+}

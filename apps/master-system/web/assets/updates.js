@@ -6,6 +6,12 @@
     const d = new Date(value);
     return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
   };
+  const bytes = value => {
+    const n = Number(value || 0);
+    if (!n) return '—';
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  };
   const tone = state => {
     const s = String(state || '').toUpperCase();
     if (['CURRENT','ONLINE','READY','SUCCESS','UPDATE_AWARENESS_ENABLED'].includes(s)) return 'good';
@@ -22,6 +28,26 @@
 
   let timer = null;
 
+  function renderArtifact(platform, artifact) {
+    const label = platform === 'desktop' ? 'EXE' : 'APK';
+    const note = $(`${platform}-artifact`);
+    const link = $(`${platform}-download`);
+    if (!note || !link) return;
+    if (artifact?.available) {
+      note.className = 'micro client-ready';
+      note.textContent = `${label} staged · v${artifact.version || '—'} · ${bytes(artifact.size_bytes)} · SHA ${short(artifact.sha256)}`;
+      link.href = artifact.download_url || `/api/update/download/${platform}`;
+      link.hidden = false;
+      link.textContent = `Download ${label}`;
+      link.setAttribute('download', artifact.filename || '');
+    } else {
+      note.className = 'micro client-missing';
+      note.textContent = `No verified ${label} is staged on this MSC host yet.`;
+      link.hidden = true;
+      link.removeAttribute('href');
+    }
+  }
+
   async function load() {
     $('message').textContent = 'Reading updater state…';
     const response = await fetch('/api/update/status', {cache:'no-store'});
@@ -29,6 +55,7 @@
     const data = await response.json();
     const runtime = data.runtime || {};
     const manifest = data.manifest || {};
+    const clients = data.clients || {};
     const desktop = manifest.desktop || {};
     const android = manifest.android || {};
     const state = String(data.status || 'UNKNOWN').toUpperCase();
@@ -58,28 +85,31 @@
       ? `Channel ${data.channel || 'deploy-approved'} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`
       : 'Waiting for the Windows updater state directory to be mounted into MSC.';
 
-    $('desktop-version').textContent = desktop.version || '—';
+    $('desktop-version').textContent = desktop.version || clients.desktop?.version || '—';
     $('desktop-badge').textContent = desktopState.label;
     $('desktop-badge').className = `badge ${desktopState.tone}`.trim();
     $('desktop-detail').textContent = desktop.status === 'update-awareness-enabled'
-      ? 'The Windows shell now asks MSC for the current desktop version at startup. Native EXE replacement remains a prompted update step.'
+      ? 'The Windows shell asks MSC for its current desktop version. When a verified EXE is staged locally, MSC exposes it from the private update cache.'
       : desktop.status === 'client-updater-not-yet-enabled'
         ? 'The desktop shell loads live MSC UI automatically; replacing the native EXE will use a prompted updater in a later step.'
         : (desktop.status || 'No desktop update metadata.');
+    renderArtifact('desktop', clients.desktop);
 
-    $('android-version').textContent = android.version || '—';
+    $('android-version').textContent = android.version || clients.android?.version || '—';
     $('android-badge').textContent = androidState.label;
     $('android-badge').className = `badge ${androidState.tone}`.trim();
     $('android-detail').textContent = android.status === 'update-awareness-enabled'
-      ? 'The Android shell now asks MSC for the current APK version when it connects. Installation remains an Android-approved prompted update flow.'
+      ? 'The Android shell asks MSC for its current APK version. A verified staged APK can be downloaded locally; Android still owns the installation confirmation.'
       : android.status === 'client-updater-not-yet-enabled'
         ? 'The Android shell loads live MSC UI automatically; native APK replacement remains a prompted Android install flow.'
         : (android.status || 'No Android update metadata.');
+    renderArtifact('android', clients.android);
 
     $('last-refresh').textContent = new Date().toLocaleTimeString();
+    const clientReady = Number(Boolean(clients.desktop?.available)) + Number(Boolean(clients.android?.available));
     $('message').textContent = data.state_connected
-      ? 'Update telemetry is live. Runtime deployment remains host-side and fail-closed.'
-      : 'Update Center is online, but the Windows host updater has not published state into the shared directory yet.';
+      ? `Update telemetry is live. Runtime deployment remains host-side and fail-closed. ${clientReady}/2 native client builds are staged.`
+      : `Update Center is online, but the Windows host updater has not published runtime state yet. ${clientReady}/2 native client builds are staged.`;
   }
 
   function toggleAuto() {

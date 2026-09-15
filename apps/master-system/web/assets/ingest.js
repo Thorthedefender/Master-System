@@ -86,7 +86,7 @@
     state.deliveries = deliveries.deliveries || [];
     state.events = [];
     setMode('live');
-    setStatus('Live: review and adapter handoff API connected.');
+    setStatus('Live: review, handoff, and node drill-down APIs connected.');
   }
 
   async function loadFixture() {
@@ -129,12 +129,12 @@
     const root = $('adapters');
     if (!state.adapters.length) { root.innerHTML = '<div class="notice">No adapter registry loaded.</div>'; return; }
     root.innerHTML = state.adapters.map(a => `
-      <div class="adapter">
+      <a class="adapter" href="/master/node?node=adapter&adapter=${encodeURIComponent(a.adapter_id)}">
         <strong>${esc(a.title || a.adapter_id)}</strong>
         <span class="${a.configured?'good':'warn'}">${a.configured?'CONFIGURED':'BLOCKED · NOT CONFIGURED'}</span>
         <span>${esc(a.adapter_id)}</span>
         <span class="mono">${esc(a.endpoint || a.env_var || '')}</span>
-      </div>`).join('');
+      </a>`).join('');
   }
 
   function dispositionClass(value) {
@@ -173,6 +173,8 @@
   function renderJob() {
     const job = state.selectedJob;
     $('job-title').textContent = job?.source_name || 'Nothing selected';
+    $('open-job-node').hidden = !job;
+    $('open-job-node').href = job ? `/master/node?node=job&id=${encodeURIComponent(job.id)}` : '/master/node?node=ingest';
     $('job-inspector').innerHTML = job ? [
       ['Project',job.source_project || '—'],['Job ID',job.id],['Status',job.status],['Disposition',job.disposition],['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
     ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') : '';
@@ -196,6 +198,8 @@
   function renderArtifact() {
     const a=state.selectedArtifact;
     $('artifact-title').textContent=a?.relative_path || 'Select an artifact';
+    $('open-artifact-node').hidden = !a;
+    $('open-artifact-node').href = a ? `/master/node?node=artifact&id=${encodeURIComponent(a.id)}` : '/master/node?node=ingest';
     $('artifact-inspector').innerHTML = a ? [
       ['Type',a.artifact_type],['Domain',a.domain],['Person',a.effective_person_ref ?? a.person_ref ?? 'unassigned'],['Confidence',a.confidence],['Status',a.status],['Disposition',a.disposition],['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
     ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('') : '';
@@ -228,7 +232,10 @@
   function renderDeliveries() {
     const id=state.selectedArtifact?.id;
     const rows=state.deliveries.filter(d=>!id || d.artifact_id===id);
-    $('deliveries').innerHTML = rows.length ? rows.map(d=>`<div class="item"><strong class="${dispositionClass(d.status)}">${esc(d.status)} · ${esc(d.adapter_id || 'no adapter')}</strong><span>${esc(d.created_at || '')}${d.receipt_id?` · receipt=${esc(d.receipt_id)}`:''}</span>${d.error?`<small class="bad">${esc(d.error)}</small>`:''}</div>`).join('') : '<div class="notice">No delivery attempts for this selection.</div>';
+    $('deliveries').innerHTML = rows.length ? rows.map(d=>{
+      const inner=`<strong class="${dispositionClass(d.status)}">${esc(d.status)} · ${esc(d.adapter_id || 'no adapter')}</strong><span>${esc(d.created_at || '')}${d.receipt_id?` · receipt=${esc(d.receipt_id)}`:''}</span>${d.error?`<small class="bad">${esc(d.error)}</small>`:''}`;
+      return d.receipt_id ? `<a class="item node-link" href="/master/node?node=receipt&id=${encodeURIComponent(d.receipt_id)}">${inner}</a>` : `<div class="item">${inner}</div>`;
+    }).join('') : '<div class="notice">No delivery attempts for this selection.</div>';
   }
 
   async function loadEvents(jobId) {
@@ -272,7 +279,8 @@
     const a=state.selectedArtifact; if(!a || state.mode!=='live')return;
     try {
       const result=await post(`${API}/promotions/${encodeURIComponent(a.id)}/${action}`,{});
-      setStatus(action==='validate'?'Adapter validation passed.':`Delivered${result.delivery?.receipt_id?` · receipt ${result.delivery.receipt_id}`:''}.`);
+      const receipt=result.delivery?.receipt_id;
+      setStatus(action==='validate'?'Adapter validation passed.':`Delivered${receipt?` · receipt ${receipt} · open from the delivery ledger`:''}.`);
       const fresh=await request(`${API}/deliveries?limit=100`); state.deliveries=fresh.deliveries || []; renderCounts(); renderDeliveries(); renderHandoff(); await loadEvents(state.selectedJob?.id);
     } catch(e) {
       setStatus(`${action} blocked: ${e.message}`);

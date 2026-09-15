@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - msc-ingest-node-v01
+      - main
     paths:
       - "services/ingest/**"
       - "services/sandbox/**"
@@ -29,11 +30,13 @@ on:
       - "apps/master-system/route-contracts/node-route.json"
       - "apps/master-system/route-contracts/people-route.json"
       - "apps/master-system/route-contracts/handoff-lab-route.json"
+      - "ops/auto-update/**"
       - "server_integrated.py"
       - "server.py"
       - "Dockerfile"
       - "docker-compose.yml"
       - ".github/workflows/ingest-node-tests.yml"
+      - ".github/workflows/msc-main-auto-update.yml"
   workflow_dispatch:
 
 permissions:
@@ -66,6 +69,10 @@ jobs:
           node --check apps/master-system/web/assets/node.js
           node --check apps/master-system/web/assets/people.js
           node --check apps/master-system/web/assets/handoff-lab.js
+
+      - name: Validate auto-update deployment script
+        shell: pwsh
+        run: ./ops/auto-update/deploy-main.ps1 -ValidateOnly
 
       - name: Run ingest and Control Center tests
         run: python -m unittest discover -s tests/ingest -p "test_*.py" -v

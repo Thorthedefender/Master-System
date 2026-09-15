@@ -24,11 +24,11 @@
       'calibration-candidate-registry': 'Calibration candidates',
       'project-artifact-archive': 'Archive'
     };
-    $('adapter-counts').innerHTML = Object.entries(labels).map(([key,label]) => `<div class="mini"><span>${esc(label)}</span><strong>${counts[key] || 0}</strong></div>`).join('');
+    $('adapter-counts').innerHTML = Object.entries(labels).map(([key,label]) => `<a class="mini lane-link" href="/master/node?node=adapter&adapter=${encodeURIComponent(key)}"><span>${esc(label)}</span><strong>${counts[key] || 0}</strong><small>Open adapter →</small></a>`).join('');
   }
 
   function renderReceipts(receipts) {
-    $('receipts').innerHTML = receipts.length ? receipts.map(row => `<div class="receipt-row"><div><strong>${esc(row.adapter_id)}</strong><span>${esc(row.source_project || row.source_name || row.job_id)}</span></div><div><span>${esc(row.person_ref || 'shared / unassigned')}</span><small class="mono">${esc(row.route)}</small></div><div><span>${esc(row.size_bytes)} bytes</span><small>${esc(when(row.received_at))}</small></div><b>${esc(row.receipt_id)}</b></div>`).join('') : '<div class="notice">No sandbox receipts yet. Approve an ingest artifact and dispatch it from the Ingest Control Center.</div>';
+    $('receipts').innerHTML = receipts.length ? receipts.map(row => `<a class="receipt-row" href="/master/node?node=receipt&id=${encodeURIComponent(row.receipt_id)}"><div><strong>${esc(row.adapter_id)}</strong><span>${esc(row.source_project || row.source_name || row.job_id)}</span></div><div><span>${esc(row.person_ref || 'shared / unassigned')}</span><small class="mono">${esc(row.route)}</small></div><div><span>${esc(row.size_bytes)} bytes</span><small>${esc(when(row.received_at))}</small></div><b>${esc(row.receipt_id)} →</b></a>`).join('') : '<div class="notice">No sandbox receipts yet. Approve an ingest artifact and dispatch it from the Ingest Control Center.</div>';
   }
 
   async function refresh() {
@@ -45,7 +45,7 @@
       $('write-state').className = `value ${summary.authoritative_writes ? 'bad' : 'ok'}`;
       renderAdapterCounts(summary);
       renderReceipts(receipts.receipts || []);
-      $('status').textContent = 'Sandbox is receiving and validating real ingest deliveries while remaining non-authoritative.';
+      $('status').textContent = 'Sandbox receipts and adapter lanes are individually drillable.';
     } catch (error) {
       $('mode').textContent = 'OFFLINE';
       $('status').textContent = `Receipt sandbox unavailable: ${error.message}`;

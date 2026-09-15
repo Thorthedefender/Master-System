@@ -12,18 +12,21 @@ class UpdateCenterTests(unittest.TestCase):
     def setUp(self) -> None:
         self.old_state = server_integrated.UPDATE_STATE_DIR
         self.old_manifest = server_integrated.UPDATE_MANIFEST
+        self.old_cache = server_integrated.UPDATE_CACHE_DIR
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
         server_integrated.UPDATE_STATE_DIR = self.root / "state"
         server_integrated.UPDATE_STATE_DIR.mkdir()
+        server_integrated.UPDATE_CACHE_DIR = self.root / "cache"
+        server_integrated.UPDATE_CACHE_DIR.mkdir()
         server_integrated.UPDATE_MANIFEST = self.root / "manifest.json"
         server_integrated.UPDATE_MANIFEST.write_text(
             json.dumps(
                 {
                     "schema": "MSC-UPDATE-MANIFEST-1.0",
                     "channel": "deploy-approved",
-                    "desktop": {"version": "1.1.0"},
-                    "android": {"version": "1.1.0"},
+                    "desktop": {"version": "1.2.0"},
+                    "android": {"version": "1.2.0"},
                     "runtime": {"health_gated": True},
                 }
             ),
@@ -33,6 +36,7 @@ class UpdateCenterTests(unittest.TestCase):
     def tearDown(self) -> None:
         server_integrated.UPDATE_STATE_DIR = self.old_state
         server_integrated.UPDATE_MANIFEST = self.old_manifest
+        server_integrated.UPDATE_CACHE_DIR = self.old_cache
         self.temp.cleanup()
 
     def test_not_connected_without_host_state(self) -> None:
@@ -40,8 +44,10 @@ class UpdateCenterTests(unittest.TestCase):
         self.assertTrue(payload["ok"])
         self.assertEqual(payload["status"], "NOT_CONNECTED")
         self.assertFalse(payload["state_connected"])
-        self.assertEqual(payload["manifest"]["desktop"]["version"], "1.1.0")
+        self.assertEqual(payload["manifest"]["desktop"]["version"], "1.2.0")
         self.assertFalse(payload["safety"]["host_exec_exposed"])
+        self.assertTrue(payload["safety"]["client_cache_read_only"])
+        self.assertFalse(payload["clients"]["desktop"]["available"])
 
     def test_combines_checker_and_deployment_state(self) -> None:
         (server_integrated.UPDATE_STATE_DIR / "update-status.json").write_text(
@@ -73,6 +79,50 @@ class UpdateCenterTests(unittest.TestCase):
         self.assertEqual(payload["runtime"]["approved_sha"], "abc123")
         self.assertTrue(payload["safety"]["rollback"])
         self.assertFalse(payload["safety"]["connector_mutation"])
+
+    def test_staged_client_artifact_is_reported(self) -> None:
+        target = server_integrated.UPDATE_CACHE_DIR / "desktop"
+        target.mkdir()
+        artifact = target / "MSC-Control-Center-1.2.0.exe"
+        artifact.write_bytes(b"fake-exe-for-contract-test")
+        target.joinpath("latest.json").write_text(
+            json.dumps(
+                {
+                    "schema": "MSC-CLIENT-UPDATE-1.0",
+                    "platform": "desktop",
+                    "version": "1.2.0",
+                    "filename": artifact.name,
+                    "sha256": "a" * 64,
+                    "size_bytes": artifact.stat().st_size,
+                    "download_path": "/api/update/download/desktop",
+                }
+            ),
+            encoding="utf-8",
+        )
+        payload = server_integrated._update_status_payload()
+        desktop = payload["clients"]["desktop"]
+        self.assertTrue(desktop["available"])
+        self.assertEqual(desktop["version"], "1.2.0")
+        self.assertEqual(desktop["download_url"], "/api/update/download/desktop")
+        self.assertEqual(desktop["size_bytes"], artifact.stat().st_size)
+
+    def test_rejects_unsafe_client_filename(self) -> None:
+        target = server_integrated.UPDATE_CACHE_DIR / "android"
+        target.mkdir()
+        target.joinpath("latest.json").write_text(
+            json.dumps(
+                {
+                    "platform": "android",
+                    "version": "9.9.9",
+                    "filename": "../escape.apk",
+                    "sha256": "b" * 64,
+                }
+            ),
+            encoding="utf-8",
+        )
+        info = server_integrated._client_artifact("android")
+        self.assertFalse(info["available"])
+        self.assertEqual(info["error"], "invalid_metadata")
 
 
 if __name__ == "__main__":

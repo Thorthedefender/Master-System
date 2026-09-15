@@ -2,26 +2,87 @@ from __future__ import annotations
 
 import json
 from http import HTTPStatus
-from typing import Any
+from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 import msc_ingest_node as runtime
+from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
 from msc_ingest_review import IngestReview
 
 
 REVIEW = IngestReview(runtime.STORE)
+DELIVERY = IngestDelivery(runtime.STORE)
+
+
+def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
+    for envelope in REVIEW.ready_for_promotion(limit=500):
+        if envelope.get("artifact_id") == artifact_id:
+            return envelope
+    return None
+
+
+def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
+    statuses = {x["adapter_id"]: x for x in adapter_status()}
+    rows: list[dict[str, Any]] = []
+    for envelope in REVIEW.ready_for_promotion(limit=limit):
+        row = dict(envelope)
+        try:
+            spec = select_adapter(envelope)
+            configured = bool(statuses.get(spec.adapter_id, {}).get("configured"))
+            row["adapter"] = {
+                "adapter_id": spec.adapter_id,
+                "title": spec.title,
+                "configured": configured,
+            }
+        except ValueError as exc:
+            row["adapter"] = {
+                "adapter_id": None,
+                "title": "No safe adapter",
+                "configured": False,
+                "error": str(exc),
+            }
+        rows.append(row)
+    return rows
 
 
 class Handler(runtime.Handler):
-    """v0.2 review API layered over the v0.1 ingest runtime."""
+    """v0.3 review + receipt-driven downstream handoff API."""
 
-    server_version = "MSCIngest/0.2"
+    server_version = "MSCIngest/0.3"
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path in {"/health", "/api/health"}:
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "service": "msc-ingest-node",
+                    "version": "0.3.0",
+                    "drop_dir": str(runtime.DROP_DIR),
+                    "data_dir": str(runtime.DATA_DIR),
+                    "queue": runtime.STORE.queue_counts(),
+                    "adapters": adapter_status(),
+                    "authoritative_writes": False,
+                },
+            )
+            return
+
+        if path == "/api/ingest/adapters":
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "mode": "HTTP_HANDOFF_ONLY",
+                    "authoritative_writes": False,
+                    "adapters": adapter_status(),
+                },
+            )
+            return
 
         if path == "/api/ingest/ready":
             try:
@@ -34,9 +95,35 @@ class Handler(runtime.Handler):
                     "ok": True,
                     "mode": "HANDOFF_ONLY",
                     "authoritative_writes": False,
-                    "envelopes": REVIEW.ready_for_promotion(limit=limit),
+                    "envelopes": _ready_rows(limit=limit),
                 },
             )
+            return
+
+        if path == "/api/ingest/deliveries":
+            artifact_id = query.get("artifact_id", [None])[0]
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+            except ValueError:
+                limit = 100
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "deliveries": DELIVERY.list_attempts(artifact_id=artifact_id, limit=limit),
+                },
+            )
+            return
+
+        if len(parts) == 4 and parts[:3] == ["api", "ingest", "promotions"]:
+            envelope = _promotion_envelope(parts[3])
+            if not envelope:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "approved_promotion_not_found"},
+                )
+                return
+            self._send(HTTPStatus.OK, {"ok": True, "promotion": envelope})
             return
 
         if len(parts) == 4 and parts[:3] == ["api", "ingest", "artifacts"]:
@@ -103,13 +190,38 @@ class Handler(runtime.Handler):
                 "ok": True,
                 "decision": decision,
                 "artifact": REVIEW.get_artifact(artifact_id),
+                "promotion": _promotion_envelope(artifact_id),
             },
         )
+
+    def _promotion_action(self, artifact_id: str, action: str) -> None:
+        envelope = _promotion_envelope(artifact_id)
+        if not envelope:
+            self._send(
+                HTTPStatus.CONFLICT,
+                {"ok": False, "error": "artifact_is_not_approved_for_promotion"},
+            )
+            return
+
+        result = DELIVERY.validate(envelope) if action == "validate" else DELIVERY.dispatch(envelope)
+        status = HTTPStatus.OK if result.get("ok") else HTTPStatus.CONFLICT
+        self._send(status, result)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
         parts = [p for p in path.split("/") if p]
+
+        if len(parts) == 5 and parts[:3] == ["api", "ingest", "promotions"]:
+            action = parts[4].lower()
+            if action in {"validate", "dispatch"}:
+                try:
+                    runtime._json_body(self)
+                except (ValueError, json.JSONDecodeError) as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                    return
+                self._promotion_action(parts[3], action)
+                return
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             action = parts[4].lower()
@@ -147,8 +259,8 @@ def main() -> None:
     server.daemon_threads = True
     server.timeout = 1
     print(
-        f"MSC Ingest Node 0.2 listening on http://{runtime.HOST}:{runtime.PORT} "
-        f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} review=enabled",
+        f"MSC Ingest Node 0.3 listening on http://{runtime.HOST}:{runtime.PORT} "
+        f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} review=enabled delivery=enabled",
         flush=True,
     )
     try:

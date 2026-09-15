@@ -7,6 +7,7 @@ adds dedicated UI surfaces and one explicit service proxy:
 - /master/dashboard serves the live operational dashboard.
 - /master/control serves a basic Master + ingest system control page.
 - /master/ingest serves the ingest review/delivery Control Center.
+- /master/people serves staged person-routing metadata.
 - /api/ingest/* proxies to the internal ingest node.
 - /fixtures/msc-ingest-control-center-v1.json supports offline UI development.
 
@@ -29,6 +30,7 @@ INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:80
 DASHBOARD_PAGE = master.WEB / "routes" / "master" / "dashboard" / "index.html"
 CONTROL_PAGE = master.WEB / "routes" / "master" / "control" / "index.html"
 INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
+PEOPLE_PAGE = master.WEB / "routes" / "master" / "people" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
 PROXY_MAX_BODY = int(os.environ.get("MASTER_INGEST_PROXY_MAX_BODY", str(64 * 1024 * 1024)))
 PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "12"))
@@ -105,6 +107,8 @@ class H(master.H):
             return self._send_file(CONTROL_PAGE, "text/html; charset=utf-8")
         if route == "/master/ingest":
             return self._send_file(INGEST_PAGE, "text/html; charset=utf-8")
+        if route == "/master/people":
+            return self._send_file(PEOPLE_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/fixtures/msc-ingest-control-center-v1.json":
             return self._send_file(INGEST_FIXTURE, "application/json; charset=utf-8")
         if parsed.path.startswith("/api/ingest"):
@@ -125,4 +129,5 @@ if __name__ == "__main__":
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
     print(f"Control UI: http://{host}:{port}/master/control")
     print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")
+    print(f"People UI: http://{host}:{port}/master/people")
     ThreadingHTTPServer((host, port), H).serve_forever()

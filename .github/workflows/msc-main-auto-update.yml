@@ -11,20 +11,46 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: msc-main-auto-update
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  approve:
     if: >-
       ${{
+        github.event_name == 'workflow_run' &&
+        github.event.workflow_run.conclusion == 'success'
+      }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout tested main commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Advance CI-approved deployment ref
+        env:
+          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          git config user.name "msc-deploy-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git push origin "${TARGET_SHA}:refs/heads/deploy-approved" --force
+          echo "deploy-approved -> ${TARGET_SHA}"
+
+  deploy:
+    needs: approve
+    if: >-
+      ${{
+        always() &&
         vars.MSC_AUTO_DEPLOY_ENABLED == 'true' &&
         (
           github.event_name == 'workflow_dispatch' ||
-          github.event.workflow_run.conclusion == 'success'
+          needs.approve.result == 'success'
         )
       }}
     runs-on:
@@ -37,9 +63,20 @@ jobs:
       - name: Checkout deployment tooling
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || 'deploy-approved' }}
 
-      - name: Deploy tested main commit
+      - name: Resolve approved target
+        id: target
+        shell: powershell
+        run: |
+          if ('${{ github.event_name }}' -eq 'workflow_run') {
+            "sha=${{ github.event.workflow_run.head_sha }}" >> $env:GITHUB_OUTPUT
+          } else {
+            $sha = (git rev-parse HEAD).Trim()
+            "sha=$sha" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Deploy CI-approved commit
         shell: powershell
         env:
           MSC_DEPLOY_ROOT: ${{ vars.MSC_DEPLOY_ROOT }}
@@ -48,4 +85,4 @@ jobs:
           MSC_DEPLOY_HEALTH_URL: ${{ vars.MSC_DEPLOY_HEALTH_URL }}
         run: >-
           ./ops/auto-update/deploy-main.ps1
-          -TargetSha "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}"
+          -TargetSha "${{ steps.target.outputs.sha }}"

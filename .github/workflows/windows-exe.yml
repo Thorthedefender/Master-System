@@ -3,9 +3,11 @@ name: Build Windows Control Center
 on:
   push:
     branches:
+      - msc-ui-update-round-v02
       - main
     paths:
       - 'desktop/**'
+      - 'config/msc-update-manifest.json'
       - '.github/workflows/windows-exe.yml'
   workflow_dispatch:
 
@@ -34,6 +36,7 @@ jobs:
         run: |
           python -m py_compile desktop/msc_control_center.py
           python -c "import webview; print('pywebview import OK')"
+          python desktop/msc_control_center.py --self-test
 
       - name: Build Windows EXE
         shell: pwsh
@@ -58,7 +61,7 @@ jobs:
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: MSC-Control-Center-Windows-v1.1.0
+          name: MSC-Control-Center-Windows-v1.2.0
           path: |
             dist/MSC-Control-Center.exe
             dist/MSC-Control-Center.exe.sha256

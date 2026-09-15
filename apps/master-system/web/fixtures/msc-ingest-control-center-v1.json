@@ -1,0 +1,103 @@
+{
+  "schema": "MSC-INGEST-CONTROL-CENTER-FIXTURE-1.0",
+  "mode": "FIXTURE",
+  "summary": {
+    "jobs_total": 3,
+    "jobs_staged": 3,
+    "artifacts_auto_stage": 4,
+    "artifacts_review_required": 2,
+    "artifacts_quarantine": 1,
+    "artifacts_approved_for_downstream_import": 0
+  },
+  "jobs": [
+    {
+      "id": "ing_demo_growth",
+      "source_name": "project-export-growth.zip",
+      "source_project": "Demo Project",
+      "source_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "status": "STAGED",
+      "disposition": "AUTO_STAGE",
+      "updated_at": "2026-09-14T20:00:00Z",
+      "artifacts": [
+        {
+          "id": "art_demo_growth",
+          "relative_path": "people/person-a/Daily_Growth_Tracker.json",
+          "artifact_type": "daily_growth",
+          "domain": "growth",
+          "person_ref": "person-a",
+          "confidence": 0.98,
+          "proposed_route": "people/person-a/growth/Daily_Growth_Tracker.json",
+          "effective_route": "people/person-a/growth/Daily_Growth_Tracker.json",
+          "disposition": "AUTO_STAGE",
+          "status": "STAGED",
+          "reason": "manifest supplied person and growth domain",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      ]
+    },
+    {
+      "id": "ing_demo_calibration",
+      "source_name": "calibration-candidates.zip",
+      "source_project": "Demo Project",
+      "source_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "status": "STAGED",
+      "disposition": "REVIEW_REQUIRED",
+      "updated_at": "2026-09-14T20:01:00Z",
+      "artifacts": [
+        {
+          "id": "art_demo_calibration",
+          "relative_path": "calibration/new.json",
+          "artifact_type": "calibration_candidate",
+          "domain": "calibration",
+          "person_ref": "person-a",
+          "confidence": 0.95,
+          "proposed_route": "calibration/candidates/person-a/new.json",
+          "effective_route": "calibration/candidates/person-a/new.json",
+          "disposition": "REVIEW_REQUIRED",
+          "status": "STAGED",
+          "reason": "calibration candidates always require explicit review",
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      ]
+    },
+    {
+      "id": "ing_demo_unknown",
+      "source_name": "misc-dump.zip",
+      "source_project": null,
+      "source_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "status": "STAGED",
+      "disposition": "QUARANTINE",
+      "updated_at": "2026-09-14T20:02:00Z",
+      "artifacts": [
+        {
+          "id": "art_demo_unknown",
+          "relative_path": "unknown/notes.bin",
+          "artifact_type": "unknown",
+          "domain": "unclassified",
+          "person_ref": null,
+          "confidence": 0.10,
+          "proposed_route": "quarantine/unclassified/notes.bin",
+          "effective_route": "quarantine/unclassified/notes.bin",
+          "disposition": "QUARANTINE",
+          "status": "STAGED",
+          "reason": "domain and person attribution could not be established safely",
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      ]
+    }
+  ],
+  "events": [
+    {
+      "job_id": "ing_demo_calibration",
+      "artifact_id": "art_demo_calibration",
+      "event_type": "ARTIFACT_STAGED",
+      "created_at": "2026-09-14T20:01:00Z"
+    },
+    {
+      "job_id": "ing_demo_unknown",
+      "artifact_id": "art_demo_unknown",
+      "event_type": "ARTIFACT_STAGED",
+      "created_at": "2026-09-14T20:02:00Z"
+    }
+  ]
+}

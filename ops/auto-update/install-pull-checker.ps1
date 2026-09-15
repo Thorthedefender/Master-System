@@ -1,6 +1,7 @@
 param(
     [string]$TaskName = 'MSC Main Pull Safety Net',
     [int]$IntervalMinutes = 15,
+    [string]$StateDir = '',
     [switch]$ValidateOnly
 )
 
@@ -16,13 +17,28 @@ if (-not (Test-Path $checker -PathType Leaf)) {
     throw "Pull checker missing: $checker"
 }
 
-$escaped = $checker.Replace('"', '`"')
-$argument = "-NoProfile -ExecutionPolicy Bypass -File `"$escaped`" -DeployIfBehind"
+if (-not $StateDir) {
+    $deployRoot = if ($env:MSC_DEPLOY_ROOT) {
+        [System.IO.Path]::GetFullPath($env:MSC_DEPLOY_ROOT)
+    } elseif ($env:USERPROFILE) {
+        Join-Path $env:USERPROFILE 'MSC'
+    } else {
+        throw 'StateDir or MSC_DEPLOY_ROOT is required when USERPROFILE is unavailable.'
+    }
+    $StateDir = Join-Path $deployRoot 'runtime\update-state'
+}
+$StateDir = [System.IO.Path]::GetFullPath($StateDir)
+New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
+
+$escapedChecker = $checker.Replace('"', '`"')
+$escapedState = $StateDir.Replace('"', '`"')
+$argument = "-NoProfile -ExecutionPolicy Bypass -File `"$escapedChecker`" -DeployIfBehind -StateDir `"$escapedState`""
 
 if ($ValidateOnly) {
-    Write-Host "Scheduled-task installer preflight OK."
+    Write-Host 'Scheduled-task installer preflight OK.'
     Write-Host "Task: $TaskName"
     Write-Host "Interval: $IntervalMinutes minutes"
+    Write-Host "State directory: $StateDir"
     Write-Host "Command: powershell.exe $argument"
     exit 0
 }
@@ -56,4 +72,5 @@ Register-ScheduledTask `
     -Force | Out-Null
 
 Write-Host "Installed scheduled task: $TaskName"
+Write-Host "State is published to: $StateDir"
 Write-Host "MSC will check the CI-approved deployment ref at logon and every $IntervalMinutes minutes while the task schedule remains active."

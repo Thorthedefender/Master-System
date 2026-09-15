@@ -6,21 +6,26 @@ on:
       - msc-ingest-node-v01
     paths:
       - "services/ingest/**"
+      - "services/sandbox/**"
       - "docker/msc-ingest/**"
+      - "docker/msc-receipt-sandbox/**"
       - "docker/compose/msc.ingest.fragment.yml"
       - "tests/ingest/**"
       - "apps/master-system/web/routes/master/ingest/**"
       - "apps/master-system/web/routes/master/control/**"
       - "apps/master-system/web/routes/master/dashboard/**"
       - "apps/master-system/web/routes/master/people/**"
+      - "apps/master-system/web/routes/master/handoff-lab/**"
       - "apps/master-system/web/assets/ingest.js"
       - "apps/master-system/web/assets/ingest-upload.js"
       - "apps/master-system/web/assets/control.js"
       - "apps/master-system/web/assets/dashboard.js"
       - "apps/master-system/web/assets/people.js"
+      - "apps/master-system/web/assets/handoff-lab.js"
       - "apps/master-system/route-contracts/ingest-route.json"
       - "apps/master-system/route-contracts/dashboard-route.json"
       - "apps/master-system/route-contracts/people-route.json"
+      - "apps/master-system/route-contracts/handoff-lab-route.json"
       - "server_integrated.py"
       - "server.py"
       - "Dockerfile"
@@ -44,9 +49,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Compile ingest and Master integration modules
+      - name: Compile ingest, sandbox, and Master integration modules
         run: |
-          python -m compileall -q services/ingest
+          python -m compileall -q services/ingest services/sandbox
           python -m py_compile server.py server_integrated.py
 
       - name: Check Control Center JavaScript syntax
@@ -56,6 +61,7 @@ jobs:
           node --check apps/master-system/web/assets/control.js
           node --check apps/master-system/web/assets/dashboard.js
           node --check apps/master-system/web/assets/people.js
+          node --check apps/master-system/web/assets/handoff-lab.js
 
       - name: Run ingest and Control Center tests
         run: python -m unittest discover -s tests/ingest -p "test_*.py" -v
@@ -65,6 +71,9 @@ jobs:
 
       - name: Build ingest image
         run: docker build -f docker/msc-ingest/Dockerfile -t msc-ingest-node:test .
+
+      - name: Build receipt sandbox image
+        run: docker build -f docker/msc-receipt-sandbox/Dockerfile -t msc-receipt-sandbox:test .
 
       - name: Build integrated Master image
         run: docker build -t master-system:test .

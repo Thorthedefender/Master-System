@@ -5,6 +5,7 @@ The existing Master runtime remains authoritative for its own state. This layer
 adds dedicated UI surfaces and explicit HTTP service proxies:
 
 - /master/dashboard serves the live operational dashboard.
+- /master/node serves reusable per-node live inspectors.
 - /master/control serves a basic Master + ingest system control page.
 - /master/ingest serves the ingest review/delivery Control Center.
 - /master/people serves staged person-routing metadata.
@@ -31,6 +32,7 @@ import server as master
 INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/")
 SANDBOX_UPSTREAM = os.environ.get("MASTER_SANDBOX_URL", "http://msc-receipt-sandbox:8090").rstrip("/")
 DASHBOARD_PAGE = master.WEB / "routes" / "master" / "dashboard" / "index.html"
+NODE_PAGE = master.WEB / "routes" / "master" / "node" / "index.html"
 CONTROL_PAGE = master.WEB / "routes" / "master" / "control" / "index.html"
 INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
 PEOPLE_PAGE = master.WEB / "routes" / "master" / "people" / "index.html"
@@ -104,6 +106,8 @@ class H(master.H):
         route = parsed.path.rstrip("/")
         if route == "/master/dashboard":
             return self._send_file(DASHBOARD_PAGE, "text/html; charset=utf-8")
+        if route == "/master/node":
+            return self._send_file(NODE_PAGE, "text/html; charset=utf-8")
         if route == "/master/control":
             return self._send_file(CONTROL_PAGE, "text/html; charset=utf-8")
         if route == "/master/ingest":
@@ -134,6 +138,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("MASTER_PORT", "8000"))
     print(f"Master System: http://{host}:{port}/master")
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
+    print(f"Node Inspector: http://{host}:{port}/master/node?node=master")
     print(f"Control UI: http://{host}:{port}/master/control")
     print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")
     print(f"People UI: http://{host}:{port}/master/people")

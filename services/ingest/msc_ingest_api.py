@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 import msc_ingest_node as runtime
 from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
+from msc_ingest_people import routing_snapshot
 from msc_ingest_review import IngestReview
 from msc_ingest_upload import UploadError, UploadTooLarge, receive_upload
 
@@ -47,7 +48,7 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
 
 
 class Handler(runtime.Handler):
-    """v0.4 upload + review + receipt-driven downstream handoff API."""
+    """v0.4 upload + review + routing inventory + receipt-driven handoff API."""
 
     server_version = "MSCIngest/0.4"
 
@@ -72,6 +73,14 @@ class Handler(runtime.Handler):
                     "authoritative_writes": False,
                 },
             )
+            return
+
+        if path == "/api/ingest/people":
+            try:
+                limit = int(query.get("limit", ["5000"])[0])
+            except ValueError:
+                limit = 5000
+            self._send(HTTPStatus.OK, routing_snapshot(runtime.STORE, limit=limit))
             return
 
         if path == "/api/ingest/adapters":

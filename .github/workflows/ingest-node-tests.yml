@@ -11,9 +11,12 @@ on:
       - "tests/ingest/**"
       - "apps/master-system/web/routes/master/ingest/**"
       - "apps/master-system/web/routes/master/control/**"
+      - "apps/master-system/web/routes/master/dashboard/**"
       - "apps/master-system/web/assets/ingest.js"
       - "apps/master-system/web/assets/control.js"
+      - "apps/master-system/web/assets/dashboard.js"
       - "apps/master-system/route-contracts/ingest-route.json"
+      - "apps/master-system/route-contracts/dashboard-route.json"
       - "server_integrated.py"
       - "server.py"
       - "Dockerfile"
@@ -46,8 +49,9 @@ jobs:
         run: |
           node --check apps/master-system/web/assets/ingest.js
           node --check apps/master-system/web/assets/control.js
+          node --check apps/master-system/web/assets/dashboard.js
 
-      - name: Run ingest tests
+      - name: Run ingest and Control Center tests
         run: python -m unittest discover -s tests/ingest -p "test_*.py" -v
 
       - name: Validate Compose model

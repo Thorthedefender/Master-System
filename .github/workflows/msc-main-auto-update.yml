@@ -1,0 +1,51 @@
+name: MSC Main Auto Update
+
+on:
+  workflow_run:
+    workflows:
+      - Ingest Node Tests
+    types:
+      - completed
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: msc-main-auto-update
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      ${{
+        vars.MSC_AUTO_DEPLOY_ENABLED == 'true' &&
+        (
+          github.event_name == 'workflow_dispatch' ||
+          github.event.workflow_run.conclusion == 'success'
+        )
+      }}
+    runs-on:
+      - self-hosted
+      - windows
+      - x64
+      - msc-deploy
+    timeout-minutes: 25
+    steps:
+      - name: Checkout deployment tooling
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Deploy tested main commit
+        shell: powershell
+        env:
+          MSC_DEPLOY_ROOT: ${{ vars.MSC_DEPLOY_ROOT }}
+          MSC_DEPLOY_COMPOSE_FILE: ${{ vars.MSC_DEPLOY_COMPOSE_FILE }}
+          MSC_DEPLOY_PROJECT: ${{ vars.MSC_DEPLOY_PROJECT }}
+          MSC_DEPLOY_HEALTH_URL: ${{ vars.MSC_DEPLOY_HEALTH_URL }}
+        run: >-
+          ./ops/auto-update/deploy-main.ps1
+          -TargetSha "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}"

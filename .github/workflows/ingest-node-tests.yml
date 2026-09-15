@@ -25,6 +25,7 @@ on:
       - "apps/master-system/web/assets/control.js"
       - "apps/master-system/web/assets/dashboard.js"
       - "apps/master-system/web/assets/node.js"
+      - "apps/master-system/web/assets/node-visuals.js"
       - "apps/master-system/web/assets/people.js"
       - "apps/master-system/web/assets/handoff-lab.js"
       - "apps/master-system/web/assets/updates.js"
@@ -74,6 +75,7 @@ jobs:
           node --check apps/master-system/web/assets/control.js
           node --check apps/master-system/web/assets/dashboard.js
           node --check apps/master-system/web/assets/node.js
+          node --check apps/master-system/web/assets/node-visuals.js
           node --check apps/master-system/web/assets/people.js
           node --check apps/master-system/web/assets/handoff-lab.js
           node --check apps/master-system/web/assets/updates.js

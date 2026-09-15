@@ -13,6 +13,7 @@ on:
       - "apps/master-system/web/routes/master/control/**"
       - "apps/master-system/web/routes/master/dashboard/**"
       - "apps/master-system/web/assets/ingest.js"
+      - "apps/master-system/web/assets/ingest-upload.js"
       - "apps/master-system/web/assets/control.js"
       - "apps/master-system/web/assets/dashboard.js"
       - "apps/master-system/route-contracts/ingest-route.json"
@@ -48,6 +49,7 @@ jobs:
       - name: Check Control Center JavaScript syntax
         run: |
           node --check apps/master-system/web/assets/ingest.js
+          node --check apps/master-system/web/assets/ingest-upload.js
           node --check apps/master-system/web/assets/control.js
           node --check apps/master-system/web/assets/dashboard.js
 

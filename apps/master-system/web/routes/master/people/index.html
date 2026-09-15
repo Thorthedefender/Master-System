@@ -13,30 +13,10 @@
 <main class="shell" data-route="/master/people" data-mode="routing-metadata-only">
 <header class="top"><a class="brand" href="/master">MASTER SYSTEM<small>Person routing · staged-data inventory</small></a><div class="pill" id="mode">connecting…</div></header>
 <nav class="mainnav"><a href="/master">Home</a><a href="/master/dashboard">Dashboard</a><a href="/master/control">Control</a><a href="/master/ingest">Ingest</a><a class="active" href="/master/people">People</a><a href="/master/handoff-lab">Handoff Lab</a><a href="/master/audit">Audit</a></nav>
-
-<section class="hero"><span class="label">Routing inventory</span><h1>Keep each person's data<br>pointed at the right home.</h1><p>This surface groups staged ingest artifacts by their effective person reference and domain. It shows routing metadata only; it does not open or write any person's authoritative database.</p><div class="actions"><button class="btn primary" id="refresh">Refresh routing</button><a class="btn" href="/master/ingest">Open ingest review</a><a class="btn" href="/master/handoff-lab">View receipts</a></div></section>
-
-<section class="grid">
-<div class="card"><div class="label">Known people</div><div class="value" id="known-count">—</div></div>
-<div class="card"><div class="label">Staged artifacts</div><div class="value" id="artifact-count">—</div></div>
-<div class="card"><div class="label">Unassigned</div><div class="value warn" id="unassigned-count">—</div></div>
-<div class="card"><div class="label">Needs review</div><div class="value warn" id="review-count">—</div></div>
-</section>
-
-<section class="section card">
-  <div class="people-toolbar"><div><div class="label">Discovered routing identities</div><h2>People</h2></div><div class="filters"><button class="btn primary" data-filter="all">All</button><button class="btn" data-filter="review">Needs review</button><button class="btn" data-filter="unassigned">Unassigned</button></div></div>
-  <div class="people-grid" id="people-grid"></div>
-</section>
-
-<section class="section card">
-  <div class="people-toolbar"><div><div class="label">Selected identity</div><h2 id="person-title">Select a person</h2></div><button class="btn" id="copy-hint" disabled>Copy ingest manifest hint</button></div>
-  <div class="person-summary" id="person-summary"></div>
-  <div class="label">Effective staged routes</div><div class="routes" id="routes"></div>
-</section>
-
+<section class="hero"><span class="label">Routing inventory</span><h1>Keep each person's data<br>pointed at the right home.</h1><p>This surface groups staged ingest artifacts by their effective person reference and domain. Every person can now open into the same node-inspector layer as the system topology.</p><div class="actions"><button class="btn primary" id="refresh">Refresh routing</button><a class="btn" href="/master/node?node=people">Open routing node</a><a class="btn" href="/master/ingest">Open ingest review</a><a class="btn" href="/master/handoff-lab">View receipts</a></div></section>
+<section class="grid"><div class="card"><div class="label">Known people</div><div class="value" id="known-count">—</div></div><div class="card"><div class="label">Staged artifacts</div><div class="value" id="artifact-count">—</div></div><div class="card"><div class="label">Unassigned</div><div class="value warn" id="unassigned-count">—</div></div><div class="card"><div class="label">Needs review</div><div class="value warn" id="review-count">—</div></div></section>
+<section class="section card"><div class="people-toolbar"><div><div class="label">Discovered routing identities</div><h2>People</h2></div><div class="filters"><button class="btn primary" data-filter="all">All</button><button class="btn" data-filter="review">Needs review</button><button class="btn" data-filter="unassigned">Unassigned</button></div></div><div class="people-grid" id="people-grid"></div></section>
+<section class="section card"><div class="people-toolbar"><div><div class="label">Selected identity</div><h2 id="person-title">Select a person</h2></div><div class="actions"><a class="btn primary" id="open-person" href="/master/node?node=people">Open person node</a><button class="btn" id="copy-hint" disabled>Copy ingest manifest hint</button></div></div><div class="person-summary" id="person-summary"></div><div class="label">Effective staged routes</div><div class="routes" id="routes"></div></section>
 <section class="section"><div class="notice"><b>Boundary:</b> this is a routing and review aid, not a Person Store. Effective person references come from ingest classification/review metadata. Authoritative person databases remain behind destination-specific APIs and are not mounted here.</div></section>
 <footer><span id="status">Loading…</span> · routing metadata only</footer>
-</main>
-<script src="/assets/people.js"></script>
-</body>
-</html>
+</main><script src="/assets/people.js"></script></body></html>

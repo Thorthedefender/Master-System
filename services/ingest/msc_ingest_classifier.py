@@ -1,0 +1,229 @@
+from __future__ import annotations
+
+import json
+import mimetypes
+import re
+from dataclasses import dataclass, asdict
+from pathlib import PurePosixPath
+from typing import Any, Mapping, Optional
+
+
+_SCHEMA = "MSC-INGEST-CLASSIFICATION-1.0"
+_PERSON_SEGMENT = re.compile(r"^(?:person|people)[-_]?([a-z0-9][a-z0-9_-]{0,63})$", re.I)
+_PERSON_FILENAME = re.compile(r"(?:^|[_-])person[_-]{1,2}([a-z0-9][a-z0-9_-]{0,63})(?:[_-]|$)", re.I)
+
+_GROWTH_MARKERS = (
+    "growth",
+    "daily_growth",
+    "daily-growth",
+    "growth_tracker",
+    "growth-tracker",
+    "runtime_state",
+    "runtime-state",
+)
+_CALIBRATION_MARKERS = (
+    "calibration",
+    "calibrat",
+    "action_table",
+    "action-table",
+    "threshold",
+)
+_TIMELINE_MARKERS = (
+    "timeline",
+    "event_ledger",
+    "event-ledger",
+    "history",
+    "checkpoint",
+)
+_KNOWLEDGE_MARKERS = (
+    "knowledge",
+    "memory",
+    "notes",
+    "profile",
+)
+
+
+def _slug(value: str) -> str:
+    value = value.strip().lower()
+    value = re.sub(r"[^a-z0-9._-]+", "-", value)
+    value = re.sub(r"-{2,}", "-", value).strip("-._")
+    return value[:64] or "unknown"
+
+
+def _contains_any(text: str, markers: tuple[str, ...]) -> bool:
+    return any(marker in text for marker in markers)
+
+
+def infer_person_ref(relative_path: str, hints: Optional[Mapping[str, Any]] = None) -> Optional[str]:
+    hints = hints or {}
+    explicit = hints.get("person_ref")
+    if isinstance(explicit, str) and explicit.strip():
+        return _slug(explicit)
+
+    path = PurePosixPath(relative_path.replace("\\", "/"))
+    parts = [p for p in path.parts if p not in (".", "..")]
+
+    # Preferred path form: people/<person>/file or person/<person>/file
+    for idx, part in enumerate(parts[:-1]):
+        if part.lower() in {"people", "person", "persons"} and idx + 1 < len(parts):
+            candidate = _slug(parts[idx + 1])
+            if candidate not in {"unknown", "shared", "all"}:
+                return candidate
+
+    # Compact directory form: people-thor/file
+    for part in parts[:-1]:
+        match = _PERSON_SEGMENT.match(part)
+        if match:
+            return _slug(match.group(1))
+
+    # Explicit filename form: person__thor__growth.json
+    filename = parts[-1] if parts else relative_path
+    match = _PERSON_FILENAME.search(filename)
+    if match:
+        return _slug(match.group(1))
+
+    return None
+
+
+@dataclass(frozen=True)
+class Classification:
+    schema: str
+    artifact_type: str
+    domain: str
+    person_ref: Optional[str]
+    confidence: float
+    proposed_route: str
+    disposition: str
+    reason: str
+    media_type: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+
+def classify_artifact(
+    relative_path: str,
+    *,
+    hints: Optional[Mapping[str, Any]] = None,
+    sample_text: str = "",
+) -> Classification:
+    """Classify one staged export artifact.
+
+    Safety model:
+    - Explicit manifest hints win.
+    - Calibration is always review-required; ingest never promotes calibration.
+    - Person-specific authoritative writes never happen here. This classifier only
+      proposes a staging route.
+    - Ambiguous person attribution fails closed to review.
+    """
+    hints = hints or {}
+    normalized = relative_path.replace("\\", "/").strip("/")
+    lower = normalized.lower()
+    sample_lower = sample_text[:32768].lower()
+
+    media_type = mimetypes.guess_type(normalized)[0] or "application/octet-stream"
+    person_ref = infer_person_ref(normalized, hints)
+
+    explicit_domain = hints.get("domain")
+    explicit_type = hints.get("artifact_type")
+    explicit_route = hints.get("destination") or hints.get("proposed_route")
+
+    if isinstance(explicit_domain, str) and explicit_domain.strip():
+        domain = _slug(explicit_domain)
+        confidence = 0.99
+        reason = "explicit ingest manifest domain"
+    elif _contains_any(lower, _CALIBRATION_MARKERS) or _contains_any(sample_lower, _CALIBRATION_MARKERS):
+        domain = "calibration"
+        confidence = 0.88
+        reason = "calibration marker"
+    elif _contains_any(lower, _GROWTH_MARKERS) or _contains_any(sample_lower, _GROWTH_MARKERS):
+        domain = "growth"
+        confidence = 0.82
+        reason = "growth/runtime marker"
+    elif _contains_any(lower, _TIMELINE_MARKERS):
+        domain = "timeline"
+        confidence = 0.76
+        reason = "timeline/event marker"
+    elif _contains_any(lower, _KNOWLEDGE_MARKERS):
+        domain = "knowledge"
+        confidence = 0.70
+        reason = "knowledge/profile marker"
+    elif person_ref:
+        domain = "person"
+        confidence = 0.72
+        reason = "explicit person path/filename marker"
+    else:
+        domain = "unclassified"
+        confidence = 0.20
+        reason = "no confident route marker"
+
+    if isinstance(explicit_type, str) and explicit_type.strip():
+        artifact_type = _slug(explicit_type)
+    elif domain == "calibration":
+        artifact_type = "calibration_candidate"
+    elif domain == "growth":
+        artifact_type = "growth_data"
+    elif domain == "timeline":
+        artifact_type = "timeline_or_event_data"
+    elif domain == "knowledge":
+        artifact_type = "knowledge_artifact"
+    elif domain == "person":
+        artifact_type = "person_artifact"
+    else:
+        artifact_type = "unknown_artifact"
+
+    if isinstance(explicit_route, str) and explicit_route.strip():
+        route = "/".join(_slug(p) for p in explicit_route.replace("\\", "/").split("/") if p)
+        confidence = max(confidence, 0.99)
+        reason += "; explicit staging destination"
+    elif domain == "calibration":
+        route = "calibration/candidates"
+    elif domain in {"growth", "timeline", "knowledge", "person"}:
+        route = f"{domain}/{person_ref or 'unassigned'}"
+    else:
+        route = "review/unclassified"
+
+    # Fail-closed routing decisions.
+    if domain == "calibration":
+        disposition = "REVIEW_REQUIRED"
+        reason += "; calibration candidates are never auto-promoted"
+    elif domain in {"growth", "timeline", "knowledge", "person"} and not person_ref:
+        disposition = "REVIEW_REQUIRED"
+        reason += "; person attribution unresolved"
+    elif domain == "unclassified":
+        disposition = "QUARANTINE"
+    elif hints.get("require_review") is True:
+        disposition = "REVIEW_REQUIRED"
+        reason += "; manifest requested review"
+    else:
+        disposition = "AUTO_STAGE"
+
+    return Classification(
+        schema=_SCHEMA,
+        artifact_type=artifact_type,
+        domain=domain,
+        person_ref=person_ref,
+        confidence=round(float(confidence), 3),
+        proposed_route=route,
+        disposition=disposition,
+        reason=reason,
+        media_type=media_type,
+    )
+
+
+def parse_manifest_bytes(data: bytes) -> dict[str, Any]:
+    """Parse an optional _msc_ingest.json manifest with conservative defaults."""
+    try:
+        obj = json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError(f"invalid ingest manifest: {exc}") from exc
+
+    if not isinstance(obj, dict):
+        raise ValueError("ingest manifest must be a JSON object")
+    schema = str(obj.get("schema", ""))
+    if schema not in {"MSC-INGEST-MANIFEST-1.0", "msc-ingest-manifest-1.0"}:
+        raise ValueError(f"unsupported ingest manifest schema: {schema or '<missing>'}")
+    artifacts = obj.get("artifacts", [])
+    if artifacts is not None and not isinstance(artifacts, list):
+        raise ValueError("manifest artifacts must be a list")
+    return obj

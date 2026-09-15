@@ -1,0 +1,337 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+class IngestStore:
+    """SQLite-backed ingest index.
+
+    The store is intentionally independent from platform/person databases.
+    Ingest proposes/stages routes; downstream services remain authoritative.
+    """
+
+    def __init__(self, db_path: Path):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_lock = threading.Lock()
+        self.initialize()
+
+    def connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path, timeout=30)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        conn.execute("PRAGMA busy_timeout=30000")
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=FULL")
+        return conn
+
+    def initialize(self) -> None:
+        with self._init_lock:
+            with self.connect() as c:
+                c.executescript(
+                    """
+                    CREATE TABLE IF NOT EXISTS jobs (
+                        id TEXT PRIMARY KEY,
+                        source_name TEXT NOT NULL,
+                        source_path TEXT NOT NULL,
+                        source_sha256 TEXT NOT NULL UNIQUE,
+                        size_bytes INTEGER NOT NULL,
+                        source_project TEXT,
+                        status TEXT NOT NULL,
+                        disposition TEXT NOT NULL,
+                        summary_json TEXT NOT NULL DEFAULT '{}',
+                        error TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE TABLE IF NOT EXISTS artifacts (
+                        id TEXT PRIMARY KEY,
+                        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+                        relative_path TEXT NOT NULL,
+                        sha256 TEXT NOT NULL,
+                        size_bytes INTEGER NOT NULL,
+                        media_type TEXT NOT NULL,
+                        artifact_type TEXT NOT NULL,
+                        domain TEXT NOT NULL,
+                        person_ref TEXT,
+                        confidence REAL NOT NULL,
+                        proposed_route TEXT NOT NULL,
+                        disposition TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        staged_path TEXT,
+                        reason TEXT NOT NULL,
+                        metadata_json TEXT NOT NULL DEFAULT '{}',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        UNIQUE(job_id, relative_path, sha256)
+                    );
+
+                    CREATE TABLE IF NOT EXISTS audit_events (
+                        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                        job_id TEXT,
+                        artifact_id TEXT,
+                        event_type TEXT NOT NULL,
+                        detail_json TEXT NOT NULL DEFAULT '{}',
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_jobs_status
+                    ON jobs(status, updated_at DESC);
+
+                    CREATE INDEX IF NOT EXISTS idx_artifacts_job
+                    ON artifacts(job_id, created_at);
+
+                    CREATE INDEX IF NOT EXISTS idx_artifacts_disposition
+                    ON artifacts(disposition, status, created_at);
+                    """
+                )
+
+    @staticmethod
+    def _row(row: Optional[sqlite3.Row]) -> Optional[dict[str, Any]]:
+        if row is None:
+            return None
+        result = dict(row)
+        for key in ("summary_json", "metadata_json", "detail_json"):
+            if key in result:
+                raw = result.pop(key)
+                try:
+                    result[key.removesuffix("_json")] = json.loads(raw or "{}")
+                except json.JSONDecodeError:
+                    result[key.removesuffix("_json")] = {"_raw": raw}
+        return result
+
+    def job_by_sha(self, sha256: str) -> Optional[dict[str, Any]]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM jobs WHERE source_sha256=?", (sha256,)
+            ).fetchone()
+        return self._row(row)
+
+    def create_job(
+        self,
+        *,
+        job_id: str,
+        source_name: str,
+        source_path: str,
+        source_sha256: str,
+        size_bytes: int,
+        source_project: Optional[str],
+    ) -> dict[str, Any]:
+        now = utc_now()
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO jobs (
+                    id, source_name, source_path, source_sha256, size_bytes,
+                    source_project, status, disposition, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 'PROCESSING', 'PENDING', ?, ?)
+                """,
+                (
+                    job_id,
+                    source_name,
+                    source_path,
+                    source_sha256,
+                    size_bytes,
+                    source_project,
+                    now,
+                    now,
+                ),
+            )
+        self.event(job_id=job_id, event_type="JOB_CREATED", detail={"source_name": source_name})
+        return self.get_job(job_id, include_artifacts=False)
+
+    def add_artifact(self, artifact: dict[str, Any]) -> None:
+        now = utc_now()
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO artifacts (
+                    id, job_id, relative_path, sha256, size_bytes, media_type,
+                    artifact_type, domain, person_ref, confidence, proposed_route,
+                    disposition, status, staged_path, reason, metadata_json,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    artifact["id"],
+                    artifact["job_id"],
+                    artifact["relative_path"],
+                    artifact["sha256"],
+                    int(artifact["size_bytes"]),
+                    artifact["media_type"],
+                    artifact["artifact_type"],
+                    artifact["domain"],
+                    artifact.get("person_ref"),
+                    float(artifact["confidence"]),
+                    artifact["proposed_route"],
+                    artifact["disposition"],
+                    artifact.get("status", "STAGED"),
+                    artifact.get("staged_path"),
+                    artifact["reason"],
+                    json.dumps(artifact.get("metadata", {}), sort_keys=True),
+                    now,
+                    now,
+                ),
+            )
+
+    def finish_job(
+        self,
+        job_id: str,
+        *,
+        status: str,
+        disposition: str,
+        summary: dict[str, Any],
+        error: Optional[str] = None,
+    ) -> None:
+        now = utc_now()
+        with self.connect() as c:
+            c.execute(
+                """
+                UPDATE jobs
+                SET status=?, disposition=?, summary_json=?, error=?, updated_at=?
+                WHERE id=?
+                """,
+                (status, disposition, json.dumps(summary, sort_keys=True), error, now, job_id),
+            )
+        self.event(
+            job_id=job_id,
+            event_type="JOB_FINISHED",
+            detail={"status": status, "disposition": disposition, "error": error},
+        )
+
+    def update_job_status(self, job_id: str, status: str, *, note: str = "") -> bool:
+        now = utc_now()
+        with self.connect() as c:
+            cur = c.execute(
+                "UPDATE jobs SET status=?, updated_at=? WHERE id=?",
+                (status, now, job_id),
+            )
+            changed = cur.rowcount > 0
+        if changed:
+            self.event(job_id=job_id, event_type="JOB_STATUS_CHANGED", detail={"status": status, "note": note})
+        return changed
+
+    def update_artifact_status(
+        self,
+        artifact_id: str,
+        *,
+        status: str,
+        disposition: Optional[str] = None,
+        note: str = "",
+    ) -> bool:
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute("SELECT job_id FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+            if not row:
+                return False
+            if disposition is None:
+                cur = c.execute(
+                    "UPDATE artifacts SET status=?, updated_at=? WHERE id=?",
+                    (status, now, artifact_id),
+                )
+            else:
+                cur = c.execute(
+                    "UPDATE artifacts SET status=?, disposition=?, updated_at=? WHERE id=?",
+                    (status, disposition, now, artifact_id),
+                )
+            changed = cur.rowcount > 0
+            job_id = row["job_id"]
+        if changed:
+            self.event(
+                job_id=job_id,
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_STATUS_CHANGED",
+                detail={"status": status, "disposition": disposition, "note": note},
+            )
+        return changed
+
+    def event(
+        self,
+        *,
+        event_type: str,
+        detail: Optional[dict[str, Any]] = None,
+        job_id: Optional[str] = None,
+        artifact_id: Optional[str] = None,
+    ) -> None:
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO audit_events(job_id, artifact_id, event_type, detail_json, created_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    job_id,
+                    artifact_id,
+                    event_type,
+                    json.dumps(detail or {}, sort_keys=True),
+                    utc_now(),
+                ),
+            )
+
+    def get_job(self, job_id: str, *, include_artifacts: bool = True) -> Optional[dict[str, Any]]:
+        with self.connect() as c:
+            job_row = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if not job_row:
+                return None
+            job = self._row(job_row)
+            if include_artifacts:
+                rows = c.execute(
+                    "SELECT * FROM artifacts WHERE job_id=? ORDER BY created_at, relative_path",
+                    (job_id,),
+                ).fetchall()
+                job["artifacts"] = [self._row(row) for row in rows]
+        return job
+
+    def list_jobs(self, *, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with self.connect() as c:
+            if status:
+                rows = c.execute(
+                    "SELECT * FROM jobs WHERE status=? ORDER BY updated_at DESC LIMIT ?",
+                    (status, limit),
+                ).fetchall()
+            else:
+                rows = c.execute(
+                    "SELECT * FROM jobs ORDER BY updated_at DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [self._row(row) for row in rows]
+
+    def queue_counts(self) -> dict[str, int]:
+        with self.connect() as c:
+            rows = c.execute(
+                "SELECT status, COUNT(*) AS n FROM jobs GROUP BY status"
+            ).fetchall()
+            arows = c.execute(
+                "SELECT disposition, COUNT(*) AS n FROM artifacts GROUP BY disposition"
+            ).fetchall()
+        return {
+            "jobs_total": sum(int(r["n"]) for r in rows),
+            **{f"jobs_{r['status'].lower()}": int(r["n"]) for r in rows},
+            **{f"artifacts_{r['disposition'].lower()}": int(r["n"]) for r in arows},
+        }
+
+    def list_events(self, *, job_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 1000))
+        with self.connect() as c:
+            if job_id:
+                rows = c.execute(
+                    "SELECT * FROM audit_events WHERE job_id=? ORDER BY seq DESC LIMIT ?",
+                    (job_id, limit),
+                ).fetchall()
+            else:
+                rows = c.execute(
+                    "SELECT * FROM audit_events ORDER BY seq DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+        return [self._row(row) for row in rows]

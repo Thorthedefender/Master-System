@@ -1,21 +1,20 @@
 #!/usr/bin/env python3
-"""Master System runtime with the ingest Control Center surface wired in.
+"""Master System runtime with basic cross-system Control Center wiring.
 
-This keeps the existing Master runtime intact and adds one explicit integration
-boundary:
+The existing Master runtime remains authoritative for its own state. This layer
+adds two dedicated UI surfaces and one explicit service proxy:
 
-- /master/ingest serves the dedicated ingest UI.
+- /master/control serves a basic Master + ingest system control page.
+- /master/ingest serves the ingest review/delivery Control Center.
 - /api/ingest/* proxies to the internal ingest node.
-- /fixtures/msc-ingest-control-center-v1.json is available as an offline demo.
+- /fixtures/msc-ingest-control-center-v1.json supports offline UI development.
 
 The proxy never opens the ingest database and never opens a downstream service
 volume. All cross-service communication stays on HTTP boundaries.
 """
 from __future__ import annotations
 
-import json
 import os
-from http.client import HTTPResponse
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -26,6 +25,7 @@ import server as master
 
 
 INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/")
+CONTROL_PAGE = master.WEB / "routes" / "master" / "control" / "index.html"
 INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
 PROXY_MAX_BODY = 2_000_000
@@ -33,7 +33,7 @@ PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "12"
 
 
 class H(master.H):
-    server_version = "MasterSystem/ingest-integrated"
+    server_version = "MasterSystem/integrated-control"
 
     def _send_file(self, path: Path, content_type: str) -> None:
         try:
@@ -96,7 +96,10 @@ class H(master.H):
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
-        if parsed.path.rstrip("/") == "/master/ingest":
+        route = parsed.path.rstrip("/")
+        if route == "/master/control":
+            return self._send_file(CONTROL_PAGE, "text/html; charset=utf-8")
+        if route == "/master/ingest":
             return self._send_file(INGEST_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/fixtures/msc-ingest-control-center-v1.json":
             return self._send_file(INGEST_FIXTURE, "application/json; charset=utf-8")
@@ -115,5 +118,6 @@ if __name__ == "__main__":
     host = os.environ.get("MASTER_HOST", "0.0.0.0")
     port = int(os.environ.get("MASTER_PORT", "8000"))
     print(f"Master System: http://{host}:{port}/master")
+    print(f"Control UI: http://{host}:{port}/master/control")
     print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")
     ThreadingHTTPServer((host, port), H).serve_forever()

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "route": "/master/updates",
   "title": "MSC Update Center",
   "status": "functional_read_only_control_surface",
@@ -11,7 +11,9 @@
     "/api/update/status",
     "config/msc-update-manifest.json",
     "runtime/update-state/update-status.json",
-    "runtime/update-state/deploy-state.json"
+    "runtime/update-state/deploy-state.json",
+    "runtime/update-cache/desktop/latest.json",
+    "runtime/update-cache/android/latest.json"
   ],
   "runtime_update_channel": {
     "source": "main",
@@ -23,16 +25,29 @@
     "rollback_on_failure": true,
     "dirty_checkout_behavior": "fail_closed"
   },
+  "native_client_cache": {
+    "staging_tool": "ops/auto-update/stage-client-artifact.ps1",
+    "host_path": "runtime/update-cache",
+    "runtime_mount": "/update-cache:ro",
+    "hash_verification_required": true,
+    "arbitrary_path_downloads": false,
+    "download_routes": {
+      "desktop": "/api/update/download/desktop",
+      "android": "/api/update/download/android"
+    }
+  },
   "native_clients": {
     "desktop": {
-      "current_manifest_version": "1.1.0",
+      "current_manifest_version": "1.2.0",
       "web_ui_updates": "automatic_after_runtime_update",
-      "native_binary_updates": "prompted_updater_planned"
+      "update_awareness": "enabled",
+      "native_binary_updates": "prompted_install_next"
     },
     "android": {
-      "current_manifest_version": "1.1.0",
+      "current_manifest_version": "1.2.0",
       "web_ui_updates": "automatic_after_runtime_update",
-      "native_binary_updates": "prompted_android_install_planned"
+      "update_awareness": "enabled",
+      "native_binary_updates": "android_confirmed_install_next"
     }
   },
   "ui_actions": [
@@ -41,12 +56,15 @@
     "inspect deployed and approved SHAs",
     "inspect last pull check",
     "inspect last deployment",
-    "inspect client update lanes"
+    "inspect client update lanes",
+    "download verified staged desktop build",
+    "download verified staged Android build"
   ],
   "execution_boundary": {
     "web_ui_can_execute_host_deploy": false,
     "web_ui_can_write_repo": false,
     "web_ui_can_install_native_binaries": false,
+    "web_ui_can_download_pre_staged_native_binary": true,
     "host_updater_executes_deployments": true,
     "connector_mutation": false
   }

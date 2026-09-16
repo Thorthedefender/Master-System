@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Final MSC integrated runtime with Attention, Metacognition, and Curiosity.
+"""Final MSC integrated runtime with Attention, Curiosity, and Conflict Resolution.
 
 This thin layer extends the existing integrated server instead of duplicating
 its ingest, memory, world-model, update, and Control Center boundaries. It adds
-the active-context runtime and its UI/API surfaces, routes Brain cycles through
-the CognitiveRuntimeCoordinator, and turns unresolved attention gaps into a
-ranked non-executing Curiosity queue.
+active cognitive context, curiosity questions, and explicit evidence conflict
+tracking around the bounded Brain runtime.
 """
 from __future__ import annotations
 
@@ -17,6 +16,7 @@ from urllib.parse import urlparse
 import server_integrated as integrated
 from services.fabric.msc_attention_fabric import AttentionFabricStore
 from services.fabric.msc_cognitive_runtime import CognitiveRuntimeCoordinator
+from services.fabric.msc_conflict_fabric import ConflictResolutionStore
 from services.fabric.msc_curiosity_fabric import CuriosityFabricStore
 
 
@@ -29,15 +29,20 @@ CURIOSITY_STORE = CuriosityFabricStore(
     integrated.master.STATE_DIR / "curiosity-fabric.sqlite3",
     integrated.FABRIC_STORE,
 )
+CONFLICT_STORE = ConflictResolutionStore(
+    integrated.master.STATE_DIR / "conflict-resolution.sqlite3",
+    integrated.FABRIC_STORE,
+)
 COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(
     integrated.CYCLE_ENGINE,
     ATTENTION_STORE,
     CURIOSITY_STORE,
+    CONFLICT_STORE,
 )
 
 
 class H(integrated.H):
-    server_version = "MasterSystem/attention-integrated"
+    server_version = "MasterSystem/cognitive-integrated"
 
     def _send_augmented_page(self, path: Path, scripts: list[str]) -> None:
         try:
@@ -64,12 +69,10 @@ class H(integrated.H):
         try:
             body = self._body_json()
             if route == "/api/brain/cycle":
-                observations = body.get("observations") or {}
-                constraints = body.get("constraints") or []
                 result = COGNITIVE_RUNTIME.run(
                     goal=body.get("goal"),
-                    observations=observations,
-                    constraints=constraints,
+                    observations=body.get("observations") or {},
+                    constraints=body.get("constraints") or [],
                 )
             else:
                 result = COGNITIVE_RUNTIME.feedback(
@@ -99,13 +102,30 @@ class H(integrated.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "curiosity_runtime_error", "detail": str(exc)})
 
+    def _conflict_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/conflicts/resolve":
+                result = CONFLICT_STORE.resolve(
+                    body.get("conflict_id"),
+                    selected_value=body.get("selected_value"),
+                    notes=body.get("notes") or "",
+                )
+            else:
+                return self.json(404, {"ok": False, "error": "conflict_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_conflict_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "conflict_runtime_error", "detail": str(exc)})
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         route = parsed.path.rstrip("/")
         if route == "/master/attention":
             return self._send_augmented_page(
                 ATTENTION_PAGE,
-                ["/assets/attention-curiosity.js"],
+                ["/assets/attention-curiosity.js", "/assets/attention-conflicts.js"],
             )
         if route == "/master/dashboard":
             return self._send_augmented_page(
@@ -121,6 +141,8 @@ class H(integrated.H):
             return self.json(200, ATTENTION_STORE.state())
         if parsed.path == "/api/curiosity/state":
             return self.json(200, CURIOSITY_STORE.state())
+        if parsed.path == "/api/conflicts/state":
+            return self.json(200, CONFLICT_STORE.state())
         if parsed.path == "/api/brain/state":
             return self.json(200, COGNITIVE_RUNTIME.state())
         return super().do_GET()
@@ -130,6 +152,8 @@ class H(integrated.H):
         route = parsed.path.rstrip("/")
         if parsed.path.startswith("/api/curiosity/"):
             return self._curiosity_post(route)
+        if parsed.path.startswith("/api/conflicts/"):
+            return self._conflict_post(route)
         return super().do_POST()
 
 

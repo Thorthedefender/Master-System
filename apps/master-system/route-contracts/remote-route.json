@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/remote",
+  "entrypoint": "/msc",
+  "title": "MSC Remote Access Center",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "deployment_edge",
+  "parent_route": "/master/dashboard",
+  "runtime_components": [
+    "stable /msc application entrypoint",
+    "host-neutral deployment metadata",
+    "LAN connection metadata",
+    "private-overlay connection metadata",
+    "Docker state portability boundary"
+  ],
+  "api": [
+    "GET /api/remote/status"
+  ],
+  "remote_contract": {
+    "preferred_mode": "tailscale_private_overlay",
+    "public_router_port_forward_required": false,
+    "tailscale_funnel_allowed": false,
+    "remote_identity_decoupled_from_lan_ip": true,
+    "internal_services_published_remotely": false
+  },
+  "safety_boundary": [
+    "Master runtime never receives the Tailscale authentication key",
+    "Master runtime never mounts the Docker socket",
+    "ingest and receipt sandbox are not published as remote endpoints",
+    "connector remains parked and unexposed",
+    "remote connectivity does not change cognitive approval or execution permissions"
+  ],
+  "public_facing": false
+}

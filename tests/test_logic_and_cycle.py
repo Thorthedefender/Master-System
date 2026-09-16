@@ -6,6 +6,7 @@ from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
+from services.fabric.msc_world_model import WorldModelStore
 
 
 class LogicAndCycleTests(unittest.TestCase):
@@ -15,7 +16,8 @@ class LogicAndCycleTests(unittest.TestCase):
         self.fabric = ExpandedCognitiveFabricStore(root / "fabric.sqlite3")
         self.logic = LogicRuleStore(root / "logic.sqlite3")
         self.memory = MemoryFabricStore(root / "memory.sqlite3", self.fabric)
-        self.cycles = CognitiveCycleEngine(root / "cycles.sqlite3", self.fabric, self.logic, self.memory)
+        self.world = WorldModelStore(root / "world.sqlite3", self.fabric, self.memory)
+        self.cycles = CognitiveCycleEngine(root / "cycles.sqlite3", self.fabric, self.logic, self.memory, self.world)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -62,6 +64,7 @@ class LogicAndCycleTests(unittest.TestCase):
             importance=0.9,
             confidence=0.95,
         )
+        self.world.observe(kind="service", name="deployment-runtime", state={"healthy": True, "rollback": True}, confidence=0.95, salience=0.9)
         result = self.cycles.run(
             goal="Prepare a safe deployment candidate",
             observations={"risk_level": "high", "health_check": "required"},
@@ -70,14 +73,37 @@ class LogicAndCycleTests(unittest.TestCase):
         phases = [x["phase"] for x in result["trace"]]
         self.assertIn("perception", phases)
         self.assertIn("recall", phases)
+        self.assertIn("world_context", phases)
         self.assertIn("logic", phases)
         self.assertIn("safety", phases)
         self.assertIn("learning", phases)
         self.assertGreaterEqual(result["memory_recall"]["count"], 1)
         self.assertTrue(any(item["kind"] == "procedural" for item in result["memory_recall"]["items"]))
+        self.assertGreaterEqual(len(result["world_context"]["relevant_entities"]), 1)
+        self.assertTrue(result["world_context"]["read_only"])
+        self.assertFalse(result["world_state_mutated"])
         self.assertFalse(result["action"]["may_execute"])
         self.assertFalse(result["action"]["external_execution_performed"])
         self.assertTrue(result["action"]["requires_human_approval"])
+
+    def test_cycle_world_context_is_read_only(self):
+        entity = self.world.observe(kind="service", name="api", state={"online": True, "queue": 2}, confidence=0.9)["entity"]
+        before = next(x for x in self.world.state()["entities"] if x["entity_id"] == entity["entity_id"])
+        result = self.cycles.run(goal="Assess api queue", observations={"queue": 999})["cycle"]
+        after = next(x for x in self.world.state()["entities"] if x["entity_id"] == entity["entity_id"])
+        self.assertEqual(before["state"], after["state"])
+        self.assertFalse(result["world_state_mutated"])
+        self.assertEqual(result["world_context"]["summary"]["entities"], 1)
+
+    def test_world_prediction_error_calibrates_cycle_confidence(self):
+        self.memory.encode(kind="semantic", subject="queue planning", content="queue planning evidence", tags=["queue", "planning"], confidence=0.9, importance=0.8)
+        baseline = self.cycles.run(goal="queue planning")['cycle']["confidence"]
+        prediction = self.world.predict(subject="queue stays empty", expected={"queue": 0}, confidence=0.8)["prediction"]
+        self.world.resolve_prediction(prediction_id=prediction["prediction_id"], observed={"queue": 10})
+        calibrated = self.cycles.run(goal="queue planning")['cycle']
+        self.assertGreaterEqual(calibrated["world_context"]["summary"]["average_prediction_error"], 0.9)
+        self.assertLessEqual(calibrated["confidence"], baseline)
+        self.assertTrue(any("prediction error" in risk.lower() for risk in calibrated["risks"]))
 
     def test_feedback_creates_durable_learning_in_both_memory_layers(self):
         cycle = self.cycles.run(goal="Remember a successful test", observations={"risk_level": "low"})["cycle"]

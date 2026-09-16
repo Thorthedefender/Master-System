@@ -1,0 +1,51 @@
+{
+  "schema_version": "2.0.0",
+  "route": "/master/memory",
+  "title": "MSC Memory Fabric v2",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master/dashboard",
+  "memory_kinds": [
+    "semantic",
+    "episodic",
+    "procedural",
+    "working",
+    "relational",
+    "temporal",
+    "provenance"
+  ],
+  "runtime": {
+    "storage": "Master-owned SQLite memory-fabric database",
+    "retrieval": "deterministic lexical relevance + importance + confidence + salience + access familiarity",
+    "relationships": "typed weighted memory-to-memory links",
+    "consolidation": "deterministic semantic synthesis with explicit consolidated_from provenance links",
+    "decay": "bounded salience reduction only; content and importance are preserved",
+    "archive": "soft archive only; no hard-delete API"
+  },
+  "api": [
+    "GET /api/memory/state",
+    "GET /api/memory/item/<memory_id>",
+    "POST /api/memory/encode",
+    "POST /api/memory/recall",
+    "POST /api/memory/relate",
+    "POST /api/memory/consolidate",
+    "POST /api/memory/decay",
+    "POST /api/memory/archive"
+  ],
+  "brain_integration": [
+    "cognitive cycles recall semantic, episodic, procedural, relational and provenance memory before logic",
+    "retrieval confidence contributes to cycle confidence",
+    "cycle outcome feedback creates episodic Memory Fabric records",
+    "future cycles can retrieve prior feedback and alter evidence/planning state"
+  ],
+  "safety_boundary": [
+    "memory records do not execute external actions",
+    "memory retrieval is evidence and is not treated as unquestioned truth",
+    "no downstream service database is opened",
+    "no connector probing or mutation is performed",
+    "decay never silently deletes memory content",
+    "archive is reversible at the storage layer and is not a hard delete"
+  ],
+  "public_facing": false
+}

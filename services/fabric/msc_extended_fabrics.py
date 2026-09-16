@@ -7,14 +7,14 @@ uncertainty, causal models, language, consolidation and resource control.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore, FabricSpec, FABRICS
 
 
 EXTRA_FABRICS: tuple[FabricSpec, ...] = (
     FabricSpec("retrieval", "Retrieval Fabric", "memory", "Selects and ranks durable memories relevant to the active context."),
     FabricSpec("procedural_memory", "Procedural Memory", "memory", "Stores reusable procedures, skills and action patterns separately from factual memory."),
+    FabricSpec("relational_memory", "Relational Memory", "memory", "Stores explicit typed relationships between memories, entities, events and concepts."),
+    FabricSpec("memory_decay", "Memory Decay Fabric", "memory", "Reduces retrieval salience over time without silently deleting durable content."),
     FabricSpec("abstraction", "Abstraction Fabric", "reasoning", "Builds higher-level concepts from repeated lower-level patterns."),
     FabricSpec("compression", "Compression Fabric", "memory", "Reduces redundant information into compact summaries while preserving provenance."),
     FabricSpec("prediction", "Prediction Fabric", "reasoning", "Maintains explicit expectations about likely next states and outcomes."),
@@ -46,9 +46,12 @@ EXTRA_EDGES: tuple[tuple[str, str, str, float], ...] = (
     ("retrieval", "semantic_memory", "recall", 0.90),
     ("retrieval", "episodic_memory", "recall", 0.85),
     ("retrieval", "procedural_memory", "recall", 0.75),
+    ("retrieval", "relational_memory", "recall", 0.78),
     ("retrieval", "working_memory", "return", 0.95),
     ("semantic_memory", "abstraction", "patterns", 0.80),
     ("episodic_memory", "abstraction", "patterns", 0.70),
+    ("relational_memory", "knowledge", "relations", 0.88),
+    ("provenance", "relational_memory", "lineage", 0.82),
     ("abstraction", "knowledge", "concept", 0.85),
     ("knowledge", "compression", "summarize", 0.70),
     ("compression", "semantic_memory", "compact", 0.75),
@@ -57,6 +60,9 @@ EXTRA_EDGES: tuple[tuple[str, str, str, float], ...] = (
     ("consolidation", "semantic_memory", "store", 0.95),
     ("consolidation", "episodic_memory", "store", 0.85),
     ("consolidation", "procedural_memory", "skill", 0.75),
+    ("consolidation", "relational_memory", "link", 0.78),
+    ("metacognition", "memory_decay", "regulate", 0.55),
+    ("memory_decay", "retrieval", "salience", 0.60),
     ("knowledge", "world_model", "state", 0.85),
     ("spatial", "world_model", "space", 0.80),
     ("timeline", "world_model", "time", 0.80),

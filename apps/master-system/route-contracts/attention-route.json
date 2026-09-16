@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/attention",
+  "title": "MSC Attention + Metacognition Center",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master/dashboard",
+  "runtime_components": [
+    "persistent active-context slot",
+    "weighted attention items",
+    "working observations and constraints",
+    "retrieved Memory Fabric evidence",
+    "relevant read-only World Model entities",
+    "unresolved question queue",
+    "metacognitive warnings and observations",
+    "outcome reflection into active context"
+  ],
+  "api": [
+    "GET /api/attention/state",
+    "GET /api/brain/state",
+    "POST /api/brain/cycle",
+    "POST /api/brain/feedback"
+  ],
+  "cognitive_contract": {
+    "new_cycle_refreshes_primary_focus": true,
+    "prior_focus_is_deemphasized_not_deleted": true,
+    "working_context_is_durable_truth": false,
+    "low_confidence_can_raise_metacognitive_warning": true,
+    "high_context_load_can_raise_metacognitive_warning": true,
+    "prediction_error_can_raise_metacognitive_warning": true,
+    "outcome_feedback_updates_active_context": true
+  },
+  "safety_boundary": [
+    "Attention Fabric cannot execute external actions",
+    "Attention Fabric cannot approve its own candidate plans",
+    "Attention Fabric cannot mutate authoritative World Model state",
+    "working context is not automatically promoted into durable Memory Fabric truth",
+    "connector probing and mutation remain disabled",
+    "all external action remains behind existing owner-review boundaries"
+  ],
+  "public_facing": false
+}

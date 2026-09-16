@@ -47,7 +47,7 @@ compose=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
 if $VALIDATE_ONLY; then
   "${compose[@]}" config >/dev/null
   echo "MSC Unraid compose validated."
-  echo "Validate-only mode: no directories, secrets, or containers were changed."
+  echo "Validate-only mode: no directories, secrets, ownership, or containers were changed."
   exit 0
 fi
 
@@ -88,6 +88,11 @@ mkdir -p \
   "$MSC_DATA_ROOT/tailscale" \
   "$MSC_DROP_ROOT"
 
+# Secure Connector runs as a dedicated non-root UID. Explicitly prepare only
+# its isolated state directory; do not loosen permissions on the rest of MSC.
+chown -R 11001:11001 "$MSC_DATA_ROOT/connector"
+chmod 700 "$MSC_DATA_ROOT/connector"
+
 "${compose[@]}" up -d --build master-system msc-secure-connector
 
 master_healthy=false
@@ -114,6 +119,10 @@ if [[ "$master_healthy" != true || "$connector_healthy" != true ]]; then
 fi
 
 if $ENABLE_PUBLIC_EDGE; then
+  if [[ "${MSC_REMOTE_PUBLIC:-false}" != "true" ]]; then
+    echo "Refusing public edge: set MSC_REMOTE_PUBLIC=true explicitly after LAN device enrollment is proven." >&2
+    exit 1
+  fi
   if [[ -z "${MSC_PUBLIC_HOSTNAME:-}" || "${MSC_PUBLIC_HOSTNAME}" == "msc.example.com" ]]; then
     echo "Set MSC_PUBLIC_HOSTNAME to the real DNS name before enabling the public HTTPS edge." >&2
     exit 1

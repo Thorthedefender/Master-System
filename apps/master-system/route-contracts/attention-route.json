@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "route": "/master/attention",
   "title": "MSC Attention + Metacognition Center",
   "status": "implemented_guarded",
@@ -14,10 +14,14 @@
     "relevant read-only World Model entities",
     "unresolved question queue",
     "metacognitive warnings and observations",
-    "outcome reflection into active context"
+    "outcome reflection into active context",
+    "ranked Curiosity / information-gap candidates"
   ],
   "api": [
     "GET /api/attention/state",
+    "GET /api/curiosity/state",
+    "POST /api/curiosity/refresh",
+    "POST /api/curiosity/resolve",
     "GET /api/brain/state",
     "POST /api/brain/cycle",
     "POST /api/brain/feedback"
@@ -29,12 +33,16 @@
     "low_confidence_can_raise_metacognitive_warning": true,
     "high_context_load_can_raise_metacognitive_warning": true,
     "prediction_error_can_raise_metacognitive_warning": true,
-    "outcome_feedback_updates_active_context": true
+    "outcome_feedback_updates_active_context": true,
+    "unresolved_context_can_generate_ranked_questions": true,
+    "curiosity_questions_are_evidence_requests_not_truth": true
   },
   "safety_boundary": [
     "Attention Fabric cannot execute external actions",
     "Attention Fabric cannot approve its own candidate plans",
     "Attention Fabric cannot mutate authoritative World Model state",
+    "Curiosity Fabric cannot perform searches or call tools autonomously",
+    "Curiosity Fabric cannot execute actions or promote a question into truth",
     "working context is not automatically promoted into durable Memory Fabric truth",
     "connector probing and mutation remain disabled",
     "all external action remains behind existing owner-review boundaries"

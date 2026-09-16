@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
-from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
+from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 
 
@@ -11,12 +11,19 @@ class LogicAndCycleTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         root = Path(self.tmp.name)
-        self.fabric = CognitiveFabricStore(root / "fabric.sqlite3")
+        self.fabric = ExpandedCognitiveFabricStore(root / "fabric.sqlite3")
         self.logic = LogicRuleStore(root / "logic.sqlite3")
         self.cycles = CognitiveCycleEngine(root / "cycles.sqlite3", self.fabric, self.logic)
 
     def tearDown(self):
         self.tmp.cleanup()
+
+    def test_expanded_graph_has_specialty_fabrics(self):
+        state = self.fabric.snapshot()
+        ids = {node["fabric_id"] for node in state["nodes"]}
+        self.assertGreaterEqual(state["totals"]["fabrics"], 40)
+        for required in {"retrieval", "procedural_memory", "world_model", "prediction", "causal_reasoning", "uncertainty", "reward", "consolidation", "language", "resource_management"}:
+            self.assertIn(required, ids)
 
     def test_builtin_logic_is_safe_and_forward_chains(self):
         result = self.logic.evaluate({"risk_level": "critical", "confidence": 0.2, "memory_matches": 0})

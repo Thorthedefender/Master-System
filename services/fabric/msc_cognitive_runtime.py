@@ -3,9 +3,10 @@
 
 The core CognitiveCycleEngine remains responsible for deterministic reasoning,
 Memory/World evidence, planning and feedback learning. This coordinator adds
-Conflict Resolution, Attention + Metacognition, and Curiosity around that pass:
-structured disagreements remain explicit, current focus is refreshed, and
-unresolved gaps become ranked evidence requests without executing them.
+Conflict Resolution, Attention + Metacognition, Curiosity, and a Decision
+Evidence Matrix around that pass. Structured disagreements remain explicit,
+current focus is refreshed, unresolved gaps become ranked evidence requests,
+and candidate decisions become inspectable review artifacts.
 
 The coordinator does not execute external actions, approve proposals, mutate
 the connector, or promote working context into durable truth.
@@ -15,18 +16,20 @@ from __future__ import annotations
 from typing import Any
 
 
-SCHEMA = "MSC-COGNITIVE-RUNTIME-1.2"
+SCHEMA = "MSC-COGNITIVE-RUNTIME-1.3"
 
 
 class CognitiveRuntimeCoordinator:
-    """Join a bounded cycle engine to conflict, attention and curiosity stores."""
+    """Join a bounded cycle engine to conflict, attention, curiosity and decision stores."""
 
     def __init__(self, cycle_engine: Any, attention_store: Any,
-                 curiosity_store: Any | None = None, conflict_store: Any | None = None):
+                 curiosity_store: Any | None = None, conflict_store: Any | None = None,
+                 decision_store: Any | None = None):
         self.cycle_engine = cycle_engine
         self.attention_store = attention_store
         self.curiosity_store = curiosity_store
         self.conflict_store = conflict_store
+        self.decision_store = decision_store
 
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
@@ -63,12 +66,24 @@ class CognitiveRuntimeCoordinator:
         curiosity = None
         if self.curiosity_store is not None:
             curiosity = self.curiosity_store.refresh(attention)
+
+        decision = None
+        if self.decision_store is not None:
+            decision = self.decision_store.build(
+                cycle,
+                attention=attention,
+                curiosity=curiosity,
+                conflicts=conflicts,
+            )
+
         cycle["conflicts"] = conflicts
         cycle["attention_context"] = attention
         cycle["curiosity"] = curiosity
+        cycle["decision_matrix"] = decision
         cycle["attention_state_mutated"] = True
         cycle["durable_truth_promoted_from_attention"] = False
         cycle["conflict_winner_selected_automatically"] = False
+        cycle["decision_score_is_authorization"] = False
         return {
             **result,
             "schema": SCHEMA,
@@ -76,6 +91,7 @@ class CognitiveRuntimeCoordinator:
             "conflicts": conflicts,
             "attention": attention,
             "curiosity": curiosity,
+            "decision_matrix": decision,
         }
 
     def feedback(self, *, cycle_id: str, outcome: str, score: float,
@@ -107,12 +123,15 @@ class CognitiveRuntimeCoordinator:
         attention = self.attention_store.state()
         curiosity = self.curiosity_store.state() if self.curiosity_store is not None else None
         conflicts = self.conflict_store.state() if self.conflict_store is not None else None
+        decisions = self.decision_store.state() if self.decision_store is not None else None
         summary = dict(brain.get("summary") or {})
         summary["attention"] = attention.get("summary") or {}
         if curiosity is not None:
             summary["curiosity"] = curiosity.get("summary") or {}
         if conflicts is not None:
             summary["conflicts"] = conflicts.get("summary") or {}
+        if decisions is not None:
+            summary["decisions"] = decisions.get("summary") or {}
         return {
             **brain,
             "schema": SCHEMA,
@@ -120,6 +139,7 @@ class CognitiveRuntimeCoordinator:
             "attention": attention,
             "curiosity": curiosity,
             "conflicts": conflicts,
+            "decisions": decisions,
             "safety": {
                 **(brain.get("safety") or {}),
                 "working_context_is_durable_truth": False,
@@ -130,5 +150,8 @@ class CognitiveRuntimeCoordinator:
                 "curiosity_can_execute": False,
                 "conflict_auto_resolution": False,
                 "conflict_resolution_mutates_authoritative_state": False,
+                "decision_score_is_authorization": False,
+                "decision_matrix_can_execute": False,
+                "decision_matrix_can_self_approve": False,
             },
         }

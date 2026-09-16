@@ -57,6 +57,14 @@ class CognitiveCycleEngine:
         self.fabric = fabric
         self.logic = logic
         self.memory = memory
+        if world is None and memory is not None and getattr(memory, "db_path", None) is not None:
+            # server_integrated creates the canonical WorldModelStore before the
+            # cycle engine. Opening the same Master-owned SQLite file here gives
+            # the cycle a read-only evidence view without requiring cross-store
+            # globals or direct downstream access. WorldModelStore initialization
+            # is schema-idempotent; cognitive cycles call only state().
+            from services.fabric.msc_world_model import WorldModelStore
+            world = WorldModelStore(Path(memory.db_path).parent / "world-model.sqlite3", fabric, memory)
         self.world = world
         self._lock = threading.RLock()
         self._init_db()
@@ -212,8 +220,6 @@ class CognitiveCycleEngine:
             confidence = associative_confidence * 0.55 + recall_confidence * 0.45
         else:
             confidence = associative_confidence
-        # Historical prediction error is a calibration signal, not a veto. A
-        # poorly calibrated world model modestly reduces cycle confidence.
         confidence = max(0.0, min(1.0, confidence * (1.0 - 0.25 * world_error)))
 
         facts = {

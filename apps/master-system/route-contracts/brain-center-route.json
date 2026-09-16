@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "route": "/master/brain",
   "title": "MSC Brain Center",
   "status": "implemented_guarded",
@@ -7,21 +7,30 @@
   "scope": "platform_level",
   "parent_route": "/master/dashboard",
   "runtime_components": [
-    "persistent cognitive fabric graph",
+    "persistent expanded cognitive fabric graph",
     "data-only Logic Fabric forward-chaining rules",
-    "bounded cognitive-cycle coordinator",
-    "durable outcome feedback into Learning Fabric memory"
+    "bounded specialty-fabric cognitive-cycle coordinator",
+    "durable outcome feedback into Reward, Learning, Consolidation, and Semantic Memory"
   ],
   "cycle_phases": [
     "perception",
     "attention",
+    "working_memory",
     "retrieval",
+    "recall",
     "logic",
+    "causal",
+    "world_model",
     "prediction",
+    "simulation",
+    "uncertainty",
     "planning",
+    "decision",
     "safety",
     "evaluation",
-    "learning"
+    "reward",
+    "learning",
+    "consolidation"
   ],
   "api": [
     "GET /api/brain/state",
@@ -42,6 +51,7 @@
   "learning_contract": {
     "cycle_execution_does_not_automatically_claim_success": true,
     "operator_outcome_feedback_creates_durable_memory": true,
+    "feedback_drives_reward_learning_and_consolidation": true,
     "feedback_strengthens_cognitive_pathways": true
   },
   "safety_boundary": [

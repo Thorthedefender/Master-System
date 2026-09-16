@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.3.0",
   "route": "/master/brain",
   "title": "MSC Brain Center",
   "status": "implemented_guarded",
@@ -8,9 +8,11 @@
   "parent_route": "/master/dashboard",
   "runtime_components": [
     "persistent expanded cognitive fabric graph",
+    "differentiated Memory Fabric v2 retrieval",
+    "read-only World Model evidence and prediction-calibration context",
     "data-only Logic Fabric forward-chaining rules",
     "bounded specialty-fabric cognitive-cycle coordinator",
-    "durable outcome feedback into Reward, Learning, Consolidation, and Semantic Memory"
+    "durable outcome feedback into Reward, Learning, Consolidation, and episodic/semantic memory"
   ],
   "cycle_phases": [
     "perception",
@@ -18,6 +20,7 @@
     "working_memory",
     "retrieval",
     "recall",
+    "world_context",
     "logic",
     "causal",
     "world_model",
@@ -39,7 +42,9 @@
     "GET /api/logic/state",
     "POST /api/logic/rules",
     "POST /api/logic/rules/toggle",
-    "GET /api/fabric/state"
+    "GET /api/fabric/state",
+    "GET /api/memory/state",
+    "GET /api/world/state"
   ],
   "logic_contract": {
     "representation": "JSON data rules",
@@ -48,9 +53,22 @@
     "arbitrary_code": false,
     "eval": false
   },
+  "memory_contract": {
+    "retrieval_kinds": ["semantic", "episodic", "procedural", "relational", "provenance"],
+    "retrieval_is_evidence_not_truth": true,
+    "outcome_feedback_creates_episodic_memory": true
+  },
+  "world_model_contract": {
+    "world_state_is_read_only_during_cycle": true,
+    "relevant_entities_and_relations_are_exposed_in_cycle_trace": true,
+    "historical_prediction_error_calibrates_cycle_confidence": true,
+    "unresolved_predictions_are_reported_as_uncertainty": true,
+    "cognitive_cycle_creates_or_mutates_world_entities": false
+  },
   "learning_contract": {
     "cycle_execution_does_not_automatically_claim_success": true,
     "operator_outcome_feedback_creates_durable_memory": true,
+    "prediction_resolution_can_create_prediction_error_learning": true,
     "feedback_drives_reward_learning_and_consolidation": true,
     "feedback_strengthens_cognitive_pathways": true
   },
@@ -58,6 +76,8 @@
     "cognitive cycles generate candidate plans only",
     "external execution is always false in this slice",
     "owner approval boundaries remain intact",
+    "World Model state is never silently rewritten by a cognitive cycle",
+    "counterfactual simulation is non-authoritative",
     "no connector repair, probing, database mutation, or lifecycle command is performed",
     "no downstream service database is opened",
     "brain-like architecture language describes computational organization only and is not a claim of consciousness or human-equivalent cognition"

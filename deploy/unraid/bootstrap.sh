@@ -40,6 +40,17 @@ MSC_DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
 MSC_DROP_ROOT="${MSC_DROP_ROOT:-/mnt/user/msc/drop}"
 MSC_LAN_PORT="${MSC_LAN_PORT:-8010}"
 MSC_LAN_BIND_IP="${MSC_LAN_BIND_IP:-0.0.0.0}"
+compose=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+"${compose[@]}" config >/dev/null
+
+echo "MSC Unraid compose validated."
+echo "Persistent state root: $MSC_DATA_ROOT"
+echo "Ingest drop root:     $MSC_DROP_ROOT"
+
+if $VALIDATE_ONLY; then
+  echo "Validate-only mode: no directories or containers were changed."
+  exit 0
+fi
 
 mkdir -p \
   "$MSC_DATA_ROOT/master" \
@@ -50,18 +61,6 @@ mkdir -p \
   "$MSC_DATA_ROOT/receipt-sandbox" \
   "$MSC_DATA_ROOT/tailscale" \
   "$MSC_DROP_ROOT"
-
-compose=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
-"${compose[@]}" config >/dev/null
-
-echo "MSC Unraid compose validated."
-echo "Persistent state root: $MSC_DATA_ROOT"
-echo "Ingest drop root:     $MSC_DROP_ROOT"
-
-if $VALIDATE_ONLY; then
-  echo "Validate-only mode: no containers were started."
-  exit 0
-fi
 
 "${compose[@]}" up -d --build master-system
 

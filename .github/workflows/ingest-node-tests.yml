@@ -14,7 +14,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,6 +43,7 @@ jobs:
           node --check apps/master-system/web/assets/dashboard-homeostasis.js
           node --check apps/master-system/web/assets/dashboard-skills.js
           node --check apps/master-system/web/assets/dashboard-remote.js
+          node --check apps/master-system/web/assets/connector.js
           node --check apps/master-system/web/assets/node.js
           node --check apps/master-system/web/assets/node-visuals.js
           node --check apps/master-system/web/assets/people.js
@@ -83,6 +84,7 @@ jobs:
           bash -n deploy/unraid/bootstrap.sh
           bash -n deploy/unraid/backup.sh
           bash -n deploy/unraid/update-check.sh
+          bash -n deploy/unraid/connector-admin.sh
           bash ops/auto-update/deploy-main.sh --validate-only
           bash ops/auto-update/check-main.sh --validate-only
           MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only
@@ -152,4 +154,78 @@ jobs:
               assert state['remote']['public_exposure'] is False
               assert state['safety']['router_port_forward_required'] is False
           print('portable runtime /api/health, /msc, and /api/remote/status verified')
+          PY
+
+      - name: Smoke test Secure Connector enrollment and authenticated proxy
+        run: |
+          set -euo pipefail
+          TOKEN='ci-connector-internal-token-0123456789abcdef0123456789abcdef'
+          docker rm -f msc-connector-smoke master-system-smoke >/dev/null 2>&1 || true
+          docker network rm msc-connector-smoke-net >/dev/null 2>&1 || true
+          docker network create msc-connector-smoke-net >/dev/null
+          cleanup(){ docker rm -f msc-connector-smoke master-system-smoke >/dev/null 2>&1 || true; docker network rm msc-connector-smoke-net >/dev/null 2>&1 || true; }
+          trap cleanup EXIT
+          docker run -d --name master-system-smoke --network msc-connector-smoke-net --network-alias master-system \
+            -e MSC_CONNECTOR_INTERNAL_URL=http://msc-secure-connector:8443 \
+            -e MSC_CONNECTOR_INTERNAL_TOKEN="$TOKEN" \
+            -e MSC_REQUIRE_CONNECTOR_ADMIN_ROLE=true \
+            master-system:test >/dev/null
+          docker run -d --name msc-connector-smoke --network msc-connector-smoke-net --network-alias msc-secure-connector \
+            -p 127.0.0.1:18443:8443 \
+            -e MSC_CONNECTOR_MASTER_URL=http://master-system:8000 \
+            -e MSC_CONNECTOR_INTERNAL_TOKEN="$TOKEN" \
+            msc-secure-connector:test >/dev/null
+          MSC_TEST_INTERNAL_TOKEN="$TOKEN" python - <<'PY'
+          import base64, json, os, time, urllib.error, urllib.request
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import ec
+
+          base='http://127.0.0.1:18443'
+          token=os.environ['MSC_TEST_INTERNAL_TOKEN']
+          def call(path, method='GET', body=None, headers=None):
+              data=None if body is None else json.dumps(body).encode()
+              h={'Accept':'application/json', **(headers or {})}
+              if data is not None: h['Content-Type']='application/json'
+              req=urllib.request.Request(base+path, data=data, headers=h, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as r:
+                      raw=r.read(); return r.status, json.loads(raw.decode() or '{}')
+              except urllib.error.HTTPError as e:
+                  raw=e.read();
+                  try: payload=json.loads(raw.decode() or '{}')
+                  except Exception: payload={}
+                  return e.code,payload
+          for _ in range(50):
+              status,_=call('/health')
+              if status==200: break
+              time.sleep(.4)
+          else: raise SystemExit('connector never became healthy')
+          status,_=call('/msc')
+          assert status==401, status
+          ih={'X-MSC-Internal-Token':token}
+          status,issued=call('/internal/enrollments','POST',{'label':'CI owner','requested_role':'owner_admin'},ih)
+          assert status==201, (status,issued)
+          private=ec.generate_private_key(ec.SECP256R1())
+          spki=private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+          b64=lambda b: base64.urlsafe_b64encode(b).decode().rstrip('=')
+          status,enrolled=call('/api/connector/enroll/request','POST',{
+              'enrollment_token':issued['enrollment_token'],'device_name':'CI Owner','device_class':'desktop',
+              'algorithm':'ecdsa-p256-sha256','public_key_spki_b64':b64(spki)})
+          assert status==202, (status,enrolled)
+          did=enrolled['device']['device_id']
+          status,approved=call(f'/internal/devices/{did}/approve','POST',{'role':'owner_admin'},ih)
+          assert status==200 and approved['device']['status']=='active', (status,approved)
+          status,challenge=call('/api/connector/auth/challenge','POST',{'device_id':did})
+          assert status==200, (status,challenge)
+          sig=private.sign(challenge['message'].encode(),ec.ECDSA(hashes.SHA256()))
+          status,verified=call('/api/connector/auth/verify','POST',{'challenge_id':challenge['challenge_id'],'signature_b64':b64(sig)})
+          assert status==200, (status,verified)
+          auth={'Authorization':'Bearer '+verified['native_session_token']}
+          status,remote=call('/api/remote/status',headers=auth)
+          assert status==200 and remote['stable_entrypoint']=='/msc', (status,remote)
+          status,admin=call('/api/connector-admin/state',headers=auth)
+          assert status==200 and admin['summary']['active_devices']==1, (status,admin)
+          status,meta=call('/api/connector/me',headers=auth)
+          assert status==200 and meta['session']['role']=='owner_admin', (status,meta)
+          print('Secure Connector 401 -> enroll -> approve -> challenge -> signature -> authenticated Master proxy verified')
           PY

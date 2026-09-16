@@ -41,6 +41,7 @@ jobs:
           node --check apps/master-system/web/assets/handoff-lab.js
           node --check apps/master-system/web/assets/updates.js
           node --check apps/master-system/web/assets/fabrics.js
+          node --check apps/master-system/web/assets/brain.js
 
       - name: Validate auto-update scripts
         shell: pwsh
@@ -60,7 +61,7 @@ jobs:
       - name: Run ingest and Control Center tests
         run: |
           python -m unittest discover -s tests/ingest -p "test_*.py" -v
-          python -m unittest tests.test_cognitive_fabric -v
+          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle -v
 
       - name: Validate Compose model
         run: docker compose config >/tmp/msc-compose.yml

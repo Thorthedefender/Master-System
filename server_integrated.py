@@ -4,8 +4,8 @@
 The existing Master runtime remains authoritative for its own state. This layer
 adds dedicated UI surfaces and explicit HTTP service boundaries, including a
 Master-owned persistent cognitive-fabric graph, differentiated Memory Fabric,
-a safe data-only Logic Fabric rule engine, and a bounded cognitive-cycle
-coordinator.
+World Model + Prediction Fabric, a safe data-only Logic Fabric rule engine, and
+a bounded cognitive-cycle coordinator.
 
 Cross-service proxies never open service databases or downstream volumes.
 Runtime deployment remains host-side; client binaries exposed here are
@@ -29,6 +29,7 @@ from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
+from services.fabric.msc_world_model import WorldModelStore
 
 
 ROOT = Path(__file__).resolve().parent
@@ -44,6 +45,7 @@ UPDATES_PAGE = master.WEB / "routes" / "master" / "updates" / "index.html"
 FABRICS_PAGE = master.WEB / "routes" / "master" / "fabrics" / "index.html"
 BRAIN_PAGE = master.WEB / "routes" / "master" / "brain" / "index.html"
 MEMORY_PAGE = master.WEB / "routes" / "master" / "memory" / "index.html"
+WORLD_PAGE = master.WEB / "routes" / "master" / "world" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
 UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "config" / "msc-update-manifest.json")))
 UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
@@ -57,6 +59,7 @@ CLIENT_TYPES = {
 FABRIC_STORE = ExpandedCognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
 LOGIC_STORE = LogicRuleStore(master.STATE_DIR / "logic-fabric.sqlite3")
 MEMORY_STORE = MemoryFabricStore(master.STATE_DIR / "memory-fabric.sqlite3", FABRIC_STORE)
+WORLD_STORE = WorldModelStore(master.STATE_DIR / "world-model.sqlite3", FABRIC_STORE, MEMORY_STORE)
 CYCLE_ENGINE = CognitiveCycleEngine(master.STATE_DIR / "cognitive-cycles.sqlite3", FABRIC_STORE, LOGIC_STORE, MEMORY_STORE)
 
 
@@ -292,6 +295,53 @@ class H(master.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "memory_runtime_error", "detail": str(exc)})
 
+    def _world_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/world/observe":
+                result = WORLD_STORE.observe(
+                    kind=body.get("kind") or "entity",
+                    name=body.get("name"),
+                    state=body.get("state") or {},
+                    confidence=float(body.get("confidence", 0.8)),
+                    salience=float(body.get("salience", 0.5)),
+                    source_kind=body.get("source_kind"),
+                    source_ref=body.get("source_ref"),
+                    entity_id=body.get("entity_id"),
+                )
+            elif route == "/api/world/relate":
+                result = WORLD_STORE.relate(
+                    source_id=body.get("source_id"), predicate=body.get("predicate") or "related_to",
+                    target_id=body.get("target_id"), confidence=float(body.get("confidence", 0.8)),
+                    evidence=body.get("evidence") or "",
+                )
+            elif route == "/api/world/simulate":
+                changes = body.get("changes") or []
+                assumptions = body.get("assumptions") or []
+                if not isinstance(changes, list) or not isinstance(assumptions, list):
+                    raise ValueError("changes and assumptions must be lists")
+                result = WORLD_STORE.simulate(changes=changes, assumptions=assumptions)
+            elif route == "/api/world/predict":
+                basis = body.get("basis") or []
+                if isinstance(basis, str):
+                    basis = [x.strip() for x in basis.split(",") if x.strip()]
+                result = WORLD_STORE.predict(
+                    subject=body.get("subject"), expected=body.get("expected") or {},
+                    basis=basis, confidence=float(body.get("confidence", 0.6)),
+                )
+            elif route == "/api/world/resolve":
+                result = WORLD_STORE.resolve_prediction(
+                    prediction_id=body.get("prediction_id"), observed=body.get("observed") or {},
+                    notes=body.get("notes") or "",
+                )
+            else:
+                return self.json(404, {"ok": False, "error": "world_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_world_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "world_runtime_error", "detail": str(exc)})
+
     def _send_client_download(self, platform: str) -> None:
         info = _client_artifact(platform)
         if not info.get("available"):
@@ -377,6 +427,8 @@ class H(master.H):
             return self._send_file(BRAIN_PAGE, "text/html; charset=utf-8")
         if route == "/master/memory":
             return self._send_file(MEMORY_PAGE, "text/html; charset=utf-8")
+        if route == "/master/world":
+            return self._send_file(WORLD_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/api/fabric/state":
             query = parse_qs(parsed.query)
             try:
@@ -402,6 +454,13 @@ class H(master.H):
             if not item:
                 return self.json(404, {"ok": False, "error": "memory_not_found"})
             return self.json(200, {"ok": True, "memory": item, "links": MEMORY_STORE.links_for(memory_id)})
+        if parsed.path == "/api/world/state":
+            query = parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or [50])[0])
+                return self.json(200, WORLD_STORE.state(limit=limit))
+            except ValueError as exc:
+                return self.json(400, {"ok": False, "error": "invalid_world_query", "detail": str(exc)})
         if parsed.path == "/api/update/status":
             return self.json(200, _update_status_payload())
         if route.startswith("/api/update/download/"):
@@ -426,6 +485,8 @@ class H(master.H):
             return self._brain_post(route)
         if parsed.path.startswith("/api/memory/"):
             return self._memory_post(route)
+        if parsed.path.startswith("/api/world/"):
+            return self._world_post(route)
         if parsed.path.startswith("/api/ingest"):
             return self._proxy("POST", INGEST_UPSTREAM, label="ingest", allow_body=True)
         if parsed.path.startswith("/api/sandbox"):
@@ -440,6 +501,7 @@ if __name__ == "__main__":
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
     print(f"Brain Center: http://{host}:{port}/master/brain")
     print(f"Memory Fabric: http://{host}:{port}/master/memory")
+    print(f"World Model: http://{host}:{port}/master/world")
     print(f"Cognitive Fabrics: http://{host}:{port}/master/fabrics")
     print(f"Node Inspector: http://{host}:{port}/master/node?node=master")
     print(f"Control UI: http://{host}:{port}/master/control")

@@ -112,7 +112,17 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
 class H(cognitive.H):
     server_version = "MasterSystem/portable-runtime"
 
+    def _connector_admin_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _connector_admin_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required"})
+
     def _connector_admin_post(self, route: str) -> None:
+        if not self._connector_admin_allowed():
+            return self._connector_admin_denied()
         try:
             body = self._body_json()
         except Exception as exc:
@@ -142,10 +152,14 @@ class H(cognitive.H):
         if route == "/master/remote":
             return self._send_file(REMOTE_PAGE, "text/html; charset=utf-8")
         if route == "/master/connector":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
             return self._send_file(CONNECTOR_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/api/remote/status":
             return self.json(200, remote_status())
         if parsed.path == "/api/connector-admin/state":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
             status, payload = connector_admin_request("GET", "/internal/status")
             return self.json(status, payload)
         return super().do_GET()

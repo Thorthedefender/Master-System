@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Composition layer joining cognitive cycles with active attention state.
+"""Composition layer joining cognitive cycles with executive context fabrics.
 
 The core CognitiveCycleEngine remains responsible for deterministic reasoning,
-Memory/World evidence, planning and feedback learning. This coordinator adds the
-short-lived working-focus loop: every completed thought pass refreshes the
-Attention + Metacognition Fabric, and observed outcome feedback is reflected
-back into that active context. Optional Curiosity Fabric then turns unresolved
-attention gaps into ranked questions/evidence requests without executing them.
+Memory/World evidence, planning and feedback learning. This coordinator adds
+Conflict Resolution, Attention + Metacognition, and Curiosity around that pass:
+structured disagreements remain explicit, current focus is refreshed, and
+unresolved gaps become ranked evidence requests without executing them.
 
 The coordinator does not execute external actions, approve proposals, mutate
 the connector, or promote working context into durable truth.
@@ -16,16 +15,18 @@ from __future__ import annotations
 from typing import Any
 
 
-SCHEMA = "MSC-COGNITIVE-RUNTIME-1.1"
+SCHEMA = "MSC-COGNITIVE-RUNTIME-1.2"
 
 
 class CognitiveRuntimeCoordinator:
-    """Join a bounded cycle engine to attention and optional curiosity stores."""
+    """Join a bounded cycle engine to conflict, attention and curiosity stores."""
 
-    def __init__(self, cycle_engine: Any, attention_store: Any, curiosity_store: Any | None = None):
+    def __init__(self, cycle_engine: Any, attention_store: Any,
+                 curiosity_store: Any | None = None, conflict_store: Any | None = None):
         self.cycle_engine = cycle_engine
         self.attention_store = attention_store
         self.curiosity_store = curiosity_store
+        self.conflict_store = conflict_store
 
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
@@ -37,6 +38,17 @@ class CognitiveRuntimeCoordinator:
         cycle = result["cycle"]
         memory = cycle.get("memory_recall") or {}
         world = cycle.get("world_context") or {}
+
+        conflicts = None
+        conflict_risks: list[str] = []
+        if self.conflict_store is not None:
+            conflicts = self.conflict_store.analyze(cycle)
+            for conflict in conflicts.get("conflicts") or []:
+                conflict_risks.append(
+                    f"Conflicting evidence for '{conflict['claim_key']}' requires explicit arbitration; "
+                    f"{len(conflict.get('candidates') or [])} candidate claims are preserved."
+                )
+
         attention = self.attention_store.focus_cycle(
             cycle_id=cycle["cycle_id"],
             goal=cycle["goal"],
@@ -45,20 +57,23 @@ class CognitiveRuntimeCoordinator:
             confidence=float(cycle.get("confidence") or 0.0),
             memory_items=memory.get("items") or [],
             world_entities=world.get("relevant_entities") or [],
-            risks=cycle.get("risks") or [],
+            risks=[*(cycle.get("risks") or []), *conflict_risks],
             world_summary=world.get("summary") or {},
         )
         curiosity = None
         if self.curiosity_store is not None:
             curiosity = self.curiosity_store.refresh(attention)
+        cycle["conflicts"] = conflicts
         cycle["attention_context"] = attention
         cycle["curiosity"] = curiosity
         cycle["attention_state_mutated"] = True
         cycle["durable_truth_promoted_from_attention"] = False
+        cycle["conflict_winner_selected_automatically"] = False
         return {
             **result,
             "schema": SCHEMA,
             "cycle": cycle,
+            "conflicts": conflicts,
             "attention": attention,
             "curiosity": curiosity,
         }
@@ -91,16 +106,20 @@ class CognitiveRuntimeCoordinator:
         brain = self.cycle_engine.state()
         attention = self.attention_store.state()
         curiosity = self.curiosity_store.state() if self.curiosity_store is not None else None
+        conflicts = self.conflict_store.state() if self.conflict_store is not None else None
         summary = dict(brain.get("summary") or {})
         summary["attention"] = attention.get("summary") or {}
         if curiosity is not None:
             summary["curiosity"] = curiosity.get("summary") or {}
+        if conflicts is not None:
+            summary["conflicts"] = conflicts.get("summary") or {}
         return {
             **brain,
             "schema": SCHEMA,
             "summary": summary,
             "attention": attention,
             "curiosity": curiosity,
+            "conflicts": conflicts,
             "safety": {
                 **(brain.get("safety") or {}),
                 "working_context_is_durable_truth": False,
@@ -109,5 +128,7 @@ class CognitiveRuntimeCoordinator:
                 "attention_can_mutate_world_model": False,
                 "curiosity_can_search": False,
                 "curiosity_can_execute": False,
+                "conflict_auto_resolution": False,
+                "conflict_resolution_mutates_authoritative_state": False,
             },
         }

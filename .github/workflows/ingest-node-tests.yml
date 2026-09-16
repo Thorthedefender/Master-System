@@ -27,7 +27,7 @@ jobs:
       - name: Compile ingest, sandbox, fabric, and Master integration modules
         run: |
           python -m compileall -q services/ingest services/sandbox services/fabric
-          python -m py_compile server.py server_integrated.py
+          python -m py_compile server.py server_integrated.py server_attention_integrated.py
 
       - name: Check Control Center JavaScript syntax
         run: |
@@ -35,6 +35,7 @@ jobs:
           node --check apps/master-system/web/assets/ingest-upload.js
           node --check apps/master-system/web/assets/control.js
           node --check apps/master-system/web/assets/dashboard.js
+          node --check apps/master-system/web/assets/dashboard-attention.js
           node --check apps/master-system/web/assets/node.js
           node --check apps/master-system/web/assets/node-visuals.js
           node --check apps/master-system/web/assets/people.js
@@ -42,8 +43,10 @@ jobs:
           node --check apps/master-system/web/assets/updates.js
           node --check apps/master-system/web/assets/fabrics.js
           node --check apps/master-system/web/assets/brain.js
+          node --check apps/master-system/web/assets/brain-attention.js
           node --check apps/master-system/web/assets/memory.js
           node --check apps/master-system/web/assets/world.js
+          node --check apps/master-system/web/assets/attention.js
 
       - name: Validate auto-update scripts
         shell: pwsh
@@ -63,7 +66,7 @@ jobs:
       - name: Run ingest and Control Center tests
         run: |
           python -m unittest discover -s tests/ingest -p "test_*.py" -v
-          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model -v
+          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime -v
 
       - name: Validate Compose model
         run: docker compose config >/tmp/msc-compose.yml

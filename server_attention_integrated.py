@@ -103,7 +103,10 @@ class H(integrated.H):
         parsed = urlparse(self.path)
         route = parsed.path.rstrip("/")
         if route == "/master/attention":
-            return self._send_file(ATTENTION_PAGE, "text/html; charset=utf-8")
+            return self._send_augmented_page(
+                ATTENTION_PAGE,
+                ["/assets/attention-curiosity.js"],
+            )
         if route == "/master/dashboard":
             return self._send_augmented_page(
                 integrated.DASHBOARD_PAGE,

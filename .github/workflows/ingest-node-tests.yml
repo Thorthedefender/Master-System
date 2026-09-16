@@ -106,3 +106,43 @@ jobs:
 
       - name: Build integrated Master image
         run: docker build -t master-system:test .
+
+      - name: Smoke test portable Master entrypoints
+        run: |
+          set -euo pipefail
+          docker rm -f msc-portable-smoke >/dev/null 2>&1 || true
+          trap 'docker rm -f msc-portable-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name msc-portable-smoke \
+            -p 127.0.0.1:18000:8000 \
+            -e MSC_DEPLOYMENT_HOST=ci-portable \
+            -e MSC_REMOTE_ACCESS_MODE=tailscale \
+            -e MSC_REMOTE_HOSTNAME=msc-ci \
+            -e MSC_REMOTE_ACCESS_URL=https://msc-ci.example.ts.net/msc \
+            master-system:test >/dev/null
+          python - <<'PY'
+          import json, time, urllib.request
+          base = 'http://127.0.0.1:18000'
+          last = None
+          for _ in range(40):
+              try:
+                  with urllib.request.urlopen(base + '/api/health', timeout=2) as response:
+                      if 200 <= response.status < 300:
+                          break
+              except Exception as exc:
+                  last = exc
+                  time.sleep(0.5)
+          else:
+              raise SystemExit(f'portable runtime health failed: {last}')
+          with urllib.request.urlopen(base + '/msc', timeout=3) as response:
+              html = response.read().decode('utf-8')
+              assert response.status == 200
+              assert 'Operational dashboard' in html or 'Live operational view' in html
+          with urllib.request.urlopen(base + '/api/remote/status', timeout=3) as response:
+              state = json.load(response)
+              assert state['stable_entrypoint'] == '/msc'
+              assert state['deployment_host'] == 'ci-portable'
+              assert state['remote']['configured'] is True
+              assert state['remote']['public_exposure'] is False
+              assert state['safety']['router_port_forward_required'] is False
+          print('portable runtime /api/health, /msc, and /api/remote/status verified')
+          PY

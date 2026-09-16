@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/brain",
+  "title": "MSC Brain Center",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master/dashboard",
+  "runtime_components": [
+    "persistent cognitive fabric graph",
+    "data-only Logic Fabric forward-chaining rules",
+    "bounded cognitive-cycle coordinator",
+    "durable outcome feedback into Learning Fabric memory"
+  ],
+  "cycle_phases": [
+    "perception",
+    "attention",
+    "retrieval",
+    "logic",
+    "prediction",
+    "planning",
+    "safety",
+    "evaluation",
+    "learning"
+  ],
+  "api": [
+    "GET /api/brain/state",
+    "POST /api/brain/cycle",
+    "POST /api/brain/feedback",
+    "GET /api/logic/state",
+    "POST /api/logic/rules",
+    "POST /api/logic/rules/toggle",
+    "GET /api/fabric/state"
+  ],
+  "logic_contract": {
+    "representation": "JSON data rules",
+    "operators": ["eq", "neq", "gt", "gte", "lt", "lte", "in", "contains", "exists"],
+    "execution": "bounded forward chaining",
+    "arbitrary_code": false,
+    "eval": false
+  },
+  "learning_contract": {
+    "cycle_execution_does_not_automatically_claim_success": true,
+    "operator_outcome_feedback_creates_durable_memory": true,
+    "feedback_strengthens_cognitive_pathways": true
+  },
+  "safety_boundary": [
+    "cognitive cycles generate candidate plans only",
+    "external execution is always false in this slice",
+    "owner approval boundaries remain intact",
+    "no connector repair, probing, database mutation, or lifecycle command is performed",
+    "no downstream service database is opened",
+    "brain-like architecture language describes computational organization only and is not a claim of consciousness or human-equivalent cognition"
+  ],
+  "public_facing": false
+}

@@ -20,6 +20,14 @@ need git
 
 ROOT="${MSC_DEPLOY_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
 STATE_ROOT="${MSC_UPDATE_STATE_DIR:-${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state}"
+
+if $VALIDATE_ONLY; then
+  echo "Linux pull-checker syntax/preflight loaded successfully."
+  echo "State directory: $STATE_ROOT"
+  echo "No directories, fetches, state files, or deployments are changed in validate-only mode."
+  exit 0
+fi
+
 mkdir -p "$STATE_ROOT"
 
 write_state(){
@@ -37,13 +45,6 @@ write_state(){
 }
 EOF
 }
-
-if $VALIDATE_ONLY; then
-  echo "Linux pull-checker syntax/preflight loaded successfully."
-  echo "State directory: $STATE_ROOT"
-  echo "No fetch or deployment is performed in validate-only mode."
-  exit 0
-fi
 
 [[ -d "$ROOT/.git" ]] || { echo "Deployment root is not a Git checkout: $ROOT" >&2; exit 1; }
 cd "$ROOT"

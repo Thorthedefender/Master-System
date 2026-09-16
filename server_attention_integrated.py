@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Final MSC integrated runtime with Attention + Metacognition composition.
+
+This thin layer extends the existing integrated server instead of duplicating
+its ingest, memory, world-model, update, and Control Center boundaries. It adds
+the active-context runtime and its UI/API surfaces, and routes Brain cycles
+through the CognitiveRuntimeCoordinator.
+"""
+from __future__ import annotations
+
+import os
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+
+import server_integrated as integrated
+from services.fabric.msc_attention_fabric import AttentionFabricStore
+from services.fabric.msc_cognitive_runtime import CognitiveRuntimeCoordinator
+
+
+ATTENTION_PAGE = integrated.master.WEB / "routes" / "master" / "attention" / "index.html"
+ATTENTION_STORE = AttentionFabricStore(
+    integrated.master.STATE_DIR / "attention-fabric.sqlite3",
+    integrated.FABRIC_STORE,
+)
+COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(integrated.CYCLE_ENGINE, ATTENTION_STORE)
+
+
+class H(integrated.H):
+    server_version = "MasterSystem/attention-integrated"
+
+    def _send_augmented_page(self, path: Path, scripts: list[str]) -> None:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            self.send_error(404)
+            return
+        tags = "\n".join(f'<script src="{src}"></script>' for src in scripts)
+        if "</body>" in text:
+            text = text.replace("</body>", tags + "\n</body>", 1)
+        else:
+            text += tags
+        raw = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def _brain_post(self, route: str) -> None:
+        if route not in {"/api/brain/cycle", "/api/brain/feedback"}:
+            return super()._brain_post(route)
+        try:
+            body = self._body_json()
+            if route == "/api/brain/cycle":
+                observations = body.get("observations") or {}
+                constraints = body.get("constraints") or []
+                result = COGNITIVE_RUNTIME.run(
+                    goal=body.get("goal"),
+                    observations=observations,
+                    constraints=constraints,
+                )
+            else:
+                result = COGNITIVE_RUNTIME.feedback(
+                    cycle_id=body.get("cycle_id"),
+                    outcome=body.get("outcome"),
+                    score=float(body.get("score", 0)),
+                    notes=body.get("notes") or "",
+                )
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_brain_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "brain_runtime_error", "detail": str(exc)})
+
+    def do_GET(self) -> None:
+        parsed = urlparse(self.path)
+        route = parsed.path.rstrip("/")
+        if route == "/master/attention":
+            return self._send_file(ATTENTION_PAGE, "text/html; charset=utf-8")
+        if route == "/master/dashboard":
+            return self._send_augmented_page(
+                integrated.DASHBOARD_PAGE,
+                ["/assets/dashboard-attention.js"],
+            )
+        if route == "/master/brain":
+            return self._send_augmented_page(
+                integrated.BRAIN_PAGE,
+                ["/assets/brain-attention.js"],
+            )
+        if parsed.path == "/api/attention/state":
+            return self.json(200, ATTENTION_STORE.state())
+        if parsed.path == "/api/brain/state":
+            return self.json(200, COGNITIVE_RUNTIME.state())
+        return super().do_GET()
+
+
+if __name__ == "__main__":
+    host = os.environ.get("MASTER_HOST", "0.0.0.0")
+    port = int(os.environ.get("MASTER_PORT", "8000"))
+    print(f"Master System: http://{host}:{port}/master")
+    print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
+    print(f"Brain Center: http://{host}:{port}/master/brain")
+    print(f"Attention Center: http://{host}:{port}/master/attention")
+    print(f"Memory Fabric: http://{host}:{port}/master/memory")
+    print(f"World Model: http://{host}:{port}/master/world")
+    print(f"Cognitive Fabrics: http://{host}:{port}/master/fabrics")
+    print(f"Update Center: http://{host}:{port}/master/updates")
+    ThreadingHTTPServer((host, port), H).serve_forever()

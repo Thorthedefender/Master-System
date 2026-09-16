@@ -7,7 +7,7 @@ Unraid is the first portable host for MSC, not a permanent hardware assumption. 
 ```bash
 cd deploy/unraid
 cp .env.example .env
-chmod +x bootstrap.sh backup.sh
+chmod +x bootstrap.sh backup.sh update-check.sh
 ./bootstrap.sh
 ```
 
@@ -31,7 +31,7 @@ Configure the Tailscale variables in `.env`, enroll the container in the same ta
 ./bootstrap.sh --remote
 ```
 
-Install/sign in to Tailscale on the Android phone and set the MSC app's **Server** field to the private HTTPS URL ending in `/msc`. The Android wrapper already accepts complete `http://` and `https://` server addresses.
+Install/sign in to Tailscale on the Android phone and set the MSC app's **Server** field to the private HTTPS URL ending in `/msc`. The Android wrapper already accepts complete `http://` and `https://` server addresses. Once the private hostname is saved, the same URL can be used whether the phone is on the home LAN or away from it, as long as the phone is connected to the tailnet.
 
 Useful Tailscale references:
 
@@ -57,6 +57,32 @@ Remote phone -- private Tailscale HTTPS edge ----+
 ```
 
 Only Master publishes a LAN port. Ingest and receipt services remain Docker-private. The remote edge joins only the edge network. The parked node connector is not exposed or probed.
+
+## Push + pull update redundancy
+
+The Unraid host gets the same two-lane update design as the Windows host:
+
+```text
+CI-approved main
+      |
+      +--> GitHub self-hosted Linux runner --> deploy-main.sh
+      |
+      +--> scheduled update-check.sh --------> check-main.sh --> deploy-main.sh
+```
+
+Both paths ultimately use `ops/auto-update/deploy-main.sh`, so compose validation, the `deploy-approved` gate, health checks, dirty-checkout refusal, and rollback behavior are shared.
+
+For the push lane, install a GitHub Actions self-hosted runner on the deployment host (or a tightly scoped management VM with access to that deployment checkout), give it the custom label `msc-unraid-deploy`, configure the `MSC_UNRAID_*` repository variables used by `.github/workflows/msc-main-auto-update.yml`, and only then set `MSC_UNRAID_AUTO_DEPLOY_ENABLED=true`.
+
+For the pull safety net, schedule this host-side wrapper periodically:
+
+```bash
+/path/to/Master-System/deploy/unraid/update-check.sh
+```
+
+A 15-minute schedule is a reasonable default. On Unraid, this command can be placed in your preferred persistent host scheduler / User Scripts setup. Keep it host-side; do not mount the Docker socket into the Master cognitive runtime just to let the application update itself.
+
+The persistent deployment checkout must stay clean and must have its own read access to the private repository. GitHub runner credentials in a temporary Actions checkout do not automatically authorize a separate long-lived deployment checkout.
 
 ## Portable state and backup
 

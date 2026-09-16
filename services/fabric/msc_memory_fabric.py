@@ -1,0 +1,481 @@
+#!/usr/bin/env python3
+"""Memory Fabric v2 for MSC.
+
+A differentiated, inspectable memory substrate layered beside the cognitive
+fabric graph.  It keeps semantic, episodic, procedural, working, relational,
+temporal and provenance memories distinct while allowing explicit links,
+retrieval, consolidation and bounded salience decay.
+
+This module does not execute external actions and never opens downstream
+service databases.  It owns only its Master-local SQLite state and emits graph
+signals through the supplied cognitive fabric store.
+"""
+from __future__ import annotations
+
+import json
+import math
+import re
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+
+SCHEMA = "MSC-MEMORY-FABRIC-2.0"
+MEMORY_KINDS = {
+    "semantic",
+    "episodic",
+    "procedural",
+    "working",
+    "relational",
+    "temporal",
+    "provenance",
+}
+_KIND_FABRIC = {
+    "semantic": "semantic_memory",
+    "episodic": "episodic_memory",
+    "procedural": "procedural_memory",
+    "working": "working_memory",
+    "relational": "knowledge",
+    "temporal": "timeline",
+    "provenance": "provenance",
+}
+_TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,63}", re.I)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _clamp(value: float, low: float = 0.0, high: float = 1.0) -> float:
+    return max(low, min(high, float(value)))
+
+
+def _tokens(value: str) -> set[str]:
+    return {m.group(0).lower() for m in _TOKEN_RE.finditer(value or "")}
+
+
+def _clean_tags(tags: Iterable[str]) -> list[str]:
+    return sorted({str(x).strip().lower()[:80] for x in tags if str(x).strip()})[:48]
+
+
+class MemoryFabricStore:
+    """Master-owned differentiated memory store with deterministic retrieval."""
+
+    def __init__(self, db_path: str | Path, fabric: Any | None = None):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.fabric = fabric
+        self._lock = threading.RLock()
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=FULL")
+        con.execute("PRAGMA foreign_keys=ON")
+        return con
+
+    def _init_db(self) -> None:
+        with self._lock, self._connect() as con:
+            con.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS memories (
+                    memory_id TEXT PRIMARY KEY,
+                    kind TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    tags_json TEXT NOT NULL,
+                    importance REAL NOT NULL,
+                    confidence REAL NOT NULL,
+                    salience REAL NOT NULL,
+                    status TEXT NOT NULL,
+                    source_kind TEXT,
+                    source_ref TEXT,
+                    person_ref TEXT,
+                    session_ref TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    last_accessed_at TEXT,
+                    access_count INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_memories_kind_status ON memories(kind,status,updated_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_memories_person ON memories(person_ref,updated_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_memories_session ON memories(session_ref,updated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS memory_links (
+                    source_id TEXT NOT NULL,
+                    target_id TEXT NOT NULL,
+                    relation TEXT NOT NULL,
+                    weight REAL NOT NULL,
+                    evidence TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(source_id,target_id,relation),
+                    FOREIGN KEY(source_id) REFERENCES memories(memory_id),
+                    FOREIGN KEY(target_id) REFERENCES memories(memory_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_memory_links_target ON memory_links(target_id,relation);
+
+                CREATE TABLE IF NOT EXISTS memory_events (
+                    event_id TEXT PRIMARY KEY,
+                    event_type TEXT NOT NULL,
+                    memory_id TEXT,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_memory_events_created ON memory_events(created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS consolidation_runs (
+                    run_id TEXT PRIMARY KEY,
+                    source_ids_json TEXT NOT NULL,
+                    result_memory_id TEXT,
+                    mode TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+
+    def _emit(self, event_type: str, memory_id: str | None, payload: dict[str, Any] | None = None) -> str:
+        event_id = str(uuid.uuid4())
+        with self._lock, self._connect() as con:
+            con.execute(
+                "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                (event_id, event_type, memory_id, json.dumps(payload or {}, sort_keys=True), _now()),
+            )
+        return event_id
+
+    def _pulse(self, source: str, target: str, strength: float, kind: str, payload: dict[str, Any]) -> None:
+        if self.fabric is None:
+            return
+        try:
+            self.fabric.pulse(source, target, strength=_clamp(strength), kind=kind, payload=payload)
+        except (TypeError, ValueError):
+            # Memory persistence remains authoritative even if a graph extension
+            # is temporarily unavailable during a rolling upgrade.
+            return
+
+    @staticmethod
+    def _record(row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "memory_id": row["memory_id"],
+            "kind": row["kind"],
+            "subject": row["subject"],
+            "content": row["content"],
+            "tags": json.loads(row["tags_json"] or "[]"),
+            "importance": float(row["importance"]),
+            "confidence": float(row["confidence"]),
+            "salience": float(row["salience"]),
+            "status": row["status"],
+            "source_kind": row["source_kind"],
+            "source_ref": row["source_ref"],
+            "person_ref": row["person_ref"],
+            "session_ref": row["session_ref"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "last_accessed_at": row["last_accessed_at"],
+            "access_count": int(row["access_count"]),
+        }
+
+    def encode(
+        self,
+        *,
+        kind: str,
+        subject: str,
+        content: str,
+        tags: Iterable[str] = (),
+        importance: float = 0.5,
+        confidence: float = 0.7,
+        salience: float | None = None,
+        source_kind: str | None = None,
+        source_ref: str | None = None,
+        person_ref: str | None = None,
+        session_ref: str | None = None,
+    ) -> dict[str, Any]:
+        kind = str(kind or "").strip().lower()
+        if kind not in MEMORY_KINDS:
+            raise ValueError(f"kind must be one of: {', '.join(sorted(MEMORY_KINDS))}")
+        subject = str(subject or "").strip()[:280]
+        content = str(content or "").strip()
+        if not subject:
+            raise ValueError("subject is required")
+        if not content:
+            raise ValueError("content is required")
+        if len(content) > 30000:
+            raise ValueError("content exceeds 30000 characters")
+        tags = _clean_tags(tags)
+        importance = _clamp(importance)
+        confidence = _clamp(confidence)
+        salience = _clamp(salience if salience is not None else max(0.25, (importance + confidence) / 2.0))
+        memory_id = str(uuid.uuid4())
+        now = _now()
+        with self._lock, self._connect() as con:
+            con.execute(
+                """INSERT INTO memories(
+                       memory_id,kind,subject,content,tags_json,importance,confidence,salience,status,
+                       source_kind,source_ref,person_ref,session_ref,created_at,updated_at,last_accessed_at,access_count
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                (
+                    memory_id, kind, subject, content, json.dumps(tags), importance, confidence, salience, "active",
+                    str(source_kind)[:80] if source_kind else None,
+                    str(source_ref)[:300] if source_ref else None,
+                    str(person_ref)[:200] if person_ref else None,
+                    str(session_ref)[:200] if session_ref else None,
+                    now, now, None,
+                ),
+            )
+            con.execute(
+                "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                (str(uuid.uuid4()), "ENCODE", memory_id, json.dumps({"kind": kind, "subject": subject, "tags": tags}, sort_keys=True), now),
+            )
+        target = _KIND_FABRIC[kind]
+        self._pulse("learning", target, max(0.35, importance), "memory-encode", {"memory_id": memory_id, "kind": kind})
+        if kind != "working":
+            self._pulse(target, "retrieval", max(0.25, confidence * 0.65), "memory-index", {"memory_id": memory_id})
+        return {"ok": True, "memory": self.get(memory_id)}
+
+    def get(self, memory_id: str) -> dict[str, Any] | None:
+        with self._lock, self._connect() as con:
+            row = con.execute("SELECT * FROM memories WHERE memory_id=?", (str(memory_id),)).fetchone()
+        return self._record(row) if row else None
+
+    def recall(
+        self,
+        *,
+        query: str,
+        kinds: Iterable[str] | None = None,
+        limit: int = 12,
+        person_ref: str | None = None,
+        session_ref: str | None = None,
+        min_confidence: float = 0.0,
+        touch: bool = True,
+    ) -> dict[str, Any]:
+        query = str(query or "").strip()[:8000]
+        wanted = {str(x).strip().lower() for x in (kinds or MEMORY_KINDS)}
+        invalid = wanted - MEMORY_KINDS
+        if invalid:
+            raise ValueError(f"unknown memory kinds: {', '.join(sorted(invalid))}")
+        limit = max(1, min(100, int(limit)))
+        min_confidence = _clamp(min_confidence)
+        q_tokens = _tokens(query)
+
+        sql = "SELECT * FROM memories WHERE status='active' AND confidence>=?"
+        params: list[Any] = [min_confidence]
+        if person_ref:
+            sql += " AND (person_ref=? OR person_ref IS NULL)"
+            params.append(str(person_ref))
+        if session_ref:
+            sql += " AND (session_ref=? OR session_ref IS NULL)"
+            params.append(str(session_ref))
+        sql += " ORDER BY updated_at DESC LIMIT 2000"
+        with self._lock, self._connect() as con:
+            rows = con.execute(sql, params).fetchall()
+
+        ranked: list[tuple[float, dict[str, Any]]] = []
+        for row in rows:
+            rec = self._record(row)
+            if rec["kind"] not in wanted:
+                continue
+            text_tokens = _tokens(rec["subject"] + " " + rec["content"] + " " + " ".join(rec["tags"]))
+            if q_tokens:
+                overlap = len(q_tokens & text_tokens)
+                lexical = overlap / math.sqrt(max(1, len(q_tokens) * max(1, len(text_tokens))))
+                exact_tag = 0.10 if any(tag in query.lower() for tag in rec["tags"]) else 0.0
+            else:
+                lexical = 0.0
+                exact_tag = 0.0
+            familiarity = min(0.08, math.log1p(rec["access_count"]) * 0.015)
+            score = (
+                lexical * 0.58
+                + rec["importance"] * 0.16
+                + rec["confidence"] * 0.13
+                + rec["salience"] * 0.10
+                + exact_tag
+                + familiarity
+            )
+            if q_tokens and lexical == 0 and exact_tag == 0:
+                score *= 0.35
+            ranked.append((score, rec))
+        ranked.sort(key=lambda item: (item[0], item[1]["updated_at"]), reverse=True)
+        chosen = ranked[:limit]
+
+        now = _now()
+        if touch and chosen:
+            with self._lock, self._connect() as con:
+                for score, rec in chosen:
+                    con.execute(
+                        "UPDATE memories SET access_count=access_count+1,last_accessed_at=?,salience=MIN(1.0,salience+0.025),updated_at=? WHERE memory_id=?",
+                        (now, now, rec["memory_id"]),
+                    )
+                    con.execute(
+                        "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                        (str(uuid.uuid4()), "RECALL", rec["memory_id"], json.dumps({"query": query[:500], "score": score}, sort_keys=True), now),
+                    )
+            self._pulse("working_memory", "retrieval", 0.72, "memory-query", {"query": query[:500], "matches": len(chosen)})
+            self._pulse("retrieval", "working_memory", 0.76, "memory-return", {"matches": len(chosen)})
+
+        items = []
+        for score, rec in chosen:
+            current = self.get(rec["memory_id"]) if touch else rec
+            items.append({**(current or rec), "retrieval_score": round(score, 6)})
+        confidence = 0.0 if not items else sum(x["confidence"] * x["retrieval_score"] for x in items) / max(0.0001, sum(x["retrieval_score"] for x in items))
+        return {
+            "ok": True,
+            "query": query,
+            "items": items,
+            "count": len(items),
+            "retrieval_confidence": round(_clamp(confidence), 6),
+            "kinds": sorted(wanted),
+        }
+
+    def relate(self, *, source_id: str, target_id: str, relation: str, weight: float = 0.7, evidence: str = "") -> dict[str, Any]:
+        source_id = str(source_id or "").strip()
+        target_id = str(target_id or "").strip()
+        relation = str(relation or "related_to").strip().lower().replace(" ", "_")[:80]
+        if not source_id or not target_id or source_id == target_id:
+            raise ValueError("source_id and target_id must be different existing memories")
+        weight = _clamp(weight)
+        now = _now()
+        with self._lock, self._connect() as con:
+            if not con.execute("SELECT 1 FROM memories WHERE memory_id=?", (source_id,)).fetchone():
+                raise ValueError("source memory not found")
+            if not con.execute("SELECT 1 FROM memories WHERE memory_id=?", (target_id,)).fetchone():
+                raise ValueError("target memory not found")
+            con.execute(
+                """INSERT INTO memory_links(source_id,target_id,relation,weight,evidence,created_at,updated_at)
+                   VALUES(?,?,?,?,?,?,?)
+                   ON CONFLICT(source_id,target_id,relation) DO UPDATE SET
+                     weight=excluded.weight,evidence=excluded.evidence,updated_at=excluded.updated_at""",
+                (source_id, target_id, relation, weight, str(evidence or "")[:3000], now, now),
+            )
+            con.execute(
+                "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                (str(uuid.uuid4()), "RELATE", source_id, json.dumps({"target_id": target_id, "relation": relation, "weight": weight}, sort_keys=True), now),
+            )
+        self._pulse("knowledge", "relational_memory" if getattr(self.fabric, "fabric_ids", set()) and "relational_memory" in self.fabric.fabric_ids else "knowledge", max(0.3, weight), "memory-link", {"source_id": source_id, "target_id": target_id, "relation": relation})
+        return {"ok": True, "source_id": source_id, "target_id": target_id, "relation": relation, "weight": weight}
+
+    def consolidate(self, memory_ids: Iterable[str] | None = None, *, mode: str = "deterministic") -> dict[str, Any]:
+        ids = [str(x).strip() for x in (memory_ids or []) if str(x).strip()]
+        with self._lock, self._connect() as con:
+            if ids:
+                placeholders = ",".join("?" for _ in ids[:24])
+                rows = con.execute(f"SELECT * FROM memories WHERE memory_id IN ({placeholders}) AND status='active'", ids[:24]).fetchall()
+            else:
+                rows = con.execute(
+                    "SELECT * FROM memories WHERE status='active' AND kind!='working' ORDER BY salience DESC,importance DESC,updated_at DESC LIMIT 8"
+                ).fetchall()
+        records = [self._record(row) for row in rows]
+        if len(records) < 2:
+            raise ValueError("consolidation requires at least two active memories")
+        records.sort(key=lambda r: (r["importance"], r["salience"]), reverse=True)
+        subject = "Consolidated: " + " · ".join(r["subject"][:80] for r in records[:4])
+        pieces = [f"[{r['kind']}] {r['subject']}: {r['content']}" for r in records]
+        content = "\n\n".join(pieces)[:30000]
+        tags = _clean_tags(tag for rec in records for tag in rec["tags"])
+        importance = _clamp(sum(r["importance"] for r in records) / len(records) + 0.08)
+        confidence = _clamp(sum(r["confidence"] for r in records) / len(records))
+        result = self.encode(
+            kind="semantic",
+            subject=subject,
+            content=content,
+            tags=[*tags, "consolidated"],
+            importance=importance,
+            confidence=confidence,
+            source_kind="consolidation",
+            source_ref=mode,
+        )["memory"]
+        for rec in records:
+            self.relate(source_id=result["memory_id"], target_id=rec["memory_id"], relation="consolidated_from", weight=0.9, evidence="Deterministic Memory Fabric consolidation")
+        run_id = str(uuid.uuid4())
+        now = _now()
+        with self._lock, self._connect() as con:
+            con.execute(
+                "INSERT INTO consolidation_runs VALUES(?,?,?,?,?)",
+                (run_id, json.dumps([r["memory_id"] for r in records]), result["memory_id"], str(mode)[:80], now),
+            )
+            con.execute(
+                "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                (str(uuid.uuid4()), "CONSOLIDATE", result["memory_id"], json.dumps({"run_id": run_id, "source_count": len(records)}, sort_keys=True), now),
+            )
+        self._pulse("learning", "consolidation", 0.82, "memory-consolidate", {"run_id": run_id, "source_count": len(records)})
+        self._pulse("consolidation", "semantic_memory", 0.88, "memory-store", {"memory_id": result["memory_id"]})
+        return {"ok": True, "run_id": run_id, "source_count": len(records), "memory": result}
+
+    def decay(self, *, factor: float = 0.92) -> dict[str, Any]:
+        factor = max(0.50, min(0.999, float(factor)))
+        now = _now()
+        with self._lock, self._connect() as con:
+            before = con.total_changes
+            con.execute(
+                "UPDATE memories SET salience=MAX(0.05,salience*?),updated_at=? WHERE status='active' AND kind!='working'",
+                (factor, now),
+            )
+            changed = con.total_changes - before
+            con.execute(
+                "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                (str(uuid.uuid4()), "DECAY", None, json.dumps({"factor": factor, "changed": changed}, sort_keys=True), now),
+            )
+        self._pulse("metacognition", "memory_decay" if getattr(self.fabric, "fabric_ids", set()) and "memory_decay" in self.fabric.fabric_ids else "retrieval", 0.35, "memory-decay", {"factor": factor, "changed": changed})
+        return {"ok": True, "factor": factor, "changed": changed}
+
+    def archive(self, memory_id: str) -> dict[str, Any]:
+        memory_id = str(memory_id or "").strip()
+        now = _now()
+        with self._lock, self._connect() as con:
+            cur = con.execute("UPDATE memories SET status='archived',updated_at=? WHERE memory_id=? AND status!='archived'", (now, memory_id))
+            if cur.rowcount == 0:
+                if not con.execute("SELECT 1 FROM memories WHERE memory_id=?", (memory_id,)).fetchone():
+                    raise ValueError("memory not found")
+            con.execute("INSERT INTO memory_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "ARCHIVE", memory_id, "{}", now))
+        return {"ok": True, "memory_id": memory_id, "status": "archived"}
+
+    def links_for(self, memory_id: str) -> list[dict[str, Any]]:
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                """SELECT * FROM memory_links WHERE source_id=? OR target_id=?
+                   ORDER BY weight DESC,updated_at DESC LIMIT 100""",
+                (str(memory_id), str(memory_id)),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def state(self, *, limit: int = 40) -> dict[str, Any]:
+        limit = max(1, min(200, int(limit)))
+        with self._lock, self._connect() as con:
+            kinds = {row["kind"]: row["n"] for row in con.execute("SELECT kind,COUNT(*) n FROM memories WHERE status='active' GROUP BY kind")}
+            total = con.execute("SELECT COUNT(*) n FROM memories WHERE status='active'").fetchone()["n"]
+            archived = con.execute("SELECT COUNT(*) n FROM memories WHERE status='archived'").fetchone()["n"]
+            links = con.execute("SELECT COUNT(*) n FROM memory_links").fetchone()["n"]
+            consolidations = con.execute("SELECT COUNT(*) n FROM consolidation_runs").fetchone()["n"]
+            recent_rows = con.execute("SELECT * FROM memories ORDER BY updated_at DESC LIMIT ?", (limit,)).fetchall()
+            event_rows = con.execute("SELECT * FROM memory_events ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            top_links = con.execute("SELECT * FROM memory_links ORDER BY weight DESC,updated_at DESC LIMIT 30").fetchall()
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "summary": {
+                "active": int(total),
+                "archived": int(archived),
+                "links": int(links),
+                "consolidations": int(consolidations),
+                "by_kind": {kind: int(kinds.get(kind, 0)) for kind in sorted(MEMORY_KINDS)},
+            },
+            "recent": [self._record(row) for row in recent_rows],
+            "links": [dict(row) for row in top_links],
+            "events": [
+                {
+                    **dict(row),
+                    "payload": json.loads(row["payload_json"] or "{}"),
+                }
+                for row in event_rows
+            ],
+            "safety": {
+                "external_execution": False,
+                "downstream_database_access": False,
+                "hard_delete_exposed": False,
+                "decay_changes_salience_not_content": True,
+            },
+        }

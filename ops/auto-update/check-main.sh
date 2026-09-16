@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+DEPLOY_IF_BEHIND=false
+VALIDATE_ONLY=false
+APPROVED_REF="origin/deploy-approved"
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --deploy-if-behind) DEPLOY_IF_BEHIND=true; shift ;;
+    --validate-only) VALIDATE_ONLY=true; shift ;;
+    --approved-ref) APPROVED_REF="${2:-}"; shift 2 ;;
+    *) echo "Unknown argument: $1" >&2; exit 2 ;;
+  esac
+done
+
+need(){ command -v "$1" >/dev/null 2>&1 || { echo "Required command not found: $1" >&2; exit 1; }; }
+need git
+
+ROOT="${MSC_DEPLOY_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
+STATE_ROOT="${MSC_UPDATE_STATE_DIR:-${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state}"
+mkdir -p "$STATE_ROOT"
+
+write_state(){
+  local status="$1" local_sha="$2" approved_sha="$3" requested="$4" detail="$5"
+  cat >"$STATE_ROOT/update-status.json" <<EOF
+{
+  "checked_at_utc": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "channel": "deploy-approved",
+  "status": "$status",
+  "local_sha": "$local_sha",
+  "approved_sha": "$approved_sha",
+  "deploy_requested": $requested,
+  "detail": "$detail",
+  "host_adapter": "linux-unraid"
+}
+EOF
+}
+
+if $VALIDATE_ONLY; then
+  echo "Linux pull-checker syntax/preflight loaded successfully."
+  echo "State directory: $STATE_ROOT"
+  echo "No fetch or deployment is performed in validate-only mode."
+  exit 0
+fi
+
+[[ -d "$ROOT/.git" ]] || { echo "Deployment root is not a Git checkout: $ROOT" >&2; exit 1; }
+cd "$ROOT"
+
+git fetch --prune origin main deploy-approved
+LOCAL_SHA="$(git rev-parse HEAD)"
+APPROVED_SHA="$(git rev-parse "$APPROVED_REF")"
+
+if [[ "$LOCAL_SHA" == "$APPROVED_SHA" ]]; then
+  write_state "CURRENT" "$LOCAL_SHA" "$APPROVED_SHA" false "Local deployment already matches the latest CI-approved commit."
+  cat "$STATE_ROOT/update-status.json"
+  exit 0
+fi
+
+if ! git merge-base --is-ancestor "$LOCAL_SHA" "$APPROVED_SHA"; then
+  write_state "DIVERGED" "$LOCAL_SHA" "$APPROVED_SHA" false "Local deployment is not an ancestor of deploy-approved. Automatic pull deployment refused."
+  cat "$STATE_ROOT/update-status.json"
+  exit 2
+fi
+
+if ! $DEPLOY_IF_BEHIND; then
+  write_state "UPDATE_AVAILABLE" "$LOCAL_SHA" "$APPROVED_SHA" false "A newer CI-approved MSC commit is available."
+  cat "$STATE_ROOT/update-status.json"
+  exit 0
+fi
+
+if [[ -n "$(git status --porcelain)" ]]; then
+  write_state "BLOCKED_DIRTY" "$LOCAL_SHA" "$APPROVED_SHA" false "Automatic pull deployment refused because the deployment checkout has uncommitted changes."
+  cat "$STATE_ROOT/update-status.json"
+  exit 3
+fi
+
+DEPLOY_SCRIPT="$SCRIPT_DIR/deploy-main.sh"
+[[ -f "$DEPLOY_SCRIPT" ]] || { echo "Deployment script missing: $DEPLOY_SCRIPT" >&2; exit 1; }
+write_state "DEPLOYING" "$LOCAL_SHA" "$APPROVED_SHA" true "Pull safety-net found a newer CI-approved commit and started the shared Linux deployment engine."
+
+if bash "$DEPLOY_SCRIPT" --target-sha "$APPROVED_SHA"; then
+  NEW_SHA="$(git rev-parse HEAD)"
+  write_state "CURRENT" "$NEW_SHA" "$APPROVED_SHA" true "Pull safety-net deployment completed successfully."
+  cat "$STATE_ROOT/update-status.json"
+  exit 0
+fi
+
+CURRENT_SHA="$(git rev-parse HEAD 2>/dev/null || true)"
+write_state "ERROR" "$CURRENT_SHA" "$APPROVED_SHA" true "Pull safety-net deployment failed; inspect deployment state and container health."
+cat "$STATE_ROOT/update-status.json"
+exit 1

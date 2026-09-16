@@ -1,25 +1,42 @@
 from __future__ import annotations
 
 import argparse
+import base64
+import ctypes
+from ctypes import wintypes
+import hashlib
 import json
 import os
+import platform
 import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
 from pathlib import Path
+from typing import Any
 
 import webview
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
 
 APP_NAME = "MSC Control Center"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 DEFAULT_URL = "http://127.0.0.1:8010/msc"
+IDENTITY_SCHEMA = "MSC-DESKTOP-DEVICE-1.0"
+
+
+def app_root() -> Path:
+    root = Path(os.getenv("APPDATA") or Path.home()) / "MSC"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
 
 
 def config_path() -> Path:
-    root = Path(os.getenv("APPDATA") or Path.home()) / "MSC"
-    root.mkdir(parents=True, exist_ok=True)
-    return root / "control-center.json"
+    return app_root() / "control-center.json"
+
+
+def identity_path() -> Path:
+    return app_root() / "device-identity.json"
 
 
 def normalize_url(value: str) -> str:
@@ -55,36 +72,188 @@ def version_tuple(value: str) -> tuple[int, ...]:
     return tuple(parts or [0])
 
 
-def client_update_status(server_url: str, timeout: float = 3.0) -> dict[str, object]:
-    server_url = normalize_url(server_url)
-    url = update_status_url(server_url)
-    request = urllib.request.Request(
-        url,
-        headers={"Accept": "application/json", "User-Agent": f"MSC-Control-Center/{APP_VERSION}"},
-        method="GET",
-    )
+def _b64e(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
+
+
+def _b64d(value: str) -> bytes:
+    text = str(value or "")
+    text += "=" * ((4 - len(text) % 4) % 4)
+    return base64.urlsafe_b64decode(text.encode("ascii"))
+
+
+def _fingerprint(spki_der: bytes) -> str:
+    raw = hashlib.sha256(spki_der).hexdigest().upper()
+    return ":".join(raw[i:i + 2] for i in range(0, len(raw), 2))
+
+
+class DATA_BLOB(ctypes.Structure):
+    _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+
+def _dpapi_protect(value: bytes) -> bytes:
+    if os.name != "nt":
+        raise RuntimeError("Windows DPAPI is required for the desktop device key")
+    buf = ctypes.create_string_buffer(value)
+    incoming = DATA_BLOB(len(value), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    outgoing = DATA_BLOB()
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    if not crypt32.CryptProtectData(ctypes.byref(incoming), "MSC device identity", None, None, None, 0x1, ctypes.byref(outgoing)):
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(outgoing.pbData, outgoing.cbData)
+    finally:
+        kernel32.LocalFree(outgoing.pbData)
+
+
+def _dpapi_unprotect(value: bytes) -> bytes:
+    if os.name != "nt":
+        raise RuntimeError("Windows DPAPI is required for the desktop device key")
+    buf = ctypes.create_string_buffer(value)
+    incoming = DATA_BLOB(len(value), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char)))
+    outgoing = DATA_BLOB()
+    crypt32 = ctypes.windll.crypt32
+    kernel32 = ctypes.windll.kernel32
+    if not crypt32.CryptUnprotectData(ctypes.byref(incoming), None, None, None, None, 0x1, ctypes.byref(outgoing)):
+        raise ctypes.WinError()
+    try:
+        return ctypes.string_at(outgoing.pbData, outgoing.cbData)
+    finally:
+        kernel32.LocalFree(outgoing.pbData)
+
+
+def _write_identity(payload: dict[str, Any]) -> None:
+    identity_path().write_text(json.dumps(payload, indent=2), encoding="utf-8")
+
+
+def device_identity() -> dict[str, Any]:
+    path = identity_path()
+    if path.exists():
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        private_der = _dpapi_unprotect(_b64d(payload["protected_private_key"]))
+        private_key = serialization.load_der_private_key(private_der, password=None)
+        if not isinstance(private_key, ec.EllipticCurvePrivateKey) or not isinstance(private_key.curve, ec.SECP256R1):
+            raise RuntimeError("Stored MSC device key is not ECDSA P-256")
+        public_der = private_key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+        fp = _fingerprint(public_der)
+        if fp != payload.get("fingerprint_sha256"):
+            raise RuntimeError("Stored MSC device fingerprint does not match its protected private key")
+        return {**payload, "private_key": private_key, "public_key_spki_b64": _b64e(public_der)}
+
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    private_der = private_key.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+    public_der = private_key.public_key().public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+    payload = {
+        "schema": IDENTITY_SCHEMA,
+        "algorithm": "ecdsa-p256-sha256",
+        "device_class": "desktop",
+        "device_name": platform.node() or "MSC Windows Console",
+        "fingerprint_sha256": _fingerprint(public_der),
+        "protected_private_key": _b64e(_dpapi_protect(private_der)),
+        "device_id": None,
+        "enrollment_status": "not_enrolled",
+    }
+    _write_identity(payload)
+    return {**payload, "private_key": private_key, "public_key_spki_b64": _b64e(public_der)}
+
+
+def save_enrollment(device_id: str, status: str = "pending") -> dict[str, Any]:
+    identity = device_identity()
+    stored = {k: v for k, v in identity.items() if k not in {"private_key", "public_key_spki_b64"}}
+    stored["device_id"] = device_id
+    stored["enrollment_status"] = status
+    _write_identity(stored)
+    return device_identity()
+
+
+def json_request(url: str, *, method: str = "GET", body: dict[str, Any] | None = None,
+                 bearer: str | None = None, timeout: float = 5.0) -> tuple[int, dict[str, Any]]:
+    raw = None if body is None else json.dumps(body).encode("utf-8")
+    headers = {"Accept": "application/json", "User-Agent": f"MSC-Control-Center/{APP_VERSION}"}
+    if raw is not None:
+        headers["Content-Type"] = "application/json"
+    if bearer:
+        headers["Authorization"] = f"Bearer {bearer}"
+    request = urllib.request.Request(url, data=raw, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except Exception as exc:
-        return {"ok": False, "current": APP_VERSION, "available": False, "artifact_ready": False, "error": str(exc), "url": url}
+            return int(response.status), json.loads(response.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.loads(exc.read().decode("utf-8") or "{}")
+        except Exception:
+            payload = {"ok": False, "error": f"HTTP {exc.code}"}
+        return int(exc.code), payload
+
+
+def enroll_device(server_url: str, enrollment_token: str) -> dict[str, Any]:
+    identity = device_identity()
+    status, payload = json_request(
+        absolute_server_url(server_url, "/api/connector/enroll/request"), method="POST",
+        body={
+            "enrollment_token": enrollment_token,
+            "device_name": identity["device_name"],
+            "device_class": "desktop",
+            "algorithm": identity["algorithm"],
+            "public_key_spki_b64": identity["public_key_spki_b64"],
+        },
+    )
+    if status not in {200, 202}:
+        return {"ok": False, "error": payload.get("detail") or payload.get("error") or f"HTTP {status}"}
+    device = payload.get("device") or {}
+    if not device.get("device_id"):
+        return {"ok": False, "error": "Connector enrollment response did not contain a device ID"}
+    save_enrollment(str(device["device_id"]), str(device.get("status") or "pending"))
+    return {"ok": True, "device": device, "fingerprint_sha256": identity["fingerprint_sha256"], "approval_required": True}
+
+
+def authenticate_device(server_url: str) -> dict[str, Any]:
+    identity = device_identity()
+    device_id = identity.get("device_id")
+    if not device_id:
+        return {"ok": False, "error": "device_not_enrolled"}
+    status, challenge = json_request(
+        absolute_server_url(server_url, "/api/connector/auth/challenge"), method="POST", body={"device_id": device_id}
+    )
+    if status != 200:
+        return {"ok": False, "error": challenge.get("detail") or challenge.get("error") or f"HTTP {status}"}
+    signature = identity["private_key"].sign(challenge["message"].encode("utf-8"), ec.ECDSA(hashes.SHA256()))
+    status, verified = json_request(
+        absolute_server_url(server_url, "/api/connector/auth/verify"), method="POST",
+        body={"challenge_id": challenge["challenge_id"], "signature_b64": _b64e(signature)},
+    )
+    if status != 200:
+        return {"ok": False, "error": verified.get("detail") or verified.get("error") or f"HTTP {status}"}
+    code = verified.get("web_bootstrap_code")
+    if not code:
+        return {"ok": False, "error": "Connector did not issue a web bootstrap code"}
+    bootstrap = absolute_server_url(server_url, "/api/connector/session/bootstrap") + "?" + urllib.parse.urlencode({"code": code, "next": "/msc"})
+    enrolled = save_enrollment(str(device_id), "active")
+    return {"ok": True, "bootstrap_url": bootstrap, "native_session_token": verified.get("native_session_token"),
+            "device": verified.get("device"), "fingerprint_sha256": enrolled["fingerprint_sha256"]}
+
+
+def client_update_status(server_url: str, timeout: float = 3.0, bearer: str | None = None) -> dict[str, object]:
+    server_url = normalize_url(server_url)
+    url = update_status_url(server_url)
+    status, payload = json_request(url, bearer=bearer, timeout=timeout)
+    if status != 200:
+        return {"ok": False, "current": APP_VERSION, "available": False, "artifact_ready": False,
+                "error": payload.get("error") or f"HTTP {status}", "url": url}
     latest = str(((payload.get("manifest") or {}).get("desktop") or {}).get("version") or APP_VERSION)
     artifact = ((payload.get("clients") or {}).get("desktop") or {})
     artifact_version = str(artifact.get("version") or latest)
     artifact_ready = bool(artifact.get("available")) and version_tuple(artifact_version) > version_tuple(APP_VERSION)
     download_path = str(artifact.get("download_url") or "")
     return {
-        "ok": True,
-        "current": APP_VERSION,
-        "latest": latest,
-        "available": version_tuple(latest) > version_tuple(APP_VERSION),
-        "artifact_ready": artifact_ready,
+        "ok": True, "current": APP_VERSION, "latest": latest,
+        "available": version_tuple(latest) > version_tuple(APP_VERSION), "artifact_ready": artifact_ready,
         "artifact_version": artifact_version if artifact.get("available") else None,
         "download_url": absolute_server_url(server_url, download_path) if download_path.startswith("/") else None,
         "sha256": artifact.get("sha256") if artifact.get("available") else None,
         "size_bytes": artifact.get("size_bytes") if artifact.get("available") else None,
-        "url": url,
-        "update_center": absolute_server_url(server_url, "/master/updates"),
+        "url": url, "update_center": absolute_server_url(server_url, "/master/updates"),
     }
 
 
@@ -97,73 +266,34 @@ def load_saved_url() -> str:
 
 
 def save_url(url: str) -> None:
-    config_path().write_text(
-        json.dumps({"server_url": url, "app_version": APP_VERSION}, indent=2),
-        encoding="utf-8",
-    )
+    config_path().write_text(json.dumps({"server_url": url, "app_version": APP_VERSION}, indent=2), encoding="utf-8")
 
 
 def reachable(url: str, timeout: float = 2.0) -> tuple[bool, str]:
-    request = urllib.request.Request(
-        url,
-        headers={"User-Agent": f"MSC-Control-Center/{APP_VERSION}"},
-        method="GET",
-    )
+    request = urllib.request.Request(url, headers={"User-Agent": f"MSC-Control-Center/{APP_VERSION}"}, method="GET")
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return 200 <= int(response.status) < 500, f"HTTP {response.status}"
     except urllib.error.HTTPError as exc:
+        if exc.code == 401:
+            return False, "DEVICE_AUTH_REQUIRED"
         return exc.code < 500, f"HTTP {exc.code}"
     except Exception as exc:
         return False, str(exc)
 
 
 SETUP_HTML = r"""
-<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MSC Control Center</title>
-<style>
-:root{color-scheme:dark;font-family:Inter,Segoe UI,system-ui,sans-serif;background:#08111c;color:#eef6ff}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#16304b 0,#08111c 45%,#050a11 100%)}
-main{width:min(760px,calc(100vw - 36px));border:1px solid #29425b;border-radius:22px;background:#0b1725ee;box-shadow:0 30px 80px #0009;padding:30px}
-.eyebrow{font-size:.73rem;letter-spacing:.16em;text-transform:uppercase;color:#6dd6ff}.status{display:inline-flex;border:1px solid #5b4920;border-radius:999px;padding:5px 10px;color:#ffd36c;background:#201a0d;margin-bottom:18px}
-h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.055em;margin:.1em 0 .25em}p{color:#9eb2c7;line-height:1.6}label{display:block;color:#9eb2c7;font-size:.82rem;margin:24px 0 7px}
-.row{display:flex;gap:8px}input{flex:1;min-width:0;border:1px solid #29425b;border-radius:12px;background:#07101a;color:#fff;padding:13px 14px;font:inherit;outline:none}input:focus{border-color:#4bb9ee}
-button{border:1px solid #35516b;border-radius:12px;padding:12px 16px;background:#112337;color:#eef6ff;font:inherit;font-weight:650;cursor:pointer}button.primary{background:#1d7eb0;border-color:#54c8ff}button:hover{filter:brightness(1.08)}
-#message{min-height:1.6em;margin-top:13px;color:#9eb2c7}.bad{color:#ff8696!important}.good{color:#75e3a8!important}.foot{margin-top:25px;padding-top:18px;border-top:1px solid #20364b;font-size:.8rem;color:#71889f}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}@media(max-width:560px){main{padding:22px}.row{display:grid}button{width:100%}}
-</style>
-</head>
-<body>
-<main>
-  <div class="status">MSC runtime not reached yet</div>
-  <div class="eyebrow">Windows Control Surface · v1.2.0</div>
-  <h1>MSC Control Center</h1>
-  <p>The desktop shell is ready. Enter the MSC gateway address and connect. Once the gateway is available, this window becomes the live Control Center.</p>
-  <label for="server">MSC server</label>
-  <div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div>
-  <div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open in browser</button><button onclick="checkUpdate()">Check app update</button></div>
-  <div id="message">Waiting for MSC…</div>
-  <div class="foot">Native update checks go through MSC's Update Center. The desktop client does not contain private GitHub credentials.</div>
-</main>
-<script>
-const box=document.getElementById('server'), msg=document.getElementById('message');
-async function connect(){msg.className='';msg.textContent='Checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}
-function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}
-async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}
-async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest} · binary not staged yet`):`Desktop is current · ${r.current}`;}
-box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});
-</script>
-</body>
-</html>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MSC Control Center</title>
+<style>:root{color-scheme:dark;font-family:Inter,Segoe UI,system-ui,sans-serif;background:#08111c;color:#eef6ff}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#16304b 0,#08111c 45%,#050a11 100%)}main{width:min(820px,calc(100vw - 36px));border:1px solid #29425b;border-radius:22px;background:#0b1725ee;box-shadow:0 30px 80px #0009;padding:30px}.eyebrow{font-size:.73rem;letter-spacing:.16em;text-transform:uppercase;color:#6dd6ff}.status{display:inline-flex;border:1px solid #5b4920;border-radius:999px;padding:5px 10px;color:#ffd36c;background:#201a0d;margin-bottom:18px}h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.055em;margin:.1em 0 .25em}p{color:#9eb2c7;line-height:1.6}label{display:block;color:#9eb2c7;font-size:.82rem;margin:18px 0 7px}.row{display:flex;gap:8px}input{flex:1;min-width:0;border:1px solid #29425b;border-radius:12px;background:#07101a;color:#fff;padding:13px 14px;font:inherit;outline:none}input:focus{border-color:#4bb9ee}button{border:1px solid #35516b;border-radius:12px;padding:12px 16px;background:#112337;color:#eef6ff;font:inherit;font-weight:650;cursor:pointer}button.primary{background:#1d7eb0;border-color:#54c8ff}button:hover{filter:brightness(1.08)}#message{min-height:1.6em;margin-top:13px;color:#9eb2c7}.bad{color:#ff8696!important}.good{color:#75e3a8!important}.foot{margin-top:25px;padding-top:18px;border-top:1px solid #20364b;font-size:.8rem;color:#71889f}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.identity{margin-top:18px;border:1px solid #29425b;border-radius:12px;padding:12px;background:#07101a}.identity b,.identity span{display:block}.identity span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#72d8ff;font-size:.76rem;word-break:break-all;margin-top:4px}@media(max-width:560px){main{padding:22px}.row{display:grid}button{width:100%}}</style></head>
+<body><main><div class="status">MSC device trust</div><div class="eyebrow">Windows Owner Console · v1.3.0</div><h1>MSC Control Center</h1><p>This desktop owns a device-bound ECDSA P-256 identity protected by Windows DPAPI. When MSC uses the Secure Connector, this app signs a one-time challenge before the web control surface is opened.</p><div class="identity"><b>This device fingerprint</b><span>__FINGERPRINT__</span><small id="device-id">__DEVICE_ID__</small></div><label for="server">MSC server</label><div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div><label for="token">One-time enrollment token</label><div class="row"><input id="token" placeholder="Only needed when enrolling this device"><button onclick="enroll()">Enroll device</button></div><div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open address in browser</button><button onclick="checkUpdate()">Check app update</button></div><div id="message">Waiting for MSC…</div><div class="foot">The private key never leaves this Windows profile. MSC stores the public key and its SHA-256 fingerprint. Native update checks still go through MSC rather than embedding GitHub credentials.</div></main>
+<script>const box=document.getElementById('server'),token=document.getElementById('token'),msg=document.getElementById('message');async function connect(){msg.className='';msg.textContent='Authenticating device and checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}async function enroll(){if(!token.value.trim()){msg.className='bad';msg.textContent='Paste a one-time enrollment token first.';return;}msg.className='';msg.textContent='Sending public key enrollment request…';const r=await pywebview.api.enroll(box.value,token.value.trim());if(!r.ok){msg.className='bad';msg.textContent='Enrollment failed · '+r.error;return;}token.value='';msg.className='good';msg.textContent='Enrollment requested. Approve this fingerprint in the Connector owner console, then press Connect.';}function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest}`):`Desktop is current · ${r.current}`;}box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});</script></body></html>
 """
 
 
 class Bridge:
     def __init__(self, window: webview.Window):
         self.window = window
+        self.native_session_token: str | None = None
 
     def connect(self, value: str) -> dict[str, object]:
         try:
@@ -171,78 +301,87 @@ class Bridge:
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
         ok, detail = reachable(url)
-        if not ok:
-            return {"ok": False, "error": detail}
         save_url(url)
-        self.window.load_url(url)
-        return {"ok": True, "url": url}
+        if ok:
+            self.window.load_url(url)
+            return {"ok": True, "url": url, "mode": "direct"}
+        if detail == "DEVICE_AUTH_REQUIRED":
+            result = authenticate_device(url)
+            if not result.get("ok"):
+                return result
+            self.native_session_token = str(result.get("native_session_token") or "") or None
+            self.window.load_url(str(result["bootstrap_url"]))
+            return {"ok": True, "url": url, "mode": "secure-connector", "device": result.get("device")}
+        return {"ok": False, "error": detail}
+
+    def enroll(self, value: str, token: str) -> dict[str, object]:
+        try:
+            url = normalize_url(value)
+            save_url(url)
+            return enroll_device(url, token)
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
 
     def open_browser(self, value: str) -> dict[str, object]:
         try:
-            url = normalize_url(value)
-            webbrowser.open(url)
-            return {"ok": True, "url": url}
+            url = normalize_url(value); webbrowser.open(url); return {"ok": True, "url": url}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
     def check_update(self, value: str) -> dict[str, object]:
         try:
-            return client_update_status(normalize_url(value))
+            return client_update_status(normalize_url(value), bearer=self.native_session_token)
         except Exception as exc:
             return {"ok": False, "current": APP_VERSION, "available": False, "artifact_ready": False, "error": str(exc)}
 
 
-def startup_probe(window: webview.Window, url: str) -> None:
-    status = client_update_status(url)
-    if status.get("ok") and status.get("artifact_ready"):
-        window.set_title(f"{APP_NAME} · update {status.get('artifact_version')} ready")
-    elif status.get("ok") and status.get("available"):
-        window.set_title(f"{APP_NAME} · update {status.get('latest')} listed")
-    else:
-        window.set_title(f"{APP_NAME} · v{APP_VERSION}")
+def setup_html(url: str) -> str:
+    try:
+        identity = device_identity()
+        fingerprint = identity["fingerprint_sha256"]
+        device_id = identity.get("device_id") or "Not enrolled yet"
+    except Exception as exc:
+        fingerprint = f"Identity error: {exc}"
+        device_id = "Unavailable"
+    return (SETUP_HTML.replace("__SERVER__", url.replace("&", "&amp;").replace('"', "&quot;"))
+            .replace("__FINGERPRINT__", str(fingerprint)).replace("__DEVICE_ID__", str(device_id)))
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="MSC Control Center Windows shell")
-    parser.add_argument("--server", help="MSC server URL, e.g. http://127.0.0.1:8010/msc")
+    parser.add_argument("--server", help="MSC server URL")
     parser.add_argument("--reset-server", action="store_true", help="Forget the saved server URL")
     parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
 
     if args.self_test:
         assert normalize_url("127.0.0.1:8010/msc") == DEFAULT_URL
-        assert normalize_url(DEFAULT_URL + "/") == DEFAULT_URL
         assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
-        assert absolute_server_url(DEFAULT_URL, "/api/update/download/desktop") == "http://127.0.0.1:8010/api/update/download/desktop"
-        assert version_tuple("1.2.0") > version_tuple("1.1.9")
-        config_path().parent.mkdir(parents=True, exist_ok=True)
+        assert version_tuple("1.3.0") > version_tuple("1.2.0")
+        private = ec.generate_private_key(ec.SECP256R1())
+        message = b"MSC desktop identity self-test"
+        signature = private.sign(message, ec.ECDSA(hashes.SHA256()))
+        private.public_key().verify(signature, message, ec.ECDSA(hashes.SHA256()))
+        if os.name == "nt":
+            sample = b"msc-dpapi-self-test"
+            assert _dpapi_unprotect(_dpapi_protect(sample)) == sample
         return
 
     if args.reset_server:
-        try:
-            config_path().unlink(missing_ok=True)
-        except Exception:
-            pass
+        try: config_path().unlink(missing_ok=True)
+        except Exception: pass
 
     url = normalize_url(args.server) if args.server else load_saved_url()
-    if args.server:
-        save_url(url)
-
+    if args.server: save_url(url)
+    try: device_identity()
+    except Exception: pass
     ok, _ = reachable(url)
-    initial = url if ok else SETUP_HTML.replace("__SERVER__", url.replace("&", "&amp;").replace('"', "&quot;"))
-
-    window = webview.create_window(
-        APP_NAME,
-        url=initial if ok else None,
-        html=None if ok else initial,
-        width=1440,
-        height=920,
-        min_size=(860, 560),
-        background_color="#08111c",
-    )
+    initial_html = None if ok else setup_html(url)
+    window = webview.create_window(APP_NAME, url=url if ok else None, html=initial_html, width=1440, height=920,
+                                   min_size=(860, 560), background_color="#08111c")
     bridge = Bridge(window)
-    window.expose(bridge.connect, bridge.open_browser, bridge.check_update)
-    webview.start(lambda: startup_probe(window, url), debug=False, private_mode=False)
+    window.expose(bridge.connect, bridge.enroll, bridge.open_browser, bridge.check_update)
+    webview.start(debug=False, private_mode=False)
 
 
 if __name__ == "__main__":

@@ -3,8 +3,9 @@
 
 The existing Master runtime remains authoritative for its own state. This layer
 adds dedicated UI surfaces and explicit HTTP service boundaries, including a
-Master-owned persistent cognitive-fabric graph, a safe data-only Logic Fabric
-rule engine, and a bounded cognitive-cycle coordinator.
+Master-owned persistent cognitive-fabric graph, differentiated Memory Fabric,
+a safe data-only Logic Fabric rule engine, and a bounded cognitive-cycle
+coordinator.
 
 Cross-service proxies never open service databases or downstream volumes.
 Runtime deployment remains host-side; client binaries exposed here are
@@ -27,6 +28,7 @@ import server as master
 from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
+from services.fabric.msc_memory_fabric import MemoryFabricStore
 
 
 ROOT = Path(__file__).resolve().parent
@@ -41,6 +43,7 @@ HANDOFF_LAB_PAGE = master.WEB / "routes" / "master" / "handoff-lab" / "index.htm
 UPDATES_PAGE = master.WEB / "routes" / "master" / "updates" / "index.html"
 FABRICS_PAGE = master.WEB / "routes" / "master" / "fabrics" / "index.html"
 BRAIN_PAGE = master.WEB / "routes" / "master" / "brain" / "index.html"
+MEMORY_PAGE = master.WEB / "routes" / "master" / "memory" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
 UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "config" / "msc-update-manifest.json")))
 UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
@@ -53,7 +56,8 @@ CLIENT_TYPES = {
 }
 FABRIC_STORE = ExpandedCognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
 LOGIC_STORE = LogicRuleStore(master.STATE_DIR / "logic-fabric.sqlite3")
-CYCLE_ENGINE = CognitiveCycleEngine(master.STATE_DIR / "cognitive-cycles.sqlite3", FABRIC_STORE, LOGIC_STORE)
+MEMORY_STORE = MemoryFabricStore(master.STATE_DIR / "memory-fabric.sqlite3", FABRIC_STORE)
+CYCLE_ENGINE = CognitiveCycleEngine(master.STATE_DIR / "cognitive-cycles.sqlite3", FABRIC_STORE, LOGIC_STORE, MEMORY_STORE)
 
 
 def _read_json(path: Path) -> dict | None:
@@ -232,6 +236,62 @@ class H(master.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "brain_runtime_error", "detail": str(exc)})
 
+    def _memory_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/memory/encode":
+                tags = body.get("tags") or []
+                if isinstance(tags, str):
+                    tags = [x.strip() for x in tags.split(",") if x.strip()]
+                result = MEMORY_STORE.encode(
+                    kind=body.get("kind"),
+                    subject=body.get("subject"),
+                    content=body.get("content"),
+                    tags=tags,
+                    importance=float(body.get("importance", 0.5)),
+                    confidence=float(body.get("confidence", 0.7)),
+                    salience=float(body["salience"]) if body.get("salience") is not None else None,
+                    source_kind=body.get("source_kind"),
+                    source_ref=body.get("source_ref"),
+                    person_ref=body.get("person_ref"),
+                    session_ref=body.get("session_ref"),
+                )
+            elif route == "/api/memory/recall":
+                kinds = body.get("kinds")
+                if isinstance(kinds, str):
+                    kinds = [x.strip() for x in kinds.split(",") if x.strip()]
+                result = MEMORY_STORE.recall(
+                    query=body.get("query") or "",
+                    kinds=kinds,
+                    limit=int(body.get("limit", 12)),
+                    person_ref=body.get("person_ref"),
+                    session_ref=body.get("session_ref"),
+                    min_confidence=float(body.get("min_confidence", 0.0)),
+                    touch=bool(body.get("touch", True)),
+                )
+            elif route == "/api/memory/relate":
+                result = MEMORY_STORE.relate(
+                    source_id=body.get("source_id"), target_id=body.get("target_id"),
+                    relation=body.get("relation") or "related_to", weight=float(body.get("weight", 0.7)),
+                    evidence=body.get("evidence") or "",
+                )
+            elif route == "/api/memory/consolidate":
+                ids = body.get("memory_ids") or []
+                if isinstance(ids, str):
+                    ids = [x.strip() for x in ids.split(",") if x.strip()]
+                result = MEMORY_STORE.consolidate(ids, mode=body.get("mode") or "deterministic")
+            elif route == "/api/memory/decay":
+                result = MEMORY_STORE.decay(factor=float(body.get("factor", 0.92)))
+            elif route == "/api/memory/archive":
+                result = MEMORY_STORE.archive(body.get("memory_id"))
+            else:
+                return self.json(404, {"ok": False, "error": "memory_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_memory_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "memory_runtime_error", "detail": str(exc)})
+
     def _send_client_download(self, platform: str) -> None:
         info = _client_artifact(platform)
         if not info.get("available"):
@@ -315,6 +375,8 @@ class H(master.H):
             return self._send_file(FABRICS_PAGE, "text/html; charset=utf-8")
         if route == "/master/brain":
             return self._send_file(BRAIN_PAGE, "text/html; charset=utf-8")
+        if route == "/master/memory":
+            return self._send_file(MEMORY_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/api/fabric/state":
             query = parse_qs(parsed.query)
             try:
@@ -327,6 +389,19 @@ class H(master.H):
             return self.json(200, LOGIC_STORE.state())
         if parsed.path == "/api/brain/state":
             return self.json(200, CYCLE_ENGINE.state())
+        if parsed.path == "/api/memory/state":
+            query = parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or [40])[0])
+                return self.json(200, MEMORY_STORE.state(limit=limit))
+            except ValueError as exc:
+                return self.json(400, {"ok": False, "error": "invalid_memory_query", "detail": str(exc)})
+        if route.startswith("/api/memory/item/"):
+            memory_id = route.rsplit("/", 1)[-1]
+            item = MEMORY_STORE.get(memory_id)
+            if not item:
+                return self.json(404, {"ok": False, "error": "memory_not_found"})
+            return self.json(200, {"ok": True, "memory": item, "links": MEMORY_STORE.links_for(memory_id)})
         if parsed.path == "/api/update/status":
             return self.json(200, _update_status_payload())
         if route.startswith("/api/update/download/"):
@@ -349,6 +424,8 @@ class H(master.H):
             return self._fabric_post(route)
         if parsed.path.startswith("/api/brain/") or parsed.path.startswith("/api/logic/"):
             return self._brain_post(route)
+        if parsed.path.startswith("/api/memory/"):
+            return self._memory_post(route)
         if parsed.path.startswith("/api/ingest"):
             return self._proxy("POST", INGEST_UPSTREAM, label="ingest", allow_body=True)
         if parsed.path.startswith("/api/sandbox"):
@@ -362,6 +439,7 @@ if __name__ == "__main__":
     print(f"Master System: http://{host}:{port}/master")
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
     print(f"Brain Center: http://{host}:{port}/master/brain")
+    print(f"Memory Fabric: http://{host}:{port}/master/memory")
     print(f"Cognitive Fabrics: http://{host}:{port}/master/fabrics")
     print(f"Node Inspector: http://{host}:{port}/master/node?node=master")
     print(f"Control UI: http://{host}:{port}/master/control")

@@ -19,7 +19,7 @@ from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 
 
-SCHEMA = "MSC-COGNITIVE-CYCLE-1.1"
+SCHEMA = "MSC-COGNITIVE-CYCLE-1.2"
 
 
 def _now() -> str:
@@ -37,11 +37,12 @@ def _safe_scalar(value: Any) -> Any:
 
 
 class CognitiveCycleEngine:
-    def __init__(self, db_path: str | Path, fabric: CognitiveFabricStore, logic: LogicRuleStore):
+    def __init__(self, db_path: str | Path, fabric: CognitiveFabricStore, logic: LogicRuleStore, memory: Any | None = None):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.fabric = fabric
         self.logic = logic
+        self.memory = memory
         self._lock = threading.RLock()
         self._init_db()
 
@@ -108,19 +109,45 @@ class CognitiveCycleEngine:
         self._phase(trace, "perception", "sensory", "sensor_fusion", 0.74, "Normalized heterogeneous observations into shared evidence.")
         self._phase(trace, "attention", "sensor_fusion", "attention", 0.80, "Moved fused evidence into the attention lane.")
         self._phase(trace, "working_memory", "attention", "working_memory", 0.84, "Loaded goal, observations and constraints into working context.")
-        self._phase(trace, "retrieval", "working_memory", "retrieval", 0.82, "Requested relevant semantic, episodic and procedural memory.")
-        self._phase(trace, "recall", "retrieval", "working_memory", 0.76, "Returned ranked memory candidates into active context.")
+        self._phase(trace, "retrieval", "working_memory", "retrieval", 0.82, "Requested relevant semantic, episodic, procedural, relational and provenance memory.")
 
         premises = [*constraints]
         premises.extend(f"{key}={value}" for key, value in observations.items())
+        recall_query = "\n".join([goal, *premises])
+        memory_recall = {"ok": True, "items": [], "count": 0, "retrieval_confidence": 0.0}
+        if self.memory is not None:
+            memory_recall = self.memory.recall(
+                query=recall_query,
+                kinds=["semantic", "episodic", "procedural", "relational", "provenance"],
+                limit=10,
+                touch=True,
+            )
+        self._phase(
+            trace,
+            "recall",
+            "retrieval",
+            "working_memory",
+            0.76,
+            f"Returned {memory_recall.get('count', 0)} differentiated Memory Fabric records into active context.",
+        )
+
         associative = self.fabric.reason(goal=goal, premises=premises, limit=10)
         reasoning = associative["reasoning"]
-        memory_matches = len(reasoning.get("associations") or [])
-        confidence = float(reasoning.get("confidence") or 0.0)
+        associative_matches = len(reasoning.get("associations") or [])
+        differentiated_matches = int(memory_recall.get("count") or 0)
+        memory_matches = associative_matches + differentiated_matches
+        associative_confidence = float(reasoning.get("confidence") or 0.0)
+        recall_confidence = float(memory_recall.get("retrieval_confidence") or 0.0)
+        if differentiated_matches:
+            confidence = associative_confidence * 0.55 + recall_confidence * 0.45
+        else:
+            confidence = associative_confidence
 
         facts = {
             "goal": goal,
             "memory_matches": memory_matches,
+            "differentiated_memory_matches": differentiated_matches,
+            "associative_memory_matches": associative_matches,
             "confidence": confidence,
             "requires_human_approval": True,
             "may_execute": False,
@@ -149,11 +176,13 @@ class CognitiveCycleEngine:
             "Use retrieved memory and rule-derived facts as evidence, not as unquestioned truth.",
             "Compare predicted and counterfactual consequences before selecting a candidate plan.",
         ]
+        if differentiated_matches:
+            plan.append(f"Preserve provenance for {differentiated_matches} differentiated memory record(s) used during recall.")
         if derived.get("needs_more_evidence"):
             plan.append("Collect additional evidence before elevating the candidate action.")
         if derived.get("requires_human_approval", True):
             plan.append("Hold any external action behind the owner/approval gate.")
-        plan.append("Record outcome feedback so Evaluation, Reward and Learning can adapt future associations.")
+        plan.append("Record outcome feedback so Evaluation, Reward and Learning can adapt future retrieval and associations.")
 
         self._phase(trace, "planning", "simulation", "planning", 0.70, f"Built {len(plan)} candidate planning steps.")
         self._phase(trace, "decision", "planning", "decision", 0.70, "Arbitrated candidate plan state using goal, evidence, uncertainty and constraints.")
@@ -169,6 +198,7 @@ class CognitiveCycleEngine:
             "goal": goal,
             "observations": observations,
             "constraints": constraints,
+            "memory_recall": memory_recall,
             "associative_reasoning": reasoning,
             "logic": logical,
             "candidate_plan": plan,
@@ -215,17 +245,37 @@ class CognitiveCycleEngine:
             tags=["cycle-feedback", "evaluation", "reward", "outcome", "positive" if score >= 0 else "negative"],
             importance=importance,
         )
+        memory_v2_id = None
+        if self.memory is not None:
+            encoded = self.memory.encode(
+                kind="episodic",
+                subject=f"Cycle outcome: {row['goal'][:180]}",
+                content=f"Outcome: {outcome}. Feedback score: {score:+.2f}. {notes}".strip(),
+                tags=["cycle-feedback", "evaluation", "reward", "outcome", "positive" if score >= 0 else "negative"],
+                importance=importance,
+                confidence=min(0.98, 0.70 + abs(score) * 0.25),
+                source_kind="cognitive-cycle-feedback",
+                source_ref=cycle_id,
+            )["memory"]
+            memory_v2_id = encoded["memory_id"]
         signal_strength = min(0.95, 0.55 + abs(score) * 0.35)
         self.fabric.pulse("evaluation", "reward", strength=signal_strength, kind="outcome-value",
                           payload={"cycle_id": cycle_id, "feedback_id": feedback_id, "score": score})
         self.fabric.pulse("reward", "learning", strength=signal_strength, kind="reinforcement",
                           payload={"cycle_id": cycle_id, "feedback_id": feedback_id, "score": score})
         self.fabric.pulse("learning", "consolidation", strength=importance, kind="consolidate-feedback",
-                          payload={"cycle_id": cycle_id, "memory_id": learned["memory"]["memory_id"]})
+                          payload={"cycle_id": cycle_id, "memory_id": memory_v2_id or learned["memory"]["memory_id"]})
         self.fabric.pulse("consolidation", "semantic_memory", strength=importance, kind="store-feedback",
-                          payload={"cycle_id": cycle_id, "memory_id": learned["memory"]["memory_id"]})
-        return {"ok": True, "feedback_id": feedback_id, "cycle_id": cycle_id, "score": score,
-                "learned_memory_id": learned["memory"]["memory_id"], "created_at": now}
+                          payload={"cycle_id": cycle_id, "memory_id": memory_v2_id or learned["memory"]["memory_id"]})
+        return {
+            "ok": True,
+            "feedback_id": feedback_id,
+            "cycle_id": cycle_id,
+            "score": score,
+            "learned_memory_id": learned["memory"]["memory_id"],
+            "memory_v2_id": memory_v2_id,
+            "created_at": now,
+        }
 
     def recent(self, limit: int = 20) -> list[dict[str, Any]]:
         limit = max(1, min(100, int(limit)))
@@ -237,6 +287,7 @@ class CognitiveCycleEngine:
                 output.append({
                     "cycle_id": row["cycle_id"], "goal": row["goal"], "created_at": row["created_at"],
                     "confidence": result.get("confidence", 0), "risks": result.get("risks", []),
+                    "memory_recall": result.get("memory_recall", {}),
                     "action": result.get("action", {}), "trace": result.get("trace", []),
                 })
             return output
@@ -245,10 +296,13 @@ class CognitiveCycleEngine:
         with self._lock, self._connect() as con:
             cycles = con.execute("SELECT COUNT(*) FROM cognitive_cycles").fetchone()[0]
             feedback = con.execute("SELECT COUNT(*) FROM cognitive_feedback").fetchone()[0]
+        memory_summary = None
+        if self.memory is not None:
+            memory_summary = self.memory.state(limit=8).get("summary")
         return {
             "ok": True,
             "schema": SCHEMA,
-            "summary": {"cycles": cycles, "feedback": feedback},
+            "summary": {"cycles": cycles, "feedback": feedback, "memory_v2": memory_summary},
             "recent": self.recent(20),
             "safety": {"external_execution": False, "connector_mutation": False, "approval_bypass": False},
         }

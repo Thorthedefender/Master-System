@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Final MSC integrated runtime with Attention + Metacognition composition.
+"""Final MSC integrated runtime with Attention, Metacognition, and Curiosity.
 
 This thin layer extends the existing integrated server instead of duplicating
 its ingest, memory, world-model, update, and Control Center boundaries. It adds
-the active-context runtime and its UI/API surfaces, and routes Brain cycles
-through the CognitiveRuntimeCoordinator.
+the active-context runtime and its UI/API surfaces, routes Brain cycles through
+the CognitiveRuntimeCoordinator, and turns unresolved attention gaps into a
+ranked non-executing Curiosity queue.
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from urllib.parse import urlparse
 import server_integrated as integrated
 from services.fabric.msc_attention_fabric import AttentionFabricStore
 from services.fabric.msc_cognitive_runtime import CognitiveRuntimeCoordinator
+from services.fabric.msc_curiosity_fabric import CuriosityFabricStore
 
 
 ATTENTION_PAGE = integrated.master.WEB / "routes" / "master" / "attention" / "index.html"
@@ -23,7 +25,15 @@ ATTENTION_STORE = AttentionFabricStore(
     integrated.master.STATE_DIR / "attention-fabric.sqlite3",
     integrated.FABRIC_STORE,
 )
-COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(integrated.CYCLE_ENGINE, ATTENTION_STORE)
+CURIOSITY_STORE = CuriosityFabricStore(
+    integrated.master.STATE_DIR / "curiosity-fabric.sqlite3",
+    integrated.FABRIC_STORE,
+)
+COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(
+    integrated.CYCLE_ENGINE,
+    ATTENTION_STORE,
+    CURIOSITY_STORE,
+)
 
 
 class H(integrated.H):
@@ -74,6 +84,21 @@ class H(integrated.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "brain_runtime_error", "detail": str(exc)})
 
+    def _curiosity_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/curiosity/refresh":
+                result = CURIOSITY_STORE.refresh(ATTENTION_STORE.state())
+            elif route == "/api/curiosity/resolve":
+                result = CURIOSITY_STORE.resolve(body.get("item_id"), body.get("notes") or "")
+            else:
+                return self.json(404, {"ok": False, "error": "curiosity_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_curiosity_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "curiosity_runtime_error", "detail": str(exc)})
+
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         route = parsed.path.rstrip("/")
@@ -91,9 +116,18 @@ class H(integrated.H):
             )
         if parsed.path == "/api/attention/state":
             return self.json(200, ATTENTION_STORE.state())
+        if parsed.path == "/api/curiosity/state":
+            return self.json(200, CURIOSITY_STORE.state())
         if parsed.path == "/api/brain/state":
             return self.json(200, COGNITIVE_RUNTIME.state())
         return super().do_GET()
+
+    def do_POST(self) -> None:
+        parsed = urlparse(self.path)
+        route = parsed.path.rstrip("/")
+        if parsed.path.startswith("/api/curiosity/"):
+            return self._curiosity_post(route)
+        return super().do_POST()
 
 
 if __name__ == "__main__":

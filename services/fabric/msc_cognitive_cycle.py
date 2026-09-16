@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Bounded cognitive-cycle orchestration for MSC.
 
-The cycle coordinates existing cognitive fabrics into an inspectable loop.  It
-produces candidate reasoning/planning state only.  It does not call external
+The cycle coordinates the cognitive fabrics into an inspectable loop. It
+produces candidate reasoning/planning state only. It does not call external
 executors, mutate the connector, or bypass approval boundaries.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 
 
-SCHEMA = "MSC-COGNITIVE-CYCLE-1.0"
+SCHEMA = "MSC-COGNITIVE-CYCLE-1.1"
 
 
 def _now() -> str:
@@ -105,9 +105,11 @@ class CognitiveCycleEngine:
 
         cycle_id = str(uuid.uuid4())
         trace: list[dict[str, Any]] = []
-        self._phase(trace, "perception", "sensory", "attention", 0.74, "Normalized current observations into the attention lane.")
-        self._phase(trace, "attention", "attention", "working_memory", 0.84, "Loaded goal, observations and constraints into working context.")
-        self._phase(trace, "retrieval", "knowledge", "working_memory", 0.70, "Requested relevant durable knowledge for the active goal.")
+        self._phase(trace, "perception", "sensory", "sensor_fusion", 0.74, "Normalized heterogeneous observations into shared evidence.")
+        self._phase(trace, "attention", "sensor_fusion", "attention", 0.80, "Moved fused evidence into the attention lane.")
+        self._phase(trace, "working_memory", "attention", "working_memory", 0.84, "Loaded goal, observations and constraints into working context.")
+        self._phase(trace, "retrieval", "working_memory", "retrieval", 0.82, "Requested relevant semantic, episodic and procedural memory.")
+        self._phase(trace, "recall", "retrieval", "working_memory", 0.76, "Returned ranked memory candidates into active context.")
 
         premises = [*constraints]
         premises.extend(f"{key}={value}" for key, value in observations.items())
@@ -126,8 +128,12 @@ class CognitiveCycleEngine:
         }
         logical = self.logic.evaluate(facts)
         derived = logical["facts"]
-        self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching rules over active facts.")
-        self._phase(trace, "prediction", "logic", "simulation", 0.70, "Forwarded conclusions into a non-executing prediction/simulation lane.")
+        self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over active facts.")
+        self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
+        self._phase(trace, "world_model", "causal_reasoning", "world_model", 0.67, "Updated the candidate state model used for consequence reasoning.")
+        self._phase(trace, "prediction", "world_model", "prediction", 0.72, "Produced an explicit expectation lane for likely next states.")
+        self._phase(trace, "simulation", "prediction", "simulation", 0.74, "Forwarded predictions into non-executing scenario simulation.")
+        self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence and missing-evidence signals into arbitration.")
 
         risks = []
         risk = str(derived.get("risk_level") or "unknown").lower()
@@ -139,20 +145,23 @@ class CognitiveCycleEngine:
             risks.append("No related durable memory was retrieved for this goal.")
 
         plan = [
-            "Maintain the goal and relevant observations in working memory.",
+            "Maintain the goal, provenance and relevant observations in working memory.",
             "Use retrieved memory and rule-derived facts as evidence, not as unquestioned truth.",
-            "Run candidate consequences through Simulation Fabric before any external handoff.",
+            "Compare predicted and counterfactual consequences before selecting a candidate plan.",
         ]
         if derived.get("needs_more_evidence"):
             plan.append("Collect additional evidence before elevating the candidate action.")
         if derived.get("requires_human_approval", True):
             plan.append("Hold any external action behind the owner/approval gate.")
-        plan.append("Record outcome feedback so Evaluation can strengthen or weaken future associations.")
+        plan.append("Record outcome feedback so Evaluation, Reward and Learning can adapt future associations.")
 
-        self._phase(trace, "planning", "simulation", "planning", 0.68, f"Built {len(plan)} candidate planning steps.")
-        self._phase(trace, "safety", "planning", "safety", 0.92, "Applied the explicit non-execution and approval boundary.")
-        self._phase(trace, "evaluation", "safety", "evaluation", 0.62, "Prepared confidence, risks and candidate plan for evaluation.")
-        self._phase(trace, "learning", "evaluation", "learning", 0.56, "Opened the feedback path; durable learning waits for an outcome signal.")
+        self._phase(trace, "planning", "simulation", "planning", 0.70, f"Built {len(plan)} candidate planning steps.")
+        self._phase(trace, "decision", "planning", "decision", 0.70, "Arbitrated candidate plan state using goal, evidence, uncertainty and constraints.")
+        self._phase(trace, "safety", "decision", "safety", 0.94, "Applied the explicit non-execution and owner-approval boundary.")
+        self._phase(trace, "evaluation", "safety", "evaluation", 0.64, "Prepared confidence, risks and candidate plan for outcome comparison.")
+        self._phase(trace, "reward", "evaluation", "reward", 0.50, "Opened the value/reward lane; real reinforcement waits for observed outcome feedback.")
+        self._phase(trace, "learning", "reward", "learning", 0.52, "Prepared the learning lane without claiming success before feedback.")
+        self._phase(trace, "consolidation", "learning", "consolidation", 0.48, "Prepared memory consolidation; durable cycle learning waits for an outcome signal.")
 
         result = {
             "schema": SCHEMA,
@@ -203,12 +212,17 @@ class CognitiveCycleEngine:
         learned = self.fabric.learn(
             subject=f"Cycle outcome: {row['goal'][:180]}",
             content=f"Outcome: {outcome}. Feedback score: {score:+.2f}. {notes}".strip(),
-            tags=["cycle-feedback", "evaluation", "outcome", "positive" if score >= 0 else "negative"],
+            tags=["cycle-feedback", "evaluation", "reward", "outcome", "positive" if score >= 0 else "negative"],
             importance=importance,
         )
-        self.fabric.pulse("evaluation", "learning", strength=min(0.95, 0.55 + abs(score) * 0.35), kind="outcome-feedback",
+        signal_strength = min(0.95, 0.55 + abs(score) * 0.35)
+        self.fabric.pulse("evaluation", "reward", strength=signal_strength, kind="outcome-value",
                           payload={"cycle_id": cycle_id, "feedback_id": feedback_id, "score": score})
-        self.fabric.pulse("learning", "semantic_memory", strength=importance, kind="consolidate-feedback",
+        self.fabric.pulse("reward", "learning", strength=signal_strength, kind="reinforcement",
+                          payload={"cycle_id": cycle_id, "feedback_id": feedback_id, "score": score})
+        self.fabric.pulse("learning", "consolidation", strength=importance, kind="consolidate-feedback",
+                          payload={"cycle_id": cycle_id, "memory_id": learned["memory"]["memory_id"]})
+        self.fabric.pulse("consolidation", "semantic_memory", strength=importance, kind="store-feedback",
                           payload={"cycle_id": cycle_id, "memory_id": learned["memory"]["memory_id"]})
         return {"ok": True, "feedback_id": feedback_id, "cycle_id": cycle_id, "score": score,
                 "learned_memory_id": learned["memory"]["memory_id"], "created_at": now}

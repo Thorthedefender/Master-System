@@ -1,0 +1,21 @@
+{$MSC_PUBLIC_HOSTNAME} {
+    encode zstd gzip
+
+    reverse_proxy msc-secure-connector:8443 {
+        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Host {host}
+    }
+
+    header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        Referrer-Policy "no-referrer"
+        X-Frame-Options "SAMEORIGIN"
+        -Server
+    }
+
+    log {
+        output stdout
+        format console
+    }
+}

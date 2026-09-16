@@ -1,0 +1,146 @@
+name: ${MSC_COMPOSE_PROJECT:-msc}
+
+services:
+  master-system:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      MASTER_HOST: "0.0.0.0"
+      MASTER_PORT: "8000"
+      MASTER_DATA_DIR: "/data"
+      MASTER_INGEST_URL: "http://msc-ingest-node:8085"
+      MASTER_SANDBOX_URL: "http://msc-receipt-sandbox:8090"
+      MASTER_INGEST_PROXY_MAX_BODY: "${MASTER_INGEST_PROXY_MAX_BODY:-67108864}"
+      MASTER_UPDATE_MANIFEST: "/app/config/msc-update-manifest.json"
+      MASTER_UPDATE_STATE_DIR: "/update-state"
+      MASTER_UPDATE_CACHE_DIR: "/update-cache"
+      MSC_DEPLOYMENT_HOST: "${MSC_DEPLOYMENT_HOST:-unraid}"
+      MSC_LAN_URL: "${MSC_LAN_URL:-}"
+      MSC_REMOTE_ACCESS_MODE: "${MSC_REMOTE_ACCESS_MODE:-disabled}"
+      MSC_REMOTE_HOSTNAME: "${MSC_REMOTE_HOSTNAME:-}"
+      MSC_REMOTE_ACCESS_URL: "${MSC_REMOTE_ACCESS_URL:-}"
+      MSC_REMOTE_PUBLIC: "false"
+    volumes:
+      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/master:/data"
+      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state:/update-state:ro"
+      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-cache:/update-cache:ro"
+    ports:
+      - target: 8000
+        published: "${MSC_LAN_PORT:-8010}"
+        host_ip: "${MSC_LAN_BIND_IP:-0.0.0.0}"
+        protocol: tcp
+    networks:
+      - msc-core
+      - msc-edge
+    depends_on:
+      msc-ingest-node:
+        condition: service_healthy
+      msc-receipt-sandbox:
+        condition: service_healthy
+    restart: unless-stopped
+
+  msc-ingest-node:
+    build:
+      context: ../..
+      dockerfile: docker/msc-ingest/Dockerfile
+    environment:
+      MSC_INGEST_SOURCE_DIR: "/drop"
+      MSC_INGEST_STAGING_DIR: "/staging"
+      MSC_INGEST_DB: "/data/ingest.sqlite3"
+      MSC_INGEST_HOST: "0.0.0.0"
+      MSC_INGEST_PORT: "8085"
+      MSC_INGEST_MAX_UPLOAD_BYTES: "${MSC_INGEST_MAX_UPLOAD_BYTES:-67108864}"
+      MSC_INGEST_PERSON_STORE_URL: "${MSC_INGEST_PERSON_STORE_URL:-http://msc-receipt-sandbox:8090/ingest/person-store}"
+      MSC_INGEST_GROWTH_URL: "${MSC_INGEST_GROWTH_URL:-http://msc-receipt-sandbox:8090/ingest/growth-engine}"
+      MSC_INGEST_KNOWLEDGE_URL: "${MSC_INGEST_KNOWLEDGE_URL:-http://msc-receipt-sandbox:8090/ingest/knowledge-fabric}"
+      MSC_INGEST_CALIBRATION_CANDIDATE_URL: "${MSC_INGEST_CALIBRATION_CANDIDATE_URL:-http://msc-receipt-sandbox:8090/ingest/calibration-candidate-registry}"
+      MSC_INGEST_ARCHIVE_URL: "${MSC_INGEST_ARCHIVE_URL:-http://msc-receipt-sandbox:8090/ingest/project-artifact-archive}"
+    volumes:
+      - "${MSC_DROP_ROOT:-/mnt/user/msc/drop}:/drop:ro"
+      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/ingest/staging:/staging"
+      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/ingest/data:/data"
+    expose:
+      - "8085"
+    networks:
+      - msc-core
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8085/health',timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+  msc-receipt-sandbox:
+    build:
+      context: ../..
+      dockerfile: docker/msc-receipt-sandbox/Dockerfile
+    environment:
+      MSC_SANDBOX_DB: "/data/receipts.sqlite3"
+      MSC_SANDBOX_HOST: "0.0.0.0"
+      MSC_SANDBOX_PORT: "8090"
+    volumes:
+      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/receipt-sandbox:/data"
+    expose:
+      - "8090"
+    networks:
+      - msc-core
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/health',timeout=3).read()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+  msc-remote-access:
+    image: "${MSC_TAILSCALE_IMAGE:-tailscale/tailscale:latest}"
+    profiles: ["remote"]
+    hostname: "${MSC_REMOTE_HOSTNAME:-msc-control}"
+    environment:
+      TS_AUTHKEY: "${TS_AUTHKEY:-}"
+      TS_AUTH_ONCE: "true"
+      TS_STATE_DIR: "/var/lib/tailscale"
+      TS_HOSTNAME: "${MSC_REMOTE_HOSTNAME:-msc-control}"
+      TS_ACCEPT_DNS: "true"
+      TS_USERSPACE: "true"
+      TS_SERVE_CONFIG: "/config/serve.json"
+      TS_ENABLE_HEALTH_CHECK: "true"
+      TS_LOCAL_ADDR_PORT: "[::]:9002"
+      TS_EXTRA_ARGS: "${TS_EXTRA_ARGS:-}"
+    volumes:
+      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/tailscale:/var/lib/tailscale"
+      - "./tailscale:/config:ro"
+    networks:
+      - msc-edge
+    depends_on:
+      master-system:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "tailscale", "status"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    restart: unless-stopped
+
+networks:
+  msc-core:
+    driver: bridge
+  msc-edge:
+    driver: bridge

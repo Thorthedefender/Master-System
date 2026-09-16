@@ -25,7 +25,7 @@ from urllib.request import Request, urlopen
 
 import server as master
 from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
-from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
+from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 
 
@@ -51,7 +51,7 @@ CLIENT_TYPES = {
     "desktop": ("application/vnd.microsoft.portable-executable", ".exe"),
     "android": ("application/vnd.android.package-archive", ".apk"),
 }
-FABRIC_STORE = CognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
+FABRIC_STORE = ExpandedCognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
 LOGIC_STORE = LogicRuleStore(master.STATE_DIR / "logic-fabric.sqlite3")
 CYCLE_ENGINE = CognitiveCycleEngine(master.STATE_DIR / "cognitive-cycles.sqlite3", FABRIC_STORE, LOGIC_STORE)
 

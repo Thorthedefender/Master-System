@@ -79,6 +79,7 @@ jobs:
           bash -n ops/auto-update/check-main.sh
           bash -n deploy/unraid/bootstrap.sh
           bash -n deploy/unraid/backup.sh
+          bash -n deploy/unraid/update-check.sh
           bash ops/auto-update/deploy-main.sh --validate-only
           bash ops/auto-update/check-main.sh --validate-only
           MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only

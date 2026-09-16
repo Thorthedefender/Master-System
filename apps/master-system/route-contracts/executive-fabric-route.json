@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/brain#executive",
+  "title": "MSC Goal + Executive Fabric",
+  "status": "implemented_guarded_composition",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "composition": {
+    "goal_persistence": "Master durable task ledger with area=goal",
+    "procedural_skills": "Memory Fabric v2 procedural records",
+    "planning": "bounded Brain cognitive cycle candidate_plan",
+    "world_evidence": "read-only World Model state",
+    "logic": "data-only Logic Fabric rules",
+    "review_queue": "Master draft proposals targeted to goal:<id> or cycle:<id>"
+  },
+  "executive_flow": [
+    "Goal Fabric stores a desired state as a durable goal record",
+    "Skill Selection retrieves relevant procedural memories during a Brain cycle",
+    "Planning produces candidate steps using memory, world evidence, rules and constraints",
+    "Safety Fabric keeps external execution disabled",
+    "operator may save the candidate plan as a draft proposal",
+    "proposal enters the existing owner-review lane and is never self-approved"
+  ],
+  "ui_actions": [
+    "create a durable goal",
+    "load a goal into active Brain working context",
+    "store a reusable procedural skill",
+    "run a bounded cognitive cycle",
+    "save a fresh candidate plan as a draft proposal",
+    "inspect recent executive proposals"
+  ],
+  "safety_boundary": [
+    "Goal Fabric records intent but does not execute actions",
+    "procedural memory describes a skill but is not an executable command",
+    "candidate plans cannot approve themselves",
+    "saving a plan creates a draft proposal only",
+    "no arbitrary shell, Python eval, or command execution is exposed",
+    "World Model remains read-only during cognitive planning",
+    "connector remains paused and unmodified",
+    "external execution remains disabled and owner-gated"
+  ],
+  "public_facing": false
+}

@@ -3,11 +3,13 @@
 
 The cycle coordinates the cognitive fabrics into an inspectable loop. It
 produces candidate reasoning/planning state only. It does not call external
-executors, mutate the connector, or bypass approval boundaries.
+executors, mutate the connector, bypass approval boundaries, or silently
+rewrite authoritative World Model state during a thought pass.
 """
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import threading
 import uuid
@@ -19,7 +21,8 @@ from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 from services.fabric.msc_logic_rules import LogicRuleStore
 
 
-SCHEMA = "MSC-COGNITIVE-CYCLE-1.2"
+SCHEMA = "MSC-COGNITIVE-CYCLE-1.3"
+_TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,63}", re.I)
 
 
 def _now() -> str:
@@ -36,13 +39,25 @@ def _safe_scalar(value: Any) -> Any:
     return str(value)[:2000]
 
 
+def _tokens(value: str) -> set[str]:
+    return {m.group(0).lower() for m in _TOKEN_RE.finditer(value or "")}
+
+
 class CognitiveCycleEngine:
-    def __init__(self, db_path: str | Path, fabric: CognitiveFabricStore, logic: LogicRuleStore, memory: Any | None = None):
+    def __init__(
+        self,
+        db_path: str | Path,
+        fabric: CognitiveFabricStore,
+        logic: LogicRuleStore,
+        memory: Any | None = None,
+        world: Any | None = None,
+    ):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self.fabric = fabric
         self.logic = logic
         self.memory = memory
+        self.world = world
         self._lock = threading.RLock()
         self._init_db()
 
@@ -88,6 +103,49 @@ class CognitiveCycleEngine:
         trace.append({"phase": name, "source": source, "target": target, "strength": strength,
                       "detail": detail, "event_id": signal["event_id"]})
 
+    def _world_context(self, goal: str, observations: dict[str, Any]) -> dict[str, Any]:
+        """Return relevant World Model evidence without mutating world state."""
+        empty = {
+            "summary": {
+                "entities": 0,
+                "relations": 0,
+                "open_predictions": 0,
+                "resolved_predictions": 0,
+                "average_prediction_error": 0.0,
+            },
+            "relevant_entities": [],
+            "relevant_relations": [],
+            "read_only": True,
+        }
+        if self.world is None:
+            return empty
+        state = self.world.state(limit=100)
+        query_tokens = _tokens(goal + " " + json.dumps(observations, sort_keys=True, default=str))
+        ranked: list[tuple[int, float, dict[str, Any]]] = []
+        for entity in state.get("entities") or []:
+            haystack = " ".join([
+                str(entity.get("kind") or ""),
+                str(entity.get("name") or ""),
+                json.dumps(entity.get("state") or {}, sort_keys=True, default=str),
+            ])
+            overlap = len(query_tokens & _tokens(haystack)) if query_tokens else 0
+            ranked.append((overlap, float(entity.get("salience") or 0.0), entity))
+        ranked.sort(key=lambda item: (item[0], item[1]), reverse=True)
+        relevant = [item[2] for item in ranked if item[0] > 0][:10]
+        if not relevant:
+            relevant = [item[2] for item in ranked[:3]]
+        ids = {x.get("entity_id") for x in relevant}
+        relations = [
+            relation for relation in (state.get("relations") or [])
+            if relation.get("source_id") in ids or relation.get("target_id") in ids
+        ][:24]
+        return {
+            "summary": state.get("summary") or empty["summary"],
+            "relevant_entities": relevant,
+            "relevant_relations": relations,
+            "read_only": True,
+        }
+
     def run(self, *, goal: str, observations: dict[str, Any] | None = None,
             constraints: list[str] | None = None) -> dict[str, Any]:
         goal = str(goal or "").strip()
@@ -131,6 +189,18 @@ class CognitiveCycleEngine:
             f"Returned {memory_recall.get('count', 0)} differentiated Memory Fabric records into active context.",
         )
 
+        world_context = self._world_context(goal, observations)
+        world_summary = world_context["summary"]
+        world_error = max(0.0, min(1.0, float(world_summary.get("average_prediction_error") or 0.0)))
+        self._phase(
+            trace,
+            "world_context",
+            "working_memory",
+            "world_model",
+            0.72,
+            f"Read {len(world_context['relevant_entities'])} relevant World Model entities and {len(world_context['relevant_relations'])} relations without mutating world state.",
+        )
+
         associative = self.fabric.reason(goal=goal, premises=premises, limit=10)
         reasoning = associative["reasoning"]
         associative_matches = len(reasoning.get("associations") or [])
@@ -142,12 +212,21 @@ class CognitiveCycleEngine:
             confidence = associative_confidence * 0.55 + recall_confidence * 0.45
         else:
             confidence = associative_confidence
+        # Historical prediction error is a calibration signal, not a veto. A
+        # poorly calibrated world model modestly reduces cycle confidence.
+        confidence = max(0.0, min(1.0, confidence * (1.0 - 0.25 * world_error)))
 
         facts = {
             "goal": goal,
             "memory_matches": memory_matches,
             "differentiated_memory_matches": differentiated_matches,
             "associative_memory_matches": associative_matches,
+            "world_entities": int(world_summary.get("entities") or 0),
+            "world_relevant_entities": len(world_context["relevant_entities"]),
+            "world_relations": int(world_summary.get("relations") or 0),
+            "world_open_predictions": int(world_summary.get("open_predictions") or 0),
+            "world_resolved_predictions": int(world_summary.get("resolved_predictions") or 0),
+            "world_average_prediction_error": world_error,
             "confidence": confidence,
             "requires_human_approval": True,
             "may_execute": False,
@@ -155,12 +234,12 @@ class CognitiveCycleEngine:
         }
         logical = self.logic.evaluate(facts)
         derived = logical["facts"]
-        self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over active facts.")
+        self._phase(trace, "logic", "working_memory", "logic", 0.86, f"Evaluated {logical['fired_rules']} matching data rules over memory, world-state and active facts.")
         self._phase(trace, "causal", "logic", "causal_reasoning", 0.68, "Separated candidate cause/effect structure from simple association.")
-        self._phase(trace, "world_model", "causal_reasoning", "world_model", 0.67, "Updated the candidate state model used for consequence reasoning.")
-        self._phase(trace, "prediction", "world_model", "prediction", 0.72, "Produced an explicit expectation lane for likely next states.")
+        self._phase(trace, "world_model", "causal_reasoning", "world_model", 0.67, "Used explicit World Model state as read-only evidence for consequence reasoning.")
+        self._phase(trace, "prediction", "world_model", "prediction", 0.72, "Produced an expectation lane while preserving explicit prediction records for later outcome comparison.")
         self._phase(trace, "simulation", "prediction", "simulation", 0.74, "Forwarded predictions into non-executing scenario simulation.")
-        self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence and missing-evidence signals into arbitration.")
+        self._phase(trace, "uncertainty", "logic", "uncertainty", 0.66, "Carried confidence, prediction calibration and missing-evidence signals into arbitration.")
 
         risks = []
         risk = str(derived.get("risk_level") or "unknown").lower()
@@ -170,22 +249,30 @@ class CognitiveCycleEngine:
             risks.append("Logic Fabric requested more evidence because confidence is low.")
         if not memory_matches:
             risks.append("No related durable memory was retrieved for this goal.")
+        if world_error >= 0.45:
+            risks.append(f"World Model historical prediction error is {world_error:.2f}; current model confidence was calibrated downward.")
+        open_predictions = int(world_summary.get("open_predictions") or 0)
+        if open_predictions:
+            risks.append(f"World Model has {open_predictions} unresolved prediction(s); their outcomes are not yet learning evidence.")
 
         plan = [
             "Maintain the goal, provenance and relevant observations in working memory.",
             "Use retrieved memory and rule-derived facts as evidence, not as unquestioned truth.",
+            "Use explicit World Model entities and relationships as read-only evidence during this thought pass.",
             "Compare predicted and counterfactual consequences before selecting a candidate plan.",
         ]
         if differentiated_matches:
             plan.append(f"Preserve provenance for {differentiated_matches} differentiated memory record(s) used during recall.")
+        if world_context["relevant_entities"]:
+            plan.append(f"Preserve references to {len(world_context['relevant_entities'])} relevant World Model entity record(s) used during reasoning.")
         if derived.get("needs_more_evidence"):
             plan.append("Collect additional evidence before elevating the candidate action.")
         if derived.get("requires_human_approval", True):
             plan.append("Hold any external action behind the owner/approval gate.")
-        plan.append("Record outcome feedback so Evaluation, Reward and Learning can adapt future retrieval and associations.")
+        plan.append("Record observed outcomes so prediction error, Evaluation, Reward and Learning can adapt future retrieval and model confidence.")
 
         self._phase(trace, "planning", "simulation", "planning", 0.70, f"Built {len(plan)} candidate planning steps.")
-        self._phase(trace, "decision", "planning", "decision", 0.70, "Arbitrated candidate plan state using goal, evidence, uncertainty and constraints.")
+        self._phase(trace, "decision", "planning", "decision", 0.70, "Arbitrated candidate plan state using goal, memory, world evidence, uncertainty and constraints.")
         self._phase(trace, "safety", "decision", "safety", 0.94, "Applied the explicit non-execution and owner-approval boundary.")
         self._phase(trace, "evaluation", "safety", "evaluation", 0.64, "Prepared confidence, risks and candidate plan for outcome comparison.")
         self._phase(trace, "reward", "evaluation", "reward", 0.50, "Opened the value/reward lane; real reinforcement waits for observed outcome feedback.")
@@ -199,6 +286,7 @@ class CognitiveCycleEngine:
             "observations": observations,
             "constraints": constraints,
             "memory_recall": memory_recall,
+            "world_context": world_context,
             "associative_reasoning": reasoning,
             "logic": logical,
             "candidate_plan": plan,
@@ -212,6 +300,7 @@ class CognitiveCycleEngine:
                 "external_execution_performed": False,
             },
             "feedback_expected": True,
+            "world_state_mutated": False,
         }
         now = _now()
         with self._lock, self._connect() as con:
@@ -285,10 +374,15 @@ class CognitiveCycleEngine:
             for row in rows:
                 result = json.loads(row["result_json"])
                 output.append({
-                    "cycle_id": row["cycle_id"], "goal": row["goal"], "created_at": row["created_at"],
-                    "confidence": result.get("confidence", 0), "risks": result.get("risks", []),
+                    "cycle_id": row["cycle_id"],
+                    "goal": row["goal"],
+                    "created_at": row["created_at"],
+                    "confidence": result.get("confidence", 0),
+                    "risks": result.get("risks", []),
                     "memory_recall": result.get("memory_recall", {}),
-                    "action": result.get("action", {}), "trace": result.get("trace", []),
+                    "world_context": result.get("world_context", {}),
+                    "action": result.get("action", {}),
+                    "trace": result.get("trace", []),
                 })
             return output
 
@@ -299,10 +393,18 @@ class CognitiveCycleEngine:
         memory_summary = None
         if self.memory is not None:
             memory_summary = self.memory.state(limit=8).get("summary")
+        world_summary = None
+        if self.world is not None:
+            world_summary = self.world.state(limit=8).get("summary")
         return {
             "ok": True,
             "schema": SCHEMA,
-            "summary": {"cycles": cycles, "feedback": feedback, "memory_v2": memory_summary},
+            "summary": {"cycles": cycles, "feedback": feedback, "memory_v2": memory_summary, "world_model": world_summary},
             "recent": self.recent(20),
-            "safety": {"external_execution": False, "connector_mutation": False, "approval_bypass": False},
+            "safety": {
+                "external_execution": False,
+                "connector_mutation": False,
+                "approval_bypass": False,
+                "world_state_mutation_during_cycle": False,
+            },
         }

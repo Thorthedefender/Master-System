@@ -1,0 +1,44 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/decision",
+  "title": "MSC Decision Evidence Matrix",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master/dashboard",
+  "runtime_components": [
+    "persistent per-cycle decision matrices",
+    "multiple explicit candidate paths",
+    "transparent evidence-strength metric",
+    "uncertainty and World Model calibration metrics",
+    "conflict penalties and hard blockers",
+    "Memory, World Model, Logic, Attention, Curiosity and Conflict evidence counts",
+    "owner-review proposal handoff"
+  ],
+  "api": [
+    "GET /api/decision/state",
+    "POST /api/brain/cycle",
+    "POST /api/master/proposals"
+  ],
+  "decision_contract": {
+    "review_scores_are_transparent_heuristics": true,
+    "review_score_is_authorization": false,
+    "multiple_candidates_are_preserved": true,
+    "high_severity_conflict_blocks_bounded_plan_escalation": true,
+    "evidence_first_candidate_is_created_when_uncertain": true,
+    "conflict_resolution_candidate_is_created_when_needed": true,
+    "world_validation_candidate_is_created_when_model_calibration_is_weak": true,
+    "candidate_can_be_saved_as_draft_proposal": true
+  },
+  "safety_boundary": [
+    "Decision Evidence Matrix cannot execute external actions",
+    "Decision Evidence Matrix cannot approve itself",
+    "review score is never treated as authorization",
+    "high-severity evidence conflicts cannot be bypassed by scoring",
+    "saving a candidate creates a draft proposal only",
+    "World Model and Memory Fabric are not mutated by matrix scoring",
+    "connector probing and mutation remain disabled",
+    "external action remains behind the existing owner-review boundary"
+  ],
+  "public_facing": false
+}

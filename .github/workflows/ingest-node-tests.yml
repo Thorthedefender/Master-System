@@ -14,7 +14,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -27,7 +27,7 @@ jobs:
       - name: Compile ingest, sandbox, fabric, and Master integration modules
         run: |
           python -m compileall -q services/ingest services/sandbox services/fabric
-          python -m py_compile server.py server_integrated.py server_attention_integrated.py
+          python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py
 
       - name: Check Control Center JavaScript syntax
         run: |
@@ -38,6 +38,8 @@ jobs:
           node --check apps/master-system/web/assets/dashboard-attention.js
           node --check apps/master-system/web/assets/dashboard-decision.js
           node --check apps/master-system/web/assets/dashboard-homeostasis.js
+          node --check apps/master-system/web/assets/dashboard-skills.js
+          node --check apps/master-system/web/assets/dashboard-remote.js
           node --check apps/master-system/web/assets/node.js
           node --check apps/master-system/web/assets/node-visuals.js
           node --check apps/master-system/web/assets/people.js
@@ -48,6 +50,7 @@ jobs:
           node --check apps/master-system/web/assets/brain-attention.js
           node --check apps/master-system/web/assets/brain-decision.js
           node --check apps/master-system/web/assets/brain-homeostasis.js
+          node --check apps/master-system/web/assets/brain-skills.js
           node --check apps/master-system/web/assets/memory.js
           node --check apps/master-system/web/assets/world.js
           node --check apps/master-system/web/assets/attention.js
@@ -55,6 +58,8 @@ jobs:
           node --check apps/master-system/web/assets/attention-conflicts.js
           node --check apps/master-system/web/assets/decision.js
           node --check apps/master-system/web/assets/homeostasis.js
+          node --check apps/master-system/web/assets/skills.js
+          node --check apps/master-system/web/assets/remote.js
 
       - name: Validate auto-update scripts
         shell: pwsh
@@ -68,16 +73,30 @@ jobs:
           "$hash  dummy.exe" | Set-Content -Path ./runtime/update-artifact-ci/dummy.exe.sha256 -Encoding ascii
           ./ops/auto-update/stage-client-artifact.ps1 -Platform desktop -Version 0.0.0-test -ArtifactPath ./runtime/update-artifact-ci/dummy.exe -Sha256Path ./runtime/update-artifact-ci/dummy.exe.sha256 -CacheRoot ./runtime/update-cache-ci -ValidateOnly
 
-      - name: Validate update manifest
-        run: python -m json.tool config/msc-update-manifest.json >/dev/null
+      - name: Validate Linux and Unraid deployment scripts
+        run: |
+          bash -n ops/auto-update/deploy-main.sh
+          bash -n ops/auto-update/check-main.sh
+          bash -n deploy/unraid/bootstrap.sh
+          bash -n deploy/unraid/backup.sh
+          bash ops/auto-update/deploy-main.sh --validate-only
+          bash ops/auto-update/check-main.sh --validate-only
+          MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only
+
+      - name: Validate update and remote manifests
+        run: |
+          python -m json.tool config/msc-update-manifest.json >/dev/null
+          python -m json.tool deploy/unraid/tailscale/serve.json >/dev/null
 
       - name: Run ingest and Control Center tests
         run: |
           python -m unittest discover -s tests/ingest -p "test_*.py" -v
-          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime tests.test_curiosity_fabric tests.test_conflict_fabric tests.test_decision_matrix tests.test_homeostasis_fabric tests.test_homeostasis_runtime -v
+          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime tests.test_curiosity_fabric tests.test_conflict_fabric tests.test_decision_matrix tests.test_homeostasis_fabric tests.test_homeostasis_runtime tests.test_skill_fabric tests.test_portable_deployment -v
 
-      - name: Validate Compose model
-        run: docker compose config >/tmp/msc-compose.yml
+      - name: Validate Compose models
+        run: |
+          docker compose config >/tmp/msc-compose.yml
+          docker compose --env-file deploy/unraid/.env.example -f deploy/unraid/compose.yml config >/tmp/msc-unraid-compose.yml
 
       - name: Build ingest image
         run: docker build -f docker/msc-ingest/Dockerfile -t msc-ingest-node:test .

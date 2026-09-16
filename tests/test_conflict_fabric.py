@@ -2,8 +2,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from services.fabric.msc_attention_fabric import AttentionFabricStore
+from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
+from services.fabric.msc_cognitive_runtime import CognitiveRuntimeCoordinator
 from services.fabric.msc_conflict_fabric import ConflictResolutionStore
+from services.fabric.msc_curiosity_fabric import CuriosityFabricStore
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
+from services.fabric.msc_logic_rules import LogicRuleStore
+from services.fabric.msc_memory_fabric import MemoryFabricStore
 
 
 class ConflictResolutionTests(unittest.TestCase):
@@ -72,6 +78,32 @@ class ConflictResolutionTests(unittest.TestCase):
         self.assertFalse(state["safety"]["automatic_winner_selection"])
         self.assertFalse(state["safety"]["world_model_mutation"])
         self.assertFalse(state["safety"]["external_execution"])
+
+    def test_runtime_routes_conflict_into_attention_without_auto_resolution(self):
+        root = Path(self.tmp.name)
+        logic = LogicRuleStore(root / "logic.sqlite3")
+        logic.create_rule(
+            name="Conflicting risk claim",
+            when=[{"fact": "conflict_trigger", "op": "eq", "value": True}],
+            then={"risk_level": "high"},
+            priority=80,
+        )
+        memory = MemoryFabricStore(root / "memory.sqlite3", self.fabric)
+        cycles = CognitiveCycleEngine(root / "cycles.sqlite3", self.fabric, logic, memory)
+        attention = AttentionFabricStore(root / "attention.sqlite3", self.fabric)
+        curiosity = CuriosityFabricStore(root / "curiosity.sqlite3", self.fabric)
+        runtime = CognitiveRuntimeCoordinator(cycles, attention, curiosity, self.conflicts)
+        result = runtime.run(
+            goal="Evaluate conflicting risk evidence",
+            observations={"conflict_trigger": True, "risk_level": "low"},
+        )
+        self.assertGreaterEqual(result["conflicts"]["count"], 1)
+        self.assertFalse(result["cycle"]["conflict_winner_selected_automatically"])
+        unresolved = " ".join(result["attention"]["unresolved"])
+        self.assertIn("Conflicting evidence", unresolved)
+        state = runtime.state()
+        self.assertGreaterEqual(state["summary"]["conflicts"]["open"], 1)
+        self.assertFalse(state["safety"]["conflict_auto_resolution"])
 
 
 if __name__ == "__main__":

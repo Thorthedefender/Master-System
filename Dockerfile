@@ -6,4 +6,4 @@ RUN mkdir -p /data
 EXPOSE 8000
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=3).read()"
-CMD ["python","server_attention_integrated.py"]
+CMD ["python","server_runtime.py"]

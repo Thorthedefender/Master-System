@@ -23,6 +23,7 @@ services:
       MSC_REMOTE_PUBLIC: "${MSC_REMOTE_PUBLIC:-false}"
       MSC_CONNECTOR_INTERNAL_URL: "http://msc-secure-connector:8443"
       MSC_CONNECTOR_INTERNAL_TOKEN: "${MSC_CONNECTOR_INTERNAL_TOKEN}"
+      MSC_REQUIRE_CONNECTOR_ADMIN_ROLE: "true"
     volumes:
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/master:/data"
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state:/update-state:ro"

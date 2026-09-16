@@ -3,13 +3,14 @@
 
 The existing Master runtime remains authoritative for its own state. This layer
 adds dedicated UI surfaces and explicit HTTP service boundaries, including a
-Master-owned persistent cognitive-fabric graph used by the Learning, Logic,
-Memory, Planning and related fabric interfaces.
+Master-owned persistent cognitive-fabric graph, a safe data-only Logic Fabric
+rule engine, and a bounded cognitive-cycle coordinator.
 
 Cross-service proxies never open service databases or downstream volumes.
 Runtime deployment remains host-side; client binaries exposed here are
 read-only files pre-staged and hash-verified by the Windows update staging
-script.
+script. Cognitive cycles produce candidate state only and never execute an
+external action.
 """
 from __future__ import annotations
 
@@ -23,7 +24,9 @@ from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 import server as master
+from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
 from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
+from services.fabric.msc_logic_rules import LogicRuleStore
 
 
 ROOT = Path(__file__).resolve().parent
@@ -37,6 +40,7 @@ PEOPLE_PAGE = master.WEB / "routes" / "master" / "people" / "index.html"
 HANDOFF_LAB_PAGE = master.WEB / "routes" / "master" / "handoff-lab" / "index.html"
 UPDATES_PAGE = master.WEB / "routes" / "master" / "updates" / "index.html"
 FABRICS_PAGE = master.WEB / "routes" / "master" / "fabrics" / "index.html"
+BRAIN_PAGE = master.WEB / "routes" / "master" / "brain" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
 UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "config" / "msc-update-manifest.json")))
 UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
@@ -48,6 +52,8 @@ CLIENT_TYPES = {
     "android": ("application/vnd.android.package-archive", ".apk"),
 }
 FABRIC_STORE = CognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
+LOGIC_STORE = LogicRuleStore(master.STATE_DIR / "logic-fabric.sqlite3")
+CYCLE_ENGINE = CognitiveCycleEngine(master.STATE_DIR / "cognitive-cycles.sqlite3", FABRIC_STORE, LOGIC_STORE)
 
 
 def _read_json(path: Path) -> dict | None:
@@ -199,6 +205,33 @@ class H(master.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "fabric_runtime_error", "detail": str(exc)})
 
+    def _brain_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/brain/cycle":
+                observations = body.get("observations") or {}
+                constraints = body.get("constraints") or []
+                result = CYCLE_ENGINE.run(goal=body.get("goal"), observations=observations, constraints=constraints)
+            elif route == "/api/brain/feedback":
+                result = CYCLE_ENGINE.feedback(
+                    cycle_id=body.get("cycle_id"), outcome=body.get("outcome"),
+                    score=float(body.get("score", 0)), notes=body.get("notes") or "",
+                )
+            elif route == "/api/logic/rules":
+                result = LOGIC_STORE.create_rule(
+                    name=body.get("name"), when=body.get("when"), then=body.get("then"),
+                    priority=int(body.get("priority", 50)), notes=body.get("notes") or "",
+                )
+            elif route == "/api/logic/rules/toggle":
+                result = LOGIC_STORE.set_enabled(body.get("rule_id"), bool(body.get("enabled")))
+            else:
+                return self.json(404, {"ok": False, "error": "brain_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_brain_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "brain_runtime_error", "detail": str(exc)})
+
     def _send_client_download(self, platform: str) -> None:
         info = _client_artifact(platform)
         if not info.get("available"):
@@ -280,6 +313,8 @@ class H(master.H):
             return self._send_file(UPDATES_PAGE, "text/html; charset=utf-8")
         if route == "/master/fabrics":
             return self._send_file(FABRICS_PAGE, "text/html; charset=utf-8")
+        if route == "/master/brain":
+            return self._send_file(BRAIN_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/api/fabric/state":
             query = parse_qs(parsed.query)
             try:
@@ -288,6 +323,10 @@ class H(master.H):
                 return self.json(200, FABRIC_STORE.snapshot(event_limit=event_limit, memory_limit=memory_limit))
             except ValueError as exc:
                 return self.json(400, {"ok": False, "error": "invalid_fabric_query", "detail": str(exc)})
+        if parsed.path == "/api/logic/state":
+            return self.json(200, LOGIC_STORE.state())
+        if parsed.path == "/api/brain/state":
+            return self.json(200, CYCLE_ENGINE.state())
         if parsed.path == "/api/update/status":
             return self.json(200, _update_status_payload())
         if route.startswith("/api/update/download/"):
@@ -305,8 +344,11 @@ class H(master.H):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        route = parsed.path.rstrip("/")
         if parsed.path.startswith("/api/fabric/"):
-            return self._fabric_post(parsed.path.rstrip("/"))
+            return self._fabric_post(route)
+        if parsed.path.startswith("/api/brain/") or parsed.path.startswith("/api/logic/"):
+            return self._brain_post(route)
         if parsed.path.startswith("/api/ingest"):
             return self._proxy("POST", INGEST_UPSTREAM, label="ingest", allow_body=True)
         if parsed.path.startswith("/api/sandbox"):
@@ -319,6 +361,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("MASTER_PORT", "8000"))
     print(f"Master System: http://{host}:{port}/master")
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
+    print(f"Brain Center: http://{host}:{port}/master/brain")
     print(f"Cognitive Fabrics: http://{host}:{port}/master/fabrics")
     print(f"Node Inspector: http://{host}:{port}/master/node?node=master")
     print(f"Control UI: http://{host}:{port}/master/control")

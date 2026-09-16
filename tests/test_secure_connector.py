@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import base64
+import tempfile
+import unittest
+from pathlib import Path
+
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+from services.connector.msc_secure_connector import ConnectorStore
+
+
+def b64e(value: bytes) -> str:
+    return base64.urlsafe_b64encode(value).decode("ascii").rstrip("=")
+
+
+class SecureConnectorTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = ConnectorStore(Path(self.tmp.name) / "connector.sqlite3", "x" * 64)
+        self.private_key = ec.generate_private_key(ec.SECP256R1())
+        self.public_der = self.private_key.public_key().public_bytes(
+            serialization.Encoding.DER,
+            serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def enroll(self, device_class="desktop", requested_role="owner_admin"):
+        issued = self.store.issue_enrollment(label="test device", requested_role=requested_role)
+        request = self.store.request_enrollment(
+            token=issued["enrollment_token"],
+            device_name="Test Device",
+            device_class=device_class,
+            algorithm="ecdsa-p256-sha256",
+            public_key_spki_b64=b64e(self.public_der),
+            remote_addr="127.0.0.1",
+        )
+        device_id = request["device"]["device_id"]
+        self.assertEqual(request["device"]["status"], "pending")
+        self.assertFalse(request["private_key_received_by_server"])
+        self.store.approve_device(device_id, requested_role)
+        return device_id
+
+    def authenticate(self, device_id):
+        challenge = self.store.create_challenge(device_id, "127.0.0.1")
+        signature = self.private_key.sign(
+            challenge["message"].encode("utf-8"),
+            ec.ECDSA(hashes.SHA256()),
+        )
+        verified = self.store.verify_challenge(
+            challenge["challenge_id"], b64e(signature), "127.0.0.1"
+        )
+        return challenge, verified
+
+    def test_enrollment_challenge_and_session(self):
+        device_id = self.enroll()
+        challenge, verified = self.authenticate(device_id)
+        self.assertEqual(verified["device"]["device_id"], device_id)
+        self.assertEqual(verified["device"]["role"], "owner_admin")
+        self.assertTrue(verified["native_session_token"])
+        session = self.store.authenticate_session(verified["native_session_token"], "127.0.0.1")
+        self.assertIsNotNone(session)
+        self.assertEqual(session["device_id"], device_id)
+        self.assertEqual(session["channel"], "native")
+        with self.assertRaises(PermissionError):
+            self.store.verify_challenge(challenge["challenge_id"], "bad", "127.0.0.1")
+
+    def test_bad_signature_is_rejected_without_consuming_challenge(self):
+        device_id = self.enroll()
+        challenge = self.store.create_challenge(device_id)
+        other_key = ec.generate_private_key(ec.SECP256R1())
+        bad_sig = other_key.sign(challenge["message"].encode(), ec.ECDSA(hashes.SHA256()))
+        with self.assertRaises(PermissionError):
+            self.store.verify_challenge(challenge["challenge_id"], b64e(bad_sig))
+        good_sig = self.private_key.sign(challenge["message"].encode(), ec.ECDSA(hashes.SHA256()))
+        verified = self.store.verify_challenge(challenge["challenge_id"], b64e(good_sig))
+        self.assertTrue(verified["ok"])
+
+    def test_one_time_enrollment_token_and_unique_key(self):
+        issued = self.store.issue_enrollment(label="phone", requested_role="owner_mobile")
+        first = self.store.request_enrollment(
+            token=issued["enrollment_token"], device_name="Phone", device_class="mobile",
+            algorithm="ecdsa-p256-sha256", public_key_spki_b64=b64e(self.public_der)
+        )
+        self.assertEqual(first["device"]["role"], "owner_mobile")
+        with self.assertRaises(ValueError):
+            self.store.request_enrollment(
+                token=issued["enrollment_token"], device_name="Clone", device_class="mobile",
+                algorithm="ecdsa-p256-sha256", public_key_spki_b64=b64e(self.public_der)
+            )
+
+    def test_revocation_invalidates_sessions(self):
+        device_id = self.enroll()
+        _, verified = self.authenticate(device_id)
+        self.assertIsNotNone(self.store.authenticate_session(verified["native_session_token"]))
+        self.store.revoke_device(device_id)
+        self.assertIsNone(self.store.authenticate_session(verified["native_session_token"]))
+        with self.assertRaises(PermissionError):
+            self.store.create_challenge(device_id)
+
+    def test_notifications_are_filtered_and_acknowledged(self):
+        device_id = self.enroll()
+        _, verified = self.authenticate(device_id)
+        session = self.store.authenticate_session(verified["native_session_token"])
+        self.store.create_notification({"title": "Admin alert", "severity": "warning", "target_role": "owner_admin"})
+        self.store.create_notification({"title": "Mobile only", "severity": "info", "target_role": "owner_mobile"})
+        items = self.store.notifications_for(session)
+        self.assertEqual([x["title"] for x in items], ["Admin alert"])
+        ack = self.store.acknowledge_notification(items[0]["notification_id"], session)
+        self.assertTrue(ack["ok"])
+        refreshed = self.store.notifications_for(session)
+        self.assertIsNotNone(refreshed[0]["acknowledged_at"])
+
+    def test_admin_state_never_exposes_public_key_or_session_token_hash(self):
+        device_id = self.enroll()
+        self.authenticate(device_id)
+        state = self.store.admin_state()
+        self.assertEqual(state["summary"]["devices"], 1)
+        serialized = repr(state)
+        self.assertNotIn("public_key_spki_b64", serialized)
+        self.assertNotIn("token_hash", serialized)
+        self.assertFalse(state["security"]["private_keys_stored"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -8,7 +8,7 @@
     "${TS_CERT_DOMAIN}:443": {
       "Handlers": {
         "/": {
-          "Proxy": "http://master-system:8000"
+          "Proxy": "http://msc-secure-connector:8443"
         }
       }
     }

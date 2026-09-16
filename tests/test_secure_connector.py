@@ -8,7 +8,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from services.connector.msc_secure_connector import ConnectorStore
+from services.connector.msc_secure_connector_service import ConnectorStore
 
 
 def b64e(value: bytes) -> str:

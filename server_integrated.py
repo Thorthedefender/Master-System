@@ -2,25 +2,14 @@
 """Master System runtime with cross-system Control Center wiring.
 
 The existing Master runtime remains authoritative for its own state. This layer
-adds dedicated UI surfaces and explicit HTTP service proxies:
+adds dedicated UI surfaces and explicit HTTP service boundaries, including a
+Master-owned persistent cognitive-fabric graph used by the Learning, Logic,
+Memory, Planning and related fabric interfaces.
 
-- /master/dashboard serves the live operational dashboard.
-- /master/node serves reusable per-node live inspectors.
-- /master/control serves a basic Master + ingest system control page.
-- /master/ingest serves the ingest review/delivery Control Center.
-- /master/people serves staged person-routing metadata.
-- /master/handoff-lab serves the non-authoritative receipt sandbox view.
-- /master/updates serves the runtime/client Update Center.
-- /api/update/status reports host updater state and staged native-client builds.
-- /api/update/download/{desktop|android} serves a specifically staged build.
-- /api/ingest/* proxies to the internal ingest node.
-- /api/sandbox/* proxies to the isolated receipt sandbox.
-- /fixtures/msc-ingest-control-center-v1.json supports offline UI development.
-
-The proxies never open service databases or downstream volumes. Cross-service
-communication stays on HTTP boundaries. Runtime deployment remains host-side;
-client binaries exposed here are read-only files pre-staged and hash-verified by
-the Windows update staging script.
+Cross-service proxies never open service databases or downstream volumes.
+Runtime deployment remains host-side; client binaries exposed here are
+read-only files pre-staged and hash-verified by the Windows update staging
+script.
 """
 from __future__ import annotations
 
@@ -30,10 +19,11 @@ from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 import server as master
+from services.fabric.msc_cognitive_fabric import CognitiveFabricStore
 
 
 ROOT = Path(__file__).resolve().parent
@@ -46,6 +36,7 @@ INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
 PEOPLE_PAGE = master.WEB / "routes" / "master" / "people" / "index.html"
 HANDOFF_LAB_PAGE = master.WEB / "routes" / "master" / "handoff-lab" / "index.html"
 UPDATES_PAGE = master.WEB / "routes" / "master" / "updates" / "index.html"
+FABRICS_PAGE = master.WEB / "routes" / "master" / "fabrics" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
 UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "config" / "msc-update-manifest.json")))
 UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
@@ -56,6 +47,7 @@ CLIENT_TYPES = {
     "desktop": ("application/vnd.microsoft.portable-executable", ".exe"),
     "android": ("application/vnd.android.package-archive", ".apk"),
 }
+FABRIC_STORE = CognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
 
 
 def _read_json(path: Path) -> dict | None:
@@ -152,6 +144,61 @@ class H(master.H):
         self.end_headers()
         self.wfile.write(raw)
 
+    def _body_json(self, max_bytes: int = master.MAX_BODY) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError as exc:
+            raise ValueError("invalid Content-Length") from exc
+        if length < 0 or length > max_bytes:
+            raise ValueError("request body too large")
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            value = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("invalid JSON body") from exc
+        if not isinstance(value, dict):
+            raise ValueError("JSON body must be an object")
+        return value
+
+    def _fabric_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/fabric/pulse":
+                result = FABRIC_STORE.pulse(
+                    body.get("source"), body.get("target"),
+                    strength=float(body.get("strength", 0.65)),
+                    kind=str(body.get("kind") or "signal"),
+                    payload=body.get("payload") if isinstance(body.get("payload"), dict) else {},
+                )
+            elif route == "/api/fabric/learn":
+                tags = body.get("tags") or []
+                if isinstance(tags, str):
+                    tags = [x.strip() for x in tags.split(",") if x.strip()]
+                if not isinstance(tags, list):
+                    raise ValueError("tags must be a list or comma-separated string")
+                result = FABRIC_STORE.learn(
+                    subject=body.get("subject"), content=body.get("content"), tags=tags,
+                    importance=float(body.get("importance", 0.5)),
+                )
+            elif route == "/api/fabric/reason":
+                premises = body.get("premises") or []
+                if isinstance(premises, str):
+                    premises = [x.strip() for x in premises.splitlines() if x.strip()]
+                if not isinstance(premises, list):
+                    raise ValueError("premises must be a list or newline-separated string")
+                result = FABRIC_STORE.reason(
+                    goal=body.get("goal"), premises=premises, limit=int(body.get("limit", 8)),
+                )
+            elif route == "/api/fabric/reset-activation":
+                result = FABRIC_STORE.reset_activation()
+            else:
+                return self.json(404, {"ok": False, "error": "fabric_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_fabric_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "fabric_runtime_error", "detail": str(exc)})
+
     def _send_client_download(self, platform: str) -> None:
         info = _client_artifact(platform)
         if not info.get("available"):
@@ -204,15 +251,7 @@ class H(master.H):
         except HTTPError as exc:
             self._relay(exc.code, exc.headers.get("Content-Type"), exc.read())
         except (URLError, TimeoutError, OSError) as exc:
-            self.json(
-                502,
-                {
-                    "ok": False,
-                    "error": f"{label}_upstream_unavailable",
-                    "detail": str(exc),
-                    "upstream": upstream,
-                },
-            )
+            self.json(502, {"ok": False, "error": f"{label}_upstream_unavailable", "detail": str(exc), "upstream": upstream})
 
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
         self.send_response(status)
@@ -239,6 +278,16 @@ class H(master.H):
             return self._send_file(HANDOFF_LAB_PAGE, "text/html; charset=utf-8")
         if route == "/master/updates":
             return self._send_file(UPDATES_PAGE, "text/html; charset=utf-8")
+        if route == "/master/fabrics":
+            return self._send_file(FABRICS_PAGE, "text/html; charset=utf-8")
+        if parsed.path == "/api/fabric/state":
+            query = parse_qs(parsed.query)
+            try:
+                event_limit = int((query.get("event_limit") or [40])[0])
+                memory_limit = int((query.get("memory_limit") or [30])[0])
+                return self.json(200, FABRIC_STORE.snapshot(event_limit=event_limit, memory_limit=memory_limit))
+            except ValueError as exc:
+                return self.json(400, {"ok": False, "error": "invalid_fabric_query", "detail": str(exc)})
         if parsed.path == "/api/update/status":
             return self.json(200, _update_status_payload())
         if route.startswith("/api/update/download/"):
@@ -256,6 +305,8 @@ class H(master.H):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        if parsed.path.startswith("/api/fabric/"):
+            return self._fabric_post(parsed.path.rstrip("/"))
         if parsed.path.startswith("/api/ingest"):
             return self._proxy("POST", INGEST_UPSTREAM, label="ingest", allow_body=True)
         if parsed.path.startswith("/api/sandbox"):
@@ -268,6 +319,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("MASTER_PORT", "8000"))
     print(f"Master System: http://{host}:{port}/master")
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
+    print(f"Cognitive Fabrics: http://{host}:{port}/master/fabrics")
     print(f"Node Inspector: http://{host}:{port}/master/node?node=master")
     print(f"Control UI: http://{host}:{port}/master/control")
     print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")

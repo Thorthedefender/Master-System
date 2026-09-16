@@ -24,9 +24,9 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Compile ingest, sandbox, and Master integration modules
+      - name: Compile ingest, sandbox, fabric, and Master integration modules
         run: |
-          python -m compileall -q services/ingest services/sandbox
+          python -m compileall -q services/ingest services/sandbox services/fabric
           python -m py_compile server.py server_integrated.py
 
       - name: Check Control Center JavaScript syntax
@@ -40,6 +40,7 @@ jobs:
           node --check apps/master-system/web/assets/people.js
           node --check apps/master-system/web/assets/handoff-lab.js
           node --check apps/master-system/web/assets/updates.js
+          node --check apps/master-system/web/assets/fabrics.js
 
       - name: Validate auto-update scripts
         shell: pwsh
@@ -57,7 +58,9 @@ jobs:
         run: python -m json.tool config/msc-update-manifest.json >/dev/null
 
       - name: Run ingest and Control Center tests
-        run: python -m unittest discover -s tests/ingest -p "test_*.py" -v
+        run: |
+          python -m unittest discover -s tests/ingest -p "test_*.py" -v
+          python -m unittest tests.test_cognitive_fabric -v
 
       - name: Validate Compose model
         run: docker compose config >/tmp/msc-compose.yml

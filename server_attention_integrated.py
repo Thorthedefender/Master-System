@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Final MSC integrated runtime with Attention, Curiosity, and Conflict Resolution.
+"""Final MSC integrated cognitive runtime.
 
 This thin layer extends the existing integrated server instead of duplicating
 its ingest, memory, world-model, update, and Control Center boundaries. It adds
-active cognitive context, curiosity questions, and explicit evidence conflict
-tracking around the bounded Brain runtime.
+active cognitive context, curiosity questions, explicit evidence conflicts,
+and transparent Decision Evidence Matrices around the bounded Brain runtime.
 """
 from __future__ import annotations
 
@@ -18,9 +18,11 @@ from services.fabric.msc_attention_fabric import AttentionFabricStore
 from services.fabric.msc_cognitive_runtime import CognitiveRuntimeCoordinator
 from services.fabric.msc_conflict_fabric import ConflictResolutionStore
 from services.fabric.msc_curiosity_fabric import CuriosityFabricStore
+from services.fabric.msc_decision_matrix import DecisionEvidenceStore
 
 
 ATTENTION_PAGE = integrated.master.WEB / "routes" / "master" / "attention" / "index.html"
+DECISION_PAGE = integrated.master.WEB / "routes" / "master" / "decision" / "index.html"
 ATTENTION_STORE = AttentionFabricStore(
     integrated.master.STATE_DIR / "attention-fabric.sqlite3",
     integrated.FABRIC_STORE,
@@ -33,11 +35,16 @@ CONFLICT_STORE = ConflictResolutionStore(
     integrated.master.STATE_DIR / "conflict-resolution.sqlite3",
     integrated.FABRIC_STORE,
 )
+DECISION_STORE = DecisionEvidenceStore(
+    integrated.master.STATE_DIR / "decision-evidence.sqlite3",
+    integrated.FABRIC_STORE,
+)
 COGNITIVE_RUNTIME = CognitiveRuntimeCoordinator(
     integrated.CYCLE_ENGINE,
     ATTENTION_STORE,
     CURIOSITY_STORE,
     CONFLICT_STORE,
+    DECISION_STORE,
 )
 
 
@@ -127,15 +134,17 @@ class H(integrated.H):
                 ATTENTION_PAGE,
                 ["/assets/attention-curiosity.js", "/assets/attention-conflicts.js"],
             )
+        if route == "/master/decision":
+            return self._send_file(DECISION_PAGE, "text/html; charset=utf-8")
         if route == "/master/dashboard":
             return self._send_augmented_page(
                 integrated.DASHBOARD_PAGE,
-                ["/assets/dashboard-attention.js"],
+                ["/assets/dashboard-attention.js", "/assets/dashboard-decision.js"],
             )
         if route == "/master/brain":
             return self._send_augmented_page(
                 integrated.BRAIN_PAGE,
-                ["/assets/brain-attention.js"],
+                ["/assets/brain-attention.js", "/assets/brain-decision.js"],
             )
         if parsed.path == "/api/attention/state":
             return self.json(200, ATTENTION_STORE.state())
@@ -143,6 +152,8 @@ class H(integrated.H):
             return self.json(200, CURIOSITY_STORE.state())
         if parsed.path == "/api/conflicts/state":
             return self.json(200, CONFLICT_STORE.state())
+        if parsed.path == "/api/decision/state":
+            return self.json(200, DECISION_STORE.state())
         if parsed.path == "/api/brain/state":
             return self.json(200, COGNITIVE_RUNTIME.state())
         return super().do_GET()
@@ -164,6 +175,7 @@ if __name__ == "__main__":
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
     print(f"Brain Center: http://{host}:{port}/master/brain")
     print(f"Attention Center: http://{host}:{port}/master/attention")
+    print(f"Decision Center: http://{host}:{port}/master/decision")
     print(f"Memory Fabric: http://{host}:{port}/master/memory")
     print(f"World Model: http://{host}:{port}/master/world")
     print(f"Cognitive Fabrics: http://{host}:{port}/master/fabrics")

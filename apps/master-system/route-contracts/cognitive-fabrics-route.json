@@ -1,0 +1,71 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/fabrics",
+  "title": "MSC Cognitive Fabrics",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "Master System",
+  "parent_route": "/master/dashboard",
+  "runtime": {
+    "storage": "Master-owned SQLite cognitive-fabric database",
+    "api": [
+      "GET /api/fabric/state",
+      "POST /api/fabric/pulse",
+      "POST /api/fabric/learn",
+      "POST /api/fabric/reason",
+      "POST /api/fabric/reset-activation"
+    ],
+    "model": "persistent directed weighted graph with activation, memory, events, and deterministic associative reasoning"
+  },
+  "fabric_families": [
+    "input",
+    "control",
+    "memory",
+    "learning",
+    "reasoning",
+    "executive",
+    "context",
+    "output"
+  ],
+  "implemented_fabrics": [
+    "sensory",
+    "ingest",
+    "attention",
+    "salience",
+    "working_memory",
+    "episodic_memory",
+    "semantic_memory",
+    "knowledge",
+    "learning",
+    "logic",
+    "simulation",
+    "planning",
+    "goals",
+    "action",
+    "evaluation",
+    "timeline",
+    "identity",
+    "social",
+    "creativity",
+    "metacognition",
+    "safety",
+    "orchestration"
+  ],
+  "interaction_contract": [
+    "operator may inspect live node activation and graph connections",
+    "operator may create durable learning memories",
+    "operator may run transparent associative reasoning",
+    "operator may manually fire bounded graph signals",
+    "activation reset preserves durable memories and learned pathway weights"
+  ],
+  "safety_boundary": [
+    "fabric reasoning does not execute external actions",
+    "Action Fabric is representational until a separately approved executor boundary is wired",
+    "no connector mutation is performed",
+    "no downstream service database is opened",
+    "reasoning v1 is deterministic association and must not be presented as consciousness or human-equivalent cognition",
+    "future autonomous execution remains approval-gated"
+  ],
+  "public_facing": false
+}

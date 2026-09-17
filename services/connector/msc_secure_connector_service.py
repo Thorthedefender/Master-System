@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Canonical Secure Connector runtime store.
+"""Canonical Secure Connector runtime service.
 
 The protocol/server implementation lives in msc_secure_connector. This adapter
-keeps persistence writes explicit by column name and keeps cryptographic
-verification outside write transactions so a denied signature cannot deadlock
-audit persistence.
+keeps persistence writes explicit by column name, keeps cryptographic
+verification outside write transactions, and applies the deployable role to an
+explicit capability set before any request is proxied into MSC.
 """
 from __future__ import annotations
 
@@ -16,6 +16,33 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from services.connector import msc_secure_connector as core
+
+
+ROLE_CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "owner_admin": (
+        "msc.read",
+        "msc.write",
+        "connector.admin",
+        "notifications.read",
+        "notifications.ack",
+    ),
+    "owner_mobile": (
+        "msc.read",
+        "msc.mobile_actions",
+        "notifications.read",
+        "notifications.ack",
+    ),
+    "viewer": (
+        "msc.read",
+        "notifications.read",
+        "notifications.ack",
+    ),
+}
+
+
+def capabilities_for_role(role: str | None) -> list[str]:
+    """Return the complete, deterministic capability set for a device role."""
+    return list(ROLE_CAPABILITIES.get(str(role or "").strip(), ()))
 
 
 class ConnectorStore(core.ConnectorStore):
@@ -180,6 +207,7 @@ class ConnectorStore(core.ConnectorStore):
                 "device_name": current["device_name"],
                 "device_class": current["device_class"],
                 "role": current["role"],
+                "capabilities": capabilities_for_role(current["role"]),
                 "fingerprint_sha256": current["fingerprint_sha256"],
             },
             "native_session_token": native_token,
@@ -188,6 +216,51 @@ class ConnectorStore(core.ConnectorStore):
             "web_bootstrap_expires_at": now + self.bootstrap_ttl,
             "private_key_received_by_server": False,
         }
+
+    def authenticate_session(self, token: str | None,
+                             remote_addr: str | None = None) -> dict[str, Any] | None:
+        session = super().authenticate_session(token, remote_addr)
+        if session is not None:
+            session["capabilities"] = capabilities_for_role(session.get("role"))
+        return session
+
+    def admin_state(self, *, audit_limit: int = 100) -> dict[str, Any]:
+        state = super().admin_state(audit_limit=audit_limit)
+        for device in state.get("devices") or []:
+            if device:
+                device["capabilities"] = capabilities_for_role(device.get("role"))
+        state["capability_policy"] = {role: list(values) for role, values in ROLE_CAPABILITIES.items()}
+        state.setdefault("security", {})["authorization"] = "role-capability-map"
+        return state
+
+
+class H(core.H):
+    """Connector handler with fail-closed capability enforcement."""
+
+    @staticmethod
+    def _caps(session: dict[str, Any]) -> set[str]:
+        return set(session.get("capabilities") or capabilities_for_role(session.get("role")))
+
+    def role_allows_proxy(self, session: dict[str, Any], method: str, path: str) -> bool:
+        caps = self._caps(session)
+        method = str(method or "GET").upper()
+        path = str(path or "/")
+
+        # Connector administration is owner-admin only even though Master repeats
+        # the same check. The edge denies it before a request reaches the core.
+        if path == "/master/connector" or path.startswith("/api/connector-admin/"):
+            return "connector.admin" in caps
+
+        if method in {"GET", "HEAD"}:
+            return "msc.read" in caps
+
+        if "msc.write" in caps:
+            return True
+
+        if method == "POST" and "msc.mobile_actions" in caps:
+            return any(path.startswith(prefix) for prefix in self.server.mobile_post_prefixes)
+
+        return False
 
 
 def main() -> None:
@@ -198,8 +271,9 @@ def main() -> None:
     store = ConnectorStore(db_path, token)
     print(f"MSC Secure Connector: http://{host}:{port}")
     print("Device trust: ECDSA P-256 + SHA-256 SPKI fingerprints")
+    print("Authorization: explicit role capability map")
     core.ThreadingHTTPServer.allow_reuse_address = True
-    core.ConnectorServer((host, port), core.H, store).serve_forever()
+    core.ConnectorServer((host, port), H, store).serve_forever()
 
 
 if __name__ == "__main__":

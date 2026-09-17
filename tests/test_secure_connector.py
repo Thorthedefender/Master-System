@@ -8,7 +8,7 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from services.connector.msc_secure_connector_service import ConnectorStore
+from services.connector.msc_secure_connector_service import ConnectorStore, capabilities_for_role
 
 
 def b64e(value: bytes) -> str:
@@ -60,11 +60,13 @@ class SecureConnectorTests(unittest.TestCase):
         challenge, verified = self.authenticate(device_id)
         self.assertEqual(verified["device"]["device_id"], device_id)
         self.assertEqual(verified["device"]["role"], "owner_admin")
+        self.assertIn("connector.admin", verified["device"]["capabilities"])
         self.assertTrue(verified["native_session_token"])
         session = self.store.authenticate_session(verified["native_session_token"], "127.0.0.1")
         self.assertIsNotNone(session)
         self.assertEqual(session["device_id"], device_id)
         self.assertEqual(session["channel"], "native")
+        self.assertIn("msc.write", session["capabilities"])
         with self.assertRaises(PermissionError):
             self.store.verify_challenge(challenge["challenge_id"], "bad", "127.0.0.1")
 
@@ -91,6 +93,20 @@ class SecureConnectorTests(unittest.TestCase):
                 token=issued["enrollment_token"], device_name="Clone", device_class="mobile",
                 algorithm="ecdsa-p256-sha256", public_key_spki_b64=b64e(self.public_der)
             )
+
+    def test_role_capabilities_are_explicit_and_fail_closed(self):
+        admin = capabilities_for_role("owner_admin")
+        mobile = capabilities_for_role("owner_mobile")
+        viewer = capabilities_for_role("viewer")
+        unknown = capabilities_for_role("made-up-role")
+
+        self.assertIn("connector.admin", admin)
+        self.assertIn("msc.write", admin)
+        self.assertIn("msc.mobile_actions", mobile)
+        self.assertNotIn("msc.write", mobile)
+        self.assertNotIn("connector.admin", mobile)
+        self.assertEqual(viewer, ["msc.read", "notifications.read", "notifications.ack"])
+        self.assertEqual(unknown, [])
 
     def test_revocation_invalidates_sessions(self):
         device_id = self.enroll()
@@ -119,6 +135,8 @@ class SecureConnectorTests(unittest.TestCase):
         self.authenticate(device_id)
         state = self.store.admin_state()
         self.assertEqual(state["summary"]["devices"], 1)
+        self.assertIn("connector.admin", state["devices"][0]["capabilities"])
+        self.assertEqual(state["security"]["authorization"], "role-capability-map")
         serialized = repr(state)
         self.assertNotIn("public_key_spki_b64", serialized)
         self.assertNotIn("token_hash", serialized)

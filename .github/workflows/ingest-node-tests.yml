@@ -163,7 +163,21 @@ jobs:
           docker rm -f msc-connector-smoke master-system-smoke >/dev/null 2>&1 || true
           docker network rm msc-connector-smoke-net >/dev/null 2>&1 || true
           docker network create msc-connector-smoke-net >/dev/null
-          cleanup(){ docker rm -f msc-connector-smoke master-system-smoke >/dev/null 2>&1 || true; docker network rm msc-connector-smoke-net >/dev/null 2>&1 || true; }
+          cleanup(){
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo '::group::Secure Connector container logs'
+              docker logs msc-connector-smoke 2>&1 || true
+              echo '::endgroup::'
+              echo '::group::Master container logs'
+              docker logs master-system-smoke 2>&1 || true
+              echo '::endgroup::'
+              docker inspect msc-connector-smoke master-system-smoke 2>/dev/null || true
+            fi
+            docker rm -f msc-connector-smoke master-system-smoke >/dev/null 2>&1 || true
+            docker network rm msc-connector-smoke-net >/dev/null 2>&1 || true
+            exit "$rc"
+          }
           trap cleanup EXIT
           docker run -d --name master-system-smoke --network msc-connector-smoke-net --network-alias master-system \
             -e MSC_CONNECTOR_INTERNAL_URL=http://msc-secure-connector:8443 \
@@ -176,7 +190,7 @@ jobs:
             -e MSC_CONNECTOR_INTERNAL_TOKEN="$TOKEN" \
             msc-secure-connector:test >/dev/null
           MSC_TEST_INTERNAL_TOKEN="$TOKEN" python - <<'PY'
-          import base64, json, os, time, urllib.error, urllib.request
+          import base64, http.client, json, os, time, urllib.error, urllib.request
           from cryptography.hazmat.primitives import hashes, serialization
           from cryptography.hazmat.primitives.asymmetric import ec
 
@@ -191,15 +205,19 @@ jobs:
                   with urllib.request.urlopen(req, timeout=5) as r:
                       raw=r.read(); return r.status, json.loads(raw.decode() or '{}')
               except urllib.error.HTTPError as e:
-                  raw=e.read();
+                  raw=e.read()
                   try: payload=json.loads(raw.decode() or '{}')
                   except Exception: payload={}
                   return e.code,payload
+              except (urllib.error.URLError, http.client.RemoteDisconnected, ConnectionError, TimeoutError, OSError) as e:
+                  return 0, {'ok':False,'error':'transport_not_ready','detail':str(e)}
+          last=None
           for _ in range(50):
-              status,_=call('/health')
+              status,payload=call('/health')
               if status==200: break
+              last=(status,payload)
               time.sleep(.4)
-          else: raise SystemExit('connector never became healthy')
+          else: raise SystemExit(f'connector never became healthy: {last}')
           status,_=call('/msc')
           assert status==401, status
           ih={'X-MSC-Internal-Token':token}
@@ -221,7 +239,12 @@ jobs:
           status,verified=call('/api/connector/auth/verify','POST',{'challenge_id':challenge['challenge_id'],'signature_b64':b64(sig)})
           assert status==200, (status,verified)
           auth={'Authorization':'Bearer '+verified['native_session_token']}
-          status,remote=call('/api/remote/status',headers=auth)
+          remote=None
+          for _ in range(30):
+              status,remote=call('/api/remote/status',headers=auth)
+              if status==200: break
+              if status not in {0,502,503}: break
+              time.sleep(.25)
           assert status==200 and remote['stable_entrypoint']=='/msc', (status,remote)
           status,admin=call('/api/connector-admin/state',headers=auth)
           assert status==200 and admin['summary']['active_devices']==1, (status,admin)

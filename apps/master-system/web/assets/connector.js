@@ -40,6 +40,7 @@
           <strong>${esc(d.device_name)}</strong>
           <span>${esc(d.device_class)} · ${esc(d.role)} · ${esc(String(d.status).toUpperCase())}</span>
           <small class="fingerprint">${esc(d.fingerprint_sha256)}</small>
+          <small>Capabilities · ${esc((d.capabilities || []).join(' · ') || 'none')}</small>
           <small>Created ${esc(stamp(d.created_at))} · last seen ${esc(stamp(d.last_seen_at))}</small>
         </div><div class="actions">
           ${d.status === 'pending' ? `<button class="btn" data-approve="${esc(d.device_id)}" data-role="${esc(d.role)}">Approve</button>` : ''}

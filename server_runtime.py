@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 from http.server import ThreadingHTTPServer
 
 import server_attention_integrated as cognitive
+from services.notifications.msc_notification_router import NotificationRouter
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -28,6 +30,7 @@ DASHBOARD_SCRIPTS = [
     "/assets/dashboard-skills.js",
     "/assets/dashboard-remote.js",
 ]
+_NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
@@ -110,6 +113,87 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
         return 502, {"ok": False, "error": "connector_admin_unavailable", "detail": str(exc)}
 
 
+def notification_router() -> NotificationRouter:
+    global _NOTIFICATION_ROUTER
+    if _NOTIFICATION_ROUTER is None:
+        state_path = cognitive.integrated.master.STATE_DIR / "notification-fabric.json"
+        _NOTIFICATION_ROUTER = NotificationRouter(
+            state_path,
+            lambda payload: connector_admin_request("POST", "/internal/notifications", payload),
+        )
+    return _NOTIFICATION_ROUTER
+
+
+def _emit_async(**kwargs) -> None:
+    def worker() -> None:
+        try:
+            notification_router().emit(**kwargs)
+        except Exception as exc:
+            print(f"[notification-fabric] emit failed: {exc}", flush=True)
+    threading.Thread(target=worker, name="msc-notification-emit", daemon=True).start()
+
+
+def _host_notification_monitor(stop: threading.Event) -> None:
+    """Translate durable updater/deployer fault state into deduplicated alerts."""
+    router = notification_router()
+    update_root = cognitive.integrated.UPDATE_STATE_DIR
+    while not stop.is_set():
+        try:
+            checker = cognitive.integrated._read_json(update_root / "update-status.json") or {}
+            deploy = cognitive.integrated._read_json(update_root / "deploy-state.json") or {}
+
+            checker_status = str(checker.get("status") or "").upper()
+            checker_value = ":".join([
+                checker_status,
+                str(checker.get("local_sha") or ""),
+                str(checker.get("approved_sha") or ""),
+                str(checker.get("detail") or ""),
+            ])
+            if checker_status in {"ERROR", "DIVERGED", "BLOCKED_DIRTY"}:
+                severity = "critical" if checker_status == "ERROR" else "warning"
+                title = {
+                    "ERROR": "MSC update failed",
+                    "DIVERGED": "MSC update channel diverged",
+                    "BLOCKED_DIRTY": "MSC automatic update blocked",
+                }[checker_status]
+                router.emit(
+                    event_type=f"update.{checker_status.lower()}",
+                    severity=severity,
+                    title=title,
+                    body=str(checker.get("detail") or checker_status),
+                    entity_ref="runtime:update",
+                    payload={"status": checker_status, "local_sha": checker.get("local_sha"), "approved_sha": checker.get("approved_sha")},
+                    dedupe_key="runtime.update.problem",
+                    dedupe_value=checker_value,
+                )
+            elif checker_status:
+                router.remember("runtime.update.problem", checker_value)
+
+            deploy_status = str(deploy.get("status") or "").upper()
+            deploy_value = ":".join([
+                deploy_status,
+                str(deploy.get("deployed_sha") or ""),
+                str(deploy.get("deployed_at_utc") or ""),
+            ])
+            if deploy_status in {"ROLLED_BACK", "ROLLBACK_UNHEALTHY"}:
+                router.emit(
+                    event_type="deployment.rollback_unhealthy" if deploy_status == "ROLLBACK_UNHEALTHY" else "deployment.rolled_back",
+                    severity="critical" if deploy_status == "ROLLBACK_UNHEALTHY" else "warning",
+                    title="MSC rollback unhealthy" if deploy_status == "ROLLBACK_UNHEALTHY" else "MSC deployment rolled back",
+                    body=("Deployment failed and rollback did not restore Master health." if deploy_status == "ROLLBACK_UNHEALTHY"
+                          else "A deployment failed; MSC restored the previous tested runtime."),
+                    entity_ref="runtime:deployment",
+                    payload={"status": deploy_status, "deployed_sha": deploy.get("deployed_sha")},
+                    dedupe_key="runtime.deployment.problem",
+                    dedupe_value=deploy_value,
+                )
+            elif deploy_status:
+                router.remember("runtime.deployment.problem", deploy_value)
+        except Exception as exc:
+            print(f"[notification-fabric] host monitor error: {exc}", flush=True)
+        stop.wait(30)
+
+
 class H(cognitive.H):
     server_version = "MasterSystem/portable-runtime"
 
@@ -144,6 +228,56 @@ class H(cognitive.H):
             status, payload = connector_admin_request("POST", f"/internal/devices/{safe_id}/{action}", body)
             return self.json(status, payload)
         return self.json(404, {"ok": False, "error": "connector_admin_route_not_found"})
+
+    def _maybe_notify_proxy_response(self, status: int, content_type: str | None, raw: bytes) -> None:
+        if self.command != "POST" or not (200 <= int(status) < 300):
+            return
+        route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+        if route != "/api/ingest/upload" or "json" not in str(content_type or "application/json").lower():
+            return
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+            job = payload.get("job") or {}
+            job_id = str(job.get("id") or "")
+            disposition = str(job.get("disposition") or "").upper()
+            summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+            if not summary and isinstance(job.get("summary_json"), dict):
+                summary = job.get("summary_json")
+            source_name = str(job.get("source_name") or payload.get("filename") or "Ingest upload")
+            if not job_id:
+                return
+            if disposition == "REVIEW_REQUIRED":
+                count = summary.get("review_required_count")
+                body = f"{source_name} requires owner review" + (f" for {count} artifact(s)." if count is not None else ".")
+                _emit_async(
+                    event_type="ingest.review_required",
+                    severity="attention",
+                    title="Ingest review required",
+                    body=body,
+                    entity_ref=f"job:{job_id}",
+                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
+                    dedupe_key=f"ingest.job.{job_id}",
+                    dedupe_value=disposition,
+                )
+            elif disposition == "QUARANTINE":
+                count = summary.get("quarantine_count")
+                body = f"{source_name} was quarantined" + (f" with {count} artifact(s)." if count is not None else ".")
+                _emit_async(
+                    event_type="ingest.quarantined",
+                    severity="warning",
+                    title="Ingest item quarantined",
+                    body=body,
+                    entity_ref=f"job:{job_id}",
+                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
+                    dedupe_key=f"ingest.job.{job_id}",
+                    dedupe_value=disposition,
+                )
+        except Exception as exc:
+            print(f"[notification-fabric] ingest event parse failed: {exc}", flush=True)
+
+    def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
+        self._maybe_notify_proxy_response(status, content_type, raw)
+        return super()._relay(status, content_type, raw)
 
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
@@ -183,4 +317,10 @@ if __name__ == "__main__":
     print(f"Remote access: http://{host}:{port}/master/remote")
     print(f"Secure Connector admin: http://{host}:{port}/master/connector")
     print(f"Notifications: http://{host}:{port}/master/notifications")
-    ThreadingHTTPServer((host, port), H).serve_forever()
+    stop = threading.Event()
+    monitor = threading.Thread(target=_host_notification_monitor, args=(stop,), name="msc-host-notification-monitor", daemon=True)
+    monitor.start()
+    try:
+        ThreadingHTTPServer((host, port), H).serve_forever()
+    finally:
+        stop.set()

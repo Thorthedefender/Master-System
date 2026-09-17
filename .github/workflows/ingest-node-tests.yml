@@ -44,6 +44,7 @@ jobs:
           node --check apps/master-system/web/assets/dashboard-skills.js
           node --check apps/master-system/web/assets/dashboard-remote.js
           node --check apps/master-system/web/assets/connector.js
+          node --check apps/master-system/web/assets/notifications.js
           node --check apps/master-system/web/assets/node.js
           node --check apps/master-system/web/assets/node-visuals.js
           node --check apps/master-system/web/assets/people.js
@@ -211,6 +212,11 @@ jobs:
                   return e.code,payload
               except (urllib.error.URLError, http.client.RemoteDisconnected, ConnectionError, TimeoutError, OSError) as e:
                   return 0, {'ok':False,'error':'transport_not_ready','detail':str(e)}
+          def text_call(path, headers=None):
+              req=urllib.request.Request(base+path, headers={'Accept':'text/html', **(headers or {})}, method='GET')
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as r: return r.status, r.read().decode('utf-8')
+              except urllib.error.HTTPError as e: return e.code, e.read().decode('utf-8', errors='replace')
           last=None
           for _ in range(50):
               status,payload=call('/health')
@@ -238,6 +244,7 @@ jobs:
           sig=private.sign(challenge['message'].encode(),ec.ECDSA(hashes.SHA256()))
           status,verified=call('/api/connector/auth/verify','POST',{'challenge_id':challenge['challenge_id'],'signature_b64':b64(sig)})
           assert status==200, (status,verified)
+          assert 'connector.admin' in verified['device']['capabilities'], verified
           auth={'Authorization':'Bearer '+verified['native_session_token']}
           remote=None
           for _ in range(30):
@@ -250,5 +257,17 @@ jobs:
           assert status==200 and admin['summary']['active_devices']==1, (status,admin)
           status,meta=call('/api/connector/me',headers=auth)
           assert status==200 and meta['session']['role']=='owner_admin', (status,meta)
-          print('Secure Connector 401 -> enroll -> approve -> challenge -> signature -> authenticated Master proxy verified')
+          assert 'msc.write' in meta['session']['capabilities'] and 'connector.admin' in meta['session']['capabilities'], meta
+          status,page=text_call('/master/notifications',auth)
+          assert status==200 and 'Notification Center' in page, (status,page[:200])
+          status,queued=call('/api/connector-admin/notifications','POST',{
+              'event_type':'ci.smoke','severity':'warning','title':'Connector smoke notice','body':'notification relay verified','target_role':'owner_admin'
+          },auth)
+          assert status==201, (status,queued)
+          status,inbox=call('/api/connector/notifications?limit=10',headers=auth)
+          assert status==200 and any(x['title']=='Connector smoke notice' for x in inbox['items']), (status,inbox)
+          notice=next(x for x in inbox['items'] if x['title']=='Connector smoke notice')
+          status,acked=call(f"/api/connector/notifications/{notice['notification_id']}/ack",'POST',{},auth)
+          assert status==200 and acked['ok'], (status,acked)
+          print('Secure Connector auth, capability enforcement, Notification Center, queue, delivery, and acknowledgment verified')
           PY

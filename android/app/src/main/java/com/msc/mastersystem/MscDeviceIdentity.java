@@ -159,4 +159,14 @@ public final class MscDeviceIdentity {
             java.net.URLEncoder.encode(code, "UTF-8") + "&next=%2Fmsc";
         return new AuthResult(bootstrap, verified.optString("native_session_token", ""), verified.optJSONObject("device"));
     }
+
+    public JSONObject notifications(String serverUrl, String bearer, int limit) throws Exception {
+        int safeLimit = Math.max(1, Math.min(100, limit));
+        return request(
+            apiRoot(serverUrl) + "/api/connector/notifications?limit=" + safeLimit,
+            "GET",
+            null,
+            bearer
+        );
+    }
 }

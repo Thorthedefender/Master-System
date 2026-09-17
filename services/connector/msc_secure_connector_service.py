@@ -2,8 +2,9 @@
 """Canonical Secure Connector runtime store.
 
 The protocol/server implementation lives in msc_secure_connector. This adapter
-keeps the persistence write explicit by column name so schema additions cannot
-silently shift enrollment data.
+keeps persistence writes explicit by column name and keeps cryptographic
+verification outside write transactions so a denied signature cannot deadlock
+audit persistence.
 """
 from __future__ import annotations
 
@@ -11,7 +12,7 @@ import os
 import uuid
 from typing import Any
 
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
 from services.connector import msc_secure_connector as core
@@ -83,6 +84,109 @@ class ConnectorStore(core.ConnectorStore):
         return {
             "ok": True, "schema": core.SCHEMA, "device": self.get_device(device_id),
             "approval_required": True, "private_key_received_by_server": False,
+        }
+
+    def verify_challenge(self, challenge_id: str, signature_b64: str,
+                         remote_addr: str | None = None) -> dict[str, Any]:
+        """Verify cryptography before taking the write lock, then consume atomically.
+
+        A failed signature must leave the challenge reusable until it expires. The
+        original implementation audited the denied signature while an IMMEDIATE
+        SQLite transaction was still open, which could self-deadlock on the audit
+        connection. This implementation has a read/verify phase followed by a
+        short atomic consume phase that revalidates state against races.
+        """
+        now = core._now_epoch()
+        challenge_id = str(challenge_id or "")
+
+        with self._connect() as con:
+            row = con.execute(
+                "SELECT c.*,d.public_key_spki_b64,d.status,d.role,d.fingerprint_sha256,d.device_name,d.device_class "
+                "FROM challenges c JOIN devices d ON d.device_id=c.device_id WHERE c.challenge_id=?",
+                (challenge_id,),
+            ).fetchone()
+
+        if row is None:
+            raise ValueError("challenge not found")
+        device_id = row["device_id"]
+        if row["status"] != "active":
+            raise PermissionError("device is not active")
+        if row["used_at"] is not None:
+            raise PermissionError("challenge already used")
+        if int(row["expires_at"]) < now:
+            raise PermissionError("challenge expired")
+
+        try:
+            spki = core._b64d(row["public_key_spki_b64"])
+            public_key = serialization.load_der_public_key(spki)
+            signature = core._b64d(signature_b64)
+            if not isinstance(public_key, ec.EllipticCurvePublicKey):
+                raise TypeError("unexpected public key type")
+            public_key.verify(
+                signature,
+                row["message"].encode("utf-8"),
+                ec.ECDSA(hashes.SHA256()),
+            )
+        except (core.InvalidSignature, ValueError, TypeError) as exc:
+            self._audit(
+                "AUTH_VERIFY_FAILED", device_id=device_id, remote_addr=remote_addr,
+                result="denied", detail={"challenge_id": challenge_id},
+            )
+            raise PermissionError("signature verification failed") from exc
+
+        now = core._now_epoch()
+        with self._lock, self._connect() as con:
+            con.execute("BEGIN IMMEDIATE")
+            current = con.execute(
+                "SELECT c.*,d.status,d.role,d.fingerprint_sha256,d.device_name,d.device_class "
+                "FROM challenges c JOIN devices d ON d.device_id=c.device_id WHERE c.challenge_id=?",
+                (challenge_id,),
+            ).fetchone()
+            if current is None:
+                raise ValueError("challenge not found")
+            if current["status"] != "active":
+                raise PermissionError("device is not active")
+            if current["used_at"] is not None:
+                raise PermissionError("challenge already used")
+            if int(current["expires_at"]) < now:
+                raise PermissionError("challenge expired")
+
+            con.execute("UPDATE challenges SET used_at=? WHERE challenge_id=?", (now, challenge_id))
+            native_token = core.secrets.token_urlsafe(40)
+            session_id = str(uuid.uuid4())
+            con.execute(
+                "INSERT INTO sessions VALUES(?,?,?,?,?,?,?,NULL)",
+                (
+                    session_id, core._sha256_text(native_token), device_id, "native", now,
+                    now + self.session_ttl, now,
+                ),
+            )
+            bootstrap_code = core.secrets.token_urlsafe(32)
+            con.execute(
+                "INSERT INTO web_bootstraps VALUES(?,?,?,?,NULL)",
+                (core._sha256_text(bootstrap_code), device_id, now, now + self.bootstrap_ttl),
+            )
+            con.execute("UPDATE devices SET last_seen_at=? WHERE device_id=?", (now, device_id))
+
+        self._audit(
+            "AUTH_VERIFY_OK", device_id=device_id, remote_addr=remote_addr,
+            detail={"challenge_id": challenge_id, "session_id": session_id},
+        )
+        return {
+            "ok": True,
+            "schema": core.AUTH_SCHEMA,
+            "device": {
+                "device_id": device_id,
+                "device_name": current["device_name"],
+                "device_class": current["device_class"],
+                "role": current["role"],
+                "fingerprint_sha256": current["fingerprint_sha256"],
+            },
+            "native_session_token": native_token,
+            "native_session_expires_at": now + self.session_ttl,
+            "web_bootstrap_code": bootstrap_code,
+            "web_bootstrap_expires_at": now + self.bootstrap_ttl,
+            "private_key_received_by_server": False,
         }
 
 

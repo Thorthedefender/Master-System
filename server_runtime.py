@@ -20,6 +20,7 @@ import server_attention_integrated as cognitive
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
 CONNECTOR_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "connector" / "index.html"
+NOTIFICATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "notifications" / "index.html"
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
     "/assets/dashboard-decision.js",
@@ -151,6 +152,8 @@ class H(cognitive.H):
             return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, DASHBOARD_SCRIPTS)
         if route == "/master/remote":
             return self._send_file(REMOTE_PAGE, "text/html; charset=utf-8")
+        if route == "/master/notifications":
+            return self._send_file(NOTIFICATIONS_PAGE, "text/html; charset=utf-8")
         if route == "/master/connector":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
@@ -179,4 +182,5 @@ if __name__ == "__main__":
     print(f"Dashboard: http://{host}:{port}/master/dashboard")
     print(f"Remote access: http://{host}:{port}/master/remote")
     print(f"Secure Connector admin: http://{host}:{port}/master/connector")
+    print(f"Notifications: http://{host}:{port}/master/notifications")
     ThreadingHTTPServer((host, port), H).serve_forever()

@@ -1,13 +1,16 @@
 package com.msc.mastersystem;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -40,6 +43,7 @@ public class MainActivity extends Activity {
     private static final String KEY_URL = "server_url";
     private static final String DEFAULT_URL = "http://192.168.1.195:8010/msc";
     private static final int FILE_CHOOSER_REQUEST = 1207;
+    private static final int NOTIFICATION_PERMISSION_REQUEST = 1208;
 
     private WebView webView;
     private ProgressBar progress;
@@ -47,6 +51,7 @@ public class MainActivity extends Activity {
     private TextView updateStatus;
     private SharedPreferences prefs;
     private boolean mainFrameFailed = false;
+    private boolean openNotificationsAfterConnect = false;
     private ValueCallback<Uri[]> pendingFileCallback;
     private MscDeviceIdentity deviceIdentity;
     private String nativeSessionToken = "";
@@ -55,12 +60,22 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        openNotificationsAfterConnect = getIntent() != null && getIntent().getBooleanExtra("open_notifications", false);
+        MscNotificationJobService.ensureChannel(this);
+        MscNotificationJobService.schedule(this);
+        requestNotificationPermissionIfNeeded();
         try { deviceIdentity = new MscDeviceIdentity(this, prefs); }
         catch (Exception e) { deviceIdentity = null; }
         setContentView(buildUi());
         String saved = prefs.getString(KEY_URL, "");
         if (saved == null || saved.trim().isEmpty()) showServerDialog(true);
         else load(saved);
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATION_PERMISSION_REQUEST);
+        }
     }
 
     private View buildUi() {
@@ -89,6 +104,11 @@ public class MainActivity extends Activity {
         reload.setText("Reload");
         reload.setOnClickListener(v -> load(prefs.getString(KEY_URL, DEFAULT_URL)));
         bar.addView(reload);
+
+        Button alerts = new Button(this);
+        alerts.setText("Alerts");
+        alerts.setOnClickListener(v -> openNotificationCenter());
+        bar.addView(alerts);
 
         Button device = new Button(this);
         device.setText("Device");
@@ -156,6 +176,17 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView view, String url) {
                 if (!mainFrameFailed) status.setText("Connected · " + url.replace("http://", "").replace("https://", ""));
+                if (openNotificationsAfterConnect && !mainFrameFailed) {
+                    String path = Uri.parse(url).getPath();
+                    if (path != null && (path.equals("/msc") || path.startsWith("/master/"))) {
+                        if (!path.equals("/master/notifications")) {
+                            openNotificationsAfterConnect = false;
+                            view.loadUrl(notificationCenterPageUrl(prefs.getString(KEY_URL, DEFAULT_URL)));
+                        } else {
+                            openNotificationsAfterConnect = false;
+                        }
+                    }
+                }
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) { mainFrameFailed = true; status.setText("Connection failed · " + error.getDescription()); }
@@ -163,6 +194,23 @@ public class MainActivity extends Activity {
         });
         root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         return root;
+    }
+
+    private void openNotificationCenter() {
+        String server = prefs.getString(KEY_URL, "");
+        if (server == null || server.trim().isEmpty()) { showServerDialog(true); return; }
+        webView.loadUrl(notificationCenterPageUrl(server));
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra("open_notifications", false)) {
+            openNotificationsAfterConnect = true;
+            String server = prefs.getString(KEY_URL, "");
+            if (server != null && !server.trim().isEmpty()) load(server);
+        }
     }
 
     @Override
@@ -249,6 +297,7 @@ public class MainActivity extends Activity {
     }
     private String updateStatusUrl(String serverUrl) { return apiRoot(serverUrl) + "/api/update/status"; }
     private String updateCenterPageUrl(String serverUrl) { return apiRoot(serverUrl) + "/master/updates"; }
+    private String notificationCenterPageUrl(String serverUrl) { return apiRoot(serverUrl) + "/master/notifications"; }
 
     private int probeStatus(String url) {
         HttpURLConnection c = null;

@@ -94,6 +94,15 @@ class SecureConnectorTests(unittest.TestCase):
                 algorithm="ecdsa-p256-sha256", public_key_spki_b64=b64e(self.public_der)
             )
 
+    def test_enrollment_request_creates_owner_security_notification(self):
+        device_id = self.enroll()
+        _, verified = self.authenticate(device_id)
+        session = self.store.authenticate_session(verified["native_session_token"])
+        security = [x for x in self.store.notifications_for(session) if x["event_type"] == "security.device_enrollment_requested"]
+        self.assertEqual(len(security), 1)
+        self.assertEqual(security[0]["severity"], "attention")
+        self.assertIn("Verify fingerprint", security[0]["body"])
+
     def test_role_capabilities_are_explicit_and_fail_closed(self):
         admin = capabilities_for_role("owner_admin")
         mobile = capabilities_for_role("owner_mobile")
@@ -124,11 +133,16 @@ class SecureConnectorTests(unittest.TestCase):
         self.store.create_notification({"title": "Admin alert", "severity": "warning", "target_role": "owner_admin"})
         self.store.create_notification({"title": "Mobile only", "severity": "info", "target_role": "owner_mobile"})
         items = self.store.notifications_for(session)
-        self.assertEqual([x["title"] for x in items], ["Admin alert"])
-        ack = self.store.acknowledge_notification(items[0]["notification_id"], session)
+        titles = [x["title"] for x in items]
+        self.assertIn("Admin alert", titles)
+        self.assertIn("New MSC device awaiting approval", titles)
+        self.assertNotIn("Mobile only", titles)
+        admin_alert = next(x for x in items if x["title"] == "Admin alert")
+        ack = self.store.acknowledge_notification(admin_alert["notification_id"], session)
         self.assertTrue(ack["ok"])
         refreshed = self.store.notifications_for(session)
-        self.assertIsNotNone(refreshed[0]["acknowledged_at"])
+        refreshed_alert = next(x for x in refreshed if x["notification_id"] == admin_alert["notification_id"])
+        self.assertIsNotNone(refreshed_alert["acknowledged_at"])
 
     def test_admin_state_never_exposes_public_key_or_session_token_hash(self):
         device_id = self.enroll()

@@ -108,6 +108,23 @@ class ConnectorStore(core.ConnectorStore):
             "DEVICE_ENROLLMENT_REQUESTED", device_id=device_id, remote_addr=remote_addr,
             detail={"fingerprint": fp, "device_class": clean_class, "requested_role": requested_role},
         )
+        # Enrollment must not depend on notification delivery. Existing owner-admin
+        # devices receive an attention event; first-device bootstrap still works
+        # even when there is no owner-admin to receive it yet.
+        try:
+            self.create_notification({
+                "event_type": "security.device_enrollment_requested",
+                "severity": "attention",
+                "title": "New MSC device awaiting approval",
+                "body": f"{clean_name} ({clean_class}) requested {requested_role} trust. Verify fingerprint {fp} before approval.",
+                "target_role": "owner_admin",
+                "entity_ref": f"device:{device_id}",
+                "payload": {"device_id": device_id, "device_name": clean_name, "device_class": clean_class,
+                            "requested_role": requested_role, "fingerprint_sha256": fp},
+            })
+        except Exception as exc:
+            self._audit("ENROLLMENT_NOTIFICATION_FAILED", device_id=device_id, remote_addr=remote_addr,
+                        result="error", detail={"error": str(exc)})
         return {
             "ok": True, "schema": core.SCHEMA, "device": self.get_device(device_id),
             "approval_required": True, "private_key_received_by_server": False,

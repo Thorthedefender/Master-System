@@ -1,0 +1,71 @@
+name: Package Unraid v1.3.0
+
+on:
+  push:
+    branches:
+      - package-unraid-v1.3.0
+    paths:
+      - '.github/workflows/package-unraid-v1.3.0.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout merged MSC main baseline
+        uses: actions/checkout@v4
+        with:
+          ref: e14d88283a265d6ea56f9135358dacedb17404d3
+
+      - name: Validate Unraid deployment scripts
+        shell: bash
+        run: |
+          chmod +x deploy/unraid/*.sh
+          bash -n deploy/unraid/bootstrap.sh
+          bash -n deploy/unraid/backup.sh
+          bash -n deploy/unraid/update-check.sh
+          bash -n deploy/unraid/connector-admin.sh
+          bash -n deploy/unraid/readiness.sh
+          MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only
+          bash deploy/unraid/readiness.sh --validate-only
+
+      - name: Build install package
+        shell: bash
+        run: |
+          set -euo pipefail
+          PKG="${RUNNER_TEMP}/MSC-Unraid-v1.3.0"
+          mkdir -p "$PKG"
+          git archive e14d88283a265d6ea56f9135358dacedb17404d3 | tar -x -C "$PKG"
+          cat > "$PKG/INSTALL-UNRAID.txt" <<'EOF'
+          MSC Unraid v1.3.0
+          Source baseline: main @ e14d88283a265d6ea56f9135358dacedb17404d3
+
+          1. Copy/extract this package onto the Unraid server.
+          2. Open a terminal in this package directory.
+          3. cd deploy/unraid
+          4. cp .env.example .env
+          5. Edit .env for your Unraid paths, LAN address, Secure Connector token,
+             and optional Tailscale/public-edge settings.
+          6. chmod +x *.sh
+          7. ./readiness.sh
+          8. ./bootstrap.sh
+
+          Private off-network access uses the optional Tailscale remote profile.
+          Public Caddy edge is opt-in and should only be enabled intentionally.
+          Master is not directly published; Secure Connector is the trust boundary.
+          EOF
+          (
+            cd "$PKG"
+            find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          )
+
+      - name: Upload Unraid installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSC-Unraid-v1.3.0
+          path: ${{ runner.temp }}/MSC-Unraid-v1.3.0
+          if-no-files-found: error
+          retention-days: 30

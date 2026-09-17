@@ -68,4 +68,5 @@ jobs:
           name: MSC-Unraid-v1.3.0
           path: ${{ runner.temp }}/MSC-Unraid-v1.3.0
           if-no-files-found: error
+          include-hidden-files: true
           retention-days: 30

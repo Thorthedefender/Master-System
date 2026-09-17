@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 import platform
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -18,11 +20,14 @@ from typing import Any
 import webview
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
+from winotify import Notification
 
 APP_NAME = "MSC Control Center"
 APP_VERSION = "1.3.0"
 DEFAULT_URL = "http://127.0.0.1:8010/msc"
 IDENTITY_SCHEMA = "MSC-DESKTOP-DEVICE-1.0"
+NOTIFICATION_POLL_SECONDS = 60
+MAX_DELIVERED_NOTIFICATIONS = 250
 
 
 def app_root() -> Path:
@@ -37,6 +42,10 @@ def config_path() -> Path:
 
 def identity_path() -> Path:
     return app_root() / "device-identity.json"
+
+
+def notification_state_path() -> Path:
+    return app_root() / "notification-state.json"
 
 
 def normalize_url(value: str) -> str:
@@ -60,6 +69,10 @@ def absolute_server_url(server_url: str, path: str) -> str:
 
 def update_status_url(server_url: str) -> str:
     return absolute_server_url(server_url, "/api/update/status")
+
+
+def notification_inbox_url(server_url: str, limit: int = 100) -> str:
+    return absolute_server_url(server_url, "/api/connector/notifications") + "?" + urllib.parse.urlencode({"limit": max(1, min(200, int(limit)))})
 
 
 def version_tuple(value: str) -> tuple[int, ...]:
@@ -234,6 +247,36 @@ def authenticate_device(server_url: str) -> dict[str, Any]:
             "device": verified.get("device"), "fingerprint_sha256": enrolled["fingerprint_sha256"]}
 
 
+def connector_notifications(server_url: str, bearer: str, limit: int = 100) -> tuple[int, list[dict[str, Any]]]:
+    status, payload = json_request(notification_inbox_url(server_url, limit), bearer=bearer, timeout=8.0)
+    items = payload.get("items") if isinstance(payload, dict) else None
+    return status, list(items) if isinstance(items, list) else []
+
+
+def load_delivered_notification_ids() -> list[str]:
+    try:
+        payload = json.loads(notification_state_path().read_text(encoding="utf-8"))
+        values = payload.get("delivered_ids") or []
+        return [str(value) for value in values if str(value).strip()][-MAX_DELIVERED_NOTIFICATIONS:]
+    except Exception:
+        return []
+
+
+def save_delivered_notification_ids(values: list[str]) -> None:
+    clean = [str(value) for value in values if str(value).strip()][-MAX_DELIVERED_NOTIFICATIONS:]
+    notification_state_path().write_text(
+        json.dumps({"schema": "MSC-DESKTOP-NOTIFICATIONS-1.0", "delivered_ids": clean}, indent=2),
+        encoding="utf-8",
+    )
+
+
+def show_windows_notification(item: dict[str, Any]) -> None:
+    title = str(item.get("title") or "MSC notification")[:240]
+    body = str(item.get("body") or "")[:4000]
+    severity = str(item.get("severity") or "info").upper()
+    Notification(app_id=APP_NAME, title=title, msg=body, duration="short").show()
+
+
 def client_update_status(server_url: str, timeout: float = 3.0, bearer: str | None = None) -> dict[str, object]:
     server_url = normalize_url(server_url)
     url = update_status_url(server_url)
@@ -285,8 +328,8 @@ def reachable(url: str, timeout: float = 2.0) -> tuple[bool, str]:
 SETUP_HTML = r"""
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MSC Control Center</title>
 <style>:root{color-scheme:dark;font-family:Inter,Segoe UI,system-ui,sans-serif;background:#08111c;color:#eef6ff}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#16304b 0,#08111c 45%,#050a11 100%)}main{width:min(820px,calc(100vw - 36px));border:1px solid #29425b;border-radius:22px;background:#0b1725ee;box-shadow:0 30px 80px #0009;padding:30px}.eyebrow{font-size:.73rem;letter-spacing:.16em;text-transform:uppercase;color:#6dd6ff}.status{display:inline-flex;border:1px solid #5b4920;border-radius:999px;padding:5px 10px;color:#ffd36c;background:#201a0d;margin-bottom:18px}h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.055em;margin:.1em 0 .25em}p{color:#9eb2c7;line-height:1.6}label{display:block;color:#9eb2c7;font-size:.82rem;margin:18px 0 7px}.row{display:flex;gap:8px}input{flex:1;min-width:0;border:1px solid #29425b;border-radius:12px;background:#07101a;color:#fff;padding:13px 14px;font:inherit;outline:none}input:focus{border-color:#4bb9ee}button{border:1px solid #35516b;border-radius:12px;padding:12px 16px;background:#112337;color:#eef6ff;font:inherit;font-weight:650;cursor:pointer}button.primary{background:#1d7eb0;border-color:#54c8ff}button:hover{filter:brightness(1.08)}#message{min-height:1.6em;margin-top:13px;color:#9eb2c7}.bad{color:#ff8696!important}.good{color:#75e3a8!important}.foot{margin-top:25px;padding-top:18px;border-top:1px solid #20364b;font-size:.8rem;color:#71889f}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.identity{margin-top:18px;border:1px solid #29425b;border-radius:12px;padding:12px;background:#07101a}.identity b,.identity span{display:block}.identity span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#72d8ff;font-size:.76rem;word-break:break-all;margin-top:4px}@media(max-width:560px){main{padding:22px}.row{display:grid}button{width:100%}}</style></head>
-<body><main><div class="status">MSC device trust</div><div class="eyebrow">Windows Owner Console · v1.3.0</div><h1>MSC Control Center</h1><p>This desktop owns a device-bound ECDSA P-256 identity protected by Windows DPAPI. When MSC uses the Secure Connector, this app signs a one-time challenge before the web control surface is opened.</p><div class="identity"><b>This device fingerprint</b><span>__FINGERPRINT__</span><small id="device-id">__DEVICE_ID__</small></div><label for="server">MSC server</label><div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div><label for="token">One-time enrollment token</label><div class="row"><input id="token" placeholder="Only needed when enrolling this device"><button onclick="enroll()">Enroll device</button></div><div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open address in browser</button><button onclick="checkUpdate()">Check app update</button></div><div id="message">Waiting for MSC…</div><div class="foot">The private key never leaves this Windows profile. MSC stores the public key and its SHA-256 fingerprint. Native update checks still go through MSC rather than embedding GitHub credentials.</div></main>
-<script>const box=document.getElementById('server'),token=document.getElementById('token'),msg=document.getElementById('message');async function connect(){msg.className='';msg.textContent='Authenticating device and checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}async function enroll(){if(!token.value.trim()){msg.className='bad';msg.textContent='Paste a one-time enrollment token first.';return;}msg.className='';msg.textContent='Sending public key enrollment request…';const r=await pywebview.api.enroll(box.value,token.value.trim());if(!r.ok){msg.className='bad';msg.textContent='Enrollment failed · '+r.error;return;}token.value='';msg.className='good';msg.textContent='Enrollment requested. Approve this fingerprint in the Connector owner console, then press Connect.';}function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest}`):`Desktop is current · ${r.current}`;}box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});</script></body></html>
+<body><main><div class="status">MSC device trust</div><div class="eyebrow">Windows Owner Console · v1.3.0</div><h1>MSC Control Center</h1><p>This desktop owns a device-bound ECDSA P-256 identity protected by Windows DPAPI. When MSC uses the Secure Connector, this app signs a one-time challenge before the web control surface is opened.</p><div class="identity"><b>This device fingerprint</b><span>__FINGERPRINT__</span><small id="device-id">__DEVICE_ID__</small></div><label for="server">MSC server</label><div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div><label for="token">One-time enrollment token</label><div class="row"><input id="token" placeholder="Only needed when enrolling this device"><button onclick="enroll()">Enroll device</button></div><div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open address in browser</button><button onclick="openAlerts()">Open alerts</button><button onclick="checkUpdate()">Check app update</button></div><div id="message">Waiting for MSC…</div><div class="foot">The private key never leaves this Windows profile. MSC stores the public key and its SHA-256 fingerprint. Native notification checks and updates go through MSC rather than embedding GitHub or cloud-push credentials.</div></main>
+<script>const box=document.getElementById('server'),token=document.getElementById('token'),msg=document.getElementById('message');async function connect(){msg.className='';msg.textContent='Authenticating device and checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}async function enroll(){if(!token.value.trim()){msg.className='bad';msg.textContent='Paste a one-time enrollment token first.';return;}msg.className='';msg.textContent='Sending public key enrollment request…';const r=await pywebview.api.enroll(box.value,token.value.trim());if(!r.ok){msg.className='bad';msg.textContent='Enrollment failed · '+r.error;return;}token.value='';msg.className='good';msg.textContent='Enrollment requested. Approve this fingerprint in the Connector owner console, then press Connect.';}function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}async function openAlerts(){await pywebview.api.open_notifications(box.value);}async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest}`):`Desktop is current · ${r.current}`;}box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});</script></body></html>
 """
 
 
@@ -294,6 +337,61 @@ class Bridge:
     def __init__(self, window: webview.Window):
         self.window = window
         self.native_session_token: str | None = None
+        self.notification_server: str | None = None
+        self.notification_thread: threading.Thread | None = None
+        self.notification_stop = threading.Event()
+
+    def _refresh_native_session(self) -> bool:
+        if not self.notification_server:
+            return False
+        result = authenticate_device(self.notification_server)
+        if not result.get("ok"):
+            return False
+        self.native_session_token = str(result.get("native_session_token") or "") or None
+        return bool(self.native_session_token)
+
+    def _poll_notifications_once(self) -> None:
+        if not self.notification_server or not self.native_session_token:
+            return
+        status, items = connector_notifications(self.notification_server, self.native_session_token, 100)
+        if status == 401 and self._refresh_native_session():
+            status, items = connector_notifications(self.notification_server, self.native_session_token or "", 100)
+        if status != 200:
+            return
+        delivered_order = load_delivered_notification_ids()
+        delivered = set(delivered_order)
+        changed = False
+        for item in reversed(items):
+            if item.get("acknowledged_at") is not None:
+                continue
+            notification_id = str(item.get("notification_id") or "")
+            if not notification_id or notification_id in delivered:
+                continue
+            try:
+                show_windows_notification(item)
+            except Exception:
+                continue
+            delivered.add(notification_id)
+            delivered_order.append(notification_id)
+            changed = True
+        if changed:
+            save_delivered_notification_ids(delivered_order)
+
+    def _notification_loop(self) -> None:
+        while not self.notification_stop.is_set():
+            try:
+                self._poll_notifications_once()
+            except Exception:
+                pass
+            self.notification_stop.wait(NOTIFICATION_POLL_SECONDS)
+
+    def start_notifications(self, server_url: str) -> None:
+        self.notification_server = normalize_url(server_url)
+        if self.notification_thread and self.notification_thread.is_alive():
+            return
+        self.notification_stop.clear()
+        self.notification_thread = threading.Thread(target=self._notification_loop, name="msc-desktop-notifications", daemon=True)
+        self.notification_thread.start()
 
     def connect(self, value: str) -> dict[str, object]:
         try:
@@ -310,6 +408,7 @@ class Bridge:
             if not result.get("ok"):
                 return result
             self.native_session_token = str(result.get("native_session_token") or "") or None
+            self.start_notifications(url)
             self.window.load_url(str(result["bootstrap_url"]))
             return {"ok": True, "url": url, "mode": "secure-connector", "device": result.get("device")}
         return {"ok": False, "error": detail}
@@ -325,6 +424,14 @@ class Bridge:
     def open_browser(self, value: str) -> dict[str, object]:
         try:
             url = normalize_url(value); webbrowser.open(url); return {"ok": True, "url": url}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def open_notifications(self, value: str) -> dict[str, object]:
+        try:
+            url = normalize_url(value)
+            self.window.load_url(absolute_server_url(url, "/master/notifications"))
+            return {"ok": True}
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
@@ -357,6 +464,7 @@ def main() -> None:
     if args.self_test:
         assert normalize_url("127.0.0.1:8010/msc") == DEFAULT_URL
         assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
+        assert notification_inbox_url(DEFAULT_URL, 7) == "http://127.0.0.1:8010/api/connector/notifications?limit=7"
         assert version_tuple("1.3.0") > version_tuple("1.2.0")
         private = ec.generate_private_key(ec.SECP256R1())
         message = b"MSC desktop identity self-test"
@@ -380,8 +488,9 @@ def main() -> None:
     window = webview.create_window(APP_NAME, url=url if ok else None, html=initial_html, width=1440, height=920,
                                    min_size=(860, 560), background_color="#08111c")
     bridge = Bridge(window)
-    window.expose(bridge.connect, bridge.enroll, bridge.open_browser, bridge.check_update)
+    window.expose(bridge.connect, bridge.enroll, bridge.open_browser, bridge.open_notifications, bridge.check_update)
     webview.start(debug=False, private_mode=False)
+    bridge.notification_stop.set()
 
 
 if __name__ == "__main__":

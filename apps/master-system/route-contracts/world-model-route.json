@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/world",
+  "title": "MSC World Model + Prediction Fabric",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master/dashboard",
+  "runtime": {
+    "storage": "Master-owned SQLite world-model database",
+    "entities": "named typed entities with explicit state, confidence, salience and provenance",
+    "relations": "typed directed world relationships with confidence and evidence",
+    "simulation": "counterfactual cloned state; never mutates authoritative world state",
+    "predictions": "explicit expected state records with confidence and basis references",
+    "prediction_error": "deterministic expected-vs-observed comparison that feeds uncertainty, evaluation, reward, curiosity and learning"
+  },
+  "api": [
+    "GET /api/world/state",
+    "POST /api/world/observe",
+    "POST /api/world/relate",
+    "POST /api/world/simulate",
+    "POST /api/world/predict",
+    "POST /api/world/resolve"
+  ],
+  "learning_contract": [
+    "prediction resolution calculates an inspectable error score",
+    "prediction error activates Uncertainty Fabric",
+    "prediction accuracy activates Evaluation and Reward/Value Fabrics",
+    "large surprises activate Curiosity Fabric",
+    "resolved predictions create episodic Memory Fabric v2 records",
+    "prediction resolution is idempotent and cannot rewrite an already-resolved outcome"
+  ],
+  "simulation_contract": [
+    "hypothetical changes are applied to an in-memory copy of current world state",
+    "dependency impacts are derived conservatively from explicit relationships",
+    "simulation result always declares authoritative_mutation=false",
+    "simulations do not call external executors"
+  ],
+  "safety_boundary": [
+    "World Model observations are explicit state records and not commands",
+    "Prediction Fabric does not execute predicted actions",
+    "counterfactual simulation never mutates authoritative world state",
+    "no connector repair, probing or mutation is performed",
+    "no downstream service database is opened",
+    "prediction error is evidence for learning and is not itself proof of causality",
+    "external execution remains disabled and owner-gated"
+  ],
+  "public_facing": false
+}

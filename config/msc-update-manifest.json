@@ -1,0 +1,24 @@
+{
+  "schema": "MSC-UPDATE-MANIFEST-1.0",
+  "channel": "deploy-approved",
+  "runtime": {
+    "source_ref": "deploy-approved",
+    "delivery": "push-plus-pull-safety-net",
+    "health_gated": true,
+    "rollback": true
+  },
+  "desktop": {
+    "name": "MSC Control Center",
+    "version": "1.3.0",
+    "platform": "windows-x64",
+    "update_mode": "prompted-native-update",
+    "status": "device-auth-enabled"
+  },
+  "android": {
+    "name": "MSC Control Center",
+    "version": "1.3.0",
+    "platform": "android",
+    "update_mode": "prompted-native-update",
+    "status": "device-auth-enabled"
+  }
+}

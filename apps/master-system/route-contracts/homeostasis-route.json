@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/homeostasis",
+  "title": "MSC Homeostasis + Resource Management",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master/dashboard",
+  "runtime_components": [
+    "cognitive-load regulation",
+    "confidence/evidence regulation",
+    "conflict and prediction-error regulation",
+    "explicit resource/service observations",
+    "persistent regulatory needs",
+    "future-cycle salience and maintenance-goal signals"
+  ],
+  "api": [
+    "GET /api/homeostasis/state",
+    "POST /api/homeostasis/resource",
+    "POST /api/brain/cycle"
+  ],
+  "regulation_contract": {
+    "missing_resource_telemetry_remains_unknown": true,
+    "resource_telemetry_is_explicitly_sourced": true,
+    "cleared_needs_become_stale_not_deleted": true,
+    "regulatory_needs_bias_future_cycles": true,
+    "regulation_retroactively_rewrites_current_decision": false,
+    "observed_resource_constraints_are_preserved": true
+  },
+  "safety_boundary": [
+    "Homeostasis cannot fabricate CPU, storage, network, service, or time capacity",
+    "Homeostasis cannot probe the parked connector",
+    "Homeostasis cannot execute actions",
+    "Homeostasis cannot silently rewrite owner goals",
+    "resource observations require an explicit source",
+    "regulatory needs are evidence for later planning rather than authorization"
+  ],
+  "public_facing": false
+}

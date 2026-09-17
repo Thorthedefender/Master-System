@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/skills",
+  "title": "MSC Procedural Memory + Skill Selection",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "parent_route": "/master/brain",
+  "runtime_components": [
+    "structured procedural skill registry",
+    "procedural Memory Fabric v2 backing records",
+    "deterministic relevance matching",
+    "precondition checking",
+    "expected-effect metadata",
+    "capability references",
+    "outcome history and success calibration"
+  ],
+  "api": [
+    "GET /api/skills/state",
+    "POST /api/skills/register",
+    "POST /api/skills/match",
+    "POST /api/skills/outcome"
+  ],
+  "cognitive_contract": {
+    "skill_registration_creates_procedural_memory": true,
+    "matching_uses_relevance_preconditions_confidence_and_outcomes": true,
+    "match_is_capability_evidence_only": true,
+    "skill_outcomes_create_episodic_learning": true,
+    "skill_match_invokes_capability": false
+  },
+  "safety_boundary": [
+    "Skill Selection cannot execute a matched procedure",
+    "Skill Selection cannot invoke arbitrary code or shell commands",
+    "Skill Selection cannot self-approve a candidate action",
+    "precondition satisfaction is evidence, not authorization",
+    "connector probing and mutation remain disabled",
+    "external action remains behind the existing owner-review/execution boundary"
+  ],
+  "public_facing": false
+}

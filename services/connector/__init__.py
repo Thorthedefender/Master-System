@@ -1,0 +1,1 @@
+"""MSC Secure Connector package."""

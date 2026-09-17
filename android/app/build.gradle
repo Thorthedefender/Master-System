@@ -6,6 +6,10 @@ android {
     namespace 'com.msc.mastersystem'
     compileSdk 35
 
+    buildFeatures {
+        buildConfig true
+    }
+
     signingConfigs {
         internal {
             storeFile file('../keystore/msc-internal-debug.keystore')
@@ -19,8 +23,8 @@ android {
         applicationId 'com.msc.mastersystem.controlcenter'
         minSdk 24
         targetSdk 35
-        versionCode 10
-        versionName '1.1.0'
+        versionCode 12
+        versionName '1.3.0'
     }
 
     buildTypes {

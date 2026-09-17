@@ -1,27 +1,54 @@
-# MSC main auto-update
+# MSC update system
 
-This layer turns a tested merge to `main` into an automatic local MSC deployment.
+MSC uses two delivery paths for the same CI-approved runtime commit:
 
-## Safety model
+1. **Push path** — after `main` passes `Ingest Node Tests`, GitHub Actions advances `deploy-approved` and can invoke the Windows self-hosted `msc-deploy` runner.
+2. **Pull safety net** — a Windows scheduled task periodically fetches `deploy-approved`; if the local deployment is behind, it invokes the exact same deployment engine.
 
-- A merge to `main` must first pass the `Ingest Node Tests` workflow.
-- Deployment only runs when repository variable `MSC_AUTO_DEPLOY_ENABLED` is exactly `true`.
-- Deployment runs on a dedicated Windows self-hosted GitHub Actions runner labeled `msc-deploy`.
-- The runner makes outbound connections to GitHub; no inbound internet port is required on the MSC machine.
-- The deployment checkout must be clean. Uncommitted local changes cause the update to fail closed.
-- Docker Compose configuration is validated before the update.
-- Existing Docker named volumes are preserved; the deploy command does not delete volumes.
-- The new version must pass the configured HTTP health check within 90 seconds.
-- If deployment or health validation fails, the script resets the local deployment checkout to the previous commit, rebuilds that version, and verifies health again.
-- Connector repair remains a separate task; auto-update does not add connector-specific mutations.
+The pull path exists specifically for cases where the push runner was offline, Windows was rebooting, the workflow could not reach the runner, or another temporary problem caused a tested update to be missed.
 
-## One-time Windows setup
+## Approval model
 
-Set up one GitHub self-hosted runner for this repository on the MSC Windows machine and give it the custom label:
+`main` is the source branch, but **`main` itself is not the deployment approval signal**.
 
-`msc-deploy`
+Every push to `main` runs the integrated `Ingest Node Tests` workflow. A successful run advances:
 
-A dedicated runner service account is preferred. It needs access to the deployment Git checkout and Docker Desktop/Engine, but should not be given unrelated credentials.
+```text
+deploy-approved
+```
+
+Both push and pull deployment paths accept only that approved SHA. This prevents the pull checker from racing ahead to a newer untested `main` commit.
+
+## Shared runtime deployment engine
+
+Both delivery paths call:
+
+```text
+ops/auto-update/deploy-main.ps1
+```
+
+That engine:
+
+- refuses dirty deployment checkouts;
+- fetches `main` and `deploy-approved`;
+- verifies the requested target equals `deploy-approved`;
+- verifies the target is contained in `main`;
+- validates Docker Compose before deployment;
+- preserves Docker named volumes;
+- rebuilds/starts MSC;
+- requires the configured HTTP health check to become healthy;
+- records the deployed SHA;
+- resets to the previous SHA and rebuilds it if deployment/health validation fails.
+
+Connector repair remains a separate task. The updater does not add connector-specific probing or mutations.
+
+## One-time push setup
+
+Install one GitHub self-hosted runner on the MSC Windows machine and give it the custom label:
+
+```text
+msc-deploy
+```
 
 Recommended repository variables:
 
@@ -29,47 +56,117 @@ Recommended repository variables:
 | --- | --- |
 | `MSC_AUTO_DEPLOY_ENABLED` | `true` after the runner is tested |
 | `MSC_DEPLOY_ROOT` | `C:\Users\joe70\MSC` |
-| `MSC_DEPLOY_COMPOSE_FILE` | `C:\Users\joe70\MSC\docker\compose\msc.integrated.yml` once that integrated compose file is synchronized into `main` |
+| `MSC_DEPLOY_COMPOSE_FILE` | `C:\Users\joe70\MSC\docker\compose\msc.integrated.yml` once synchronized into `main` |
 | `MSC_DEPLOY_PROJECT` | `msc` |
-| `MSC_DEPLOY_HEALTH_URL` | `http://127.0.0.1:8010/api/health` or the final gateway health endpoint |
+| `MSC_DEPLOY_HEALTH_URL` | `http://127.0.0.1:8010/api/health` |
+| `MSC_STAGE_CLIENT_UPDATES` | `true` after the same runner is ready to receive verified EXE/APK builds |
+| `MSC_UPDATE_CACHE_DIR` | optional; defaults to `C:\Users\joe70\MSC\runtime\update-cache` |
 
-Keep `MSC_AUTO_DEPLOY_ENABLED` unset/false until the self-hosted runner and final integrated compose path are confirmed. This prevents a main merge from queueing a deployment against an unprepared machine.
+Keep `MSC_AUTO_DEPLOY_ENABLED` and `MSC_STAGE_CLIENT_UPDATES` unset/false until the self-hosted runner and live compose path are confirmed.
 
-## Update flow
+## One-time pull-safety-net setup
+
+After the current MSC tree is synchronized on the Windows machine, install the scheduled checker from PowerShell:
+
+```powershell
+cd C:\Users\joe70\MSC
+.\ops\auto-update\install-pull-checker.ps1
+```
+
+Default behavior:
+
+- check at Windows logon;
+- check every 15 minutes;
+- fetch `origin/main` and `origin/deploy-approved`;
+- do nothing when already current;
+- refuse a diverged or dirty checkout;
+- invoke the shared safe deployment engine only when the local SHA is behind the CI-approved SHA.
+
+The installer publishes telemetry under:
+
+```text
+C:\Users\joe70\MSC\runtime\update-state
+```
+
+The repository Compose model mounts that directory read-only into Master at `/update-state`, allowing `/master/updates` and `/api/update/status` to show updater state without giving the web UI permission to execute host commands.
+
+## Runtime update flow
 
 ```text
 merge to main
     |
     v
-Ingest Node Tests
+integrated tests
     |
-    +-- fail --> no deployment
-    |
-    v
-successful tested commit
+    +-- fail --> deploy-approved does not move
     |
     v
-Windows msc-deploy runner
+advance deploy-approved to tested SHA
     |
-    v
-fetch + fast-forward local main
-    |
-    v
-docker compose config
-    |
-    v
-docker compose up -d --build
-    |
-    v
-HTTP health gate
-    |
-    +-- healthy --> record deployed SHA
-    |
-    +-- unhealthy --> rebuild previous SHA + verify rollback health
+    +--------------------------+
+    |                          |
+    v                          v
+PUSH PATH                  PULL SAFETY NET
+self-hosted runner         scheduled Windows checker
+    |                          |
+    +-------------+------------+
+                  |
+                  v
+         deploy-main.ps1
+                  |
+                  v
+        compose validate/build
+                  |
+                  v
+            HTTP health gate
+                  |
+        +---------+---------+
+        |                   |
+     healthy             unhealthy
+        |                   |
+ record SHA       restore previous SHA
 ```
 
-## Android wrapper
+## Desktop and Android client builds
 
-Most MSC changes are server/UI changes. The Android wrapper is a WebView pointed at MSC, so those changes appear automatically after the local MSC deployment; no APK replacement is needed.
+Most visible MSC changes are server/UI changes. Both native apps are thin shells around the live MSC Control Center, so normal dashboard/UI changes appear after the runtime updates without replacing the EXE/APK.
 
-Native Android wrapper changes are different. Android normally does not allow a regular app to silently replace itself. The existing Android build lane can produce a new APK when Android source changes, but reliable update installation requires a stable release signing key and an Android-supported install/update path. Do not store signing keys in the repository.
+When native code changes, the client workflows build and verify new binaries. If `MSC_STAGE_CLIENT_UPDATES=true`, a second job on the trusted Windows `msc-deploy` runner downloads the just-built GitHub Actions artifact and passes it through:
+
+```text
+ops/auto-update/stage-client-artifact.ps1
+```
+
+The staging script:
+
+- requires a SHA-256 sidecar;
+- recalculates and compares the artifact hash;
+- copies only a known desktop EXE or Android APK lane;
+- preserves versioned client filenames;
+- writes a small `latest.json` receipt containing version, hash, size, and download path;
+- optionally retains the Android signature-verification report.
+
+The default cache is:
+
+```text
+C:\Users\joe70\MSC\runtime\update-cache
+```
+
+Master mounts it **read-only** at `/update-cache`. `/api/update/status` exposes metadata about staged clients, and the only binary download routes are:
+
+```text
+/api/update/download/desktop
+/api/update/download/android
+```
+
+No arbitrary filesystem path is accepted by those routes.
+
+### Client trust model
+
+- Native clients ask MSC's Update Center for version/build metadata; they do not carry private GitHub credentials.
+- A staged client build has already been built/verified by GitHub Actions and SHA-256 verified again on the MSC host before it becomes downloadable.
+- The client is expected to verify the advertised SHA-256 again after download before installation.
+- Windows EXE replacement is a **prompted** native update path, not silent replacement.
+- Android APK replacement remains an **Android-confirmed** install/update flow.
+
+The current update manifest is `config/msc-update-manifest.json`.

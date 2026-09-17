@@ -1,34 +1,38 @@
 #!/usr/bin/env python3
-"""Master System runtime with basic cross-system Control Center wiring.
+"""Master System runtime with cross-system Control Center wiring.
 
 The existing Master runtime remains authoritative for its own state. This layer
-adds dedicated UI surfaces and explicit HTTP service proxies:
+adds dedicated UI surfaces and explicit HTTP service boundaries, including a
+Master-owned persistent cognitive-fabric graph, differentiated Memory Fabric,
+World Model + Prediction Fabric, a safe data-only Logic Fabric rule engine, and
+a bounded cognitive-cycle coordinator.
 
-- /master/dashboard serves the live operational dashboard.
-- /master/node serves reusable per-node live inspectors.
-- /master/control serves a basic Master + ingest system control page.
-- /master/ingest serves the ingest review/delivery Control Center.
-- /master/people serves staged person-routing metadata.
-- /master/handoff-lab serves the non-authoritative receipt sandbox view.
-- /api/ingest/* proxies to the internal ingest node.
-- /api/sandbox/* proxies to the isolated receipt sandbox.
-- /fixtures/msc-ingest-control-center-v1.json supports offline UI development.
-
-The proxies never open service databases or downstream volumes. Cross-service
-communication stays on HTTP boundaries.
+Cross-service proxies never open service databases or downstream volumes.
+Runtime deployment remains host-side; client binaries exposed here are
+read-only files pre-staged and hash-verified by the Windows update staging
+script. Cognitive cycles produce candidate state only and never execute an
+external action.
 """
 from __future__ import annotations
 
+import json
 import os
+from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 
 import server as master
+from services.fabric.msc_cognitive_cycle import CognitiveCycleEngine
+from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
+from services.fabric.msc_logic_rules import LogicRuleStore
+from services.fabric.msc_memory_fabric import MemoryFabricStore
+from services.fabric.msc_world_model import WorldModelStore
 
 
+ROOT = Path(__file__).resolve().parent
 INGEST_UPSTREAM = os.environ.get("MASTER_INGEST_URL", "http://msc-ingest-node:8085").rstrip("/")
 SANDBOX_UPSTREAM = os.environ.get("MASTER_SANDBOX_URL", "http://msc-receipt-sandbox:8090").rstrip("/")
 DASHBOARD_PAGE = master.WEB / "routes" / "master" / "dashboard" / "index.html"
@@ -37,9 +41,104 @@ CONTROL_PAGE = master.WEB / "routes" / "master" / "control" / "index.html"
 INGEST_PAGE = master.WEB / "routes" / "master" / "ingest" / "index.html"
 PEOPLE_PAGE = master.WEB / "routes" / "master" / "people" / "index.html"
 HANDOFF_LAB_PAGE = master.WEB / "routes" / "master" / "handoff-lab" / "index.html"
+UPDATES_PAGE = master.WEB / "routes" / "master" / "updates" / "index.html"
+FABRICS_PAGE = master.WEB / "routes" / "master" / "fabrics" / "index.html"
+BRAIN_PAGE = master.WEB / "routes" / "master" / "brain" / "index.html"
+MEMORY_PAGE = master.WEB / "routes" / "master" / "memory" / "index.html"
+WORLD_PAGE = master.WEB / "routes" / "master" / "world" / "index.html"
 INGEST_FIXTURE = master.WEB / "fixtures" / "msc-ingest-control-center-v1.json"
+UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "config" / "msc-update-manifest.json")))
+UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
+UPDATE_CACHE_DIR = Path(os.environ.get("MASTER_UPDATE_CACHE_DIR", "/update-cache"))
 PROXY_MAX_BODY = int(os.environ.get("MASTER_INGEST_PROXY_MAX_BODY", str(64 * 1024 * 1024)))
 PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "12"))
+CLIENT_TYPES = {
+    "desktop": ("application/vnd.microsoft.portable-executable", ".exe"),
+    "android": ("application/vnd.android.package-archive", ".apk"),
+}
+FABRIC_STORE = ExpandedCognitiveFabricStore(master.STATE_DIR / "cognitive-fabric.sqlite3")
+LOGIC_STORE = LogicRuleStore(master.STATE_DIR / "logic-fabric.sqlite3")
+MEMORY_STORE = MemoryFabricStore(master.STATE_DIR / "memory-fabric.sqlite3", FABRIC_STORE)
+WORLD_STORE = WorldModelStore(master.STATE_DIR / "world-model.sqlite3", FABRIC_STORE, MEMORY_STORE)
+CYCLE_ENGINE = CognitiveCycleEngine(master.STATE_DIR / "cognitive-cycles.sqlite3", FABRIC_STORE, LOGIC_STORE, MEMORY_STORE)
+
+
+def _read_json(path: Path) -> dict | None:
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return None
+    return raw if isinstance(raw, dict) else None
+
+
+def _client_artifact(platform: str) -> dict:
+    if platform not in CLIENT_TYPES:
+        return {"platform": platform, "available": False, "error": "unsupported_platform"}
+    meta_path = UPDATE_CACHE_DIR / platform / "latest.json"
+    meta = _read_json(meta_path)
+    if not meta:
+        return {"platform": platform, "available": False, "error": "not_staged"}
+    filename = str(meta.get("filename") or "")
+    if not filename or Path(filename).name != filename:
+        return {"platform": platform, "available": False, "error": "invalid_metadata"}
+    expected_ext = CLIENT_TYPES[platform][1]
+    if Path(filename).suffix.lower() != expected_ext:
+        return {"platform": platform, "available": False, "error": "invalid_artifact_type"}
+    artifact = UPDATE_CACHE_DIR / platform / filename
+    if not artifact.is_file():
+        return {"platform": platform, "available": False, "error": "artifact_missing"}
+    sha256 = str(meta.get("sha256") or "").lower()
+    if len(sha256) != 64 or any(ch not in "0123456789abcdef" for ch in sha256):
+        return {"platform": platform, "available": False, "error": "invalid_checksum_metadata"}
+    return {
+        **meta,
+        "platform": platform,
+        "available": True,
+        "download_url": f"/api/update/download/{platform}",
+        "size_bytes": artifact.stat().st_size,
+    }
+
+
+def _update_status_payload() -> dict:
+    manifest = _read_json(UPDATE_MANIFEST) or {
+        "schema": "MSC-UPDATE-MANIFEST-1.0",
+        "channel": "deploy-approved",
+        "runtime": {"delivery": "push-plus-pull-safety-net"},
+        "desktop": {"version": "unknown", "status": "manifest-unavailable"},
+        "android": {"version": "unknown", "status": "manifest-unavailable"},
+    }
+    checker = _read_json(UPDATE_STATE_DIR / "update-status.json")
+    deployment = _read_json(UPDATE_STATE_DIR / "deploy-state.json")
+    status = (checker or {}).get("status") or ("CURRENT" if deployment else "NOT_CONNECTED")
+    clients = {platform: _client_artifact(platform) for platform in CLIENT_TYPES}
+    return {
+        "ok": True,
+        "checked_at_utc": datetime.now(timezone.utc).isoformat(),
+        "channel": manifest.get("channel", "deploy-approved"),
+        "status": status,
+        "state_connected": checker is not None or deployment is not None,
+        "checker": checker,
+        "deployment": deployment,
+        "manifest": manifest,
+        "clients": clients,
+        "runtime": {
+            "deployed_sha": (deployment or {}).get("deployed_sha"),
+            "approved_sha": (checker or {}).get("approved_sha"),
+            "local_sha": (checker or {}).get("local_sha") or (deployment or {}).get("deployed_sha"),
+            "last_check": (checker or {}).get("checked_at_utc"),
+            "last_deploy": (deployment or {}).get("deployed_at_utc"),
+            "health_url": (deployment or {}).get("health_url"),
+        },
+        "safety": {
+            "approval_ref": "deploy-approved",
+            "health_gated": True,
+            "rollback": True,
+            "host_exec_exposed": False,
+            "client_cache_read_only": True,
+            "client_hash_required": True,
+            "connector_mutation": False,
+        },
+    }
 
 
 class H(master.H):
@@ -57,6 +156,218 @@ class H(master.H):
         self.send_header("Content-Length", str(len(raw)))
         self.end_headers()
         self.wfile.write(raw)
+
+    def _body_json(self, max_bytes: int = master.MAX_BODY) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError as exc:
+            raise ValueError("invalid Content-Length") from exc
+        if length < 0 or length > max_bytes:
+            raise ValueError("request body too large")
+        raw = self.rfile.read(length) if length else b"{}"
+        try:
+            value = json.loads(raw.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError("invalid JSON body") from exc
+        if not isinstance(value, dict):
+            raise ValueError("JSON body must be an object")
+        return value
+
+    def _fabric_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/fabric/pulse":
+                result = FABRIC_STORE.pulse(
+                    body.get("source"), body.get("target"),
+                    strength=float(body.get("strength", 0.65)),
+                    kind=str(body.get("kind") or "signal"),
+                    payload=body.get("payload") if isinstance(body.get("payload"), dict) else {},
+                )
+            elif route == "/api/fabric/learn":
+                tags = body.get("tags") or []
+                if isinstance(tags, str):
+                    tags = [x.strip() for x in tags.split(",") if x.strip()]
+                if not isinstance(tags, list):
+                    raise ValueError("tags must be a list or comma-separated string")
+                result = FABRIC_STORE.learn(
+                    subject=body.get("subject"), content=body.get("content"), tags=tags,
+                    importance=float(body.get("importance", 0.5)),
+                )
+            elif route == "/api/fabric/reason":
+                premises = body.get("premises") or []
+                if isinstance(premises, str):
+                    premises = [x.strip() for x in premises.splitlines() if x.strip()]
+                if not isinstance(premises, list):
+                    raise ValueError("premises must be a list or newline-separated string")
+                result = FABRIC_STORE.reason(
+                    goal=body.get("goal"), premises=premises, limit=int(body.get("limit", 8)),
+                )
+            elif route == "/api/fabric/reset-activation":
+                result = FABRIC_STORE.reset_activation()
+            else:
+                return self.json(404, {"ok": False, "error": "fabric_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_fabric_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "fabric_runtime_error", "detail": str(exc)})
+
+    def _brain_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/brain/cycle":
+                observations = body.get("observations") or {}
+                constraints = body.get("constraints") or []
+                result = CYCLE_ENGINE.run(goal=body.get("goal"), observations=observations, constraints=constraints)
+            elif route == "/api/brain/feedback":
+                result = CYCLE_ENGINE.feedback(
+                    cycle_id=body.get("cycle_id"), outcome=body.get("outcome"),
+                    score=float(body.get("score", 0)), notes=body.get("notes") or "",
+                )
+            elif route == "/api/logic/rules":
+                result = LOGIC_STORE.create_rule(
+                    name=body.get("name"), when=body.get("when"), then=body.get("then"),
+                    priority=int(body.get("priority", 50)), notes=body.get("notes") or "",
+                )
+            elif route == "/api/logic/rules/toggle":
+                result = LOGIC_STORE.set_enabled(body.get("rule_id"), bool(body.get("enabled")))
+            else:
+                return self.json(404, {"ok": False, "error": "brain_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_brain_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "brain_runtime_error", "detail": str(exc)})
+
+    def _memory_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/memory/encode":
+                tags = body.get("tags") or []
+                if isinstance(tags, str):
+                    tags = [x.strip() for x in tags.split(",") if x.strip()]
+                result = MEMORY_STORE.encode(
+                    kind=body.get("kind"),
+                    subject=body.get("subject"),
+                    content=body.get("content"),
+                    tags=tags,
+                    importance=float(body.get("importance", 0.5)),
+                    confidence=float(body.get("confidence", 0.7)),
+                    salience=float(body["salience"]) if body.get("salience") is not None else None,
+                    source_kind=body.get("source_kind"),
+                    source_ref=body.get("source_ref"),
+                    person_ref=body.get("person_ref"),
+                    session_ref=body.get("session_ref"),
+                )
+            elif route == "/api/memory/recall":
+                kinds = body.get("kinds")
+                if isinstance(kinds, str):
+                    kinds = [x.strip() for x in kinds.split(",") if x.strip()]
+                result = MEMORY_STORE.recall(
+                    query=body.get("query") or "",
+                    kinds=kinds,
+                    limit=int(body.get("limit", 12)),
+                    person_ref=body.get("person_ref"),
+                    session_ref=body.get("session_ref"),
+                    min_confidence=float(body.get("min_confidence", 0.0)),
+                    touch=bool(body.get("touch", True)),
+                )
+            elif route == "/api/memory/relate":
+                result = MEMORY_STORE.relate(
+                    source_id=body.get("source_id"), target_id=body.get("target_id"),
+                    relation=body.get("relation") or "related_to", weight=float(body.get("weight", 0.7)),
+                    evidence=body.get("evidence") or "",
+                )
+            elif route == "/api/memory/consolidate":
+                ids = body.get("memory_ids") or []
+                if isinstance(ids, str):
+                    ids = [x.strip() for x in ids.split(",") if x.strip()]
+                result = MEMORY_STORE.consolidate(ids, mode=body.get("mode") or "deterministic")
+            elif route == "/api/memory/decay":
+                result = MEMORY_STORE.decay(factor=float(body.get("factor", 0.92)))
+            elif route == "/api/memory/archive":
+                result = MEMORY_STORE.archive(body.get("memory_id"))
+            else:
+                return self.json(404, {"ok": False, "error": "memory_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_memory_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "memory_runtime_error", "detail": str(exc)})
+
+    def _world_post(self, route: str) -> None:
+        try:
+            body = self._body_json()
+            if route == "/api/world/observe":
+                result = WORLD_STORE.observe(
+                    kind=body.get("kind") or "entity",
+                    name=body.get("name"),
+                    state=body.get("state") or {},
+                    confidence=float(body.get("confidence", 0.8)),
+                    salience=float(body.get("salience", 0.5)),
+                    source_kind=body.get("source_kind"),
+                    source_ref=body.get("source_ref"),
+                    entity_id=body.get("entity_id"),
+                )
+            elif route == "/api/world/relate":
+                result = WORLD_STORE.relate(
+                    source_id=body.get("source_id"), predicate=body.get("predicate") or "related_to",
+                    target_id=body.get("target_id"), confidence=float(body.get("confidence", 0.8)),
+                    evidence=body.get("evidence") or "",
+                )
+            elif route == "/api/world/simulate":
+                changes = body.get("changes") or []
+                assumptions = body.get("assumptions") or []
+                if not isinstance(changes, list) or not isinstance(assumptions, list):
+                    raise ValueError("changes and assumptions must be lists")
+                result = WORLD_STORE.simulate(changes=changes, assumptions=assumptions)
+            elif route == "/api/world/predict":
+                basis = body.get("basis") or []
+                if isinstance(basis, str):
+                    basis = [x.strip() for x in basis.split(",") if x.strip()]
+                result = WORLD_STORE.predict(
+                    subject=body.get("subject"), expected=body.get("expected") or {},
+                    basis=basis, confidence=float(body.get("confidence", 0.6)),
+                )
+            elif route == "/api/world/resolve":
+                result = WORLD_STORE.resolve_prediction(
+                    prediction_id=body.get("prediction_id"), observed=body.get("observed") or {},
+                    notes=body.get("notes") or "",
+                )
+            else:
+                return self.json(404, {"ok": False, "error": "world_route_not_found"})
+            return self.json(200, result)
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_world_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "world_runtime_error", "detail": str(exc)})
+
+    def _send_client_download(self, platform: str) -> None:
+        info = _client_artifact(platform)
+        if not info.get("available"):
+            return self.json(404, {"ok": False, "error": info.get("error", "client_update_not_available"), "platform": platform})
+        filename = str(info["filename"])
+        path = UPDATE_CACHE_DIR / platform / filename
+        content_type = CLIENT_TYPES[platform][0]
+        try:
+            size = path.stat().st_size
+            handle = path.open("rb")
+        except OSError:
+            return self.json(404, {"ok": False, "error": "artifact_missing", "platform": platform})
+        with handle:
+            self.send_response(200)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+            self.send_header("Cache-Control", "private, no-store")
+            self.send_header("Content-Length", str(size))
+            self.send_header("X-MSC-Version", str(info.get("version") or "unknown"))
+            self.send_header("X-Content-SHA256", str(info.get("sha256") or ""))
+            self.end_headers()
+            while True:
+                chunk = handle.read(1024 * 1024)
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
 
     def _proxy(self, method: str, upstream: str, *, label: str, allow_body: bool) -> None:
         body = None
@@ -83,15 +394,7 @@ class H(master.H):
         except HTTPError as exc:
             self._relay(exc.code, exc.headers.get("Content-Type"), exc.read())
         except (URLError, TimeoutError, OSError) as exc:
-            self.json(
-                502,
-                {
-                    "ok": False,
-                    "error": f"{label}_upstream_unavailable",
-                    "detail": str(exc),
-                    "upstream": upstream,
-                },
-            )
+            self.json(502, {"ok": False, "error": f"{label}_upstream_unavailable", "detail": str(exc), "upstream": upstream})
 
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
         self.send_response(status)
@@ -116,6 +419,55 @@ class H(master.H):
             return self._send_file(PEOPLE_PAGE, "text/html; charset=utf-8")
         if route == "/master/handoff-lab":
             return self._send_file(HANDOFF_LAB_PAGE, "text/html; charset=utf-8")
+        if route == "/master/updates":
+            return self._send_file(UPDATES_PAGE, "text/html; charset=utf-8")
+        if route == "/master/fabrics":
+            return self._send_file(FABRICS_PAGE, "text/html; charset=utf-8")
+        if route == "/master/brain":
+            return self._send_file(BRAIN_PAGE, "text/html; charset=utf-8")
+        if route == "/master/memory":
+            return self._send_file(MEMORY_PAGE, "text/html; charset=utf-8")
+        if route == "/master/world":
+            return self._send_file(WORLD_PAGE, "text/html; charset=utf-8")
+        if parsed.path == "/api/fabric/state":
+            query = parse_qs(parsed.query)
+            try:
+                event_limit = int((query.get("event_limit") or [40])[0])
+                memory_limit = int((query.get("memory_limit") or [30])[0])
+                return self.json(200, FABRIC_STORE.snapshot(event_limit=event_limit, memory_limit=memory_limit))
+            except ValueError as exc:
+                return self.json(400, {"ok": False, "error": "invalid_fabric_query", "detail": str(exc)})
+        if parsed.path == "/api/logic/state":
+            return self.json(200, LOGIC_STORE.state())
+        if parsed.path == "/api/brain/state":
+            return self.json(200, CYCLE_ENGINE.state())
+        if parsed.path == "/api/memory/state":
+            query = parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or [40])[0])
+                return self.json(200, MEMORY_STORE.state(limit=limit))
+            except ValueError as exc:
+                return self.json(400, {"ok": False, "error": "invalid_memory_query", "detail": str(exc)})
+        if route.startswith("/api/memory/item/"):
+            memory_id = route.rsplit("/", 1)[-1]
+            item = MEMORY_STORE.get(memory_id)
+            if not item:
+                return self.json(404, {"ok": False, "error": "memory_not_found"})
+            return self.json(200, {"ok": True, "memory": item, "links": MEMORY_STORE.links_for(memory_id)})
+        if parsed.path == "/api/world/state":
+            query = parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or [50])[0])
+                return self.json(200, WORLD_STORE.state(limit=limit))
+            except ValueError as exc:
+                return self.json(400, {"ok": False, "error": "invalid_world_query", "detail": str(exc)})
+        if parsed.path == "/api/update/status":
+            return self.json(200, _update_status_payload())
+        if route.startswith("/api/update/download/"):
+            platform = route.rsplit("/", 1)[-1]
+            if platform not in CLIENT_TYPES:
+                return self.json(404, {"ok": False, "error": "unsupported_platform"})
+            return self._send_client_download(platform)
         if parsed.path == "/fixtures/msc-ingest-control-center-v1.json":
             return self._send_file(INGEST_FIXTURE, "application/json; charset=utf-8")
         if parsed.path.startswith("/api/ingest"):
@@ -126,6 +478,15 @@ class H(master.H):
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
+        route = parsed.path.rstrip("/")
+        if parsed.path.startswith("/api/fabric/"):
+            return self._fabric_post(route)
+        if parsed.path.startswith("/api/brain/") or parsed.path.startswith("/api/logic/"):
+            return self._brain_post(route)
+        if parsed.path.startswith("/api/memory/"):
+            return self._memory_post(route)
+        if parsed.path.startswith("/api/world/"):
+            return self._world_post(route)
         if parsed.path.startswith("/api/ingest"):
             return self._proxy("POST", INGEST_UPSTREAM, label="ingest", allow_body=True)
         if parsed.path.startswith("/api/sandbox"):
@@ -138,9 +499,14 @@ if __name__ == "__main__":
     port = int(os.environ.get("MASTER_PORT", "8000"))
     print(f"Master System: http://{host}:{port}/master")
     print(f"Dashboard UI: http://{host}:{port}/master/dashboard")
+    print(f"Brain Center: http://{host}:{port}/master/brain")
+    print(f"Memory Fabric: http://{host}:{port}/master/memory")
+    print(f"World Model: http://{host}:{port}/master/world")
+    print(f"Cognitive Fabrics: http://{host}:{port}/master/fabrics")
     print(f"Node Inspector: http://{host}:{port}/master/node?node=master")
     print(f"Control UI: http://{host}:{port}/master/control")
     print(f"Ingest UI: http://{host}:{port}/master/ingest -> {INGEST_UPSTREAM}")
     print(f"People UI: http://{host}:{port}/master/people")
     print(f"Handoff Lab: http://{host}:{port}/master/handoff-lab -> {SANDBOX_UPSTREAM}")
+    print(f"Update Center: http://{host}:{port}/master/updates")
     ThreadingHTTPServer((host, port), H).serve_forever()

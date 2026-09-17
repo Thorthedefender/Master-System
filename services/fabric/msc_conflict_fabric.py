@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""Persistent Conflict Resolution Fabric for MSC.
+
+This fabric detects incompatible structured claims inside a cognitive cycle and
+keeps the disagreement explicit. It never chooses a winner automatically,
+mutates World Model state, rewrites Memory Fabric, or executes an action.
+Resolution records are owner/reviewer adjudications only.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+SCHEMA = "MSC-CONFLICT-RESOLUTION-1.0"
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _canon(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str)
+
+
+def _fingerprint(key: str, values: list[Any]) -> str:
+    material = key + "|" + "|".join(sorted({_canon(v) for v in values}))
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+class ConflictResolutionStore:
+    def __init__(self, db_path: str | Path, fabric: Any | None = None):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.fabric = fabric
+        self._lock = threading.RLock()
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=FULL")
+        return con
+
+    def _init_db(self) -> None:
+        with self._lock, self._connect() as con:
+            con.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS cognitive_conflicts (
+                    conflict_id TEXT PRIMARY KEY,
+                    fingerprint TEXT NOT NULL UNIQUE,
+                    cycle_id TEXT NOT NULL,
+                    claim_key TEXT NOT NULL,
+                    severity TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    candidates_json TEXT NOT NULL,
+                    resolution_json TEXT,
+                    first_seen_at TEXT NOT NULL,
+                    last_seen_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_conflicts_status ON cognitive_conflicts(status,severity,last_seen_at DESC);
+                CREATE TABLE IF NOT EXISTS conflict_events (
+                    event_id TEXT PRIMARY KEY,
+                    event_type TEXT NOT NULL,
+                    conflict_id TEXT,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_conflict_events ON conflict_events(created_at DESC);
+                """
+            )
+
+    def _pulse(self, strength: float, payload: dict[str, Any]) -> None:
+        if self.fabric is None:
+            return
+        strength = max(0.0, min(1.0, float(strength)))
+        try:
+            self.fabric.pulse("logic", "conflict_resolution", strength=strength, kind="claim-conflict", payload=payload)
+            self.fabric.pulse("conflict_resolution", "decision", strength=max(0.35, strength * 0.8), kind="arbitration-needed", payload=payload)
+        except (TypeError, ValueError):
+            pass
+
+    @staticmethod
+    def _severity(key: str) -> str:
+        lowered = key.lower()
+        if any(token in lowered for token in ("execute", "approval", "risk", "safety", "permission", "authorization")):
+            return "high"
+        return "warning"
+
+    @staticmethod
+    def _claim(claims: dict[str, list[dict[str, Any]]], key: str, value: Any,
+               source: str, confidence: float | None = None) -> None:
+        key = str(key or "").strip()[:240]
+        if not key:
+            return
+        claims.setdefault(key, []).append({
+            "value": value,
+            "source": str(source)[:300],
+            "confidence": None if confidence is None else max(0.0, min(1.0, float(confidence))),
+        })
+
+    def _extract_claims(self, cycle: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
+        claims: dict[str, list[dict[str, Any]]] = {}
+        for key, value in (cycle.get("observations") or {}).items():
+            self._claim(claims, key, value, "observation", 0.9)
+
+        for row in (cycle.get("logic") or {}).get("trace") or []:
+            rule = str(row.get("name") or row.get("rule_id") or "logic-rule")
+            for key, value in (row.get("derived") or {}).items():
+                self._claim(claims, key, value, f"logic:{rule}", 0.8)
+
+        world = cycle.get("world_context") or {}
+        entities = world.get("relevant_entities") or []
+        # Unqualified aliases are safe only when one world entity is in focus;
+        # otherwise entity-local fields such as `status` are not comparable.
+        single = len(entities) == 1
+        for entity in entities:
+            name = str(entity.get("name") or entity.get("entity_id") or "entity")
+            confidence = float(entity.get("confidence") or 0.0)
+            for key, value in (entity.get("state") or {}).items():
+                self._claim(claims, f"{name}.{key}", value, f"world:{name}", confidence)
+                if single:
+                    self._claim(claims, key, value, f"world:{name}", confidence)
+        return claims
+
+    def analyze(self, cycle: dict[str, Any]) -> dict[str, Any]:
+        cycle_id = str(cycle.get("cycle_id") or "").strip()
+        if not cycle_id:
+            raise ValueError("cycle_id is required")
+        claims = self._extract_claims(cycle)
+        detected: list[dict[str, Any]] = []
+        now = _now()
+        with self._lock, self._connect() as con:
+            for key, candidates in claims.items():
+                distinct = {_canon(item["value"]) for item in candidates}
+                if len(distinct) < 2:
+                    continue
+                # Keep one representative per source/value pair.
+                unique: list[dict[str, Any]] = []
+                seen: set[tuple[str, str]] = set()
+                for item in candidates:
+                    marker = (item["source"], _canon(item["value"]))
+                    if marker not in seen:
+                        seen.add(marker)
+                        unique.append(item)
+                fp = _fingerprint(key, [item["value"] for item in unique])
+                row = con.execute("SELECT * FROM cognitive_conflicts WHERE fingerprint=?", (fp,)).fetchone()
+                severity = self._severity(key)
+                if row:
+                    conflict_id = row["conflict_id"]
+                    con.execute(
+                        "UPDATE cognitive_conflicts SET cycle_id=?,severity=?,candidates_json=?,last_seen_at=? WHERE conflict_id=?",
+                        (cycle_id, severity, json.dumps(unique, sort_keys=True, default=str), now, conflict_id),
+                    )
+                else:
+                    conflict_id = str(uuid.uuid4())
+                    con.execute(
+                        "INSERT INTO cognitive_conflicts VALUES(?,?,?,?,?,'open',?,NULL,?,?)",
+                        (conflict_id, fp, cycle_id, key, severity, json.dumps(unique, sort_keys=True, default=str), now, now),
+                    )
+                con.execute(
+                    "INSERT INTO conflict_events VALUES(?,?,?,?,?)",
+                    (str(uuid.uuid4()), "DETECTED", conflict_id, json.dumps({"cycle_id": cycle_id, "claim_key": key, "candidate_count": len(unique)}, sort_keys=True), now),
+                )
+                detected.append(self.get(conflict_id, con=con))
+
+        if detected:
+            high = sum(1 for x in detected if x["severity"] == "high")
+            self._pulse(min(0.95, 0.6 + 0.08 * len(detected) + 0.1 * high), {"cycle_id": cycle_id, "conflicts": len(detected), "high": high})
+        return {"ok": True, "cycle_id": cycle_id, "count": len(detected), "conflicts": detected}
+
+    def resolve(self, conflict_id: str, *, selected_value: Any, notes: str = "") -> dict[str, Any]:
+        conflict_id = str(conflict_id or "").strip()
+        if not conflict_id:
+            raise ValueError("conflict_id is required")
+        now = _now()
+        with self._lock, self._connect() as con:
+            row = con.execute("SELECT * FROM cognitive_conflicts WHERE conflict_id=?", (conflict_id,)).fetchone()
+            if not row:
+                raise ValueError("conflict not found")
+            resolution = {
+                "selected_value": selected_value,
+                "notes": str(notes or "")[:4000],
+                "resolved_at": now,
+                "mode": "owner_or_reviewer_adjudication",
+                "authoritative_state_mutated": False,
+            }
+            con.execute("UPDATE cognitive_conflicts SET status='resolved',resolution_json=?,last_seen_at=? WHERE conflict_id=?", (json.dumps(resolution, sort_keys=True, default=str), now, conflict_id))
+            con.execute("INSERT INTO conflict_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "RESOLVED", conflict_id, json.dumps(resolution, sort_keys=True, default=str), now))
+            return {"ok": True, "conflict": self.get(conflict_id, con=con)}
+
+    def get(self, conflict_id: str, *, con: sqlite3.Connection | None = None) -> dict[str, Any] | None:
+        own = con is None
+        connection = con or self._connect()
+        try:
+            row = connection.execute("SELECT * FROM cognitive_conflicts WHERE conflict_id=?", (conflict_id,)).fetchone()
+            if not row:
+                return None
+            item = dict(row)
+            item["candidates"] = json.loads(item.pop("candidates_json") or "[]")
+            raw_resolution = item.pop("resolution_json")
+            item["resolution"] = json.loads(raw_resolution) if raw_resolution else None
+            return item
+        finally:
+            if own:
+                connection.close()
+
+    def state(self, limit: int = 50) -> dict[str, Any]:
+        limit = max(1, min(200, int(limit)))
+        with self._lock, self._connect() as con:
+            rows = con.execute("SELECT conflict_id FROM cognitive_conflicts ORDER BY CASE status WHEN 'open' THEN 0 ELSE 1 END,CASE severity WHEN 'high' THEN 0 ELSE 1 END,last_seen_at DESC LIMIT ?", (limit,)).fetchall()
+            open_count = con.execute("SELECT COUNT(*) n FROM cognitive_conflicts WHERE status='open'").fetchone()["n"]
+            high_count = con.execute("SELECT COUNT(*) n FROM cognitive_conflicts WHERE status='open' AND severity='high'").fetchone()["n"]
+            resolved_count = con.execute("SELECT COUNT(*) n FROM cognitive_conflicts WHERE status='resolved'").fetchone()["n"]
+            events = con.execute("SELECT * FROM conflict_events ORDER BY created_at DESC LIMIT 30").fetchall()
+            items = [self.get(row["conflict_id"], con=con) for row in rows]
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "summary": {"open": int(open_count), "high": int(high_count), "resolved": int(resolved_count)},
+            "conflicts": items,
+            "events": [{**dict(row), "payload": json.loads(row["payload_json"] or "{}")} for row in events],
+            "safety": {
+                "automatic_winner_selection": False,
+                "world_model_mutation": False,
+                "memory_rewrite": False,
+                "external_execution": False,
+                "connector_mutation": False
+            }
+        }

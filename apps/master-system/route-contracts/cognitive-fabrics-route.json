@@ -1,0 +1,43 @@
+{
+  "schema_version": "1.1.0",
+  "route": "/master/fabrics",
+  "title": "MSC Cognitive Fabrics",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "Master System",
+  "parent_route": "/master/dashboard",
+  "runtime": {
+    "storage": "Master-owned SQLite cognitive-fabric database",
+    "api": [
+      "GET /api/fabric/state",
+      "POST /api/fabric/pulse",
+      "POST /api/fabric/learn",
+      "POST /api/fabric/reason",
+      "POST /api/fabric/reset-activation"
+    ],
+    "model": "persistent directed weighted graph with activation, memory, events, deterministic associative reasoning, and an extensible specialty-fabric registry"
+  },
+  "fabric_families": ["input", "control", "memory", "learning", "reasoning", "executive", "context", "output"],
+  "implemented_fabrics": [
+    "sensory", "ingest", "attention", "salience", "working_memory", "episodic_memory", "semantic_memory", "knowledge", "learning", "logic", "simulation", "planning", "goals", "action", "evaluation", "timeline", "identity", "social", "creativity", "metacognition", "safety", "orchestration",
+    "retrieval", "procedural_memory", "abstraction", "compression", "prediction", "world_model", "causal_reasoning", "decision", "reward", "uncertainty", "curiosity", "language", "communication", "spatial", "consolidation", "conflict_resolution", "sensor_fusion", "homeostasis", "resource_management", "provenance", "counterfactual", "skill_selection"
+  ],
+  "interaction_contract": [
+    "operator may inspect live activation and weighted graph connections across core and specialty fabrics",
+    "operator may create durable learning memories",
+    "operator may run transparent associative reasoning",
+    "operator may manually fire bounded graph signals",
+    "Brain Center may coordinate specialty fabrics through bounded cognitive cycles",
+    "activation reset preserves durable memories and learned pathway weights"
+  ],
+  "safety_boundary": [
+    "fabric reasoning does not execute external actions",
+    "Action and Communication Fabrics are representational until a separately approved executor boundary is wired",
+    "no connector mutation is performed",
+    "no downstream service database is opened",
+    "brain-like architecture language describes computational organization and is not a claim of consciousness or human-equivalent cognition",
+    "future autonomous execution remains approval-gated"
+  ],
+  "public_facing": false
+}

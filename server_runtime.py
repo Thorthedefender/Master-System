@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""Canonical portable MSC runtime.
+
+This host-neutral entrypoint layers stable application routes and deployment
+status on top of the current cognitive integrated runtime. The Secure Connector
+is a separate edge service; Master talks to its internal admin API with a
+host-local token but never opens the Connector database directly.
+"""
+from __future__ import annotations
+
+import json
+import os
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import server_attention_integrated as cognitive
+from services.notifications.msc_notification_router import NotificationRouter
+
+
+REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
+CONNECTOR_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "connector" / "index.html"
+NOTIFICATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "notifications" / "index.html"
+DASHBOARD_SCRIPTS = [
+    "/assets/dashboard-attention.js",
+    "/assets/dashboard-decision.js",
+    "/assets/dashboard-homeostasis.js",
+    "/assets/dashboard-skills.js",
+    "/assets/dashboard-remote.js",
+]
+_NOTIFICATION_ROUTER: NotificationRouter | None = None
+
+
+def _bool_env(name: str, default: bool = False) -> bool:
+    value = os.environ.get(name)
+    if value is None:
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def remote_status() -> dict:
+    mode = os.environ.get("MSC_REMOTE_ACCESS_MODE", "disabled").strip().lower() or "disabled"
+    remote_url = os.environ.get("MSC_REMOTE_ACCESS_URL", "").strip()
+    lan_url = os.environ.get("MSC_LAN_URL", "").strip()
+    hostname = os.environ.get("MSC_REMOTE_HOSTNAME", "").strip()
+    deployment_host = os.environ.get("MSC_DEPLOYMENT_HOST", "portable-docker").strip() or "portable-docker"
+    public_enabled = _bool_env("MSC_REMOTE_PUBLIC", False) and mode in {"secure-connector", "connector", "direct-https"}
+    private_overlay = mode in {"tailscale", "tailnet"}
+    connector_configured = bool(os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip())
+    return {
+        "ok": True,
+        "schema": "MSC-REMOTE-ACCESS-2.0",
+        "deployment_host": deployment_host,
+        "stable_entrypoint": "/msc",
+        "lan_url": lan_url or None,
+        "remote": {
+            "mode": mode,
+            "configured": mode != "disabled",
+            "hostname": hostname or None,
+            "url": remote_url or None,
+            "private_overlay_required": private_overlay,
+            "public_exposure": public_enabled,
+            "public_component": "secure-connector-edge" if public_enabled else None,
+            "device_bound_authentication": mode in {"secure-connector", "connector", "direct-https"},
+        },
+        "portability": {
+            "container_runtime": True,
+            "host_identity_required_by_clients": False,
+            "persistent_state_externalized": True,
+        },
+        "safety": {
+            "router_port_forward_required": public_enabled,
+            "master_publicly_exposed": False,
+            "connector_configured": connector_configured,
+            "device_private_keys_stored_by_master": False,
+            "docker_socket_exposed_to_master": False,
+            "connector_database_opened_by_master": False,
+        },
+    }
+
+
+def connector_admin_request(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+    base = os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip().rstrip("/")
+    token = os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")
+    if not base or not token:
+        return 503, {"ok": False, "error": "connector_admin_not_configured"}
+    url = base + path
+    raw = None if body is None else json.dumps(body).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=raw,
+        method=method,
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-MSC-Internal-Token": token,
+            "User-Agent": "MSC-Master/connector-admin",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=8) as response:
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+            return int(response.status), payload
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.loads(exc.read().decode("utf-8") or "{}")
+        except Exception:
+            payload = {"ok": False, "error": "connector_admin_http_error", "status": exc.code}
+        return int(exc.code), payload
+    except Exception as exc:
+        return 502, {"ok": False, "error": "connector_admin_unavailable", "detail": str(exc)}
+
+
+def notification_router() -> NotificationRouter:
+    global _NOTIFICATION_ROUTER
+    if _NOTIFICATION_ROUTER is None:
+        state_path = cognitive.integrated.master.STATE_DIR / "notification-fabric.json"
+        _NOTIFICATION_ROUTER = NotificationRouter(
+            state_path,
+            lambda payload: connector_admin_request("POST", "/internal/notifications", payload),
+        )
+    return _NOTIFICATION_ROUTER
+
+
+def _emit_async(**kwargs) -> None:
+    def worker() -> None:
+        try:
+            notification_router().emit(**kwargs)
+        except Exception as exc:
+            print(f"[notification-fabric] emit failed: {exc}", flush=True)
+    threading.Thread(target=worker, name="msc-notification-emit", daemon=True).start()
+
+
+def _host_notification_monitor(stop: threading.Event) -> None:
+    """Translate durable updater/deployer fault state into deduplicated alerts."""
+    router = notification_router()
+    update_root = cognitive.integrated.UPDATE_STATE_DIR
+    while not stop.is_set():
+        try:
+            checker = cognitive.integrated._read_json(update_root / "update-status.json") or {}
+            deploy = cognitive.integrated._read_json(update_root / "deploy-state.json") or {}
+
+            checker_status = str(checker.get("status") or "").upper()
+            checker_value = ":".join([
+                checker_status,
+                str(checker.get("local_sha") or ""),
+                str(checker.get("approved_sha") or ""),
+                str(checker.get("detail") or ""),
+            ])
+            if checker_status in {"ERROR", "DIVERGED", "BLOCKED_DIRTY"}:
+                severity = "critical" if checker_status == "ERROR" else "warning"
+                title = {
+                    "ERROR": "MSC update failed",
+                    "DIVERGED": "MSC update channel diverged",
+                    "BLOCKED_DIRTY": "MSC automatic update blocked",
+                }[checker_status]
+                router.emit(
+                    event_type=f"update.{checker_status.lower()}",
+                    severity=severity,
+                    title=title,
+                    body=str(checker.get("detail") or checker_status),
+                    entity_ref="runtime:update",
+                    payload={"status": checker_status, "local_sha": checker.get("local_sha"), "approved_sha": checker.get("approved_sha")},
+                    dedupe_key="runtime.update.problem",
+                    dedupe_value=checker_value,
+                )
+            elif checker_status:
+                router.remember("runtime.update.problem", checker_value)
+
+            deploy_status = str(deploy.get("status") or "").upper()
+            deploy_value = ":".join([
+                deploy_status,
+                str(deploy.get("deployed_sha") or ""),
+                str(deploy.get("deployed_at_utc") or ""),
+            ])
+            if deploy_status in {"ROLLED_BACK", "ROLLBACK_UNHEALTHY"}:
+                router.emit(
+                    event_type="deployment.rollback_unhealthy" if deploy_status == "ROLLBACK_UNHEALTHY" else "deployment.rolled_back",
+                    severity="critical" if deploy_status == "ROLLBACK_UNHEALTHY" else "warning",
+                    title="MSC rollback unhealthy" if deploy_status == "ROLLBACK_UNHEALTHY" else "MSC deployment rolled back",
+                    body=("Deployment failed and rollback did not restore Master health." if deploy_status == "ROLLBACK_UNHEALTHY"
+                          else "A deployment failed; MSC restored the previous tested runtime."),
+                    entity_ref="runtime:deployment",
+                    payload={"status": deploy_status, "deployed_sha": deploy.get("deployed_sha")},
+                    dedupe_key="runtime.deployment.problem",
+                    dedupe_value=deploy_value,
+                )
+            elif deploy_status:
+                router.remember("runtime.deployment.problem", deploy_value)
+        except Exception as exc:
+            print(f"[notification-fabric] host monitor error: {exc}", flush=True)
+        stop.wait(30)
+
+
+class H(cognitive.H):
+    server_version = "MasterSystem/portable-runtime"
+
+    def _connector_admin_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _connector_admin_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required"})
+
+    def _connector_admin_post(self, route: str) -> None:
+        if not self._connector_admin_allowed():
+            return self._connector_admin_denied()
+        try:
+            body = self._body_json()
+        except Exception as exc:
+            return self.json(400, {"ok": False, "error": "invalid_connector_admin_request", "detail": str(exc)})
+        if route == "/api/connector-admin/enrollments":
+            status, payload = connector_admin_request("POST", "/internal/enrollments", body)
+            return self.json(status, payload)
+        if route == "/api/connector-admin/notifications":
+            status, payload = connector_admin_request("POST", "/internal/notifications", body)
+            return self.json(status, payload)
+        prefix = "/api/connector-admin/devices/"
+        if route.startswith(prefix):
+            tail = route[len(prefix):]
+            device_id, sep, action = tail.partition("/")
+            if not sep or action not in {"approve", "revoke"} or not device_id:
+                return self.json(404, {"ok": False, "error": "connector_admin_route_not_found"})
+            safe_id = urllib.parse.quote(device_id, safe="")
+            status, payload = connector_admin_request("POST", f"/internal/devices/{safe_id}/{action}", body)
+            return self.json(status, payload)
+        return self.json(404, {"ok": False, "error": "connector_admin_route_not_found"})
+
+    def _maybe_notify_proxy_response(self, status: int, content_type: str | None, raw: bytes) -> None:
+        if self.command != "POST" or not (200 <= int(status) < 300):
+            return
+        route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+        if route != "/api/ingest/upload" or "json" not in str(content_type or "application/json").lower():
+            return
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+            job = payload.get("job") or {}
+            job_id = str(job.get("id") or "")
+            disposition = str(job.get("disposition") or "").upper()
+            summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+            if not summary and isinstance(job.get("summary_json"), dict):
+                summary = job.get("summary_json")
+            source_name = str(job.get("source_name") or payload.get("filename") or "Ingest upload")
+            if not job_id:
+                return
+            if disposition == "REVIEW_REQUIRED":
+                count = summary.get("review_required_count")
+                body = f"{source_name} requires owner review" + (f" for {count} artifact(s)." if count is not None else ".")
+                _emit_async(
+                    event_type="ingest.review_required",
+                    severity="attention",
+                    title="Ingest review required",
+                    body=body,
+                    entity_ref=f"job:{job_id}",
+                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
+                    dedupe_key=f"ingest.job.{job_id}",
+                    dedupe_value=disposition,
+                )
+            elif disposition == "QUARANTINE":
+                count = summary.get("quarantine_count")
+                body = f"{source_name} was quarantined" + (f" with {count} artifact(s)." if count is not None else ".")
+                _emit_async(
+                    event_type="ingest.quarantined",
+                    severity="warning",
+                    title="Ingest item quarantined",
+                    body=body,
+                    entity_ref=f"job:{job_id}",
+                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
+                    dedupe_key=f"ingest.job.{job_id}",
+                    dedupe_value=disposition,
+                )
+        except Exception as exc:
+            print(f"[notification-fabric] ingest event parse failed: {exc}", flush=True)
+
+    def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
+        self._maybe_notify_proxy_response(status, content_type, raw)
+        return super()._relay(status, content_type, raw)
+
+    def do_GET(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path.rstrip("/") or "/"
+        if route in {"/msc", "/master/dashboard"}:
+            return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, DASHBOARD_SCRIPTS)
+        if route == "/master/remote":
+            return self._send_file(REMOTE_PAGE, "text/html; charset=utf-8")
+        if route == "/master/notifications":
+            return self._send_file(NOTIFICATIONS_PAGE, "text/html; charset=utf-8")
+        if route == "/master/connector":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
+            return self._send_file(CONNECTOR_PAGE, "text/html; charset=utf-8")
+        if parsed.path == "/api/remote/status":
+            return self.json(200, remote_status())
+        if parsed.path == "/api/connector-admin/state":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
+            status, payload = connector_admin_request("GET", "/internal/status")
+            return self.json(status, payload)
+        return super().do_GET()
+
+    def do_POST(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path.rstrip("/") or "/"
+        if route.startswith("/api/connector-admin/"):
+            return self._connector_admin_post(route)
+        return super().do_POST()
+
+
+if __name__ == "__main__":
+    host = os.environ.get("MASTER_HOST", "0.0.0.0")
+    port = int(os.environ.get("MASTER_PORT", "8000"))
+    print(f"MSC portable runtime: http://{host}:{port}/msc")
+    print(f"Dashboard: http://{host}:{port}/master/dashboard")
+    print(f"Remote access: http://{host}:{port}/master/remote")
+    print(f"Secure Connector admin: http://{host}:{port}/master/connector")
+    print(f"Notifications: http://{host}:{port}/master/notifications")
+    stop = threading.Event()
+    monitor = threading.Thread(target=_host_notification_monitor, args=(stop,), name="msc-host-notification-monitor", daemon=True)
+    monitor.start()
+    try:
+        ThreadingHTTPServer((host, port), H).serve_forever()
+    finally:
+        stop.set()

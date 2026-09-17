@@ -4,39 +4,8 @@ on:
   push:
     branches:
       - msc-ingest-node-v01
+      - msc-ui-update-round-v02
       - main
-    paths:
-      - "services/ingest/**"
-      - "services/sandbox/**"
-      - "docker/msc-ingest/**"
-      - "docker/msc-receipt-sandbox/**"
-      - "docker/compose/msc.ingest.fragment.yml"
-      - "tests/ingest/**"
-      - "apps/master-system/web/routes/master/ingest/**"
-      - "apps/master-system/web/routes/master/control/**"
-      - "apps/master-system/web/routes/master/dashboard/**"
-      - "apps/master-system/web/routes/master/node/**"
-      - "apps/master-system/web/routes/master/people/**"
-      - "apps/master-system/web/routes/master/handoff-lab/**"
-      - "apps/master-system/web/assets/ingest.js"
-      - "apps/master-system/web/assets/ingest-upload.js"
-      - "apps/master-system/web/assets/control.js"
-      - "apps/master-system/web/assets/dashboard.js"
-      - "apps/master-system/web/assets/node.js"
-      - "apps/master-system/web/assets/people.js"
-      - "apps/master-system/web/assets/handoff-lab.js"
-      - "apps/master-system/route-contracts/ingest-route.json"
-      - "apps/master-system/route-contracts/dashboard-route.json"
-      - "apps/master-system/route-contracts/node-route.json"
-      - "apps/master-system/route-contracts/people-route.json"
-      - "apps/master-system/route-contracts/handoff-lab-route.json"
-      - "ops/auto-update/**"
-      - "server_integrated.py"
-      - "server.py"
-      - "Dockerfile"
-      - "docker-compose.yml"
-      - ".github/workflows/ingest-node-tests.yml"
-      - ".github/workflows/msc-main-auto-update.yml"
   workflow_dispatch:
 
 permissions:
@@ -45,7 +14,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -55,10 +24,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Compile ingest, sandbox, and Master integration modules
+      - name: Install connector test dependency
+        run: python -m pip install -r services/connector/requirements.txt
+
+      - name: Compile ingest, sandbox, fabric, connector, and Master integration modules
         run: |
-          python -m compileall -q services/ingest services/sandbox
-          python -m py_compile server.py server_integrated.py
+          python -m compileall -q services/ingest services/sandbox services/fabric services/connector
+          python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py
 
       - name: Check Control Center JavaScript syntax
         run: |
@@ -66,19 +38,72 @@ jobs:
           node --check apps/master-system/web/assets/ingest-upload.js
           node --check apps/master-system/web/assets/control.js
           node --check apps/master-system/web/assets/dashboard.js
+          node --check apps/master-system/web/assets/dashboard-attention.js
+          node --check apps/master-system/web/assets/dashboard-decision.js
+          node --check apps/master-system/web/assets/dashboard-homeostasis.js
+          node --check apps/master-system/web/assets/dashboard-skills.js
+          node --check apps/master-system/web/assets/dashboard-remote.js
+          node --check apps/master-system/web/assets/connector.js
+          node --check apps/master-system/web/assets/notifications.js
           node --check apps/master-system/web/assets/node.js
+          node --check apps/master-system/web/assets/node-visuals.js
           node --check apps/master-system/web/assets/people.js
           node --check apps/master-system/web/assets/handoff-lab.js
+          node --check apps/master-system/web/assets/updates.js
+          node --check apps/master-system/web/assets/fabrics.js
+          node --check apps/master-system/web/assets/brain.js
+          node --check apps/master-system/web/assets/brain-attention.js
+          node --check apps/master-system/web/assets/brain-decision.js
+          node --check apps/master-system/web/assets/brain-homeostasis.js
+          node --check apps/master-system/web/assets/brain-skills.js
+          node --check apps/master-system/web/assets/memory.js
+          node --check apps/master-system/web/assets/world.js
+          node --check apps/master-system/web/assets/attention.js
+          node --check apps/master-system/web/assets/attention-curiosity.js
+          node --check apps/master-system/web/assets/attention-conflicts.js
+          node --check apps/master-system/web/assets/decision.js
+          node --check apps/master-system/web/assets/homeostasis.js
+          node --check apps/master-system/web/assets/skills.js
+          node --check apps/master-system/web/assets/remote.js
 
-      - name: Validate auto-update deployment script
+      - name: Validate auto-update scripts
         shell: pwsh
-        run: ./ops/auto-update/deploy-main.ps1 -ValidateOnly
+        run: |
+          ./ops/auto-update/deploy-main.ps1 -ValidateOnly
+          ./ops/auto-update/check-main.ps1 -ValidateOnly -StateDir ./runtime/update-state-ci
+          ./ops/auto-update/install-pull-checker.ps1 -ValidateOnly -StateDir ./runtime/update-state-ci
+          New-Item -ItemType Directory -Path ./runtime/update-artifact-ci -Force | Out-Null
+          Set-Content -Path ./runtime/update-artifact-ci/dummy.exe -Value 'msc-update-test' -Encoding ascii
+          $hash = (Get-FileHash ./runtime/update-artifact-ci/dummy.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  dummy.exe" | Set-Content -Path ./runtime/update-artifact-ci/dummy.exe.sha256 -Encoding ascii
+          ./ops/auto-update/stage-client-artifact.ps1 -Platform desktop -Version 0.0.0-test -ArtifactPath ./runtime/update-artifact-ci/dummy.exe -Sha256Path ./runtime/update-artifact-ci/dummy.exe.sha256 -CacheRoot ./runtime/update-cache-ci -ValidateOnly
+
+      - name: Validate Linux and Unraid deployment scripts
+        run: |
+          bash -n ops/auto-update/deploy-main.sh
+          bash -n ops/auto-update/check-main.sh
+          bash -n deploy/unraid/bootstrap.sh
+          bash -n deploy/unraid/backup.sh
+          bash -n deploy/unraid/update-check.sh
+          bash -n deploy/unraid/connector-admin.sh
+          bash ops/auto-update/deploy-main.sh --validate-only
+          bash ops/auto-update/check-main.sh --validate-only
+          MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only
+
+      - name: Validate update and remote manifests
+        run: |
+          python -m json.tool config/msc-update-manifest.json >/dev/null
+          python -m json.tool deploy/unraid/tailscale/serve.json >/dev/null
 
       - name: Run ingest and Control Center tests
-        run: python -m unittest discover -s tests/ingest -p "test_*.py" -v
+        run: |
+          python -m unittest discover -s tests/ingest -p "test_*.py" -v
+          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime tests.test_curiosity_fabric tests.test_conflict_fabric tests.test_decision_matrix tests.test_homeostasis_fabric tests.test_homeostasis_runtime tests.test_skill_fabric tests.test_portable_deployment tests.test_secure_connector -v
 
-      - name: Validate Compose model
-        run: docker compose config >/tmp/msc-compose.yml
+      - name: Validate Compose models
+        run: |
+          docker compose config >/tmp/msc-compose.yml
+          docker compose --env-file deploy/unraid/.env.example -f deploy/unraid/compose.yml config >/tmp/msc-unraid-compose.yml
 
       - name: Build ingest image
         run: docker build -f docker/msc-ingest/Dockerfile -t msc-ingest-node:test .
@@ -86,5 +111,163 @@ jobs:
       - name: Build receipt sandbox image
         run: docker build -f docker/msc-receipt-sandbox/Dockerfile -t msc-receipt-sandbox:test .
 
+      - name: Build secure connector image
+        run: docker build -f docker/msc-connector/Dockerfile -t msc-secure-connector:test .
+
       - name: Build integrated Master image
         run: docker build -t master-system:test .
+
+      - name: Smoke test portable Master entrypoints
+        run: |
+          set -euo pipefail
+          docker rm -f msc-portable-smoke >/dev/null 2>&1 || true
+          trap 'docker rm -f msc-portable-smoke >/dev/null 2>&1 || true' EXIT
+          docker run -d --name msc-portable-smoke \
+            -p 127.0.0.1:18000:8000 \
+            -e MSC_DEPLOYMENT_HOST=ci-portable \
+            -e MSC_REMOTE_ACCESS_MODE=tailscale \
+            -e MSC_REMOTE_HOSTNAME=msc-ci \
+            -e MSC_REMOTE_ACCESS_URL=https://msc-ci.example.ts.net/msc \
+            master-system:test >/dev/null
+          python - <<'PY'
+          import json, time, urllib.request
+          base = 'http://127.0.0.1:18000'
+          last = None
+          for _ in range(40):
+              try:
+                  with urllib.request.urlopen(base + '/api/health', timeout=2) as response:
+                      if 200 <= response.status < 300:
+                          break
+              except Exception as exc:
+                  last = exc
+                  time.sleep(0.5)
+          else:
+              raise SystemExit(f'portable runtime health failed: {last}')
+          with urllib.request.urlopen(base + '/msc', timeout=3) as response:
+              html = response.read().decode('utf-8')
+              assert response.status == 200
+              assert 'Operational dashboard' in html or 'Live operational view' in html
+          with urllib.request.urlopen(base + '/api/remote/status', timeout=3) as response:
+              state = json.load(response)
+              assert state['stable_entrypoint'] == '/msc'
+              assert state['deployment_host'] == 'ci-portable'
+              assert state['remote']['configured'] is True
+              assert state['remote']['public_exposure'] is False
+              assert state['safety']['router_port_forward_required'] is False
+          print('portable runtime /api/health, /msc, and /api/remote/status verified')
+          PY
+
+      - name: Smoke test Secure Connector enrollment and authenticated proxy
+        run: |
+          set -euo pipefail
+          TOKEN='ci-connector-internal-token-0123456789abcdef0123456789abcdef'
+          docker rm -f msc-connector-smoke master-system-smoke >/dev/null 2>&1 || true
+          docker network rm msc-connector-smoke-net >/dev/null 2>&1 || true
+          docker network create msc-connector-smoke-net >/dev/null
+          cleanup(){
+            rc=$?
+            if [ "$rc" -ne 0 ]; then
+              echo '::group::Secure Connector container logs'
+              docker logs msc-connector-smoke 2>&1 || true
+              echo '::endgroup::'
+              echo '::group::Master container logs'
+              docker logs master-system-smoke 2>&1 || true
+              echo '::endgroup::'
+              docker inspect msc-connector-smoke master-system-smoke 2>/dev/null || true
+            fi
+            docker rm -f msc-connector-smoke master-system-smoke >/dev/null 2>&1 || true
+            docker network rm msc-connector-smoke-net >/dev/null 2>&1 || true
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          docker run -d --name master-system-smoke --network msc-connector-smoke-net --network-alias master-system \
+            -e MSC_CONNECTOR_INTERNAL_URL=http://msc-secure-connector:8443 \
+            -e MSC_CONNECTOR_INTERNAL_TOKEN="$TOKEN" \
+            -e MSC_REQUIRE_CONNECTOR_ADMIN_ROLE=true \
+            master-system:test >/dev/null
+          docker run -d --name msc-connector-smoke --network msc-connector-smoke-net --network-alias msc-secure-connector \
+            -p 127.0.0.1:18443:8443 \
+            -e MSC_CONNECTOR_MASTER_URL=http://master-system:8000 \
+            -e MSC_CONNECTOR_INTERNAL_TOKEN="$TOKEN" \
+            msc-secure-connector:test >/dev/null
+          MSC_TEST_INTERNAL_TOKEN="$TOKEN" python - <<'PY'
+          import base64, http.client, json, os, time, urllib.error, urllib.request
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import ec
+
+          base='http://127.0.0.1:18443'
+          token=os.environ['MSC_TEST_INTERNAL_TOKEN']
+          def call(path, method='GET', body=None, headers=None):
+              data=None if body is None else json.dumps(body).encode()
+              h={'Accept':'application/json', **(headers or {})}
+              if data is not None: h['Content-Type']='application/json'
+              req=urllib.request.Request(base+path, data=data, headers=h, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as r:
+                      raw=r.read(); return r.status, json.loads(raw.decode() or '{}')
+              except urllib.error.HTTPError as e:
+                  raw=e.read()
+                  try: payload=json.loads(raw.decode() or '{}')
+                  except Exception: payload={}
+                  return e.code,payload
+              except (urllib.error.URLError, http.client.RemoteDisconnected, ConnectionError, TimeoutError, OSError) as e:
+                  return 0, {'ok':False,'error':'transport_not_ready','detail':str(e)}
+          def text_call(path, headers=None):
+              req=urllib.request.Request(base+path, headers={'Accept':'text/html', **(headers or {})}, method='GET')
+              try:
+                  with urllib.request.urlopen(req, timeout=5) as r: return r.status, r.read().decode('utf-8')
+              except urllib.error.HTTPError as e: return e.code, e.read().decode('utf-8', errors='replace')
+          last=None
+          for _ in range(50):
+              status,payload=call('/health')
+              if status==200: break
+              last=(status,payload)
+              time.sleep(.4)
+          else: raise SystemExit(f'connector never became healthy: {last}')
+          status,_=call('/msc')
+          assert status==401, status
+          ih={'X-MSC-Internal-Token':token}
+          status,issued=call('/internal/enrollments','POST',{'label':'CI owner','requested_role':'owner_admin'},ih)
+          assert status==201, (status,issued)
+          private=ec.generate_private_key(ec.SECP256R1())
+          spki=private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)
+          b64=lambda b: base64.urlsafe_b64encode(b).decode().rstrip('=')
+          status,enrolled=call('/api/connector/enroll/request','POST',{
+              'enrollment_token':issued['enrollment_token'],'device_name':'CI Owner','device_class':'desktop',
+              'algorithm':'ecdsa-p256-sha256','public_key_spki_b64':b64(spki)})
+          assert status==202, (status,enrolled)
+          did=enrolled['device']['device_id']
+          status,approved=call(f'/internal/devices/{did}/approve','POST',{'role':'owner_admin'},ih)
+          assert status==200 and approved['device']['status']=='active', (status,approved)
+          status,challenge=call('/api/connector/auth/challenge','POST',{'device_id':did})
+          assert status==200, (status,challenge)
+          sig=private.sign(challenge['message'].encode(),ec.ECDSA(hashes.SHA256()))
+          status,verified=call('/api/connector/auth/verify','POST',{'challenge_id':challenge['challenge_id'],'signature_b64':b64(sig)})
+          assert status==200, (status,verified)
+          assert 'connector.admin' in verified['device']['capabilities'], verified
+          auth={'Authorization':'Bearer '+verified['native_session_token']}
+          remote=None
+          for _ in range(30):
+              status,remote=call('/api/remote/status',headers=auth)
+              if status==200: break
+              if status not in {0,502,503}: break
+              time.sleep(.25)
+          assert status==200 and remote['stable_entrypoint']=='/msc', (status,remote)
+          status,admin=call('/api/connector-admin/state',headers=auth)
+          assert status==200 and admin['summary']['active_devices']==1, (status,admin)
+          status,meta=call('/api/connector/me',headers=auth)
+          assert status==200 and meta['session']['role']=='owner_admin', (status,meta)
+          assert 'msc.write' in meta['session']['capabilities'] and 'connector.admin' in meta['session']['capabilities'], meta
+          status,page=text_call('/master/notifications',auth)
+          assert status==200 and 'Notification Center' in page, (status,page[:200])
+          status,queued=call('/api/connector-admin/notifications','POST',{
+              'event_type':'ci.smoke','severity':'warning','title':'Connector smoke notice','body':'notification relay verified','target_role':'owner_admin'
+          },auth)
+          assert status==201, (status,queued)
+          status,inbox=call('/api/connector/notifications?limit=10',headers=auth)
+          assert status==200 and any(x['title']=='Connector smoke notice' for x in inbox['items']), (status,inbox)
+          notice=next(x for x in inbox['items'] if x['title']=='Connector smoke notice')
+          status,acked=call(f"/api/connector/notifications/{notice['notification_id']}/ack",'POST',{},auth)
+          assert status==200 and acked['ok'], (status,acked)
+          print('Secure Connector auth, capability enforcement, Notification Center, queue, delivery, and acknowledgment verified')
+          PY

@@ -1,0 +1,1 @@
+"""MSC Notification Fabric package."""

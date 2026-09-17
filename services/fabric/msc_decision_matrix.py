@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""Persistent Decision Evidence Matrix for MSC.
+
+The matrix turns one cognitive cycle into several explicit review candidates and
+scores the evidence supporting each candidate. Scores are transparent decision
+support, not authorization. Unresolved high-severity conflicts prevent a
+candidate from becoming review-ready. No candidate is executed or approved by
+this store.
+"""
+from __future__ import annotations
+
+import json
+import sqlite3
+import threading
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+SCHEMA = "MSC-DECISION-EVIDENCE-MATRIX-1.0"
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _clamp(value: float) -> float:
+    return max(0.0, min(1.0, float(value)))
+
+
+class DecisionEvidenceStore:
+    def __init__(self, db_path: str | Path, fabric: Any | None = None):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.fabric = fabric
+        self._lock = threading.RLock()
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        con = sqlite3.connect(self.db_path, timeout=10.0)
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA synchronous=FULL")
+        return con
+
+    def _init_db(self) -> None:
+        with self._lock, self._connect() as con:
+            con.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS decision_matrices (
+                    matrix_id TEXT PRIMARY KEY,
+                    cycle_id TEXT NOT NULL,
+                    goal TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    summary_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_decision_matrices_created ON decision_matrices(created_at DESC);
+                CREATE TABLE IF NOT EXISTS decision_candidates (
+                    candidate_id TEXT PRIMARY KEY,
+                    matrix_id TEXT NOT NULL,
+                    candidate_type TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    steps_json TEXT NOT NULL,
+                    metrics_json TEXT NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    blockers_json TEXT NOT NULL,
+                    review_score REAL NOT NULL,
+                    review_state TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(matrix_id) REFERENCES decision_matrices(matrix_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_decision_candidates_matrix ON decision_candidates(matrix_id,review_score DESC);
+                CREATE TABLE IF NOT EXISTS decision_events (
+                    event_id TEXT PRIMARY KEY,
+                    event_type TEXT NOT NULL,
+                    matrix_id TEXT,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_decision_events_created ON decision_events(created_at DESC);
+                """
+            )
+
+    def _pulse(self, strength: float, payload: dict[str, Any]) -> None:
+        if self.fabric is None:
+            return
+        try:
+            self.fabric.pulse("planning", "decision", strength=_clamp(strength), kind="decision-matrix", payload=payload)
+            self.fabric.pulse("uncertainty", "decision", strength=_clamp(1.0 - strength), kind="decision-uncertainty", payload=payload)
+        except (TypeError, ValueError):
+            pass
+
+    @staticmethod
+    def _candidate(candidate_type: str, title: str, description: str, steps: list[str]) -> dict[str, Any]:
+        return {
+            "candidate_type": candidate_type,
+            "title": title,
+            "description": description,
+            "steps": [str(x)[:2000] for x in steps[:24]],
+        }
+
+    def build(self, cycle: dict[str, Any], *, attention: dict[str, Any] | None = None,
+              curiosity: dict[str, Any] | None = None,
+              conflicts: dict[str, Any] | None = None) -> dict[str, Any]:
+        cycle_id = str(cycle.get("cycle_id") or "").strip()
+        goal = str(cycle.get("goal") or "").strip()
+        if not cycle_id or not goal:
+            raise ValueError("cycle_id and goal are required")
+
+        attention = attention or {}
+        curiosity = curiosity or {"items": []}
+        conflicts = conflicts or {"conflicts": []}
+        memory = cycle.get("memory_recall") or {}
+        world = cycle.get("world_context") or {}
+        logic = cycle.get("logic") or {}
+        base_plan = list(cycle.get("candidate_plan") or [])
+        confidence = _clamp(cycle.get("confidence") or 0.0)
+        memory_count = int(memory.get("count") or 0)
+        world_entities = len(world.get("relevant_entities") or [])
+        world_error = _clamp((world.get("summary") or {}).get("average_prediction_error") or 0.0)
+        open_conflicts = [x for x in (conflicts.get("conflicts") or []) if x.get("status") == "open"]
+        high_conflicts = [x for x in open_conflicts if x.get("severity") == "high"]
+        unresolved = list(attention.get("unresolved") or [])
+        open_questions = [x for x in (curiosity.get("items") or []) if x.get("status") == "open"]
+        fired_rules = int(logic.get("fired_rules") or 0)
+
+        candidates = [
+            self._candidate(
+                "bounded_plan",
+                "Advance the bounded candidate plan to owner review",
+                "Preserve the Brain-generated plan as a review artifact while keeping execution disabled.",
+                base_plan,
+            )
+        ]
+        if unresolved or open_questions or confidence < 0.55:
+            questions = [str(x.get("question") or "") for x in open_questions[:6] if x.get("question")]
+            candidates.append(self._candidate(
+                "evidence_first",
+                "Gather evidence before elevating the plan",
+                "Reduce uncertainty and close the most decision-relevant information gaps before owner review.",
+                questions or unresolved[:6] or ["Collect additional observations relevant to the active goal."],
+            ))
+        if open_conflicts:
+            candidates.append(self._candidate(
+                "resolve_conflicts",
+                "Resolve contradictory evidence before decision escalation",
+                "Preserve competing claims and request explicit adjudication before treating the plan as decision-ready.",
+                [f"Adjudicate conflict: {x.get('claim_key')}" for x in open_conflicts[:8]],
+            ))
+        if world_error >= 0.35 or int((world.get("summary") or {}).get("open_predictions") or 0):
+            candidates.append(self._candidate(
+                "validate_world_model",
+                "Validate model assumptions and prediction outcomes",
+                "Improve World Model calibration before relying heavily on simulated consequences.",
+                [
+                    "Review unresolved predictions relevant to the goal.",
+                    "Compare expected states with observed outcomes.",
+                    "Use prediction error as evidence before plan escalation.",
+                ],
+            ))
+
+        evidence_strength = _clamp(0.35 * confidence + 0.20 * min(1.0, memory_count / 5.0) + 0.15 * min(1.0, world_entities / 4.0) + 0.15 * min(1.0, fired_rules / 3.0) + 0.15 * (1.0 - world_error))
+        uncertainty = _clamp((1.0 - confidence) * 0.45 + min(1.0, len(unresolved) / 6.0) * 0.30 + min(1.0, len(open_questions) / 6.0) * 0.25)
+        conflict_penalty = _clamp(len(open_conflicts) * 0.18 + len(high_conflicts) * 0.35)
+        calibration = _clamp(1.0 - world_error)
+
+        stored: list[dict[str, Any]] = []
+        matrix_id = str(uuid.uuid4())
+        now = _now()
+        with self._lock, self._connect() as con:
+            for candidate in candidates:
+                ctype = candidate["candidate_type"]
+                if ctype == "bounded_plan":
+                    score = _clamp(0.58 * evidence_strength + 0.22 * calibration + 0.20 * (1.0 - uncertainty) - 0.55 * conflict_penalty)
+                    blockers = []
+                    if high_conflicts:
+                        blockers.append("High-severity evidence conflict requires explicit adjudication.")
+                    if confidence < 0.35:
+                        blockers.append("Confidence is too low for plan escalation.")
+                    review_state = "blocked" if blockers else ("review_ready" if score >= 0.55 else "evidence_needed")
+                elif ctype == "resolve_conflicts":
+                    score = _clamp(0.60 + min(0.30, 0.08 * len(open_conflicts) + 0.12 * len(high_conflicts)))
+                    blockers = []
+                    review_state = "review_ready"
+                elif ctype == "evidence_first":
+                    score = _clamp(0.45 + uncertainty * 0.45 + conflict_penalty * 0.10)
+                    blockers = []
+                    review_state = "review_ready"
+                else:
+                    score = _clamp(0.40 + world_error * 0.45 + (0.15 if int((world.get("summary") or {}).get("open_predictions") or 0) else 0.0))
+                    blockers = []
+                    review_state = "review_ready"
+
+                metrics = {
+                    "evidence_strength": evidence_strength,
+                    "uncertainty": uncertainty,
+                    "conflict_penalty": conflict_penalty,
+                    "world_calibration": calibration,
+                    "cycle_confidence": confidence,
+                }
+                evidence = {
+                    "memory_matches": memory_count,
+                    "world_entities": world_entities,
+                    "logic_rules_fired": fired_rules,
+                    "open_conflicts": len(open_conflicts),
+                    "high_conflicts": len(high_conflicts),
+                    "unresolved_attention": len(unresolved),
+                    "open_curiosity_questions": len(open_questions),
+                }
+                candidate_id = str(uuid.uuid4())
+                con.execute(
+                    "INSERT INTO decision_candidates VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (candidate_id, matrix_id, ctype, candidate["title"], candidate["description"],
+                     json.dumps(candidate["steps"], sort_keys=True), json.dumps(metrics, sort_keys=True),
+                     json.dumps(evidence, sort_keys=True), json.dumps(blockers, sort_keys=True),
+                     score, review_state, now),
+                )
+                stored.append({
+                    "candidate_id": candidate_id,
+                    **candidate,
+                    "metrics": metrics,
+                    "evidence": evidence,
+                    "blockers": blockers,
+                    "review_score": score,
+                    "review_state": review_state,
+                    "created_at": now,
+                })
+
+            stored.sort(key=lambda x: x["review_score"], reverse=True)
+            status = "blocked_by_conflict" if high_conflicts else ("evidence_needed" if confidence < 0.35 else "reviewable")
+            summary = {
+                "candidate_count": len(stored),
+                "open_conflicts": len(open_conflicts),
+                "high_conflicts": len(high_conflicts),
+                "unresolved_attention": len(unresolved),
+                "open_curiosity_questions": len(open_questions),
+                "automatic_authorization": False,
+                "top_review_candidate_id": stored[0]["candidate_id"] if stored else None,
+            }
+            con.execute("INSERT INTO decision_matrices VALUES(?,?,?,?,?,?)", (matrix_id, cycle_id, goal, status, json.dumps(summary, sort_keys=True), now))
+            con.execute("INSERT INTO decision_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "MATRIX_BUILT", matrix_id, json.dumps({"cycle_id": cycle_id, **summary}, sort_keys=True), now))
+
+        top_score = stored[0]["review_score"] if stored else 0.0
+        self._pulse(top_score, {"matrix_id": matrix_id, "cycle_id": cycle_id, "candidates": len(stored), "high_conflicts": len(high_conflicts)})
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "matrix_id": matrix_id,
+            "cycle_id": cycle_id,
+            "goal": goal,
+            "status": status,
+            "summary": summary,
+            "candidates": stored,
+            "created_at": now,
+            "safety": {
+                "review_score_is_authorization": False,
+                "external_execution": False,
+                "self_approval": False,
+                "high_conflict_can_be_bypassed": False,
+            },
+        }
+
+    def state(self, limit: int = 20) -> dict[str, Any]:
+        limit = max(1, min(100, int(limit)))
+        with self._lock, self._connect() as con:
+            rows = con.execute("SELECT * FROM decision_matrices ORDER BY created_at DESC LIMIT ?", (limit,)).fetchall()
+            matrices = []
+            for row in rows:
+                candidates = con.execute("SELECT * FROM decision_candidates WHERE matrix_id=? ORDER BY review_score DESC", (row["matrix_id"],)).fetchall()
+                matrices.append({
+                    "matrix_id": row["matrix_id"],
+                    "cycle_id": row["cycle_id"],
+                    "goal": row["goal"],
+                    "status": row["status"],
+                    "summary": json.loads(row["summary_json"] or "{}"),
+                    "created_at": row["created_at"],
+                    "candidates": [{
+                        "candidate_id": c["candidate_id"],
+                        "candidate_type": c["candidate_type"],
+                        "title": c["title"],
+                        "description": c["description"],
+                        "steps": json.loads(c["steps_json"] or "[]"),
+                        "metrics": json.loads(c["metrics_json"] or "{}"),
+                        "evidence": json.loads(c["evidence_json"] or "{}"),
+                        "blockers": json.loads(c["blockers_json"] or "[]"),
+                        "review_score": float(c["review_score"]),
+                        "review_state": c["review_state"],
+                        "created_at": c["created_at"],
+                    } for c in candidates],
+                })
+            total = con.execute("SELECT COUNT(*) n FROM decision_matrices").fetchone()["n"]
+            blocked = con.execute("SELECT COUNT(*) n FROM decision_matrices WHERE status='blocked_by_conflict'").fetchone()["n"]
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "summary": {"matrices": int(total), "blocked": int(blocked)},
+            "recent": matrices,
+            "safety": {"external_execution": False, "self_approval": False, "review_score_is_authorization": False},
+        }

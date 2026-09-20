@@ -23,6 +23,9 @@ from services.notifications.msc_notification_router import NotificationRouter
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
 CONNECTOR_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "connector" / "index.html"
 NOTIFICATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "notifications" / "index.html"
+CAPABILITIES_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "capabilities" / "index.html"
+AUDIT_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "audit" / "index.html"
+
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
     "/assets/dashboard-decision.js",
@@ -30,6 +33,39 @@ DASHBOARD_SCRIPTS = [
     "/assets/dashboard-skills.js",
     "/assets/dashboard-remote.js",
 ]
+BRAIN_SCRIPTS = [
+    "/assets/brain-attention.js",
+    "/assets/brain-decision.js",
+    "/assets/brain-homeostasis.js",
+    "/assets/brain-skills.js",
+]
+ATTENTION_SCRIPTS = [
+    "/assets/attention-curiosity.js",
+    "/assets/attention-conflicts.js",
+]
+
+# Canonical owner-facing routes. Anything under /master that is not listed
+# here is deliberately not allowed to fall through to the pre-integration
+# generic shell in server.py.
+CANONICAL_PAGES = {
+    "/master/dashboard": (cognitive.integrated.DASHBOARD_PAGE, DASHBOARD_SCRIPTS),
+    "/master/node": (cognitive.integrated.NODE_PAGE, []),
+    "/master/control": (cognitive.integrated.CONTROL_PAGE, []),
+    "/master/ingest": (cognitive.integrated.INGEST_PAGE, []),
+    "/master/people": (cognitive.integrated.PEOPLE_PAGE, []),
+    "/master/handoff-lab": (cognitive.integrated.HANDOFF_LAB_PAGE, []),
+    "/master/updates": (cognitive.integrated.UPDATES_PAGE, []),
+    "/master/fabrics": (cognitive.integrated.FABRICS_PAGE, []),
+    "/master/brain": (cognitive.integrated.BRAIN_PAGE, BRAIN_SCRIPTS),
+    "/master/memory": (cognitive.integrated.MEMORY_PAGE, []),
+    "/master/world": (cognitive.integrated.WORLD_PAGE, []),
+    "/master/attention": (cognitive.ATTENTION_PAGE, ATTENTION_SCRIPTS),
+    "/master/decision": (cognitive.DECISION_PAGE, []),
+    "/master/homeostasis": (cognitive.HOMEOSTASIS_PAGE, []),
+    "/master/skills": (cognitive.SKILLS_PAGE, []),
+    "/master/capabilities": (CAPABILITIES_PAGE, []),
+    "/master/audit": (AUDIT_PAGE, []),
+}
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -197,6 +233,24 @@ def _host_notification_monitor(stop: threading.Event) -> None:
 class H(cognitive.H):
     server_version = "MasterSystem/portable-runtime"
 
+    def _redirect(self, location: str, status: int = 302) -> None:
+        self.send_response(status)
+        self.send_header("Location", location)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _serve_canonical_page(self, route: str) -> bool:
+        entry = CANONICAL_PAGES.get(route)
+        if not entry:
+            return False
+        page, scripts = entry
+        if scripts:
+            self._send_augmented_page(page, scripts)
+        else:
+            self._send_file(page, "text/html; charset=utf-8")
+        return True
+
     def _connector_admin_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -282,8 +336,17 @@ class H(cognitive.H):
     def do_GET(self) -> None:
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path.rstrip("/") or "/"
-        if route in {"/msc", "/master/dashboard"}:
+
+        # /msc is the stable client entrypoint. /master is retained only as a
+        # compatibility alias and immediately lands on the canonical dashboard.
+        if route == "/master":
+            return self._redirect("/master/dashboard")
+        if route == "/msc":
             return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, DASHBOARD_SCRIPTS)
+
+        if self._serve_canonical_page(route):
+            return
+
         if route == "/master/remote":
             return self._send_file(REMOTE_PAGE, "text/html; charset=utf-8")
         if route == "/master/notifications":
@@ -299,6 +362,17 @@ class H(cognitive.H):
                 return self._connector_admin_denied()
             status, payload = connector_admin_request("GET", "/internal/status")
             return self.json(status, payload)
+
+        # Critical migration guard: never let an unknown/legacy /master route
+        # fall through to server.py's generic SPA. That behavior made old
+        # project shells look like live MSC modules and broke navigation.
+        if route.startswith("/master/"):
+            return self.json(404, {
+                "ok": False,
+                "error": "msc_route_not_available",
+                "route": route,
+                "dashboard": "/master/dashboard",
+            })
         return super().do_GET()
 
     def do_POST(self) -> None:

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Master System — Capabilities</title>
+<link rel="stylesheet" href="/assets/master.css">
+<style>
+.metrics{grid-template-columns:repeat(4,1fr)}.cap-list{display:grid;gap:8px}.cap-row{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(110px,.6fr));gap:10px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:13px;background:#0b1320}.cap-row strong,.cap-row span,.cap-row small{display:block}.cap-row span,.cap-row small{color:var(--muted)}.cap-row small{font-size:.76rem}.tone-good{color:var(--good)}.tone-warn{color:var(--warn)}@media(max-width:820px){.metrics{grid-template-columns:repeat(2,1fr)}.cap-row{grid-template-columns:1fr 1fr}}@media(max-width:520px){.metrics,.cap-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main class="shell" data-route="/master/capabilities" data-role="live-capability-registry">
+<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Capability registry · implemented vs shell vs placeholder</small></a><div class="pill" id="status">CONNECTING</div></header>
+<nav class="mainnav"><a href="/master/dashboard">Dashboard</a><a href="/master/brain">Brain</a><a href="/master/memory">Memory</a><a href="/master/world">World</a><a href="/master/fabrics">Fabrics</a><a href="/master/ingest">Ingest</a><a href="/master/people">People</a><a class="active" href="/master/capabilities">Capabilities</a><a href="/master/audit">Audit</a></nav>
+<section class="hero"><span class="label">Reality map</span><h1>Show what MSC actually has.</h1><p>This page is generated from route files, route contracts and runtime wiring. It deliberately distinguishes implemented surfaces from shells and placeholders instead of making unfinished modules look live.</p><div class="actions"><button class="btn primary" id="refresh">Refresh</button><button class="btn" id="rescan">Rescan capabilities</button></div></section>
+<section class="grid metrics"><div class="card"><div class="label">Total</div><div class="value" id="m-total">—</div></div><div class="card"><div class="label">Implemented</div><div class="value ok" id="m-implemented">—</div></div><div class="card"><div class="label">Shell / placeholder</div><div class="value warn" id="m-shell">—</div></div><div class="card"><div class="label">Unknown health</div><div class="value" id="m-unknown">—</div></div></section>
+<section class="section card"><div class="label">Canonical inventory</div><h2>Routes and implementation state</h2><div class="cap-list" id="caps"></div></section>
+<section class="section"><div class="notice" id="message">Loading capability registry…</div></section>
+<footer>Reality first · unfinished surfaces stay visibly unfinished</footer>
+</main>
+<script src="/assets/capabilities.js"></script>
+</body></html>

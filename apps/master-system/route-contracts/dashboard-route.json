@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.2.0",
-  "slice": "msc-next-round-v03-stabilization",
+  "schema_version": "1.3.0",
+  "slice": "msc-multimodal-learning-v0.1",
   "route": "/master/dashboard",
   "title": "Master System Dashboard",
   "status": "implemented",
@@ -29,14 +29,17 @@
     "Ingest audit events",
     "Ingest delivery receipts",
     "Secure Connector device/session state",
-    "Runtime data-readiness diagnostics"
+    "Runtime data-readiness diagnostics",
+    "Human Identity state",
+    "Learning Fabric evidence state"
   ],
   "interactions": [
     "manual refresh",
     "15 second auto refresh toggle",
     "run Master health check",
     "scan ingest drop",
-    "navigate to Control, Ingest, Capabilities, and Audit surfaces"
+    "navigate to Control, Ingest, Capabilities, and Audit surfaces",
+    "open Human Identity and Learning Fabric surfaces"
   ],
   "visuals": [
     "operational metric cards",
@@ -51,7 +54,9 @@
     "master": "live API derived",
     "ingest": "live API derived",
     "downstream_adapters": "live ingest registry derived",
-    "node_connector": "live Secure Connector session/device state when opened through the Connector"
+    "node_connector": "live Secure Connector session/device state when opened through the Connector",
+    "human_identity": "live authoritative person/assertion state",
+    "learning_fabric": "live provenance sources and review-gated derived observations"
   },
   "safety_boundary": [
     "Dashboard actions call explicit HTTP APIs only",
@@ -59,7 +64,8 @@
     "No destination database access",
     "Ingest remains handoff/receipt driven",
     "A failed subsystem degrades its panel instead of fabricating healthy state",
-    "Connector administration remains owner-admin gated"
+    "Connector administration remains owner-admin gated",
+    "Derived learning evidence is not automatically promoted into authoritative stores"
   ],
   "access_policy": {
     "classification": "MY_EYES_ONLY",

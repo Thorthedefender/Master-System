@@ -74,11 +74,29 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(person["assertions"]), 2)
 
+        status, second = self.request("POST", "/api/identity/people", {
+            "person_id": "person-api-second",
+            "display_name": "Second Example",
+            "relationship_role": "household_member",
+        })
+        self.assertEqual(status, 201)
+
+        status, linked = self.request("POST", "/api/identity/relationships", {
+            "source_person_id": "person-api-example",
+            "target_person_id": "person-api-second",
+            "role": "caregiver",
+            "permissions": ["view", "validate"],
+            "provenance": "owner-declared",
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(linked["relationship"]["permissions"], ["validate", "view"])
+
         status, state = self.request("GET", "/api/identity/state")
         self.assertEqual(status, 200)
         self.assertEqual(state["schema"], "MSC-HUMAN-IDENTITY-1.0")
-        self.assertEqual(state["summary"]["people"], 1)
+        self.assertEqual(state["summary"]["people"], 2)
         self.assertEqual(state["summary"]["assertions"], 2)
+        self.assertEqual(state["summary"]["relationships"], 1)
         self.assertTrue(state["policy"]["append_only_corrections"])
 
 

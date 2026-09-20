@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "msc-next-round-v03-stabilization",
+  "route": "/master/capabilities",
+  "title": "MSC Capability Registry",
+  "status": "implemented",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "MSC Owner Platform",
+  "parent_route": "/master/dashboard",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "functional live capability inventory",
+  "public_facing": false,
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/capabilities/index.html",
+    "client": "apps/master-system/web/assets/capabilities.js",
+    "api": "/api/master/capabilities",
+    "server": "server_runtime.py"
+  },
+  "purpose": [
+    "Distinguish implemented routes from shells/placeholders",
+    "Expose route-contract and health evidence",
+    "Prevent unfinished modules from masquerading as live MSC functionality"
+  ]
+}

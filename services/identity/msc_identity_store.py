@@ -208,6 +208,8 @@ class HumanIdentityStore:
             raise ValueError("unsupported review action")
         if not reviewer:
             raise ValueError("reviewer is required")
+        if action == "corrected" and corrected_value is None:
+            raise ValueError("corrected_value is required when action=corrected")
         with self.connect() as c:
             row = c.execute("SELECT * FROM assertions WHERE assertion_id=?", (assertion_id,)).fetchone()
             if row is None:
@@ -221,8 +223,6 @@ class HumanIdentityStore:
 
         result = {"assertion": self.get_assertion(assertion_id)}
         if action == "corrected":
-            if corrected_value is None:
-                raise ValueError("corrected_value is required when action=corrected")
             correction = self.add_assertion(
                 original["person_id"],
                 original["subject_key"],

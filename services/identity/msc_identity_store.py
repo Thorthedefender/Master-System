@@ -26,6 +26,11 @@ EVIDENCE_CLASSES = {
     "conflicting_unresolved",
 }
 REVIEW_STATES = {"pending", "confirmed", "corrected", "partial", "outdated", "rejected"}
+RELATIONSHIP_ROLES = {
+    "self", "parent", "guardian", "caregiver", "household_member",
+    "medical_contributor", "viewer",
+}
+PERMISSIONS = {"view", "add", "comment", "validate", "correct", "schedule", "upload", "share", "administer"}
 
 
 def now() -> str:
@@ -81,6 +86,23 @@ class HumanIdentityStore:
                     ON assertions(person_id, subject_key, created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_identity_assertions_review
                     ON assertions(review_state, created_at DESC);
+                CREATE TABLE IF NOT EXISTS relationships (
+                    relationship_id TEXT PRIMARY KEY,
+                    source_person_id TEXT NOT NULL,
+                    target_person_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    permissions_json TEXT NOT NULL,
+                    provenance TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(source_person_id) REFERENCES people(person_id),
+                    FOREIGN KEY(target_person_id) REFERENCES people(person_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_identity_relationship_source
+                    ON relationships(source_person_id, target_person_id);
+                CREATE INDEX IF NOT EXISTS idx_identity_relationship_target
+                    ON relationships(target_person_id, source_person_id);
                 """
             )
 
@@ -146,7 +168,57 @@ class HumanIdentityStore:
                     (person_id,),
                 ).fetchall()
             ]
-        return {"person": dict(row), "assertions": assertions}
+            rel_rows = c.execute(
+                """
+                SELECT * FROM relationships
+                WHERE source_person_id=? OR target_person_id=?
+                ORDER BY created_at DESC, relationship_id DESC
+                """,
+                (person_id, person_id),
+            ).fetchall()
+            relationships = []
+            for rel in rel_rows:
+                item = dict(rel)
+                item["permissions"] = json.loads(item.pop("permissions_json"))
+                relationships.append(item)
+        return {"person": dict(row), "assertions": assertions, "relationships": relationships}
+
+    def link_people(self, source_person_id: str, target_person_id: str, role: str,
+                    permissions: list[str] | None = None, provenance: str = "owner_declared") -> dict[str, Any]:
+        role = str(role or "").strip().lower()
+        if role not in RELATIONSHIP_ROLES:
+            raise ValueError("unsupported relationship role")
+        if source_person_id == target_person_id and role != "self":
+            raise ValueError("same-person relationships must use role=self")
+        rights = sorted(set(str(x).strip().lower() for x in (permissions or ["view"]) if str(x).strip()))
+        unknown = [x for x in rights if x not in PERMISSIONS]
+        if unknown:
+            raise ValueError("unsupported permission: " + ", ".join(unknown))
+        if not rights:
+            raise ValueError("at least one permission is required")
+        provenance = str(provenance or "").strip()
+        if not provenance:
+            raise ValueError("provenance is required")
+        with self.connect() as c:
+            for pid in (source_person_id, target_person_id):
+                if c.execute("SELECT 1 FROM people WHERE person_id=?", (pid,)).fetchone() is None:
+                    raise KeyError(pid)
+            rid = f"rel-{uuid.uuid4().hex}"
+            ts = now()
+            c.execute(
+                """
+                INSERT INTO relationships(
+                    relationship_id,source_person_id,target_person_id,role,
+                    permissions_json,provenance,status,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?)
+                """,
+                (rid, source_person_id, target_person_id, role,
+                 json.dumps(rights), provenance[:400], "active", ts, ts),
+            )
+            row = c.execute("SELECT * FROM relationships WHERE relationship_id=?", (rid,)).fetchone()
+        item = dict(row)
+        item["permissions"] = json.loads(item.pop("permissions_json"))
+        return item
 
     def add_assertion(self, person_id: str, subject_key: str, value: Any,
                       evidence_class: str, source_actor: str,
@@ -253,6 +325,7 @@ class HumanIdentityStore:
             conflicting = int(c.execute(
                 "SELECT COUNT(*) FROM assertions WHERE evidence_class='conflicting_unresolved'"
             ).fetchone()[0])
+            relationships = int(c.execute("SELECT COUNT(*) FROM relationships WHERE status='active'").fetchone()[0])
         return {
             "ok": True,
             "schema": "MSC-HUMAN-IDENTITY-1.0",
@@ -262,14 +335,19 @@ class HumanIdentityStore:
                 "pending_review": pending,
                 "confirmed": confirmed,
                 "conflicting_unresolved": conflicting,
+                "relationships": relationships,
             },
             "people": people,
             "evidence_classes": sorted(EVIDENCE_CLASSES),
             "review_states": sorted(REVIEW_STATES),
+            "relationship_roles": sorted(RELATIONSHIP_ROLES),
+            "permissions": sorted(PERMISSIONS),
             "policy": {
                 "append_only_corrections": True,
                 "provenance_preserved": True,
                 "silent_overwrite": False,
                 "first_person_internal_state_precedence": True,
+                "relationship_permissions_explicit": True,
+                "relationship_permissions_enforced_by_http_auth": False,
             },
         }

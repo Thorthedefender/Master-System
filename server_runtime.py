@@ -374,6 +374,15 @@ class H(cognitive.H):
                     person_id=body.get("person_id"),
                 )
                 return self.json(201, {"ok": True, **person})
+            if route == "/api/identity/relationships":
+                relationship = IDENTITY_STORE.link_people(
+                    body.get("source_person_id"),
+                    body.get("target_person_id"),
+                    body.get("role"),
+                    permissions=body.get("permissions") or ["view"],
+                    provenance=body.get("provenance") or "owner_declared",
+                )
+                return self.json(201, {"ok": True, "relationship": relationship})
             if route == "/api/identity/assertions":
                 assertion = IDENTITY_STORE.add_assertion(
                     body.get("person_id"),

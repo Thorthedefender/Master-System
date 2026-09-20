@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "msc-multimodal-learning-v0.1",
+  "route": "/master/learning",
+  "title": "Learning Fabric Evidence Gateway",
+  "status": "implemented",
+  "visibility": "private_owner_developer_only",
+  "scope": "platform_level",
+  "platform": "MSC Owner Platform",
+  "parent_route": "/master/dashboard",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "provenance-first review gateway for extracted and inferred multimodal observations",
+  "public_facing": false,
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/learning/index.html",
+    "client": "apps/master-system/web/assets/learning.js",
+    "api_prefix": "/api/learning",
+    "store": "services/learning/msc_learning_store.py",
+    "server": "server_runtime.py"
+  },
+  "source_flow": [
+    "Ingest preserves source bytes and emits modality/extraction metadata",
+    "Master registers ingest artifacts as Learning Fabric sources by reference",
+    "Extractors or models add candidate observations with provenance and confidence",
+    "Human review approves, rejects, or retires candidate observations",
+    "Only approved observations are returned by Learning Context retrieval"
+  ],
+  "safety_boundary": [
+    "Raw source bytes are not copied into the Learning Fabric database",
+    "Model and extractor output is candidate evidence, not authoritative truth",
+    "No automatic promotion into Human Identity, Medical, Memory, or generator state",
+    "Approved retrieval context retains source provenance",
+    "Unknown multimodal semantics remain explicitly pending_model"
+  ],
+  "known_gaps": [
+    "No image/audio/video semantic model worker is connected yet",
+    "No embeddings/vector retrieval layer is connected yet",
+    "No automatic validated-context propagation into other MSC nodes is connected yet"
+  ]
+}

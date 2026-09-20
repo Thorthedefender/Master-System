@@ -15,11 +15,15 @@ class LearningRuntimeApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.original_store = server_runtime.LEARNING_STORE
         cls.temp = tempfile.TemporaryDirectory()
-        server_runtime.LEARNING_STORE = LearningFabricStore(Path(cls.temp.name) / "learning.sqlite3")
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
         cls.host, cls.port = cls.server.server_address
+
+    def setUp(self):
+        server_runtime.LEARNING_STORE = LearningFabricStore(
+            Path(self.temp.name) / f"{self._testMethodName}.sqlite3"
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -119,8 +123,8 @@ class LearningRuntimeApiTests(unittest.TestCase):
         registered = server_runtime._learning_register_job(job)
         self.assertEqual(registered, 1)
         state = server_runtime.LEARNING_STORE.state()
-        self.assertEqual(state["summary"]["sources"], 2)
-        self.assertEqual(state["summary"]["observations"], 1)
+        self.assertEqual(state["summary"]["sources"], 1)
+        self.assertEqual(state["summary"]["observations"], 0)
         captured = next(x for x in state["sources"] if x["source_ref"] == "art-example")
         self.assertEqual(captured["modality"], "audio")
         self.assertEqual(captured["metadata"]["model_required"], True)

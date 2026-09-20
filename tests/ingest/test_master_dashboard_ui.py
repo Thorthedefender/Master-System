@@ -17,10 +17,14 @@ class MasterDashboardUiTests(unittest.TestCase):
         self.assertIn('id="node-master"', page)
         self.assertIn('id="node-ingest"', page)
         self.assertIn('id="node-connector"', page)
+        self.assertIn('id="node-learning"', page)
+        self.assertIn('id="node-people"', page)
         self.assertIn("/api/master/status", client)
         self.assertIn("/api/ingest/summary", client)
         self.assertIn("/api/ingest/adapters", client)
         self.assertIn("/api/ingest/deliveries", client)
+        self.assertIn("/api/identity/state", client)
+        self.assertIn("/api/learning/state", client)
         self.assertIn('"/master/dashboard"', server)
         self.assertIn("DASHBOARD_SCRIPTS", server)
         self.assertIn("/assets/dashboard-readiness.js", server)
@@ -35,6 +39,7 @@ class MasterDashboardUiTests(unittest.TestCase):
         self.assertIn("live Secure Connector", contract["service_states"]["node_connector"])
         self.assertIn("scan ingest drop", contract["interactions"])
         self.assertIn("Ingest delivery receipts", contract["live_inputs"])
+        self.assertIn("Runtime data-readiness diagnostics", contract["live_inputs"])
 
     def test_dashboard_connector_status_is_resolved_by_trusted_edge_client(self):
         client = (REPO_ROOT / "apps/master-system/web/assets/dashboard.js").read_text(encoding="utf-8").lower()

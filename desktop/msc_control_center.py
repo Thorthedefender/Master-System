@@ -75,6 +75,10 @@ def notification_inbox_url(server_url: str, limit: int = 100) -> str:
     return absolute_server_url(server_url, "/api/connector/notifications") + "?" + urllib.parse.urlencode({"limit": max(1, min(200, int(limit)))})
 
 
+def connector_meta_url(server_url: str) -> str:
+    return absolute_server_url(server_url, "/api/connector/meta")
+
+
 def version_tuple(value: str) -> tuple[int, ...]:
     parts = []
     for token in str(value or "").split("."):
@@ -312,6 +316,19 @@ def save_url(url: str) -> None:
     config_path().write_text(json.dumps({"server_url": url, "app_version": APP_VERSION}, indent=2), encoding="utf-8")
 
 
+def connector_meta(server_url: str, timeout: float = 2.0) -> tuple[bool, dict[str, Any]]:
+    try:
+        status, payload = json_request(connector_meta_url(server_url), timeout=timeout)
+    except Exception:
+        return False, {}
+    is_connector = (
+        status == 200
+        and payload.get("schema") == "MSC-SECURE-CONNECTOR-1.0"
+        and payload.get("device_authentication") == "required"
+    )
+    return is_connector, payload if isinstance(payload, dict) else {}
+
+
 def reachable(url: str, timeout: float = 2.0) -> tuple[bool, str]:
     request = urllib.request.Request(url, headers={"User-Agent": f"MSC-Control-Center/{APP_VERSION}"}, method="GET")
     try:
@@ -398,12 +415,9 @@ class Bridge:
             url = normalize_url(value)
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
-        ok, detail = reachable(url)
         save_url(url)
-        if ok:
-            self.window.load_url(url)
-            return {"ok": True, "url": url, "mode": "direct"}
-        if detail == "DEVICE_AUTH_REQUIRED":
+        is_connector, _ = connector_meta(url)
+        if is_connector:
             result = authenticate_device(url)
             if not result.get("ok"):
                 return result
@@ -411,6 +425,13 @@ class Bridge:
             self.start_notifications(url)
             self.window.load_url(str(result["bootstrap_url"]))
             return {"ok": True, "url": url, "mode": "secure-connector", "device": result.get("device")}
+
+        ok, detail = reachable(url)
+        if ok:
+            self.window.load_url(url)
+            return {"ok": True, "url": url, "mode": "direct"}
+        if detail == "DEVICE_AUTH_REQUIRED":
+            return {"ok": False, "error": "Secure Connector detected but metadata probe failed; reopen setup and verify the server address."}
         return {"ok": False, "error": detail}
 
     def enroll(self, value: str, token: str) -> dict[str, object]:
@@ -465,6 +486,7 @@ def main() -> None:
         assert normalize_url("127.0.0.1:8010/msc") == DEFAULT_URL
         assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
         assert notification_inbox_url(DEFAULT_URL, 7) == "http://127.0.0.1:8010/api/connector/notifications?limit=7"
+        assert connector_meta_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/connector/meta"
         assert version_tuple("1.3.0") > version_tuple("1.2.0")
         private = ec.generate_private_key(ec.SECP256R1())
         message = b"MSC desktop identity self-test"
@@ -481,11 +503,30 @@ def main() -> None:
 
     url = normalize_url(args.server) if args.server else load_saved_url()
     if args.server: save_url(url)
-    try: device_identity()
-    except Exception: pass
-    ok, _ = reachable(url)
-    initial_html = None if ok else setup_html(url)
-    window = webview.create_window(APP_NAME, url=url if ok else None, html=initial_html, width=1440, height=920,
+    try:
+        identity = device_identity()
+    except Exception:
+        identity = {}
+
+    is_connector, _ = connector_meta(url)
+    initial_url = None
+    initial_html = None
+
+    if is_connector and identity.get("device_id"):
+        result = authenticate_device(url)
+        if result.get("ok"):
+            initial_url = str(result["bootstrap_url"])
+        else:
+            initial_html = setup_html(url)
+    else:
+        # Never auto-open an arbitrary reachable legacy/direct endpoint from a
+        # saved config. The setup/trust screen stays in front unless the target
+        # is positively identified as the Secure Connector and this device is
+        # already enrolled. Direct-mode endpoints remain available through the
+        # explicit Connect button.
+        initial_html = setup_html(url)
+
+    window = webview.create_window(APP_NAME, url=initial_url, html=initial_html, width=1440, height=920,
                                    min_size=(860, 560), background_color="#08111c")
     bridge = Bridge(window)
     window.expose(bridge.connect, bridge.enroll, bridge.open_browser, bridge.open_notifications, bridge.check_update)

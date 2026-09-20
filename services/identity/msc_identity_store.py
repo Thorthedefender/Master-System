@@ -86,6 +86,18 @@ class HumanIdentityStore:
                     ON assertions(person_id, subject_key, created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_identity_assertions_review
                     ON assertions(review_state, created_at DESC);
+                CREATE TABLE IF NOT EXISTS assertion_reviews (
+                    review_id TEXT PRIMARY KEY,
+                    assertion_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    reviewer TEXT NOT NULL,
+                    note TEXT,
+                    corrected_value_json TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(assertion_id) REFERENCES assertions(assertion_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_identity_reviews_assertion
+                    ON assertion_reviews(assertion_id, created_at DESC);
                 CREATE TABLE IF NOT EXISTS relationships (
                     relationship_id TEXT PRIMARY KEY,
                     source_person_id TEXT NOT NULL,
@@ -119,6 +131,19 @@ class HumanIdentityStore:
         item = dict(row)
         item["value"] = self._json_value(item.pop("value_json"))
         return item
+
+    def _reviews_for(self, c: sqlite3.Connection, assertion_id: str) -> list[dict[str, Any]]:
+        rows = c.execute(
+            "SELECT * FROM assertion_reviews WHERE assertion_id=? ORDER BY created_at DESC, review_id DESC",
+            (assertion_id,),
+        ).fetchall()
+        items = []
+        for row in rows:
+            item = dict(row)
+            raw = item.pop("corrected_value_json")
+            item["corrected_value"] = None if raw is None else self._json_value(raw)
+            items.append(item)
+        return items
 
     def create_person(self, display_name: str, relationship_role: str = "household_member",
                       person_id: str | None = None) -> dict[str, Any]:
@@ -168,6 +193,8 @@ class HumanIdentityStore:
                     (person_id,),
                 ).fetchall()
             ]
+            for assertion in assertions:
+                assertion["reviews"] = self._reviews_for(c, assertion["assertion_id"])
             rel_rows = c.execute(
                 """
                 SELECT * FROM relationships
@@ -291,6 +318,19 @@ class HumanIdentityStore:
                 "UPDATE assertions SET review_state=?,reviewed_by=?,review_note=?,updated_at=? WHERE assertion_id=?",
                 (action, reviewer[:200], str(note or "")[:4000], ts, assertion_id),
             )
+            c.execute(
+                """
+                INSERT INTO assertion_reviews(
+                    review_id,assertion_id,action,reviewer,note,corrected_value_json,created_at
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (
+                    f"review-{uuid.uuid4().hex}", assertion_id, action, reviewer[:200],
+                    str(note or "")[:4000],
+                    json.dumps(corrected_value, ensure_ascii=False, sort_keys=True) if action == "corrected" else None,
+                    ts,
+                ),
+            )
             original = self._assertion_row(row) or {}
 
         result = {"assertion": self.get_assertion(assertion_id)}
@@ -385,9 +425,11 @@ class HumanIdentityStore:
     def get_assertion(self, assertion_id: str) -> dict[str, Any]:
         with self.connect() as c:
             row = c.execute("SELECT * FROM assertions WHERE assertion_id=?", (assertion_id,)).fetchone()
-        if row is None:
-            raise KeyError(assertion_id)
-        return self._assertion_row(row) or {}
+            if row is None:
+                raise KeyError(assertion_id)
+            item = self._assertion_row(row) or {}
+            item["reviews"] = self._reviews_for(c, assertion_id)
+            return item
 
     def state(self) -> dict[str, Any]:
         people = self.list_people()
@@ -399,6 +441,7 @@ class HumanIdentityStore:
                 "SELECT COUNT(*) FROM assertions WHERE evidence_class='conflicting_unresolved'"
             ).fetchone()[0])
             relationships = int(c.execute("SELECT COUNT(*) FROM relationships WHERE status='active'").fetchone()[0])
+            reviews = int(c.execute("SELECT COUNT(*) FROM assertion_reviews").fetchone()[0])
         return {
             "ok": True,
             "schema": "MSC-HUMAN-IDENTITY-1.0",
@@ -409,6 +452,7 @@ class HumanIdentityStore:
                 "confirmed": confirmed,
                 "conflicting_unresolved": conflicting,
                 "relationships": relationships,
+                "reviews": reviews,
             },
             "people": people,
             "evidence_classes": sorted(EVIDENCE_CLASSES),
@@ -418,6 +462,7 @@ class HumanIdentityStore:
             "policy": {
                 "append_only_corrections": True,
                 "provenance_preserved": True,
+                "review_history_append_only": True,
                 "silent_overwrite": False,
                 "first_person_internal_state_precedence": True,
                 "relationship_permissions_explicit": True,

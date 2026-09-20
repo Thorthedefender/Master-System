@@ -25,6 +25,8 @@ def now() -> str:
 
 
 def validate_subjects(subjects: list[dict[str, Any]], adult_mode: bool) -> list[dict[str, Any]]:
+    if adult_mode and not subjects:
+        raise ValueError("adult_mode requires explicit subject metadata")
     clean = []
     for raw in subjects or []:
         if not isinstance(raw, dict):
@@ -37,16 +39,23 @@ def validate_subjects(subjects: list[dict[str, Any]], adult_mode: bool) -> list[
             raise ValueError("each subject requires a name")
         if identity_type not in IDENTITY_TYPES:
             raise ValueError("unsupported subject identity_type")
-        if adult_mode:
-            if not isinstance(age, (int, float)) or int(age) < 18:
-                raise ValueError("adult_mode requires every subject to have a known age of at least 18")
-            if identity_type == "consenting_adult_reference" and not consent:
-                raise ValueError("consenting_adult_reference requires consent_asserted=true")
+        if identity_type == "consenting_adult_reference" and not consent:
+            raise ValueError("consenting_adult_reference requires consent_asserted=true")
+        if adult_mode and (not isinstance(age, (int, float)) or int(age) < 18):
+            raise ValueError("adult_mode requires every subject to have a known age of at least 18")
+        refs = raw.get("reference_artifact_ids") or []
+        if isinstance(refs, str):
+            refs = [x.strip() for x in refs.split(",") if x.strip()]
+        if not isinstance(refs, list):
+            raise ValueError("reference_artifact_ids must be a list or comma-separated string")
         clean.append({
             "name": name[:200],
             "identity_type": identity_type,
             "age": int(age) if isinstance(age, (int, float)) else None,
             "consent_asserted": consent,
+            "species": str(raw.get("species") or "").strip()[:120] or None,
+            "character_type": str(raw.get("character_type") or "").strip()[:120] or None,
+            "reference_artifact_ids": [str(x).strip() for x in refs if str(x).strip()][:100],
         })
     return clean
 

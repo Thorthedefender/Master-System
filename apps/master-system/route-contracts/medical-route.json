@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0.0",
+  "slice": "msc-medical-node-v0.1",
+  "route": "/master/medical",
+  "title": "Medical Node",
+  "status": "implemented",
+  "visibility": "private_owner_developer_only",
+  "scope": "person_scoped_private_health",
+  "platform": "MSC Owner Platform",
+  "parent_route": "/master/dashboard",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "privacy-first sourced longitudinal health record",
+  "public_facing": false,
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/medical/index.html",
+    "client": "apps/master-system/web/assets/medical.js",
+    "api_prefix": "/api/medical",
+    "store": "services/medical/msc_medical_store.py",
+    "identity_dependency": "/api/identity",
+    "server": "server_runtime.py"
+  },
+  "supported_event_types": [
+    "visit",
+    "diagnosis",
+    "procedure",
+    "medication",
+    "allergy",
+    "lab",
+    "imaging_report",
+    "appointment",
+    "symptom",
+    "wellness",
+    "sleep",
+    "activity",
+    "nutrition",
+    "note"
+  ],
+  "provenance": [
+    "self_report",
+    "provider_record",
+    "lab_report",
+    "imaging_report",
+    "device",
+    "document",
+    "caregiver_report",
+    "manual"
+  ],
+  "safety_boundary": [
+    "Medical Node stores sourced records and does not operate as an autonomous diagnostic engine",
+    "Every medical record is scoped to an authoritative Human Identity person ID",
+    "Corrections append replacement events and preserve original records",
+    "Documents and multimodal media are referenced by artifact rather than copied into the Medical database",
+    "Cross-person access grants are explicit and audited",
+    "Per-person HTTP authorization enforcement is not claimed in this slice"
+  ],
+  "known_gaps": [
+    "Medical-specific per-person authentication and grant enforcement are not connected yet",
+    "Automatic calendar/notification actions are not connected yet",
+    "Lab trend visualization and medication reconciliation UI are not connected yet",
+    "Family-history relevance propagation is not connected yet",
+    "No external medical-record connector is connected in this slice"
+  ]
+}

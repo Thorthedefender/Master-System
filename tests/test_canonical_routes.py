@@ -30,10 +30,11 @@ class CanonicalRouteTests(unittest.TestCase):
         conn.close()
         return response.status, headers, body
 
-    def test_master_alias_redirects_to_canonical_dashboard(self):
-        status, headers, _ = self.request("/master")
-        self.assertEqual(status, 302)
-        self.assertEqual(headers.get("Location"), "/master/dashboard")
+    def test_root_and_master_alias_redirect_to_canonical_dashboard(self):
+        for route in ("/", "/master"):
+            status, headers, _ = self.request(route)
+            self.assertEqual(status, 302)
+            self.assertEqual(headers.get("Location"), "/master/dashboard")
 
     def test_dashboard_is_modern_operational_surface(self):
         status, _, body = self.request("/master/dashboard")

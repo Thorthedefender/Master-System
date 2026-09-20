@@ -52,6 +52,10 @@ class HumanIdentityStoreTests(unittest.TestCase):
         profile = self.store.resolved_profile("person-example")
         self.assertEqual(profile["profile"]["preference.work_style"]["value"], "late evenings")
         self.assertEqual(profile["profile"]["preference.work_style"]["evidence_class"], "self_corrected")
+        reviewed_old = self.store.get_assertion(inferred["assertion_id"])
+        self.assertEqual(len(reviewed_old["reviews"]), 1)
+        self.assertEqual(reviewed_old["reviews"][0]["action"], "corrected")
+        self.assertEqual(reviewed_old["reviews"][0]["corrected_value"], "late evenings")
 
     def test_first_person_self_attested_defaults_confirmed(self):
         self.store.create_person("Example Person", "self", person_id="person-example")

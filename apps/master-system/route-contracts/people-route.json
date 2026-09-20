@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "msc-people-routing-v0.1",
+  "schema_version": "1.1.0",
+  "slice": "msc-next-round-v03-stabilization",
   "route": "/master/people",
   "title": "Person Routing Inventory",
   "status": "implemented",
@@ -8,7 +8,7 @@
   "scope": "platform_level",
   "parent_route": "/master",
   "classification": "MY_EYES_ONLY",
-  "page_role": "functional staged-data routing inventory grouped by effective person reference",
+  "page_role": "transitional ingest-routing inventory; not yet the authoritative Human Identity store",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/people/index.html",
@@ -31,5 +31,10 @@
     "Does not perform authoritative person writes",
     "Effective person references include human review overrides where present"
   ],
-  "connector_dependency": false
+  "connector_dependency": false,
+  "known_gap": [
+    "A fresh deployment can legitimately show zero people because this surface only aggregates routed ingest artifacts",
+    "Human Identity + Self-Validation Fabric is the planned authoritative person layer",
+    "No legacy/test identity data is auto-imported"
+  ]
 }

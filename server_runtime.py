@@ -19,6 +19,7 @@ from http.server import ThreadingHTTPServer
 import server_attention_integrated as cognitive
 from services.notifications.msc_notification_router import NotificationRouter
 from services.identity.msc_identity_store import HumanIdentityStore
+from services.learning.msc_learning_store import LearningFabricStore
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -69,6 +70,7 @@ CANONICAL_PAGES = {
     "/master/audit": (AUDIT_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
+LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -159,6 +161,7 @@ def data_readiness() -> dict:
             state_files.append({"name": candidate.name, "size_bytes": candidate.stat().st_size})
 
     identity_state = IDENTITY_STORE.state()
+    learning_state = LEARNING_STORE.state(limit=1)
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -170,6 +173,8 @@ def data_readiness() -> dict:
         "brain_cycles": int((brain.get("summary") or {}).get("cycles") or 0),
         "identity_people": int((identity_state.get("summary") or {}).get("people") or 0),
         "identity_assertions": int((identity_state.get("summary") or {}).get("assertions") or 0),
+        "learning_sources": int((learning_state.get("summary") or {}).get("sources") or 0),
+        "learning_observations": int((learning_state.get("summary") or {}).get("observations") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -206,6 +211,12 @@ def data_readiness() -> dict:
             "assertions": counts["identity_assertions"],
             "transitional_ingest_people": counts["people_known"],
             "automatic_legacy_import": False,
+        },
+        "learning": {
+            "schema": learning_state.get("schema"),
+            "sources": counts["learning_sources"],
+            "observations": counts["learning_observations"],
+            "automatic_authoritative_promotion": False,
         },
         "migration": {
             "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),
@@ -417,6 +428,61 @@ class H(cognitive.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "identity_runtime_error", "detail": str(exc)})
 
+    def _learning_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _learning_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_learning_mutation"})
+
+    def _learning_post(self, route: str) -> None:
+        if not self._learning_mutation_allowed():
+            return self._learning_denied()
+        try:
+            body = self._body_json()
+            if route == "/api/learning/sources":
+                source = LEARNING_STORE.register_source(
+                    source_kind=body.get("source_kind"),
+                    source_ref=body.get("source_ref"),
+                    modality=body.get("modality"),
+                    person_id=body.get("person_id"),
+                    content_sha256=body.get("content_sha256"),
+                    authorization_scope=body.get("authorization_scope") or "owner",
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                )
+                return self.json(201, {"ok": True, "source": source})
+            if route == "/api/learning/observations":
+                observation = LEARNING_STORE.add_observation(
+                    source_id=body.get("source_id"),
+                    feature_type=body.get("feature_type"),
+                    value=body.get("value"),
+                    confidence=float(body.get("confidence", 0.5)),
+                    derivation_type=body.get("derivation_type"),
+                    extractor=body.get("extractor"),
+                    review_state=body.get("review_state") or "pending",
+                )
+                return self.json(201, {"ok": True, "observation": observation})
+            prefix = "/api/learning/observations/"
+            if route.startswith(prefix) and route.endswith("/review"):
+                observation_id = route[len(prefix):-len("/review")].strip("/")
+                if not observation_id:
+                    return self.json(404, {"ok": False, "error": "learning_route_not_found"})
+                observation = LEARNING_STORE.review_observation(
+                    observation_id,
+                    body.get("action"),
+                    body.get("reviewer"),
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "observation": observation})
+            return self.json(404, {"ok": False, "error": "learning_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "learning_item_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_learning_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "learning_runtime_error", "detail": str(exc)})
+
     def _connector_admin_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -527,6 +593,21 @@ class H(cognitive.H):
             return self.json(200, data_readiness())
         if parsed.path == "/api/identity/state":
             return self.json(200, IDENTITY_STORE.state())
+        if parsed.path == "/api/learning/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_learning_limit"})
+            return self.json(200, LEARNING_STORE.state(limit=limit))
+        if parsed.path == "/api/learning/context":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = (query.get("person_id") or [None])[0]
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_learning_limit"})
+            return self.json(200, LEARNING_STORE.context(person_id=person_id, limit=limit))
         if parsed.path == "/api/identity/profile":
             query = urllib.parse.parse_qs(parsed.query)
             person_id = (query.get("person_id") or [""])[0]
@@ -573,6 +654,8 @@ class H(cognitive.H):
             return self._connector_admin_post(route)
         if route.startswith("/api/identity/"):
             return self._identity_post(route)
+        if route.startswith("/api/learning/"):
+            return self._learning_post(route)
         return super().do_POST()
 
 

@@ -334,6 +334,48 @@ def _capture_ingest_sources_async(route: str, payload: dict) -> None:
     threading.Thread(target=worker, name="msc-learning-ingest-capture", daemon=True).start()
 
 
+def learning_sync_ingest(limit: int = 200) -> dict:
+    """Backfill Learning Fabric source provenance from existing ingest jobs over HTTP."""
+    limit = max(1, min(int(limit), 1000))
+    base = cognitive.integrated.INGEST_UPSTREAM
+    status, payload = _json_get(base + "/api/ingest/jobs?limit=" + str(limit), timeout=8.0)
+    if status != 200:
+        return {
+            "ok": False,
+            "error": "ingest_inventory_unavailable",
+            "status": status,
+            "detail": payload,
+        }
+    jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+    registered = 0
+    inspected = 0
+    errors = []
+    for item in jobs:
+        if not isinstance(item, dict):
+            continue
+        job_id = str(item.get("id") or "")
+        if not job_id:
+            continue
+        detail_status, detail = _json_get(
+            base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+            timeout=8.0,
+        )
+        if detail_status != 200 or not isinstance(detail.get("job"), dict):
+            errors.append({"job_id": job_id, "status": detail_status})
+            continue
+        inspected += 1
+        registered += _learning_register_job(detail["job"])
+    return {
+        "ok": True,
+        "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
+        "jobs_seen": len(jobs),
+        "jobs_inspected": inspected,
+        "sources_registered": registered,
+        "errors": errors,
+        "authoritative_writes_performed": False,
+    }
+
+
 def notification_router() -> NotificationRouter:
     global _NOTIFICATION_ROUTER
     if _NOTIFICATION_ROUTER is None:
@@ -513,6 +555,8 @@ class H(cognitive.H):
             return self._learning_denied()
         try:
             body = self._body_json()
+            if route == "/api/learning/sync-ingest":
+                return self.json(200, learning_sync_ingest(int(body.get("limit", 200))))
             if route == "/api/learning/sources":
                 source = LEARNING_STORE.register_source(
                     source_kind=body.get("source_kind"),

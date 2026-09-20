@@ -32,6 +32,7 @@ DASHBOARD_SCRIPTS = [
     "/assets/dashboard-homeostasis.js",
     "/assets/dashboard-skills.js",
     "/assets/dashboard-remote.js",
+    "/assets/dashboard-readiness.js",
 ]
 BRAIN_SCRIPTS = [
     "/assets/brain-attention.js",
@@ -114,6 +115,93 @@ def remote_status() -> dict:
             "docker_socket_exposed_to_master": False,
             "connector_database_opened_by_master": False,
         },
+    }
+
+
+def _json_get(url: str, timeout: float = 4.0) -> tuple[int, dict]:
+    request = urllib.request.Request(url, method="GET", headers={"Accept": "application/json", "User-Agent": "MSC-Master/data-readiness"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return int(response.status), json.loads(response.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as exc:
+        try:
+            payload = json.loads(exc.read().decode("utf-8") or "{}")
+        except Exception:
+            payload = {"ok": False, "error": "http_error", "status": exc.code}
+        return int(exc.code), payload
+    except Exception as exc:
+        return 0, {"ok": False, "error": "unavailable", "detail": str(exc)}
+
+
+def data_readiness() -> dict:
+    """Describe whether MSC is empty because data is absent or because a service is broken."""
+    master = cognitive.integrated.master
+    fabric = cognitive.integrated.FABRIC_STORE.snapshot(event_limit=1, memory_limit=1)
+    memory = cognitive.integrated.MEMORY_STORE.state(limit=1)
+    world = cognitive.integrated.WORLD_STORE.state(limit=1)
+    brain = cognitive.COGNITIVE_RUNTIME.state()
+
+    ingest_base = cognitive.integrated.INGEST_UPSTREAM
+    ingest_status, ingest_health = _json_get(ingest_base + "/api/health")
+    people_status, people = _json_get(ingest_base + "/api/ingest/people?limit=1")
+
+    master_snapshot = master.snapshot()
+    people_summary = people.get("summary") if people_status == 200 else {}
+    people_summary = people_summary if isinstance(people_summary, dict) else {}
+    queue = ingest_health.get("queue") if ingest_status == 200 else {}
+    queue = queue if isinstance(queue, dict) else {}
+
+    state_files = []
+    for candidate in sorted(master.STATE_DIR.glob("*.sqlite3")) + [master.DB]:
+        if candidate.is_file() and not any(x["name"] == candidate.name for x in state_files):
+            state_files.append({"name": candidate.name, "size_bytes": candidate.stat().st_size})
+
+    counts = {
+        "master_decisions": int(master_snapshot.get("decisions") or 0),
+        "master_proposals": int(master_snapshot.get("proposals") or 0),
+        "master_tasks": int(master_snapshot.get("tasks") or 0),
+        "fabric_memories": int((fabric.get("totals") or {}).get("memories") or 0),
+        "memory_active": int((memory.get("summary") or {}).get("active") or 0),
+        "world_entities": int((world.get("summary") or {}).get("entities") or 0),
+        "brain_cycles": int((brain.get("summary") or {}).get("cycles") or 0),
+        "people_known": int(people_summary.get("people_known") or 0),
+        "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
+        "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
+    }
+    substantive = sum(counts.values())
+    fresh = substantive == 0
+    reasons = []
+    if fresh:
+        reasons.append("Runtime stores are initialized but contain no substantive owner data yet.")
+    if counts["people_known"] == 0:
+        reasons.append("People currently comes from ingest routing metadata; there is not yet an authoritative Human Identity store.")
+    if (master.ROOT / ".test-runtime3" / "master.db").is_file():
+        reasons.append("A repository test-runtime database exists, but production does not auto-import test fixtures.")
+    if people_status != 200:
+        reasons.append("Ingest person-routing inventory is unavailable.")
+
+    return {
+        "ok": True,
+        "schema": "MSC-DATA-READINESS-1.0",
+        "state_root": str(master.STATE_DIR),
+        "fresh_install_likely": fresh,
+        "counts": counts,
+        "state_files": state_files,
+        "services": {
+            "ingest": {"reachable": ingest_status == 200, "status": ingest_status},
+            "people_routing": {"reachable": people_status == 200, "status": people_status, "mode": people.get("mode") if people_status == 200 else None},
+        },
+        "identity": {
+            "authoritative_person_store": False,
+            "current_people_source": "ingest-routing-metadata",
+            "automatic_legacy_import": False,
+        },
+        "migration": {
+            "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),
+            "required_for_existing_owner_data": fresh,
+            "automatic_import_allowed": False,
+        },
+        "reasons": reasons,
     }
 
 
@@ -357,6 +445,8 @@ class H(cognitive.H):
             return self._send_file(CONNECTOR_PAGE, "text/html; charset=utf-8")
         if parsed.path == "/api/remote/status":
             return self.json(200, remote_status())
+        if parsed.path == "/api/runtime/data-readiness":
+            return self.json(200, data_readiness())
         if parsed.path == "/api/connector-admin/state":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()

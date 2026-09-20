@@ -25,6 +25,8 @@ class GenerationFoundationTests(unittest.TestCase):
                 created_by="owner-admin",
             )
             with self.assertRaises(ValueError):
+                store.create_job(subjects=[], **common)
+            with self.assertRaises(ValueError):
                 store.create_job(subjects=[{"name": "Unknown", "identity_type": "fictional"}], **common)
             with self.assertRaises(ValueError):
                 store.create_job(subjects=[{"name": "Minor", "identity_type": "fictional", "age": 17}], **common)
@@ -40,6 +42,16 @@ class GenerationFoundationTests(unittest.TestCase):
             }], **common)
             self.assertTrue(accepted["adult_mode"])
             self.assertEqual(accepted["status"], "review_required")
+            self.assertIsNone(accepted["subjects"][0]["species"])
+
+            furry = store.create_job(subjects=[{
+                "name": "Anthro Adult", "identity_type": "fictional",
+                "age": 28, "species": "wolf", "character_type": "anthro",
+                "reference_artifact_ids": ["art-ref-1"],
+            }], **common)
+            self.assertEqual(furry["subjects"][0]["species"], "wolf")
+            self.assertEqual(furry["subjects"][0]["character_type"], "anthro")
+            self.assertEqual(furry["subjects"][0]["reference_artifact_ids"], ["art-ref-1"])
 
     def test_generation_job_rejects_medical_context_and_providerless_execution(self):
         with tempfile.TemporaryDirectory() as td:

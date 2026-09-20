@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
 from msc_ingest_store import IngestStore
+from msc_multimodal_metadata import analyze_artifact
 
 
 HOST = os.getenv("MSC_INGEST_HOST", "0.0.0.0")
@@ -205,6 +206,15 @@ def _record_staged_artifact(
         target = target.with_name(f"{target.stem}__{sha256[:10]}{target.suffix}")
     os.replace(work_path, target)
 
+    multimodal = analyze_artifact(
+        relative_path,
+        media_type=classification.media_type,
+        size_bytes=size_bytes,
+        sample_text=sample_text,
+    )
+    artifact_metadata = dict(metadata or {})
+    artifact_metadata["multimodal"] = multimodal
+
     artifact_id = "art_" + uuid.uuid4().hex
     artifact = {
         "id": artifact_id,
@@ -222,7 +232,7 @@ def _record_staged_artifact(
         "status": "STAGED",
         "staged_path": str(target),
         "reason": classification.reason,
-        "metadata": metadata or {},
+        "metadata": artifact_metadata,
     }
     STORE.add_artifact(artifact)
     STORE.event(
@@ -235,6 +245,8 @@ def _record_staged_artifact(
             "person_ref": classification.person_ref,
             "proposed_route": classification.proposed_route,
             "disposition": classification.disposition,
+            "modality": multimodal["modality"],
+            "extraction_status": multimodal["extraction"]["status"],
         },
     )
     return artifact
@@ -335,16 +347,20 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
 
     domain_counts: dict[str, int] = {}
     person_counts: dict[str, int] = {}
+    modality_counts: dict[str, int] = {}
     for artifact in artifacts:
         domain = artifact["domain"]
         domain_counts[domain] = domain_counts.get(domain, 0) + 1
         person = artifact.get("person_ref") or "unassigned"
         person_counts[person] = person_counts.get(person, 0) + 1
+        modality = ((artifact.get("metadata") or {}).get("multimodal") or {}).get("modality") or "unknown"
+        modality_counts[modality] = modality_counts.get(modality, 0) + 1
 
     summary = {
         "artifact_count": len(artifacts),
         "domain_counts": domain_counts,
         "person_counts": person_counts,
+        "modality_counts": modality_counts,
         "auto_stage_count": dispositions.count("AUTO_STAGE"),
         "review_required_count": dispositions.count("REVIEW_REQUIRED"),
         "quarantine_count": dispositions.count("QUARANTINE"),

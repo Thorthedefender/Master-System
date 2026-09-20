@@ -339,7 +339,7 @@ class H(cognitive.H):
 
         # /msc is the stable client entrypoint. /master is retained only as a
         # compatibility alias and immediately lands on the canonical dashboard.
-        if route == "/master":
+        if route in {"/", "/master"}:
             return self._redirect("/master/dashboard")
         if route == "/msc":
             return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, DASHBOARD_SCRIPTS)

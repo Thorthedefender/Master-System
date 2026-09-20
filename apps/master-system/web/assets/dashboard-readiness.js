@@ -15,6 +15,7 @@
       $('data-memory').textContent = c.memory_active ?? 0;
       $('data-world').textContent = c.world_entities ?? 0;
       $('data-artifacts').textContent = c.ingest_artifacts ?? 0;
+      $('data-medical').textContent = c.medical_events ?? 0;
       $('data-reasons').innerHTML = (state.reasons || []).map(x => '<div class="item"><strong>Diagnostic</strong><span>' + esc(x) + '</span></div>').join('') || '<div class="item"><strong>Data state</strong><span>No readiness warnings.</span></div>';
       const person = document.getElementById('node-people');
       if (person && Number(c.identity_people || 0) === 0) {

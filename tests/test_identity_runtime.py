@@ -74,6 +74,11 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(person["assertions"]), 2)
 
+        status, profile = self.request("GET", "/api/identity/profile?person_id=person-api-example")
+        self.assertEqual(status, 200)
+        self.assertEqual(profile["profile"]["preference.response_style"]["value"], "detailed")
+        self.assertEqual(profile["profile"]["preference.response_style"]["evidence_class"], "self_corrected")
+
         status, second = self.request("POST", "/api/identity/people", {
             "person_id": "person-api-second",
             "display_name": "Second Example",

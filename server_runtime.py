@@ -18,6 +18,7 @@ from http.server import ThreadingHTTPServer
 
 import server_attention_integrated as cognitive
 from services.notifications.msc_notification_router import NotificationRouter
+from services.identity.msc_identity_store import HumanIdentityStore
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -67,6 +68,7 @@ CANONICAL_PAGES = {
     "/master/capabilities": (CAPABILITIES_PAGE, []),
     "/master/audit": (AUDIT_PAGE, []),
 }
+IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -156,6 +158,8 @@ def data_readiness() -> dict:
         if candidate.is_file() and not any(x["name"] == candidate.name for x in state_files):
             state_files.append({"name": candidate.name, "size_bytes": candidate.stat().st_size})
 
+    identity_state = IDENTITY_STORE.state()
+
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
         "master_proposals": int(master_snapshot.get("proposals") or 0),
@@ -164,6 +168,8 @@ def data_readiness() -> dict:
         "memory_active": int((memory.get("summary") or {}).get("active") or 0),
         "world_entities": int((world.get("summary") or {}).get("entities") or 0),
         "brain_cycles": int((brain.get("summary") or {}).get("cycles") or 0),
+        "identity_people": int((identity_state.get("summary") or {}).get("people") or 0),
+        "identity_assertions": int((identity_state.get("summary") or {}).get("assertions") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -173,8 +179,10 @@ def data_readiness() -> dict:
     reasons = []
     if fresh:
         reasons.append("Runtime stores are initialized but contain no substantive owner data yet.")
+    if counts["identity_people"] == 0:
+        reasons.append("The authoritative Human Identity store is initialized but has no people yet.")
     if counts["people_known"] == 0:
-        reasons.append("People currently comes from ingest routing metadata; there is not yet an authoritative Human Identity store.")
+        reasons.append("The transitional ingest routing inventory has no person references yet.")
     if (master.ROOT / ".test-runtime3" / "master.db").is_file():
         reasons.append("A repository test-runtime database exists, but production does not auto-import test fixtures.")
     if people_status != 200:
@@ -192,8 +200,11 @@ def data_readiness() -> dict:
             "people_routing": {"reachable": people_status == 200, "status": people_status, "mode": people.get("mode") if people_status == 200 else None},
         },
         "identity": {
-            "authoritative_person_store": False,
-            "current_people_source": "ingest-routing-metadata",
+            "authoritative_person_store": True,
+            "schema": identity_state.get("schema"),
+            "people": counts["identity_people"],
+            "assertions": counts["identity_assertions"],
+            "transitional_ingest_people": counts["people_known"],
             "automatic_legacy_import": False,
         },
         "migration": {
@@ -339,6 +350,64 @@ class H(cognitive.H):
             self._send_file(page, "text/html; charset=utf-8")
         return True
 
+    def _identity_mutation_allowed(self) -> bool:
+        # Local/dev runtimes remain usable without Connector role headers. On
+        # production deployments where role enforcement is enabled, identity
+        # mutations are owner-admin only until per-person login authorization
+        # is introduced in the next identity slice.
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _identity_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_identity_mutation"})
+
+    def _identity_post(self, route: str) -> None:
+        if not self._identity_mutation_allowed():
+            return self._identity_denied()
+        try:
+            body = self._body_json()
+            if route == "/api/identity/people":
+                person = IDENTITY_STORE.create_person(
+                    body.get("display_name"),
+                    body.get("relationship_role") or "household_member",
+                    person_id=body.get("person_id"),
+                )
+                return self.json(201, {"ok": True, **person})
+            if route == "/api/identity/assertions":
+                assertion = IDENTITY_STORE.add_assertion(
+                    body.get("person_id"),
+                    body.get("subject_key"),
+                    body.get("value"),
+                    body.get("evidence_class"),
+                    body.get("source_actor"),
+                    source_ref=body.get("source_ref"),
+                    confidence=float(body.get("confidence", 0.7)),
+                    review_state=body.get("review_state"),
+                    supersedes_id=body.get("supersedes_id"),
+                )
+                return self.json(201, {"ok": True, "assertion": assertion})
+            prefix = "/api/identity/assertions/"
+            if route.startswith(prefix) and route.endswith("/review"):
+                assertion_id = route[len(prefix):-len("/review")].strip("/")
+                if not assertion_id:
+                    return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+                result = IDENTITY_STORE.review_assertion(
+                    assertion_id,
+                    body.get("action"),
+                    body.get("reviewer"),
+                    note=body.get("note") or "",
+                    corrected_value=body.get("corrected_value"),
+                )
+                return self.json(200, {"ok": True, **result})
+            return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "identity_item_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_identity_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "identity_runtime_error", "detail": str(exc)})
+
     def _connector_admin_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -447,6 +516,20 @@ class H(cognitive.H):
             return self.json(200, remote_status())
         if parsed.path == "/api/runtime/data-readiness":
             return self.json(200, data_readiness())
+        if parsed.path == "/api/identity/state":
+            return self.json(200, IDENTITY_STORE.state())
+        if route.startswith("/api/identity/people/"):
+            person_id = urllib.parse.unquote(route[len("/api/identity/people/"):])
+            try:
+                return self.json(200, {"ok": True, **IDENTITY_STORE.get_person(person_id)})
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+        if route.startswith("/api/identity/assertions/"):
+            assertion_id = urllib.parse.unquote(route[len("/api/identity/assertions/"):])
+            try:
+                return self.json(200, {"ok": True, "assertion": IDENTITY_STORE.get_assertion(assertion_id)})
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "identity_assertion_not_found"})
         if parsed.path == "/api/connector-admin/state":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
@@ -470,6 +553,8 @@ class H(cognitive.H):
         route = parsed.path.rstrip("/") or "/"
         if route.startswith("/api/connector-admin/"):
             return self._connector_admin_post(route)
+        if route.startswith("/api/identity/"):
+            return self._identity_post(route)
         return super().do_POST()
 
 

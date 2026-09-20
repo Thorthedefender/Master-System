@@ -102,7 +102,9 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["people"], 2)
         self.assertEqual(state["summary"]["assertions"], 2)
         self.assertEqual(state["summary"]["relationships"], 1)
+        self.assertEqual(state["summary"]["reviews"], 1)
         self.assertTrue(state["policy"]["append_only_corrections"])
+        self.assertTrue(state["policy"]["review_history_append_only"])
 
 
 if __name__ == "__main__":

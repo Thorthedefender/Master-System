@@ -309,6 +309,79 @@ class HumanIdentityStore:
             result["correction"] = correction
         return result
 
+    def resolved_profile(self, person_id: str) -> dict[str, Any]:
+        """Return a transparent current-view projection without deleting evidence history."""
+        data = self.get_person(person_id)
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for item in data["assertions"]:
+            grouped.setdefault(item["subject_key"], []).append(item)
+
+        evidence_weight = {
+            "self_corrected": 100,
+            "self_confirmed": 95,
+            "first_person_self_attested": 90,
+            "documented_sourced": 80,
+            "observed": 70,
+            "third_party_reported": 55,
+            "inferred": 40,
+            "historical": 10,
+            "conflicting_unresolved": 0,
+        }
+        review_weight = {
+            "confirmed": 20,
+            "partial": -5,
+            "pending": 0,
+            "corrected": -1000,
+            "outdated": -1000,
+            "rejected": -1000,
+        }
+        resolved: dict[str, Any] = {}
+        unresolved: list[dict[str, Any]] = []
+
+        for subject, items in grouped.items():
+            candidates = []
+            for item in items:
+                if item["evidence_class"] == "conflicting_unresolved":
+                    unresolved.append(item)
+                    continue
+                if item["review_state"] in {"corrected", "outdated", "rejected"}:
+                    continue
+                score = (
+                    evidence_weight.get(item["evidence_class"], 0)
+                    + review_weight.get(item["review_state"], 0)
+                    + float(item.get("confidence") or 0)
+                )
+                candidates.append((score, item))
+            if not candidates:
+                continue
+            candidates.sort(key=lambda pair: (pair[0], pair[1]["created_at"], pair[1]["assertion_id"]), reverse=True)
+            score, selected = candidates[0]
+            resolved[subject] = {
+                "value": selected["value"],
+                "assertion_id": selected["assertion_id"],
+                "evidence_class": selected["evidence_class"],
+                "review_state": selected["review_state"],
+                "confidence": selected["confidence"],
+                "source_actor": selected["source_actor"],
+                "source_ref": selected["source_ref"],
+                "resolution_score": round(score, 4),
+                "candidate_count": len(candidates),
+            }
+
+        return {
+            "ok": True,
+            "schema": "MSC-HUMAN-IDENTITY-PROFILE-1.0",
+            "person": data["person"],
+            "profile": resolved,
+            "unresolved_conflicts": unresolved,
+            "policy": {
+                "projection_only": True,
+                "history_preserved": True,
+                "self_correction_precedes_inference": True,
+                "rejected_outdated_and_superseded_excluded": True,
+            },
+        }
+
     def get_assertion(self, assertion_id: str) -> dict[str, Any]:
         with self.connect() as c:
             row = c.execute("SELECT * FROM assertions WHERE assertion_id=?", (assertion_id,)).fetchone()

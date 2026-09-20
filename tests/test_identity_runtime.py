@@ -1,0 +1,86 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import server_runtime
+from services.identity.msc_identity_store import HumanIdentityStore
+
+
+class IdentityRuntimeApiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.original_store = server_runtime.IDENTITY_STORE
+        cls.temp = tempfile.TemporaryDirectory()
+        server_runtime.IDENTITY_STORE = HumanIdentityStore(Path(cls.temp.name) / "identity.sqlite3")
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.host, cls.port = cls.server.server_address
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=3)
+        server_runtime.IDENTITY_STORE = cls.original_store
+        cls.temp.cleanup()
+
+    def request(self, method, path, body=None):
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
+        raw = None if body is None else json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json"} if raw is not None else {}
+        conn.request(method, path, body=raw, headers=headers)
+        response = conn.getresponse()
+        payload = json.loads(response.read().decode("utf-8") or "{}")
+        conn.close()
+        return response.status, payload
+
+    def test_identity_http_lifecycle(self):
+        status, created = self.request("POST", "/api/identity/people", {
+            "person_id": "person-api-example",
+            "display_name": "API Example",
+            "relationship_role": "self",
+        })
+        self.assertEqual(status, 201)
+        self.assertEqual(created["person"]["person_id"], "person-api-example")
+
+        status, asserted = self.request("POST", "/api/identity/assertions", {
+            "person_id": "person-api-example",
+            "subject_key": "preference.response_style",
+            "value": "brief",
+            "evidence_class": "inferred",
+            "source_actor": "msc-learning-fabric",
+            "confidence": 0.6,
+        })
+        self.assertEqual(status, 201)
+        assertion_id = asserted["assertion"]["assertion_id"]
+        self.assertEqual(asserted["assertion"]["review_state"], "pending")
+
+        status, reviewed = self.request("POST", f"/api/identity/assertions/{assertion_id}/review", {
+            "action": "corrected",
+            "reviewer": "person-api-example",
+            "corrected_value": "detailed",
+            "note": "Self correction",
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(reviewed["assertion"]["review_state"], "corrected")
+        self.assertEqual(reviewed["correction"]["evidence_class"], "self_corrected")
+
+        status, person = self.request("GET", "/api/identity/people/person-api-example")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(person["assertions"]), 2)
+
+        status, state = self.request("GET", "/api/identity/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(state["schema"], "MSC-HUMAN-IDENTITY-1.0")
+        self.assertEqual(state["summary"]["people"], 1)
+        self.assertEqual(state["summary"]["assertions"], 2)
+        self.assertTrue(state["policy"]["append_only_corrections"])
+
+
+if __name__ == "__main__":
+    unittest.main()

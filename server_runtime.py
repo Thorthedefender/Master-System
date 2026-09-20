@@ -31,6 +31,7 @@ CAPABILITIES_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "cap
 AUDIT_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "audit" / "index.html"
 LEARNING_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "learning" / "index.html"
 MEDICAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "medical" / "index.html"
+GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "generators" / "index.html"
 
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
@@ -75,6 +76,7 @@ CANONICAL_PAGES = {
     "/master/audit": (AUDIT_PAGE, []),
     "/master/learning": (LEARNING_PAGE, []),
     "/master/medical": (MEDICAL_PAGE, []),
+    "/master/generators": (GENERATORS_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")

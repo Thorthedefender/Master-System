@@ -13,6 +13,7 @@
     ['/master/learning','Learning'],
     ['/master/ingest','Ingest'],
     ['/master/people','People'],
+    ['/master/medical','Medical'],
     ['/master/control','Control'],
     ['/master/handoff-lab','Handoff'],
     ['/master/connector','Connector'],

@@ -47,6 +47,7 @@ ATTENTION_SCRIPTS = [
     "/assets/attention-curiosity.js",
     "/assets/attention-conflicts.js",
 ]
+GLOBAL_PAGE_SCRIPTS = ["/assets/msc-nav.js"]
 
 # Canonical owner-facing routes. Anything under /master that is not listed
 # here is deliberately not allowed to fall through to the pre-integration
@@ -429,10 +430,7 @@ class H(cognitive.H):
         if not entry:
             return False
         page, scripts = entry
-        if scripts:
-            self._send_augmented_page(page, scripts)
-        else:
-            self._send_file(page, "text/html; charset=utf-8")
+        self._send_augmented_page(page, GLOBAL_PAGE_SCRIPTS + list(scripts))
         return True
 
     def _identity_mutation_allowed(self) -> bool:
@@ -657,19 +655,19 @@ class H(cognitive.H):
         if route in {"/", "/master"}:
             return self._redirect("/master/dashboard")
         if route == "/msc":
-            return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, DASHBOARD_SCRIPTS)
+            return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, GLOBAL_PAGE_SCRIPTS + DASHBOARD_SCRIPTS)
 
         if self._serve_canonical_page(route):
             return
 
         if route == "/master/remote":
-            return self._send_file(REMOTE_PAGE, "text/html; charset=utf-8")
+            return self._send_augmented_page(REMOTE_PAGE, GLOBAL_PAGE_SCRIPTS)
         if route == "/master/notifications":
-            return self._send_file(NOTIFICATIONS_PAGE, "text/html; charset=utf-8")
+            return self._send_augmented_page(NOTIFICATIONS_PAGE, GLOBAL_PAGE_SCRIPTS)
         if route == "/master/connector":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
-            return self._send_file(CONNECTOR_PAGE, "text/html; charset=utf-8")
+            return self._send_augmented_page(CONNECTOR_PAGE, GLOBAL_PAGE_SCRIPTS)
         if parsed.path == "/api/remote/status":
             return self.json(200, remote_status())
         if parsed.path == "/api/runtime/data-readiness":

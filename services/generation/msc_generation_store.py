@@ -194,8 +194,12 @@ class GenerationStore:
             current = c.execute("SELECT * FROM generation_jobs WHERE job_id=?", (job_id,)).fetchone()
             if current is None:
                 raise KeyError(job_id)
-            ts = now()
+            if status in {"queued", "running"} and not current["provider"]:
+                raise ValueError("generation provider is not configured")
             refs = output_refs if output_refs is not None else self._decode(current["output_refs_json"])
+            if status == "completed" and not refs:
+                raise ValueError("completed generation jobs require at least one output reference")
+            ts = now()
             c.execute(
                 "UPDATE generation_jobs SET status=?,output_refs_json=?,error=?,updated_at=? WHERE job_id=?",
                 (status, json.dumps(refs or []), error, ts, job_id),

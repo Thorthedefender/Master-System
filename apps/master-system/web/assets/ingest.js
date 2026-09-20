@@ -181,7 +181,8 @@
     const root = $('artifacts'); root.innerHTML='';
     for (const a of job?.artifacts || []) {
       const row=document.createElement('button'); row.className=`artifact-row${state.selectedArtifact?.id===a.id?' active':''}`;
-      row.innerHTML=`<strong>${esc(a.relative_path)}</strong><small>${esc(a.domain)} · ${esc(a.person_ref || 'unassigned')} · ${esc(a.status)} / ${esc(a.disposition)}</small>`;
+      const modality=a.metadata?.multimodal?.modality;
+      row.innerHTML=`<strong>${esc(a.relative_path)}</strong><small>${esc(a.domain)}${modality?' · '+esc(modality):''} · ${esc(a.person_ref || 'unassigned')} · ${esc(a.status)} / ${esc(a.disposition)}</small>`;
       row.onclick=()=>selectArtifact(a.id); root.appendChild(row);
     }
   }
@@ -200,9 +201,27 @@
     $('artifact-title').textContent=a?.relative_path || 'Select an artifact';
     $('open-artifact-node').hidden = !a;
     $('open-artifact-node').href = a ? `/master/node?node=artifact&id=${encodeURIComponent(a.id)}` : '/master/node?node=ingest';
-    $('artifact-inspector').innerHTML = a ? [
-      ['Type',a.artifact_type],['Domain',a.domain],['Person',a.effective_person_ref ?? a.person_ref ?? 'unassigned'],['Confidence',a.confidence],['Status',a.status],['Disposition',a.disposition],['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
-    ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('') : '';
+    if(a){
+      const mm=a.metadata?.multimodal||{};
+      const extraction=mm.extraction||{};
+      const layers=mm.layers||{};
+      const features=(extraction.planned_features||[]).join(' · ') || '—';
+      const layerText=Object.entries(layers).map(([k,v])=>`${k.replaceAll('_',' ')}=${v}`).join(' · ') || '—';
+      $('artifact-inspector').innerHTML = [
+        ['Type',esc(a.artifact_type)],['Domain',esc(a.domain)],['Modality',esc(mm.modality||'unknown')],
+        ['Media type',esc(mm.media_type||a.media_type||'—')],
+        ['Extraction',`<span class="${extraction.model_required?'warn':'good'}">${esc(extraction.status||'not profiled')}</span>`],
+        ['Model required',extraction.model_required===true?'yes — semantic extraction pending':extraction.model_required===false?'no':'—'],
+        ['Planned features',esc(features)],['Data layers',esc(layerText)],
+        ['Person',esc(a.effective_person_ref ?? a.person_ref ?? 'unassigned')],['Confidence',esc(a.confidence)],
+        ['Status',esc(a.status)],['Disposition',esc(a.disposition)],
+        ['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],
+        ['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],
+        ['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
+      ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+    } else {
+      $('artifact-inspector').innerHTML='';
+    }
     const terminal = !a || a.status === 'REJECTED';
     $('approve').disabled = terminal || a.status === 'APPROVED';
     $('reroute').disabled = terminal || a.status === 'APPROVED';

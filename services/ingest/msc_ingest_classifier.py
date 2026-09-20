@@ -122,6 +122,12 @@ def classify_artifact(
     sample_lower = sample_text[:32768].lower()
 
     media_type = mimetypes.guess_type(normalized)[0] or "application/octet-stream"
+    modality = (
+        "image" if media_type.startswith("image/") else
+        "audio" if media_type.startswith("audio/") else
+        "video" if media_type.startswith("video/") else
+        None
+    )
     person_ref = infer_person_ref(normalized, hints)
 
     explicit_domain = hints.get("domain")
@@ -132,6 +138,10 @@ def classify_artifact(
         domain = _slug(explicit_domain)
         confidence = 0.99
         reason = "explicit ingest manifest domain"
+    elif modality:
+        domain = "multimodal"
+        confidence = 0.95
+        reason = f"{modality} media type detected; semantic extraction requires multimodal processing"
     elif _contains_any(lower, _CALIBRATION_MARKERS) or _contains_any(sample_lower, _CALIBRATION_MARKERS):
         domain = "calibration"
         confidence = 0.88
@@ -159,6 +169,8 @@ def classify_artifact(
 
     if isinstance(explicit_type, str) and explicit_type.strip():
         artifact_type = _slug(explicit_type)
+    elif domain == "multimodal":
+        artifact_type = f"{modality or 'media'}_media"
     elif domain == "calibration":
         artifact_type = "calibration_candidate"
     elif domain == "growth":
@@ -178,6 +190,8 @@ def classify_artifact(
         reason += "; explicit staging destination"
     elif domain == "calibration":
         route = "calibration/candidates"
+    elif domain == "multimodal":
+        route = f"multimodal/{person_ref or 'unassigned'}"
     elif domain in {"growth", "timeline", "knowledge", "person"}:
         route = f"{domain}/{person_ref or 'unassigned'}"
     else:
@@ -187,6 +201,9 @@ def classify_artifact(
     if domain == "calibration":
         disposition = "REVIEW_REQUIRED"
         reason += "; calibration candidates are never auto-promoted"
+    elif domain == "multimodal":
+        disposition = "REVIEW_REQUIRED"
+        reason += "; multimodal semantic extraction and identity attribution remain review-gated"
     elif domain in {"growth", "timeline", "knowledge", "person"} and not person_ref:
         disposition = "REVIEW_REQUIRED"
         reason += "; person attribution unresolved"

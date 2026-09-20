@@ -35,13 +35,25 @@
   async function selectPerson(id){
     state.selected=id;renderPeople();$('add-assertion').disabled=!id;
     try{
-      const d=await req('/api/identity/people/'+encodeURIComponent(id));
+      const [d,projection]=await Promise.all([
+        req('/api/identity/people/'+encodeURIComponent(id)),
+        req('/api/identity/profile?person_id='+encodeURIComponent(id))
+      ]);
       const p=d.person||{};$('person-title').textContent=p.display_name||id;
-      $('person-meta').innerHTML=`<b>${esc(p.relationship_role)}</b> · <span class="mono">${esc(p.person_id)}</span> · status ${esc(p.status)}</span>`;
-      renderAssertions(d.assertions||[]);renderRelationships(d.relationships||[]);renderRouting(id);populateRelationshipTargets();
+      $('person-meta').innerHTML=`<b>${esc(p.relationship_role)}</b> · <span class="mono">${esc(p.person_id)}</span> · status ${esc(p.status)}`;
+      renderProfile(projection);renderAssertions(d.assertions||[]);renderRelationships(d.relationships||[]);renderRouting(id);populateRelationshipTargets();
     }catch(e){$('status').textContent='Identity load failed: '+e.message}
   }
   function valueText(v){return typeof v==='string'?v:JSON.stringify(v)}
+  function renderProfile(projection){
+    const root=$('profile');if(!root)return;
+    const rows=Object.entries(projection?.profile||{});
+    const conflicts=projection?.unresolved_conflicts||[];
+    const resolved=rows.map(([key,item])=>`<div class="assertion"><strong>${esc(key)}</strong><span>${esc(valueText(item.value))}</span><small>${esc(item.evidence_class)} · ${esc(item.review_state)} · source ${esc(item.source_actor)} · candidates ${esc(item.candidate_count)}</small></div>`).join('');
+    const conflictHtml=conflicts.map(item=>`<div class="assertion pending"><strong>UNRESOLVED · ${esc(item.subject_key)}</strong><span>${esc(valueText(item.value))}</span><small>${esc(item.source_actor)} · confidence ${esc(item.confidence)}</small></div>`).join('');
+    root.innerHTML=resolved+conflictHtml||'<div class="notice">No current profile values yet. Add evidence below.</div>';
+  }
+
   function renderAssertions(rows){
     const root=$('assertions');
     root.innerHTML=rows.length?rows.map(a=>`<div class="assertion ${esc(a.review_state)}"><strong>${esc(a.subject_key)}</strong><span>${esc(valueText(a.value))}</span><small>${esc(a.evidence_class)} · ${esc(a.review_state)} · confidence ${esc(a.confidence)} · source ${esc(a.source_actor)}</small><small>${a.source_ref?'ref '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''}</small>${a.review_state==='pending'?'<div class="actions"><button class="btn" data-review="confirmed" data-id="'+esc(a.assertion_id)+'">Confirm</button><button class="btn" data-review="partial" data-id="'+esc(a.assertion_id)+'">Partially true</button><button class="btn" data-review="corrected" data-id="'+esc(a.assertion_id)+'">Correct</button><button class="btn" data-review="outdated" data-id="'+esc(a.assertion_id)+'">Outdated</button><button class="btn" data-review="rejected" data-id="'+esc(a.assertion_id)+'">Reject</button></div>':''}</div>`).join(''):'<div class="notice">No assertions for this person yet.</div>';
@@ -87,7 +99,7 @@
       if(state.selected&&!identity.people.some(x=>x.person_id===state.selected))state.selected=null;
       if(!state.selected&&identity.people.length)state.selected=identity.people[0].person_id;
       renderMetrics();renderPeople();
-      if(state.selected)await selectPerson(state.selected);else{$('assertions').innerHTML='<div class="notice">No person selected.</div>';$('relationships').innerHTML='<div class="notice">No person selected.</div>';$('routing').innerHTML='<div class="notice">Create or select a person to inspect routing overlays.</div>';populateRelationshipTargets()}
+      if(state.selected)await selectPerson(state.selected);else{$('profile').innerHTML='<div class="notice">No person selected.</div>';$('assertions').innerHTML='<div class="notice">No person selected.</div>';$('relationships').innerHTML='<div class="notice">No person selected.</div>';$('routing').innerHTML='<div class="notice">Create or select a person to inspect routing overlays.</div>';populateRelationshipTargets()}
       $('mode').textContent='LIVE · IDENTITY';$('status').textContent=routing.ok===false?'Human Identity live. Ingest routing overlay unavailable: '+routing.error:'Human Identity and ingest routing overlay loaded.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Human Identity unavailable: '+e.message}
   }

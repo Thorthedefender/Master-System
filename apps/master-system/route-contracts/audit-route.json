@@ -1,53 +1,35 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "v010-p2-s4",
+  "schema_version": "2.0.0",
+  "slice": "msc-next-round-v03-stabilization",
   "route": "/master/audit",
   "title": "Master System Audit",
-  "status": "shell",
+  "status": "implemented",
   "visibility": "private_owner_developer_only",
   "public_facing": false,
   "scope": "platform_level",
-  "platform": "Market Manager Platform",
-  "not_roadside_only": true,
-  "parent_route": "/master",
-  "access_policy": {
-    "classification": "MY_EYES_ONLY",
-    "audience": "Thor owner/developer only",
-    "not_for": [
-      "customers",
-      "vendors",
-      "suppliers",
-      "employees",
-      "clients",
-      "outside users",
-      "general operators"
+  "platform": "MSC Owner Platform",
+  "parent_route": "/master/dashboard",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "functional runtime audit surface",
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/audit/index.html",
+    "client": "apps/master-system/web/assets/audit.js",
+    "sources": [
+      "/api/master/decisions",
+      "/api/master/proposals",
+      "/api/master/tasks",
+      "/api/master/issues"
     ],
-    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
-    "public_facing": false
+    "connector_audit": "/master/connector"
   },
   "audit_rules": [
-    "Audit trails must show what changed",
-    "Audit trails must show who approved it",
-    "Audit trails must link to evidence when available",
-    "Audit records must not bypass Thor approval gates"
+    "Display only recorded runtime evidence",
+    "Do not invent missing events",
+    "Keep Connector authentication audit in the Connector trust boundary",
+    "Owner approval gates remain authoritative"
   ],
-  "planned_audit_areas": [
-    "Approval history placeholder",
-    "Change evidence placeholder",
-    "System event placeholder",
-    "Security event placeholder",
-    "AI proposal audit placeholder",
-    "Rollback/audit link placeholder"
-  ],
-  "not_allowed_in_this_slice": [
-    "live audit logs",
-    "event collection",
-    "log storage",
-    "user tracking",
-    "alert correlation",
-    "audit search runtime",
-    "runtime server implementation",
-    "dangerous automation"
-  ],
-  "next_slice": "v010-p2-s5 \u2014 Mark push updates as disabled/planned only"
+  "known_limits": [
+    "Cross-store audit correlation is not complete",
+    "Search and export are not implemented yet"
+  ]
 }

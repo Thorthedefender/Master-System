@@ -73,6 +73,23 @@ class PortableDeploymentTests(unittest.TestCase):
         text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn('CMD ["python","server_runtime.py"]', text)
 
+    def test_unraid_bootstrap_prepares_non_root_bind_mount_ownership(self):
+        text = (ROOT / "deploy" / "unraid" / "bootstrap.sh").read_text(encoding="utf-8")
+        self.assertIn('chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/staging" "$MSC_DATA_ROOT/ingest/data"', text)
+        self.assertIn('chown -R 10002:10002 "$MSC_DATA_ROOT/receipt-sandbox"', text)
+        self.assertIn('chown -R 11001:11001 "$MSC_DATA_ROOT/connector"', text)
+
+    def test_android_does_not_ship_a_personal_lan_ip_default(self):
+        text = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn('private static final String DEFAULT_URL = "";', text)
+        self.assertNotIn('192.168.1.195:8010/msc', text)
+
+    def test_windows_shell_uses_connector_metadata_before_direct_mode(self):
+        text = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/connector/meta"', text)
+        self.assertIn('is_connector, _ = connector_meta(url)', text)
+        self.assertIn('Never auto-open an arbitrary reachable legacy/direct endpoint', text)
+
 
 if __name__ == "__main__":
     unittest.main()

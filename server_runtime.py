@@ -259,6 +259,78 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
         return 502, {"ok": False, "error": "connector_admin_unavailable", "detail": str(exc)}
 
 
+def _learning_register_job(job: dict) -> int:
+    """Register ingest artifact metadata as Learning Fabric sources.
+
+    This copies only provenance and extraction-status metadata. Source bytes
+    remain owned by ingest; no semantic observation is fabricated here.
+    """
+    registered = 0
+    job_id = str(job.get("id") or "")
+    for artifact in job.get("artifacts") or []:
+        if not isinstance(artifact, dict):
+            continue
+        artifact_id = str(artifact.get("id") or "")
+        if not artifact_id:
+            continue
+        metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
+        multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
+        extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
+        modality = str(multimodal.get("modality") or "unknown")
+        LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref=artifact_id,
+            modality=modality,
+            person_id=artifact.get("person_ref"),
+            content_sha256=artifact.get("sha256"),
+            authorization_scope="owner",
+            metadata={
+                "job_id": job_id or artifact.get("job_id"),
+                "relative_path": artifact.get("relative_path"),
+                "domain": artifact.get("domain"),
+                "artifact_type": artifact.get("artifact_type"),
+                "media_type": multimodal.get("media_type") or artifact.get("media_type"),
+                "classification_confidence": artifact.get("confidence"),
+                "disposition": artifact.get("disposition"),
+                "proposed_route": artifact.get("proposed_route"),
+                "extraction_status": extraction.get("status"),
+                "model_required": extraction.get("model_required"),
+                "planned_features": extraction.get("planned_features") or [],
+                "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
+                "identity_link_status": "unverified" if artifact.get("person_ref") else "unassigned",
+            },
+        )
+        registered += 1
+    return registered
+
+
+def _capture_ingest_sources_async(route: str, payload: dict) -> None:
+    def worker() -> None:
+        try:
+            if route == "/api/ingest/upload":
+                job = payload.get("job")
+                if isinstance(job, dict):
+                    _learning_register_job(job)
+                return
+            if route == "/api/ingest/scan":
+                for item in payload.get("processed") or []:
+                    if not isinstance(item, dict):
+                        continue
+                    job_id = str(item.get("job_id") or "")
+                    if not job_id:
+                        continue
+                    status, detail = _json_get(
+                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+                        timeout=6.0,
+                    )
+                    if status == 200 and isinstance(detail.get("job"), dict):
+                        _learning_register_job(detail["job"])
+        except Exception as exc:
+            print(f"[learning-fabric] ingest source capture failed: {exc}", flush=True)
+
+    threading.Thread(target=worker, name="msc-learning-ingest-capture", daemon=True).start()
+
+
 def notification_router() -> NotificationRouter:
     global _NOTIFICATION_ROUTER
     if _NOTIFICATION_ROUTER is None:
@@ -563,6 +635,15 @@ class H(cognitive.H):
 
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
         self._maybe_notify_proxy_response(status, content_type, raw)
+        if self.command == "POST" and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
+            route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
+            if route in {"/api/ingest/upload", "/api/ingest/scan"}:
+                try:
+                    payload = json.loads(raw.decode("utf-8"))
+                    if isinstance(payload, dict):
+                        _capture_ingest_sources_async(route, payload)
+                except Exception as exc:
+                    print(f"[learning-fabric] ingest response parse failed: {exc}", flush=True)
         return super()._relay(status, content_type, raw)
 
     def do_GET(self) -> None:

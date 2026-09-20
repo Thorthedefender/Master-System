@@ -21,7 +21,7 @@
 <section class="section card">
   <div class="label">File intake</div><h2>Drop exports into MSC</h2>
   <div class="upload-zone" id="upload-zone" data-busy="false" tabindex="0" role="button" aria-label="Choose files to ingest">
-    <div class="upload-copy"><strong>Drag ZIP, JSON, text, or project export files here</strong><span>Uploads enter ingest-owned temporary storage, then use the same hash, dedupe, classify, stage, review, and audit pipeline as the watched drop folder. Default browser-upload limit: 64 MiB per file.</span></div>
+    <div class="upload-copy"><strong>Drag text, image, audio, video, ZIP, or project export files here</strong><span>Uploads enter ingest-owned temporary storage, then use the same hash, dedupe, classify, multimodal metadata, stage, review, and audit pipeline as the watched drop folder. Image/audio/video semantic extraction stays visibly pending until a real model processes it. Default browser-upload limit: 64 MiB per file.</span></div>
     <button class="btn primary" id="upload-pick" type="button">Choose files</button>
   </div>
   <input id="upload-input" type="file" multiple hidden>
@@ -52,7 +52,7 @@
 <div class="card"><div class="label">Ingest audit</div><h2>Events</h2><div class="list delivery-list" id="audit"></div></div>
 </section>
 
-<section class="section"><div class="notice"><b>System invariant:</b> ingest owns staging and its audit ledger only. Person Store, Growth Engine, Knowledge Fabric, and Calibration remain authoritative behind their own APIs. No cross-service SQLite access is allowed.</div></section>
+<section class="section"><div class="notice"><b>System invariant:</b> ingest owns staging, source preservation, modality metadata, and its audit ledger only. Human Identity and downstream specialist services remain authoritative for their own state. Pending multimodal analysis is never presented as completed inference, and no cross-service SQLite access is allowed.</div></section>
 <footer><span id="status">Loading…</span> · Master System ingest boundary</footer>
 </main>
 <script src="/assets/ingest.js"></script>

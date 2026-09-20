@@ -22,7 +22,14 @@ need() {
 }
 need docker
 
-docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is required (docker compose)." >&2; exit 1; }
+if ! docker compose version >/dev/null 2>&1; then
+  cat >&2 <<'EOF'
+Docker Compose v2 is required (docker compose).
+On Unraid, install a supported Compose v2 plugin (the current deployment was validated with Compose Manager Plus),
+then re-run this command. MSC will not modify runtime state until Compose v2 is available.
+EOF
+  exit 1
+fi
 
 if [[ ! -f "$ENV_FILE" ]]; then
   if $VALIDATE_ONLY; then
@@ -42,7 +49,9 @@ MSC_DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
 MSC_DROP_ROOT="${MSC_DROP_ROOT:-/mnt/user/msc/drop}"
 MSC_LAN_PORT="${MSC_LAN_PORT:-8010}"
 MSC_LAN_BIND_IP="${MSC_LAN_BIND_IP:-0.0.0.0}"
-compose=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+MSC_LAN_URL="${MSC_LAN_URL:-}"
+PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
+compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
 
 if $VALIDATE_ONLY; then
   "${compose[@]}" config >/dev/null
@@ -88,8 +97,11 @@ mkdir -p \
   "$MSC_DATA_ROOT/tailscale" \
   "$MSC_DROP_ROOT"
 
-# Secure Connector runs as a dedicated non-root UID. Explicitly prepare only
-# its isolated state directory; do not loosen permissions on the rest of MSC.
+# Runtime services use fixed non-root UIDs inside their containers. Prepare
+# the host bind mounts with matching ownership so a clean first install does
+# not require manual chown repair before readiness can pass.
+chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/staging" "$MSC_DATA_ROOT/ingest/data"
+chown -R 10002:10002 "$MSC_DATA_ROOT/receipt-sandbox"
 chown -R 11001:11001 "$MSC_DATA_ROOT/connector"
 chmod 700 "$MSC_DATA_ROOT/connector"
 
@@ -141,15 +153,24 @@ if $ENABLE_TAILSCALE; then
   echo "Optional Tailscale profile started."
 fi
 
-if [[ "$MSC_LAN_BIND_IP" == "0.0.0.0" ]]; then
-  echo "LAN Connector: http://<UNRAID-LAN-IP>:${MSC_LAN_PORT}/msc"
-else
+if [[ -n "$MSC_LAN_URL" && "$MSC_LAN_URL" != *"YOUR-"* ]]; then
+  echo "LAN Connector: $MSC_LAN_URL"
+elif [[ "$MSC_LAN_BIND_IP" != "0.0.0.0" ]]; then
   echo "LAN Connector: http://${MSC_LAN_BIND_IP}:${MSC_LAN_PORT}/msc"
+else
+  echo "LAN Connector: port ${MSC_LAN_PORT} on this Unraid host (set MSC_LAN_URL to print the exact client URL)"
 fi
+
 if $ENABLE_PUBLIC_EDGE; then
-  echo "Remote Connector: https://${MSC_PUBLIC_HOSTNAME}/msc"
+  echo "Remote Connector: https://${MSC_PUBLIC_HOSTNAME}/msc (public edge enabled)"
+elif $ENABLE_TAILSCALE; then
+  if [[ -n "${MSC_REMOTE_ACCESS_URL:-}" ]]; then
+    echo "Remote Connector: ${MSC_REMOTE_ACCESS_URL} (private remote profile enabled)"
+  else
+    echo "Private remote profile enabled; set MSC_REMOTE_ACCESS_URL when the private HTTPS address is known."
+  fi
 elif [[ -n "${MSC_REMOTE_ACCESS_URL:-}" ]]; then
-  echo "Configured remote target: ${MSC_REMOTE_ACCESS_URL}"
+  echo "Remote target configured but disabled: ${MSC_REMOTE_ACCESS_URL}"
 fi
 
 echo "MSC + Secure Connector are healthy. Device enrollment is required before /msc can be opened through the Connector."

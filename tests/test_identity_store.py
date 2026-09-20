@@ -76,13 +76,29 @@ class HumanIdentityStoreTests(unittest.TestCase):
         self.assertTrue(state["policy"]["provenance_preserved"])
         self.assertFalse(state["policy"]["silent_overwrite"])
 
-    def test_correction_requires_value(self):
+    def test_relationship_permissions_are_explicit_and_provenanced(self):
+        self.store.create_person("Person A", "self", person_id="person-a")
+        self.store.create_person("Person B", "household_member", person_id="person-b")
+        relation = self.store.link_people(
+            "person-a", "person-b", "caregiver",
+            permissions=["view", "add", "validate"],
+            provenance="owner-declared",
+        )
+        self.assertEqual(relation["role"], "caregiver")
+        self.assertEqual(relation["permissions"], ["add", "validate", "view"])
+        full = self.store.get_person("person-b")
+        self.assertEqual(len(full["relationships"]), 1)
+        self.assertEqual(full["relationships"][0]["provenance"], "owner-declared")
+        self.assertEqual(self.store.state()["summary"]["relationships"], 1)
+
+    def test_correction_requires_value_without_mutating_original(self):
         self.store.create_person("Example Person", "self", person_id="person-example")
         item = self.store.add_assertion(
             "person-example", "preference.test", "old", "inferred", "msc", confidence=0.5
         )
         with self.assertRaises(ValueError):
             self.store.review_assertion(item["assertion_id"], "corrected", "person-example")
+        self.assertEqual(self.store.get_assertion(item["assertion_id"])["review_state"], "pending")
 
 
 if __name__ == "__main__":

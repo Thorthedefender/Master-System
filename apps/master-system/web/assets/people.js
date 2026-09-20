@@ -16,6 +16,12 @@
   }
   function selectedPerson(){return state.identity.people.find(x=>x.person_id===state.selected)||null}
   function routingFor(personId){return (state.routing.people||[]).find(x=>x.person_ref===personId)||null}
+  function populateRelationshipTargets(){
+    const root=$('rel-target');if(!root)return;
+    const rows=(state.identity.people||[]).filter(x=>x.person_id!==state.selected);
+    root.innerHTML=rows.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name)} · ${esc(p.person_id)}</option>`).join('');
+    $('add-relationship').disabled=!state.selected||!rows.length;
+  }
   function renderMetrics(){
     const s=state.identity.summary||{},r=state.routing.summary||{};
     $('m-people').textContent=s.people??0;$('m-assertions').textContent=s.assertions??0;$('m-pending').textContent=s.pending_review??0;$('m-conflicts').textContent=s.conflicting_unresolved??0;$('m-routing').textContent=r.people_known??0;
@@ -24,6 +30,7 @@
     const root=$('people-grid'),rows=state.identity.people||[];
     root.innerHTML=rows.length?rows.map(p=>`<button class="person-card${p.person_id===state.selected?' active':''}" data-person="${esc(p.person_id)}"><strong>${esc(p.display_name)}</strong><span>${esc(p.relationship_role)}</span><small>${p.assertion_count||0} assertions · ${p.pending_review||0} pending</small><small class="mono">${esc(p.person_id)}</small></button>`).join(''):'<div class="notice">No authoritative people yet. Create the first identity record here.</div>';
     root.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>selectPerson(b.dataset.person));
+    populateRelationshipTargets();
   }
   async function selectPerson(id){
     state.selected=id;renderPeople();$('add-assertion').disabled=!id;
@@ -31,7 +38,7 @@
       const d=await req('/api/identity/people/'+encodeURIComponent(id));
       const p=d.person||{};$('person-title').textContent=p.display_name||id;
       $('person-meta').innerHTML=`<b>${esc(p.relationship_role)}</b> · <span class="mono">${esc(p.person_id)}</span> · status ${esc(p.status)}</span>`;
-      renderAssertions(d.assertions||[]);renderRouting(id);
+      renderAssertions(d.assertions||[]);renderRelationships(d.relationships||[]);renderRouting(id);populateRelationshipTargets();
     }catch(e){$('status').textContent='Identity load failed: '+e.message}
   }
   function valueText(v){return typeof v==='string'?v:JSON.stringify(v)}
@@ -40,6 +47,29 @@
     root.innerHTML=rows.length?rows.map(a=>`<div class="assertion ${esc(a.review_state)}"><strong>${esc(a.subject_key)}</strong><span>${esc(valueText(a.value))}</span><small>${esc(a.evidence_class)} · ${esc(a.review_state)} · confidence ${esc(a.confidence)} · source ${esc(a.source_actor)}</small><small>${a.source_ref?'ref '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''}</small>${a.review_state==='pending'?'<div class="actions"><button class="btn" data-review="confirmed" data-id="'+esc(a.assertion_id)+'">Confirm</button><button class="btn" data-review="partial" data-id="'+esc(a.assertion_id)+'">Partially true</button><button class="btn" data-review="corrected" data-id="'+esc(a.assertion_id)+'">Correct</button><button class="btn" data-review="outdated" data-id="'+esc(a.assertion_id)+'">Outdated</button><button class="btn" data-review="rejected" data-id="'+esc(a.assertion_id)+'">Reject</button></div>':''}</div>`).join(''):'<div class="notice">No assertions for this person yet.</div>';
     root.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
   }
+  function renderRelationships(rows){
+    const root=$('relationships');
+    if(!root)return;
+    root.innerHTML=rows.length?rows.map(r=>{
+      const other=r.source_person_id===state.selected?r.target_person_id:r.source_person_id;
+      const otherPerson=(state.identity.people||[]).find(x=>x.person_id===other);
+      const label=otherPerson?otherPerson.display_name:other;
+      return `<div class="assertion"><strong>${esc(r.role)} · ${esc(label)}</strong><span>${esc((r.permissions||[]).join(', '))}</span><small>${esc(r.provenance)} · ${esc(r.status)}</small><small class="mono">${esc(r.relationship_id)}</small></div>`;
+    }).join(''):'<div class="notice">No relationships recorded for this person.</div>';
+  }
+  async function addRelationship(){
+    const source=selectedPerson();if(!source)return;
+    const target=$('rel-target').value;if(!target)return;
+    try{
+      const permissions=$('rel-perms').value.split(',').map(x=>x.trim()).filter(Boolean);
+      await req('/api/identity/relationships',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        source_person_id:source.person_id,target_person_id:target,role:$('rel-role').value,
+        permissions,provenance:$('rel-provenance').value
+      })});
+      await refresh();
+    }catch(e){$('status').textContent='Add relationship failed: '+e.message}
+  }
+
   function renderRouting(id){
     const p=routingFor(id),root=$('routing');
     if(!p){root.innerHTML='<div class="notice">No staged ingest artifacts currently reference this authoritative person ID.</div>';return}
@@ -57,7 +87,7 @@
       if(state.selected&&!identity.people.some(x=>x.person_id===state.selected))state.selected=null;
       if(!state.selected&&identity.people.length)state.selected=identity.people[0].person_id;
       renderMetrics();renderPeople();
-      if(state.selected)await selectPerson(state.selected);else{$('assertions').innerHTML='<div class="notice">No person selected.</div>';$('routing').innerHTML='<div class="notice">Create or select a person to inspect routing overlays.</div>'}
+      if(state.selected)await selectPerson(state.selected);else{$('assertions').innerHTML='<div class="notice">No person selected.</div>';$('relationships').innerHTML='<div class="notice">No person selected.</div>';$('routing').innerHTML='<div class="notice">Create or select a person to inspect routing overlays.</div>';populateRelationshipTargets()}
       $('mode').textContent='LIVE · IDENTITY';$('status').textContent=routing.ok===false?'Human Identity live. Ingest routing overlay unavailable: '+routing.error:'Human Identity and ingest routing overlay loaded.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Human Identity unavailable: '+e.message}
   }
@@ -89,5 +119,5 @@
       await refresh();
     }catch(e){$('status').textContent='Review failed: '+e.message}
   }
-  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-assertion').onclick=addAssertion;refresh();
+  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;refresh();
 })();

@@ -41,7 +41,8 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final String PREFS = "msc_master";
     private static final String KEY_URL = "server_url";
-    private static final String DEFAULT_URL = "http://192.168.1.195:8010/msc";
+    private static final String DEFAULT_URL = "";
+    private static final String SERVER_HINT = "http://<unraid-lan-ip>:8010/msc";
     private static final int FILE_CHOOSER_REQUEST = 1207;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1208;
 
@@ -269,7 +270,7 @@ public class MainActivity extends Activity {
     }
 
     private void showServerDialog(boolean required) {
-        EditText input = new EditText(this); input.setSingleLine(true); input.setHint(DEFAULT_URL);
+        EditText input = new EditText(this); input.setSingleLine(true); input.setHint(SERVER_HINT);
         String current = prefs.getString(KEY_URL, ""); input.setText(current != null && !current.trim().isEmpty() ? current : DEFAULT_URL); input.selectAll();
         LinearLayout wrap = new LinearLayout(this); wrap.setPadding(dp(20), 0, dp(20), 0); wrap.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("MSC server")

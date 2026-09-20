@@ -23,6 +23,14 @@
       const x=await req('/api/learning/state?limit=200');state.sources=x.sources||[];state.observations=x.observations||[];state.summary=x.summary||{};render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live. Only approved observations enter retrieval context.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Learning Fabric unavailable: '+e.message}
   }
+  async function syncIngest(){
+    $('status').textContent='Syncing existing ingest provenance into Learning Fabric…';
+    try{
+      const x=await post('/api/learning/sync-ingest',{limit:500});
+      $('status').textContent=`Sync complete · ${x.jobs_inspected||0} jobs inspected · ${x.sources_registered||0} artifact source registrations · ${(x.errors||[]).length} errors.`;
+      await refresh();
+    }catch(e){$('status').textContent='Ingest provenance sync failed: '+e.message}
+  }
   async function addObservation(){
     try{
       await post('/api/learning/observations',{
@@ -49,5 +57,5 @@
       $('context').innerHTML=(x.items||[]).length?(x.items||[]).map(item=>`<div class="observation approved"><strong>${esc(item.feature_type)}</strong><span>${esc(typeof item.value==='string'?item.value:JSON.stringify(item.value))}</span><small>${esc(item.person_id||'unscoped')} · source ${esc(item.source_ref)} · ${esc(item.extractor)}</small></div>`).join(''):'<div class="notice">No approved context matches this scope.</div>';
     }catch(e){$('context').innerHTML='<div class="notice">'+esc(e.message)+'</div>'}
   }
-  $('refresh').onclick=refresh;$('add-observation').onclick=addObservation;$('load-context').onclick=loadContext;refresh();
+  $('refresh').onclick=refresh;$('sync-ingest').onclick=syncIngest;$('add-observation').onclick=addObservation;$('load-context').onclick=loadContext;refresh();
 })();

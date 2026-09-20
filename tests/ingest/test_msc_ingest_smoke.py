@@ -53,14 +53,12 @@ class IngestSmokeTests(unittest.TestCase):
                 second = n.scan_drop()
                 assert second["processed"][0]["deduplicated"] is True, second
 
-                (drop / "people" ).mkdir(exist_ok=True)
-                (drop / "people" / "alice").mkdir(exist_ok=True)
-                (drop / "people" / "alice" / "photo.jpg").write_bytes(b"not-a-decoded-image-required-for-metadata")
+                (drop / "person__alice__photo.jpg").write_bytes(b"not-a-decoded-image-required-for-metadata")
                 media_scan = n.scan_drop()
                 assert media_scan["ok"], media_scan
                 media_job_id = [
                     item["job_id"] for item in media_scan["processed"]
-                    if item["source"] == "photo.jpg"
+                    if item["source"] == "person__alice__photo.jpg"
                 ][0]
                 media_job = n.STORE.get_job(media_job_id)
                 media_artifact = media_job["artifacts"][0]

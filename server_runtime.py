@@ -21,6 +21,7 @@ from services.notifications.msc_notification_router import NotificationRouter
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.learning.msc_learning_store import LearningFabricStore
 from services.medical.msc_medical_store import MedicalStore
+from services.generation.msc_generation_store import GenerationStore
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -78,6 +79,7 @@ CANONICAL_PAGES = {
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
 MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-node.sqlite3")
+GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "generation-jobs.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -170,6 +172,7 @@ def data_readiness() -> dict:
     identity_state = IDENTITY_STORE.state()
     learning_state = LEARNING_STORE.state(limit=1)
     medical_state = MEDICAL_STORE.state()
+    generation_state = GENERATION_STORE.state(limit=1)
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -185,6 +188,7 @@ def data_readiness() -> dict:
         "learning_observations": int((learning_state.get("summary") or {}).get("observations") or 0),
         "medical_events": int((medical_state.get("summary") or {}).get("events") or 0),
         "medical_people": int((medical_state.get("summary") or {}).get("people") or 0),
+        "generation_jobs": int((generation_state.get("summary") or {}).get("jobs") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -234,12 +238,44 @@ def data_readiness() -> dict:
             "people": counts["medical_people"],
             "diagnostic_engine": False,
         },
+        "generation": {
+            "schema": generation_state.get("schema"),
+            "jobs": counts["generation_jobs"],
+            "provider_bundled": False,
+            "medical_context_default": "excluded",
+        },
         "migration": {
             "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),
             "required_for_existing_owner_data": fresh,
             "automatic_import_allowed": False,
         },
         "reasons": reasons,
+    }
+
+
+def generation_context(person_ids: list[str]) -> dict:
+    people = []
+    learning = []
+    for person_id in sorted(set(str(x).strip() for x in person_ids if str(x).strip())):
+        profile = IDENTITY_STORE.resolved_profile(person_id)
+        people.append({
+            "person_id": person_id,
+            "profile": profile.get("profile") or {},
+            "unresolved_conflicts": profile.get("unresolved_conflicts") or [],
+        })
+        approved = LEARNING_STORE.context(person_id=person_id, limit=200)
+        learning.extend(approved.get("items") or [])
+    return {
+        "schema": "MSC-GENERATION-CONTEXT-1.0",
+        "human_identity": people,
+        "approved_learning": learning,
+        "medical_included": False,
+        "policy": {
+            "identity_projection_with_provenance": True,
+            "learning_approved_only": True,
+            "medical_excluded_by_default": True,
+            "raw_source_bytes_included": False,
+        },
     }
 
 
@@ -692,6 +728,59 @@ class H(cognitive.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "medical_runtime_error", "detail": str(exc)})
 
+    def _generation_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _generation_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_generation_mutation"})
+
+    def _generation_post(self, route: str) -> None:
+        if not self._generation_mutation_allowed():
+            return self._generation_denied()
+        try:
+            body = self._body_json()
+            if route == "/api/generation/jobs":
+                person_ids = body.get("person_ids") or []
+                if isinstance(person_ids, str):
+                    person_ids = [x.strip() for x in person_ids.split(",") if x.strip()]
+                if not isinstance(person_ids, list):
+                    raise ValueError("person_ids must be a list or comma-separated string")
+                context = generation_context(person_ids)
+                job = GENERATION_STORE.create_job(
+                    generator_kind=body.get("generator_kind"),
+                    prompt=body.get("prompt"),
+                    adult_mode=bool(body.get("adult_mode", False)),
+                    subjects=body.get("subjects") if isinstance(body.get("subjects"), list) else [],
+                    person_ids=person_ids,
+                    style=body.get("style") if isinstance(body.get("style"), dict) else {},
+                    context=context,
+                    created_by=body.get("created_by") or "owner-admin",
+                    provider=body.get("provider"),
+                )
+                return self.json(201, {"ok": True, "job": job})
+            prefix = "/api/generation/jobs/"
+            if route.startswith(prefix) and route.endswith("/status"):
+                job_id = route[len(prefix):-len("/status")].strip("/")
+                if not job_id:
+                    return self.json(404, {"ok": False, "error": "generation_route_not_found"})
+                job = GENERATION_STORE.set_status(
+                    job_id,
+                    body.get("status"),
+                    body.get("actor") or "owner-admin",
+                    output_refs=body.get("output_refs") if isinstance(body.get("output_refs"), list) else None,
+                    error=body.get("error"),
+                )
+                return self.json(200, {"ok": True, "job": job})
+            return self.json(404, {"ok": False, "error": "generation_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "generation_item_or_person_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_generation_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "generation_runtime_error", "detail": str(exc)})
+
     def _connector_admin_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -828,6 +917,13 @@ class H(cognitive.H):
             return self.json(200, LEARNING_STORE.context(person_id=person_id, limit=limit))
         if parsed.path == "/api/medical/state":
             return self.json(200, MEDICAL_STORE.state())
+        if parsed.path == "/api/generation/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_generation_limit"})
+            return self.json(200, GENERATION_STORE.state(limit=limit))
         if parsed.path == "/api/medical/timeline":
             query = urllib.parse.parse_qs(parsed.query)
             person_id = (query.get("person_id") or [""])[0]
@@ -847,6 +943,12 @@ class H(cognitive.H):
                 return self.json(200, {"ok": True, "event": MEDICAL_STORE.get_event(event_id)})
             except KeyError:
                 return self.json(404, {"ok": False, "error": "medical_event_not_found"})
+        if route.startswith("/api/generation/jobs/"):
+            job_id = urllib.parse.unquote(route[len("/api/generation/jobs/"):])
+            try:
+                return self.json(200, {"ok": True, "job": GENERATION_STORE.get_job(job_id)})
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "generation_job_not_found"})
         if parsed.path == "/api/identity/profile":
             query = urllib.parse.parse_qs(parsed.query)
             person_id = (query.get("person_id") or [""])[0]
@@ -897,6 +999,8 @@ class H(cognitive.H):
             return self._learning_post(route)
         if route.startswith("/api/medical/"):
             return self._medical_post(route)
+        if route.startswith("/api/generation/"):
+            return self._generation_post(route)
         return super().do_POST()
 
 

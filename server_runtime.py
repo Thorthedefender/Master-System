@@ -527,6 +527,15 @@ class H(cognitive.H):
             return self.json(200, data_readiness())
         if parsed.path == "/api/identity/state":
             return self.json(200, IDENTITY_STORE.state())
+        if parsed.path == "/api/identity/profile":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = (query.get("person_id") or [""])[0]
+            if not person_id:
+                return self.json(400, {"ok": False, "error": "person_id_required"})
+            try:
+                return self.json(200, IDENTITY_STORE.resolved_profile(person_id))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "identity_person_not_found"})
         if route.startswith("/api/identity/people/"):
             person_id = urllib.parse.unquote(route[len("/api/identity/people/"):])
             try:

@@ -20,6 +20,7 @@ import server_attention_integrated as cognitive
 from services.notifications.msc_notification_router import NotificationRouter
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.learning.msc_learning_store import LearningFabricStore
+from services.medical.msc_medical_store import MedicalStore
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -74,6 +75,7 @@ CANONICAL_PAGES = {
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
+MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-node.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -165,6 +167,7 @@ def data_readiness() -> dict:
 
     identity_state = IDENTITY_STORE.state()
     learning_state = LEARNING_STORE.state(limit=1)
+    medical_state = MEDICAL_STORE.state()
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -178,6 +181,8 @@ def data_readiness() -> dict:
         "identity_assertions": int((identity_state.get("summary") or {}).get("assertions") or 0),
         "learning_sources": int((learning_state.get("summary") or {}).get("sources") or 0),
         "learning_observations": int((learning_state.get("summary") or {}).get("observations") or 0),
+        "medical_events": int((medical_state.get("summary") or {}).get("events") or 0),
+        "medical_people": int((medical_state.get("summary") or {}).get("people") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -220,6 +225,12 @@ def data_readiness() -> dict:
             "sources": counts["learning_sources"],
             "observations": counts["learning_observations"],
             "automatic_authoritative_promotion": False,
+        },
+        "medical": {
+            "schema": medical_state.get("schema"),
+            "events": counts["medical_events"],
+            "people": counts["medical_people"],
+            "diagnostic_engine": False,
         },
         "migration": {
             "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),
@@ -599,6 +610,86 @@ class H(cognitive.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "learning_runtime_error", "detail": str(exc)})
 
+    def _medical_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _medical_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_medical_mutation"})
+
+    @staticmethod
+    def _require_identity_person(person_id: str) -> None:
+        IDENTITY_STORE.get_person(str(person_id or "").strip())
+
+    def _medical_post(self, route: str) -> None:
+        if not self._medical_mutation_allowed():
+            return self._medical_denied()
+        try:
+            body = self._body_json()
+            if route == "/api/medical/events":
+                self._require_identity_person(body.get("person_id"))
+                event = MEDICAL_STORE.add_event(
+                    person_id=body.get("person_id"),
+                    event_type=body.get("event_type"),
+                    title=body.get("title"),
+                    data=body.get("data") if isinstance(body.get("data"), dict) else {},
+                    event_at=body.get("event_at"),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref"),
+                    provider=body.get("provider"),
+                    confidence=float(body.get("confidence", 1.0)),
+                    status=body.get("status") or "active",
+                    supersedes_id=body.get("supersedes_id"),
+                    created_by=body.get("created_by") or "owner-admin",
+                )
+                return self.json(201, {"ok": True, "event": event})
+            if route == "/api/medical/access-grants":
+                self._require_identity_person(body.get("subject_person_id"))
+                self._require_identity_person(body.get("grantee_person_id"))
+                grant = MEDICAL_STORE.grant_access(
+                    subject_person_id=body.get("subject_person_id"),
+                    grantee_person_id=body.get("grantee_person_id"),
+                    scope=body.get("scope") or "medical",
+                    permissions=body.get("permissions") or ["view"],
+                    provenance=body.get("provenance") or "owner_declared",
+                    actor=body.get("actor") or "owner-admin",
+                )
+                return self.json(201, {"ok": True, "grant": grant})
+            prefix = "/api/medical/events/"
+            if route.startswith(prefix) and route.endswith("/correct"):
+                event_id = route[len(prefix):-len("/correct")].strip("/")
+                if not event_id:
+                    return self.json(404, {"ok": False, "error": "medical_route_not_found"})
+                result = MEDICAL_STORE.correct_event(
+                    event_id,
+                    corrected_title=body.get("title") or "",
+                    corrected_data=body.get("data") if isinstance(body.get("data"), dict) else None,
+                    actor=body.get("actor") or "owner-admin",
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, **result})
+            if route.startswith(prefix) and route.endswith("/attachments"):
+                event_id = route[len(prefix):-len("/attachments")].strip("/")
+                if not event_id:
+                    return self.json(404, {"ok": False, "error": "medical_route_not_found"})
+                attachment = MEDICAL_STORE.add_attachment(
+                    event_id,
+                    artifact_ref=body.get("artifact_ref"),
+                    media_type=body.get("media_type"),
+                    content_sha256=body.get("content_sha256"),
+                    source_ref=body.get("source_ref"),
+                    actor=body.get("actor") or "owner-admin",
+                )
+                return self.json(201, {"ok": True, "attachment": attachment})
+            return self.json(404, {"ok": False, "error": "medical_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "medical_identity_or_event_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_medical_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "medical_runtime_error", "detail": str(exc)})
+
     def _connector_admin_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -733,6 +824,27 @@ class H(cognitive.H):
             except ValueError:
                 return self.json(400, {"ok": False, "error": "invalid_learning_limit"})
             return self.json(200, LEARNING_STORE.context(person_id=person_id, limit=limit))
+        if parsed.path == "/api/medical/state":
+            return self.json(200, MEDICAL_STORE.state())
+        if parsed.path == "/api/medical/timeline":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = (query.get("person_id") or [""])[0]
+            if not person_id:
+                return self.json(400, {"ok": False, "error": "person_id_required"})
+            try:
+                self._require_identity_person(person_id)
+                limit = int((query.get("limit") or ["200"])[0])
+                return self.json(200, MEDICAL_STORE.timeline(person_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_medical_limit"})
+        if route.startswith("/api/medical/events/"):
+            event_id = urllib.parse.unquote(route[len("/api/medical/events/"):])
+            try:
+                return self.json(200, {"ok": True, "event": MEDICAL_STORE.get_event(event_id)})
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "medical_event_not_found"})
         if parsed.path == "/api/identity/profile":
             query = urllib.parse.parse_qs(parsed.query)
             person_id = (query.get("person_id") or [""])[0]
@@ -781,6 +893,8 @@ class H(cognitive.H):
             return self._identity_post(route)
         if route.startswith("/api/learning/"):
             return self._learning_post(route)
+        if route.startswith("/api/medical/"):
+            return self._medical_post(route)
         return super().do_POST()
 
 

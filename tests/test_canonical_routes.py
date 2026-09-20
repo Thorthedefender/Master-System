@@ -1,0 +1,64 @@
+import http.client
+import json
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+
+import server_runtime
+
+
+class CanonicalRouteTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.host, cls.port = cls.server.server_address
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=3)
+
+    def request(self, path):
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
+        conn.request("GET", path)
+        response = conn.getresponse()
+        body = response.read().decode("utf-8")
+        headers = dict(response.getheaders())
+        conn.close()
+        return response.status, headers, body
+
+    def test_master_alias_redirects_to_canonical_dashboard(self):
+        status, headers, _ = self.request("/master")
+        self.assertEqual(status, 302)
+        self.assertEqual(headers.get("Location"), "/master/dashboard")
+
+    def test_dashboard_is_modern_operational_surface(self):
+        status, _, body = self.request("/master/dashboard")
+        self.assertEqual(status, 200)
+        self.assertIn('data-route="/master/dashboard"', body)
+        self.assertIn("Operational dashboard", body)
+
+    def test_capabilities_and_audit_are_live_named_surfaces(self):
+        for route in ("/master/capabilities", "/master/audit"):
+            status, _, body = self.request(route)
+            self.assertEqual(status, 200)
+            self.assertIn(f'data-route="{route}"', body)
+            self.assertNotIn("page shell only", body.lower())
+
+    def test_unknown_legacy_master_route_does_not_fall_back_to_generic_spa(self):
+        status, _, body = self.request("/master/dev/legacy-route-that-should-not-exist")
+        self.assertEqual(status, 404)
+        payload = json.loads(body)
+        self.assertEqual(payload["error"], "msc_route_not_available")
+        self.assertEqual(payload["dashboard"], "/master/dashboard")
+
+    def test_every_canonical_page_exists(self):
+        for route, (page, _scripts) in server_runtime.CANONICAL_PAGES.items():
+            self.assertTrue(page.is_file(), f"{route} is mapped to missing page {page}")
+
+
+if __name__ == "__main__":
+    unittest.main()

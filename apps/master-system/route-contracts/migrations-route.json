@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.1.0",
-  "slice": "msc-migrations-v0.2-source-discovery",
+  "schema_version": "2.2.0",
+  "slice": "msc-migrations-v0.3-explicit-translation",
   "route": "/master/migrations",
   "title": "MSC Migration Center",
   "status": "implemented",
@@ -17,7 +17,8 @@
     "api_prefix": "/api/migrations",
     "store": "services/migrations/msc_migration_store.py",
     "server": "server_runtime.py",
-    "source_discovery": "services/migrations/msc_source_discovery.py"
+    "source_discovery": "services/migrations/msc_source_discovery.py",
+    "translation": "services/migrations/msc_identity_translation.py"
   },
   "supported_migrations": [
     {
@@ -30,9 +31,11 @@
   "lifecycle": [
     "read-only discovery inventories explicitly mounted legacy source files",
     "current runtime databases, test fixtures, and symlink escapes are excluded",
-    "draft plan is created only from a normalized source bundle",
-    "canonical bundle SHA-256 is recorded",
-    "owner explicitly approves the exact hash",
+    "owner supplies an explicit JSON/SQLite field mapping when the source is not already normalized",
+    "translation produces a preview-only MSC-IDENTITY-SEED-1.0 bundle and hash",
+    "owner may copy the preview into a draft plan editor",
+    "draft plan records the canonical normalized bundle SHA-256",
+    "owner explicitly approves that exact hash",
     "approved plan may be applied",
     "created target IDs are recorded",
     "rollback uses compensating archive/outdated states rather than deleting provenance"
@@ -41,6 +44,10 @@
     "Discovery never imports or mutates source files",
     "SQLite discovery reads schema metadata only, not row data",
     "Archives are inventoried but never extracted during discovery",
+    "Unknown source schemas are never guessed",
+    "SQLite translation selects only explicitly mapped columns and a bounded number of rows",
+    "JSON translation is bounded by the configured parse limit",
+    "Translation previews create no migration plans or authoritative writes",
     "No silent or automatic apply",
     "Approval hash must exactly match the stored normalized bundle",
     "Existing explicit identity IDs are never silently merged",
@@ -50,8 +57,8 @@
   ],
   "current_limits": [
     "Only normalized Human Identity seed bundles are executable in this slice",
-    "Discovery recognizes candidate JSON/SQLite/ZIP/text exports but does not guess legacy field mappings",
-    "Automatic translation of unknown legacy schemas into MSC-IDENTITY-SEED-1.0 is intentionally not implemented until concrete source formats are reviewed",
+    "Legacy source schemas require explicit owner mapping into person/assertion fields",
+    "No heuristic or model-driven schema guessing is enabled",
     "Medical, Learning, Memory, and World migration adapters are not executable yet"
   ],
   "deployment": {

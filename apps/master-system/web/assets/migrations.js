@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={plans:[],summary:{},selected:null};
+  let state={plans:[],summary:{},selected:null,sources:null};
 
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
@@ -40,6 +40,35 @@
     if($('rollback-plan'))$('rollback-plan').onclick=rollbackPlan;
     if($('cancel-plan'))$('cancel-plan').onclick=cancelPlan;
   }
+  function renderSources(discovery){
+    state.sources=discovery;
+    const summary=discovery.summary||{};
+    const roots=(discovery.roots||[]).map(r=>`${r.configured} [${r.status}]`).join(' · ')||'none configured';
+    $('source-summary').innerHTML=`<b>${summary.candidates||0} candidate files</b> · ${summary.roots_scanned||0}/${summary.roots_configured||0} roots scanned · ${summary.skipped||0} excluded${summary.truncated?' · <span class="warn">TRUNCATED</span>':''}<br><span class="mono">${esc(roots)}</span>`;
+    $('sources').innerHTML=(discovery.candidates||[]).length?(discovery.candidates||[]).map(s=>{
+      const inspection=s.inspection||{};
+      const detail=s.kind==='sqlite_database'
+        ? `${inspection.table_count||0} tables · schema only · no row data`
+        : s.kind==='zip_archive'
+          ? `${inspection.member_count||0} archive members · not extracted`
+          : inspection.schema
+            ? `schema ${inspection.schema}`
+            : `${inspection.status||'metadata only'}`;
+      const capability=s.plan_capability==='normalized_identity_bundle'
+        ? '<b class="good">NORMALIZED IDENTITY BUNDLE</b>'
+        : '<b class="warn">DISCOVERY ONLY</b>';
+      return `<div class="source-item"><strong>${esc(s.relative_path)}</strong><span>${esc(s.kind)} · ${esc(detail)}</span><small>${s.size_bytes||0} bytes · hash ${esc(s.hash_status)}${s.sha256?' · '+esc(s.sha256.slice(0,16))+'…':''}</small><small>${capability}</small></div>`;
+    }).join(''):'<div class="notice">No supported legacy candidates were found in the configured migration-source roots.</div>';
+  }
+  async function discoverSources(){
+    $('source-summary').textContent='Scanning configured migration-source roots read-only…';
+    $('sources').innerHTML='';
+    try{
+      const x=await req('/api/migrations/sources?max_files=1000');renderSources(x);
+      $('status').textContent='Source discovery complete. No imports or translations were performed.';
+    }catch(e){$('source-summary').textContent='Source discovery failed: '+e.message;$('status').textContent='Source discovery failed: '+e.message}
+  }
+
   async function refresh(){
     $('status').textContent='Refreshing migration planner…';
     try{
@@ -78,5 +107,5 @@
     catch(e){$('status').textContent='Cancel failed: '+e.message}
   }
 
-  $('refresh').onclick=refresh;$('create-plan').onclick=createPlan;refresh();
+  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('create-plan').onclick=createPlan;refresh();
 })();

@@ -24,6 +24,7 @@ from services.medical.msc_medical_store import MedicalStore
 from services.generation.msc_generation_store import GenerationStore
 from services.migrations.msc_migration_store import MigrationStore
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
+from services.migrations.msc_identity_translation import IdentitySourceTranslator
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -286,17 +287,20 @@ def generation_context(person_ids: list[str]) -> dict:
     }
 
 
-def migration_source_inventory(max_files: int = 500) -> dict:
+def migration_source_discovery() -> MigrationSourceDiscovery:
     roots = roots_from_env(os.environ.get("MSC_MIGRATION_SOURCE_ROOTS"))
     hash_limit = int(os.environ.get("MSC_MIGRATION_DISCOVERY_HASH_LIMIT", str(64 * 1024 * 1024)))
     parse_limit = int(os.environ.get("MSC_MIGRATION_DISCOVERY_PARSE_LIMIT", str(8 * 1024 * 1024)))
-    discovery = MigrationSourceDiscovery(
+    return MigrationSourceDiscovery(
         roots,
         deny_roots=[cognitive.integrated.master.STATE_DIR],
         hash_limit_bytes=hash_limit,
         parse_limit_bytes=parse_limit,
     )
-    return discovery.discover(max_files=max_files)
+
+
+def migration_source_inventory(max_files: int = 500) -> dict:
+    return migration_source_discovery().discover(max_files=max_files)
 
 
 def connector_admin_request(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
@@ -806,6 +810,13 @@ class H(cognitive.H):
             return self._connector_admin_denied()
         try:
             body = self._body_json()
+            if route == "/api/migrations/translate":
+                mapping = body.get("mapping") if isinstance(body.get("mapping"), dict) else {}
+                preview = IdentitySourceTranslator(migration_source_discovery()).translate(
+                    body.get("source_id"),
+                    mapping,
+                )
+                return self.json(200, preview)
             if route == "/api/migrations/plans":
                 plan = MIGRATION_STORE.create_identity_plan(
                     body.get("bundle"),

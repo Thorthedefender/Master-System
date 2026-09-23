@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={plans:[],summary:{},selected:null,sources:null};
+  let state={plans:[],summary:{},selected:null,sources:null,translation:null};
 
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
@@ -57,8 +57,40 @@
       const capability=s.plan_capability==='normalized_identity_bundle'
         ? '<b class="good">NORMALIZED IDENTITY BUNDLE</b>'
         : '<b class="warn">DISCOVERY ONLY</b>';
-      return `<div class="source-item"><strong>${esc(s.relative_path)}</strong><span>${esc(s.kind)} · ${esc(detail)}</span><small>${s.size_bytes||0} bytes · hash ${esc(s.hash_status)}${s.sha256?' · '+esc(s.sha256.slice(0,16))+'…':''}</small><small>${capability}</small></div>`;
+      return `<div class="source-item"><strong>${esc(s.relative_path)}</strong><span>${esc(s.kind)} · ${esc(detail)}</span><small>${s.size_bytes||0} bytes · hash ${esc(s.hash_status)}${s.sha256?' · '+esc(s.sha256.slice(0,16))+'…':''}</small><small>${capability}</small><div class="actions"><button class="btn" data-translate-source="${esc(s.source_id)}">Select for translation</button></div></div>`;
     }).join(''):'<div class="notice">No supported legacy candidates were found in the configured migration-source roots.</div>';
+    document.querySelectorAll('[data-translate-source]').forEach(b=>b.onclick=()=>selectTranslationSource(b.dataset.translateSource));
+  }
+  function selectTranslationSource(sourceId){
+    const candidate=(state.sources?.candidates||[]).find(x=>x.source_id===sourceId);
+    if(!candidate)return;
+    $('translation-source').value=sourceId;
+    if(candidate.plan_capability==='normalized_identity_bundle'){
+      $('translation-mapping').value=JSON.stringify({mode:'normalized_identity_bundle'},null,2);
+    } else if(candidate.kind==='sqlite_database'){
+      $('translation-mapping').value=JSON.stringify({
+        mode:'sqlite_people_table',
+        table:'',
+        person_id_field:'id',
+        display_name_field:'name',
+        default_relationship_role:'household_member',
+        assertion_fields:[]
+      },null,2);
+    } else {
+      $('translation-mapping').value=JSON.stringify({
+        mode:'json_people_list',
+        people_key:'people',
+        person_id_field:'id',
+        display_name_field:'name',
+        default_relationship_role:'household_member',
+        assertion_fields:[]
+      },null,2);
+    }
+    $('translation-title').textContent='Selected · '+candidate.relative_path;
+    $('translation-summary').textContent='Edit the explicit mapping, then preview. No import occurs during preview.';
+    $('translation-bundle').value='';
+    $('use-preview').disabled=true;
+    state.translation=null;
   }
   async function discoverSources(){
     $('source-summary').textContent='Scanning configured migration-source roots read-only…';
@@ -67,6 +99,29 @@
       const x=await req('/api/migrations/sources?max_files=1000');renderSources(x);
       $('status').textContent='Source discovery complete. No imports or translations were performed.';
     }catch(e){$('source-summary').textContent='Source discovery failed: '+e.message;$('status').textContent='Source discovery failed: '+e.message}
+  }
+
+  async function previewTranslation(){
+    const sourceId=$('translation-source').value.trim();
+    if(!sourceId){$('translation-summary').textContent='Select a discovered source first.';return}
+    let mapping;
+    try{mapping=JSON.parse($('translation-mapping').value||'{}')}catch(e){$('translation-summary').textContent='Mapping JSON is invalid: '+e.message;return}
+    $('translation-summary').textContent='Reading mapped source rows read-only and validating normalized bundle…';
+    try{
+      const x=await post('/api/migrations/translate',{source_id:sourceId,mapping});
+      state.translation=x;
+      const s=x.summary||{};
+      $('translation-title').textContent='Preview ready · '+(x.source?.relative_path||sourceId);
+      $('translation-summary').innerHTML=`<b>${s.people||0} people · ${s.assertions||0} assertions</b> · ${s.rows_skipped||0} rows skipped${s.source_truncated?' · <span class="warn">SOURCE TRUNCATED BY ROW LIMIT</span>':''}<br><span class="mono">bundle SHA-256 ${esc(x.bundle_sha256)}</span>`;
+      $('translation-bundle').value=JSON.stringify(x.bundle,null,2);
+      $('use-preview').disabled=false;
+      $('status').textContent='Translation preview ready. No migration plan or authoritative writes were created.';
+    }catch(e){state.translation=null;$('translation-bundle').value='';$('use-preview').disabled=true;$('translation-summary').textContent='Translation preview failed: '+e.message}
+  }
+  function useTranslationPreview(){
+    if(!state.translation?.bundle)return;
+    $('bundle').value=JSON.stringify(state.translation.bundle,null,2);
+    $('status').textContent='Preview copied into the draft-plan editor. Review it before creating a plan.';
   }
 
   async function refresh(){
@@ -107,5 +162,5 @@
     catch(e){$('status').textContent='Cancel failed: '+e.message}
   }
 
-  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('create-plan').onclick=createPlan;refresh();
+  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('preview-translation').onclick=previewTranslation;$('use-preview').onclick=useTranslationPreview;$('create-plan').onclick=createPlan;refresh();
 })();

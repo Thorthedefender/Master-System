@@ -1,53 +1,50 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "v010-p2-s4",
+  "schema_version": "2.0.0",
+  "slice": "msc-migrations-v0.1",
   "route": "/master/migrations",
-  "title": "Master System Migrations",
-  "status": "shell",
+  "title": "MSC Migration Center",
+  "status": "implemented",
   "visibility": "private_owner_developer_only",
   "public_facing": false,
   "scope": "platform_level",
-  "platform": "Market Manager Platform",
-  "not_roadside_only": true,
-  "parent_route": "/master",
-  "access_policy": {
-    "classification": "MY_EYES_ONLY",
-    "audience": "Thor owner/developer only",
-    "not_for": [
-      "customers",
-      "vendors",
-      "suppliers",
-      "employees",
-      "clients",
-      "outside users",
-      "general operators"
-    ],
-    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
-    "public_facing": false
+  "platform": "MSC Owner Platform",
+  "parent_route": "/master/dashboard",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "owner-gated migration planning, approval, apply, and compensating rollback",
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/migrations/index.html",
+    "client": "apps/master-system/web/assets/migrations.js",
+    "api_prefix": "/api/migrations",
+    "store": "services/migrations/msc_migration_store.py",
+    "server": "server_runtime.py"
   },
+  "supported_migrations": [
+    {
+      "migration_type": "identity_seed",
+      "bundle_schema": "MSC-IDENTITY-SEED-1.0",
+      "target": "Human Identity + Self-Validation store",
+      "behavior": "Create new person identities and provenance-bearing assertions only; explicit person ID collisions stop apply before writes."
+    }
+  ],
+  "lifecycle": [
+    "draft plan created from a normalized source bundle",
+    "canonical bundle SHA-256 is recorded",
+    "owner explicitly approves the exact hash",
+    "approved plan may be applied",
+    "created target IDs are recorded",
+    "rollback uses compensating archive/outdated states rather than deleting provenance"
+  ],
   "migration_rules": [
-    "Migrations must be Thor-approved",
-    "Migrations must be evidence-based",
-    "Migrations must be reversible where possible",
-    "Live migration operations must never be silent or self-approved"
+    "No silent or automatic apply",
+    "Approval hash must exactly match the stored normalized bundle",
+    "Existing explicit identity IDs are never silently merged",
+    "Rollback is compensating and non-destructive",
+    "Migration state and target lineage are audited",
+    "Production access is owner-admin gated"
   ],
-  "planned_migration_areas": [
-    "Pending migration placeholder",
-    "Migration evidence placeholder",
-    "Rollback plan placeholder",
-    "Schema change placeholder",
-    "Data transform placeholder",
-    "Thor approval placeholder"
-  ],
-  "not_allowed_in_this_slice": [
-    "migration execution",
-    "schema changes",
-    "data transforms",
-    "database writes",
-    "rollback execution",
-    "production migration actions",
-    "runtime server implementation",
-    "dangerous automation"
-  ],
-  "next_slice": "v010-p2-s5 \u2014 Mark push updates as disabled/planned only"
+  "current_limits": [
+    "Only normalized Human Identity seed bundles are executable in this slice",
+    "Legacy source discovery/translation into normalized bundles is not yet automatic",
+    "Medical, Learning, Memory, and World migration adapters are not executable yet"
+  ]
 }

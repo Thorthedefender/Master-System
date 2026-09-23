@@ -20,6 +20,18 @@
 <section class="section card"><div class="label">Legacy source discovery</div><h2>Inventory candidate data without importing it</h2><p style="color:var(--muted)">MSC scans only explicitly mounted migration-source roots. It records file metadata, JSON shape/schema, SQLite table/column names, and ZIP member names. It does not read SQLite row data, extract archives, follow symlinks, or auto-import anything.</p><div class="actions"><button class="btn primary" id="discover-sources">Discover sources</button></div><div class="notice section" id="source-summary">Source discovery has not run in this browser session.</div><div class="source-list section" id="sources"></div></section>
 
 <section class="section two">
+<div class="card"><div class="label">Translation preview</div><h2>Map a discovered source into MSC identity shape</h2><p style="color:var(--muted)">MSC will not guess unknown schemas. Choose a discovered source and provide the table/list and field mapping explicitly. Preview reads only the mapped rows and creates no migration plan or authoritative writes.</p><div class="field"><label>Source ID</label><input id="translation-source" class="mono" placeholder="Select a discovered source above"></div><div class="field"><label>Mapping JSON</label><textarea id="translation-mapping">{
+  "mode": "json_people_list",
+  "people_key": "people",
+  "person_id_field": "id",
+  "display_name_field": "name",
+  "default_relationship_role": "household_member",
+  "assertion_fields": []
+}</textarea></div><div class="actions section"><button class="btn primary" id="preview-translation">Preview translation</button><button class="btn" id="use-preview" disabled>Load preview into draft editor</button></div></div>
+<div class="card"><div class="label">Normalized preview</div><h2 id="translation-title">No translation preview yet</h2><div class="notice" id="translation-summary">Preview output will show person/assertion counts and the exact normalized bundle hash.</div><div class="field"><label>MSC-IDENTITY-SEED-1.0 bundle</label><textarea id="translation-bundle" readonly></textarea></div></div>
+</section>
+
+<section class="section two">
 <div class="card"><div class="label">Create plan</div><h2>Normalized Human Identity seed bundle</h2><p style="color:var(--muted)">The first executable migration type is intentionally narrow: authoritative people plus provenance-bearing identity assertions. Existing person IDs are never silently merged.</p><div class="field"><label>Bundle JSON</label><textarea id="bundle">{
   "schema": "MSC-IDENTITY-SEED-1.0",
   "source": "manual-normalized-bundle",

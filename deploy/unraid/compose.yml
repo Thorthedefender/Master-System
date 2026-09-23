@@ -24,10 +24,12 @@ services:
       MSC_CONNECTOR_INTERNAL_URL: "http://msc-secure-connector:8443"
       MSC_CONNECTOR_INTERNAL_TOKEN: "${MSC_CONNECTOR_INTERNAL_TOKEN}"
       MSC_REQUIRE_CONNECTOR_ADMIN_ROLE: "true"
+      MSC_MIGRATION_SOURCE_ROOTS: "/migration-sources"
     volumes:
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/master:/data"
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state:/update-state:ro"
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-cache:/update-cache:ro"
+      - "${MSC_MIGRATION_SOURCE_ROOT:-/mnt/user/appdata/msc/migration-sources}:/migration-sources:ro"
     expose:
       - "8000"
     networks:

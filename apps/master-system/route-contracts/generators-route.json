@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "msc-generation-planner-v0.1",
+  "schema_version": "1.1.0",
+  "slice": "msc-generation-provider-v0.1",
   "route": "/master/generators",
   "title": "Writing + Video Generator Planner",
   "status": "implemented",
@@ -9,7 +9,7 @@
   "platform": "MSC Owner Platform",
   "parent_route": "/master/dashboard",
   "classification": "MY_EYES_ONLY",
-  "page_role": "reviewable writing/video generation job planning and context snapshot ledger",
+  "page_role": "reviewable writing/video job planning with explicit owner-triggered HTTP provider execution",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/generators/index.html",
@@ -20,7 +20,8 @@
       "Human Identity resolved profile",
       "approved Learning Fabric observations"
     ],
-    "server": "server_runtime.py"
+    "server": "server_runtime.py",
+    "provider_adapter": "services/generation/msc_generation_provider.py"
   },
   "capabilities": [
     "writing job plans",
@@ -29,6 +30,7 @@
     "Human Identity context snapshots",
     "approved Learning Fabric context snapshots",
     "adult-mode subject validation",
+    "explicit owner-triggered HTTP provider execution",
     "output reference and audit ledger"
   ],
   "adult_mode_boundary": [
@@ -38,15 +40,25 @@
     "Minor or unknown-age subjects are rejected from adult mode"
   ],
   "privacy_boundary": [
-    "Medical context is excluded from generation snapshots in this slice",
+    "Medical context is excluded from generation snapshots and provider payloads",
     "Pending Learning Fabric observations are excluded",
     "Raw ingest source bytes are not embedded in generation context",
-    "No model provider is bundled or silently invoked"
+    "No model provider is bundled or silently invoked",
+    "Provider credentials remain environment-only and are never returned by provider APIs",
+    "Provider redirects are not followed",
+    "Adult-mode jobs require the selected provider to be explicitly adult-enabled"
   ],
   "known_gaps": [
-    "No text-generation provider is connected yet",
-    "No video-generation provider is connected yet",
-    "No rendering/editing worker is connected yet",
+    "No provider is bundled or enabled by default",
+    "Video async queue/polling provider contract is not implemented yet",
+    "No rendering/editing worker is bundled",
     "No output asset browser is connected yet"
-  ]
+  ],
+  "provider_contract": {
+    "state_api": "/api/generation/providers",
+    "execute_api": "POST /api/generation/jobs/<job_id>/execute",
+    "request_schema": "MSC-GENERATION-PROVIDER-REQUEST-1.0",
+    "response_schema": "MSC-GENERATION-PROVIDER-RESPONSE-1.0",
+    "v0_1_behavior": "synchronous HTTP provider must return status=completed plus non-empty output_refs"
+  }
 }

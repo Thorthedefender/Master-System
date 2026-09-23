@@ -21,6 +21,7 @@
     ['/master/notifications','Notifications'],
     ['/master/remote','Remote'],
     ['/master/updates','Updates'],
+    ['/master/migrations','Migrations'],
     ['/master/capabilities','Capabilities'],
     ['/master/audit','Audit']
   ];

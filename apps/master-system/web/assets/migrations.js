@@ -1,0 +1,82 @@
+(() => {
+  const $=id=>document.getElementById(id);
+  const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let state={plans:[],summary:{},selected:null};
+
+  async function req(url,opts={}){
+    const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
+    if(!r.ok)throw new Error(p.detail||p.error||('HTTP '+r.status));return p;
+  }
+  const post=(url,body)=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  function selectedPlan(){return state.plans.find(x=>x.plan_id===state.selected)||null}
+  function renderMetrics(){
+    const s=state.summary||{};$('m-plans').textContent=s.plans??0;$('m-draft').textContent=s.draft??0;$('m-approved').textContent=s.approved??0;$('m-applied').textContent=s.applied??0;$('m-rolled').textContent=(s.rolled_back??0)+(s.failed??0);
+  }
+  function renderPlans(){
+    $('plans').innerHTML=state.plans.length?state.plans.map(p=>`<button class="plan ${p.plan_id===state.selected?'active':''}" data-plan="${esc(p.plan_id)}"><strong>${esc(p.migration_type)} · ${esc(p.status)}</strong><span>${esc(p.summary?.people??0)} people · ${esc(p.summary?.assertions??0)} assertions</span><small class="mono">${esc(p.bundle_sha256)}</small><small>${esc(p.created_at)}</small></button>`).join(''):'<div class="notice">No migration plans yet.</div>';
+    document.querySelectorAll('[data-plan]').forEach(b=>b.onclick=()=>selectPlan(b.dataset.plan));
+  }
+  async function selectPlan(id){
+    state.selected=id;renderPlans();
+    try{
+      const x=await req('/api/migrations/plans/'+encodeURIComponent(id));const p=x.plan;
+      const summary=p.summary||{};
+      $('plan-title').textContent=`${p.migration_type} · ${p.status}`;
+      $('plan-summary').innerHTML=`<b>${esc(summary.people??0)} people · ${esc(summary.assertions??0)} assertions</b><br><span class="mono">${esc(p.bundle_sha256)}</span><br>created by ${esc(p.created_by)} · ${esc(p.created_at)}${p.failure?'<br><span class="bad">'+esc(p.failure)+'</span>':''}`;
+      $('approval-hash').value=p.bundle_sha256||'';
+      $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small></div>`).join(''):'<div class="notice">No applied targets yet.</div>';
+      $('audit').innerHTML=(p.audit||[]).length?(p.audit||[]).map(a=>`<div class="audit"><strong>${esc(a.event_type)}</strong><span>${esc(a.actor)} · ${esc(a.created_at)}</span><small>${esc(JSON.stringify(a.detail||{}))}</small></div>`).join(''):'<div class="notice">No audit entries.</div>';
+      renderActions(p);
+    }catch(e){$('status').textContent='Plan load failed: '+e.message}
+  }
+  function renderActions(p){
+    const root=$('plan-actions');const buttons=[];
+    if(p.status==='draft')buttons.push('<button class="btn primary" id="approve-plan">Approve locked hash</button>','<button class="btn" id="cancel-plan">Cancel</button>');
+    if(p.status==='approved')buttons.push('<button class="btn primary" id="apply-plan">Apply migration</button>','<button class="btn" id="cancel-plan">Cancel</button>');
+    if(['applied','failed'].includes(p.status))buttons.push('<button class="btn" id="rollback-plan">Compensating rollback</button>');
+    root.innerHTML=buttons.join('');
+    if($('approve-plan'))$('approve-plan').onclick=approvePlan;
+    if($('apply-plan'))$('apply-plan').onclick=applyPlan;
+    if($('rollback-plan'))$('rollback-plan').onclick=rollbackPlan;
+    if($('cancel-plan'))$('cancel-plan').onclick=cancelPlan;
+  }
+  async function refresh(){
+    $('status').textContent='Refreshing migration planner…';
+    try{
+      const x=await req('/api/migrations/state');state.plans=x.plans||[];state.summary=x.summary||{};
+      if(state.selected&&!state.plans.some(p=>p.plan_id===state.selected))state.selected=null;
+      renderMetrics();renderPlans();$('mode').textContent='LIVE · OWNER GATED';
+      if(state.selected)await selectPlan(state.selected);
+      $('status').textContent='Migration planner live. Nothing applies without explicit owner approval.';
+    }catch(e){$('mode').textContent='ERROR';$('status').textContent='Migration planner unavailable: '+e.message}
+  }
+  async function createPlan(){
+    try{
+      const bundle=JSON.parse($('bundle').value);
+      const x=await post('/api/migrations/plans',{bundle,actor:'owner-admin'});
+      state.selected=x.plan.plan_id;await refresh();
+    }catch(e){$('status').textContent='Plan creation failed: '+e.message}
+  }
+  async function approvePlan(){
+    const p=selectedPlan();if(!p)return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/approve',{actor:'owner-admin',expected_sha256:$('approval-hash').value.trim()});await refresh()}
+    catch(e){$('status').textContent='Approval failed: '+e.message}
+  }
+  async function applyPlan(){
+    const p=selectedPlan();if(!p||!window.confirm('Apply this approved migration plan now?'))return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/apply',{actor:'owner-admin'});await refresh()}
+    catch(e){$('status').textContent='Apply failed: '+e.message}
+  }
+  async function rollbackPlan(){
+    const p=selectedPlan();if(!p||!window.confirm('Run compensating rollback? Imported identities will be archived and imported assertions retired, not deleted.'))return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/rollback',{actor:'owner-admin'});await refresh()}
+    catch(e){$('status').textContent='Rollback failed: '+e.message}
+  }
+  async function cancelPlan(){
+    const p=selectedPlan();if(!p)return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/cancel',{actor:'owner-admin',note:'Cancelled from Migration Center'});await refresh()}
+    catch(e){$('status').textContent='Cancel failed: '+e.message}
+  }
+
+  $('refresh').onclick=refresh;$('create-plan').onclick=createPlan;refresh();
+})();

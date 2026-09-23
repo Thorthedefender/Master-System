@@ -72,6 +72,8 @@ jobs:
           node --check apps/master-system/web/assets/msc-nav.js
           node --check apps/master-system/web/assets/dashboard-readiness.js
           node --check apps/master-system/web/assets/migrations.js
+          node --check apps/master-system/web/assets/medical.js
+          node --check apps/master-system/web/assets/generators.js
 
       - name: Validate auto-update scripts
         shell: pwsh

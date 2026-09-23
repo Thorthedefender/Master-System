@@ -11,6 +11,7 @@
     ['/master/world','World'],
     ['/master/fabrics','Fabrics'],
     ['/master/learning','Learning'],
+    ['/master/medical','Medical'],
     ['/master/ingest','Ingest'],
     ['/master/people','People'],
     ['/master/medical','Medical'],

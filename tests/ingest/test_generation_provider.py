@@ -121,65 +121,67 @@ class GenerationProviderTests(unittest.TestCase):
 
     def test_runtime_execute_is_owner_triggered_and_records_output_lineage(self):
         original_store = server_runtime.GENERATION_STORE
-        with tempfile.TemporaryDirectory() as td:
-            server_runtime.GENERATION_STORE = GenerationStore(Path(td) / "generation.sqlite3")
-            env = {
-                "MSC_WRITING_PROVIDER_ID": "writing-http",
-                "MSC_WRITING_PROVIDER_URL": self.endpoint,
-                "MSC_WRITING_PROVIDER_TOKEN": "runtime-secret",
-                "MSC_WRITING_PROVIDER_ALLOW_ADULT": "true",
-                "MSC_WRITING_PROVIDER_TIMEOUT": "5",
-            }
-            with patch.dict(os.environ, env, clear=False):
-                runtime = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
-                thread = threading.Thread(target=runtime.serve_forever, daemon=True)
-                thread.start()
-                host, port = runtime.server_address
+        try:
+            with tempfile.TemporaryDirectory() as td:
+                server_runtime.GENERATION_STORE = GenerationStore(Path(td) / "generation.sqlite3")
+                env = {
+                    "MSC_WRITING_PROVIDER_ID": "writing-http",
+                    "MSC_WRITING_PROVIDER_URL": self.endpoint,
+                    "MSC_WRITING_PROVIDER_TOKEN": "runtime-secret",
+                    "MSC_WRITING_PROVIDER_ALLOW_ADULT": "true",
+                    "MSC_WRITING_PROVIDER_TIMEOUT": "5",
+                }
+                with patch.dict(os.environ, env, clear=False):
+                    runtime = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
+                    thread = threading.Thread(target=runtime.serve_forever, daemon=True)
+                    thread.start()
+                    host, port = runtime.server_address
 
-                def request(method, path, body=None):
-                    conn = http.client.HTTPConnection(host, port, timeout=10)
-                    raw = None if body is None else json.dumps(body).encode("utf-8")
-                    headers = {"Content-Type": "application/json"} if raw is not None else {}
-                    conn.request(method, path, body=raw, headers=headers)
-                    response = conn.getresponse()
-                    payload = json.loads(response.read().decode("utf-8") or "{}")
-                    status = response.status
-                    conn.close()
-                    return status, payload
+                    def request(method, path, body=None):
+                        conn = http.client.HTTPConnection(host, port, timeout=10)
+                        raw = None if body is None else json.dumps(body).encode("utf-8")
+                        headers = {"Content-Type": "application/json"} if raw is not None else {}
+                        conn.request(method, path, body=raw, headers=headers)
+                        response = conn.getresponse()
+                        payload = json.loads(response.read().decode("utf-8") or "{}")
+                        status = response.status
+                        conn.close()
+                        return status, payload
 
-                try:
-                    status, providers = request("GET", "/api/generation/providers")
-                    self.assertEqual(status, 200)
-                    self.assertEqual(providers["providers"][0]["provider_id"], "writing-http")
-                    self.assertNotIn("runtime-secret", json.dumps(providers))
+                    try:
+                        status, providers = request("GET", "/api/generation/providers")
+                        self.assertEqual(status, 200)
+                        self.assertEqual(providers["providers"][0]["provider_id"], "writing-http")
+                        self.assertNotIn("runtime-secret", json.dumps(providers))
 
-                    status, created = request("POST", "/api/generation/jobs", {
-                        "generator_kind": "writing",
-                        "prompt": "runtime provider test",
-                        "adult_mode": False,
-                        "subjects": [],
-                        "person_ids": [],
-                        "style": {"mode": "test"},
-                        "provider": "writing-http",
-                        "created_by": "owner-admin",
-                    })
-                    self.assertEqual(status, 201)
-                    job_id = created["job"]["job_id"]
-                    self.assertEqual(created["job"]["status"], "draft")
+                        status, created = request("POST", "/api/generation/jobs", {
+                            "generator_kind": "writing",
+                            "prompt": "runtime provider test",
+                            "adult_mode": False,
+                            "subjects": [],
+                            "person_ids": [],
+                            "style": {"mode": "test"},
+                            "provider": "writing-http",
+                            "created_by": "owner-admin",
+                        })
+                        self.assertEqual(status, 201)
+                        job_id = created["job"]["job_id"]
+                        self.assertEqual(created["job"]["status"], "draft")
 
-                    status, executed = request(
-                        "POST", f"/api/generation/jobs/{job_id}/execute",
-                        {"actor": "owner-admin"},
-                    )
-                    self.assertEqual(status, 200)
-                    self.assertEqual(executed["job"]["status"], "completed")
-                    self.assertEqual(executed["job"]["output_refs"], ["file:///outputs/result.txt"])
-                    self.assertEqual(executed["provider_result"]["provider_job_ref"], "provider-job-1")
-                finally:
-                    runtime.shutdown()
-                    runtime.server_close()
-                    thread.join(timeout=3)
-        server_runtime.GENERATION_STORE = original_store
+                        status, executed = request(
+                            "POST", f"/api/generation/jobs/{job_id}/execute",
+                            {"actor": "owner-admin"},
+                        )
+                        self.assertEqual(status, 200)
+                        self.assertEqual(executed["job"]["status"], "completed")
+                        self.assertEqual(executed["job"]["output_refs"], ["file:///outputs/result.txt"])
+                        self.assertEqual(executed["provider_result"]["provider_job_ref"], "provider-job-1")
+                    finally:
+                        runtime.shutdown()
+                        runtime.server_close()
+                        thread.join(timeout=3)
+        finally:
+            server_runtime.GENERATION_STORE = original_store
 
 
 if __name__ == "__main__":

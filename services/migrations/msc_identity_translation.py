@@ -200,6 +200,8 @@ class IdentitySourceTranslator:
         if mode == "normalized_identity_bundle":
             if candidate["kind"] != "json_export":
                 raise ValueError("normalized_identity_bundle mode requires a JSON source")
+            if path.stat().st_size > self.discovery.parse_limit_bytes:
+                raise ValueError("JSON source exceeds configured translation parse limit")
             value = json.loads(path.read_text(encoding="utf-8"))
             validated = validate_identity_bundle(value)
             normalized = validated["bundle"]
@@ -238,6 +240,8 @@ class IdentitySourceTranslator:
         if mode == "json_people_list":
             if candidate["kind"] != "json_export":
                 raise ValueError("json_people_list mode requires a JSON source")
+            if path.stat().st_size > self.discovery.parse_limit_bytes:
+                raise ValueError("JSON source exceeds configured translation parse limit")
             value = json.loads(path.read_text(encoding="utf-8"))
             people_key = _field_name(mapping, "people_key")
             if people_key:
@@ -269,12 +273,14 @@ class IdentitySourceTranslator:
             if missing:
                 raise ValueError("mapped SQLite columns do not exist: " + ", ".join(missing))
             escaped = table.replace('"', '""')
+            selected_columns = sorted(x for x in required_fields if x)
+            quoted_columns = ", ".join('"' + x.replace('"', '""') + '"' for x in selected_columns)
             uri = "file:" + urllib.parse.quote(str(path), safe="/") + "?mode=ro&immutable=1"
             connection = sqlite3.connect(uri, uri=True)
             connection.row_factory = sqlite3.Row
             try:
                 fetched = connection.execute(
-                    f'SELECT * FROM "{escaped}" LIMIT ?', (row_limit + 1,)
+                    f'SELECT {quoted_columns} FROM "{escaped}" LIMIT ?', (row_limit + 1,)
                 ).fetchall()
             finally:
                 connection.close()

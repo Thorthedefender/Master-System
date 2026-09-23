@@ -98,6 +98,17 @@ class HumanIdentityStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_identity_reviews_assertion
                     ON assertion_reviews(assertion_id, created_at DESC);
+                CREATE TABLE IF NOT EXISTS person_status_events (
+                    status_event_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    note TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(person_id) REFERENCES people(person_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_identity_person_status
+                    ON person_status_events(person_id, created_at DESC);
                 CREATE TABLE IF NOT EXISTS relationships (
                     relationship_id TEXT PRIMARY KEY,
                     source_person_id TEXT NOT NULL,
@@ -164,6 +175,28 @@ class HumanIdentityStore:
             )
         return self.get_person(pid)
 
+    def set_person_status(self, person_id: str, status: str, actor: str, note: str = "") -> dict[str, Any]:
+        status = str(status or "").strip().lower()
+        actor = str(actor or "").strip()
+        if status not in {"active", "archived"}:
+            raise ValueError("unsupported person status")
+        if not actor:
+            raise ValueError("actor is required")
+        ts = now()
+        with self.connect() as c:
+            row = c.execute("SELECT 1 FROM people WHERE person_id=?", (person_id,)).fetchone()
+            if row is None:
+                raise KeyError(person_id)
+            c.execute("UPDATE people SET status=?,updated_at=? WHERE person_id=?", (status, ts, person_id))
+            c.execute(
+                """
+                INSERT INTO person_status_events(status_event_id,person_id,status,actor,note,created_at)
+                VALUES(?,?,?,?,?,?)
+                """,
+                (f"person-status-{uuid.uuid4().hex}", person_id, status, actor[:200], str(note or "")[:4000], ts),
+            )
+        return self.get_person(person_id)
+
     def list_people(self) -> list[dict[str, Any]]:
         with self.connect() as c:
             people = [dict(r) for r in c.execute(
@@ -203,12 +236,16 @@ class HumanIdentityStore:
                 """,
                 (person_id, person_id),
             ).fetchall()
+            status_events = [dict(r) for r in c.execute(
+                "SELECT * FROM person_status_events WHERE person_id=? ORDER BY created_at DESC, status_event_id DESC",
+                (person_id,),
+            ).fetchall()]
             relationships = []
             for rel in rel_rows:
                 item = dict(rel)
                 item["permissions"] = json.loads(item.pop("permissions_json"))
                 relationships.append(item)
-        return {"person": dict(row), "assertions": assertions, "relationships": relationships}
+        return {"person": dict(row), "assertions": assertions, "relationships": relationships, "status_events": status_events}
 
     def link_people(self, source_person_id: str, target_person_id: str, role: str,
                     permissions: list[str] | None = None, provenance: str = "owner_declared") -> dict[str, Any]:

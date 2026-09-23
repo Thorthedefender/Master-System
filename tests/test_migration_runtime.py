@@ -1,5 +1,6 @@
 import http.client
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -43,6 +44,36 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         payload = json.loads(response.read().decode("utf-8") or "{}")
         conn.close()
         return response.status, payload
+
+    def test_source_inventory_is_read_only_and_owner_api_visible(self):
+        source_root = Path(self.temp.name) / "legacy-sources"
+        source_root.mkdir(exist_ok=True)
+        (source_root / "identity.json").write_text(json.dumps({
+            "schema": "MSC-IDENTITY-SEED-1.0",
+            "source": "runtime-api-test",
+            "people": [{
+                "person_id": "person-source-test",
+                "display_name": "Source Test",
+                "relationship_role": "self",
+                "assertions": [],
+            }],
+        }), encoding="utf-8")
+        previous = os.environ.get("MSC_MIGRATION_SOURCE_ROOTS")
+        os.environ["MSC_MIGRATION_SOURCE_ROOTS"] = str(source_root)
+        try:
+            status, state = self.request("GET", "/api/migrations/sources?max_files=20")
+        finally:
+            if previous is None:
+                os.environ.pop("MSC_MIGRATION_SOURCE_ROOTS", None)
+            else:
+                os.environ["MSC_MIGRATION_SOURCE_ROOTS"] = previous
+
+        self.assertEqual(status, 200)
+        self.assertEqual(state["schema"], "MSC-MIGRATION-SOURCE-DISCOVERY-1.0")
+        self.assertEqual(state["summary"]["candidates"], 1)
+        self.assertEqual(state["candidates"][0]["plan_capability"], "normalized_identity_bundle")
+        self.assertTrue(state["policy"]["read_only"])
+        self.assertFalse(state["policy"]["automatic_import"])
 
     def test_hash_approval_apply_and_rollback_over_http(self):
         bundle = {

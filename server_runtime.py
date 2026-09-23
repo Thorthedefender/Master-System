@@ -21,7 +21,6 @@ from services.notifications.msc_notification_router import NotificationRouter
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.learning.msc_learning_store import LearningFabricStore
 from services.medical.msc_medical_store import MedicalStore
-from services.medical.msc_medical_store import MedicalStore
 from services.generation.msc_generation_store import GenerationStore
 
 
@@ -31,7 +30,6 @@ NOTIFICATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "no
 CAPABILITIES_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "capabilities" / "index.html"
 AUDIT_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "audit" / "index.html"
 LEARNING_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "learning" / "index.html"
-MEDICAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "medical" / "index.html"
 MEDICAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "medical" / "index.html"
 GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "generators" / "index.html"
 
@@ -77,7 +75,6 @@ CANONICAL_PAGES = {
     "/master/capabilities": (CAPABILITIES_PAGE, []),
     "/master/audit": (AUDIT_PAGE, []),
     "/master/learning": (LEARNING_PAGE, []),
-    "/master/medical": (MEDICAL_PAGE, []),
     "/master/medical": (MEDICAL_PAGE, []),
     "/master/generators": (GENERATORS_PAGE, []),
 }
@@ -248,12 +245,6 @@ def data_readiness() -> dict:
             "jobs": counts["generation_jobs"],
             "provider_bundled": False,
             "medical_context_default": "excluded",
-        },
-        "medical": {
-            "schema": medical_state.get("schema"),
-            "records": counts["medical_records"],
-            "people": counts["medical_people"],
-            "medical_private_by_default": bool((medical_state.get("policy") or {}).get("medical_private_by_default")),
         },
         "migration": {
             "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),
@@ -792,80 +783,6 @@ class H(cognitive.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "generation_runtime_error", "detail": str(exc)})
 
-    def _medical_read_allowed(self) -> bool:
-        role = self.headers.get("X-MSC-Device-Role", "").strip()
-        if role:
-            return role in {"owner_admin", "owner_mobile"}
-        # Direct access is only expected on the private Master network/dev runtime.
-        return True
-
-    def _medical_mutation_allowed(self) -> bool:
-        role = self.headers.get("X-MSC-Device-Role", "").strip()
-        if role:
-            return role == "owner_admin"
-        return True
-
-    def _medical_denied(self, *, mutation: bool = False) -> None:
-        self.json(403, {
-            "ok": False,
-            "error": "medical_owner_access_required",
-            "required": "owner_admin" if mutation else "owner_admin_or_owner_mobile",
-        })
-
-    def _medical_post(self, route: str) -> None:
-        if not self._medical_mutation_allowed():
-            return self._medical_denied(mutation=True)
-        try:
-            body = self._body_json()
-            if route == "/api/medical/records":
-                person_id = str(body.get("person_id") or "")
-                IDENTITY_STORE.get_person(person_id)
-                record = MEDICAL_STORE.add_record(
-                    person_id=person_id,
-                    record_type=body.get("record_type"),
-                    title=body.get("title"),
-                    payload=body.get("payload"),
-                    evidence_class=body.get("evidence_class"),
-                    source_actor=body.get("source_actor"),
-                    source_ref=body.get("source_ref"),
-                    occurred_at=body.get("occurred_at"),
-                    confidence=float(body.get("confidence", 1.0)),
-                    review_state=body.get("review_state"),
-                    supersedes_id=body.get("supersedes_id"),
-                    sensitivity=body.get("sensitivity") or "medical_private",
-                )
-                return self.json(201, {"ok": True, "record": record})
-            if route == "/api/medical/grants":
-                subject = str(body.get("subject_person_id") or "")
-                grantee = str(body.get("grantee_person_id") or "")
-                IDENTITY_STORE.get_person(subject)
-                IDENTITY_STORE.get_person(grantee)
-                grant = MEDICAL_STORE.grant_access(
-                    subject, grantee, body.get("permissions") or ["view"],
-                    body.get("provenance") or "owner_declared",
-                )
-                return self.json(201, {"ok": True, "grant": grant})
-            prefix = "/api/medical/records/"
-            if route.startswith(prefix) and route.endswith("/review"):
-                record_id = route[len(prefix):-len("/review")].strip("/")
-                if not record_id:
-                    return self.json(404, {"ok": False, "error": "medical_route_not_found"})
-                result = MEDICAL_STORE.review_record(
-                    record_id,
-                    body.get("action"),
-                    body.get("reviewer"),
-                    note=body.get("note") or "",
-                    corrected_payload=body.get("corrected_payload"),
-                )
-                return self.json(200, {"ok": True, **result})
-            return self.json(404, {"ok": False, "error": "medical_route_not_found"})
-        except KeyError as exc:
-            return self.json(404, {"ok": False, "error": "medical_identity_or_record_not_found", "detail": str(exc)})
-        except (TypeError, ValueError) as exc:
-            return self.json(400, {"ok": False, "error": "invalid_medical_request", "detail": str(exc)})
-        except Exception as exc:
-            return self.json(500, {"ok": False, "error": "medical_runtime_error", "detail": str(exc)})
-
     def _connector_admin_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -968,8 +885,6 @@ class H(cognitive.H):
         if route == "/msc":
             return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, GLOBAL_PAGE_SCRIPTS + DASHBOARD_SCRIPTS)
 
-        if route == "/master/medical" and not self._medical_read_allowed():
-            return self._medical_denied()
         if self._serve_canonical_page(route):
             return
 
@@ -987,35 +902,6 @@ class H(cognitive.H):
             return self.json(200, data_readiness())
         if parsed.path == "/api/identity/state":
             return self.json(200, IDENTITY_STORE.state())
-        if parsed.path.startswith("/api/medical") and not self._medical_read_allowed():
-            return self._medical_denied()
-        if parsed.path == "/api/medical/state":
-            return self.json(200, MEDICAL_STORE.state())
-        if parsed.path == "/api/medical/timeline":
-            query = urllib.parse.parse_qs(parsed.query)
-            person_id = (query.get("person_id") or [""])[0]
-            if not person_id:
-                return self.json(400, {"ok": False, "error": "person_id_required"})
-            try:
-                IDENTITY_STORE.get_person(person_id)
-                limit = int((query.get("limit") or ["200"])[0])
-                return self.json(200, MEDICAL_STORE.timeline(person_id, limit=limit))
-            except KeyError:
-                return self.json(404, {"ok": False, "error": "identity_person_not_found"})
-            except ValueError as exc:
-                return self.json(400, {"ok": False, "error": "invalid_medical_request", "detail": str(exc)})
-        if parsed.path == "/api/medical/grants":
-            query = urllib.parse.parse_qs(parsed.query)
-            person_id = (query.get("person_id") or [""])[0]
-            if not person_id:
-                return self.json(400, {"ok": False, "error": "person_id_required"})
-            return self.json(200, {"ok": True, "person_id": person_id, "items": MEDICAL_STORE.grants_for(person_id)})
-        if route.startswith("/api/medical/records/"):
-            record_id = urllib.parse.unquote(route[len("/api/medical/records/"):])
-            try:
-                return self.json(200, {"ok": True, "record": MEDICAL_STORE.get_record(record_id)})
-            except KeyError:
-                return self.json(404, {"ok": False, "error": "medical_record_not_found"})
         if parsed.path == "/api/learning/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:

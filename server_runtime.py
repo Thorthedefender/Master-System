@@ -22,6 +22,7 @@ from services.identity.msc_identity_store import HumanIdentityStore
 from services.learning.msc_learning_store import LearningFabricStore
 from services.medical.msc_medical_store import MedicalStore
 from services.generation.msc_generation_store import GenerationStore
+from services.migrations.msc_migration_store import MigrationStore
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -32,6 +33,7 @@ AUDIT_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "audit" / "
 LEARNING_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "learning" / "index.html"
 MEDICAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "medical" / "index.html"
 GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "generators" / "index.html"
+MIGRATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "migrations" / "index.html"
 
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
@@ -77,11 +79,13 @@ CANONICAL_PAGES = {
     "/master/learning": (LEARNING_PAGE, []),
     "/master/medical": (MEDICAL_PAGE, []),
     "/master/generators": (GENERATORS_PAGE, []),
+    "/master/migrations": (MIGRATIONS_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
 MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-node.sqlite3")
 GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "generation-jobs.sqlite3")
+MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -783,6 +787,45 @@ class H(cognitive.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "generation_runtime_error", "detail": str(exc)})
 
+    def _migration_post(self, route: str) -> None:
+        if not self._connector_admin_allowed():
+            return self._connector_admin_denied()
+        try:
+            body = self._body_json()
+            if route == "/api/migrations/plans":
+                plan = MIGRATION_STORE.create_identity_plan(
+                    body.get("bundle"),
+                    body.get("actor") or "owner-admin",
+                )
+                return self.json(201, {"ok": True, "plan": plan})
+            prefix = "/api/migrations/plans/"
+            if route.startswith(prefix):
+                tail = route[len(prefix):]
+                plan_id, sep, action = tail.partition("/")
+                if not sep or not plan_id:
+                    return self.json(404, {"ok": False, "error": "migration_route_not_found"})
+                actor = body.get("actor") or "owner-admin"
+                if action == "approve":
+                    plan = MIGRATION_STORE.approve(
+                        plan_id, actor, body.get("expected_sha256")
+                    )
+                elif action == "apply":
+                    plan = MIGRATION_STORE.apply_identity_plan(plan_id, IDENTITY_STORE, actor)
+                elif action == "rollback":
+                    plan = MIGRATION_STORE.rollback_identity_plan(plan_id, IDENTITY_STORE, actor)
+                elif action == "cancel":
+                    plan = MIGRATION_STORE.cancel(plan_id, actor, note=body.get("note") or "")
+                else:
+                    return self.json(404, {"ok": False, "error": "migration_route_not_found"})
+                return self.json(200, {"ok": True, "plan": plan})
+            return self.json(404, {"ok": False, "error": "migration_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "migration_plan_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_migration_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "migration_runtime_error", "detail": str(exc)})
+
     def _connector_admin_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -885,6 +928,8 @@ class H(cognitive.H):
         if route == "/msc":
             return self._send_augmented_page(cognitive.integrated.DASHBOARD_PAGE, GLOBAL_PAGE_SCRIPTS + DASHBOARD_SCRIPTS)
 
+        if route == "/master/migrations" and not self._connector_admin_allowed():
+            return self._connector_admin_denied()
         if self._serve_canonical_page(route):
             return
 
@@ -898,6 +943,18 @@ class H(cognitive.H):
             return self._send_augmented_page(CONNECTOR_PAGE, GLOBAL_PAGE_SCRIPTS)
         if parsed.path == "/api/remote/status":
             return self.json(200, remote_status())
+        if parsed.path == "/api/migrations/state":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
+            return self.json(200, MIGRATION_STORE.state())
+        if route.startswith("/api/migrations/plans/"):
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
+            plan_id = urllib.parse.unquote(route[len("/api/migrations/plans/"):])
+            try:
+                return self.json(200, {"ok": True, "plan": MIGRATION_STORE.get_plan(plan_id)})
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "migration_plan_not_found"})
         if parsed.path == "/api/runtime/data-readiness":
             return self.json(200, data_readiness())
         if parsed.path == "/api/identity/state":
@@ -1003,6 +1060,8 @@ class H(cognitive.H):
             return self._medical_post(route)
         if route.startswith("/api/generation/"):
             return self._generation_post(route)
+        if route.startswith("/api/migrations/"):
+            return self._migration_post(route)
         return super().do_POST()
 
 

@@ -56,6 +56,7 @@ set +a
 
 MSC_DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
 MSC_DROP_ROOT="${MSC_DROP_ROOT:-/mnt/user/msc/drop}"
+MSC_MIGRATION_SOURCE_ROOT="${MSC_MIGRATION_SOURCE_ROOT:-/mnt/user/appdata/msc/migration-sources}"
 MSC_LAN_PORT="${MSC_LAN_PORT:-8010}"
 MSC_LAN_BIND_IP="${MSC_LAN_BIND_IP:-0.0.0.0}"
 MSC_PUBLIC_HTTP_PORT="${MSC_PUBLIC_HTTP_PORT:-80}"
@@ -95,6 +96,7 @@ check_dir "$MSC_DATA_ROOT/ingest/data" "Ingest data" 10001
 check_dir "$MSC_DATA_ROOT/receipt-sandbox" "Receipt sandbox" 10002
 check_dir "$MSC_DATA_ROOT/connector" "Secure Connector state" 11001
 if [[ -d "$MSC_DROP_ROOT" ]]; then pass "ingest drop directory exists"; else fail "ingest drop directory is missing: $MSC_DROP_ROOT"; fi
+if [[ -d "$MSC_MIGRATION_SOURCE_ROOT" ]]; then pass "migration source directory exists for read-only Master discovery"; else fail "migration source directory is missing: $MSC_MIGRATION_SOURCE_ROOT"; fi
 
 compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
 if have docker && docker compose version >/dev/null 2>&1; then

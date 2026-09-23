@@ -66,6 +66,11 @@ class CanonicalNavigationContractTests(unittest.TestCase):
                 for marker in shell_markers:
                     self.assertNotIn(marker, lowered, f"{route} still exposes legacy/shell marker: {marker}")
                 self.assertIn("/assets/master.css", body, f"{route} is outside the current MSC visual shell")
+                legacy_links = re.findall(r'href="(/master/(?:dev|settings|apps|ai|state|health|operations)(?:/[^"]*)?)"', body)
+                self.assertEqual(
+                    legacy_links, [],
+                    f"{route} still links into legacy generic Master surfaces: {legacy_links}",
+                )
 
     def test_navigation_does_not_reintroduce_generic_master_or_legacy_dev_routes(self):
         routes = [route for route, _label in self.nav_routes()]

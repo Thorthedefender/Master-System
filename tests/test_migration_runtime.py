@@ -75,6 +75,25 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         self.assertTrue(state["policy"]["read_only"])
         self.assertFalse(state["policy"]["automatic_import"])
 
+        previous = os.environ.get("MSC_MIGRATION_SOURCE_ROOTS")
+        os.environ["MSC_MIGRATION_SOURCE_ROOTS"] = str(source_root)
+        try:
+            status, preview = self.request("POST", "/api/migrations/translate", {
+                "source_id": state["candidates"][0]["source_id"],
+                "mapping": {"mode": "normalized_identity_bundle"},
+            })
+        finally:
+            if previous is None:
+                os.environ.pop("MSC_MIGRATION_SOURCE_ROOTS", None)
+            else:
+                os.environ["MSC_MIGRATION_SOURCE_ROOTS"] = previous
+        self.assertEqual(status, 200)
+        self.assertEqual(preview["schema"], "MSC-MIGRATION-TRANSLATION-PREVIEW-1.0")
+        self.assertTrue(preview["policy"]["preview_only"])
+        self.assertFalse(preview["policy"]["authoritative_writes"])
+        with self.assertRaises(KeyError):
+            server_runtime.IDENTITY_STORE.get_person("person-source-test")
+
     def test_hash_approval_apply_and_rollback_over_http(self):
         bundle = {
             "schema": "MSC-IDENTITY-SEED-1.0",

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - msc-ui-update-round-v02
+      - msc-next-round-v03
       - main
     paths:
       - 'desktop/**'

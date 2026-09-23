@@ -74,9 +74,11 @@ class GenerationFoundationTests(unittest.TestCase):
         page = (REPO_ROOT / "apps/master-system/web/routes/master/generators/index.html").read_text(encoding="utf-8")
         contract = json.loads((REPO_ROOT / "apps/master-system/route-contracts/generators-route.json").read_text(encoding="utf-8"))
         self.assertIn('data-route="/master/generators"', page)
-        self.assertIn("does not bundle or silently invoke a model provider", page)
+        self.assertIn("MSC bundles no model provider", page)
+        self.assertIn("owner presses Execute", page)
         self.assertEqual(contract["status"], "implemented")
         self.assertIn("No model provider is bundled or silently invoked", contract["privacy_boundary"])
+        self.assertEqual(contract["provider_contract"]["execute_api"], "POST /api/generation/jobs/<job_id>/execute")
 
 
 if __name__ == "__main__":

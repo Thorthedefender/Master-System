@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.0.0",
-  "slice": "msc-migrations-v0.1",
+  "schema_version": "2.1.0",
+  "slice": "msc-migrations-v0.2-source-discovery",
   "route": "/master/migrations",
   "title": "MSC Migration Center",
   "status": "implemented",
@@ -16,7 +16,8 @@
     "client": "apps/master-system/web/assets/migrations.js",
     "api_prefix": "/api/migrations",
     "store": "services/migrations/msc_migration_store.py",
-    "server": "server_runtime.py"
+    "server": "server_runtime.py",
+    "source_discovery": "services/migrations/msc_source_discovery.py"
   },
   "supported_migrations": [
     {
@@ -27,7 +28,9 @@
     }
   ],
   "lifecycle": [
-    "draft plan created from a normalized source bundle",
+    "read-only discovery inventories explicitly mounted legacy source files",
+    "current runtime databases, test fixtures, and symlink escapes are excluded",
+    "draft plan is created only from a normalized source bundle",
     "canonical bundle SHA-256 is recorded",
     "owner explicitly approves the exact hash",
     "approved plan may be applied",
@@ -35,6 +38,9 @@
     "rollback uses compensating archive/outdated states rather than deleting provenance"
   ],
   "migration_rules": [
+    "Discovery never imports or mutates source files",
+    "SQLite discovery reads schema metadata only, not row data",
+    "Archives are inventoried but never extracted during discovery",
     "No silent or automatic apply",
     "Approval hash must exactly match the stored normalized bundle",
     "Existing explicit identity IDs are never silently merged",
@@ -44,7 +50,13 @@
   ],
   "current_limits": [
     "Only normalized Human Identity seed bundles are executable in this slice",
-    "Legacy source discovery/translation into normalized bundles is not yet automatic",
+    "Discovery recognizes candidate JSON/SQLite/ZIP/text exports but does not guess legacy field mappings",
+    "Automatic translation of unknown legacy schemas into MSC-IDENTITY-SEED-1.0 is intentionally not implemented until concrete source formats are reviewed",
     "Medical, Learning, Memory, and World migration adapters are not executable yet"
-  ]
+  ],
+  "deployment": {
+    "source_root_env": "MSC_MIGRATION_SOURCE_ROOT",
+    "container_mount": "/migration-sources:ro",
+    "default_unraid_root": "/mnt/user/appdata/msc/migration-sources"
+  }
 }

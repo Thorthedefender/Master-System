@@ -47,6 +47,7 @@ set +a
 
 MSC_DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
 MSC_DROP_ROOT="${MSC_DROP_ROOT:-/mnt/user/msc/drop}"
+MSC_MIGRATION_SOURCE_ROOT="${MSC_MIGRATION_SOURCE_ROOT:-/mnt/user/appdata/msc/migration-sources}"
 MSC_LAN_PORT="${MSC_LAN_PORT:-8010}"
 MSC_LAN_BIND_IP="${MSC_LAN_BIND_IP:-0.0.0.0}"
 MSC_LAN_URL="${MSC_LAN_URL:-}"
@@ -83,6 +84,7 @@ fi
 echo "MSC Unraid compose validated."
 echo "Persistent state root: $MSC_DATA_ROOT"
 echo "Ingest drop root:     $MSC_DROP_ROOT"
+echo "Migration sources:    $MSC_MIGRATION_SOURCE_ROOT (mounted read-only in Master)"
 
 mkdir -p \
   "$MSC_DATA_ROOT/master" \
@@ -95,6 +97,7 @@ mkdir -p \
   "$MSC_DATA_ROOT/caddy/data" \
   "$MSC_DATA_ROOT/caddy/config" \
   "$MSC_DATA_ROOT/tailscale" \
+  "$MSC_MIGRATION_SOURCE_ROOT" \
   "$MSC_DROP_ROOT"
 
 # Runtime services use fixed non-root UIDs inside their containers. Prepare

@@ -23,6 +23,7 @@ from services.learning.msc_learning_store import LearningFabricStore
 from services.medical.msc_medical_store import MedicalStore
 from services.generation.msc_generation_store import GenerationStore
 from services.migrations.msc_migration_store import MigrationStore
+from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -283,6 +284,19 @@ def generation_context(person_ids: list[str]) -> dict:
             "raw_source_bytes_included": False,
         },
     }
+
+
+def migration_source_inventory(max_files: int = 500) -> dict:
+    roots = roots_from_env(os.environ.get("MSC_MIGRATION_SOURCE_ROOTS"))
+    hash_limit = int(os.environ.get("MSC_MIGRATION_DISCOVERY_HASH_LIMIT", str(64 * 1024 * 1024)))
+    parse_limit = int(os.environ.get("MSC_MIGRATION_DISCOVERY_PARSE_LIMIT", str(8 * 1024 * 1024)))
+    discovery = MigrationSourceDiscovery(
+        roots,
+        deny_roots=[cognitive.integrated.master.STATE_DIR],
+        hash_limit_bytes=hash_limit,
+        parse_limit_bytes=parse_limit,
+    )
+    return discovery.discover(max_files=max_files)
 
 
 def connector_admin_request(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
@@ -947,6 +961,18 @@ class H(cognitive.H):
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
             return self.json(200, MIGRATION_STORE.state())
+        if parsed.path == "/api/migrations/sources":
+            if not self._connector_admin_allowed():
+                return self._connector_admin_denied()
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                max_files = int((query.get("max_files") or ["500"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_migration_source_limit"})
+            try:
+                return self.json(200, migration_source_inventory(max_files=max_files))
+            except (TypeError, ValueError) as exc:
+                return self.json(400, {"ok": False, "error": "invalid_migration_source_configuration", "detail": str(exc)})
         if route.startswith("/api/migrations/plans/"):
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()

@@ -64,6 +64,17 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn('published: "${MSC_LAN_PORT:-8010}"', text)
         self.assertIn('MSC_CONNECTOR_INTERNAL_TOKEN: "${MSC_CONNECTOR_INTERNAL_TOKEN}"', text)
 
+    def test_unraid_mounts_migration_sources_read_only(self):
+        compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
+        env_example = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
+        bootstrap = (ROOT / "deploy" / "unraid" / "bootstrap.sh").read_text(encoding="utf-8")
+        readiness = (ROOT / "deploy" / "unraid" / "readiness.sh").read_text(encoding="utf-8")
+        self.assertIn('MSC_MIGRATION_SOURCE_ROOTS: "/migration-sources"', compose)
+        self.assertIn('${MSC_MIGRATION_SOURCE_ROOT:-/mnt/user/appdata/msc/migration-sources}:/migration-sources:ro', compose)
+        self.assertIn("MSC_MIGRATION_SOURCE_ROOT=/mnt/user/appdata/msc/migration-sources", env_example)
+        self.assertIn('"$MSC_MIGRATION_SOURCE_ROOT"', bootstrap)
+        self.assertIn("migration source directory exists for read-only Master discovery", readiness)
+
     def test_caddy_public_edge_proxies_only_connector(self):
         text = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
         self.assertIn("reverse_proxy msc-secure-connector:8443", text)

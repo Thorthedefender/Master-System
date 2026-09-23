@@ -22,6 +22,7 @@ from services.identity.msc_identity_store import HumanIdentityStore
 from services.learning.msc_learning_store import LearningFabricStore
 from services.medical.msc_medical_store import MedicalStore
 from services.generation.msc_generation_store import GenerationStore
+from services.generation.msc_generation_provider import GenerationProviderRegistry, GenerationProviderError
 from services.migrations.msc_migration_store import MigrationStore
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
@@ -259,6 +260,10 @@ def data_readiness() -> dict:
         },
         "reasons": reasons,
     }
+
+
+def generation_provider_registry() -> GenerationProviderRegistry:
+    return GenerationProviderRegistry.from_env()
 
 
 def generation_context(person_ids: list[str]) -> dict:
@@ -699,7 +704,7 @@ class H(cognitive.H):
                     event_at=body.get("event_at"),
                     source_kind=body.get("source_kind") or "manual",
                     source_ref=body.get("source_ref"),
-                    provider=body.get("provider"),
+                    provider=provider,
                     confidence=float(body.get("confidence", 1.0)),
                     status=body.get("status") or "active",
                     supersedes_id=body.get("supersedes_id"),
@@ -772,6 +777,9 @@ class H(cognitive.H):
                 if not isinstance(person_ids, list):
                     raise ValueError("person_ids must be a list or comma-separated string")
                 context = generation_context(person_ids)
+                provider = body.get("provider")
+                if provider:
+                    generation_provider_registry().get(provider, body.get("generator_kind"))
                 job = GENERATION_STORE.create_job(
                     generator_kind=body.get("generator_kind"),
                     prompt=body.get("prompt"),
@@ -785,6 +793,31 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "job": job})
             prefix = "/api/generation/jobs/"
+            if route.startswith(prefix) and route.endswith("/execute"):
+                job_id = route[len(prefix):-len("/execute")].strip("/")
+                if not job_id:
+                    return self.json(404, {"ok": False, "error": "generation_route_not_found"})
+                job = GENERATION_STORE.get_job(job_id)
+                actor = body.get("actor") or "owner-admin"
+                if not job.get("provider"):
+                    raise ValueError("generation job has no configured provider")
+                GENERATION_STORE.set_status(job_id, "running", actor)
+                try:
+                    result = generation_provider_registry().execute(job)
+                except ValueError as exc:
+                    GENERATION_STORE.set_status(job_id, "failed", actor, error=str(exc))
+                    return self.json(400, {"ok": False, "error": "generation_provider_configuration_error", "detail": str(exc)})
+                except GenerationProviderError as exc:
+                    GENERATION_STORE.set_status(job_id, "failed", actor, error=str(exc))
+                    return self.json(502, {"ok": False, "error": "generation_provider_execution_error", "detail": str(exc)})
+                completed = GENERATION_STORE.set_status(
+                    job_id,
+                    "completed",
+                    actor,
+                    output_refs=result["output_refs"],
+                    error=None,
+                )
+                return self.json(200, {"ok": True, "job": completed, "provider_result": result})
             if route.startswith(prefix) and route.endswith("/status"):
                 job_id = route[len(prefix):-len("/status")].strip("/")
                 if not job_id:
@@ -1013,6 +1046,8 @@ class H(cognitive.H):
             return self.json(200, LEARNING_STORE.context(person_id=person_id, limit=limit))
         if parsed.path == "/api/medical/state":
             return self.json(200, MEDICAL_STORE.state())
+        if parsed.path == "/api/generation/providers":
+            return self.json(200, generation_provider_registry().state())
         if parsed.path == "/api/generation/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:

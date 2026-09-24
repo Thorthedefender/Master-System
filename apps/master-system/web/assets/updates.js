@@ -75,15 +75,21 @@
     $('health-url').textContent = runtime.health_url || 'Not published yet';
     $('checker-detail').textContent = data.checker?.detail || 'No pull-check result has been published yet.';
     $('state-bridge').textContent = data.state_connected
-      ? 'Host updater state is visible to the Control Center.'
-      : 'Host state is not connected yet. The updater can still be built/configured before activation.';
+      ? 'Tower updater state is visible to the Control Center.'
+      : 'Tower updater state is not connected yet. The updater can still be built/configured before activation.';
+    const continuity = data.connector_continuity || {};
+    $('connector-continuity').textContent = continuity.ok === true
+      ? `Verified · ${continuity.before_active ?? '—'} active device(s) before · ${continuity.after_active ?? '—'} after`
+      : continuity.ok === false
+        ? `FAILED · missing enrolled-device continuity: ${JSON.stringify(continuity.missing || [])}`
+        : 'No completed continuity comparison has been published yet.';
 
     $('runtime-badge').textContent = state;
     $('runtime-badge').className = `badge ${stateTone}`.trim();
     $('runtime-version').textContent = short(runtime.deployed_sha) || 'deploy-approved';
     $('runtime-detail').textContent = data.state_connected
       ? `Channel ${data.channel || 'deploy-approved'} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`
-      : 'Waiting for the Windows updater state directory to be mounted into MSC.';
+      : 'Waiting for Tower updater state to be mounted into MSC.';
 
     $('desktop-version').textContent = desktop.version || clients.desktop?.version || '—';
     $('desktop-badge').textContent = desktopState.label;
@@ -109,7 +115,7 @@
     const clientReady = Number(Boolean(clients.desktop?.available)) + Number(Boolean(clients.android?.available));
     $('message').textContent = data.state_connected
       ? `Update telemetry is live. Runtime deployment remains host-side and fail-closed. ${clientReady}/2 native client builds are staged.`
-      : `Update Center is online, but the Windows host updater has not published runtime state yet. ${clientReady}/2 native client builds are staged.`;
+      : `Update Center is online, but the Tower updater has not published runtime state yet. ${clientReady}/2 native client builds are staged.`;
   }
 
   function toggleAuto() {

@@ -84,11 +84,9 @@ def _storage_state(required_bytes: int) -> dict[str, Any]:
 
 
 def preflight_source(source: Path) -> dict[str, Any]:
-    """Inspect one drop source without hashing, extracting, staging, or writing DB state."""
-    if source.parent.resolve() != DROP_DIR.resolve():
-        raise ValueError("preflight source must be a top-level file in the ingest drop directory")
-    if not _eligible_drop_source(source):
-        raise ValueError("source is not an eligible top-level ingest file")
+    """Inspect one source without hashing, extracting, staging, or writing DB state."""
+    if not source.is_file() or source.is_symlink():
+        raise ValueError("source must be a regular non-symlink file")
 
     stat_result = source.stat()
     age_seconds = max(0.0, time.time() - stat_result.st_mtime)

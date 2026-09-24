@@ -16,23 +16,37 @@ class UpdaterBootstrapTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.root = Path(self.temp.name)
+        self.source = self.root / "source"
+        self.source.mkdir()
+
+        current = subprocess.check_output(
+            ["git", "-C", str(ROOT), "archive", "--format=tar", "HEAD"]
+        )
+        with tarfile.open(fileobj=io.BytesIO(current), mode="r:") as tf:
+            tf.extractall(self.source)
+
+        subprocess.run(["git", "-C", str(self.source), "init", "-q", "-b", "main"], check=True)
+        subprocess.run(["git", "-C", str(self.source), "config", "user.name", "MSC CI"], check=True)
+        subprocess.run(["git", "-C", str(self.source), "config", "user.email", "msc-ci@example.invalid"], check=True)
+        subprocess.run(["git", "-C", str(self.source), "add", "."], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.source), "commit", "-q", "-m", "synthetic package baseline"],
+            check=True,
+        )
+        self.baseline = subprocess.check_output(
+            ["git", "-C", str(self.source), "rev-parse", "HEAD"], text=True
+        ).strip()
+        subprocess.run(
+            ["git", "-C", str(self.source), "branch", "deploy-approved", self.baseline],
+            check=True,
+        )
+
         self.remote = self.root / "remote.git"
         subprocess.run(
-            ["git", "clone", "--bare", str(ROOT), str(self.remote)],
+            ["git", "clone", "--bare", str(self.source), str(self.remote)],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-        )
-        self.baseline = subprocess.check_output(
-            ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
-        ).strip()
-        subprocess.run(
-            ["git", "--git-dir", str(self.remote), "update-ref", "refs/heads/main", self.baseline],
-            check=True,
-        )
-        subprocess.run(
-            ["git", "--git-dir", str(self.remote), "update-ref", "refs/heads/deploy-approved", self.baseline],
-            check=True,
         )
 
     def tearDown(self):
@@ -42,7 +56,7 @@ class UpdaterBootstrapTests(unittest.TestCase):
         package = self.root / ("dirty-package" if dirty else "package")
         package.mkdir()
         archive = subprocess.check_output(
-            ["git", "-C", str(ROOT), "archive", "--format=tar", self.baseline]
+            ["git", "-C", str(self.source), "archive", "--format=tar", self.baseline]
         )
         with tarfile.open(fileobj=io.BytesIO(archive), mode="r:") as tf:
             tf.extractall(package)

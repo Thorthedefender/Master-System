@@ -26,6 +26,14 @@ class UpdaterBootstrapTests(unittest.TestCase):
         self.baseline = subprocess.check_output(
             ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True
         ).strip()
+        subprocess.run(
+            ["git", "--git-dir", str(self.remote), "update-ref", "refs/heads/main", self.baseline],
+            check=True,
+        )
+        subprocess.run(
+            ["git", "--git-dir", str(self.remote), "update-ref", "refs/heads/deploy-approved", self.baseline],
+            check=True,
+        )
 
     def tearDown(self):
         self.temp.cleanup()

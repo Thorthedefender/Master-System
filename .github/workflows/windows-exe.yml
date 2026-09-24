@@ -63,7 +63,7 @@ jobs:
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: MSC-Control-Center-Windows-v1.3.0
+          name: MSC-Control-Center-Windows-v1.4.0
           path: |
             dist/MSC-Control-Center.exe
             dist/MSC-Control-Center.exe.sha256
@@ -88,7 +88,7 @@ jobs:
       - name: Download verified Windows artifact
         uses: actions/download-artifact@v4
         with:
-          name: MSC-Control-Center-Windows-v1.3.0
+          name: MSC-Control-Center-Windows-v1.4.0
           path: ${{ runner.temp }}/msc-desktop-update
 
       - name: Stage Windows client in MSC update cache
@@ -99,6 +99,6 @@ jobs:
         run: >-
           ./ops/auto-update/stage-client-artifact.ps1
           -Platform desktop
-          -Version 1.3.0
+          -Version 1.4.0
           -ArtifactPath "${{ runner.temp }}/msc-desktop-update/MSC-Control-Center.exe"
           -Sha256Path "${{ runner.temp }}/msc-desktop-update/MSC-Control-Center.exe.sha256"

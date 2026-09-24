@@ -107,6 +107,22 @@ The Migration Center can inventory supported JSON / SQLite / ZIP / text sources 
 
 The migration directory is **not** the same thing as the normal ingest drop. Use the migration path for old structured state that needs deliberate mapping; use the ingest drop for the later bulk knowledge/media ingest pipeline.
 
+## Massive ingest
+
+For large watched-drop imports, Unraid defaults to:
+
+```text
+MSC_INGEST_AUTO_SCAN=false
+```
+
+Copy the prepared ingest file into `MSC_DROP_ROOT`, open **Ingest → Preflight drop**, and review archive/member/storage limits before starting anything. Preflight performs no staging or database writes.
+
+After the report is ready, start the source from the Ingest UI. Large scans run asynchronously inside the ingest node, so a browser/proxy request does not need to remain open while hashing and staging continue.
+
+The default per-file/archive limits are host-local settings in `.env`; change a limit only after the preflight report shows what the real source needs.
+
+See `docs/ingest/massive-ingest.md` for the full workflow.
+
 ## Backup
 
 Run:

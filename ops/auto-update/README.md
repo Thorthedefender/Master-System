@@ -30,17 +30,21 @@ ops/auto-update/deploy-main.ps1
 That engine:
 
 - refuses dirty deployment checkouts;
+- verifies the currently running Master and Secure Connector are healthy before touching code;
+- captures a pre-update snapshot of active enrolled Connector devices;
+- creates a consistent pre-update state backup by default;
 - fetches `main` and `deploy-approved`;
 - verifies the requested target equals `deploy-approved`;
 - verifies the target is contained in `main`;
 - validates Docker Compose before deployment;
-- preserves Docker named volumes;
+- preserves external runtime state;
 - rebuilds/starts MSC;
-- requires the configured HTTP health check to become healthy;
-- records the deployed SHA;
-- resets to the previous SHA and rebuilds it if deployment/health validation fails.
+- requires Master + Connector health and the Unraid readiness gate after deployment;
+- verifies every previously active enrolled device still exists with the same device ID, fingerprint, and role;
+- records the deployed SHA and continuity evidence;
+- resets to the previous SHA and rebuilds it if deployment, readiness, or enrollment-continuity validation fails.
 
-Connector repair remains a separate task. The updater does not add connector-specific probing or mutations.
+The updater still does **not** enroll, approve, revoke, or otherwise repair Connector devices. It only verifies that the trust state survived the update.
 
 ## One-time push setup
 

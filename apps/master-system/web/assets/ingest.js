@@ -13,7 +13,9 @@
     state.mode = mode;
     $('mode-label').textContent = mode === 'live' ? 'live ingest API' : 'fixture / offline';
     $('mode-dot').classList.toggle('live', mode === 'live');
-    $('scan').disabled = mode !== 'live';
+    const preflightReady=Boolean(state.preflight?.summary?.sources)&&state.preflight?.accepted===true&&
+      (state.preflight?.sources||[]).every(item=>item.source?.settled===true);
+    $('scan').disabled = mode !== 'live' || !preflightReady;
   }
 
   async function request(url, options = {}) {
@@ -150,8 +152,11 @@
         ? `<span>ZIP · ${arc.member_count??0} members · ${fmtBytes(arc.total_unpacked_bytes)} unpacked · largest ${fmtBytes(arc.largest_member_bytes)} · ratio ${arc.compression_ratio??'—'}×</span>`
         : `<span>single file · ${fmtBytes(src.size_bytes)}</span>`;
       const mods=Object.entries(item.modality_counts||{}).map(([k,v])=>`${k}=${v}`).join(' · ')||'no modality count';
-      return `<div class="preflight-source ${item.accepted?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${item.manifest?.present?(item.manifest?.parseable?'present + valid':'present + invalid'):'not found'} · settled ${src.settled?'yes':'no'} · <b class="${item.accepted?'good':'bad'}">${item.accepted?'READY TO SCAN':'BLOCKED'}</b></small>${blockers}${warnings}</div>`;
+      const ready=item.accepted&&src.settled===true;
+      return `<div class="preflight-source ${ready?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${item.manifest?.present?(item.manifest?.parseable?'present + valid':'present + invalid'):'not found'} · settled ${src.settled?'yes':'no'} · <b class="${ready?'good':'bad'}">${ready?'READY TO SCAN':item.accepted?'WAITING TO SETTLE':'BLOCKED'}</b></small>${blockers}${warnings}${ready?'<div class="actions"><button class="btn primary" data-scan-source="'+esc(src.name)+'">Scan this source</button></div>':''}</div>`;
     }).join(''):'<div class="notice">No eligible top-level files are currently in the watched drop directory.</div>';
+    document.querySelectorAll('[data-scan-source]').forEach(b=>b.onclick=()=>startAsyncScan(b.dataset.scanSource));
+    setMode(state.mode);
   }
 
   async function preflightDrop() {
@@ -321,6 +326,43 @@
 
   function renderAll() { renderCounts(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
 
+  async function pollScanTask(taskId) {
+    try{
+      const x=await request(`${API}/scan-tasks/${encodeURIComponent(taskId)}`);
+      const task=x.task||{};
+      if(task.status==='queued'||task.status==='running'){
+        setStatus(`Mass ingest scan ${task.status} · ${task.source||'all preflighted sources'} · task ${taskId}`);
+        setTimeout(()=>pollScanTask(taskId),2000);
+        return;
+      }
+      const result=task.result||{};
+      if(task.status==='completed'){
+        setStatus(`Scan completed · ${result.processed?.length||0} processed · ${result.skipped?.length||0} skipped.`);
+      }else{
+        setStatus(`Scan failed · ${task.error||'see ingest audit'} · ${result.errors?.length||0} source error(s).`);
+      }
+      state.preflight=null;
+      await refresh();
+    }catch(e){setStatus(`Scan status check failed: ${e.message}. The ingest worker may still be running; Refresh to inspect jobs.`)}
+  }
+
+  async function startAsyncScan(sourceName=null) {
+    if(state.mode!=='live'){setStatus('Scan requires the live ingest API.');return}
+    if(sourceName===null){
+      const ready=Boolean(state.preflight?.summary?.sources)&&state.preflight?.accepted===true&&
+        (state.preflight?.sources||[]).every(item=>item.source?.settled===true);
+      if(!ready){setStatus('Run Preflight drop first; all sources must be ready before an all-drop scan.');return}
+    }
+    setStatus(`Starting owner-triggered background scan · ${sourceName||'all preflighted sources'}…`);
+    try{
+      const x=await post(`${API}/scan`,{async:true,source:sourceName});
+      const task=x.task;
+      if(!task?.task_id)throw new Error('ingest did not return a scan task id');
+      setStatus(`Scan accepted · task ${task.task_id}. Processing continues on the ingest node even if this page is refreshed.`);
+      setTimeout(()=>pollScanTask(task.task_id),750);
+    }catch(e){setStatus(`Scan not started: ${e.message}`)}
+  }
+
   async function review(action) {
     const a=state.selectedArtifact; if (!a) return;
     if (state.mode==='fixture') {
@@ -358,7 +400,7 @@
 
   $('refresh').onclick=()=>refresh();
   $('preflight').onclick=()=>preflightDrop();
-  $('scan').onclick=async()=>{try{const r=await post(`${API}/scan`,{});setStatus(`Scan complete · ${r.processed?.length || 0} processed · ${r.errors?.length || 0} errors.`);state.preflight=null;await refresh();}catch(e){setStatus(`Scan failed: ${e.message}`)}};
+  $('scan').onclick=()=>startAsyncScan(null);
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');
   $('validate').onclick=()=>handoff('validate'); $('dispatch').onclick=()=>handoff('dispatch');
 

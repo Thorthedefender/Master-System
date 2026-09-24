@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from winotify import Notification
 
 APP_NAME = "MSC Control Center"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 DEFAULT_URL = "http://127.0.0.1:8010/msc"
 IDENTITY_SCHEMA = "MSC-DESKTOP-DEVICE-1.0"
 NOTIFICATION_POLL_SECONDS = 60
@@ -487,7 +487,7 @@ def main() -> None:
         assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
         assert notification_inbox_url(DEFAULT_URL, 7) == "http://127.0.0.1:8010/api/connector/notifications?limit=7"
         assert connector_meta_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/connector/meta"
-        assert version_tuple("1.3.0") > version_tuple("1.2.0")
+        assert version_tuple("1.4.0") > version_tuple("1.3.0")
         private = ec.generate_private_key(ec.SECP256R1())
         message = b"MSC desktop identity self-test"
         signature = private.sign(message, ec.ECDSA(hashes.SHA256()))

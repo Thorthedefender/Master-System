@@ -1,27 +1,33 @@
 {
-  "schema_version": "2.1.0",
+  "schema_version": "3.0.0",
   "route": "/master/updates",
   "title": "MSC Update Center",
   "status": "functional_read_only_control_surface",
   "visibility": "private_owner_developer_only",
   "public_facing": false,
   "scope": "platform_level",
-  "parent_route": "/master",
+  "parent_route": "/master/dashboard",
   "data_sources": [
     "/api/update/status",
     "config/msc-update-manifest.json",
     "runtime/update-state/update-status.json",
     "runtime/update-state/deploy-state.json",
     "runtime/update-cache/desktop/latest.json",
-    "runtime/update-cache/android/latest.json"
+    "runtime/update-cache/android/latest.json",
+    "runtime/update-state/connector-continuity.json",
+    "runtime/update-state/pre-update-connector.json",
+    "runtime/update-state/post-update-connector.json"
   ],
   "runtime_update_channel": {
     "source": "main",
     "approval_ref": "deploy-approved",
-    "push_delivery": "GitHub Actions self-hosted msc-deploy runner",
-    "pull_safety_net": "Windows scheduled check-main.ps1",
-    "shared_deploy_engine": "ops/auto-update/deploy-main.ps1",
-    "health_gated": true,
+    "push_delivery": "optional GitHub Actions self-hosted msc-unraid-deploy runner",
+    "pull_safety_net": "Unraid scheduled deploy/unraid/update-check.sh",
+    "shared_deploy_engine": "ops/auto-update/deploy-main.sh",
+    "pre_update_backup": true,
+    "master_and_connector_health_gated": true,
+    "post_deploy_readiness_gated": true,
+    "connector_enrollment_continuity_gated": true,
     "rollback_on_failure": true,
     "dirty_checkout_behavior": "fail_closed"
   },
@@ -58,7 +64,8 @@
     "inspect last deployment",
     "inspect client update lanes",
     "download verified staged desktop build",
-    "download verified staged Android build"
+    "download verified staged Android build",
+    "inspect Connector enrollment continuity evidence"
   ],
   "execution_boundary": {
     "web_ui_can_execute_host_deploy": false,

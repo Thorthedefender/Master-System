@@ -28,9 +28,9 @@ class IngestPreflightTests(unittest.TestCase):
                     "MSC_INGEST_DATA_DIR": str(data),
                     "MSC_INGEST_AUTO_SCAN": "false",
                     "MSC_INGEST_SETTLE_SECONDS": "0",
-                    "MSC_INGEST_MAX_FILE_BYTES": "64",
+                    "MSC_INGEST_MAX_FILE_BYTES": "128",
                     "MSC_INGEST_MAX_ARCHIVE_MEMBERS": "5",
-                    "MSC_INGEST_MAX_UNPACKED_BYTES": "128",
+                    "MSC_INGEST_MAX_UNPACKED_BYTES": "200",
                     "MSC_INGEST_PREFLIGHT_STORAGE_MARGIN": "1.0",
                 }
             )
@@ -71,7 +71,7 @@ class IngestPreflightTests(unittest.TestCase):
                 # Oversize regular files fail in preflight before a job or staging tree exists.
                 regular.unlink()
                 huge = drop / "huge.bin"
-                huge.write_bytes(b"x" * 65)
+                huge.write_bytes(b"x" * 129)
                 blocked = n.preflight_drop()["sources"][0]
                 assert blocked["accepted"] is False
                 assert any("direct-file limit" in x for x in blocked["blockers"])
@@ -130,8 +130,8 @@ class IngestPreflightTests(unittest.TestCase):
                 many.unlink()
                 expanded = drop / "expanded.zip"
                 with zipfile.ZipFile(expanded, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-                    zf.writestr("one.txt", "x" * 70)
-                    zf.writestr("two.txt", "y" * 70)
+                    zf.writestr("one.txt", "x" * 120)
+                    zf.writestr("two.txt", "y" * 120)
                 too_big = n.preflight_drop("expanded.zip")["sources"][0]
                 assert too_big["accepted"] is False
                 assert any("unpacked size" in x for x in too_big["blockers"])

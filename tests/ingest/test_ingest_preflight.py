@@ -40,6 +40,7 @@ class IngestPreflightTests(unittest.TestCase):
                 import json
                 import pathlib
                 import stat
+                import time
                 import zipfile
                 import msc_ingest_node as n
 
@@ -150,6 +151,32 @@ class IngestPreflightTests(unittest.TestCase):
                 assert symlink["archive"]["symlink_members"] == 1
                 assert any("symlink" in x for x in symlink["warnings"])
                 assert symlink["accepted"] is True
+
+                # A source-targeted async scan returns immediately and completes in
+                # the ingest worker without requiring a long-lived HTTP request.
+                symlink_zip.unlink()
+                async_source = drop / "async.txt"
+                async_source.write_text("owner triggered", encoding="utf-8")
+                other_source = drop / "other.txt"
+                other_source.write_text("must remain unscanned", encoding="utf-8")
+                task = n.start_scan_task("async.txt")
+                assert task["status"] in {"queued", "running"}
+                for _ in range(200):
+                    current = n.get_scan_task(task["task_id"])
+                    if current["status"] not in {"queued", "running"}:
+                        break
+                    time.sleep(0.01)
+                else:
+                    raise AssertionError("async scan did not finish")
+                assert current["status"] == "completed", current
+                assert len(current["result"]["processed"]) == 1, current
+                assert current["result"]["processed"][0]["source"] == "async.txt"
+                assert n.STORE.queue_counts()["jobs_total"] == 1
+                assert other_source.exists()
+                assert not any(
+                    job.get("source_name") == "other.txt"
+                    for job in n.STORE.list_jobs(limit=20)
+                )
 
                 print("MSC_INGEST_PREFLIGHT_PASS")
                 '''

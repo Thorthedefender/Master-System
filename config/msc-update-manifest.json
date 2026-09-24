@@ -1,24 +1,27 @@
 {
-  "schema": "MSC-UPDATE-MANIFEST-1.0",
+  "schema": "MSC-UPDATE-MANIFEST-1.1",
   "channel": "deploy-approved",
   "runtime": {
     "source_ref": "deploy-approved",
     "delivery": "push-plus-pull-safety-net",
     "health_gated": true,
-    "rollback": true
+    "rollback": true,
+    "pre_update_backup": true,
+    "connector_continuity_gate": true,
+    "post_deploy_readiness_gate": true
   },
   "desktop": {
     "name": "MSC Control Center",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "platform": "windows-x64",
     "update_mode": "prompted-native-update",
-    "status": "device-auth-enabled"
+    "status": "device-auth-and-update-awareness-enabled"
   },
   "android": {
     "name": "MSC Control Center",
-    "version": "1.3.0",
+    "version": "1.4.0",
     "platform": "android",
     "update_mode": "prompted-native-update",
-    "status": "device-auth-enabled"
+    "status": "device-auth-and-update-awareness-enabled"
   }
 }

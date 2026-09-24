@@ -11,15 +11,15 @@
 </head>
 <body>
 <main class="shell" data-route="/master/updates">
-<header class="top"><a class="brand" href="/master">MASTER SYSTEM<small>Update Center · runtime + native clients</small></a><div class="pill" id="overall">checking…</div></header>
-<nav class="mainnav"><a href="/master">Home</a><a href="/master/dashboard">Dashboard</a><a href="/master/control">Control</a><a href="/master/ingest">Ingest</a><a href="/master/people">People</a><a href="/master/handoff-lab">Handoff Lab</a><a class="active" href="/master/updates">Updates</a><a href="/master/audit">Audit</a></nav>
+<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Update Center · runtime + native clients</small></a><div class="pill" id="overall">checking…</div></header>
+<nav class="mainnav"></nav>
 
 <section class="hero update-hero">
-  <div><span class="label">Push first · pull as safety net</span><h1>MSC Update Center</h1><p>The runtime accepts only the commit referenced by <code>deploy-approved</code>, which advances after CI succeeds. GitHub Actions can push that update to the PC; the Windows pull checker independently notices if the PC missed it and invokes the same deploy, health-check, and rollback engine.</p><div class="actions"><button class="btn primary" id="refresh">Refresh status</button><button class="btn" id="auto">Auto refresh: 20s</button></div><div class="micro">Last UI refresh: <span id="last-refresh">—</span></div></div>
+  <div><span class="label">Push first · pull as safety net</span><h1>MSC Update Center</h1><p>The runtime accepts only the commit referenced by <code>deploy-approved</code>, which advances after CI succeeds. The Unraid host can receive that commit through a self-hosted push runner or its pull safety-net, using the same deployment engine, pre-update backup, readiness checks, device-enrollment continuity gate, and rollback path.</p><div class="actions"><button class="btn primary" id="refresh">Refresh status</button><button class="btn" id="auto">Auto refresh: 20s</button></div><div class="micro">Last UI refresh: <span id="last-refresh">—</span></div></div>
   <div class="update-orbit"><div class="core"><div><b id="core-state">UNKNOWN</b><span>runtime channel</span></div></div></div>
 </section>
 
-<section class="section card"><div class="label">Redundant delivery path</div><h2>One approved commit · two ways to reach the PC</h2><div class="flow-grid"><div class="flow-node"><strong>GitHub main</strong><span>new code lands</span></div><div class="flow-arrow">→</div><div class="flow-node"><strong>CI + deploy-approved</strong><span>only tested SHA advances</span></div><div class="flow-arrow">⇢</div><div class="flow-node"><strong>MSC PC</strong><span>push runner or pull checker</span></div></div></section>
+<section class="section card"><div class="label">Redundant delivery path</div><h2>One approved commit · two ways to reach Tower</h2><div class="flow-grid"><div class="flow-node"><strong>GitHub main</strong><span>new code lands</span></div><div class="flow-arrow">→</div><div class="flow-node"><strong>CI + deploy-approved</strong><span>only tested SHA advances</span></div><div class="flow-arrow">⇢</div><div class="flow-node"><strong>MSC Tower</strong><span>push runner or pull checker</span></div></div></section>
 
 <section class="status-grid">
   <div class="status-card"><div class="label">Update state</div><div class="big" id="status">—</div></div>
@@ -35,12 +35,12 @@
 </section>
 
 <section class="section two">
-  <div class="card"><div class="label">Host updater telemetry</div><h2>Latest deployment/check state</h2><div class="list"><div class="item"><strong>Last deploy</strong><span id="last-deploy">—</span></div><div class="item"><strong>Health gate</strong><span id="health-url">—</span></div><div class="item"><strong>Checker detail</strong><span id="checker-detail">No host state published yet.</span></div><div class="item"><strong>State bridge</strong><span id="state-bridge">Waiting for runtime/update-state mount.</span></div></div></div>
-  <div class="card"><div class="label">Safety boundaries</div><h2>What the updater is allowed to do</h2><div class="safety"><div class="safety-item"><b>CI approved only</b><span>deploy-approved is the accepted runtime target.</span></div><div class="safety-item"><b>Hash verified</b><span>Native client builds are verified before staging and again by clients.</span></div><div class="safety-item"><b>Health + rollback</b><span>Runtime must become healthy or previous SHA is restored.</span></div><div class="safety-item"><b>Connector untouched</b><span>No connector repair/mutation in this lane.</span></div></div></div>
+  <div class="card"><div class="label">Host updater telemetry</div><h2>Latest deployment/check state</h2><div class="list"><div class="item"><strong>Last deploy</strong><span id="last-deploy">—</span></div><div class="item"><strong>Health gate</strong><span id="health-url">—</span></div><div class="item"><strong>Checker detail</strong><span id="checker-detail">No host state published yet.</span></div><div class="item"><strong>State bridge</strong><span id="state-bridge">Waiting for runtime/update-state mount.</span></div><div class="item"><strong>Connector continuity</strong><span id="connector-continuity">No continuity evidence published yet.</span></div></div></div>
+  <div class="card"><div class="label">Safety boundaries</div><h2>What the updater is allowed to do</h2><div class="safety"><div class="safety-item"><b>CI approved only</b><span>deploy-approved is the accepted runtime target.</span></div><div class="safety-item"><b>Hash verified</b><span>Native client builds are verified before staging and again by clients.</span></div><div class="safety-item"><b>Backup first</b><span>A consistent external-state backup is created before approved deployment by default.</span></div><div class="safety-item"><b>Readiness + rollback</b><span>Master, Connector, ownership, ports, and readiness must pass or previous SHA is restored.</span></div><div class="safety-item"><b>Device continuity</b><span>Previously active device IDs, fingerprints, and roles must survive the update.</span></div><div class="safety-item"><b>No trust mutation</b><span>The updater verifies Connector state but never enrolls, approves, or revokes devices.</span></div></div></div>
 </section>
 
 <section class="section"><div class="notice" id="message">Loading update state…</div></section>
-<footer>Update Center · runtime execution stays on the Windows host · client binaries are served from a read-only verified cache</footer>
+<footer>Update Center · runtime execution stays host-side on Tower · client binaries are served from a read-only verified cache</footer>
 </main>
 <script src="/assets/updates.js"></script>
 </body>

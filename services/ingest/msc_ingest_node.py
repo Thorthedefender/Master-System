@@ -18,7 +18,7 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
 from msc_ingest_store import IngestStore
-from msc_multimodal_metadata import analyze_artifact
+from msc_multimodal_metadata import analyze_artifact, modality_for
 
 
 HOST = os.getenv("MSC_INGEST_HOST", "0.0.0.0")
@@ -31,9 +31,11 @@ DB_PATH = DATA_DIR / "ingest.sqlite3"
 
 SCAN_SECONDS = max(1.0, float(os.getenv("MSC_INGEST_SCAN_SECONDS", "5")))
 SETTLE_SECONDS = max(0.0, float(os.getenv("MSC_INGEST_SETTLE_SECONDS", "3")))
+AUTO_SCAN = os.getenv("MSC_INGEST_AUTO_SCAN", "false").strip().lower() in {"1", "true", "yes", "on"}
 MAX_FILE_BYTES = int(os.getenv("MSC_INGEST_MAX_FILE_BYTES", str(512 * 1024 * 1024)))
 MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "5000"))
 MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(2 * 1024 * 1024 * 1024)))
+PREFLIGHT_STORAGE_MARGIN = max(1.0, float(os.getenv("MSC_INGEST_PREFLIGHT_STORAGE_MARGIN", "1.10")))
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
@@ -43,6 +45,248 @@ for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
 STORE = IngestStore(DB_PATH)
 SCAN_LOCK = threading.Lock()
 STOP = threading.Event()
+
+
+def ingest_limits() -> dict[str, Any]:
+    return {
+        "max_file_bytes": MAX_FILE_BYTES,
+        "max_archive_members": MAX_ARCHIVE_MEMBERS,
+        "max_unpacked_bytes": MAX_UNPACKED_BYTES,
+        "settle_seconds": SETTLE_SECONDS,
+        "auto_scan": AUTO_SCAN,
+        "preflight_storage_margin": PREFLIGHT_STORAGE_MARGIN,
+    }
+
+
+def _eligible_drop_source(source: Path) -> bool:
+    if not source.is_file() or source.is_symlink():
+        return False
+    lower = source.name.lower()
+    if lower.startswith(".") or lower.endswith((".partial", ".tmp", ".crdownload")):
+        return False
+    if lower in MANIFEST_NAMES or lower.endswith(".ingest.json"):
+        return False
+    return True
+
+
+def _storage_state(required_bytes: int) -> dict[str, Any]:
+    usage = shutil.disk_usage(DATA_DIR)
+    required_with_margin = int(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
+    return {
+        "data_total_bytes": int(usage.total),
+        "data_used_bytes": int(usage.used),
+        "data_free_bytes": int(usage.free),
+        "estimated_required_bytes": int(required_bytes),
+        "estimated_required_with_margin_bytes": required_with_margin,
+        "margin_multiplier": PREFLIGHT_STORAGE_MARGIN,
+        "sufficient": int(usage.free) >= required_with_margin,
+    }
+
+
+def preflight_source(source: Path) -> dict[str, Any]:
+    """Inspect one drop source without hashing, extracting, staging, or writing DB state."""
+    if source.parent.resolve() != DROP_DIR.resolve():
+        raise ValueError("preflight source must be a top-level file in the ingest drop directory")
+    if not _eligible_drop_source(source):
+        raise ValueError("source is not an eligible top-level ingest file")
+
+    stat_result = source.stat()
+    age_seconds = max(0.0, time.time() - stat_result.st_mtime)
+    settled = age_seconds >= SETTLE_SECONDS
+    blockers: list[str] = []
+    warnings: list[str] = []
+    is_zip = zipfile.is_zipfile(source)
+    manifest = {
+        "present": False,
+        "location": None,
+        "size_bytes": None,
+        "parseable": None,
+    }
+    archive: dict[str, Any] | None = None
+    modality_counts: dict[str, int] = {}
+    extension_counts: dict[str, int] = {}
+
+    if is_zip:
+        with zipfile.ZipFile(source) as zf:
+            infos = zf.infolist()
+            files = [info for info in infos if not info.is_dir()]
+            total_unpacked = sum(max(0, int(info.file_size)) for info in files)
+            largest = max((int(info.file_size) for info in files), default=0)
+            encrypted = 0
+            symlinks = 0
+            unsafe_paths = 0
+            oversized_members = 0
+            manifest_candidates = 0
+
+            for info in files:
+                if _is_zip_symlink(info):
+                    symlinks += 1
+                    continue
+                try:
+                    rel = _safe_relative(info.filename)
+                except ValueError:
+                    unsafe_paths += 1
+                    continue
+                if info.flag_bits & 0x1:
+                    encrypted += 1
+                if int(info.file_size) > MAX_FILE_BYTES:
+                    oversized_members += 1
+                if rel.lower() in MANIFEST_NAMES:
+                    manifest_candidates += 1
+                    if not manifest["present"]:
+                        manifest.update({
+                            "present": True,
+                            "location": rel,
+                            "size_bytes": int(info.file_size),
+                        })
+                        if int(info.file_size) <= 2 * 1024 * 1024 and not (info.flag_bits & 0x1):
+                            try:
+                                parse_manifest_bytes(zf.read(info))
+                                manifest["parseable"] = True
+                            except Exception:
+                                manifest["parseable"] = False
+                        else:
+                            manifest["parseable"] = False
+                    continue
+                suffix = PurePosixPath(rel).suffix.lower() or "(none)"
+                extension_counts[suffix] = extension_counts.get(suffix, 0) + 1
+                modality = modality_for("", rel)
+                modality_counts[modality] = modality_counts.get(modality, 0) + 1
+
+            if len(infos) > MAX_ARCHIVE_MEMBERS:
+                blockers.append(f"archive member count {len(infos)} exceeds limit {MAX_ARCHIVE_MEMBERS}")
+            if total_unpacked > MAX_UNPACKED_BYTES:
+                blockers.append(f"archive unpacked size {total_unpacked} exceeds limit {MAX_UNPACKED_BYTES}")
+            if oversized_members:
+                blockers.append(f"{oversized_members} archive member(s) exceed per-file limit {MAX_FILE_BYTES}")
+            if encrypted:
+                blockers.append(f"{encrypted} encrypted archive member(s) are not ingestible")
+            if unsafe_paths:
+                blockers.append(f"{unsafe_paths} archive member path(s) are unsafe")
+            if symlinks:
+                warnings.append(f"{symlinks} archive symlink member(s) will be skipped")
+            if manifest_candidates > 1:
+                warnings.append(f"{manifest_candidates} ingest manifest candidates found; first matching manifest is used")
+            if manifest["present"] and manifest["parseable"] is False:
+                blockers.append("ingest manifest is present but cannot be safely parsed")
+
+            ratio = (float(total_unpacked) / float(stat_result.st_size)) if stat_result.st_size else None
+            archive = {
+                "member_count": len(infos),
+                "file_member_count": len(files),
+                "total_unpacked_bytes": total_unpacked,
+                "largest_member_bytes": largest,
+                "encrypted_members": encrypted,
+                "symlink_members": symlinks,
+                "unsafe_path_members": unsafe_paths,
+                "oversized_members": oversized_members,
+                "compression_ratio": round(ratio, 3) if ratio is not None else None,
+            }
+            storage = _storage_state(stat_result.st_size + total_unpacked)
+    else:
+        sidecars = [
+            source.with_name(source.name + ".ingest.json"),
+            source.with_suffix(source.suffix + ".ingest.json") if source.suffix else source.with_name(source.name + ".ingest.json"),
+        ]
+        seen: set[Path] = set()
+        for candidate in sidecars:
+            if candidate in seen:
+                continue
+            seen.add(candidate)
+            if candidate.is_file():
+                manifest.update({
+                    "present": True,
+                    "location": candidate.name,
+                    "size_bytes": int(candidate.stat().st_size),
+                })
+                try:
+                    parse_manifest_bytes(candidate.read_bytes())
+                    manifest["parseable"] = True
+                except Exception:
+                    manifest["parseable"] = False
+                break
+        if stat_result.st_size > MAX_FILE_BYTES:
+            blockers.append(f"source size {stat_result.st_size} exceeds direct-file limit {MAX_FILE_BYTES}")
+        if manifest["present"] and manifest["parseable"] is False:
+            blockers.append("sidecar ingest manifest is present but cannot be parsed")
+        suffix = source.suffix.lower() or "(none)"
+        extension_counts[suffix] = 1
+        modality_counts[modality_for("", source.name)] = 1
+        # Regular files are materialized into staging and then source-archived.
+        storage = _storage_state(stat_result.st_size * 2)
+
+    if not settled:
+        warnings.append(
+            f"source is still within the settle window ({age_seconds:.1f}s < {SETTLE_SECONDS:.1f}s)"
+        )
+    if not storage["sufficient"]:
+        blockers.append(
+            "insufficient free space in ingest data storage for staged data + source archive + safety margin"
+        )
+
+    return {
+        "ok": True,
+        "schema": "MSC-INGEST-PREFLIGHT-1.0",
+        "source": {
+            "name": source.name,
+            "size_bytes": int(stat_result.st_size),
+            "modified_at_epoch": float(stat_result.st_mtime),
+            "age_seconds": round(age_seconds, 3),
+            "settled": settled,
+            "container": "zip" if is_zip else "single-file",
+        },
+        "accepted": not blockers,
+        "blockers": blockers,
+        "warnings": warnings,
+        "limits": ingest_limits(),
+        "storage": storage,
+        "manifest": manifest,
+        "archive": archive,
+        "extension_counts": dict(sorted(extension_counts.items())),
+        "modality_counts": dict(sorted(modality_counts.items())),
+        "side_effects": {
+            "source_hashed": False,
+            "archive_extracted": False,
+            "staging_written": False,
+            "database_written": False,
+            "authoritative_write_performed": False,
+        },
+    }
+
+
+def preflight_drop(source_name: str | None = None) -> dict[str, Any]:
+    if source_name is not None:
+        name = str(source_name).strip()
+        if not name or Path(name).name != name:
+            raise ValueError("source must be a top-level drop filename")
+        source = DROP_DIR / name
+        if not source.exists():
+            raise FileNotFoundError(name)
+        items = [preflight_source(source)]
+    else:
+        items = [
+            preflight_source(source)
+            for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower())
+            if _eligible_drop_source(source)
+        ]
+    return {
+        "ok": True,
+        "schema": "MSC-INGEST-DROP-PREFLIGHT-1.0",
+        "accepted": all(item["accepted"] for item in items),
+        "summary": {
+            "sources": len(items),
+            "accepted": sum(1 for item in items if item["accepted"]),
+            "blocked": sum(1 for item in items if not item["accepted"]),
+            "warnings": sum(len(item["warnings"]) for item in items),
+        },
+        "limits": ingest_limits(),
+        "sources": items,
+        "side_effects": {
+            "scan_started": False,
+            "staging_written": False,
+            "database_written": False,
+        },
+    }
 
 
 def sha256_file(path: Path) -> str:
@@ -372,8 +616,9 @@ def process_source(source: Path) -> dict[str, Any]:
     stat_result = source.stat()
     if not source.is_file():
         raise ValueError("source must be a regular file")
-    if stat_result.st_size > MAX_FILE_BYTES and not zipfile.is_zipfile(source):
-        raise ValueError(f"source exceeds direct-file size limit: {stat_result.st_size}")
+    preflight = preflight_source(source)
+    if not preflight["accepted"]:
+        raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
     source_sha = sha256_file(source)
     existing = STORE.job_by_sha(source_sha)
@@ -449,12 +694,7 @@ def scan_drop() -> dict[str, Any]:
         errors: list[dict[str, str]] = []
         now = time.time()
         for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower()):
-            if not source.is_file():
-                continue
-            lower = source.name.lower()
-            if lower.startswith(".") or lower.endswith((".partial", ".tmp", ".crdownload")):
-                continue
-            if lower in MANIFEST_NAMES or lower.endswith(".ingest.json"):
+            if not _eligible_drop_source(source):
                 continue
             try:
                 st = source.stat()
@@ -535,6 +775,7 @@ class Handler(BaseHTTPRequestHandler):
                     "drop_dir": str(DROP_DIR),
                     "data_dir": str(DATA_DIR),
                     "queue": STORE.queue_counts(),
+                    "limits": ingest_limits(),
                     "authoritative_writes": False,
                 },
             )
@@ -549,8 +790,19 @@ class Handler(BaseHTTPRequestHandler):
                     "drop_dir": str(DROP_DIR),
                     "staging_dir": str(STAGE_DIR),
                     "mode": "STAGE_ONLY",
+                    "limits": ingest_limits(),
                 },
             )
+            return
+
+        if path == "/api/ingest/preflight":
+            source_name = query.get("source", [None])[0]
+            try:
+                self._send(HTTPStatus.OK, preflight_drop(source_name))
+            except FileNotFoundError as exc:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found", "source": str(exc)})
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "preflight_failed", "detail": str(exc)})
             return
 
         if path == "/api/ingest/jobs":
@@ -641,15 +893,16 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
 
-    scanner = ScannerThread()
-    scanner.start()
+    scanner = ScannerThread() if AUTO_SCAN else None
+    if scanner is not None:
+        scanner.start()
 
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     server.timeout = 1
     print(
         f"MSC Ingest Node 0.1 listening on http://{HOST}:{PORT} "
-        f"drop={DROP_DIR} data={DATA_DIR}",
+        f"drop={DROP_DIR} data={DATA_DIR} auto_scan={AUTO_SCAN}",
         flush=True,
     )
     try:
@@ -658,7 +911,8 @@ def main() -> None:
     finally:
         server.server_close()
         STOP.set()
-        scanner.join(timeout=2)
+        if scanner is not None:
+            scanner.join(timeout=2)
 
 
 if __name__ == "__main__":

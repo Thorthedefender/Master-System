@@ -1,13 +1,13 @@
 {
-  "schema_version": "1.1.0",
-  "slice": "msc-ingest-v0.4",
+  "schema_version": "2.0.0",
+  "slice": "msc-ingest-v0.5-mass-preflight",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
   "status": "implemented",
   "visibility": "private_owner_developer_only",
   "scope": "platform_level",
-  "page_role": "functional ingest file intake, review, and downstream handoff surface",
-  "parent_route": "/master",
+  "page_role": "functional owner-triggered ingest intake, non-destructive preflight, review, and downstream handoff surface",
+  "parent_route": "/master/dashboard",
   "classification": "MY_EYES_ONLY",
   "public_facing": false,
   "runtime": {
@@ -18,12 +18,22 @@
     "api_prefix": "/api/ingest",
     "upstream_env": "MASTER_INGEST_URL",
     "default_upstream": "http://msc-ingest-node:8085",
-    "default_browser_upload_limit_bytes": 67108864
+    "default_browser_upload_limit_bytes": 67108864,
+    "preflight_api": "/api/ingest/preflight",
+    "default_drop_auto_scan": false,
+    "default_limits": {
+      "max_file_bytes": 536870912,
+      "max_archive_members": 5000,
+      "max_unpacked_bytes": 2147483648,
+      "preflight_storage_margin": 1.1
+    }
   },
   "interactions": [
+    "preflight watched ingest drop without staging or database writes",
+    "inspect archive member counts, unpacked size, unsafe/encrypted members, modalities, manifest status, and storage requirement",
+    "explicitly scan watched ingest drop after preflight",
     "drag and drop project export files into ingest",
     "choose multiple local files for ingest upload",
-    "scan watched ingest drop",
     "inspect source jobs and artifacts",
     "approve staged handoff",
     "reroute staged artifact",
@@ -44,6 +54,13 @@
     "no upload directly mutates a destination store"
   ],
   "safety_boundary": [
+    "Watched-drop auto-scan is disabled by default on Unraid; scanning is an explicit owner action",
+    "Preflight performs no full-source hash, archive extraction, staging write, or ingest database write",
+    "Process-source repeats preflight safety checks before hashing or staging",
+    "Archive path traversal and encrypted members block ingest",
+    "Archive symlinks are reported and skipped",
+    "Per-file, archive-member, total-unpacked, and free-storage limits fail closed",
+    "Source archives and original classification are preserved",
     "No direct writes to downstream SQLite databases",
     "No shared downstream database volumes",
     "Destination APIs must be explicitly configured",
@@ -52,6 +69,6 @@
     "Artifact bytes are SHA-256 verified immediately before dispatch",
     "Successful delivery requires a destination receipt",
     "Repeated dispatch of an already delivered approval is idempotent",
-    "Browser uploads pass through the same staging and review pipeline as watched drop files"
+    "Browser uploads pass through the same preflight, staging, and review pipeline as watched drop files"
   ]
 }

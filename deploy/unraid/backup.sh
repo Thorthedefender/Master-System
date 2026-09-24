@@ -19,10 +19,15 @@ MSC_BACKUP_ROOT="${MSC_BACKUP_ROOT:-/mnt/user/backups/msc}"
 mkdir -p "$MSC_BACKUP_ROOT"
 [[ -d "$MSC_DATA_ROOT" ]] || { echo "MSC data root does not exist: $MSC_DATA_ROOT" >&2; exit 1; }
 
-compose=(docker compose --env-file "$ENV_FILE" -f "$COMPOSE_FILE")
+PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
+compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
 remote_was_running=false
+public_edge_was_running=false
 if [[ -n "$("${compose[@]}" --profile remote ps -q msc-remote-access 2>/dev/null || true)" ]]; then
   remote_was_running=true
+fi
+if [[ -n "$("${compose[@]}" --profile public-edge ps -q msc-public-edge 2>/dev/null || true)" ]]; then
+  public_edge_was_running=true
 fi
 
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -30,16 +35,19 @@ archive="$MSC_BACKUP_ROOT/msc-state-$stamp.tar.gz"
 manifest="$MSC_BACKUP_ROOT/msc-state-$stamp.sha256"
 
 restore_stack() {
-  "${compose[@]}" up -d master-system >/dev/null 2>&1 || true
+  "${compose[@]}" up -d >/dev/null 2>&1 || true
   if $remote_was_running; then
     "${compose[@]}" --profile remote up -d msc-remote-access >/dev/null 2>&1 || true
+  fi
+  if $public_edge_was_running; then
+    "${compose[@]}" --profile public-edge up -d msc-public-edge >/dev/null 2>&1 || true
   fi
 }
 trap restore_stack EXIT
 
 # A short stop gives SQLite/WAL files and Tailscale state a consistent snapshot.
 # We stop containers, never delete them or their persistent directories.
-"${compose[@]}" --profile remote stop >/dev/null
+"${compose[@]}" --profile remote --profile public-edge stop >/dev/null
 
 tar -C "$(dirname "$MSC_DATA_ROOT")" -czf "$archive" "$(basename "$MSC_DATA_ROOT")"
 sha256sum "$archive" > "$manifest"

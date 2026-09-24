@@ -44,6 +44,8 @@ for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
 
 STORE = IngestStore(DB_PATH)
 SCAN_LOCK = threading.Lock()
+SCAN_TASK_LOCK = threading.Lock()
+SCAN_TASKS: dict[str, dict[str, Any]] = {}
 STOP = threading.Event()
 
 
@@ -684,19 +686,37 @@ def process_source(source: Path) -> dict[str, Any]:
         raise
 
 
-def scan_drop() -> dict[str, Any]:
+def _scan_sources(source_name: str | None = None) -> list[Path]:
+    if source_name is not None:
+        name = str(source_name).strip()
+        if not name or Path(name).name != name:
+            raise ValueError("source must be a top-level drop filename")
+        source = DROP_DIR / name
+        if not source.exists():
+            raise FileNotFoundError(name)
+        if not _eligible_drop_source(source):
+            raise ValueError("source is not an eligible top-level ingest file")
+        return [source]
+    return [
+        source
+        for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower())
+        if _eligible_drop_source(source)
+    ]
+
+
+def scan_drop(source_name: str | None = None) -> dict[str, Any]:
     if not SCAN_LOCK.acquire(blocking=False):
-        return {"ok": True, "scan": "already_running", "processed": [], "errors": []}
+        return {"ok": False, "scan": "already_running", "processed": [], "errors": []}
     try:
         processed: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
+        skipped: list[dict[str, str]] = []
         now = time.time()
-        for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower()):
-            if not _eligible_drop_source(source):
-                continue
+        for source in _scan_sources(source_name):
             try:
                 st = source.stat()
                 if now - st.st_mtime < SETTLE_SECONDS:
+                    skipped.append({"source": source.name, "reason": "settle_window"})
                     continue
                 result = process_source(source)
                 processed.append(
@@ -708,9 +728,98 @@ def scan_drop() -> dict[str, Any]:
                 )
             except Exception as exc:
                 errors.append({"source": source.name, "error": str(exc)})
-        return {"ok": not errors, "processed": processed, "errors": errors}
+        return {
+            "ok": not errors,
+            "scan": "completed",
+            "source_filter": source_name,
+            "processed": processed,
+            "skipped": skipped,
+            "errors": errors,
+        }
     finally:
         SCAN_LOCK.release()
+
+
+def _scan_task_public(task: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "task_id": task["task_id"],
+        "status": task["status"],
+        "source": task.get("source"),
+        "created_at_epoch": task["created_at_epoch"],
+        "started_at_epoch": task.get("started_at_epoch"),
+        "finished_at_epoch": task.get("finished_at_epoch"),
+        "result": task.get("result"),
+        "error": task.get("error"),
+    }
+
+
+def list_scan_tasks(limit: int = 20) -> list[dict[str, Any]]:
+    limit = max(1, min(int(limit), 100))
+    with SCAN_TASK_LOCK:
+        tasks = sorted(
+            SCAN_TASKS.values(),
+            key=lambda item: item["created_at_epoch"],
+            reverse=True,
+        )[:limit]
+        return [_scan_task_public(task) for task in tasks]
+
+
+def get_scan_task(task_id: str) -> dict[str, Any] | None:
+    with SCAN_TASK_LOCK:
+        task = SCAN_TASKS.get(task_id)
+        return _scan_task_public(task) if task else None
+
+
+def start_scan_task(source_name: str | None = None) -> dict[str, Any]:
+    # Validate the requested source synchronously so bad names return immediately.
+    _scan_sources(source_name)
+    if SCAN_LOCK.locked():
+        raise RuntimeError("an ingest scan is already running")
+    with SCAN_TASK_LOCK:
+        if any(task["status"] in {"queued", "running"} for task in SCAN_TASKS.values()):
+            raise RuntimeError("an ingest scan task is already running")
+        task_id = "scan_" + uuid.uuid4().hex
+        task = {
+            "task_id": task_id,
+            "status": "queued",
+            "source": source_name,
+            "created_at_epoch": time.time(),
+            "started_at_epoch": None,
+            "finished_at_epoch": None,
+            "result": None,
+            "error": None,
+        }
+        SCAN_TASKS[task_id] = task
+        if len(SCAN_TASKS) > 100:
+            old_ids = [
+                item["task_id"]
+                for item in sorted(SCAN_TASKS.values(), key=lambda x: x["created_at_epoch"])[:-100]
+                if item["status"] not in {"queued", "running"}
+            ]
+            for old_id in old_ids:
+                SCAN_TASKS.pop(old_id, None)
+
+    def worker() -> None:
+        with SCAN_TASK_LOCK:
+            task["status"] = "running"
+            task["started_at_epoch"] = time.time()
+        try:
+            result = scan_drop(source_name)
+            with SCAN_TASK_LOCK:
+                task["result"] = result
+                task["status"] = "completed" if result.get("ok") else "failed"
+                if not result.get("ok"):
+                    task["error"] = "scan completed with errors"
+        except Exception as exc:
+            with SCAN_TASK_LOCK:
+                task["status"] = "failed"
+                task["error"] = str(exc)
+        finally:
+            with SCAN_TASK_LOCK:
+                task["finished_at_epoch"] = time.time()
+
+    threading.Thread(target=worker, name=f"msc-ingest-{task_id}", daemon=True).start()
+    return _scan_task_public(task)
 
 
 class ScannerThread(threading.Thread):
@@ -803,6 +912,23 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "preflight_failed", "detail": str(exc)})
             return
 
+        if path == "/api/ingest/scan-tasks":
+            try:
+                limit = int(query.get("limit", ["20"])[0])
+            except ValueError:
+                limit = 20
+            self._send(HTTPStatus.OK, {"ok": True, "tasks": list_scan_tasks(limit)})
+            return
+
+        if path.startswith("/api/ingest/scan-tasks/"):
+            task_id = path.rsplit("/", 1)[-1]
+            task = get_scan_task(task_id)
+            if task is None:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "scan_task_not_found"})
+            else:
+                self._send(HTTPStatus.OK, {"ok": True, "task": task})
+            return
+
         if path == "/api/ingest/jobs":
             status = query.get("status", [None])[0]
             try:
@@ -838,7 +964,24 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/ingest/scan":
-            self._send(HTTPStatus.OK, scan_drop())
+            source_name = body.get("source")
+            if source_name is not None:
+                source_name = str(source_name).strip() or None
+            if bool(body.get("async")):
+                try:
+                    task = start_scan_task(source_name)
+                    self._send(HTTPStatus.ACCEPTED, {"ok": True, "task": task})
+                except FileNotFoundError as exc:
+                    self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found", "source": str(exc)})
+                except (RuntimeError, ValueError) as exc:
+                    self._send(HTTPStatus.CONFLICT, {"ok": False, "error": "scan_not_started", "detail": str(exc)})
+                return
+            try:
+                self._send(HTTPStatus.OK, scan_drop(source_name))
+            except FileNotFoundError as exc:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found", "source": str(exc)})
+            except ValueError as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "scan_invalid", "detail": str(exc)})
             return
 
         parts = [p for p in path.split("/") if p]

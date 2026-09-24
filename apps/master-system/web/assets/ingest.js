@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
-    mode: 'fixture', summary: {}, jobs: [], events: [], adapters: [], ready: [], deliveries: [],
+    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [],
     selectedJob: null, selectedArtifact: null
   };
 
@@ -80,6 +80,7 @@
       request(`${API}/deliveries?limit=100`)
     ]);
     state.summary = summary.queue || {};
+    state.limits = summary.limits || {};
     state.jobs = jobs.jobs || [];
     state.adapters = adapters.adapters || [];
     state.ready = ready.envelopes || [];
@@ -92,6 +93,7 @@
   async function loadFixture() {
     const fixture = await request(FIXTURE);
     state.summary = fixture.summary || {};
+    state.limits = fixture.limits || {};
     state.jobs = fixture.jobs || [];
     state.events = fixture.events || [];
     state.adapters = fixture.adapters || fallbackAdapters();
@@ -115,6 +117,53 @@
   function n(...keys) {
     for (const key of keys) if (state.summary[key] !== undefined) return Number(state.summary[key]) || 0;
     return 0;
+  }
+
+  function fmtBytes(value) {
+    const n=Number(value||0);
+    if(!Number.isFinite(n)||n<0)return '—';
+    const units=['B','KiB','MiB','GiB','TiB'];let x=n,i=0;
+    while(x>=1024&&i<units.length-1){x/=1024;i++}
+    return `${x.toFixed(i===0?0:x>=100?0:x>=10?1:2)} ${units[i]}`;
+  }
+
+  function renderPreflight() {
+    const auto=Boolean(state.limits?.auto_scan);
+    $('autoscan-state').textContent=auto?'AUTO-SCAN ON':'AUTO-SCAN OFF · OWNER TRIGGERED';
+    $('autoscan-state').className=`badge ${auto?'warn':'good'}`;
+    const data=state.preflight;
+    if(!data){
+      const l=state.limits||{};
+      $('preflight-summary').innerHTML=state.mode==='live'
+        ? `Ready for preflight · per-file ${fmtBytes(l.max_file_bytes)} · archive ${l.max_archive_members??'—'} members / ${fmtBytes(l.max_unpacked_bytes)} unpacked · storage margin ×${l.preflight_storage_margin??'—'}.`
+        : 'Preflight requires the live ingest API.';
+      $('preflight-list').innerHTML='';
+      return;
+    }
+    const s=data.summary||{};
+    $('preflight-summary').innerHTML=`<b class="${s.blocked?'bad':'good'}">${s.sources||0} source(s) · ${s.accepted||0} ready · ${s.blocked||0} blocked</b> · ${s.warnings||0} warning(s). No staging or DB writes were performed.`;
+    $('preflight-list').innerHTML=(data.sources||[]).length?(data.sources||[]).map(item=>{
+      const src=item.source||{},arc=item.archive||{},storage=item.storage||{};
+      const blockers=(item.blockers||[]).map(x=>`<small class="bad">BLOCKER · ${esc(x)}</small>`).join('');
+      const warnings=(item.warnings||[]).map(x=>`<small class="warn">WARN · ${esc(x)}</small>`).join('');
+      const archive=src.container==='zip'
+        ? `<span>ZIP · ${arc.member_count??0} members · ${fmtBytes(arc.total_unpacked_bytes)} unpacked · largest ${fmtBytes(arc.largest_member_bytes)} · ratio ${arc.compression_ratio??'—'}×</span>`
+        : `<span>single file · ${fmtBytes(src.size_bytes)}</span>`;
+      const mods=Object.entries(item.modality_counts||{}).map(([k,v])=>`${k}=${v}`).join(' · ')||'no modality count';
+      return `<div class="preflight-source ${item.accepted?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${item.manifest?.present?(item.manifest?.parseable?'present + valid':'present + invalid'):'not found'} · settled ${src.settled?'yes':'no'} · <b class="${item.accepted?'good':'bad'}">${item.accepted?'READY TO SCAN':'BLOCKED'}</b></small>${blockers}${warnings}</div>`;
+    }).join(''):'<div class="notice">No eligible top-level files are currently in the watched drop directory.</div>';
+  }
+
+  async function preflightDrop() {
+    if(state.mode!=='live'){setStatus('Preflight requires the live ingest API.');return}
+    $('preflight-summary').textContent='Inspecting drop sources without staging…';
+    try{
+      state.preflight=await request(`${API}/preflight`);
+      renderPreflight();
+      setStatus(state.preflight.accepted?'Preflight passed. Review the report, then Scan drop when ready.':'Preflight found blockers. Nothing was staged.');
+    }catch(e){
+      state.preflight=null;renderPreflight();setStatus(`Preflight failed: ${e.message}`);
+    }
   }
 
   function renderCounts() {
@@ -270,7 +319,7 @@
     $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
   }
 
-  function renderAll() { renderCounts(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+  function renderAll() { renderCounts(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
 
   async function review(action) {
     const a=state.selectedArtifact; if (!a) return;
@@ -308,7 +357,8 @@
   }
 
   $('refresh').onclick=()=>refresh();
-  $('scan').onclick=async()=>{try{const r=await post(`${API}/scan`,{});setStatus(`Scan complete · ${r.processed?.length || 0} processed.`);await refresh();}catch(e){setStatus(`Scan failed: ${e.message}`)}};
+  $('preflight').onclick=()=>preflightDrop();
+  $('scan').onclick=async()=>{try{const r=await post(`${API}/scan`,{});setStatus(`Scan complete · ${r.processed?.length || 0} processed · ${r.errors?.length || 0} errors.`);state.preflight=null;await refresh();}catch(e){setStatus(`Scan failed: ${e.message}`)}};
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');
   $('validate').onclick=()=>handoff('validate'); $('dispatch').onclick=()=>handoff('dispatch');
 

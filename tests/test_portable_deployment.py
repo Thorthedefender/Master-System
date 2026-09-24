@@ -75,6 +75,20 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn('"$MSC_MIGRATION_SOURCE_ROOT"', bootstrap)
         self.assertIn("migration source directory exists for read-only Master discovery", readiness)
 
+    def test_linux_updater_preserves_connector_enrollment_and_backs_up_state(self):
+        deploy = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(encoding="utf-8")
+        backup = (ROOT / "deploy" / "unraid" / "backup.sh").read_text(encoding="utf-8")
+        self.assertIn("pre-update-connector.json", deploy)
+        self.assertIn("post-update-connector.json", deploy)
+        self.assertIn("connector-continuity.json", deploy)
+        self.assertIn("MSC_UPDATE_BACKUP_BEFORE_DEPLOY", deploy)
+        self.assertIn("deploy/unraid/backup.sh", deploy)
+        self.assertIn("deploy/unraid/readiness.sh", deploy)
+        self.assertIn("fingerprint_sha256", deploy)
+        self.assertIn("device_id", deploy)
+        self.assertIn('"${compose[@]}" up -d', backup)
+        self.assertIn("--profile remote --profile public-edge stop", backup)
+
     def test_caddy_public_edge_proxies_only_connector(self):
         text = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
         self.assertIn("reverse_proxy msc-secure-connector:8443", text)

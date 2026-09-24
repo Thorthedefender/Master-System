@@ -80,6 +80,28 @@ class UpdateCenterTests(unittest.TestCase):
         self.assertTrue(payload["safety"]["rollback"])
         self.assertFalse(payload["safety"]["connector_mutation"])
 
+    def test_reports_connector_continuity_and_backup_safety_gates(self) -> None:
+        (server_integrated.UPDATE_STATE_DIR / "connector-continuity.json").write_text(
+            json.dumps(
+                {
+                    "ok": True,
+                    "before_active": 2,
+                    "after_active": 2,
+                    "missing": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        payload = server_integrated._update_status_payload()
+        self.assertTrue(payload["connector_continuity"]["ok"])
+        self.assertTrue(payload["runtime"]["connector_continuity_verified"])
+        self.assertEqual(payload["runtime"]["active_devices_before"], 2)
+        self.assertEqual(payload["runtime"]["active_devices_after"], 2)
+        self.assertTrue(payload["safety"]["pre_update_backup"])
+        self.assertTrue(payload["safety"]["connector_continuity_gate"])
+        self.assertTrue(payload["safety"]["post_deploy_readiness_gate"])
+        self.assertFalse(payload["safety"]["connector_mutation"])
+
     def test_staged_client_artifact_is_reported(self) -> None:
         target = server_integrated.UPDATE_CACHE_DIR / "desktop"
         target.mkdir()

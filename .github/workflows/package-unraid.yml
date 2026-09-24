@@ -1,0 +1,116 @@
+name: Package Unraid v1.4.0
+
+on:
+  push:
+    branches:
+      - msc-next-round-v03
+      - main
+    paths:
+      - '.github/workflows/package-unraid.yml'
+      - 'deploy/unraid/**'
+      - 'ops/auto-update/**'
+      - 'config/msc-update-manifest.json'
+      - '.gitignore'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout package source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate Unraid deployment and updater scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x deploy/unraid/*.sh ops/auto-update/*.sh
+          for script in \
+            deploy/unraid/bootstrap.sh \
+            deploy/unraid/backup.sh \
+            deploy/unraid/update-check.sh \
+            deploy/unraid/updater-bootstrap.sh \
+            deploy/unraid/connector-admin.sh \
+            deploy/unraid/readiness.sh \
+            ops/auto-update/deploy-main.sh \
+            ops/auto-update/check-main.sh
+          do
+            bash -n "$script"
+          done
+          MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only
+          MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/readiness.sh --validate-only
+          bash deploy/unraid/updater-bootstrap.sh --validate-only
+          bash ops/auto-update/deploy-main.sh --validate-only
+          bash ops/auto-update/check-main.sh --validate-only
+
+      - name: Build install package
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="1.4.0"
+          SHA="$GITHUB_SHA"
+          PKG="${RUNNER_TEMP}/MSC-Unraid-v${VERSION}"
+          mkdir -p "$PKG"
+          git archive "$SHA" | tar -x -C "$PKG"
+
+          cat > "$PKG/SOURCE-COMMIT.txt" <<EOF
+          $SHA
+          EOF
+
+          cat > "$PKG/INSTALL-UNRAID.txt" <<EOF
+          MSC Unraid v${VERSION}
+          Source baseline: main @ ${SHA}
+
+          FRESH INSTALL
+          -------------
+          1. Copy/extract this package onto the Unraid server.
+          2. Open a terminal in this package directory.
+          3. cd deploy/unraid
+          4. cp .env.example .env
+          5. Edit .env for the Unraid paths and LAN URL.
+          6. chmod +x *.sh
+          7. ./bootstrap.sh
+          8. ./readiness.sh
+
+          UPDATER ENABLEMENT FOR A PACKAGE INSTALL
+          ----------------------------------------
+          Package archives intentionally do not contain .git metadata.
+          The updater requires read-only access to the private MSC repository.
+          After configuring a Git credential helper or SSH deploy key for that
+          repository, run:
+
+              ./updater-bootstrap.sh
+
+          The bootstrap verifies this package against the exact source commit
+          before creating Git metadata. It does not store a credential itself.
+
+          SECURITY / STATE BOUNDARY
+          -------------------------
+          Master is not directly published; Secure Connector is the trust boundary.
+          Runtime state stays under MSC_DATA_ROOT outside the repository.
+          Pre-update backups are enabled by default.
+          Updates verify Master + Connector health, Unraid readiness, and enrolled
+          device ID/fingerprint/role continuity before accepting a new runtime.
+          Public Caddy exposure remains opt-in.
+          EOF
+
+          (
+            cd "$PKG"
+            find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+          )
+
+      - name: Upload Unraid installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: MSC-Unraid-v1.4.0
+          path: ${{ runner.temp }}/MSC-Unraid-v1.4.0
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30

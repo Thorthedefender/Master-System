@@ -1,6 +1,9 @@
 from __future__ import annotations
 
 import base64
+import http.client
+import json
+import threading
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +11,8 @@ from pathlib import Path
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
-from services.connector.msc_secure_connector_service import ConnectorStore, capabilities_for_role
+from services.connector.msc_secure_connector_service import ConnectorStore, H, capabilities_for_role
+from services.connector.msc_secure_connector import ConnectorServer
 
 
 def b64e(value: bytes) -> str:
@@ -116,6 +120,68 @@ class SecureConnectorTests(unittest.TestCase):
         self.assertNotIn("connector.admin", mobile)
         self.assertEqual(viewer, ["msc.read", "notifications.read", "notifications.ack"])
         self.assertEqual(unknown, [])
+
+    def test_public_https_edge_denies_enrollment_but_allows_enrolled_key_auth(self):
+        server = ConnectorServer(("127.0.0.1", 0), H, self.store)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = server.server_address
+
+        def request(path, body):
+            conn = http.client.HTTPConnection(host, port, timeout=5)
+            raw = json.dumps(body).encode("utf-8")
+            conn.request("POST", path, body=raw, headers={
+                "Content-Type": "application/json",
+                "X-MSC-Remote-Edge": "public-https",
+                "X-Forwarded-Proto": "https",
+            })
+            response = conn.getresponse()
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+            status = response.status
+            conn.close()
+            return status, payload
+
+        try:
+            issued = self.store.issue_enrollment(label="remote denied", requested_role="owner_admin")
+            status, denied = request("/api/connector/enroll/request", {
+                "enrollment_token": issued["enrollment_token"],
+                "device_name": "Remote New Device",
+                "device_class": "desktop",
+                "algorithm": "ecdsa-p256-sha256",
+                "public_key_spki_b64": b64e(self.public_der),
+            })
+            self.assertEqual(status, 403)
+            self.assertEqual(denied["error"], "remote_enrollment_disabled")
+
+            # Enroll/approve the same key through the trusted local path.
+            local = self.store.request_enrollment(
+                token=issued["enrollment_token"],
+                device_name="Already Enrolled",
+                device_class="desktop",
+                algorithm="ecdsa-p256-sha256",
+                public_key_spki_b64=b64e(self.public_der),
+            )
+            device_id = local["device"]["device_id"]
+            self.store.approve_device(device_id, "owner_admin")
+            self.store.bind_device_person(device_id, "person-owner")
+
+            status, challenge = request("/api/connector/auth/challenge", {"device_id": device_id})
+            self.assertEqual(status, 200)
+            signature = self.private_key.sign(
+                challenge["message"].encode("utf-8"), ec.ECDSA(hashes.SHA256())
+            )
+            status, verified = request("/api/connector/auth/verify", {
+                "challenge_id": challenge["challenge_id"],
+                "signature_b64": b64e(signature),
+            })
+            self.assertEqual(status, 200)
+            self.assertTrue(verified["ok"])
+            self.assertEqual(verified["device"]["person_id"], "person-owner")
+            self.assertTrue(verified["native_session_token"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
 
     def test_device_person_binding_flows_into_authenticated_sessions(self):
         device_id = self.enroll()

@@ -4,10 +4,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_SHA="${GITHUB_SHA:-}"
 VALIDATE_ONLY=false
+EXERCISE_ROLLBACK=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --target-sha) TARGET_SHA="${2:-}"; shift 2 ;;
+    --exercise-rollback) EXERCISE_ROLLBACK=true; shift ;;
     --validate-only) VALIDATE_ONLY=true; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -155,6 +157,7 @@ fi
 PREVIOUS_SHA="$(git rev-parse HEAD)"
 PRE_CONNECTOR_SNAPSHOT="$STATE_ROOT/pre-update-connector.json"
 POST_CONNECTOR_SNAPSHOT="$STATE_ROOT/post-update-connector.json"
+ROLLBACK_CONNECTOR_SNAPSHOT="$STATE_ROOT/rollback-test-connector.json"
 BACKUP_RECEIPT="$STATE_ROOT/pre-update-backup.txt"
 
 if health_ok 5; then
@@ -183,6 +186,10 @@ TARGET="${TARGET_SHA:-$APPROVED_SHA}"
 
 [[ "$TARGET" == "$APPROVED_SHA" ]] || { echo "Refusing deploy: target $TARGET is not current CI-approved commit $APPROVED_SHA." >&2; exit 1; }
 git merge-base --is-ancestor "$TARGET" origin/main || { echo "Refusing deploy: approved commit is not contained in origin/main." >&2; exit 1; }
+if $EXERCISE_ROLLBACK && [[ "$TARGET" == "$PREVIOUS_SHA" ]]; then
+  echo "Rollback exercise refused: approved target is already the deployed SHA." >&2
+  exit 1
+fi
 
 REMOTE_RUNNING=false
 PUBLIC_EDGE_RUNNING=false
@@ -219,6 +226,29 @@ if deploy_stack && health_ok 45 && readiness_ok; then
   if ! connector_snapshot "$POST_CONNECTOR_SNAPSHOT"; then
     echo "Deployment failed: unable to capture post-update Connector device state." >&2
   elif connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$POST_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/connector-continuity.json"; then
+    if $EXERCISE_ROLLBACK; then
+      write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_TARGET_VALIDATED"
+      echo "Approved target is healthy and continuity passed. Exercising explicit rollback to $PREVIOUS_SHA..."
+      git reset --hard "$PREVIOUS_SHA"
+      [[ "$(git rev-parse HEAD)" == "$PREVIOUS_SHA" ]] || {
+        write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_CHECKOUT_FAILED"
+        echo "CRITICAL: rollback exercise could not restore previous code SHA." >&2
+        exit 2
+      }
+      "${compose[@]}" config >/dev/null
+      if deploy_stack && health_ok 45 && readiness_ok \
+        && connector_snapshot "$ROLLBACK_CONNECTOR_SNAPSHOT" \
+        && connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$ROLLBACK_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/rollback-test-continuity.json"; then
+        write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_TEST_PASSED"
+        echo "MSC rollback exercise passed: $TARGET -> $PREVIOUS_SHA"
+        echo "Existing enrolled-device continuity verified after rollback."
+        echo "The previous runtime is intentionally left active. Run the normal updater again to advance to $TARGET."
+        exit 0
+      fi
+      write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_TEST_FAILED"
+      echo "CRITICAL: approved target validated, but explicit rollback exercise did not return the previous runtime healthy." >&2
+      exit 2
+    fi
     write_state "$TARGET" "$COMPOSE_FILE" "CURRENT"
     echo "MSC Linux auto-update complete: $TARGET"
     echo "Connector enrollment continuity verified."

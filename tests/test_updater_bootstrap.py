@@ -107,6 +107,34 @@ class UpdaterBootstrapTests(unittest.TestCase):
         self.assertEqual(status, "")
         self.assertIn("MSC updater bootstrap complete", result.stdout)
 
+    def test_external_bootstrap_script_can_convert_legacy_package_root(self):
+        package = self.make_package()
+        external = self.root / "updater-bootstrap-external.sh"
+        shutil.copy2(package / SCRIPT_REL, external)
+        result = subprocess.run(
+            [
+                "bash",
+                str(external),
+                "--root",
+                str(package),
+                "--remote-url",
+                self.remote.as_uri(),
+                "--baseline-sha",
+                self.baseline,
+            ],
+            cwd=self.root,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((package / ".git").is_dir())
+        head = subprocess.check_output(
+            ["git", "-C", str(package), "rev-parse", "HEAD"], text=True
+        ).strip()
+        self.assertEqual(head, self.baseline)
+        self.assertIn(f"Deployment root:   {package}", result.stdout)
+
     def test_dirty_package_is_rejected_and_partial_git_metadata_removed(self):
         package = self.make_package(dirty=True)
         result = self.run_bootstrap(package)

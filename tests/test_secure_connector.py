@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
+import sqlite3
 import threading
 import tempfile
 import unittest
@@ -59,6 +60,35 @@ class SecureConnectorTests(unittest.TestCase):
             challenge["challenge_id"], b64e(signature), "127.0.0.1"
         )
         return challenge, verified
+
+    def test_person_binding_schema_preserves_v13_devices_table_rollback_shape(self):
+        db_path = Path(self.tmp.name) / "connector.sqlite3"
+        with sqlite3.connect(db_path) as con:
+            columns = [row[1] for row in con.execute("PRAGMA table_info(devices)").fetchall()]
+            self.assertEqual(columns, [
+                "device_id", "device_name", "device_class", "algorithm",
+                "public_key_spki_b64", "fingerprint_sha256", "role", "status",
+                "enrollment_label", "created_at", "approved_at", "revoked_at",
+                "last_seen_at",
+            ])
+            self.assertNotIn("person_id", columns)
+            tables = {row[0] for row in con.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'"
+            ).fetchall()}
+            self.assertIn("device_person_bindings", tables)
+
+            # v1.3 used a positional 13-value INSERT. It must remain valid after
+            # v1.4 startup so a code rollback does not leave enrollment broken.
+            con.execute(
+                "INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    "rollback-shape-test", "Rollback Shape", "desktop",
+                    "ecdsa-p256-sha256", "test-spki", "ROLLBACK-SHAPE-FP",
+                    "viewer", "pending", "rollback compatibility", 1,
+                    None, None, None,
+                ),
+            )
+            con.execute("DELETE FROM devices WHERE device_id='rollback-shape-test'")
 
     def test_enrollment_challenge_and_session(self):
         device_id = self.enroll()

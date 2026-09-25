@@ -134,10 +134,17 @@ class ConnectorStore:
                     created_at INTEGER NOT NULL,
                     approved_at INTEGER,
                     revoked_at INTEGER,
-                    last_seen_at INTEGER,
-                    person_id TEXT
+                    last_seen_at INTEGER
                 );
                 CREATE INDEX IF NOT EXISTS idx_devices_status ON devices(status, created_at DESC);
+                CREATE TABLE IF NOT EXISTS device_person_bindings(
+                    device_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    bound_at INTEGER NOT NULL,
+                    FOREIGN KEY(device_id) REFERENCES devices(device_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_device_person_bindings_person
+                    ON device_person_bindings(person_id, device_id);
                 CREATE TABLE IF NOT EXISTS challenges(
                     challenge_id TEXT PRIMARY KEY,
                     device_id TEXT NOT NULL,
@@ -202,9 +209,21 @@ class ConnectorStore:
                 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at DESC);
                 """
             )
+            # Development databases created by an earlier v1.4 pre-release may
+            # already have a person_id column. Copy those values into the additive
+            # side table, but never ALTER a v1.3 devices table. Leaving the legacy
+            # table shape unchanged preserves rollback compatibility with v1.3.
             device_columns = {row["name"] for row in con.execute("PRAGMA table_info(devices)").fetchall()}
-            if "person_id" not in device_columns:
-                con.execute("ALTER TABLE devices ADD COLUMN person_id TEXT")
+            if "person_id" in device_columns:
+                con.execute(
+                    """
+                    INSERT OR IGNORE INTO device_person_bindings(device_id,person_id,bound_at)
+                    SELECT device_id,person_id,?
+                    FROM devices
+                    WHERE person_id IS NOT NULL AND TRIM(person_id) <> ''
+                    """,
+                    (_now_epoch(),),
+                )
 
     def _audit(self, event_type: str, *, device_id: str | None = None, remote_addr: str | None = None,
                result: str = "ok", detail: dict[str, Any] | None = None) -> None:
@@ -287,7 +306,7 @@ class ConnectorStore:
             device_id = str(uuid.uuid4())
             requested_role = enrollment["requested_role"] or ("owner_mobile" if clean_class in {"mobile", "tablet"} else "viewer")
             con.execute(
-                "INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (device_id, clean_name, clean_class, algorithm, _b64e(spki), fp, requested_role,
                  "pending", enrollment["label"], now, None, None, None),
             )
@@ -299,7 +318,15 @@ class ConnectorStore:
 
     def get_device(self, device_id: str) -> dict[str, Any] | None:
         with self._connect() as con:
-            row = con.execute("SELECT * FROM devices WHERE device_id=?", (str(device_id),)).fetchone()
+            row = con.execute(
+                """
+                SELECT d.*,b.person_id AS person_id
+                FROM devices d
+                LEFT JOIN device_person_bindings b ON b.device_id=d.device_id
+                WHERE d.device_id=?
+                """,
+                (str(device_id),),
+            ).fetchone()
         return self._device(row)
 
     def approve_device(self, device_id: str, role: str) -> dict[str, Any]:
@@ -321,23 +348,35 @@ class ConnectorStore:
         person_id = str(person_id or "").strip()
         if not person_id or len(person_id) > 160:
             raise ValueError("person_id is required")
+        now = _now_epoch()
         with self._lock, self._connect() as con:
             row = con.execute("SELECT device_id,status FROM devices WHERE device_id=?", (device_id,)).fetchone()
             if row is None:
                 raise ValueError("device not found")
             if row["status"] == "revoked":
                 raise ValueError("revoked device cannot be bound to a person")
-            con.execute("UPDATE devices SET person_id=? WHERE device_id=?", (person_id, device_id))
+            con.execute(
+                """
+                INSERT INTO device_person_bindings(device_id,person_id,bound_at)
+                VALUES(?,?,?)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    person_id=excluded.person_id,bound_at=excluded.bound_at
+                """,
+                (device_id, person_id, now),
+            )
         self._audit("DEVICE_PERSON_BOUND", device_id=device_id, detail={"person_id": person_id})
         return {"ok": True, "device": self.get_device(device_id)}
 
     def clear_device_person(self, device_id: str) -> dict[str, Any]:
         with self._lock, self._connect() as con:
-            row = con.execute("SELECT device_id,person_id FROM devices WHERE device_id=?", (device_id,)).fetchone()
+            row = con.execute("SELECT device_id FROM devices WHERE device_id=?", (device_id,)).fetchone()
             if row is None:
                 raise ValueError("device not found")
-            previous = row["person_id"]
-            con.execute("UPDATE devices SET person_id=NULL WHERE device_id=?", (device_id,))
+            binding = con.execute(
+                "SELECT person_id FROM device_person_bindings WHERE device_id=?", (device_id,)
+            ).fetchone()
+            previous = binding["person_id"] if binding is not None else None
+            con.execute("DELETE FROM device_person_bindings WHERE device_id=?", (device_id,))
         self._audit("DEVICE_PERSON_UNBOUND", device_id=device_id, detail={"previous_person_id": previous})
         return {"ok": True, "device": self.get_device(device_id)}
 
@@ -459,8 +498,10 @@ class ConnectorStore:
         now = _now_epoch()
         with self._lock, self._connect() as con:
             row = con.execute(
-                "SELECT s.*,d.device_name,d.device_class,d.role,d.status,d.fingerprint_sha256,d.person_id "
-                "FROM sessions s JOIN devices d ON d.device_id=s.device_id WHERE s.token_hash=?",
+                "SELECT s.*,d.device_name,d.device_class,d.role,d.status,d.fingerprint_sha256,b.person_id "
+                "FROM sessions s JOIN devices d ON d.device_id=s.device_id "
+                "LEFT JOIN device_person_bindings b ON b.device_id=d.device_id "
+                "WHERE s.token_hash=?",
                 (token_hash,),
             ).fetchone()
             if row is None or row["revoked_at"] is not None or int(row["expires_at"]) < now or row["status"] != "active":
@@ -532,7 +573,14 @@ class ConnectorStore:
     def admin_state(self, *, audit_limit: int = 100) -> dict[str, Any]:
         now = _now_epoch()
         with self._connect() as con:
-            devices = [self._device(r) for r in con.execute("SELECT * FROM devices ORDER BY created_at DESC").fetchall()]
+            devices = [self._device(r) for r in con.execute(
+                """
+                SELECT d.*,b.person_id AS person_id
+                FROM devices d
+                LEFT JOIN device_person_bindings b ON b.device_id=d.device_id
+                ORDER BY d.created_at DESC
+                """
+            ).fetchall()]
             sessions = [dict(r) for r in con.execute(
                 "SELECT session_id,device_id,channel,created_at,expires_at,last_seen_at,revoked_at FROM sessions ORDER BY created_at DESC LIMIT 200"
             ).fetchall()]

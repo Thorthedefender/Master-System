@@ -561,6 +561,7 @@ class ConnectorServer(ThreadingHTTPServer):
         self.master_url = os.environ.get("MSC_CONNECTOR_MASTER_URL", "http://master-system:8000").rstrip("/")
         self.max_proxy_body = max(1_000_000, int(os.environ.get("MSC_CONNECTOR_MAX_PROXY_BODY", "67108864")))
         self.force_secure_cookie = os.environ.get("MSC_CONNECTOR_FORCE_SECURE_COOKIE", "").lower() in {"1", "true", "yes"}
+        self.edge_token = os.environ.get("MSC_CONNECTOR_EDGE_TOKEN", "")
         self.allow_remote_enrollment = os.environ.get("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT", "false").lower() in {"1", "true", "yes", "on"}
         mobile = os.environ.get(
             "MSC_CONNECTOR_MOBILE_POST_PREFIXES",
@@ -577,13 +578,35 @@ class H(BaseHTTPRequestHandler):
         print("[connector]", fmt % args)
 
     @property
-    def is_remote_edge(self) -> bool:
+    def edge_claimed(self) -> bool:
         return self.headers.get("X-MSC-Remote-Edge", "").strip().lower() == "public-https"
 
     @property
+    def is_remote_edge(self) -> bool:
+        if not self.edge_claimed or not self.server.edge_token:
+            return False
+        supplied = self.headers.get("X-MSC-Edge-Token", "")
+        return bool(supplied) and hmac.compare_digest(self.server.edge_token, supplied)
+
+    def edge_claim_ok(self) -> bool:
+        if not self.edge_claimed or self.is_remote_edge:
+            return True
+        self.server.store._audit(
+            "REMOTE_EDGE_AUTH_DENIED",
+            remote_addr=str(self.client_address[0]),
+            result="denied",
+            detail={"reason": "edge marker without valid edge token"},
+        )
+        self.send_json(403, {"ok": False, "error": "untrusted_remote_edge"})
+        return False
+
+    @property
     def remote_addr(self) -> str:
-        forwarded = self.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
-        return forwarded or str(self.client_address[0])
+        if self.is_remote_edge:
+            forwarded = self.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+            if forwarded:
+                return forwarded
+        return str(self.client_address[0])
 
     def send_json(self, status: int, payload: Any, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(payload, indent=2, default=str).encode("utf-8")
@@ -765,6 +788,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.server.store.cleanup()
+        if not self.edge_claim_ok():
+            return
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path.rstrip("/") or "/"
         if path in {"/health", "/api/health"}:
@@ -818,6 +843,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self.server.store.cleanup()
+        if not self.edge_claim_ok():
+            return
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path.rstrip("/") or "/"
         if path == "/api/connector/enroll/request":
@@ -880,16 +907,22 @@ class H(BaseHTTPRequestHandler):
             return self.proxy(session)
 
     def do_PUT(self) -> None:
+        if not self.edge_claim_ok():
+            return
         session = self.require_session()
         if session is not None:
             return self.proxy(session)
 
     def do_PATCH(self) -> None:
+        if not self.edge_claim_ok():
+            return
         session = self.require_session()
         if session is not None:
             return self.proxy(session)
 
     def do_DELETE(self) -> None:
+        if not self.edge_claim_ok():
+            return
         session = self.require_session()
         if session is not None:
             return self.proxy(session)

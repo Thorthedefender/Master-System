@@ -123,6 +123,7 @@ class SecureConnectorTests(unittest.TestCase):
 
     def test_public_https_edge_denies_enrollment_but_allows_enrolled_key_auth(self):
         server = ConnectorServer(("127.0.0.1", 0), H, self.store)
+        server.edge_token = "e" * 64
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         host, port = server.server_address
@@ -133,6 +134,7 @@ class SecureConnectorTests(unittest.TestCase):
             conn.request("POST", path, body=raw, headers={
                 "Content-Type": "application/json",
                 "X-MSC-Remote-Edge": "public-https",
+                "X-MSC-Edge-Token": "e" * 64,
                 "X-Forwarded-Proto": "https",
             })
             response = conn.getresponse()

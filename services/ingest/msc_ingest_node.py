@@ -498,6 +498,26 @@ def _record_staged_artifact(
 ) -> dict[str, Any]:
     hints = _manifest_hints(manifest, relative_path)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+
+    # Resume an interrupted job without duplicating already verified artifacts.
+    existing = STORE.artifact_by_identity(job_id, relative_path, sha256)
+    if existing:
+        staged_value = existing.get("staged_path")
+        staged = Path(staged_value) if staged_value else None
+        if staged and staged.is_file() and sha256_file(staged) == sha256:
+            work_path.unlink(missing_ok=True)
+            STORE.event(
+                job_id=job_id,
+                artifact_id=existing["id"],
+                event_type="ARTIFACT_RESUME_VERIFIED",
+                detail={"relative_path": relative_path, "sha256": sha256},
+            )
+            return existing
+        target = staged if staged else _stage_target(job_root, classification.proposed_route, relative_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(work_path, target)
+        return STORE.restage_artifact(existing["id"], str(target), note="verified source bytes restaged after interrupted job")
+
     target = _stage_target(job_root, classification.proposed_route, relative_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
@@ -691,7 +711,7 @@ def process_source(source: Path) -> dict[str, Any]:
     if not preflight["accepted"] and decryption.get("required") and not decryption.get("secret_loaded"):
         source_sha = sha256_file(source)
         existing = STORE.job_by_sha(source_sha)
-        if existing:
+        if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
             return {"deduplicated": True, "job": existing}
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
@@ -702,7 +722,7 @@ def process_source(source: Path) -> dict[str, Any]:
 
     source_sha = sha256_file(source)
     existing = STORE.job_by_sha(source_sha)
-    if existing:
+    if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)
         return {"deduplicated": True, "job": existing}
@@ -713,18 +733,29 @@ def process_source(source: Path) -> dict[str, Any]:
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)
         raise
-    job_id = "ing_" + uuid.uuid4().hex
-    job_root = STAGE_DIR / job_id
-    job_root.mkdir(parents=True, exist_ok=False)
 
-    STORE.create_job(
-        job_id=job_id,
-        source_name=source.name,
-        source_path=str(source),
-        source_sha256=source_sha,
-        size_bytes=stat_result.st_size,
-        source_project=_manifest_source_project(manifest),
-    )
+    if existing:
+        job_id = existing["id"]
+        job_root = STAGE_DIR / job_id
+        job_root.mkdir(parents=True, exist_ok=True)
+        STORE.reset_job_for_retry(
+            job_id,
+            source_path=str(source),
+            source_project=_manifest_source_project(manifest),
+            note=f"resume source sha256={source_sha}",
+        )
+    else:
+        job_id = "ing_" + uuid.uuid4().hex
+        job_root = STAGE_DIR / job_id
+        job_root.mkdir(parents=True, exist_ok=False)
+        STORE.create_job(
+            job_id=job_id,
+            source_name=source.name,
+            source_path=str(source),
+            source_sha256=source_sha,
+            size_bytes=stat_result.st_size,
+            source_project=_manifest_source_project(manifest),
+        )
 
     try:
         if zipfile.is_zipfile(source):

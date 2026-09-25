@@ -24,6 +24,7 @@ services:
       MSC_CONNECTOR_INTERNAL_URL: "http://msc-secure-connector:8443"
       MSC_CONNECTOR_INTERNAL_TOKEN: "${MSC_CONNECTOR_INTERNAL_TOKEN}"
       MSC_REQUIRE_CONNECTOR_ADMIN_ROLE: "true"
+      MSC_REQUIRE_PERSON_AUTH: "true"
       MSC_MIGRATION_SOURCE_ROOTS: "/migration-sources"
       MSC_WRITING_PROVIDER_ID: "${MSC_WRITING_PROVIDER_ID:-writing-http}"
       MSC_WRITING_PROVIDER_URL: "${MSC_WRITING_PROVIDER_URL:-}"
@@ -141,6 +142,7 @@ services:
       MSC_CONNECTOR_BOOTSTRAP_TTL: "${MSC_CONNECTOR_BOOTSTRAP_TTL:-45}"
       MSC_CONNECTOR_ENROLLMENT_TTL: "${MSC_CONNECTOR_ENROLLMENT_TTL:-900}"
       MSC_CONNECTOR_MAX_PROXY_BODY: "${MASTER_INGEST_PROXY_MAX_BODY:-67108864}"
+      MSC_CONNECTOR_MOBILE_POST_PREFIXES: "${MSC_CONNECTOR_MOBILE_POST_PREFIXES:-/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/,/api/identity/}"
     volumes:
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/connector:/data"
     ports:

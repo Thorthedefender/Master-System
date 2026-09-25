@@ -326,6 +326,47 @@ class SecureConnectorTests(unittest.TestCase):
             master.server_close()
             master_thread.join(timeout=3)
 
+    def test_public_edge_authentication_is_rate_limited_per_forwarded_client(self):
+        server = ConnectorServer(("127.0.0.1", 0), H, self.store)
+        server.edge_token = "rate-edge-" + ("r" * 55)
+        server.remote_auth_limit = 2
+        server.remote_auth_window = 60
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        host, port = server.server_address
+
+        def request():
+            conn = http.client.HTTPConnection(host, port, timeout=5)
+            raw = json.dumps({"device_id": device_id}).encode("utf-8")
+            conn.request("POST", "/api/connector/auth/challenge", body=raw, headers={
+                "Content-Type": "application/json",
+                "X-MSC-Remote-Edge": "public-https",
+                "X-MSC-Edge-Token": server.edge_token,
+                "X-Forwarded-Proto": "https",
+                "X-Forwarded-For": "203.0.113.77",
+            })
+            response = conn.getresponse()
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+            status = response.status
+            headers = dict(response.getheaders())
+            conn.close()
+            return status, payload, headers
+
+        try:
+            device_id = self.enroll()
+            self.assertEqual(request()[0], 200)
+            self.assertEqual(request()[0], 200)
+            status, payload, headers = request()
+            self.assertEqual(status, 429)
+            self.assertEqual(payload["error"], "remote_auth_rate_limited")
+            self.assertGreaterEqual(int(headers["Retry-After"]), 1)
+            audit = self.store.admin_state()["audit"]
+            self.assertTrue(any(x["event_type"] == "REMOTE_AUTH_RATE_LIMITED" for x in audit))
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=3)
+
     def test_device_person_binding_flows_into_authenticated_sessions(self):
         device_id = self.enroll()
         bound = self.store.bind_device_person(device_id, "person-owner")

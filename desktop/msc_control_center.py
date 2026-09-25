@@ -487,6 +487,10 @@ def main() -> None:
         assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
         assert notification_inbox_url(DEFAULT_URL, 7) == "http://127.0.0.1:8010/api/connector/notifications?limit=7"
         assert connector_meta_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/connector/meta"
+        remote = normalize_url("https://msc.example.invalid/msc")
+        assert remote == "https://msc.example.invalid/msc"
+        assert connector_meta_url(remote) == "https://msc.example.invalid/api/connector/meta"
+        assert update_status_url(remote) == "https://msc.example.invalid/api/update/status"
         assert version_tuple("1.4.0") > version_tuple("1.3.0")
         private = ec.generate_private_key(ec.SECP256R1())
         message = b"MSC desktop identity self-test"

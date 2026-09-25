@@ -40,7 +40,7 @@ That engine:
 - preserves external runtime state;
 - rebuilds/starts MSC;
 - requires Master + Connector health and the Unraid readiness gate after deployment;
-- verifies every previously active enrolled device still exists with the same device ID, fingerprint, and role;
+- verifies every previously active enrolled device still exists with the same device ID, fingerprint, role, and Human Identity person binding;
 - records the deployed SHA and continuity evidence;
 - resets to the previous SHA and rebuilds it if deployment, readiness, or enrollment-continuity validation fails.
 

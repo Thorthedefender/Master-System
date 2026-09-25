@@ -2,13 +2,15 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+DEFAULT_ROOT="$(cd "$SCRIPT_DIR/../.." 2>/dev/null && pwd || true)"
+ROOT="${MSC_DEPLOY_ROOT:-$DEFAULT_ROOT}"
 BASELINE_SHA="${MSC_INSTALLED_BASELINE_SHA:-}"
 REMOTE_URL="${MSC_UPDATE_REMOTE_URL:-https://github.com/Thorthedefender/Master-System.git}"
 VALIDATE_ONLY=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --root) ROOT="${2:-}"; shift 2 ;;
     --baseline-sha) BASELINE_SHA="${2:-}"; shift 2 ;;
     --remote-url) REMOTE_URL="${2:-}"; shift 2 ;;
     --validate-only) VALIDATE_ONLY=true; shift ;;
@@ -25,6 +27,12 @@ if $VALIDATE_ONLY; then
   echo "No Git metadata, credentials, files, or runtime state were changed."
   exit 0
 fi
+
+if [[ -z "$ROOT" || ! -d "$ROOT" ]]; then
+  echo "Deployment root does not exist. Pass --root /path/to/MSC or set MSC_DEPLOY_ROOT." >&2
+  exit 1
+fi
+ROOT="$(cd "$ROOT" && pwd)"
 
 if [[ -d "$ROOT/.git" ]]; then
   cd "$ROOT"
@@ -120,4 +128,4 @@ echo "MSC updater bootstrap complete."
 echo "Installed baseline: $BASELINE_SHA"
 echo "CI-approved ref:   $APPROVED_SHA"
 echo "Deployment root:   $ROOT"
-echo "Next updater check: ./deploy/unraid/update-check.sh"
+echo "Next updater check: $ROOT/deploy/unraid/update-check.sh"

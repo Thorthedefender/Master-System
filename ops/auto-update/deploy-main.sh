@@ -93,10 +93,11 @@ for d in state.get("devices",[]):
         "fingerprint_sha256": d.get("fingerprint_sha256"),
         "role": d.get("role"),
         "device_class": d.get("device_class"),
+        "person_id": d.get("person_id"),
     })
 devices.sort(key=lambda x: (x.get("device_id") or ""))
 print(json.dumps({
-    "schema":"MSC-UPDATE-CONNECTOR-SNAPSHOT-1.0",
+    "schema":"MSC-UPDATE-CONNECTOR-SNAPSHOT-1.1",
     "active_devices":devices,
     "active_device_count":len(devices),
 }, sort_keys=True))
@@ -117,7 +118,12 @@ with open(sys.argv[1], encoding="utf-8") as handle:
 with open(sys.argv[2], encoding="utf-8") as handle:
     after=json.load(handle)
 def key(item):
-    return (item.get("device_id"), item.get("fingerprint_sha256"), item.get("role"))
+    return (
+        item.get("device_id"),
+        item.get("fingerprint_sha256"),
+        item.get("role"),
+        item.get("person_id"),
+    )
 before_set={key(item) for item in before.get("active_devices",[])}
 after_set={key(item) for item in after.get("active_devices",[])}
 missing=sorted(before_set-after_set)
@@ -126,6 +132,7 @@ result={
     "before_active": len(before_set),
     "after_active": len(after_set),
     "missing": missing,
+    "person_bindings_checked": True,
 }
 print(json.dumps(result, sort_keys=True))
 raise SystemExit(0 if not missing else 1)

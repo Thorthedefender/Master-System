@@ -36,9 +36,13 @@ Before applying v1.4.0:
 
 1. Run current v1.3.0 readiness and record the result.
 2. Confirm the Windows owner device and Android owner device are active.
-3. If the package install has no Git metadata, run the reviewed
-   `deploy/unraid/updater-bootstrap.sh` only after the private repository is
-   readable with owner-configured read-only Git credentials.
+3. If the package install has no Git metadata, use the reviewed
+   `updater-bootstrap.sh` only after the private repository is readable with
+   owner-configured read-only Git credentials. For a legacy package that does
+   not yet contain that script, the bootstrap may be placed outside the runtime
+   (for example under `/tmp`) and run with
+   `--root /mnt/plex/plex1/MSC`. The bootstrap script itself is therefore not
+   copied into or treated as part of the v1.3 runtime being verified.
 4. Run the updater through the CI-approved `deploy-approved` ref, not a manual
    file replacement.
 5. Require the updater's pre-update consistent state backup.

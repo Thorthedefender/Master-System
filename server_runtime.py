@@ -105,24 +105,28 @@ def remote_status() -> dict:
     lan_url = os.environ.get("MSC_LAN_URL", "").strip()
     hostname = os.environ.get("MSC_REMOTE_HOSTNAME", "").strip()
     deployment_host = os.environ.get("MSC_DEPLOYMENT_HOST", "portable-docker").strip() or "portable-docker"
-    public_enabled = _bool_env("MSC_REMOTE_PUBLIC", False) and mode in {"secure-connector", "connector", "direct-https"}
+    direct_modes = {"secure-connector", "connector", "direct-https", "https-device-key"}
+    public_enabled = _bool_env("MSC_REMOTE_PUBLIC", False) and mode in direct_modes
     private_overlay = mode in {"tailscale", "tailnet"}
     connector_configured = bool(os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip())
+    configured = public_enabled if mode in direct_modes else (private_overlay and bool(remote_url))
     return {
         "ok": True,
-        "schema": "MSC-REMOTE-ACCESS-2.0",
+        "schema": "MSC-REMOTE-ACCESS-2.1",
         "deployment_host": deployment_host,
         "stable_entrypoint": "/msc",
         "lan_url": lan_url or None,
         "remote": {
             "mode": mode,
-            "configured": mode != "disabled",
+            "configured": configured,
             "hostname": hostname or None,
             "url": remote_url or None,
             "private_overlay_required": private_overlay,
             "public_exposure": public_enabled,
-            "public_component": "secure-connector-edge" if public_enabled else None,
-            "device_bound_authentication": mode in {"secure-connector", "connector", "direct-https"},
+            "public_component": "https-edge-to-secure-connector" if public_enabled else None,
+            "device_bound_authentication": mode in direct_modes,
+            "new_device_enrollment_remote": _bool_env("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT", False),
+            "vpn_required": False if mode in direct_modes else private_overlay,
         },
         "portability": {
             "container_runtime": True,
@@ -136,6 +140,8 @@ def remote_status() -> dict:
             "device_private_keys_stored_by_master": False,
             "docker_socket_exposed_to_master": False,
             "connector_database_opened_by_master": False,
+            "remote_enrollment_disabled_by_default": True,
+            "https_transport_required_for_public_edge": True,
         },
     }
 

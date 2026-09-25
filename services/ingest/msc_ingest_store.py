@@ -117,6 +117,56 @@ class IngestStore:
             ).fetchone()
         return self._row(row)
 
+    def reset_job_for_retry(
+        self,
+        job_id: str,
+        *,
+        source_path: str | None = None,
+        source_project: str | None = None,
+        note: str = "retry after incomplete/failed processing",
+    ) -> dict[str, Any]:
+        """Return a failed/interrupted job to PROCESSING without erasing lineage."""
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute("SELECT status FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if row is None:
+                raise KeyError(job_id)
+            if row["status"] not in {"FAILED", "PROCESSING"}:
+                raise ValueError("only FAILED or PROCESSING jobs can be reset for retry")
+            if source_path is None:
+                c.execute(
+                    """
+                    UPDATE jobs SET status='PROCESSING', disposition='PENDING',
+                        summary_json='{}', error=NULL, source_project=COALESCE(?,source_project),
+                        updated_at=?
+                    WHERE id=?
+                    """,
+                    (source_project, now, job_id),
+                )
+            else:
+                c.execute(
+                    """
+                    UPDATE jobs SET source_path=?, status='PROCESSING', disposition='PENDING',
+                        summary_json='{}', error=NULL, source_project=COALESCE(?,source_project),
+                        updated_at=?
+                    WHERE id=?
+                    """,
+                    (source_path, source_project, now, job_id),
+                )
+        self.event(job_id=job_id, event_type="JOB_RETRY_STARTED", detail={"note": note})
+        result = self.get_job(job_id, include_artifacts=True)
+        if result is None:
+            raise KeyError(job_id)
+        return result
+
+    def artifact_by_identity(self, job_id: str, relative_path: str, sha256: str) -> Optional[dict[str, Any]]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM artifacts WHERE job_id=? AND relative_path=? AND sha256=?",
+                (job_id, relative_path, sha256),
+            ).fetchone()
+        return self._row(row)
+
     def create_job(
         self,
         *,

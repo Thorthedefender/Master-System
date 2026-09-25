@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.2.0",
+  "schema_version": "2.3.0",
   "slice": "msc-ingest-v0.7-mass-ready",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
@@ -44,7 +44,8 @@
       "fail_closed_storage_preflight": true,
       "interrupted_job_resume": true,
       "source_sha256_deduplication": true,
-      "encrypted_zip_decryption": true
+      "encrypted_zip_decryption": true,
+      "source_stability_gate": true
     }
   },
   "interactions": [
@@ -98,6 +99,9 @@
     "Previously processed encrypted sources deduplicate by encrypted source bytes even after the temporary passphrase expires",
     "Large local-drop archives can be processed with defaults up to 50,000 members and 128 GiB unpacked, subject to per-file and free-space limits",
     "Browser upload limits remain intentionally much smaller than local watched-drop limits",
-    "Interrupted PROCESSING/FAILED jobs resume against the same source SHA without duplicating already verified staged artifacts"
+    "Interrupted PROCESSING/FAILED jobs resume against the same source SHA without duplicating already verified staged artifacts",
+    "The source file size, nanosecond mtime, and inode are checked across preflight, hashing, staging, and archival",
+    "The preserved source archive is streamed through SHA-256 and must match the original source hash before a job can finish",
+    "A source that changes while processing fails closed and must settle before retry"
   ]
 }

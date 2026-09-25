@@ -153,10 +153,42 @@
         : `<span>single file · ${fmtBytes(src.size_bytes)}</span>`;
       const mods=Object.entries(item.modality_counts||{}).map(([k,v])=>`${k}=${v}`).join(' · ')||'no modality count';
       const ready=item.accepted&&src.settled===true;
-      return `<div class="preflight-source ${ready?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${item.manifest?.present?(item.manifest?.parseable?'present + valid':'present + invalid'):'not found'} · settled ${src.settled?'yes':'no'} · <b class="${ready?'good':'bad'}">${ready?'READY TO SCAN':item.accepted?'WAITING TO SETTLE':'BLOCKED'}</b></small>${blockers}${warnings}${ready?'<div class="actions"><button class="btn primary" data-scan-source="'+esc(src.name)+'">Scan this source</button></div>':''}</div>`;
+      const decrypt=item.decryption||{};
+      const decryptControls=decrypt.required
+        ? decrypt.secret_loaded
+          ? `<div class="notice good">Encrypted ZIP · temporary decryption secret loaded · secret is memory-only and will be forgotten after processing or expiry.<div class="actions"><button class="btn" data-clear-decrypt="${esc(src.name)}">Forget temporary secret</button></div></div>`
+          : `<div class="notice warn">Encrypted ZIP · enter its passphrase to authorize this source only. MSC does not persist the passphrase.<div class="actions"><input type="password" autocomplete="off" data-decrypt-pass="${esc(src.name)}" placeholder="Temporary archive passphrase"><button class="btn primary" data-load-decrypt="${esc(src.name)}">Load temporary secret</button></div></div>`
+        : '';
+      const manifestState=item.manifest?.present?(item.manifest?.parseable===true?'present + valid':item.manifest?.parseable===false?'present + invalid':'present · locked until decryption'):'not found';
+      return `<div class="preflight-source ${ready?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${manifestState} · settled ${src.settled?'yes':'no'} · <b class="${ready?'good':'bad'}">${ready?'READY TO SCAN':item.accepted?'WAITING TO SETTLE':'BLOCKED'}</b></small>${blockers}${warnings}${decryptControls}${ready?'<div class="actions"><button class="btn primary" data-scan-source="'+esc(src.name)+'">Scan this source</button></div>':''}</div>`;
     }).join(''):'<div class="notice">No eligible top-level files are currently in the watched drop directory.</div>';
     document.querySelectorAll('[data-scan-source]').forEach(b=>b.onclick=()=>startAsyncScan(b.dataset.scanSource));
+    document.querySelectorAll('[data-load-decrypt]').forEach(b=>b.onclick=()=>loadDecryptSecret(b.dataset.loadDecrypt));
+    document.querySelectorAll('[data-clear-decrypt]').forEach(b=>b.onclick=()=>clearDecryptSecret(b.dataset.clearDecrypt));
     setMode(state.mode);
+  }
+
+  async function loadDecryptSecret(source){
+    if(state.mode!=='live')return;
+    const input=document.querySelector(`[data-decrypt-pass="${CSS.escape(source)}"]`);
+    const passphrase=input?.value||'';
+    if(input)input.value='';
+    if(!passphrase){setStatus('Enter the archive passphrase first.');return}
+    setStatus(`Loading temporary decryption secret for ${source}…`);
+    try{
+      await post(`${API}/decryption/secret`,{source,passphrase});
+      await preflightDrop();
+      setStatus(`Temporary decryption secret loaded for ${source}. It will be forgotten after processing or expiry.`);
+    }catch(e){setStatus(`Decryption secret rejected: ${e.message}`)}
+  }
+
+  async function clearDecryptSecret(source){
+    if(state.mode!=='live')return;
+    try{
+      await post(`${API}/decryption/clear`,{source});
+      await preflightDrop();
+      setStatus(`Temporary decryption secret forgotten for ${source}.`);
+    }catch(e){setStatus(`Unable to clear decryption secret: ${e.message}`)}
   }
 
   async function preflightDrop() {

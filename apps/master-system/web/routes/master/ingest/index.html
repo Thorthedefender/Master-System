@@ -21,7 +21,7 @@
 <section class="section card">
   <div class="section-head"><div><div class="label">Mass ingest safety</div><h2>Preflight before staging</h2></div><span class="badge" id="autoscan-state">AUTO-SCAN —</span></div>
   <p class="disabled-note">Preflight is read-only: it does not hash the whole source, extract archives, write staging, or create ingest database records. It checks archive shape, current limits, unsafe/encrypted members, settle state, and estimated free-space requirements. Password-encrypted ZIPs are supported through a temporary in-memory passphrase that expires automatically and is never written to MSC state or audit logs.</p>
-  <div class="notice" id="preflight-summary">Press <b>Preflight drop</b> after the large ingest file is placed in the watched drop directory. Scan remains an explicit owner action by default.</div>
+  <div class="notice" id="preflight-summary">Press <b>Preflight drop</b> after the large ingest file is placed in the watched drop directory. Scan remains an explicit owner action by default. An enrolled <b>owner-mobile</b> device may preflight, load a temporary archive passphrase, and start the local Tower scan remotely; artifact approval/reroute/dispatch remains owner-admin.</div>
   <div class="preflight-list section" id="preflight-list"></div>
 </section>
 

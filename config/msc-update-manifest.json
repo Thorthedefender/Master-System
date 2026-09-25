@@ -1,5 +1,5 @@
 {
-  "schema": "MSC-UPDATE-MANIFEST-1.1",
+  "schema": "MSC-UPDATE-MANIFEST-1.2",
   "channel": "deploy-approved",
   "runtime": {
     "source_ref": "deploy-approved",
@@ -8,20 +8,38 @@
     "rollback": true,
     "pre_update_backup": true,
     "connector_continuity_gate": true,
-    "post_deploy_readiness_gate": true
+    "post_deploy_readiness_gate": true,
+    "version": "1.4.0",
+    "mass_ingest_ready": true,
+    "encrypted_zip_ingest": true,
+    "resumable_ingest": true,
+    "source_stability_gate": true,
+    "direct_https_device_key_remote": true,
+    "remote_enrollment_default": false,
+    "authenticated_edge_proxy": true,
+    "remote_auth_rate_limit": true,
+    "person_authorization": true,
+    "person_binding_continuity": true
   },
   "desktop": {
     "name": "MSC Control Center",
     "version": "1.4.0",
     "platform": "windows-x64",
     "update_mode": "prompted-native-update",
-    "status": "device-auth-and-update-awareness-enabled"
+    "status": "v1.4.0-release-candidate-connector-only"
   },
   "android": {
     "name": "MSC Control Center",
     "version": "1.4.0",
     "platform": "android",
     "update_mode": "prompted-native-update",
-    "status": "device-auth-and-update-awareness-enabled"
+    "status": "v1.4.0-release-candidate-connector-only"
+  },
+  "release": {
+    "version": "1.4.0",
+    "state": "release-candidate",
+    "owner_promotion_required": true,
+    "live_tower_validation_required": true,
+    "massive_ingest_after_live_validation": true
   }
 }

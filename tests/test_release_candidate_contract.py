@@ -51,6 +51,8 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false", env)
         self.assertRegex(env, r"(?m)^MSC_CONNECTOR_EDGE_TOKEN=$")
         self.assertIn('MSC_REQUIRE_PERSON_AUTH: "true"', compose)
+        self.assertIn("/api/ingest/scan,/api/ingest/decryption/", compose)
+        self.assertNotIn("/api/ingest/upload,/api/ingest/", compose)
         self.assertIn('MSC_CONNECTOR_EDGE_TOKEN: "${MSC_CONNECTOR_EDGE_TOKEN:-}"', compose)
         self.assertIn("reverse_proxy msc-secure-connector:8443", caddy)
         self.assertNotIn("reverse_proxy master-system:8000", caddy)

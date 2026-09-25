@@ -108,6 +108,15 @@ jobs:
           python -m json.tool config/msc-update-manifest.json >/dev/null
           python -m json.tool deploy/unraid/tailscale/serve.json >/dev/null
 
+      - name: Validate direct HTTPS Caddy edge
+        run: |
+          docker run --rm \
+            -e MSC_PUBLIC_HOSTNAME=msc.example.invalid \
+            -e MSC_CONNECTOR_EDGE_TOKEN=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee \
+            -v "$PWD/deploy/unraid/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+
       - name: Run ingest and Control Center tests
         run: |
           python -m unittest discover -s tests/ingest -p "test_*.py" -v

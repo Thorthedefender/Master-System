@@ -617,7 +617,7 @@ class ConnectorServer(ThreadingHTTPServer):
         self._remote_auth_attempts: dict[str, list[int]] = {}
         mobile = os.environ.get(
             "MSC_CONNECTOR_MOBILE_POST_PREFIXES",
-            "/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/",
+            "/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/,/api/identity/,/api/ingest/scan,/api/ingest/decryption/",
         )
         self.mobile_post_prefixes = tuple(x.strip() for x in mobile.split(",") if x.strip())
 

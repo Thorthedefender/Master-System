@@ -38,12 +38,28 @@ class PortableDeploymentTests(unittest.TestCase):
         }, clear=False):
             state = server_runtime.remote_status()
         self.assertTrue(state["remote"]["public_exposure"])
-        self.assertEqual(state["remote"]["public_component"], "secure-connector-edge")
+        self.assertEqual(state["remote"]["public_component"], "https-edge-to-secure-connector")
         self.assertTrue(state["remote"]["device_bound_authentication"])
+        self.assertFalse(state["remote"]["vpn_required"])
+        self.assertFalse(state["remote"]["new_device_enrollment_remote"])
         self.assertTrue(state["safety"]["router_port_forward_required"])
         self.assertFalse(state["safety"]["master_publicly_exposed"])
         self.assertFalse(state["safety"]["device_private_keys_stored_by_master"])
         self.assertFalse(state["safety"]["connector_database_opened_by_master"])
+
+    def test_direct_https_edge_marks_requests_and_blocks_internal_api(self):
+        caddy = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+        compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
+        env_example = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("X-MSC-Remote-Edge public-https", caddy)
+        self.assertIn("X-Forwarded-For {http.request.remote.host}", caddy)
+        self.assertIn("@internal path /internal/*", caddy)
+        self.assertIn("respond @internal 404", caddy)
+        self.assertIn("reverse_proxy msc-secure-connector:8443", caddy)
+        self.assertNotIn("reverse_proxy master-system:8000", caddy)
+        self.assertIn('MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT: "${MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT:-false}"', compose)
+        self.assertIn("MSC_REMOTE_ACCESS_MODE=direct-https", env_example)
+        self.assertIn("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false", env_example)
 
     def test_optional_tailscale_serve_still_routes_through_connector(self):
         config = json.loads((ROOT / "deploy" / "unraid" / "tailscale" / "serve.json").read_text(encoding="utf-8"))
@@ -64,14 +80,60 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn('published: "${MSC_LAN_PORT:-8010}"', text)
         self.assertIn('MSC_CONNECTOR_INTERNAL_TOKEN: "${MSC_CONNECTOR_INTERNAL_TOKEN}"', text)
 
+    def test_unraid_mounts_migration_sources_read_only(self):
+        compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
+        env_example = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
+        bootstrap = (ROOT / "deploy" / "unraid" / "bootstrap.sh").read_text(encoding="utf-8")
+        readiness = (ROOT / "deploy" / "unraid" / "readiness.sh").read_text(encoding="utf-8")
+        self.assertIn('MSC_MIGRATION_SOURCE_ROOTS: "/migration-sources"', compose)
+        self.assertIn('${MSC_MIGRATION_SOURCE_ROOT:-/mnt/user/appdata/msc/migration-sources}:/migration-sources:ro', compose)
+        self.assertIn("MSC_MIGRATION_SOURCE_ROOT=/mnt/user/appdata/msc/migration-sources", env_example)
+        self.assertIn('"$MSC_MIGRATION_SOURCE_ROOT"', bootstrap)
+        self.assertIn("migration source directory exists for read-only Master discovery", readiness)
+
+    def test_linux_updater_preserves_connector_enrollment_and_backs_up_state(self):
+        deploy = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(encoding="utf-8")
+        backup = (ROOT / "deploy" / "unraid" / "backup.sh").read_text(encoding="utf-8")
+        self.assertIn("pre-update-connector.json", deploy)
+        self.assertIn("post-update-connector.json", deploy)
+        self.assertIn("connector-continuity.json", deploy)
+        self.assertIn("MSC_UPDATE_BACKUP_BEFORE_DEPLOY", deploy)
+        self.assertIn("deploy/unraid/backup.sh", deploy)
+        self.assertIn("deploy/unraid/readiness.sh", deploy)
+        self.assertIn("fingerprint_sha256", deploy)
+        self.assertIn("device_id", deploy)
+        self.assertIn("person_id", deploy)
+        self.assertIn("person_bindings_checked", deploy)
+        self.assertIn('"${compose[@]}" up -d', backup)
+        self.assertIn("--profile remote --profile public-edge stop", backup)
+
     def test_caddy_public_edge_proxies_only_connector(self):
         text = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
         self.assertIn("reverse_proxy msc-secure-connector:8443", text)
+        self.assertIn("X-MSC-Remote-Edge public-https", text)
+        self.assertIn("X-MSC-Edge-Token {$MSC_CONNECTOR_EDGE_TOKEN}", text)
         self.assertNotIn("master-system:8000", text)
 
     def test_dockerfile_runs_portable_runtime(self):
         text = (ROOT / "Dockerfile").read_text(encoding="utf-8")
         self.assertIn('CMD ["python","server_runtime.py"]', text)
+
+    def test_unraid_bootstrap_prepares_non_root_bind_mount_ownership(self):
+        text = (ROOT / "deploy" / "unraid" / "bootstrap.sh").read_text(encoding="utf-8")
+        self.assertIn('chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/staging" "$MSC_DATA_ROOT/ingest/data"', text)
+        self.assertIn('chown -R 10002:10002 "$MSC_DATA_ROOT/receipt-sandbox"', text)
+        self.assertIn('chown -R 11001:11001 "$MSC_DATA_ROOT/connector"', text)
+
+    def test_android_does_not_ship_a_personal_lan_ip_default(self):
+        text = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java").read_text(encoding="utf-8")
+        self.assertIn('private static final String DEFAULT_URL = "";', text)
+        self.assertNotIn('192.168.1.195:8010/msc', text)
+
+    def test_windows_shell_uses_connector_metadata_before_direct_mode(self):
+        text = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
+        self.assertIn('"/api/connector/meta"', text)
+        self.assertIn('is_connector, _ = connector_meta(url)', text)
+        self.assertIn('Never auto-open an arbitrary reachable legacy/direct endpoint', text)
 
 
 if __name__ == "__main__":

@@ -1,53 +1,69 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "v010-p2-s4",
+  "schema_version": "2.2.0",
+  "slice": "msc-migrations-v0.3-explicit-translation",
   "route": "/master/migrations",
-  "title": "Master System Migrations",
-  "status": "shell",
+  "title": "MSC Migration Center",
+  "status": "implemented",
   "visibility": "private_owner_developer_only",
   "public_facing": false,
   "scope": "platform_level",
-  "platform": "Market Manager Platform",
-  "not_roadside_only": true,
-  "parent_route": "/master",
-  "access_policy": {
-    "classification": "MY_EYES_ONLY",
-    "audience": "Thor owner/developer only",
-    "not_for": [
-      "customers",
-      "vendors",
-      "suppliers",
-      "employees",
-      "clients",
-      "outside users",
-      "general operators"
-    ],
-    "approval_rule": "Future access, control, AI actions, automation, and production changes must remain Thor-approved and owner-gated.",
-    "public_facing": false
+  "platform": "MSC Owner Platform",
+  "parent_route": "/master/dashboard",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "owner-gated migration planning, approval, apply, and compensating rollback",
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/migrations/index.html",
+    "client": "apps/master-system/web/assets/migrations.js",
+    "api_prefix": "/api/migrations",
+    "store": "services/migrations/msc_migration_store.py",
+    "server": "server_runtime.py",
+    "source_discovery": "services/migrations/msc_source_discovery.py",
+    "translation": "services/migrations/msc_identity_translation.py"
   },
+  "supported_migrations": [
+    {
+      "migration_type": "identity_seed",
+      "bundle_schema": "MSC-IDENTITY-SEED-1.0",
+      "target": "Human Identity + Self-Validation store",
+      "behavior": "Create new person identities and provenance-bearing assertions only; explicit person ID collisions stop apply before writes."
+    }
+  ],
+  "lifecycle": [
+    "read-only discovery inventories explicitly mounted legacy source files",
+    "current runtime databases, test fixtures, and symlink escapes are excluded",
+    "owner supplies an explicit JSON/SQLite field mapping when the source is not already normalized",
+    "translation produces a preview-only MSC-IDENTITY-SEED-1.0 bundle and hash",
+    "owner may copy the preview into a draft plan editor",
+    "draft plan records the canonical normalized bundle SHA-256",
+    "owner explicitly approves that exact hash",
+    "approved plan may be applied",
+    "created target IDs are recorded",
+    "rollback uses compensating archive/outdated states rather than deleting provenance"
+  ],
   "migration_rules": [
-    "Migrations must be Thor-approved",
-    "Migrations must be evidence-based",
-    "Migrations must be reversible where possible",
-    "Live migration operations must never be silent or self-approved"
+    "Discovery never imports or mutates source files",
+    "SQLite discovery reads schema metadata only, not row data",
+    "Archives are inventoried but never extracted during discovery",
+    "Unknown source schemas are never guessed",
+    "SQLite translation selects only explicitly mapped columns and a bounded number of rows",
+    "JSON translation is bounded by the configured parse limit",
+    "Translation previews create no migration plans or authoritative writes",
+    "No silent or automatic apply",
+    "Approval hash must exactly match the stored normalized bundle",
+    "Existing explicit identity IDs are never silently merged",
+    "Rollback is compensating and non-destructive",
+    "Migration state and target lineage are audited",
+    "Production access is owner-admin gated"
   ],
-  "planned_migration_areas": [
-    "Pending migration placeholder",
-    "Migration evidence placeholder",
-    "Rollback plan placeholder",
-    "Schema change placeholder",
-    "Data transform placeholder",
-    "Thor approval placeholder"
+  "current_limits": [
+    "Only normalized Human Identity seed bundles are executable in this slice",
+    "Legacy source schemas require explicit owner mapping into person/assertion fields",
+    "No heuristic or model-driven schema guessing is enabled",
+    "Medical, Learning, Memory, and World migration adapters are not executable yet"
   ],
-  "not_allowed_in_this_slice": [
-    "migration execution",
-    "schema changes",
-    "data transforms",
-    "database writes",
-    "rollback execution",
-    "production migration actions",
-    "runtime server implementation",
-    "dangerous automation"
-  ],
-  "next_slice": "v010-p2-s5 \u2014 Mark push updates as disabled/planned only"
+  "deployment": {
+    "source_root_env": "MSC_MIGRATION_SOURCE_ROOT",
+    "container_mount": "/migration-sources:ro",
+    "default_unraid_root": "/mnt/user/appdata/msc/migration-sources"
+  }
 }

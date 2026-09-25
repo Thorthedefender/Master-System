@@ -23,7 +23,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from winotify import Notification
 
 APP_NAME = "MSC Control Center"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 DEFAULT_URL = "http://127.0.0.1:8010/msc"
 IDENTITY_SCHEMA = "MSC-DESKTOP-DEVICE-1.0"
 NOTIFICATION_POLL_SECONDS = 60
@@ -73,6 +73,10 @@ def update_status_url(server_url: str) -> str:
 
 def notification_inbox_url(server_url: str, limit: int = 100) -> str:
     return absolute_server_url(server_url, "/api/connector/notifications") + "?" + urllib.parse.urlencode({"limit": max(1, min(200, int(limit)))})
+
+
+def connector_meta_url(server_url: str) -> str:
+    return absolute_server_url(server_url, "/api/connector/meta")
 
 
 def version_tuple(value: str) -> tuple[int, ...]:
@@ -312,23 +316,24 @@ def save_url(url: str) -> None:
     config_path().write_text(json.dumps({"server_url": url, "app_version": APP_VERSION}, indent=2), encoding="utf-8")
 
 
-def reachable(url: str, timeout: float = 2.0) -> tuple[bool, str]:
-    request = urllib.request.Request(url, headers={"User-Agent": f"MSC-Control-Center/{APP_VERSION}"}, method="GET")
+def connector_meta(server_url: str, timeout: float = 2.0) -> tuple[bool, dict[str, Any]]:
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            return 200 <= int(response.status) < 500, f"HTTP {response.status}"
-    except urllib.error.HTTPError as exc:
-        if exc.code == 401:
-            return False, "DEVICE_AUTH_REQUIRED"
-        return exc.code < 500, f"HTTP {exc.code}"
-    except Exception as exc:
-        return False, str(exc)
+        status, payload = json_request(connector_meta_url(server_url), timeout=timeout)
+    except Exception:
+        return False, {}
+    is_connector = (
+        status == 200
+        and payload.get("schema") == "MSC-SECURE-CONNECTOR-1.0"
+        and payload.get("device_authentication") == "required"
+    )
+    return is_connector, payload if isinstance(payload, dict) else {}
+
 
 
 SETUP_HTML = r"""
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MSC Control Center</title>
 <style>:root{color-scheme:dark;font-family:Inter,Segoe UI,system-ui,sans-serif;background:#08111c;color:#eef6ff}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#16304b 0,#08111c 45%,#050a11 100%)}main{width:min(820px,calc(100vw - 36px));border:1px solid #29425b;border-radius:22px;background:#0b1725ee;box-shadow:0 30px 80px #0009;padding:30px}.eyebrow{font-size:.73rem;letter-spacing:.16em;text-transform:uppercase;color:#6dd6ff}.status{display:inline-flex;border:1px solid #5b4920;border-radius:999px;padding:5px 10px;color:#ffd36c;background:#201a0d;margin-bottom:18px}h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.055em;margin:.1em 0 .25em}p{color:#9eb2c7;line-height:1.6}label{display:block;color:#9eb2c7;font-size:.82rem;margin:18px 0 7px}.row{display:flex;gap:8px}input{flex:1;min-width:0;border:1px solid #29425b;border-radius:12px;background:#07101a;color:#fff;padding:13px 14px;font:inherit;outline:none}input:focus{border-color:#4bb9ee}button{border:1px solid #35516b;border-radius:12px;padding:12px 16px;background:#112337;color:#eef6ff;font:inherit;font-weight:650;cursor:pointer}button.primary{background:#1d7eb0;border-color:#54c8ff}button:hover{filter:brightness(1.08)}#message{min-height:1.6em;margin-top:13px;color:#9eb2c7}.bad{color:#ff8696!important}.good{color:#75e3a8!important}.foot{margin-top:25px;padding-top:18px;border-top:1px solid #20364b;font-size:.8rem;color:#71889f}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.identity{margin-top:18px;border:1px solid #29425b;border-radius:12px;padding:12px;background:#07101a}.identity b,.identity span{display:block}.identity span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#72d8ff;font-size:.76rem;word-break:break-all;margin-top:4px}@media(max-width:560px){main{padding:22px}.row{display:grid}button{width:100%}}</style></head>
-<body><main><div class="status">MSC device trust</div><div class="eyebrow">Windows Owner Console · v1.3.0</div><h1>MSC Control Center</h1><p>This desktop owns a device-bound ECDSA P-256 identity protected by Windows DPAPI. When MSC uses the Secure Connector, this app signs a one-time challenge before the web control surface is opened.</p><div class="identity"><b>This device fingerprint</b><span>__FINGERPRINT__</span><small id="device-id">__DEVICE_ID__</small></div><label for="server">MSC server</label><div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div><label for="token">One-time enrollment token</label><div class="row"><input id="token" placeholder="Only needed when enrolling this device"><button onclick="enroll()">Enroll device</button></div><div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open address in browser</button><button onclick="openAlerts()">Open alerts</button><button onclick="checkUpdate()">Check app update</button></div><div id="message">Waiting for MSC…</div><div class="foot">The private key never leaves this Windows profile. MSC stores the public key and its SHA-256 fingerprint. Native notification checks and updates go through MSC rather than embedding GitHub or cloud-push credentials.</div></main>
+<body><main><div class="status">MSC device trust</div><div class="eyebrow">Windows Owner Console · v1.4.0</div><h1>MSC Control Center</h1><p>This desktop owns a device-bound ECDSA P-256 identity protected by Windows DPAPI. MSC access requires the Secure Connector. This app signs a one-time challenge with the enrolled device key before the web control surface is opened.</p><div class="identity"><b>This device fingerprint</b><span>__FINGERPRINT__</span><small id="device-id">__DEVICE_ID__</small></div><label for="server">MSC server</label><div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div><label for="token">One-time enrollment token</label><div class="row"><input id="token" placeholder="Only needed when enrolling this device"><button onclick="enroll()">Enroll device</button></div><div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open address in browser</button><button onclick="openAlerts()">Open alerts</button><button onclick="checkUpdate()">Check app update</button></div><div id="message">Waiting for MSC…</div><div class="foot">The private key never leaves this Windows profile. MSC stores the public key and its SHA-256 fingerprint. Native notification checks and updates go through MSC rather than embedding GitHub or cloud-push credentials.</div></main>
 <script>const box=document.getElementById('server'),token=document.getElementById('token'),msg=document.getElementById('message');async function connect(){msg.className='';msg.textContent='Authenticating device and checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}async function enroll(){if(!token.value.trim()){msg.className='bad';msg.textContent='Paste a one-time enrollment token first.';return;}msg.className='';msg.textContent='Sending public key enrollment request…';const r=await pywebview.api.enroll(box.value,token.value.trim());if(!r.ok){msg.className='bad';msg.textContent='Enrollment failed · '+r.error;return;}token.value='';msg.className='good';msg.textContent='Enrollment requested. Approve this fingerprint in the Connector owner console, then press Connect.';}function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}async function openAlerts(){await pywebview.api.open_notifications(box.value);}async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest}`):`Desktop is current · ${r.current}`;}box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});</script></body></html>
 """
 
@@ -398,12 +403,9 @@ class Bridge:
             url = normalize_url(value)
         except ValueError as exc:
             return {"ok": False, "error": str(exc)}
-        ok, detail = reachable(url)
         save_url(url)
-        if ok:
-            self.window.load_url(url)
-            return {"ok": True, "url": url, "mode": "direct"}
-        if detail == "DEVICE_AUTH_REQUIRED":
+        is_connector, _ = connector_meta(url)
+        if is_connector:
             result = authenticate_device(url)
             if not result.get("ok"):
                 return result
@@ -411,7 +413,14 @@ class Bridge:
             self.start_notifications(url)
             self.window.load_url(str(result["bootstrap_url"]))
             return {"ok": True, "url": url, "mode": "secure-connector", "device": result.get("device")}
-        return {"ok": False, "error": detail}
+
+        return {
+            "ok": False,
+            "error": (
+                "Connection refused: target did not identify as the MSC Secure Connector. "
+                "Use the LAN Connector URL or your HTTPS MSC hostname."
+            ),
+        }
 
     def enroll(self, value: str, token: str) -> dict[str, object]:
         try:
@@ -465,7 +474,12 @@ def main() -> None:
         assert normalize_url("127.0.0.1:8010/msc") == DEFAULT_URL
         assert update_status_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/update/status"
         assert notification_inbox_url(DEFAULT_URL, 7) == "http://127.0.0.1:8010/api/connector/notifications?limit=7"
-        assert version_tuple("1.3.0") > version_tuple("1.2.0")
+        assert connector_meta_url(DEFAULT_URL) == "http://127.0.0.1:8010/api/connector/meta"
+        remote = normalize_url("https://msc.example.invalid/msc")
+        assert remote == "https://msc.example.invalid/msc"
+        assert connector_meta_url(remote) == "https://msc.example.invalid/api/connector/meta"
+        assert update_status_url(remote) == "https://msc.example.invalid/api/update/status"
+        assert version_tuple("1.4.0") > version_tuple("1.3.0")
         private = ec.generate_private_key(ec.SECP256R1())
         message = b"MSC desktop identity self-test"
         signature = private.sign(message, ec.ECDSA(hashes.SHA256()))
@@ -481,11 +495,30 @@ def main() -> None:
 
     url = normalize_url(args.server) if args.server else load_saved_url()
     if args.server: save_url(url)
-    try: device_identity()
-    except Exception: pass
-    ok, _ = reachable(url)
-    initial_html = None if ok else setup_html(url)
-    window = webview.create_window(APP_NAME, url=url if ok else None, html=initial_html, width=1440, height=920,
+    try:
+        identity = device_identity()
+    except Exception:
+        identity = {}
+
+    is_connector, _ = connector_meta(url)
+    initial_url = None
+    initial_html = None
+
+    if is_connector and identity.get("device_id"):
+        result = authenticate_device(url)
+        if result.get("ok"):
+            initial_url = str(result["bootstrap_url"])
+        else:
+            initial_html = setup_html(url)
+    else:
+        # Never auto-open an arbitrary reachable legacy/direct endpoint from a
+        # saved config. The setup/trust screen stays in front unless the target
+        # is positively identified as the Secure Connector and this device is
+        # already enrolled. Direct-mode endpoints remain available through the
+        # explicit Connect button.
+        initial_html = setup_html(url)
+
+    window = webview.create_window(APP_NAME, url=initial_url, html=initial_html, width=1440, height=920,
                                    min_size=(860, 560), background_color="#08111c")
     bridge = Bridge(window)
     window.expose(bridge.connect, bridge.enroll, bridge.open_browser, bridge.open_notifications, bridge.check_update)

@@ -15,6 +15,7 @@
   }
   const post = (url, body={}) => req(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
   let state = null;
+  let identityState = null;
 
   function setMessage(text, tone='') {
     const el = $('message');
@@ -34,16 +35,21 @@
 
   function renderDevices() {
     const devices = state?.devices || [];
+    const people = identityState?.people || [];
+    const personOptions = people.map(p => `<option value="${esc(p.person_id)}">${esc(p.display_name)} · ${esc(p.person_id)}</option>`).join('');
     $('devices').innerHTML = devices.length ? devices.map(d => `
       <div class="device ${esc(d.status)}">
         <div class="device-head"><div>
           <strong>${esc(d.device_name)}</strong>
           <span>${esc(d.device_class)} · ${esc(d.role)} · ${esc(String(d.status).toUpperCase())}</span>
           <small class="fingerprint">${esc(d.fingerprint_sha256)}</small>
+          <small>Profile binding · ${esc(d.person_id || 'unbound')}</small>
           <small>Capabilities · ${esc((d.capabilities || []).join(' · ') || 'none')}</small>
           <small>Created ${esc(stamp(d.created_at))} · last seen ${esc(stamp(d.last_seen_at))}</small>
         </div><div class="actions">
           ${d.status === 'pending' ? `<button class="btn" data-approve="${esc(d.device_id)}" data-role="${esc(d.role)}">Approve</button>` : ''}
+          ${d.status === 'active' && people.length ? `<select data-person-select="${esc(d.device_id)}"><option value="">Choose profile…</option>${personOptions}</select><button class="btn" data-bind-person="${esc(d.device_id)}">Bind profile</button>` : ''}
+          ${d.status === 'active' && d.person_id ? `<button class="btn" data-clear-person="${esc(d.device_id)}">Unbind profile</button>` : ''}
           ${d.status !== 'revoked' ? `<button class="btn" data-revoke="${esc(d.device_id)}">Revoke</button>` : ''}
         </div></div>
       </div>`).join('') : '<div class="notice">No devices enrolled yet.</div>';
@@ -55,6 +61,28 @@
         setMessage('Device approved. It may now authenticate with its private key.', 'good');
         await refresh(true);
       } catch (error) { setMessage(`Approval failed: ${error.message}`, 'bad'); }
+      finally { btn.disabled = false; }
+    });
+    document.querySelectorAll('[data-bind-person]').forEach(btn => btn.onclick = async () => {
+      const select = document.querySelector(`[data-person-select="${CSS.escape(btn.dataset.bindPerson)}"]`);
+      const personId = select?.value || '';
+      if (!personId) return setMessage('Choose a Human Identity profile before binding the device.', 'warn');
+      btn.disabled = true;
+      try {
+        await post(`/api/connector-admin/devices/${encodeURIComponent(btn.dataset.bindPerson)}/bind-person`, {person_id:personId});
+        setMessage('Device bound to the selected Human Identity profile. New and existing authenticated sessions now carry that person identity.', 'good');
+        await refresh(true);
+      } catch (error) { setMessage(`Profile binding failed: ${error.message}`, 'bad'); }
+      finally { btn.disabled = false; }
+    });
+    document.querySelectorAll('[data-clear-person]').forEach(btn => btn.onclick = async () => {
+      if (!confirm('Remove the Human Identity profile binding from this device?')) return;
+      btn.disabled = true;
+      try {
+        await post(`/api/connector-admin/devices/${encodeURIComponent(btn.dataset.clearPerson)}/clear-person`, {});
+        setMessage('Device profile binding cleared.', 'good');
+        await refresh(true);
+      } catch (error) { setMessage(`Profile unbind failed: ${error.message}`, 'bad'); }
       finally { btn.disabled = false; }
     });
     document.querySelectorAll('[data-revoke]').forEach(btn => btn.onclick = async () => {
@@ -87,7 +115,12 @@
   async function refresh(quiet=false) {
     try {
       if (!quiet) setMessage('Refreshing Secure Connector…');
-      state = await req('/api/connector-admin/state');
+      const [connector, identity] = await Promise.all([
+        req('/api/connector-admin/state'),
+        req('/api/identity/state')
+      ]);
+      state = connector;
+      identityState = identity;
       render();
       setStatus('ONLINE', 'good');
       if (!quiet) setMessage(`Connector online · ${state.summary?.active_devices || 0} active device(s) · ${state.summary?.active_sessions || 0} active session(s).`, 'good');

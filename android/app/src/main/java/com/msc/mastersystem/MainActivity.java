@@ -41,7 +41,8 @@ import java.util.List;
 public class MainActivity extends Activity {
     private static final String PREFS = "msc_master";
     private static final String KEY_URL = "server_url";
-    private static final String DEFAULT_URL = "http://192.168.1.195:8010/msc";
+    private static final String DEFAULT_URL = "";
+    private static final String SERVER_HINT = "http://<unraid-lan-ip>:8010/msc";
     private static final int FILE_CHOOSER_REQUEST = 1207;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1208;
 
@@ -269,7 +270,7 @@ public class MainActivity extends Activity {
     }
 
     private void showServerDialog(boolean required) {
-        EditText input = new EditText(this); input.setSingleLine(true); input.setHint(DEFAULT_URL);
+        EditText input = new EditText(this); input.setSingleLine(true); input.setHint(SERVER_HINT);
         String current = prefs.getString(KEY_URL, ""); input.setText(current != null && !current.trim().isEmpty() ? current : DEFAULT_URL); input.selectAll();
         LinearLayout wrap = new LinearLayout(this); wrap.setPadding(dp(20), 0, dp(20), 0); wrap.addView(input, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("MSC server")
@@ -298,6 +299,33 @@ public class MainActivity extends Activity {
     private String updateStatusUrl(String serverUrl) { return apiRoot(serverUrl) + "/api/update/status"; }
     private String updateCenterPageUrl(String serverUrl) { return apiRoot(serverUrl) + "/master/updates"; }
     private String notificationCenterPageUrl(String serverUrl) { return apiRoot(serverUrl) + "/master/notifications"; }
+
+    private boolean isSecureConnector(String serverUrl) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection)new URL(apiRoot(serverUrl) + "/api/connector/meta").openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(3500);
+            c.setReadTimeout(3500);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent", "MSC-Control-Center/" + BuildConfig.VERSION_NAME);
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return false;
+            BufferedReader reader = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder text = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) text.append(line);
+            reader.close();
+            JSONObject payload = new JSONObject(text.toString());
+            return "MSC-SECURE-CONNECTOR-1.0".equals(payload.optString("schema"))
+                && "MSC-DEVICE-AUTH-1.0".equals(payload.optString("auth_schema"))
+                && "required".equals(payload.optString("device_authentication"));
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
 
     private int probeStatus(String url) {
         HttpURLConnection c = null;
@@ -337,6 +365,10 @@ public class MainActivity extends Activity {
         String normalized = normalize(url); if (normalized.isEmpty()) { showServerDialog(true); return; }
         mainFrameFailed = false; status.setText("Connecting…");
         new Thread(() -> {
+            if (!isSecureConnector(normalized)) {
+                runOnUiThread(() -> status.setText("Connection refused · target is not an MSC Secure Connector"));
+                return;
+            }
             int code = probeStatus(normalized);
             if (code == 401) {
                 if (deviceIdentity == null) { runOnUiThread(() -> status.setText("Connector requires device identity · tap Device")); return; }
@@ -346,8 +378,13 @@ public class MainActivity extends Activity {
                 } catch (Exception e) { runOnUiThread(() -> status.setText("Device authentication required · " + e.getMessage() + " · tap Device")); }
                 return;
             }
-            if (code >= 200 && code < 500) runOnUiThread(() -> { webView.loadUrl(normalized); checkNativeUpdate(normalized); });
-            else runOnUiThread(() -> status.setText("Connection failed · server unreachable"));
+            if (code >= 200 && code < 400) {
+                runOnUiThread(() -> { webView.loadUrl(normalized); checkNativeUpdate(normalized); });
+            } else if (code == 403) {
+                runOnUiThread(() -> status.setText("Secure Connector denied this device/session"));
+            } else {
+                runOnUiThread(() -> status.setText("Connection failed · Secure Connector unreachable or unhealthy"));
+            }
         }, "msc-connect").start();
     }
 

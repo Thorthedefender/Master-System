@@ -1,13 +1,13 @@
 {
-  "schema_version": "1.1.0",
-  "slice": "msc-ingest-v0.4",
+  "schema_version": "2.3.0",
+  "slice": "msc-ingest-v0.7-mass-ready",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
   "status": "implemented",
   "visibility": "private_owner_developer_only",
   "scope": "platform_level",
-  "page_role": "functional ingest file intake, review, and downstream handoff surface",
-  "parent_route": "/master",
+  "page_role": "functional owner-triggered ingest intake, non-destructive preflight, review, and downstream handoff surface",
+  "parent_route": "/master/dashboard",
   "classification": "MY_EYES_ONLY",
   "public_facing": false,
   "runtime": {
@@ -18,12 +18,41 @@
     "api_prefix": "/api/ingest",
     "upstream_env": "MASTER_INGEST_URL",
     "default_upstream": "http://msc-ingest-node:8085",
-    "default_browser_upload_limit_bytes": 67108864
+    "default_browser_upload_limit_bytes": 67108864,
+    "preflight_api": "/api/ingest/preflight",
+    "default_drop_auto_scan": false,
+    "default_limits": {
+      "max_file_bytes": 8589934592,
+      "max_archive_members": 50000,
+      "max_unpacked_bytes": 137438953472,
+      "preflight_storage_margin": 1.1
+    },
+    "decryption": {
+      "supported_protocols": [
+        "ZIP password / ZipCrypto",
+        "ZIP password / WinZip AES"
+      ],
+      "secret_api": "POST /api/ingest/decryption/secret",
+      "clear_api": "POST /api/ingest/decryption/clear",
+      "status_api": "GET /api/ingest/decryption",
+      "default_secret_ttl_seconds": 900,
+      "secret_storage": "process-memory-only"
+    },
+    "bulk_ingest": {
+      "recommended_path": "watched drop directory on Tower/LAN",
+      "browser_upload_limit_separate": true,
+      "fail_closed_storage_preflight": true,
+      "interrupted_job_resume": true,
+      "source_sha256_deduplication": true,
+      "encrypted_zip_decryption": true,
+      "source_stability_gate": true
+    }
   },
   "interactions": [
+    "preflight watched ingest drop without staging or database writes",
+    "explicitly scan watched ingest drop after preflight",
     "drag and drop project export files into ingest",
     "choose multiple local files for ingest upload",
-    "scan watched ingest drop",
     "inspect source jobs and artifacts",
     "approve staged handoff",
     "reroute staged artifact",
@@ -32,7 +61,10 @@
     "validate an approved promotion",
     "dispatch an approved promotion to a configured HTTP adapter",
     "inspect delivery attempts and receipts",
-    "inspect ingest audit events"
+    "inspect ingest audit events",
+    "inspect archive member counts, unpacked size, unsafe paths, encryption state, modalities, manifest status, and storage requirement",
+    "load a temporary per-source encrypted ZIP passphrase into ingest process memory",
+    "clear a temporary decryption secret before expiry"
   ],
   "upload_flow": [
     "browser posts raw bytes to /api/ingest/upload with an explicit filename",
@@ -44,6 +76,13 @@
     "no upload directly mutates a destination store"
   ],
   "safety_boundary": [
+    "Watched-drop auto-scan is disabled by default on Unraid; scanning is an explicit owner action",
+    "Preflight performs no full-source hash, archive extraction, staging write, or ingest database write",
+    "Process-source repeats preflight safety checks before hashing or staging",
+    "Archive path traversal always blocks ingest; encrypted ZIP members require an explicit temporary passphrase before staging",
+    "Archive symlinks are reported and skipped",
+    "Per-file, archive-member, total-unpacked, and free-storage limits fail closed",
+    "Source archives and original classification are preserved",
     "No direct writes to downstream SQLite databases",
     "No shared downstream database volumes",
     "Destination APIs must be explicitly configured",
@@ -52,6 +91,17 @@
     "Artifact bytes are SHA-256 verified immediately before dispatch",
     "Successful delivery requires a destination receipt",
     "Repeated dispatch of an already delivered approval is idempotent",
-    "Browser uploads pass through the same staging and review pipeline as watched drop files"
+    "Browser uploads pass through the same preflight, staging, and review pipeline as watched drop files",
+    "Decryption passphrases are never written to SQLite, manifests, audit events, source archives, or job metadata",
+    "Temporary decryption secrets are scoped to one top-level source filename and expire automatically",
+    "Temporary decryption secrets are cleared after successful/failed processing when loaded",
+    "The archived original remains encrypted while successfully decrypted artifact bytes enter protected ingest staging as plaintext",
+    "Previously processed encrypted sources deduplicate by encrypted source bytes even after the temporary passphrase expires",
+    "Large local-drop archives can be processed with defaults up to 50,000 members and 128 GiB unpacked, subject to per-file and free-space limits",
+    "Browser upload limits remain intentionally much smaller than local watched-drop limits",
+    "Interrupted PROCESSING/FAILED jobs resume against the same source SHA without duplicating already verified staged artifacts",
+    "The source file size, nanosecond mtime, and inode are checked across preflight, hashing, staging, and archival",
+    "The preserved source archive is streamed through SHA-256 and must match the original source hash before a job can finish",
+    "A source that changes while processing fails closed and must settle before retry"
   ]
 }

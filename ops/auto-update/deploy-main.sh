@@ -4,10 +4,12 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_SHA="${GITHUB_SHA:-}"
 VALIDATE_ONLY=false
+EXERCISE_ROLLBACK=false
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --target-sha) TARGET_SHA="${2:-}"; shift 2 ;;
+    --exercise-rollback) EXERCISE_ROLLBACK=true; shift ;;
     --validate-only) VALIDATE_ONLY=true; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -30,6 +32,8 @@ STATE_ROOT="${MSC_UPDATE_STATE_DIR:-${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/upda
 COMPOSE_FILE="${MSC_DEPLOY_COMPOSE_FILE:-$ROOT/deploy/unraid/compose.yml}"
 ENV_FILE="${MSC_DEPLOY_ENV_FILE:-$ROOT/deploy/unraid/.env}"
 PROJECT="${MSC_DEPLOY_PROJECT:-msc}"
+BACKUP_BEFORE_DEPLOY="${MSC_UPDATE_BACKUP_BEFORE_DEPLOY:-true}"
+READINESS_AFTER_DEPLOY="${MSC_UPDATE_REQUIRE_READINESS:-true}"
 mkdir -p "$STATE_ROOT"
 
 [[ -d "$ROOT/.git" ]] || { echo "Deployment root is not a Git checkout: $ROOT" >&2; exit 1; }
@@ -58,12 +62,111 @@ health_ok(){
   for _ in $(seq 1 "$attempts"); do
     if "${compose[@]}" exec -T master-system python -c \
       "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health',timeout=3).read()" \
+      >/dev/null 2>&1 \
+      && "${compose[@]}" exec -T msc-secure-connector python -c \
+      "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8443/health',timeout=3).read()" \
       >/dev/null 2>&1; then
       return 0
     fi
     sleep 2
   done
   return 1
+}
+
+connector_snapshot(){
+  local output="$1"
+  if ! "${compose[@]}" exec -T msc-secure-connector python - <<'PY' >"$output.tmp" 2>/dev/null
+import json, os, sqlite3, urllib.request
+token=os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN","")
+if not token:
+    raise SystemExit(2)
+req=urllib.request.Request(
+    "http://127.0.0.1:8443/internal/status",
+    headers={"X-MSC-Internal-Token": token},
+)
+with urllib.request.urlopen(req, timeout=5) as response:
+    state=json.load(response)
+
+# v1.4 stores person bindings in an additive side table so a v1.3 code rollback
+# leaves the legacy devices table untouched. Read the side table directly when
+# present because a v1.3 Connector status response does not know how to expose it.
+bindings={}
+db_path=os.environ.get("MSC_CONNECTOR_DB","/data/connector.sqlite3")
+try:
+    con=sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        exists=con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_person_bindings'"
+        ).fetchone()
+        if exists:
+            bindings={str(device_id): str(person_id) for device_id,person_id in con.execute(
+                "SELECT device_id,person_id FROM device_person_bindings"
+            ).fetchall()}
+    finally:
+        con.close()
+except Exception:
+    bindings={}
+
+devices=[]
+for d in state.get("devices",[]):
+    if d.get("status") != "active":
+        continue
+    devices.append({
+        "device_id": d.get("device_id"),
+        "fingerprint_sha256": d.get("fingerprint_sha256"),
+        "role": d.get("role"),
+        "device_class": d.get("device_class"),
+        "person_id": d.get("person_id") or bindings.get(str(d.get("device_id") or "")),
+    })
+devices.sort(key=lambda x: (x.get("device_id") or ""))
+print(json.dumps({
+    "schema":"MSC-UPDATE-CONNECTOR-SNAPSHOT-1.1",
+    "active_devices":devices,
+    "active_device_count":len(devices),
+}, sort_keys=True))
+PY
+  then
+    rm -f "$output.tmp"
+    return 1
+  fi
+  mv "$output.tmp" "$output"
+}
+
+connector_continuity_ok(){
+  local before="$1" after="$2"
+  python - "$before" "$after" <<'PY'
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    before=json.load(handle)
+with open(sys.argv[2], encoding="utf-8") as handle:
+    after=json.load(handle)
+def key(item):
+    return (
+        item.get("device_id"),
+        item.get("fingerprint_sha256"),
+        item.get("role"),
+        item.get("person_id"),
+    )
+before_set={key(item) for item in before.get("active_devices",[])}
+after_set={key(item) for item in after.get("active_devices",[])}
+missing=sorted(before_set-after_set)
+result={
+    "ok": not missing,
+    "before_active": len(before_set),
+    "after_active": len(after_set),
+    "missing": missing,
+    "person_bindings_checked": True,
+}
+print(json.dumps(result, sort_keys=True))
+raise SystemExit(0 if not missing else 1)
+PY
+}
+
+readiness_ok(){
+  if [[ "$READINESS_AFTER_DEPLOY" != "true" ]]; then
+    return 0
+  fi
+  MSC_ENV_FILE="$ENV_FILE" bash "$ROOT/deploy/unraid/readiness.sh" >/dev/null
 }
 
 cd "$ROOT"
@@ -73,6 +176,30 @@ if [[ -n "$(git status --porcelain)" ]]; then
 fi
 
 PREVIOUS_SHA="$(git rev-parse HEAD)"
+PRE_CONNECTOR_SNAPSHOT="$STATE_ROOT/pre-update-connector.json"
+POST_CONNECTOR_SNAPSHOT="$STATE_ROOT/post-update-connector.json"
+ROLLBACK_CONNECTOR_SNAPSHOT="$STATE_ROOT/rollback-test-connector.json"
+BACKUP_RECEIPT="$STATE_ROOT/pre-update-backup.txt"
+
+if health_ok 5; then
+  connector_snapshot "$PRE_CONNECTOR_SNAPSHOT" || {
+    echo "Auto-update refused: unable to capture pre-update Connector device state." >&2
+    exit 1
+  }
+else
+  echo "Auto-update refused: current Master/Connector stack is not healthy before update." >&2
+  exit 1
+fi
+
+if [[ "$BACKUP_BEFORE_DEPLOY" == "true" ]]; then
+  echo "Creating consistent pre-update state backup..."
+  MSC_ENV_FILE="$ENV_FILE" bash "$ROOT/deploy/unraid/backup.sh" | tee "$BACKUP_RECEIPT"
+  health_ok 30 || {
+    echo "Auto-update refused: stack did not recover after pre-update backup." >&2
+    exit 1
+  }
+fi
+
 git fetch --prune origin main deploy-approved
 REMOTE_MAIN_SHA="$(git rev-parse origin/main)"
 APPROVED_SHA="$(git rev-parse origin/deploy-approved)"
@@ -80,15 +207,27 @@ TARGET="${TARGET_SHA:-$APPROVED_SHA}"
 
 [[ "$TARGET" == "$APPROVED_SHA" ]] || { echo "Refusing deploy: target $TARGET is not current CI-approved commit $APPROVED_SHA." >&2; exit 1; }
 git merge-base --is-ancestor "$TARGET" origin/main || { echo "Refusing deploy: approved commit is not contained in origin/main." >&2; exit 1; }
+if $EXERCISE_ROLLBACK && [[ "$TARGET" == "$PREVIOUS_SHA" ]]; then
+  echo "Rollback exercise refused: approved target is already the deployed SHA." >&2
+  exit 1
+fi
 
 REMOTE_RUNNING=false
+PUBLIC_EDGE_RUNNING=false
 if [[ -n "$("${compose[@]}" --profile remote ps -q msc-remote-access 2>/dev/null || true)" ]]; then
   REMOTE_RUNNING=true
 fi
+if [[ -n "$("${compose[@]}" --profile public-edge ps -q msc-public-edge 2>/dev/null || true)" ]]; then
+  PUBLIC_EDGE_RUNNING=true
+fi
 
 deploy_stack(){
-  if $REMOTE_RUNNING; then
+  if $REMOTE_RUNNING && $PUBLIC_EDGE_RUNNING; then
+    "${compose[@]}" --profile remote --profile public-edge up -d --build
+  elif $REMOTE_RUNNING; then
     "${compose[@]}" --profile remote up -d --build
+  elif $PUBLIC_EDGE_RUNNING; then
+    "${compose[@]}" --profile public-edge up -d --build
   else
     "${compose[@]}" up -d --build
   fi
@@ -104,10 +243,40 @@ echo "Deploying CI-approved MSC commit $TARGET"
 echo "origin/main: $REMOTE_MAIN_SHA"
 echo "Compose: $COMPOSE_FILE"
 
-if deploy_stack && health_ok 45; then
-  write_state "$TARGET" "$COMPOSE_FILE" "CURRENT"
-  echo "MSC Linux auto-update complete: $TARGET"
-  exit 0
+if deploy_stack && health_ok 45 && readiness_ok; then
+  if ! connector_snapshot "$POST_CONNECTOR_SNAPSHOT"; then
+    echo "Deployment failed: unable to capture post-update Connector device state." >&2
+  elif connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$POST_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/connector-continuity.json"; then
+    if $EXERCISE_ROLLBACK; then
+      write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_TARGET_VALIDATED"
+      echo "Approved target is healthy and continuity passed. Exercising explicit rollback to $PREVIOUS_SHA..."
+      git reset --hard "$PREVIOUS_SHA"
+      [[ "$(git rev-parse HEAD)" == "$PREVIOUS_SHA" ]] || {
+        write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_CHECKOUT_FAILED"
+        echo "CRITICAL: rollback exercise could not restore previous code SHA." >&2
+        exit 2
+      }
+      "${compose[@]}" config >/dev/null
+      if deploy_stack && health_ok 45 && readiness_ok \
+        && connector_snapshot "$ROLLBACK_CONNECTOR_SNAPSHOT" \
+        && connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$ROLLBACK_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/rollback-test-continuity.json"; then
+        write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_TEST_PASSED"
+        echo "MSC rollback exercise passed: $TARGET -> $PREVIOUS_SHA"
+        echo "Existing enrolled-device continuity verified after rollback."
+        echo "The previous runtime is intentionally left active. Run the normal updater again to advance to $TARGET."
+        exit 0
+      fi
+      write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_TEST_FAILED"
+      echo "CRITICAL: approved target validated, but explicit rollback exercise did not return the previous runtime healthy." >&2
+      exit 2
+    fi
+    write_state "$TARGET" "$COMPOSE_FILE" "CURRENT"
+    echo "MSC Linux auto-update complete: $TARGET"
+    echo "Connector enrollment continuity verified."
+    exit 0
+  else
+    echo "Deployment failed: Connector enrollment continuity check failed." >&2
+  fi
 fi
 
 DEPLOY_ERROR="deployment or health check failed"
@@ -116,8 +285,15 @@ git reset --hard "$PREVIOUS_SHA"
 "${compose[@]}" config >/dev/null
 
 if deploy_stack && health_ok 45; then
+  connector_snapshot "$POST_CONNECTOR_SNAPSHOT" || true
+  if [[ -f "$POST_CONNECTOR_SNAPSHOT" ]]; then
+    connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$POST_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/connector-continuity.json" || true
+  fi
   write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLED_BACK"
   echo "Deployment failed; previous version restored successfully: $PREVIOUS_SHA" >&2
+  if [[ -f "$BACKUP_RECEIPT" ]]; then
+    echo "Pre-update backup receipt: $BACKUP_RECEIPT" >&2
+  fi
   exit 1
 fi
 

@@ -30,6 +30,19 @@ class IngestClassifierTests(unittest.TestCase):
         self.assertEqual(result.disposition, "REVIEW_REQUIRED")
         self.assertEqual(result.proposed_route, "calibration/candidates")
 
+    def test_multimodal_media_is_review_gated_not_quarantined(self):
+        for path, artifact_type in (
+            ("people/alice/photo.jpg", "image_media"),
+            ("people/alice/voice.m4a", "audio_media"),
+            ("people/alice/clip.mp4", "video_media"),
+        ):
+            result = classify_artifact(path)
+            self.assertEqual(result.domain, "multimodal")
+            self.assertEqual(result.person_ref, "alice")
+            self.assertEqual(result.artifact_type, artifact_type)
+            self.assertEqual(result.disposition, "REVIEW_REQUIRED")
+            self.assertEqual(result.proposed_route, "multimodal/alice")
+
     def test_unclassified_artifact_quarantines(self):
         result = classify_artifact("mystery.bin")
         self.assertEqual(result.domain, "unclassified")

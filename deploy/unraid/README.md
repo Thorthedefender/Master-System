@@ -1,90 +1,129 @@
 # MSC on Unraid
 
-Unraid is the first portable host for MSC, not a permanent hardware assumption. This profile keeps runtime state outside the repository, keeps internal services off host ports, and preserves `/msc` as the stable application entrypoint.
+Unraid is the current portable MSC host, not a permanent hardware assumption. Runtime state lives outside the repository, internal services remain Docker-private, and **Secure Connector is the only normal LAN trust boundary**.
 
-## Start on the LAN
+## Current topology
+
+```text
+Windows / Android / LAN browser
+            |
+            v
+Unraid:8010 -> Secure Connector:8443
+                     |
+                     v
+              Master:8000
+                     |
+        +------------+------------+
+        |                         |
+        v                         v
+ ingest-node:8085       receipt-sandbox:8090
+ Docker-private          Docker-private
+
+optional private remote:
+Tailscale HTTPS -> Secure Connector:8443 -> Master
+
+optional public edge:
+Caddy HTTPS -> Secure Connector:8443 -> Master
+```
+
+Master does **not** publish a normal host port. Ingest and receipt services are private. Public exposure remains opt-in.
+
+## Fresh install
 
 ```bash
 cd deploy/unraid
 cp .env.example .env
-chmod +x bootstrap.sh backup.sh update-check.sh
+# edit .env for host paths / LAN URL
+chmod +x *.sh
 ./bootstrap.sh
+./readiness.sh
 ```
 
-Edit `.env` before startup. The default persistent state root is `/mnt/user/appdata/msc` and the default ingest drop is `/mnt/user/msc/drop`.
+Defaults:
 
-The LAN entrypoint is:
+```text
+MSC_DATA_ROOT=/mnt/user/appdata/msc
+MSC_DROP_ROOT=/mnt/user/msc/drop
+MSC_MIGRATION_SOURCE_ROOT=/mnt/user/appdata/msc/migration-sources
+```
+
+The normal LAN entrypoint is:
 
 ```text
 http://<UNRAID-LAN-IP>:8010/msc
 ```
 
-Do not create a router port-forward for port 8010.
+Do not create a router port-forward for 8010.
 
-## Private off-network phone access
+## Device trust
 
-The optional `remote` Compose profile runs a Tailscale edge container. Tailscale Serve terminates HTTPS inside the private tailnet and proxies only to the Master runtime. Funnel is disabled in `tailscale/serve.json`, so this profile is not a public internet endpoint.
+Secure Connector uses device-bound asymmetric identity.
 
-Configure the Tailscale variables in `.env`, enroll the container in the same tailnet as the phone, then run:
-
-```bash
-./bootstrap.sh --remote
-```
-
-Install/sign in to Tailscale on the Android phone and set the MSC app's **Server** field to the private HTTPS URL ending in `/msc`. The Android wrapper already accepts complete `http://` and `https://` server addresses. Once the private hostname is saved, the same URL can be used whether the phone is on the home LAN or away from it, as long as the phone is connected to the tailnet.
-
-Useful Tailscale references:
-
-- https://tailscale.com/docs/features/containers/docker
-- https://tailscale.com/docs/features/containers/docker/docker-params
-- https://tailscale.com/docs/features/tailscale-serve
-- https://tailscale.com/docs/features/magicdns
-
-## Network boundary
-
-```text
-LAN client ----> Unraid:8010 --------------------+
-                                                 |
-Remote phone -- private Tailscale HTTPS edge ----+
-                                                 |
-                                                 v
-                                        master-system:8000
-                                                 |
-                                  +--------------+--------------+
-                                  v                             v
-                          ingest-node:8085             receipt-sandbox:8090
-                          Docker-private                Docker-private
-```
-
-Only Master publishes a LAN port. Ingest and receipt services remain Docker-private. The remote edge joins only the edge network. The parked node connector is not exposed or probed.
-
-## Push + pull update redundancy
-
-The Unraid host gets the same two-lane update design as the Windows host:
-
-```text
-CI-approved main
-      |
-      +--> GitHub self-hosted Linux runner --> deploy-main.sh
-      |
-      +--> scheduled update-check.sh --------> check-main.sh --> deploy-main.sh
-```
-
-Both paths ultimately use `ops/auto-update/deploy-main.sh`, so compose validation, the `deploy-approved` gate, health checks, dirty-checkout refusal, and rollback behavior are shared.
-
-For the push lane, install a GitHub Actions self-hosted runner on the deployment host (or a tightly scoped management VM with access to that deployment checkout), give it the custom label `msc-unraid-deploy`, configure the `MSC_UNRAID_*` repository variables used by `.github/workflows/msc-main-auto-update.yml`, and only then set `MSC_UNRAID_AUTO_DEPLOY_ENABLED=true`.
-
-For the pull safety net, schedule this host-side wrapper periodically:
+Owner flow:
 
 ```bash
-/path/to/Master-System/deploy/unraid/update-check.sh
+./connector-admin.sh issue owner_admin "Owner Windows"
+./connector-admin.sh list
+./connector-admin.sh approve DEVICE_ID owner_admin
 ```
 
-A 15-minute schedule is a reasonable default. On Unraid, this command can be placed in your preferred persistent host scheduler / User Scripts setup. Keep it host-side; do not mount the Docker socket into the Master cognitive runtime just to let the application update itself.
+Mobile owner devices normally use `owner_mobile`.
 
-The persistent deployment checkout must stay clean and must have its own read access to the private repository. GitHub runner credentials in a temporary Actions checkout do not automatically authorize a separate long-lived deployment checkout.
+Private keys stay on the enrolled device. Connector stores public-key identity/fingerprint data and issues authenticated sessions after challenge/response verification.
 
-## Portable state and backup
+## Readiness
+
+Run:
+
+```bash
+./readiness.sh
+```
+
+Readiness verifies:
+
+- Docker and Compose v2;
+- local Connector internal token;
+- persistent directories and expected runtime UIDs;
+- ingest drop and migration-source directories;
+- Compose validity;
+- Master health;
+- Secure Connector health;
+- LAN port ownership;
+- active owner-admin enrollment.
+
+A clean owner deployment should finish with zero failures.
+
+## Migration source area
+
+Legacy or pre-existing owner exports can be copied into:
+
+```text
+MSC_MIGRATION_SOURCE_ROOT
+```
+
+Master sees that directory as read-only `/migration-sources`.
+
+The Migration Center can inventory supported JSON / SQLite / ZIP / text sources without importing them. Unknown schemas require explicit mapping into a normalized migration preview before an owner can create, approve, and apply a migration plan.
+
+The migration directory is **not** the same thing as the normal ingest drop. Use the migration path for old structured state that needs deliberate mapping; use the ingest drop for the later bulk knowledge/media ingest pipeline.
+
+## Massive ingest
+
+For large watched-drop imports, Unraid defaults to:
+
+```text
+MSC_INGEST_AUTO_SCAN=false
+```
+
+Copy the prepared ingest file into `MSC_DROP_ROOT`, open **Ingest → Preflight drop**, and review archive/member/storage limits before starting anything. Preflight performs no staging or database writes.
+
+After the report is ready, start the source from the Ingest UI. Large scans run asynchronously inside the ingest node, so a browser/proxy request does not need to remain open while hashing and staging continue.
+
+The default per-file/archive limits are host-local settings in `.env`; change a limit only after the preflight report shows what the real source needs.
+
+See `docs/ingest/massive-ingest.md` for the full workflow.
+
+## Backup
 
 Run:
 
@@ -92,16 +131,139 @@ Run:
 ./backup.sh
 ```
 
-The backup script briefly stops the stack so SQLite/WAL and remote-edge state are captured consistently, archives `MSC_DATA_ROOT`, writes a SHA-256 checksum, then restores the services that were running.
+For the later Learning Thor bulk move, the watched-drop lane is intentionally
+configured with much larger local-file/archive ceilings than browser upload.
+Current Unraid defaults are 8 GiB per artifact, 50,000 archive members, and
+128 GiB total unpacked content. Those are still hard ceilings, not targets:
+preflight also requires enough free space plus a 10% safety margin before
+staging begins.
 
-To move MSC to later rack hardware, copy the repository/deployment checkout and the external state tree, change only host-specific `.env` values, bring the Compose stack up, and validate `/api/health` plus `/msc`. The application route does not change with the hardware.
+Password-protected ZIPs (including WinZip AES) can be unlocked from Ingest
+Control Center with a per-source temporary passphrase. The passphrase exists
+only in ingest-process memory, expires automatically, and is cleared after
+processing. The original encrypted archive is preserved while decrypted
+artifact bytes enter protected ingest staging.
+
+The backup script:
+
+1. records whether optional remote/public edge profiles are running;
+2. stops the stack briefly for a consistent SQLite/WAL snapshot;
+3. archives `MSC_DATA_ROOT`;
+4. writes a SHA-256 checksum;
+5. restores the full core stack and any optional profiles that were running.
+
+Default backup root:
+
+```text
+/mnt/user/backups/msc
+```
+
+## Auto-updater
+
+MSC uses a CI-approved ref:
+
+```text
+main -> tests -> deploy-approved
+```
+
+The Unraid pull lane is:
+
+```bash
+./update-check.sh
+```
+
+The shared deployment engine:
+
+- refuses a dirty deployment checkout;
+- requires current Master + Connector health before update;
+- records active enrolled device IDs/fingerprints/roles;
+- creates a consistent pre-update backup by default;
+- accepts only the current `deploy-approved` SHA contained in `main`;
+- validates Compose;
+- rebuilds the stack without deleting external state;
+- requires post-deploy Master + Connector health;
+- runs Unraid readiness;
+- verifies previously active enrolled devices survived unchanged;
+- records continuity evidence;
+- restores the previous code SHA when deployment/readiness/continuity fails.
+
+The updater does **not** enroll, approve, revoke, or repair devices.
+
+### Package installs and Git metadata
+
+GitHub package archives intentionally do not contain `.git`.
+
+A package install can be converted into an updater-capable deployment checkout with:
+
+```bash
+./updater-bootstrap.sh
+```
+
+The private repository must already be readable through a credential helper, SSH deploy key, or equivalent. The bootstrap script does not store a credential.
+
+It verifies the package against the exact installed source SHA before creating Git metadata and refuses conversion if tracked package contents do not match that baseline.
+
+Host-local `deploy/unraid/.env` and `runtime/` are ignored by Git.
+
+## Private remote access
+
+The optional `remote` profile runs Tailscale. Configure the local `.env`, then:
+
+```bash
+./bootstrap.sh --remote
+```
+
+Use the private HTTPS MSC URL ending in `/msc` on enrolled clients.
+
+No public Funnel endpoint is enabled by the default private profile.
+
+## Public HTTPS edge
+
+Public Caddy exposure is intentionally separate and opt-in. Caddy and Secure
+Connector authenticate each other with a dedicated host-local edge token that
+bootstrap generates separately from the Connector internal-admin token. The
+Connector ignores forwarded client-address metadata unless that edge token is
+valid.
+
+Public Caddy exposure is intentionally separate and opt-in:
+
+```bash
+./bootstrap.sh --public-edge
+```
+
+The script refuses that path unless public exposure was explicitly enabled and a real hostname was configured. Secure Connector remains between Caddy and Master.
+
+## Generation providers
+
+Writing/video providers are optional. Blank provider URLs mean disabled.
+
+Provider credentials stay in the host-local `.env`. MSC exposes provider configuration status but never returns provider tokens.
+
+Generation jobs do not run automatically; an owner must explicitly execute a job through a configured provider.
+
+## State portability
+
+To move MSC to later hardware:
+
+1. copy/clone the source checkout;
+2. restore/copy the external `MSC_DATA_ROOT`;
+3. carry the host-local `.env` values appropriate to the new host;
+4. start the stack;
+5. run `readiness.sh`;
+6. verify enrolled device continuity.
+
+The application entrypoint remains `/msc`.
 
 ## Security invariants
 
-- no router port-forward is required;
-- no public Funnel endpoint;
-- no remote-access credential is stored in Git, the APK, or the EXE;
-- no Docker socket is mounted into Master;
-- internal service databases are not mounted into Master;
-- connector remains parked;
-- remote access does not relax owner approval or execution boundaries.
+- Secure Connector is the normal LAN/remote trust boundary.
+- Master is not directly host-published.
+- Ingest and receipt services remain Docker-private.
+- No Docker socket is mounted into Master.
+- Service databases are not cross-mounted into other services.
+- Migration sources are read-only inside Master.
+- Medical data is person-scoped and private by default.
+- Learning/model output is candidate evidence until reviewed.
+- Generation provider execution is explicit, not automatic.
+- Public exposure remains opt-in.
+- Host update execution remains outside the web runtime.

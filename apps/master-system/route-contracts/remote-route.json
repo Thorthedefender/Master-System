@@ -1,35 +1,59 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "2.2.0",
   "route": "/master/remote",
   "entrypoint": "/msc",
   "title": "MSC Remote Access Center",
-  "status": "implemented_guarded",
+  "status": "implemented_guarded_direct_https",
   "visibility": "private_owner_developer_only",
   "scope": "deployment_edge",
   "parent_route": "/master/dashboard",
   "runtime_components": [
     "stable /msc application entrypoint",
-    "host-neutral deployment metadata",
+    "Caddy HTTPS public edge",
+    "Secure Connector challenge-response device authentication",
+    "device-to-person profile binding",
     "LAN connection metadata",
-    "private-overlay connection metadata",
-    "Docker state portability boundary"
+    "externalized Docker state portability boundary"
   ],
   "api": [
     "GET /api/remote/status"
   ],
   "remote_contract": {
-    "preferred_mode": "tailscale_private_overlay",
-    "public_router_port_forward_required": false,
-    "tailscale_funnel_allowed": false,
+    "preferred_mode": "direct_https_device_key",
+    "vpn_required": false,
+    "public_router_port_forward_required": true,
+    "public_ports": [
+      "TCP 443",
+      "TCP 80 when required for certificate issuance/redirect",
+      "optional UDP 443 for HTTP/3"
+    ],
     "remote_identity_decoupled_from_lan_ip": true,
-    "internal_services_published_remotely": false
+    "internal_services_published_remotely": false,
+    "master_publicly_exposed": false,
+    "enrollment_remote_allowed_by_default": false,
+    "already_enrolled_devices_can_authenticate_remotely": true,
+    "edge_authentication": "dedicated Caddy-to-Connector token generated on host",
+    "forwarded_headers_trusted_only_from_authenticated_edge": true,
+    "public_edge_auth_rate_limit": {
+      "window_seconds": 60,
+      "attempts_per_client": 60,
+      "scope": "unauthenticated enroll/challenge/verify"
+    }
   },
   "safety_boundary": [
-    "Master runtime never receives the Tailscale authentication key",
-    "Master runtime never mounts the Docker socket",
-    "ingest and receipt sandbox are not published as remote endpoints",
-    "connector remains parked and unexposed",
-    "remote connectivity does not change cognitive approval or execution permissions"
+    "Public HTTPS terminates at Caddy and forwards only to Secure Connector",
+    "Secure Connector requires enrolled ECDSA P-256 device possession proof before /msc",
+    "SHA-256 is the SPKI fingerprint identifier; TLS provides internet transport encryption",
+    "new device enrollment is denied through the public HTTPS edge by default",
+    "Master, ingest, receipt sandbox, databases, Docker socket, and Connector internal API are not directly exposed",
+    "device trust and person/profile authority are separate checks",
+    "remote connectivity does not grant cross-person profile authority",
+    "Caddy authenticates to Secure Connector with a dedicated edge token before forwarded headers are trusted",
+    "A claimed public-edge request with a missing/invalid edge token is rejected before authentication or proxying",
+    "Browser bootstrap cookies over the public edge are Secure, HttpOnly, and SameSite=Strict",
+    "Client-supplied X-MSC device/person trust headers are discarded and rebuilt from the authenticated Connector session",
+    "Unauthenticated public-edge enrollment/challenge/verify requests are rate limited per authenticated forwarded client address",
+    "Rate limiting occurs only after the Caddy-to-Connector edge token is validated"
   ],
-  "public_facing": false
+  "public_facing": true
 }

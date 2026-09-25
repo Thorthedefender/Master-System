@@ -30,6 +30,14 @@ case "$action" in
     [[ -n "${1:-}" ]] || { echo "Usage: $0 revoke DEVICE_ID" >&2; exit 2; }
     extra=( -e MSC_ADMIN_DEVICE_ID="$1" )
     ;;
+  bind-person)
+    [[ -n "${1:-}" && -n "${2:-}" ]] || { echo "Usage: $0 bind-person DEVICE_ID PERSON_ID" >&2; exit 2; }
+    extra=( -e MSC_ADMIN_DEVICE_ID="$1" -e MSC_ADMIN_PERSON_ID="$2" )
+    ;;
+  clear-person)
+    [[ -n "${1:-}" ]] || { echo "Usage: $0 clear-person DEVICE_ID" >&2; exit 2; }
+    extra=( -e MSC_ADMIN_DEVICE_ID="$1" )
+    ;;
   *)
     cat >&2 <<EOF
 Usage:
@@ -37,6 +45,8 @@ Usage:
   $0 list
   $0 approve DEVICE_ID [owner_admin|owner_mobile|viewer]
   $0 revoke DEVICE_ID
+  $0 bind-person DEVICE_ID PERSON_ID
+  $0 clear-person DEVICE_ID
 EOF
     exit 2
     ;;
@@ -63,6 +73,11 @@ elif action == 'approve':
     body = {'role': os.environ.get('MSC_ADMIN_ROLE', 'owner_admin')}
 elif action == 'revoke':
     did = os.environ['MSC_ADMIN_DEVICE_ID']; path = f'/internal/devices/{did}/revoke'; method = 'POST'; body = {}
+elif action == 'bind-person':
+    did = os.environ['MSC_ADMIN_DEVICE_ID']; path = f'/internal/devices/{did}/bind-person'; method = 'POST'
+    body = {'person_id': os.environ['MSC_ADMIN_PERSON_ID']}
+elif action == 'clear-person':
+    did = os.environ['MSC_ADMIN_DEVICE_ID']; path = f'/internal/devices/{did}/clear-person'; method = 'POST'; body = {}
 else:
     raise SystemExit('unsupported action')
 

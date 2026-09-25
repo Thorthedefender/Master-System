@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
-    mode: 'fixture', summary: {}, jobs: [], events: [], adapters: [], ready: [], deliveries: [],
+    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [],
     selectedJob: null, selectedArtifact: null
   };
 
@@ -13,7 +13,9 @@
     state.mode = mode;
     $('mode-label').textContent = mode === 'live' ? 'live ingest API' : 'fixture / offline';
     $('mode-dot').classList.toggle('live', mode === 'live');
-    $('scan').disabled = mode !== 'live';
+    const preflightReady=Boolean(state.preflight?.summary?.sources)&&state.preflight?.accepted===true&&
+      (state.preflight?.sources||[]).every(item=>item.source?.settled===true);
+    $('scan').disabled = mode !== 'live' || !preflightReady;
   }
 
   async function request(url, options = {}) {
@@ -80,6 +82,7 @@
       request(`${API}/deliveries?limit=100`)
     ]);
     state.summary = summary.queue || {};
+    state.limits = summary.limits || {};
     state.jobs = jobs.jobs || [];
     state.adapters = adapters.adapters || [];
     state.ready = ready.envelopes || [];
@@ -92,6 +95,7 @@
   async function loadFixture() {
     const fixture = await request(FIXTURE);
     state.summary = fixture.summary || {};
+    state.limits = fixture.limits || {};
     state.jobs = fixture.jobs || [];
     state.events = fixture.events || [];
     state.adapters = fixture.adapters || fallbackAdapters();
@@ -115,6 +119,88 @@
   function n(...keys) {
     for (const key of keys) if (state.summary[key] !== undefined) return Number(state.summary[key]) || 0;
     return 0;
+  }
+
+  function fmtBytes(value) {
+    const n=Number(value||0);
+    if(!Number.isFinite(n)||n<0)return '—';
+    const units=['B','KiB','MiB','GiB','TiB'];let x=n,i=0;
+    while(x>=1024&&i<units.length-1){x/=1024;i++}
+    return `${x.toFixed(i===0?0:x>=100?0:x>=10?1:2)} ${units[i]}`;
+  }
+
+  function renderPreflight() {
+    const auto=Boolean(state.limits?.auto_scan);
+    $('autoscan-state').textContent=auto?'AUTO-SCAN ON':'AUTO-SCAN OFF · OWNER TRIGGERED';
+    $('autoscan-state').className=`badge ${auto?'warn':'good'}`;
+    const data=state.preflight;
+    if(!data){
+      const l=state.limits||{};
+      $('preflight-summary').innerHTML=state.mode==='live'
+        ? `Ready for preflight · per-file ${fmtBytes(l.max_file_bytes)} · archive ${l.max_archive_members??'—'} members / ${fmtBytes(l.max_unpacked_bytes)} unpacked · storage margin ×${l.preflight_storage_margin??'—'}.`
+        : 'Preflight requires the live ingest API.';
+      $('preflight-list').innerHTML='';
+      return;
+    }
+    const s=data.summary||{};
+    $('preflight-summary').innerHTML=`<b class="${s.blocked?'bad':'good'}">${s.sources||0} source(s) · ${s.accepted||0} ready · ${s.blocked||0} blocked</b> · ${s.warnings||0} warning(s). No staging or DB writes were performed.`;
+    $('preflight-list').innerHTML=(data.sources||[]).length?(data.sources||[]).map(item=>{
+      const src=item.source||{},arc=item.archive||{},storage=item.storage||{};
+      const blockers=(item.blockers||[]).map(x=>`<small class="bad">BLOCKER · ${esc(x)}</small>`).join('');
+      const warnings=(item.warnings||[]).map(x=>`<small class="warn">WARN · ${esc(x)}</small>`).join('');
+      const archive=src.container==='zip'
+        ? `<span>ZIP · ${arc.member_count??0} members · ${fmtBytes(arc.total_unpacked_bytes)} unpacked · largest ${fmtBytes(arc.largest_member_bytes)} · ratio ${arc.compression_ratio??'—'}×</span>`
+        : `<span>single file · ${fmtBytes(src.size_bytes)}</span>`;
+      const mods=Object.entries(item.modality_counts||{}).map(([k,v])=>`${k}=${v}`).join(' · ')||'no modality count';
+      const ready=item.accepted&&src.settled===true;
+      const decrypt=item.decryption||{};
+      const decryptControls=decrypt.required
+        ? decrypt.secret_loaded
+          ? `<div class="notice good">Encrypted ZIP · temporary decryption secret loaded · secret is memory-only and will be forgotten after processing or expiry.<div class="actions"><button class="btn" data-clear-decrypt="${esc(src.name)}">Forget temporary secret</button></div></div>`
+          : `<div class="notice warn">Encrypted ZIP · enter its passphrase to authorize this source only. MSC does not persist the passphrase.<div class="actions"><input type="password" autocomplete="off" data-decrypt-pass="${esc(src.name)}" placeholder="Temporary archive passphrase"><button class="btn primary" data-load-decrypt="${esc(src.name)}">Load temporary secret</button></div></div>`
+        : '';
+      const manifestState=item.manifest?.present?(item.manifest?.parseable===true?'present + valid':item.manifest?.parseable===false?'present + invalid':'present · locked until decryption'):'not found';
+      return `<div class="preflight-source ${ready?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${manifestState} · settled ${src.settled?'yes':'no'} · <b class="${ready?'good':'bad'}">${ready?'READY TO SCAN':item.accepted?'WAITING TO SETTLE':'BLOCKED'}</b></small>${blockers}${warnings}${decryptControls}${ready?'<div class="actions"><button class="btn primary" data-scan-source="'+esc(src.name)+'">Scan this source</button></div>':''}</div>`;
+    }).join(''):'<div class="notice">No eligible top-level files are currently in the watched drop directory.</div>';
+    document.querySelectorAll('[data-scan-source]').forEach(b=>b.onclick=()=>startAsyncScan(b.dataset.scanSource));
+    document.querySelectorAll('[data-load-decrypt]').forEach(b=>b.onclick=()=>loadDecryptSecret(b.dataset.loadDecrypt));
+    document.querySelectorAll('[data-clear-decrypt]').forEach(b=>b.onclick=()=>clearDecryptSecret(b.dataset.clearDecrypt));
+    setMode(state.mode);
+  }
+
+  async function loadDecryptSecret(source){
+    if(state.mode!=='live')return;
+    const input=document.querySelector(`[data-decrypt-pass="${CSS.escape(source)}"]`);
+    const passphrase=input?.value||'';
+    if(input)input.value='';
+    if(!passphrase){setStatus('Enter the archive passphrase first.');return}
+    setStatus(`Loading temporary decryption secret for ${source}…`);
+    try{
+      await post(`${API}/decryption/secret`,{source,passphrase});
+      await preflightDrop();
+      setStatus(`Temporary decryption secret loaded for ${source}. It will be forgotten after processing or expiry.`);
+    }catch(e){setStatus(`Decryption secret rejected: ${e.message}`)}
+  }
+
+  async function clearDecryptSecret(source){
+    if(state.mode!=='live')return;
+    try{
+      await post(`${API}/decryption/clear`,{source});
+      await preflightDrop();
+      setStatus(`Temporary decryption secret forgotten for ${source}.`);
+    }catch(e){setStatus(`Unable to clear decryption secret: ${e.message}`)}
+  }
+
+  async function preflightDrop() {
+    if(state.mode!=='live'){setStatus('Preflight requires the live ingest API.');return}
+    $('preflight-summary').textContent='Inspecting drop sources without staging…';
+    try{
+      state.preflight=await request(`${API}/preflight`);
+      renderPreflight();
+      setStatus(state.preflight.accepted?'Preflight passed. Review the report, then Scan drop when ready.':'Preflight found blockers. Nothing was staged.');
+    }catch(e){
+      state.preflight=null;renderPreflight();setStatus(`Preflight failed: ${e.message}`);
+    }
   }
 
   function renderCounts() {
@@ -181,7 +267,8 @@
     const root = $('artifacts'); root.innerHTML='';
     for (const a of job?.artifacts || []) {
       const row=document.createElement('button'); row.className=`artifact-row${state.selectedArtifact?.id===a.id?' active':''}`;
-      row.innerHTML=`<strong>${esc(a.relative_path)}</strong><small>${esc(a.domain)} · ${esc(a.person_ref || 'unassigned')} · ${esc(a.status)} / ${esc(a.disposition)}</small>`;
+      const modality=a.metadata?.multimodal?.modality;
+      row.innerHTML=`<strong>${esc(a.relative_path)}</strong><small>${esc(a.domain)}${modality?' · '+esc(modality):''} · ${esc(a.person_ref || 'unassigned')} · ${esc(a.status)} / ${esc(a.disposition)}</small>`;
       row.onclick=()=>selectArtifact(a.id); root.appendChild(row);
     }
   }
@@ -200,9 +287,27 @@
     $('artifact-title').textContent=a?.relative_path || 'Select an artifact';
     $('open-artifact-node').hidden = !a;
     $('open-artifact-node').href = a ? `/master/node?node=artifact&id=${encodeURIComponent(a.id)}` : '/master/node?node=ingest';
-    $('artifact-inspector').innerHTML = a ? [
-      ['Type',a.artifact_type],['Domain',a.domain],['Person',a.effective_person_ref ?? a.person_ref ?? 'unassigned'],['Confidence',a.confidence],['Status',a.status],['Disposition',a.disposition],['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
-    ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('') : '';
+    if(a){
+      const mm=a.metadata?.multimodal||{};
+      const extraction=mm.extraction||{};
+      const layers=mm.layers||{};
+      const features=(extraction.planned_features||[]).join(' · ') || '—';
+      const layerText=Object.entries(layers).map(([k,v])=>`${k.replaceAll('_',' ')}=${v}`).join(' · ') || '—';
+      $('artifact-inspector').innerHTML = [
+        ['Type',esc(a.artifact_type)],['Domain',esc(a.domain)],['Modality',esc(mm.modality||'unknown')],
+        ['Media type',esc(mm.media_type||a.media_type||'—')],
+        ['Extraction',`<span class="${extraction.model_required?'warn':'good'}">${esc(extraction.status||'not profiled')}</span>`],
+        ['Model required',extraction.model_required===true?'yes — semantic extraction pending':extraction.model_required===false?'no':'—'],
+        ['Planned features',esc(features)],['Data layers',esc(layerText)],
+        ['Person',esc(a.effective_person_ref ?? a.person_ref ?? 'unassigned')],['Confidence',esc(a.confidence)],
+        ['Status',esc(a.status)],['Disposition',esc(a.disposition)],
+        ['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],
+        ['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],
+        ['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
+      ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+    } else {
+      $('artifact-inspector').innerHTML='';
+    }
     const terminal = !a || a.status === 'REJECTED';
     $('approve').disabled = terminal || a.status === 'APPROVED';
     $('reroute').disabled = terminal || a.status === 'APPROVED';
@@ -251,7 +356,44 @@
     $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
   }
 
-  function renderAll() { renderCounts(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+  function renderAll() { renderCounts(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+
+  async function pollScanTask(taskId) {
+    try{
+      const x=await request(`${API}/scan-tasks/${encodeURIComponent(taskId)}`);
+      const task=x.task||{};
+      if(task.status==='queued'||task.status==='running'){
+        setStatus(`Mass ingest scan ${task.status} · ${task.source||'all preflighted sources'} · task ${taskId}`);
+        setTimeout(()=>pollScanTask(taskId),2000);
+        return;
+      }
+      const result=task.result||{};
+      if(task.status==='completed'){
+        setStatus(`Scan completed · ${result.processed?.length||0} processed · ${result.skipped?.length||0} skipped.`);
+      }else{
+        setStatus(`Scan failed · ${task.error||'see ingest audit'} · ${result.errors?.length||0} source error(s).`);
+      }
+      state.preflight=null;
+      await refresh();
+    }catch(e){setStatus(`Scan status check failed: ${e.message}. The ingest worker may still be running; Refresh to inspect jobs.`)}
+  }
+
+  async function startAsyncScan(sourceName=null) {
+    if(state.mode!=='live'){setStatus('Scan requires the live ingest API.');return}
+    if(sourceName===null){
+      const ready=Boolean(state.preflight?.summary?.sources)&&state.preflight?.accepted===true&&
+        (state.preflight?.sources||[]).every(item=>item.source?.settled===true);
+      if(!ready){setStatus('Run Preflight drop first; all sources must be ready before an all-drop scan.');return}
+    }
+    setStatus(`Starting owner-triggered background scan · ${sourceName||'all preflighted sources'}…`);
+    try{
+      const x=await post(`${API}/scan`,{async:true,source:sourceName});
+      const task=x.task;
+      if(!task?.task_id)throw new Error('ingest did not return a scan task id');
+      setStatus(`Scan accepted · task ${task.task_id}. Processing continues on the ingest node even if this page is refreshed.`);
+      setTimeout(()=>pollScanTask(task.task_id),750);
+    }catch(e){setStatus(`Scan not started: ${e.message}`)}
+  }
 
   async function review(action) {
     const a=state.selectedArtifact; if (!a) return;
@@ -289,7 +431,8 @@
   }
 
   $('refresh').onclick=()=>refresh();
-  $('scan').onclick=async()=>{try{const r=await post(`${API}/scan`,{});setStatus(`Scan complete · ${r.processed?.length || 0} processed.`);await refresh();}catch(e){setStatus(`Scan failed: ${e.message}`)}};
+  $('preflight').onclick=()=>preflightDrop();
+  $('scan').onclick=()=>startAsyncScan(null);
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');
   $('validate').onclick=()=>handoff('validate'); $('dispatch').onclick=()=>handoff('dispatch');
 

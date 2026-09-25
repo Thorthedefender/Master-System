@@ -137,6 +137,14 @@ class ConnectorStore:
                     last_seen_at INTEGER
                 );
                 CREATE INDEX IF NOT EXISTS idx_devices_status ON devices(status, created_at DESC);
+                CREATE TABLE IF NOT EXISTS device_person_bindings(
+                    device_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    bound_at INTEGER NOT NULL,
+                    FOREIGN KEY(device_id) REFERENCES devices(device_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_device_person_bindings_person
+                    ON device_person_bindings(person_id, device_id);
                 CREATE TABLE IF NOT EXISTS challenges(
                     challenge_id TEXT PRIMARY KEY,
                     device_id TEXT NOT NULL,
@@ -201,6 +209,21 @@ class ConnectorStore:
                 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at DESC);
                 """
             )
+            # Development databases created by an earlier v1.4 pre-release may
+            # already have a person_id column. Copy those values into the additive
+            # side table, but never ALTER a v1.3 devices table. Leaving the legacy
+            # table shape unchanged preserves rollback compatibility with v1.3.
+            device_columns = {row["name"] for row in con.execute("PRAGMA table_info(devices)").fetchall()}
+            if "person_id" in device_columns:
+                con.execute(
+                    """
+                    INSERT OR IGNORE INTO device_person_bindings(device_id,person_id,bound_at)
+                    SELECT device_id,person_id,?
+                    FROM devices
+                    WHERE person_id IS NOT NULL AND TRIM(person_id) <> ''
+                    """,
+                    (_now_epoch(),),
+                )
 
     def _audit(self, event_type: str, *, device_id: str | None = None, remote_addr: str | None = None,
                result: str = "ok", detail: dict[str, Any] | None = None) -> None:
@@ -229,6 +252,7 @@ class ConnectorStore:
             "status": row["status"], "enrollment_label": row["enrollment_label"],
             "created_at": row["created_at"], "approved_at": row["approved_at"],
             "revoked_at": row["revoked_at"], "last_seen_at": row["last_seen_at"],
+            "person_id": row["person_id"] if "person_id" in row.keys() else None,
         }
 
     def verify_internal_token(self, value: str | None) -> bool:
@@ -282,7 +306,7 @@ class ConnectorStore:
             device_id = str(uuid.uuid4())
             requested_role = enrollment["requested_role"] or ("owner_mobile" if clean_class in {"mobile", "tablet"} else "viewer")
             con.execute(
-                "INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO devices VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (device_id, clean_name, clean_class, algorithm, _b64e(spki), fp, requested_role,
                  "pending", enrollment["label"], now, None, None, None),
             )
@@ -294,7 +318,15 @@ class ConnectorStore:
 
     def get_device(self, device_id: str) -> dict[str, Any] | None:
         with self._connect() as con:
-            row = con.execute("SELECT * FROM devices WHERE device_id=?", (str(device_id),)).fetchone()
+            row = con.execute(
+                """
+                SELECT d.*,b.person_id AS person_id
+                FROM devices d
+                LEFT JOIN device_person_bindings b ON b.device_id=d.device_id
+                WHERE d.device_id=?
+                """,
+                (str(device_id),),
+            ).fetchone()
         return self._device(row)
 
     def approve_device(self, device_id: str, role: str) -> dict[str, Any]:
@@ -310,6 +342,42 @@ class ConnectorStore:
                 raise ValueError("revoked device cannot be approved")
             con.execute("UPDATE devices SET status='active',role=?,approved_at=? WHERE device_id=?", (role, now, device_id))
         self._audit("DEVICE_APPROVED", device_id=device_id, detail={"role": role})
+        return {"ok": True, "device": self.get_device(device_id)}
+
+    def bind_device_person(self, device_id: str, person_id: str) -> dict[str, Any]:
+        person_id = str(person_id or "").strip()
+        if not person_id or len(person_id) > 160:
+            raise ValueError("person_id is required")
+        now = _now_epoch()
+        with self._lock, self._connect() as con:
+            row = con.execute("SELECT device_id,status FROM devices WHERE device_id=?", (device_id,)).fetchone()
+            if row is None:
+                raise ValueError("device not found")
+            if row["status"] == "revoked":
+                raise ValueError("revoked device cannot be bound to a person")
+            con.execute(
+                """
+                INSERT INTO device_person_bindings(device_id,person_id,bound_at)
+                VALUES(?,?,?)
+                ON CONFLICT(device_id) DO UPDATE SET
+                    person_id=excluded.person_id,bound_at=excluded.bound_at
+                """,
+                (device_id, person_id, now),
+            )
+        self._audit("DEVICE_PERSON_BOUND", device_id=device_id, detail={"person_id": person_id})
+        return {"ok": True, "device": self.get_device(device_id)}
+
+    def clear_device_person(self, device_id: str) -> dict[str, Any]:
+        with self._lock, self._connect() as con:
+            row = con.execute("SELECT device_id FROM devices WHERE device_id=?", (device_id,)).fetchone()
+            if row is None:
+                raise ValueError("device not found")
+            binding = con.execute(
+                "SELECT person_id FROM device_person_bindings WHERE device_id=?", (device_id,)
+            ).fetchone()
+            previous = binding["person_id"] if binding is not None else None
+            con.execute("DELETE FROM device_person_bindings WHERE device_id=?", (device_id,))
+        self._audit("DEVICE_PERSON_UNBOUND", device_id=device_id, detail={"previous_person_id": previous})
         return {"ok": True, "device": self.get_device(device_id)}
 
     def revoke_device(self, device_id: str) -> dict[str, Any]:
@@ -430,8 +498,10 @@ class ConnectorStore:
         now = _now_epoch()
         with self._lock, self._connect() as con:
             row = con.execute(
-                "SELECT s.*,d.device_name,d.device_class,d.role,d.status,d.fingerprint_sha256 "
-                "FROM sessions s JOIN devices d ON d.device_id=s.device_id WHERE s.token_hash=?",
+                "SELECT s.*,d.device_name,d.device_class,d.role,d.status,d.fingerprint_sha256,b.person_id "
+                "FROM sessions s JOIN devices d ON d.device_id=s.device_id "
+                "LEFT JOIN device_person_bindings b ON b.device_id=d.device_id "
+                "WHERE s.token_hash=?",
                 (token_hash,),
             ).fetchone()
             if row is None or row["revoked_at"] is not None or int(row["expires_at"]) < now or row["status"] != "active":
@@ -441,7 +511,8 @@ class ConnectorStore:
         return {"session_id": row["session_id"], "channel": row["channel"],
                 "expires_at": row["expires_at"], "device_id": row["device_id"],
                 "device_name": row["device_name"], "device_class": row["device_class"],
-                "role": row["role"], "fingerprint_sha256": row["fingerprint_sha256"]}
+                "role": row["role"], "fingerprint_sha256": row["fingerprint_sha256"],
+                "person_id": row["person_id"]}
 
     def logout(self, session_id: str, device_id: str, remote_addr: str | None = None) -> None:
         now = _now_epoch()
@@ -502,7 +573,14 @@ class ConnectorStore:
     def admin_state(self, *, audit_limit: int = 100) -> dict[str, Any]:
         now = _now_epoch()
         with self._connect() as con:
-            devices = [self._device(r) for r in con.execute("SELECT * FROM devices ORDER BY created_at DESC").fetchall()]
+            devices = [self._device(r) for r in con.execute(
+                """
+                SELECT d.*,b.person_id AS person_id
+                FROM devices d
+                LEFT JOIN device_person_bindings b ON b.device_id=d.device_id
+                ORDER BY d.created_at DESC
+                """
+            ).fetchall()]
             sessions = [dict(r) for r in con.execute(
                 "SELECT session_id,device_id,channel,created_at,expires_at,last_seen_at,revoked_at FROM sessions ORDER BY created_at DESC LIMIT 200"
             ).fetchall()]
@@ -531,11 +609,38 @@ class ConnectorServer(ThreadingHTTPServer):
         self.master_url = os.environ.get("MSC_CONNECTOR_MASTER_URL", "http://master-system:8000").rstrip("/")
         self.max_proxy_body = max(1_000_000, int(os.environ.get("MSC_CONNECTOR_MAX_PROXY_BODY", "67108864")))
         self.force_secure_cookie = os.environ.get("MSC_CONNECTOR_FORCE_SECURE_COOKIE", "").lower() in {"1", "true", "yes"}
+        self.edge_token = os.environ.get("MSC_CONNECTOR_EDGE_TOKEN", "")
+        self.allow_remote_enrollment = os.environ.get("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT", "false").lower() in {"1", "true", "yes", "on"}
+        self.remote_auth_window = max(10, min(600, int(os.environ.get("MSC_CONNECTOR_REMOTE_AUTH_WINDOW", "60"))))
+        self.remote_auth_limit = max(10, min(1000, int(os.environ.get("MSC_CONNECTOR_REMOTE_AUTH_LIMIT", "60"))))
+        self._remote_auth_lock = threading.RLock()
+        self._remote_auth_attempts: dict[str, list[int]] = {}
         mobile = os.environ.get(
             "MSC_CONNECTOR_MOBILE_POST_PREFIXES",
-            "/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/",
+            "/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/,/api/identity/,/api/ingest/scan,/api/ingest/decryption/",
         )
         self.mobile_post_prefixes = tuple(x.strip() for x in mobile.split(",") if x.strip())
+
+    def allow_remote_auth_attempt(self, remote_addr: str) -> tuple[bool, int]:
+        now = _now_epoch()
+        cutoff = now - self.remote_auth_window
+        key = str(remote_addr or "unknown")
+        with self._remote_auth_lock:
+            attempts = [stamp for stamp in self._remote_auth_attempts.get(key, []) if stamp > cutoff]
+            if len(attempts) >= self.remote_auth_limit:
+                retry_after = max(1, self.remote_auth_window - (now - attempts[0]))
+                self._remote_auth_attempts[key] = attempts
+                return False, retry_after
+            attempts.append(now)
+            self._remote_auth_attempts[key] = attempts
+            if len(self._remote_auth_attempts) > 2048:
+                stale = [
+                    addr for addr, stamps in self._remote_auth_attempts.items()
+                    if not stamps or stamps[-1] <= cutoff
+                ]
+                for addr in stale[:1024]:
+                    self._remote_auth_attempts.pop(addr, None)
+        return True, 0
 
 
 class H(BaseHTTPRequestHandler):
@@ -546,9 +651,54 @@ class H(BaseHTTPRequestHandler):
         print("[connector]", fmt % args)
 
     @property
+    def edge_claimed(self) -> bool:
+        return self.headers.get("X-MSC-Remote-Edge", "").strip().lower() == "public-https"
+
+    @property
+    def is_remote_edge(self) -> bool:
+        if not self.edge_claimed or not self.server.edge_token:
+            return False
+        supplied = self.headers.get("X-MSC-Edge-Token", "")
+        return bool(supplied) and hmac.compare_digest(self.server.edge_token, supplied)
+
+    def edge_claim_ok(self) -> bool:
+        if not self.edge_claimed or self.is_remote_edge:
+            return True
+        self.server.store._audit(
+            "REMOTE_EDGE_AUTH_DENIED",
+            remote_addr=str(self.client_address[0]),
+            result="denied",
+            detail={"reason": "edge marker without valid edge token"},
+        )
+        self.send_json(403, {"ok": False, "error": "untrusted_remote_edge"})
+        return False
+
+    @property
     def remote_addr(self) -> str:
-        forwarded = self.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
-        return forwarded or str(self.client_address[0])
+        if self.is_remote_edge:
+            forwarded = self.headers.get("X-Forwarded-For", "").split(",", 1)[0].strip()
+            if forwarded:
+                return forwarded
+        return str(self.client_address[0])
+
+    def remote_auth_rate_ok(self) -> bool:
+        if not self.is_remote_edge:
+            return True
+        allowed, retry_after = self.server.allow_remote_auth_attempt(self.remote_addr)
+        if allowed:
+            return True
+        self.server.store._audit(
+            "REMOTE_AUTH_RATE_LIMITED",
+            remote_addr=self.remote_addr,
+            result="denied",
+            detail={"window_seconds": self.server.remote_auth_window, "limit": self.server.remote_auth_limit},
+        )
+        self.send_json(
+            429,
+            {"ok": False, "error": "remote_auth_rate_limited", "retry_after_seconds": retry_after},
+            {"Retry-After": str(retry_after)},
+        )
+        return False
 
     def send_json(self, status: int, payload: Any, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(payload, indent=2, default=str).encode("utf-8")
@@ -649,6 +799,8 @@ class H(BaseHTTPRequestHandler):
             "X-MSC-Device-Class": session["device_class"],
             "X-Forwarded-For": self.remote_addr,
         }
+        if session.get("person_id"):
+            headers["X-MSC-Person-ID"] = session["person_id"]
         content_type = self.headers.get("Content-Type")
         if content_type:
             headers["Content-Type"] = content_type
@@ -715,6 +867,12 @@ class H(BaseHTTPRequestHandler):
                 if action == "revoke":
                     self.send_json(200, self.server.store.revoke_device(device_id))
                     return True
+                if action == "bind-person":
+                    self.send_json(200, self.server.store.bind_device_person(device_id, body.get("person_id")))
+                    return True
+                if action == "clear-person":
+                    self.send_json(200, self.server.store.clear_device_person(device_id))
+                    return True
             self.send_json(404, {"ok": False, "error": "internal_route_not_found"})
         except ValueError as exc:
             self.send_json(400, {"ok": False, "error": "invalid_internal_request", "detail": str(exc)})
@@ -722,6 +880,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         self.server.store.cleanup()
+        if not self.edge_claim_ok():
+            return
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path.rstrip("/") or "/"
         if path in {"/health", "/api/health"}:
@@ -730,7 +890,9 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "schema": SCHEMA, "auth_schema": AUTH_SCHEMA,
                                         "device_authentication": "required", "algorithm": "ecdsa-p256-sha256",
                                         "fingerprint": "sha256-spki", "private_keys_received": False,
-                                        "stable_entrypoint": "/msc", "server_time": _now_epoch()})
+                                        "stable_entrypoint": "/msc", "server_time": _now_epoch(),
+                                        "remote_edge": self.is_remote_edge,
+                                        "remote_enrollment_allowed": (not self.is_remote_edge) or self.server.allow_remote_enrollment})
         if path == "/api/connector/session/bootstrap":
             qs = urllib.parse.parse_qs(parsed.query)
             code = (qs.get("code") or [""])[0]
@@ -773,9 +935,23 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         self.server.store.cleanup()
+        if not self.edge_claim_ok():
+            return
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path.rstrip("/") or "/"
         if path == "/api/connector/enroll/request":
+            if not self.remote_auth_rate_ok():
+                return
+            if self.is_remote_edge and not self.server.allow_remote_enrollment:
+                self.server.store._audit(
+                    "REMOTE_ENROLLMENT_DENIED", remote_addr=self.remote_addr, result="denied",
+                    detail={"path": path},
+                )
+                return self.send_json(403, {
+                    "ok": False,
+                    "error": "remote_enrollment_disabled",
+                    "detail": "Enroll new devices from the trusted LAN, then use the enrolled key remotely.",
+                })
             try:
                 body = self.read_json()
                 result = self.server.store.request_enrollment(
@@ -787,6 +963,8 @@ class H(BaseHTTPRequestHandler):
             except (ValueError, OverflowError, json.JSONDecodeError) as exc:
                 return self.send_json(400, {"ok": False, "error": "invalid_enrollment_request", "detail": str(exc)})
         if path == "/api/connector/auth/challenge":
+            if not self.remote_auth_rate_ok():
+                return
             try:
                 body = self.read_json()
                 return self.send_json(200, self.server.store.create_challenge(body.get("device_id"), self.remote_addr))
@@ -795,6 +973,8 @@ class H(BaseHTTPRequestHandler):
             except (ValueError, OverflowError, json.JSONDecodeError) as exc:
                 return self.send_json(400, {"ok": False, "error": "invalid_challenge_request", "detail": str(exc)})
         if path == "/api/connector/auth/verify":
+            if not self.remote_auth_rate_ok():
+                return
             try:
                 body = self.read_json()
                 return self.send_json(200, self.server.store.verify_challenge(body.get("challenge_id"), body.get("signature_b64"), self.remote_addr))
@@ -825,16 +1005,22 @@ class H(BaseHTTPRequestHandler):
             return self.proxy(session)
 
     def do_PUT(self) -> None:
+        if not self.edge_claim_ok():
+            return
         session = self.require_session()
         if session is not None:
             return self.proxy(session)
 
     def do_PATCH(self) -> None:
+        if not self.edge_claim_ok():
+            return
         session = self.require_session()
         if session is not None:
             return self.proxy(session)
 
     def do_DELETE(self) -> None:
+        if not self.edge_claim_ok():
+            return
         session = self.require_session()
         if session is not None:
             return self.proxy(session)

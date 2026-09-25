@@ -5,6 +5,7 @@ on:
     branches:
       - msc-ingest-node-v01
       - msc-ui-update-round-v02
+      - msc-next-round-v03
       - main
   workflow_dispatch:
 
@@ -24,12 +25,12 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install connector test dependency
-        run: python -m pip install -r services/connector/requirements.txt
+      - name: Install connector and ingest test dependencies
+        run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
 
       - name: Compile ingest, sandbox, fabric, connector, and Master integration modules
         run: |
-          python -m compileall -q services/ingest services/sandbox services/fabric services/connector
+          python -m compileall -q services/ingest services/sandbox services/fabric services/connector services/identity services/learning services/medical services/generation services/migrations
           python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py
 
       - name: Check Control Center JavaScript syntax
@@ -65,6 +66,14 @@ jobs:
           node --check apps/master-system/web/assets/homeostasis.js
           node --check apps/master-system/web/assets/skills.js
           node --check apps/master-system/web/assets/remote.js
+          node --check apps/master-system/web/assets/capabilities.js
+          node --check apps/master-system/web/assets/audit.js
+          node --check apps/master-system/web/assets/learning.js
+          node --check apps/master-system/web/assets/msc-nav.js
+          node --check apps/master-system/web/assets/dashboard-readiness.js
+          node --check apps/master-system/web/assets/migrations.js
+          node --check apps/master-system/web/assets/medical.js
+          node --check apps/master-system/web/assets/generators.js
 
       - name: Validate auto-update scripts
         shell: pwsh
@@ -83,22 +92,35 @@ jobs:
           bash -n ops/auto-update/deploy-main.sh
           bash -n ops/auto-update/check-main.sh
           bash -n deploy/unraid/bootstrap.sh
+          bash -n deploy/unraid/readiness.sh
           bash -n deploy/unraid/backup.sh
           bash -n deploy/unraid/update-check.sh
+          bash -n deploy/unraid/updater-bootstrap.sh
           bash -n deploy/unraid/connector-admin.sh
           bash ops/auto-update/deploy-main.sh --validate-only
           bash ops/auto-update/check-main.sh --validate-only
+          bash deploy/unraid/updater-bootstrap.sh --validate-only
           MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only
+          MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/readiness.sh --validate-only
 
       - name: Validate update and remote manifests
         run: |
           python -m json.tool config/msc-update-manifest.json >/dev/null
           python -m json.tool deploy/unraid/tailscale/serve.json >/dev/null
 
+      - name: Validate direct HTTPS Caddy edge
+        run: |
+          docker run --rm \
+            -e MSC_PUBLIC_HOSTNAME=msc.example.invalid \
+            -e MSC_CONNECTOR_EDGE_TOKEN=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee \
+            -v "$PWD/deploy/unraid/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+
       - name: Run ingest and Control Center tests
         run: |
           python -m unittest discover -s tests/ingest -p "test_*.py" -v
-          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime tests.test_curiosity_fabric tests.test_conflict_fabric tests.test_decision_matrix tests.test_homeostasis_fabric tests.test_homeostasis_runtime tests.test_skill_fabric tests.test_portable_deployment tests.test_secure_connector -v
+          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime tests.test_curiosity_fabric tests.test_conflict_fabric tests.test_decision_matrix tests.test_homeostasis_fabric tests.test_homeostasis_runtime tests.test_skill_fabric tests.test_portable_deployment tests.test_secure_connector tests.test_canonical_routes tests.test_navigation_contract tests.test_identity_store tests.test_identity_runtime tests.test_person_authorization tests.test_learning_store tests.test_learning_runtime tests.test_migration_store tests.test_migration_discovery tests.test_migration_translation tests.test_migration_runtime tests.test_updater_bootstrap tests.test_release_candidate_contract -v
 
       - name: Validate Compose models
         run: |

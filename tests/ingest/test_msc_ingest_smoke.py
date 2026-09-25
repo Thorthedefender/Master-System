@@ -53,6 +53,21 @@ class IngestSmokeTests(unittest.TestCase):
                 second = n.scan_drop()
                 assert second["processed"][0]["deduplicated"] is True, second
 
+                (drop / "person__alice__photo.jpg").write_bytes(b"not-a-decoded-image-required-for-metadata")
+                media_scan = n.scan_drop()
+                assert media_scan["ok"], media_scan
+                media_job_id = [
+                    item["job_id"] for item in media_scan["processed"]
+                    if item["source"] == "person__alice__photo.jpg"
+                ][0]
+                media_job = n.STORE.get_job(media_job_id)
+                media_artifact = media_job["artifacts"][0]
+                assert media_artifact["domain"] == "multimodal"
+                assert media_artifact["disposition"] == "REVIEW_REQUIRED"
+                assert media_artifact["metadata"]["multimodal"]["modality"] == "image"
+                assert media_artifact["metadata"]["multimodal"]["extraction"]["model_required"] is True
+                assert media_job["summary"]["modality_counts"]["image"] == 1
+
                 manifest = {
                     "schema": "MSC-INGEST-MANIFEST-1.0",
                     "source_project": "Project-X",

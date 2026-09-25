@@ -109,6 +109,9 @@ def _update_status_payload() -> dict:
     }
     checker = _read_json(UPDATE_STATE_DIR / "update-status.json")
     deployment = _read_json(UPDATE_STATE_DIR / "deploy-state.json")
+    continuity = _read_json(UPDATE_STATE_DIR / "connector-continuity.json")
+    pre_connector = _read_json(UPDATE_STATE_DIR / "pre-update-connector.json")
+    post_connector = _read_json(UPDATE_STATE_DIR / "post-update-connector.json")
     status = (checker or {}).get("status") or ("CURRENT" if deployment else "NOT_CONNECTED")
     clients = {platform: _client_artifact(platform) for platform in CLIENT_TYPES}
     return {
@@ -119,6 +122,9 @@ def _update_status_payload() -> dict:
         "state_connected": checker is not None or deployment is not None,
         "checker": checker,
         "deployment": deployment,
+        "connector_continuity": continuity,
+        "pre_update_connector": pre_connector,
+        "post_update_connector": post_connector,
         "manifest": manifest,
         "clients": clients,
         "runtime": {
@@ -128,11 +134,17 @@ def _update_status_payload() -> dict:
             "last_check": (checker or {}).get("checked_at_utc"),
             "last_deploy": (deployment or {}).get("deployed_at_utc"),
             "health_url": (deployment or {}).get("health_url"),
+            "connector_continuity_verified": bool((continuity or {}).get("ok")),
+            "active_devices_before": (continuity or {}).get("before_active"),
+            "active_devices_after": (continuity or {}).get("after_active"),
         },
         "safety": {
             "approval_ref": "deploy-approved",
             "health_gated": True,
             "rollback": True,
+            "pre_update_backup": True,
+            "connector_continuity_gate": True,
+            "post_deploy_readiness_gate": True,
             "host_exec_exposed": False,
             "client_cache_read_only": True,
             "client_hash_required": True,

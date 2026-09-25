@@ -1,12 +1,12 @@
 {
-  "schema_version": "1.1.0",
-  "slice": "msc-dashboard-live-v0.1",
+  "schema_version": "1.3.0",
+  "slice": "msc-multimodal-learning-v0.1",
   "route": "/master/dashboard",
   "title": "Master System Dashboard",
   "status": "implemented",
   "visibility": "private_owner_developer_only",
   "scope": "platform_level",
-  "platform": "Market Manager Platform",
+  "platform": "MSC Owner Platform",
   "parent_route": "/master",
   "classification": "MY_EYES_ONLY",
   "page_role": "functional live operational dashboard",
@@ -14,7 +14,7 @@
   "runtime": {
     "ui": "apps/master-system/web/routes/master/dashboard/index.html",
     "client": "apps/master-system/web/assets/dashboard.js",
-    "server": "server_integrated.py",
+    "server": "server_runtime.py",
     "master_api_prefix": "/api/master",
     "ingest_api_prefix": "/api/ingest"
   },
@@ -27,14 +27,19 @@
     "Ingest adapter registry",
     "Approved ingest promotions",
     "Ingest audit events",
-    "Ingest delivery receipts"
+    "Ingest delivery receipts",
+    "Secure Connector device/session state",
+    "Runtime data-readiness diagnostics",
+    "Human Identity state",
+    "Learning Fabric evidence state"
   ],
   "interactions": [
     "manual refresh",
     "15 second auto refresh toggle",
     "run Master health check",
     "scan ingest drop",
-    "navigate to Control, Ingest, Capabilities, and Audit surfaces"
+    "navigate to Control, Ingest, Capabilities, and Audit surfaces",
+    "open Human Identity and Learning Fabric surfaces"
   ],
   "visuals": [
     "operational metric cards",
@@ -42,21 +47,25 @@
     "human attention queue",
     "adapter readiness list",
     "merged recent activity stream",
-    "partial-service/degraded state indicators"
+    "partial-service/degraded state indicators",
+    "explicit healthy-but-empty data diagnostic"
   ],
   "service_states": {
     "master": "live API derived",
     "ingest": "live API derived",
     "downstream_adapters": "live ingest registry derived",
-    "node_connector": "explicitly paused; not probed by this slice"
+    "node_connector": "live Secure Connector session/device state when opened through the Connector",
+    "human_identity": "live authoritative person/assertion state",
+    "learning_fabric": "live provenance sources and review-gated derived observations"
   },
   "safety_boundary": [
     "Dashboard actions call explicit HTTP APIs only",
     "No arbitrary shell execution",
     "No destination database access",
-    "No connector mutation while connector repair is paused",
     "Ingest remains handoff/receipt driven",
-    "A failed subsystem degrades its panel instead of fabricating healthy state"
+    "A failed subsystem degrades its panel instead of fabricating healthy state",
+    "Connector administration remains owner-admin gated",
+    "Derived learning evidence is not automatically promoted into authoritative stores"
   ],
   "access_policy": {
     "classification": "MY_EYES_ONLY",

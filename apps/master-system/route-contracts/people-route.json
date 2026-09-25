@@ -1,35 +1,48 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "msc-people-routing-v0.1",
+  "schema_version": "2.1.0",
+  "slice": "msc-human-identity-v0.2",
   "route": "/master/people",
-  "title": "Person Routing Inventory",
+  "title": "Human Identity + Self-Validation",
   "status": "implemented",
   "visibility": "private_owner_developer_only",
   "scope": "platform_level",
   "parent_route": "/master",
   "classification": "MY_EYES_ONLY",
-  "page_role": "functional staged-data routing inventory grouped by effective person reference",
+  "page_role": "authoritative Human Identity registry with provenance-preserving self-validation and transitional ingest-routing overlay",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/people/index.html",
     "client": "apps/master-system/web/assets/people.js",
-    "api": "/api/ingest/people",
-    "server": "server_integrated.py"
+    "identity_api_prefix": "/api/identity",
+    "routing_overlay_api": "/api/ingest/people",
+    "server": "server_runtime.py",
+    "store": "services/identity/msc_identity_store.py",
+    "profile_api": "/api/identity/profile?person_id=<id>"
   },
   "interactions": [
-    "refresh live routing metadata",
-    "filter all, review-required, and unassigned identities",
-    "select a person and inspect domain/status counts",
-    "inspect effective staged routes",
-    "copy a conservative ingest manifest person hint",
-    "navigate to ingest review"
+    "create authoritative person identity records",
+    "record observed, inferred, self-attested, third-party, documented, historical, and conflicting assertions",
+    "confirm, correct, partially validate, mark outdated, or reject pending assertions",
+    "preserve append-only review history and corrected source assertions",
+    "project a transparent current profile without deleting evidence history",
+    "declare person-to-person roles with explicit granular rights",
+    "inspect ingest routing artifacts associated with stable person IDs"
   ],
   "data_boundary": [
-    "Reads ingest routing metadata only",
-    "Does not read staged artifact contents",
-    "Does not mount or open a person database",
-    "Does not perform authoritative person writes",
-    "Effective person references include human review overrides where present"
+    "Human Identity database is authoritative for person identity and assertion provenance",
+    "Resolved profiles are projections over preserved evidence and are not destructive truth rewrites",
+    "Ingest routing metadata is a transitional overlay and never silently becomes identity truth",
+    "Corrections append self-corrected evidence and preserve the original assertion plus review record",
+    "First-person self-attested internal state is represented distinctly from inference",
+    "Relationship permissions are stored explicitly but are not yet enforced as per-person HTTP authorization",
+    "No automatic import from repository test fixtures or legacy databases"
   ],
-  "connector_dependency": false
+  "connector_dependency": false,
+  "known_gap": [
+    "Per-person authentication and granular relationship permission enforcement are not implemented yet",
+    "Family-history relevance propagation is not implemented yet",
+    "Authorized propagation from validated identity context into Memory, World, Medical, and generators is not implemented yet",
+    "Legacy data migration requires an explicit reviewed import path"
+  ],
+  "current_mutation_gate": "owner-admin when connector role enforcement is enabled; per-person login authorization is deferred to the next identity slice"
 }

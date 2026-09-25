@@ -5,6 +5,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /opt/msc/services/ingest
 
+COPY services/ingest/requirements.txt ./requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
+
 COPY services/ingest/msc_ingest_node.py ./msc_ingest_node.py
 COPY services/ingest/msc_ingest_store.py ./msc_ingest_store.py
 COPY services/ingest/msc_ingest_classifier.py ./msc_ingest_classifier.py
@@ -12,6 +15,8 @@ COPY services/ingest/msc_ingest_review.py ./msc_ingest_review.py
 COPY services/ingest/msc_ingest_delivery.py ./msc_ingest_delivery.py
 COPY services/ingest/msc_ingest_upload.py ./msc_ingest_upload.py
 COPY services/ingest/msc_ingest_people.py ./msc_ingest_people.py
+COPY services/ingest/msc_ingest_secrets.py ./msc_ingest_secrets.py
+COPY services/ingest/msc_multimodal_metadata.py ./msc_multimodal_metadata.py
 COPY services/ingest/msc_ingest_api.py ./msc_ingest_api.py
 
 RUN useradd -r -u 10001 -m -d /nonexistent msc \

@@ -1,9 +1,17 @@
 {$MSC_PUBLIC_HOSTNAME} {
     encode zstd gzip
 
+    # The public edge never exposes Connector internals. Device enrollment is
+    # additionally denied by Connector when this trusted edge marker is present.
+    @internal path /internal/*
+    respond @internal 404
+
     reverse_proxy msc-secure-connector:8443 {
-        header_up X-Forwarded-Proto {scheme}
+        header_up X-Forwarded-Proto https
         header_up X-Forwarded-Host {host}
+        header_up X-Forwarded-For {http.request.remote.host}
+        header_up X-MSC-Remote-Edge public-https
+        header_up X-MSC-Edge-Token {$MSC_CONNECTOR_EDGE_TOKEN}
     }
 
     header {
@@ -11,6 +19,7 @@
         X-Content-Type-Options "nosniff"
         Referrer-Policy "no-referrer"
         X-Frame-Options "SAMEORIGIN"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
         -Server
     }
 

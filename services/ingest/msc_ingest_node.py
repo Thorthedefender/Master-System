@@ -10,6 +10,8 @@ import threading
 import time
 import uuid
 import zipfile
+
+import pyzipper
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
@@ -18,6 +20,8 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
 from msc_ingest_store import IngestStore
+from msc_ingest_secrets import IngestSecretVault
+from msc_multimodal_metadata import analyze_artifact, modality_for
 
 
 HOST = os.getenv("MSC_INGEST_HOST", "0.0.0.0")
@@ -30,9 +34,12 @@ DB_PATH = DATA_DIR / "ingest.sqlite3"
 
 SCAN_SECONDS = max(1.0, float(os.getenv("MSC_INGEST_SCAN_SECONDS", "5")))
 SETTLE_SECONDS = max(0.0, float(os.getenv("MSC_INGEST_SETTLE_SECONDS", "3")))
-MAX_FILE_BYTES = int(os.getenv("MSC_INGEST_MAX_FILE_BYTES", str(512 * 1024 * 1024)))
-MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "5000"))
-MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(2 * 1024 * 1024 * 1024)))
+AUTO_SCAN = os.getenv("MSC_INGEST_AUTO_SCAN", "false").strip().lower() in {"1", "true", "yes", "on"}
+MAX_FILE_BYTES = int(os.getenv("MSC_INGEST_MAX_FILE_BYTES", str(8 * 1024 * 1024 * 1024)))
+MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "50000"))
+MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(128 * 1024 * 1024 * 1024)))
+PREFLIGHT_STORAGE_MARGIN = max(1.0, float(os.getenv("MSC_INGEST_PREFLIGHT_STORAGE_MARGIN", "1.10")))
+DECRYPTION_SECRET_TTL = max(30, min(3600, int(os.getenv("MSC_INGEST_DECRYPTION_SECRET_TTL", "900"))))
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
@@ -40,8 +47,295 @@ for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
     directory.mkdir(parents=True, exist_ok=True)
 
 STORE = IngestStore(DB_PATH)
+DECRYPTION_SECRETS = IngestSecretVault(default_ttl=DECRYPTION_SECRET_TTL)
 SCAN_LOCK = threading.Lock()
+SCAN_TASK_LOCK = threading.Lock()
+SCAN_TASKS: dict[str, dict[str, Any]] = {}
 STOP = threading.Event()
+
+
+def ingest_limits() -> dict[str, Any]:
+    return {
+        "max_file_bytes": MAX_FILE_BYTES,
+        "max_archive_members": MAX_ARCHIVE_MEMBERS,
+        "max_unpacked_bytes": MAX_UNPACKED_BYTES,
+        "settle_seconds": SETTLE_SECONDS,
+        "auto_scan": AUTO_SCAN,
+        "preflight_storage_margin": PREFLIGHT_STORAGE_MARGIN,
+        "decryption_secret_ttl_seconds": DECRYPTION_SECRET_TTL,
+        "decryption_protocols": ["zip-password-zipcrypto", "zip-password-aes"],
+        "decryption_secrets_persisted": False,
+    }
+
+
+def _eligible_drop_source(source: Path) -> bool:
+    if not source.is_file() or source.is_symlink():
+        return False
+    lower = source.name.lower()
+    if lower.startswith(".") or lower.endswith((".partial", ".tmp", ".crdownload")):
+        return False
+    if lower in MANIFEST_NAMES or lower.endswith(".ingest.json"):
+        return False
+    return True
+
+
+def _storage_state(required_bytes: int) -> dict[str, Any]:
+    usage = shutil.disk_usage(DATA_DIR)
+    required_with_margin = int(max(0, required_bytes) * PREFLIGHT_STORAGE_MARGIN)
+    return {
+        "data_total_bytes": int(usage.total),
+        "data_used_bytes": int(usage.used),
+        "data_free_bytes": int(usage.free),
+        "estimated_required_bytes": int(required_bytes),
+        "estimated_required_with_margin_bytes": required_with_margin,
+        "margin_multiplier": PREFLIGHT_STORAGE_MARGIN,
+        "sufficient": int(usage.free) >= required_with_margin,
+    }
+
+
+def _open_zip(source: Path, password: bytes | None = None) -> pyzipper.AESZipFile:
+    archive = pyzipper.AESZipFile(source, "r")
+    if password:
+        archive.setpassword(password)
+    return archive
+
+
+def _zip_secret(source: Path) -> bytes | None:
+    return DECRYPTION_SECRETS.peek(source.name)
+
+
+def preflight_source(source: Path) -> dict[str, Any]:
+    """Inspect one source without hashing, extracting, staging, or writing DB state."""
+    if not source.is_file() or source.is_symlink():
+        raise ValueError("source must be a regular non-symlink file")
+
+    stat_result = source.stat()
+    age_seconds = max(0.0, time.time() - stat_result.st_mtime)
+    settled = age_seconds >= SETTLE_SECONDS
+    blockers: list[str] = []
+    warnings: list[str] = []
+    is_zip = zipfile.is_zipfile(source)
+    manifest = {
+        "present": False,
+        "location": None,
+        "size_bytes": None,
+        "parseable": None,
+    }
+    archive: dict[str, Any] | None = None
+    modality_counts: dict[str, int] = {}
+    extension_counts: dict[str, int] = {}
+
+    decryption = {
+        "required": False,
+        "protocol": None,
+        "encrypted_members": 0,
+        "secret_loaded": False,
+        "secret_persisted": False,
+        "plaintext_staging_expected": False,
+    }
+
+    if is_zip:
+        secret = _zip_secret(source)
+        with _open_zip(source, secret) as zf:
+            infos = zf.infolist()
+            files = [info for info in infos if not info.is_dir()]
+            total_unpacked = sum(max(0, int(info.file_size)) for info in files)
+            largest = max((int(info.file_size) for info in files), default=0)
+            encrypted = 0
+            symlinks = 0
+            unsafe_paths = 0
+            oversized_members = 0
+            manifest_candidates = 0
+
+            for info in files:
+                if _is_zip_symlink(info):
+                    symlinks += 1
+                    continue
+                try:
+                    rel = _safe_relative(info.filename)
+                except ValueError:
+                    unsafe_paths += 1
+                    continue
+                if info.flag_bits & 0x1:
+                    encrypted += 1
+                if int(info.file_size) > MAX_FILE_BYTES:
+                    oversized_members += 1
+                if rel.lower() in MANIFEST_NAMES:
+                    manifest_candidates += 1
+                    if not manifest["present"]:
+                        manifest.update({
+                            "present": True,
+                            "location": rel,
+                            "size_bytes": int(info.file_size),
+                        })
+                        if int(info.file_size) <= 2 * 1024 * 1024:
+                            if (info.flag_bits & 0x1) and not secret:
+                                manifest["parseable"] = None
+                            else:
+                                try:
+                                    parse_manifest_bytes(zf.read(info))
+                                    manifest["parseable"] = True
+                                except Exception:
+                                    manifest["parseable"] = False
+                        else:
+                            manifest["parseable"] = False
+                    continue
+                suffix = PurePosixPath(rel).suffix.lower() or "(none)"
+                extension_counts[suffix] = extension_counts.get(suffix, 0) + 1
+                modality = modality_for("", rel)
+                modality_counts[modality] = modality_counts.get(modality, 0) + 1
+
+            if len(infos) > MAX_ARCHIVE_MEMBERS:
+                blockers.append(f"archive member count {len(infos)} exceeds limit {MAX_ARCHIVE_MEMBERS}")
+            if total_unpacked > MAX_UNPACKED_BYTES:
+                blockers.append(f"archive unpacked size {total_unpacked} exceeds limit {MAX_UNPACKED_BYTES}")
+            if oversized_members:
+                blockers.append(f"{oversized_members} archive member(s) exceed per-file limit {MAX_FILE_BYTES}")
+            if encrypted:
+                decryption.update({
+                    "required": True,
+                    "protocol": "zip-password",
+                    "encrypted_members": encrypted,
+                    "secret_loaded": bool(secret),
+                    "plaintext_staging_expected": True,
+                })
+                if secret:
+                    warnings.append(
+                        f"{encrypted} encrypted archive member(s) will use the temporary in-memory decryption secret"
+                    )
+                else:
+                    blockers.append(
+                        f"{encrypted} encrypted archive member(s) require a temporary decryption passphrase"
+                    )
+            if unsafe_paths:
+                blockers.append(f"{unsafe_paths} archive member path(s) are unsafe")
+            if symlinks:
+                warnings.append(f"{symlinks} archive symlink member(s) will be skipped")
+            if manifest_candidates > 1:
+                warnings.append(f"{manifest_candidates} ingest manifest candidates found; first matching manifest is used")
+            if manifest["present"] and manifest["parseable"] is False:
+                blockers.append("ingest manifest is present but cannot be safely parsed")
+
+            ratio = (float(total_unpacked) / float(stat_result.st_size)) if stat_result.st_size else None
+            archive = {
+                "member_count": len(infos),
+                "file_member_count": len(files),
+                "total_unpacked_bytes": total_unpacked,
+                "largest_member_bytes": largest,
+                "encrypted_members": encrypted,
+                "symlink_members": symlinks,
+                "unsafe_path_members": unsafe_paths,
+                "oversized_members": oversized_members,
+                "compression_ratio": round(ratio, 3) if ratio is not None else None,
+                "decryption_protocol": decryption["protocol"],
+                "decryption_secret_loaded": decryption["secret_loaded"],
+            }
+            storage = _storage_state(stat_result.st_size + total_unpacked)
+    else:
+        sidecars = [
+            source.with_name(source.name + ".ingest.json"),
+            source.with_suffix(source.suffix + ".ingest.json") if source.suffix else source.with_name(source.name + ".ingest.json"),
+        ]
+        seen: set[Path] = set()
+        for candidate in sidecars:
+            if candidate in seen:
+                continue
+            seen.add(candidate)
+            if candidate.is_file():
+                manifest.update({
+                    "present": True,
+                    "location": candidate.name,
+                    "size_bytes": int(candidate.stat().st_size),
+                })
+                try:
+                    parse_manifest_bytes(candidate.read_bytes())
+                    manifest["parseable"] = True
+                except Exception:
+                    manifest["parseable"] = False
+                break
+        if stat_result.st_size > MAX_FILE_BYTES:
+            blockers.append(f"source size {stat_result.st_size} exceeds direct-file limit {MAX_FILE_BYTES}")
+        if manifest["present"] and manifest["parseable"] is False:
+            blockers.append("sidecar ingest manifest is present but cannot be parsed")
+        suffix = source.suffix.lower() or "(none)"
+        extension_counts[suffix] = 1
+        modality_counts[modality_for("", source.name)] = 1
+        # Regular files are materialized into staging and then source-archived.
+        storage = _storage_state(stat_result.st_size * 2)
+
+    if not settled:
+        warnings.append(
+            f"source is still within the settle window ({age_seconds:.1f}s < {SETTLE_SECONDS:.1f}s)"
+        )
+    if not storage["sufficient"]:
+        blockers.append(
+            "insufficient free space in ingest data storage for staged data + source archive + safety margin"
+        )
+
+    return {
+        "ok": True,
+        "schema": "MSC-INGEST-PREFLIGHT-1.0",
+        "source": {
+            "name": source.name,
+            "size_bytes": int(stat_result.st_size),
+            "modified_at_epoch": float(stat_result.st_mtime),
+            "age_seconds": round(age_seconds, 3),
+            "settled": settled,
+            "container": "zip" if is_zip else "single-file",
+        },
+        "accepted": not blockers,
+        "blockers": blockers,
+        "warnings": warnings,
+        "limits": ingest_limits(),
+        "storage": storage,
+        "manifest": manifest,
+        "archive": archive,
+        "decryption": decryption,
+        "extension_counts": dict(sorted(extension_counts.items())),
+        "modality_counts": dict(sorted(modality_counts.items())),
+        "side_effects": {
+            "source_hashed": False,
+            "archive_extracted": False,
+            "staging_written": False,
+            "database_written": False,
+            "authoritative_write_performed": False,
+        },
+    }
+
+
+def preflight_drop(source_name: str | None = None) -> dict[str, Any]:
+    if source_name is not None:
+        name = str(source_name).strip()
+        if not name or Path(name).name != name:
+            raise ValueError("source must be a top-level drop filename")
+        source = DROP_DIR / name
+        if not source.exists():
+            raise FileNotFoundError(name)
+        items = [preflight_source(source)]
+    else:
+        items = [
+            preflight_source(source)
+            for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower())
+            if _eligible_drop_source(source)
+        ]
+    return {
+        "ok": True,
+        "schema": "MSC-INGEST-DROP-PREFLIGHT-1.0",
+        "accepted": all(item["accepted"] for item in items),
+        "summary": {
+            "sources": len(items),
+            "accepted": sum(1 for item in items if item["accepted"]),
+            "blocked": sum(1 for item in items if not item["accepted"]),
+            "warnings": sum(len(item["warnings"]) for item in items),
+        },
+        "limits": ingest_limits(),
+        "sources": items,
+        "side_effects": {
+            "scan_started": False,
+            "staging_written": False,
+            "database_written": False,
+        },
+    }
 
 
 def sha256_file(path: Path) -> str:
@@ -50,6 +344,39 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: f.read(1024 * 1024), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _source_signature(path: Path) -> tuple[int, int, int]:
+    stat_result = path.stat()
+    return (
+        int(stat_result.st_size),
+        int(stat_result.st_mtime_ns),
+        int(getattr(stat_result, "st_ino", 0)),
+    )
+
+
+def _assert_source_unchanged(path: Path, signature: tuple[int, int, int], phase: str) -> None:
+    current = _source_signature(path)
+    if current != signature:
+        raise ValueError(
+            f"source changed during {phase}; wait for the copy/write to finish and preflight again"
+        )
+
+
+def _copy_source_archive_verified(source: Path, target: Path, expected_sha256: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    try:
+        with source.open("rb") as src, target.open("wb") as dst:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                digest.update(chunk)
+                dst.write(chunk)
+        shutil.copystat(source, target)
+        if digest.hexdigest() != expected_sha256:
+            raise ValueError("source changed while the encrypted/original source archive copy was being preserved")
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
 
 
 def _safe_relative(name: str) -> str:
@@ -114,7 +441,8 @@ def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
 
 
 def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
-    with zipfile.ZipFile(source) as zf:
+    secret = _zip_secret(source)
+    with _open_zip(source, secret) as zf:
         infos = zf.infolist()
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             raise ValueError(f"archive has too many members: {len(infos)} > {MAX_ARCHIVE_MEMBERS}")
@@ -128,7 +456,12 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
             if rel.lower() in MANIFEST_NAMES:
                 if info.file_size > 2 * 1024 * 1024:
                     raise ValueError("ingest manifest is too large")
-                return parse_manifest_bytes(zf.read(info))
+                if (info.flag_bits & 0x1) and not secret:
+                    raise ValueError("encrypted ingest manifest requires a temporary decryption passphrase")
+                try:
+                    return parse_manifest_bytes(zf.read(info))
+                except (RuntimeError, pyzipper.BadZipFile) as exc:
+                    raise ValueError("encrypted ingest manifest could not be decrypted with the supplied passphrase") from exc
     return None
 
 
@@ -198,12 +531,41 @@ def _record_staged_artifact(
 ) -> dict[str, Any]:
     hints = _manifest_hints(manifest, relative_path)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+
+    # Resume an interrupted job without duplicating already verified artifacts.
+    existing = STORE.artifact_by_identity(job_id, relative_path, sha256)
+    if existing:
+        staged_value = existing.get("staged_path")
+        staged = Path(staged_value) if staged_value else None
+        if staged and staged.is_file() and sha256_file(staged) == sha256:
+            work_path.unlink(missing_ok=True)
+            STORE.event(
+                job_id=job_id,
+                artifact_id=existing["id"],
+                event_type="ARTIFACT_RESUME_VERIFIED",
+                detail={"relative_path": relative_path, "sha256": sha256},
+            )
+            return existing
+        target = staged if staged else _stage_target(job_root, classification.proposed_route, relative_path)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(work_path, target)
+        return STORE.restage_artifact(existing["id"], str(target), note="verified source bytes restaged after interrupted job")
+
     target = _stage_target(job_root, classification.proposed_route, relative_path)
     target.parent.mkdir(parents=True, exist_ok=True)
 
     if target.exists():
         target = target.with_name(f"{target.stem}__{sha256[:10]}{target.suffix}")
     os.replace(work_path, target)
+
+    multimodal = analyze_artifact(
+        relative_path,
+        media_type=classification.media_type,
+        size_bytes=size_bytes,
+        sample_text=sample_text,
+    )
+    artifact_metadata = dict(metadata or {})
+    artifact_metadata["multimodal"] = multimodal
 
     artifact_id = "art_" + uuid.uuid4().hex
     artifact = {
@@ -222,7 +584,7 @@ def _record_staged_artifact(
         "status": "STAGED",
         "staged_path": str(target),
         "reason": classification.reason,
-        "metadata": metadata or {},
+        "metadata": artifact_metadata,
     }
     STORE.add_artifact(artifact)
     STORE.event(
@@ -235,6 +597,8 @@ def _record_staged_artifact(
             "person_ref": classification.person_ref,
             "proposed_route": classification.proposed_route,
             "disposition": classification.disposition,
+            "modality": multimodal["modality"],
+            "extraction_status": multimodal["extraction"]["status"],
         },
     )
     return artifact
@@ -274,7 +638,9 @@ def _process_zip(
     manifest: Optional[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
-    with zipfile.ZipFile(source) as zf:
+    secret = _zip_secret(source)
+    encrypted_count = 0
+    with _open_zip(source, secret) as zf:
         infos = zf.infolist()
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             raise ValueError(f"archive has too many members: {len(infos)}")
@@ -296,14 +662,20 @@ def _process_zip(
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 continue
-            if info.flag_bits & 0x1:
-                raise ValueError(f"encrypted archive member rejected: {rel}")
+            encrypted_member = bool(info.flag_bits & 0x1)
+            if encrypted_member:
+                encrypted_count += 1
+                if not secret:
+                    raise ValueError(f"encrypted archive member requires a temporary decryption passphrase: {rel}")
             if info.file_size > MAX_FILE_BYTES:
                 raise ValueError(f"archive member exceeds size limit: {rel}")
 
             work = job_root / ".work" / rel
-            with zf.open(info, "r") as stream:
-                digest, size, sample = _stream_to_work(stream, work)
+            try:
+                with zf.open(info, "r") as stream:
+                    digest, size, sample = _stream_to_work(stream, work)
+            except (RuntimeError, pyzipper.BadZipFile) as exc:
+                raise ValueError(f"archive member decryption failed: {rel}") from exc
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,
@@ -318,6 +690,9 @@ def _process_zip(
                         "container": "zip",
                         "compressed_size": int(info.compress_size),
                         "zip_crc": int(info.CRC),
+                        "encrypted_container_member": encrypted_member,
+                        "decryption_protocol": "zip-password" if encrypted_member else None,
+                        "decryption_secret_persisted": False,
                     },
                 )
             )
@@ -335,16 +710,20 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
 
     domain_counts: dict[str, int] = {}
     person_counts: dict[str, int] = {}
+    modality_counts: dict[str, int] = {}
     for artifact in artifacts:
         domain = artifact["domain"]
         domain_counts[domain] = domain_counts.get(domain, 0) + 1
         person = artifact.get("person_ref") or "unassigned"
         person_counts[person] = person_counts.get(person, 0) + 1
+        modality = ((artifact.get("metadata") or {}).get("multimodal") or {}).get("modality") or "unknown"
+        modality_counts[modality] = modality_counts.get(modality, 0) + 1
 
     summary = {
         "artifact_count": len(artifacts),
         "domain_counts": domain_counts,
         "person_counts": person_counts,
+        "modality_counts": modality_counts,
         "auto_stage_count": dispositions.count("AUTO_STAGE"),
         "review_required_count": dispositions.count("REVIEW_REQUIRED"),
         "quarantine_count": dispositions.count("QUARANTINE"),
@@ -356,27 +735,63 @@ def process_source(source: Path) -> dict[str, Any]:
     stat_result = source.stat()
     if not source.is_file():
         raise ValueError("source must be a regular file")
-    if stat_result.st_size > MAX_FILE_BYTES and not zipfile.is_zipfile(source):
-        raise ValueError(f"source exceeds direct-file size limit: {stat_result.st_size}")
+    source_signature = _source_signature(source)
+    preflight = preflight_source(source)
+    _assert_source_unchanged(source, source_signature, "preflight")
+
+    # Encrypted sources are deduplicated by source bytes even after their
+    # temporary key has expired, so later auto/manual scans do not repeatedly
+    # report "secret required" for material already staged successfully.
+    decryption = preflight.get("decryption") or {}
+    if not preflight["accepted"] and decryption.get("required") and not decryption.get("secret_loaded"):
+        source_sha = sha256_file(source)
+        existing = STORE.job_by_sha(source_sha)
+        if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
+            return {"deduplicated": True, "job": existing}
+        raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
+
+    if not preflight["accepted"]:
+        if decryption.get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
+        raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
     source_sha = sha256_file(source)
+    _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
-    if existing:
+    if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
+        if decryption.get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
         return {"deduplicated": True, "job": existing}
 
-    manifest = _source_manifest(source)
-    job_id = "ing_" + uuid.uuid4().hex
-    job_root = STAGE_DIR / job_id
-    job_root.mkdir(parents=True, exist_ok=False)
+    try:
+        manifest = _source_manifest(source)
+    except Exception:
+        if decryption.get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
+        raise
 
-    STORE.create_job(
-        job_id=job_id,
-        source_name=source.name,
-        source_path=str(source),
-        source_sha256=source_sha,
-        size_bytes=stat_result.st_size,
-        source_project=_manifest_source_project(manifest),
-    )
+    if existing:
+        job_id = existing["id"]
+        job_root = STAGE_DIR / job_id
+        job_root.mkdir(parents=True, exist_ok=True)
+        STORE.reset_job_for_retry(
+            job_id,
+            source_path=str(source),
+            source_project=_manifest_source_project(manifest),
+            note=f"resume source sha256={source_sha}",
+        )
+    else:
+        job_id = "ing_" + uuid.uuid4().hex
+        job_root = STAGE_DIR / job_id
+        job_root.mkdir(parents=True, exist_ok=False)
+        STORE.create_job(
+            job_id=job_id,
+            source_name=source.name,
+            source_path=str(source),
+            source_sha256=source_sha,
+            size_bytes=stat_result.st_size,
+            source_project=_manifest_source_project(manifest),
+        )
 
     try:
         if zipfile.is_zipfile(source):
@@ -393,10 +808,12 @@ def process_source(source: Path) -> dict[str, Any]:
 
         disposition, summary = _summarize_artifacts(artifacts)
 
+        _assert_source_unchanged(source, source_signature, "artifact staging")
         archive_dir = SOURCE_ARCHIVE_DIR / job_id
         archive_dir.mkdir(parents=True, exist_ok=True)
         archive_target = archive_dir / source.name
-        shutil.copy2(source, archive_target)
+        _copy_source_archive_verified(source, archive_target, source_sha)
+        _assert_source_unchanged(source, source_signature, "source archival")
 
         if manifest:
             (job_root / "resolved-manifest.json").write_text(
@@ -411,6 +828,13 @@ def process_source(source: Path) -> dict[str, Any]:
                 **summary,
                 "source_archive": str(archive_target),
                 "authoritative_write_performed": False,
+                "decryption": {
+                    "required": bool(preflight.get("decryption", {}).get("required")),
+                    "protocol": preflight.get("decryption", {}).get("protocol"),
+                    "secret_persisted": False,
+                    "plaintext_staged": bool(preflight.get("decryption", {}).get("required")),
+                    "encrypted_original_archived": bool(preflight.get("decryption", {}).get("required")),
+                },
             },
         )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
@@ -419,30 +843,46 @@ def process_source(source: Path) -> dict[str, Any]:
             job_id,
             status="FAILED",
             disposition="QUARANTINE",
-            summary={"authoritative_write_performed": False},
+            summary={"authoritative_write_performed": False, "decryption_secret_persisted": False},
             error=str(exc),
         )
         raise
+    finally:
+        if preflight.get("decryption", {}).get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
 
 
-def scan_drop() -> dict[str, Any]:
+def _scan_sources(source_name: str | None = None) -> list[Path]:
+    if source_name is not None:
+        name = str(source_name).strip()
+        if not name or Path(name).name != name:
+            raise ValueError("source must be a top-level drop filename")
+        source = DROP_DIR / name
+        if not source.exists():
+            raise FileNotFoundError(name)
+        if not _eligible_drop_source(source):
+            raise ValueError("source is not an eligible top-level ingest file")
+        return [source]
+    return [
+        source
+        for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower())
+        if _eligible_drop_source(source)
+    ]
+
+
+def scan_drop(source_name: str | None = None) -> dict[str, Any]:
     if not SCAN_LOCK.acquire(blocking=False):
-        return {"ok": True, "scan": "already_running", "processed": [], "errors": []}
+        return {"ok": False, "scan": "already_running", "processed": [], "errors": []}
     try:
         processed: list[dict[str, Any]] = []
         errors: list[dict[str, str]] = []
+        skipped: list[dict[str, str]] = []
         now = time.time()
-        for source in sorted(DROP_DIR.iterdir(), key=lambda p: p.name.lower()):
-            if not source.is_file():
-                continue
-            lower = source.name.lower()
-            if lower.startswith(".") or lower.endswith((".partial", ".tmp", ".crdownload")):
-                continue
-            if lower in MANIFEST_NAMES or lower.endswith(".ingest.json"):
-                continue
+        for source in _scan_sources(source_name):
             try:
                 st = source.stat()
                 if now - st.st_mtime < SETTLE_SECONDS:
+                    skipped.append({"source": source.name, "reason": "settle_window"})
                     continue
                 result = process_source(source)
                 processed.append(
@@ -454,9 +894,98 @@ def scan_drop() -> dict[str, Any]:
                 )
             except Exception as exc:
                 errors.append({"source": source.name, "error": str(exc)})
-        return {"ok": not errors, "processed": processed, "errors": errors}
+        return {
+            "ok": not errors,
+            "scan": "completed",
+            "source_filter": source_name,
+            "processed": processed,
+            "skipped": skipped,
+            "errors": errors,
+        }
     finally:
         SCAN_LOCK.release()
+
+
+def _scan_task_public(task: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "task_id": task["task_id"],
+        "status": task["status"],
+        "source": task.get("source"),
+        "created_at_epoch": task["created_at_epoch"],
+        "started_at_epoch": task.get("started_at_epoch"),
+        "finished_at_epoch": task.get("finished_at_epoch"),
+        "result": task.get("result"),
+        "error": task.get("error"),
+    }
+
+
+def list_scan_tasks(limit: int = 20) -> list[dict[str, Any]]:
+    limit = max(1, min(int(limit), 100))
+    with SCAN_TASK_LOCK:
+        tasks = sorted(
+            SCAN_TASKS.values(),
+            key=lambda item: item["created_at_epoch"],
+            reverse=True,
+        )[:limit]
+        return [_scan_task_public(task) for task in tasks]
+
+
+def get_scan_task(task_id: str) -> dict[str, Any] | None:
+    with SCAN_TASK_LOCK:
+        task = SCAN_TASKS.get(task_id)
+        return _scan_task_public(task) if task else None
+
+
+def start_scan_task(source_name: str | None = None) -> dict[str, Any]:
+    # Validate the requested source synchronously so bad names return immediately.
+    _scan_sources(source_name)
+    if SCAN_LOCK.locked():
+        raise RuntimeError("an ingest scan is already running")
+    with SCAN_TASK_LOCK:
+        if any(task["status"] in {"queued", "running"} for task in SCAN_TASKS.values()):
+            raise RuntimeError("an ingest scan task is already running")
+        task_id = "scan_" + uuid.uuid4().hex
+        task = {
+            "task_id": task_id,
+            "status": "queued",
+            "source": source_name,
+            "created_at_epoch": time.time(),
+            "started_at_epoch": None,
+            "finished_at_epoch": None,
+            "result": None,
+            "error": None,
+        }
+        SCAN_TASKS[task_id] = task
+        if len(SCAN_TASKS) > 100:
+            old_ids = [
+                item["task_id"]
+                for item in sorted(SCAN_TASKS.values(), key=lambda x: x["created_at_epoch"])[:-100]
+                if item["status"] not in {"queued", "running"}
+            ]
+            for old_id in old_ids:
+                SCAN_TASKS.pop(old_id, None)
+
+    def worker() -> None:
+        with SCAN_TASK_LOCK:
+            task["status"] = "running"
+            task["started_at_epoch"] = time.time()
+        try:
+            result = scan_drop(source_name)
+            with SCAN_TASK_LOCK:
+                task["result"] = result
+                task["status"] = "completed" if result.get("ok") else "failed"
+                if not result.get("ok"):
+                    task["error"] = "scan completed with errors"
+        except Exception as exc:
+            with SCAN_TASK_LOCK:
+                task["status"] = "failed"
+                task["error"] = str(exc)
+        finally:
+            with SCAN_TASK_LOCK:
+                task["finished_at_epoch"] = time.time()
+
+    threading.Thread(target=worker, name=f"msc-ingest-{task_id}", daemon=True).start()
+    return _scan_task_public(task)
 
 
 class ScannerThread(threading.Thread):
@@ -519,6 +1048,7 @@ class Handler(BaseHTTPRequestHandler):
                     "drop_dir": str(DROP_DIR),
                     "data_dir": str(DATA_DIR),
                     "queue": STORE.queue_counts(),
+                    "limits": ingest_limits(),
                     "authoritative_writes": False,
                 },
             )
@@ -533,8 +1063,36 @@ class Handler(BaseHTTPRequestHandler):
                     "drop_dir": str(DROP_DIR),
                     "staging_dir": str(STAGE_DIR),
                     "mode": "STAGE_ONLY",
+                    "limits": ingest_limits(),
                 },
             )
+            return
+
+        if path == "/api/ingest/preflight":
+            source_name = query.get("source", [None])[0]
+            try:
+                self._send(HTTPStatus.OK, preflight_drop(source_name))
+            except FileNotFoundError as exc:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found", "source": str(exc)})
+            except (OSError, ValueError, zipfile.BadZipFile) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "preflight_failed", "detail": str(exc)})
+            return
+
+        if path == "/api/ingest/scan-tasks":
+            try:
+                limit = int(query.get("limit", ["20"])[0])
+            except ValueError:
+                limit = 20
+            self._send(HTTPStatus.OK, {"ok": True, "tasks": list_scan_tasks(limit)})
+            return
+
+        if path.startswith("/api/ingest/scan-tasks/"):
+            task_id = path.rsplit("/", 1)[-1]
+            task = get_scan_task(task_id)
+            if task is None:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "scan_task_not_found"})
+            else:
+                self._send(HTTPStatus.OK, {"ok": True, "task": task})
             return
 
         if path == "/api/ingest/jobs":
@@ -572,7 +1130,24 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/ingest/scan":
-            self._send(HTTPStatus.OK, scan_drop())
+            source_name = body.get("source")
+            if source_name is not None:
+                source_name = str(source_name).strip() or None
+            if bool(body.get("async")):
+                try:
+                    task = start_scan_task(source_name)
+                    self._send(HTTPStatus.ACCEPTED, {"ok": True, "task": task})
+                except FileNotFoundError as exc:
+                    self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found", "source": str(exc)})
+                except (RuntimeError, ValueError) as exc:
+                    self._send(HTTPStatus.CONFLICT, {"ok": False, "error": "scan_not_started", "detail": str(exc)})
+                return
+            try:
+                self._send(HTTPStatus.OK, scan_drop(source_name))
+            except FileNotFoundError as exc:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found", "source": str(exc)})
+            except ValueError as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "scan_invalid", "detail": str(exc)})
             return
 
         parts = [p for p in path.split("/") if p]
@@ -625,15 +1200,16 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
 
-    scanner = ScannerThread()
-    scanner.start()
+    scanner = ScannerThread() if AUTO_SCAN else None
+    if scanner is not None:
+        scanner.start()
 
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     server.timeout = 1
     print(
         f"MSC Ingest Node 0.1 listening on http://{HOST}:{PORT} "
-        f"drop={DROP_DIR} data={DATA_DIR}",
+        f"drop={DROP_DIR} data={DATA_DIR} auto_scan={AUTO_SCAN}",
         flush=True,
     )
     try:
@@ -642,7 +1218,8 @@ def main() -> None:
     finally:
         server.server_close()
         STOP.set()
-        scanner.join(timeout=2)
+        if scanner is not None:
+            scanner.join(timeout=2)
 
 
 if __name__ == "__main__":

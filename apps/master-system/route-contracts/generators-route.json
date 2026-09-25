@@ -1,0 +1,64 @@
+{
+  "schema_version": "1.1.0",
+  "slice": "msc-generation-provider-v0.1",
+  "route": "/master/generators",
+  "title": "Writing + Video Generator Planner",
+  "status": "implemented",
+  "visibility": "private_owner_developer_only",
+  "scope": "context_grounded_generation_orchestration",
+  "platform": "MSC Owner Platform",
+  "parent_route": "/master/dashboard",
+  "classification": "MY_EYES_ONLY",
+  "page_role": "reviewable writing/video job planning with explicit owner-triggered HTTP provider execution",
+  "public_facing": false,
+  "runtime": {
+    "ui": "apps/master-system/web/routes/master/generators/index.html",
+    "client": "apps/master-system/web/assets/generators.js",
+    "api_prefix": "/api/generation",
+    "store": "services/generation/msc_generation_store.py",
+    "context_sources": [
+      "Human Identity resolved profile",
+      "approved Learning Fabric observations"
+    ],
+    "server": "server_runtime.py",
+    "provider_adapter": "services/generation/msc_generation_provider.py"
+  },
+  "capabilities": [
+    "writing job plans",
+    "video job plans",
+    "style-control snapshots",
+    "Human Identity context snapshots",
+    "approved Learning Fabric context snapshots",
+    "adult-mode subject validation",
+    "explicit owner-triggered HTTP provider execution",
+    "output reference and audit ledger"
+  ],
+  "adult_mode_boundary": [
+    "Every adult-mode subject must have a known age of at least 18",
+    "Allowed subject identity types are fictional, synthetic, or consenting adult reference",
+    "Consenting adult references require explicit consent metadata",
+    "Minor or unknown-age subjects are rejected from adult mode"
+  ],
+  "privacy_boundary": [
+    "Medical context is excluded from generation snapshots and provider payloads",
+    "Pending Learning Fabric observations are excluded",
+    "Raw ingest source bytes are not embedded in generation context",
+    "No model provider is bundled or silently invoked",
+    "Provider credentials remain environment-only and are never returned by provider APIs",
+    "Provider redirects are not followed",
+    "Adult-mode jobs require the selected provider to be explicitly adult-enabled"
+  ],
+  "known_gaps": [
+    "No provider is bundled or enabled by default",
+    "Video async queue/polling provider contract is not implemented yet",
+    "No rendering/editing worker is bundled",
+    "No output asset browser is connected yet"
+  ],
+  "provider_contract": {
+    "state_api": "/api/generation/providers",
+    "execute_api": "POST /api/generation/jobs/<job_id>/execute",
+    "request_schema": "MSC-GENERATION-PROVIDER-REQUEST-1.0",
+    "response_schema": "MSC-GENERATION-PROVIDER-RESPONSE-1.0",
+    "v0_1_behavior": "synchronous HTTP provider must return status=completed plus non-empty output_refs"
+  }
+}

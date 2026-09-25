@@ -100,9 +100,11 @@ def capability_registry():
     by_route={c.get('route'):c for c in contracts if c.get('route')}
     # Routes handled by the current functional frontend rather than placeholder HTML shells.
     functional_ui={
-        '/master','/master/state','/master/health','/master/operations','/master/ai',
-        '/master/ai/proposals','/master/apps','/master/dev/modules','/master/audit',
-        '/master/backups','/master/dev','/master/settings','/master/dev/evidence',
+        '/master/dashboard','/master/node','/master/control','/master/ingest','/master/people',
+        '/master/handoff-lab','/master/updates','/master/fabrics','/master/brain',
+        '/master/memory','/master/world','/master/attention','/master/decision',
+        '/master/homeostasis','/master/skills','/master/capabilities','/master/audit',
+        '/master/learning','/master/medical','/master/generators','/master/migrations','/master/remote','/master/notifications','/master/connector',
     }
     base=WEB/'routes'/'master'
     rows=[]
@@ -361,7 +363,7 @@ def snapshot():
     ai=load_json(DEV_DATA/'ai-handoff-boundary.json',{}) or {}
     scan=latest_scan()
     file_count=scan['file_count'] if scan else 0
-    return {'system':'Master System','platform':'Market Manager Platform',
+    return {'system':'Master System','platform':'MSC Owner Platform',
             'classification':'MY_EYES_ONLY','visibility':'private_owner_developer_only',
             'runtime':'docker/local','safe_mode':True,
             'current_slice':roadmap_snapshot()['current_slice'],'current_version':roadmap_snapshot()['current_version'],

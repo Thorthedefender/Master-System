@@ -70,9 +70,39 @@ class Handler(runtime.Handler):
                     "queue": runtime.STORE.queue_counts(),
                     "adapters": adapter_status(),
                     "upload_enabled": True,
+                    "decryption": {
+                        "protocols": runtime.ingest_limits().get("decryption_protocols", []),
+                        "secret_storage": "memory-only",
+                        "loaded_secret_count": runtime.DECRYPTION_SECRETS.inventory()["count"],
+                    },
                     "authoritative_writes": False,
                 },
             )
+            return
+
+        if path == "/api/ingest/decryption":
+            source = query.get("source", [None])[0]
+            try:
+                if source:
+                    status = runtime.DECRYPTION_SECRETS.status(source)
+                    preflight = runtime.preflight_drop(source)
+                    self._send(HTTPStatus.OK, {
+                        "ok": True,
+                        "schema": "MSC-INGEST-DECRYPTION-1.0",
+                        "secret": status,
+                        "preflight": preflight["sources"][0] if preflight.get("sources") else None,
+                        "policy": runtime.DECRYPTION_SECRETS.inventory()["policy"],
+                    })
+                else:
+                    self._send(HTTPStatus.OK, {
+                        "ok": True,
+                        "schema": "MSC-INGEST-DECRYPTION-1.0",
+                        **runtime.DECRYPTION_SECRETS.inventory(),
+                    })
+            except FileNotFoundError:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found"})
+            except ValueError as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_decryption_source", "detail": str(exc)})
             return
 
         if path == "/api/ingest/people":
@@ -250,6 +280,53 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path == "/api/ingest/decryption/secret":
+            try:
+                body = runtime._json_body(self)
+                source = str(body.get("source") or "").strip()
+                passphrase = body.get("passphrase")
+                ttl_seconds = body.get("ttl_seconds")
+                sources = runtime._scan_sources(source)
+                if len(sources) != 1:
+                    raise ValueError("exactly one source is required")
+                source_path = sources[0]
+                preflight_before = runtime.preflight_source(source_path)
+                if not (preflight_before.get("decryption") or {}).get("required"):
+                    raise ValueError("source is not an encrypted ZIP archive")
+                secret = runtime.DECRYPTION_SECRETS.put(
+                    source,
+                    passphrase,
+                    ttl_seconds=int(ttl_seconds) if ttl_seconds is not None else None,
+                )
+                preflight_after = runtime.preflight_source(source_path)
+                self._send(HTTPStatus.OK, {
+                    "ok": True,
+                    "schema": "MSC-INGEST-DECRYPTION-SECRET-1.0",
+                    "secret": secret,
+                    "preflight": preflight_after,
+                    "policy": runtime.DECRYPTION_SECRETS.inventory()["policy"],
+                })
+            except FileNotFoundError:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "source_not_found"})
+            except (TypeError, ValueError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "decryption_secret_rejected", "detail": str(exc)})
+            return
+
+        if path == "/api/ingest/decryption/clear":
+            try:
+                body = runtime._json_body(self)
+                source = str(body.get("source") or "").strip()
+                cleared = runtime.DECRYPTION_SECRETS.clear(source)
+                self._send(HTTPStatus.OK, {
+                    "ok": True,
+                    "source": source,
+                    "cleared": cleared,
+                    "secret_persisted": False,
+                })
+            except ValueError as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_decryption_source", "detail": str(exc)})
+            return
 
         if path == "/api/ingest/upload":
             self._upload(query)

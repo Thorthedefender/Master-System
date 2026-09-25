@@ -1,0 +1,166 @@
+(() => {
+  const $=id=>document.getElementById(id);
+  const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let state={plans:[],summary:{},selected:null,sources:null,translation:null};
+
+  async function req(url,opts={}){
+    const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
+    if(!r.ok)throw new Error(p.detail||p.error||('HTTP '+r.status));return p;
+  }
+  const post=(url,body)=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  function selectedPlan(){return state.plans.find(x=>x.plan_id===state.selected)||null}
+  function renderMetrics(){
+    const s=state.summary||{};$('m-plans').textContent=s.plans??0;$('m-draft').textContent=s.draft??0;$('m-approved').textContent=s.approved??0;$('m-applied').textContent=s.applied??0;$('m-rolled').textContent=(s.rolled_back??0)+(s.failed??0);
+  }
+  function renderPlans(){
+    $('plans').innerHTML=state.plans.length?state.plans.map(p=>`<button class="plan ${p.plan_id===state.selected?'active':''}" data-plan="${esc(p.plan_id)}"><strong>${esc(p.migration_type)} · ${esc(p.status)}</strong><span>${esc(p.summary?.people??0)} people · ${esc(p.summary?.assertions??0)} assertions</span><small class="mono">${esc(p.bundle_sha256)}</small><small>${esc(p.created_at)}</small></button>`).join(''):'<div class="notice">No migration plans yet.</div>';
+    document.querySelectorAll('[data-plan]').forEach(b=>b.onclick=()=>selectPlan(b.dataset.plan));
+  }
+  async function selectPlan(id){
+    state.selected=id;renderPlans();
+    try{
+      const x=await req('/api/migrations/plans/'+encodeURIComponent(id));const p=x.plan;
+      const summary=p.summary||{};
+      $('plan-title').textContent=`${p.migration_type} · ${p.status}`;
+      $('plan-summary').innerHTML=`<b>${esc(summary.people??0)} people · ${esc(summary.assertions??0)} assertions</b><br><span class="mono">${esc(p.bundle_sha256)}</span><br>created by ${esc(p.created_by)} · ${esc(p.created_at)}${p.failure?'<br><span class="bad">'+esc(p.failure)+'</span>':''}`;
+      $('approval-hash').value=p.bundle_sha256||'';
+      $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small></div>`).join(''):'<div class="notice">No applied targets yet.</div>';
+      $('audit').innerHTML=(p.audit||[]).length?(p.audit||[]).map(a=>`<div class="audit"><strong>${esc(a.event_type)}</strong><span>${esc(a.actor)} · ${esc(a.created_at)}</span><small>${esc(JSON.stringify(a.detail||{}))}</small></div>`).join(''):'<div class="notice">No audit entries.</div>';
+      renderActions(p);
+    }catch(e){$('status').textContent='Plan load failed: '+e.message}
+  }
+  function renderActions(p){
+    const root=$('plan-actions');const buttons=[];
+    if(p.status==='draft')buttons.push('<button class="btn primary" id="approve-plan">Approve locked hash</button>','<button class="btn" id="cancel-plan">Cancel</button>');
+    if(p.status==='approved')buttons.push('<button class="btn primary" id="apply-plan">Apply migration</button>','<button class="btn" id="cancel-plan">Cancel</button>');
+    if(['applied','failed'].includes(p.status))buttons.push('<button class="btn" id="rollback-plan">Compensating rollback</button>');
+    root.innerHTML=buttons.join('');
+    if($('approve-plan'))$('approve-plan').onclick=approvePlan;
+    if($('apply-plan'))$('apply-plan').onclick=applyPlan;
+    if($('rollback-plan'))$('rollback-plan').onclick=rollbackPlan;
+    if($('cancel-plan'))$('cancel-plan').onclick=cancelPlan;
+  }
+  function renderSources(discovery){
+    state.sources=discovery;
+    const summary=discovery.summary||{};
+    const roots=(discovery.roots||[]).map(r=>`${r.configured} [${r.status}]`).join(' · ')||'none configured';
+    $('source-summary').innerHTML=`<b>${summary.candidates||0} candidate files</b> · ${summary.roots_scanned||0}/${summary.roots_configured||0} roots scanned · ${summary.skipped||0} excluded${summary.truncated?' · <span class="warn">TRUNCATED</span>':''}<br><span class="mono">${esc(roots)}</span>`;
+    $('sources').innerHTML=(discovery.candidates||[]).length?(discovery.candidates||[]).map(s=>{
+      const inspection=s.inspection||{};
+      const detail=s.kind==='sqlite_database'
+        ? `${inspection.table_count||0} tables · schema only · no row data`
+        : s.kind==='zip_archive'
+          ? `${inspection.member_count||0} archive members · not extracted`
+          : inspection.schema
+            ? `schema ${inspection.schema}`
+            : `${inspection.status||'metadata only'}`;
+      const capability=s.plan_capability==='normalized_identity_bundle'
+        ? '<b class="good">NORMALIZED IDENTITY BUNDLE</b>'
+        : '<b class="warn">DISCOVERY ONLY</b>';
+      return `<div class="source-item"><strong>${esc(s.relative_path)}</strong><span>${esc(s.kind)} · ${esc(detail)}</span><small>${s.size_bytes||0} bytes · hash ${esc(s.hash_status)}${s.sha256?' · '+esc(s.sha256.slice(0,16))+'…':''}</small><small>${capability}</small><div class="actions"><button class="btn" data-translate-source="${esc(s.source_id)}">Select for translation</button></div></div>`;
+    }).join(''):'<div class="notice">No supported legacy candidates were found in the configured migration-source roots.</div>';
+    document.querySelectorAll('[data-translate-source]').forEach(b=>b.onclick=()=>selectTranslationSource(b.dataset.translateSource));
+  }
+  function selectTranslationSource(sourceId){
+    const candidate=(state.sources?.candidates||[]).find(x=>x.source_id===sourceId);
+    if(!candidate)return;
+    $('translation-source').value=sourceId;
+    if(candidate.plan_capability==='normalized_identity_bundle'){
+      $('translation-mapping').value=JSON.stringify({mode:'normalized_identity_bundle'},null,2);
+    } else if(candidate.kind==='sqlite_database'){
+      $('translation-mapping').value=JSON.stringify({
+        mode:'sqlite_people_table',
+        table:'',
+        person_id_field:'id',
+        display_name_field:'name',
+        default_relationship_role:'household_member',
+        assertion_fields:[]
+      },null,2);
+    } else {
+      $('translation-mapping').value=JSON.stringify({
+        mode:'json_people_list',
+        people_key:'people',
+        person_id_field:'id',
+        display_name_field:'name',
+        default_relationship_role:'household_member',
+        assertion_fields:[]
+      },null,2);
+    }
+    $('translation-title').textContent='Selected · '+candidate.relative_path;
+    $('translation-summary').textContent='Edit the explicit mapping, then preview. No import occurs during preview.';
+    $('translation-bundle').value='';
+    $('use-preview').disabled=true;
+    state.translation=null;
+  }
+  async function discoverSources(){
+    $('source-summary').textContent='Scanning configured migration-source roots read-only…';
+    $('sources').innerHTML='';
+    try{
+      const x=await req('/api/migrations/sources?max_files=1000');renderSources(x);
+      $('status').textContent='Source discovery complete. No imports or translations were performed.';
+    }catch(e){$('source-summary').textContent='Source discovery failed: '+e.message;$('status').textContent='Source discovery failed: '+e.message}
+  }
+
+  async function previewTranslation(){
+    const sourceId=$('translation-source').value.trim();
+    if(!sourceId){$('translation-summary').textContent='Select a discovered source first.';return}
+    let mapping;
+    try{mapping=JSON.parse($('translation-mapping').value||'{}')}catch(e){$('translation-summary').textContent='Mapping JSON is invalid: '+e.message;return}
+    $('translation-summary').textContent='Reading mapped source rows read-only and validating normalized bundle…';
+    try{
+      const x=await post('/api/migrations/translate',{source_id:sourceId,mapping});
+      state.translation=x;
+      const s=x.summary||{};
+      $('translation-title').textContent='Preview ready · '+(x.source?.relative_path||sourceId);
+      $('translation-summary').innerHTML=`<b>${s.people||0} people · ${s.assertions||0} assertions</b> · ${s.rows_skipped||0} rows skipped${s.source_truncated?' · <span class="warn">SOURCE TRUNCATED BY ROW LIMIT</span>':''}<br><span class="mono">bundle SHA-256 ${esc(x.bundle_sha256)}</span>`;
+      $('translation-bundle').value=JSON.stringify(x.bundle,null,2);
+      $('use-preview').disabled=false;
+      $('status').textContent='Translation preview ready. No migration plan or authoritative writes were created.';
+    }catch(e){state.translation=null;$('translation-bundle').value='';$('use-preview').disabled=true;$('translation-summary').textContent='Translation preview failed: '+e.message}
+  }
+  function useTranslationPreview(){
+    if(!state.translation?.bundle)return;
+    $('bundle').value=JSON.stringify(state.translation.bundle,null,2);
+    $('status').textContent='Preview copied into the draft-plan editor. Review it before creating a plan.';
+  }
+
+  async function refresh(){
+    $('status').textContent='Refreshing migration planner…';
+    try{
+      const x=await req('/api/migrations/state');state.plans=x.plans||[];state.summary=x.summary||{};
+      if(state.selected&&!state.plans.some(p=>p.plan_id===state.selected))state.selected=null;
+      renderMetrics();renderPlans();$('mode').textContent='LIVE · OWNER GATED';
+      if(state.selected)await selectPlan(state.selected);
+      $('status').textContent='Migration planner live. Nothing applies without explicit owner approval.';
+    }catch(e){$('mode').textContent='ERROR';$('status').textContent='Migration planner unavailable: '+e.message}
+  }
+  async function createPlan(){
+    try{
+      const bundle=JSON.parse($('bundle').value);
+      const x=await post('/api/migrations/plans',{bundle,actor:'owner-admin'});
+      state.selected=x.plan.plan_id;await refresh();
+    }catch(e){$('status').textContent='Plan creation failed: '+e.message}
+  }
+  async function approvePlan(){
+    const p=selectedPlan();if(!p)return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/approve',{actor:'owner-admin',expected_sha256:$('approval-hash').value.trim()});await refresh()}
+    catch(e){$('status').textContent='Approval failed: '+e.message}
+  }
+  async function applyPlan(){
+    const p=selectedPlan();if(!p||!window.confirm('Apply this approved migration plan now?'))return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/apply',{actor:'owner-admin'});await refresh()}
+    catch(e){$('status').textContent='Apply failed: '+e.message}
+  }
+  async function rollbackPlan(){
+    const p=selectedPlan();if(!p||!window.confirm('Run compensating rollback? Imported identities will be archived and imported assertions retired, not deleted.'))return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/rollback',{actor:'owner-admin'});await refresh()}
+    catch(e){$('status').textContent='Rollback failed: '+e.message}
+  }
+  async function cancelPlan(){
+    const p=selectedPlan();if(!p)return;
+    try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/cancel',{actor:'owner-admin',note:'Cancelled from Migration Center'});await refresh()}
+    catch(e){$('status').textContent='Cancel failed: '+e.message}
+  }
+
+  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('preview-translation').onclick=previewTranslation;$('use-preview').onclick=useTranslationPreview;$('create-plan').onclick=createPlan;refresh();
+})();

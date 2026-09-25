@@ -1,0 +1,580 @@
+"""Authoritative Human Identity + Self-Validation store for MSC.
+
+The store is deliberately append-oriented: observations, inferences, self reports,
+third-party reports and corrections remain distinguishable with provenance.
+Corrections never silently overwrite the original assertion.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import sqlite3
+import uuid
+from pathlib import Path
+from typing import Any
+
+
+EVIDENCE_CLASSES = {
+    "observed",
+    "inferred",
+    "self_confirmed",
+    "self_corrected",
+    "first_person_self_attested",
+    "third_party_reported",
+    "documented_sourced",
+    "historical",
+    "conflicting_unresolved",
+}
+REVIEW_STATES = {"pending", "confirmed", "corrected", "partial", "outdated", "rejected"}
+RELATIONSHIP_ROLES = {
+    "self", "parent", "guardian", "caregiver", "household_member",
+    "medical_contributor", "viewer",
+}
+PERMISSIONS = {"view", "add", "comment", "validate", "correct", "schedule", "upload", "share", "administer"}
+AUTHORITY_MODES = {"self_controlled", "guardian_managed"}
+
+
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+class HumanIdentityStore:
+    def __init__(self, db_path: Path | str):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init()
+
+    def connect(self) -> sqlite3.Connection:
+        c = sqlite3.connect(self.db_path)
+        c.row_factory = sqlite3.Row
+        c.execute("PRAGMA journal_mode=WAL")
+        c.execute("PRAGMA foreign_keys=ON")
+        return c
+
+    def _init(self) -> None:
+        with self.connect() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS people (
+                    person_id TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL,
+                    relationship_role TEXT NOT NULL,
+                    authority_mode TEXT NOT NULL DEFAULT 'self_controlled',
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS assertions (
+                    assertion_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    subject_key TEXT NOT NULL,
+                    value_json TEXT NOT NULL,
+                    evidence_class TEXT NOT NULL,
+                    source_actor TEXT NOT NULL,
+                    source_ref TEXT,
+                    confidence REAL NOT NULL,
+                    review_state TEXT NOT NULL,
+                    reviewed_by TEXT,
+                    review_note TEXT,
+                    supersedes_id TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(person_id) REFERENCES people(person_id),
+                    FOREIGN KEY(supersedes_id) REFERENCES assertions(assertion_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_identity_assertions_person
+                    ON assertions(person_id, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_identity_assertions_subject
+                    ON assertions(person_id, subject_key, created_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_identity_assertions_review
+                    ON assertions(review_state, created_at DESC);
+                CREATE TABLE IF NOT EXISTS assertion_reviews (
+                    review_id TEXT PRIMARY KEY,
+                    assertion_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    reviewer TEXT NOT NULL,
+                    note TEXT,
+                    corrected_value_json TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(assertion_id) REFERENCES assertions(assertion_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_identity_reviews_assertion
+                    ON assertion_reviews(assertion_id, created_at DESC);
+                CREATE TABLE IF NOT EXISTS person_status_events (
+                    status_event_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    note TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(person_id) REFERENCES people(person_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_identity_person_status
+                    ON person_status_events(person_id, created_at DESC);
+                CREATE TABLE IF NOT EXISTS relationships (
+                    relationship_id TEXT PRIMARY KEY,
+                    source_person_id TEXT NOT NULL,
+                    target_person_id TEXT NOT NULL,
+                    role TEXT NOT NULL,
+                    permissions_json TEXT NOT NULL,
+                    provenance TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(source_person_id) REFERENCES people(person_id),
+                    FOREIGN KEY(target_person_id) REFERENCES people(person_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_identity_relationship_source
+                    ON relationships(source_person_id, target_person_id);
+                CREATE INDEX IF NOT EXISTS idx_identity_relationship_target
+                    ON relationships(target_person_id, source_person_id);
+                """
+            )
+            people_columns = {row["name"] for row in c.execute("PRAGMA table_info(people)").fetchall()}
+            if "authority_mode" not in people_columns:
+                c.execute("ALTER TABLE people ADD COLUMN authority_mode TEXT NOT NULL DEFAULT 'self_controlled'")
+
+    @staticmethod
+    def _json_value(raw: str) -> Any:
+        try:
+            return json.loads(raw)
+        except Exception:
+            return raw
+
+    def _assertion_row(self, row: sqlite3.Row | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        item = dict(row)
+        item["value"] = self._json_value(item.pop("value_json"))
+        return item
+
+    def _reviews_for(self, c: sqlite3.Connection, assertion_id: str) -> list[dict[str, Any]]:
+        rows = c.execute(
+            "SELECT * FROM assertion_reviews WHERE assertion_id=? ORDER BY created_at DESC, review_id DESC",
+            (assertion_id,),
+        ).fetchall()
+        items = []
+        for row in rows:
+            item = dict(row)
+            raw = item.pop("corrected_value_json")
+            item["corrected_value"] = None if raw is None else self._json_value(raw)
+            items.append(item)
+        return items
+
+    def create_person(self, display_name: str, relationship_role: str = "household_member",
+                      person_id: str | None = None,
+                      authority_mode: str = "self_controlled") -> dict[str, Any]:
+        display_name = str(display_name or "").strip()
+        relationship_role = str(relationship_role or "").strip().lower()
+        authority_mode = str(authority_mode or "self_controlled").strip().lower()
+        if not display_name:
+            raise ValueError("display_name is required")
+        if not relationship_role:
+            raise ValueError("relationship_role is required")
+        if authority_mode not in AUTHORITY_MODES:
+            raise ValueError("unsupported authority_mode")
+        pid = str(person_id or f"person-{uuid.uuid4().hex[:16]}").strip()
+        if not pid or len(pid) > 120:
+            raise ValueError("invalid person_id")
+        ts = now()
+        with self.connect() as c:
+            c.execute(
+                "INSERT INTO people(person_id,display_name,relationship_role,authority_mode,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                (pid, display_name[:200], relationship_role[:80], authority_mode, "active", ts, ts),
+            )
+        return self.get_person(pid)
+
+    def set_person_status(self, person_id: str, status: str, actor: str, note: str = "") -> dict[str, Any]:
+        status = str(status or "").strip().lower()
+        actor = str(actor or "").strip()
+        if status not in {"active", "archived"}:
+            raise ValueError("unsupported person status")
+        if not actor:
+            raise ValueError("actor is required")
+        ts = now()
+        with self.connect() as c:
+            row = c.execute("SELECT 1 FROM people WHERE person_id=?", (person_id,)).fetchone()
+            if row is None:
+                raise KeyError(person_id)
+            c.execute("UPDATE people SET status=?,updated_at=? WHERE person_id=?", (status, ts, person_id))
+            c.execute(
+                """
+                INSERT INTO person_status_events(status_event_id,person_id,status,actor,note,created_at)
+                VALUES(?,?,?,?,?,?)
+                """,
+                (f"person-status-{uuid.uuid4().hex}", person_id, status, actor[:200], str(note or "")[:4000], ts),
+            )
+        return self.get_person(person_id)
+
+    def list_people(self) -> list[dict[str, Any]]:
+        with self.connect() as c:
+            people = [dict(r) for r in c.execute(
+                """
+                SELECT p.*,
+                       COUNT(a.assertion_id) assertion_count,
+                       SUM(CASE WHEN a.review_state='pending' THEN 1 ELSE 0 END) pending_review
+                FROM people p
+                LEFT JOIN assertions a ON a.person_id=p.person_id
+                GROUP BY p.person_id
+                ORDER BY lower(p.display_name), p.person_id
+                """
+            ).fetchall()]
+        for item in people:
+            item["assertion_count"] = int(item.get("assertion_count") or 0)
+            item["pending_review"] = int(item.get("pending_review") or 0)
+        return people
+
+    def get_person(self, person_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute("SELECT * FROM people WHERE person_id=?", (person_id,)).fetchone()
+            if row is None:
+                raise KeyError(person_id)
+            assertions = [
+                self._assertion_row(r) for r in c.execute(
+                    "SELECT * FROM assertions WHERE person_id=? ORDER BY created_at DESC, assertion_id DESC",
+                    (person_id,),
+                ).fetchall()
+            ]
+            for assertion in assertions:
+                assertion["reviews"] = self._reviews_for(c, assertion["assertion_id"])
+            rel_rows = c.execute(
+                """
+                SELECT * FROM relationships
+                WHERE source_person_id=? OR target_person_id=?
+                ORDER BY created_at DESC, relationship_id DESC
+                """,
+                (person_id, person_id),
+            ).fetchall()
+            status_events = [dict(r) for r in c.execute(
+                "SELECT * FROM person_status_events WHERE person_id=? ORDER BY created_at DESC, status_event_id DESC",
+                (person_id,),
+            ).fetchall()]
+            relationships = []
+            for rel in rel_rows:
+                item = dict(rel)
+                item["permissions"] = json.loads(item.pop("permissions_json"))
+                relationships.append(item)
+        return {"person": dict(row), "assertions": assertions, "relationships": relationships, "status_events": status_events}
+
+    def link_people(self, source_person_id: str, target_person_id: str, role: str,
+                    permissions: list[str] | None = None, provenance: str = "owner_declared") -> dict[str, Any]:
+        role = str(role or "").strip().lower()
+        if role not in RELATIONSHIP_ROLES:
+            raise ValueError("unsupported relationship role")
+        if source_person_id == target_person_id and role != "self":
+            raise ValueError("same-person relationships must use role=self")
+        rights = sorted(set(str(x).strip().lower() for x in (permissions or ["view"]) if str(x).strip()))
+        unknown = [x for x in rights if x not in PERMISSIONS]
+        if unknown:
+            raise ValueError("unsupported permission: " + ", ".join(unknown))
+        if not rights:
+            raise ValueError("at least one permission is required")
+        provenance = str(provenance or "").strip()
+        if not provenance:
+            raise ValueError("provenance is required")
+        with self.connect() as c:
+            for pid in (source_person_id, target_person_id):
+                if c.execute("SELECT 1 FROM people WHERE person_id=?", (pid,)).fetchone() is None:
+                    raise KeyError(pid)
+            rid = f"rel-{uuid.uuid4().hex}"
+            ts = now()
+            c.execute(
+                """
+                INSERT INTO relationships(
+                    relationship_id,source_person_id,target_person_id,role,
+                    permissions_json,provenance,status,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?)
+                """,
+                (rid, source_person_id, target_person_id, role,
+                 json.dumps(rights), provenance[:400], "active", ts, ts),
+            )
+            row = c.execute("SELECT * FROM relationships WHERE relationship_id=?", (rid,)).fetchone()
+        item = dict(row)
+        item["permissions"] = json.loads(item.pop("permissions_json"))
+        return item
+
+    def access_for(self, actor_person_id: str, target_person_id: str) -> dict[str, Any]:
+        actor = str(actor_person_id or "").strip()
+        target = str(target_person_id or "").strip()
+        if not actor or not target:
+            raise ValueError("actor_person_id and target_person_id are required")
+        with self.connect() as c:
+            target_row = c.execute("SELECT * FROM people WHERE person_id=?", (target,)).fetchone()
+            if target_row is None:
+                raise KeyError(target)
+            actor_row = c.execute("SELECT * FROM people WHERE person_id=?", (actor,)).fetchone()
+            if actor_row is None:
+                raise KeyError(actor)
+            if actor == target:
+                rights = sorted(PERMISSIONS)
+                relationships = []
+                relationship_roles = ["self"]
+            else:
+                rows = c.execute(
+                    """
+                    SELECT * FROM relationships
+                    WHERE source_person_id=? AND target_person_id=? AND status='active'
+                    ORDER BY created_at ASC,relationship_id ASC
+                    """,
+                    (actor, target),
+                ).fetchall()
+                relationships = []
+                rights_set: set[str] = set()
+                relationship_roles = []
+                for row in rows:
+                    item = dict(row)
+                    permissions = json.loads(item.pop("permissions_json"))
+                    item["permissions"] = permissions
+                    relationships.append(item)
+                    rights_set.update(str(x) for x in permissions)
+                    relationship_roles.append(str(item["role"]))
+                rights = sorted(rights_set)
+        return {
+            "ok": True,
+            "actor_person_id": actor,
+            "target_person_id": target,
+            "target_authority_mode": target_row["authority_mode"],
+            "permissions": rights,
+            "relationship_roles": sorted(set(relationship_roles)),
+            "relationships": relationships,
+            "self_access": actor == target,
+        }
+
+    def can(self, actor_person_id: str, target_person_id: str, permission: str) -> bool:
+        permission = str(permission or "").strip().lower()
+        if permission not in PERMISSIONS:
+            return False
+        try:
+            return permission in self.access_for(actor_person_id, target_person_id)["permissions"]
+        except (KeyError, ValueError):
+            return False
+
+    def add_assertion(self, person_id: str, subject_key: str, value: Any,
+                      evidence_class: str, source_actor: str,
+                      source_ref: str | None = None, confidence: float = 0.7,
+                      review_state: str | None = None,
+                      supersedes_id: str | None = None) -> dict[str, Any]:
+        subject_key = str(subject_key or "").strip()
+        evidence_class = str(evidence_class or "").strip().lower()
+        source_actor = str(source_actor or "").strip()
+        if not subject_key:
+            raise ValueError("subject_key is required")
+        if evidence_class not in EVIDENCE_CLASSES:
+            raise ValueError("unsupported evidence_class")
+        if not source_actor:
+            raise ValueError("source_actor is required")
+        confidence = float(confidence)
+        if confidence < 0 or confidence > 1:
+            raise ValueError("confidence must be between 0 and 1")
+        state = str(review_state or (
+            "confirmed" if evidence_class in {"self_confirmed", "self_corrected", "first_person_self_attested"}
+            else "pending"
+        )).lower()
+        if state not in REVIEW_STATES:
+            raise ValueError("unsupported review_state")
+
+        with self.connect() as c:
+            if c.execute("SELECT 1 FROM people WHERE person_id=?", (person_id,)).fetchone() is None:
+                raise KeyError(person_id)
+            if supersedes_id and c.execute(
+                "SELECT 1 FROM assertions WHERE assertion_id=? AND person_id=?",
+                (supersedes_id, person_id),
+            ).fetchone() is None:
+                raise ValueError("supersedes_id must reference an assertion for the same person")
+            aid = f"assert-{uuid.uuid4().hex}"
+            ts = now()
+            c.execute(
+                """
+                INSERT INTO assertions(
+                    assertion_id,person_id,subject_key,value_json,evidence_class,
+                    source_actor,source_ref,confidence,review_state,reviewed_by,
+                    review_note,supersedes_id,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    aid, person_id, subject_key,
+                    json.dumps(value, ensure_ascii=False, sort_keys=True),
+                    evidence_class, source_actor, source_ref,
+                    confidence, state, None, None, supersedes_id, ts, ts,
+                ),
+            )
+            row = c.execute("SELECT * FROM assertions WHERE assertion_id=?", (aid,)).fetchone()
+        return self._assertion_row(row) or {}
+
+    def review_assertion(self, assertion_id: str, action: str, reviewer: str,
+                         note: str = "", corrected_value: Any = None,
+                         correction_evidence_class: str = "self_corrected") -> dict[str, Any]:
+        action = str(action or "").strip().lower()
+        reviewer = str(reviewer or "").strip()
+        if action not in {"confirmed", "corrected", "partial", "outdated", "rejected"}:
+            raise ValueError("unsupported review action")
+        if not reviewer:
+            raise ValueError("reviewer is required")
+        if action == "corrected" and corrected_value is None:
+            raise ValueError("corrected_value is required when action=corrected")
+        correction_evidence_class = str(correction_evidence_class or "self_corrected").strip().lower()
+        if action == "corrected" and correction_evidence_class not in EVIDENCE_CLASSES:
+            raise ValueError("unsupported correction_evidence_class")
+        with self.connect() as c:
+            row = c.execute("SELECT * FROM assertions WHERE assertion_id=?", (assertion_id,)).fetchone()
+            if row is None:
+                raise KeyError(assertion_id)
+            ts = now()
+            c.execute(
+                "UPDATE assertions SET review_state=?,reviewed_by=?,review_note=?,updated_at=? WHERE assertion_id=?",
+                (action, reviewer[:200], str(note or "")[:4000], ts, assertion_id),
+            )
+            c.execute(
+                """
+                INSERT INTO assertion_reviews(
+                    review_id,assertion_id,action,reviewer,note,corrected_value_json,created_at
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (
+                    f"review-{uuid.uuid4().hex}", assertion_id, action, reviewer[:200],
+                    str(note or "")[:4000],
+                    json.dumps(corrected_value, ensure_ascii=False, sort_keys=True) if action == "corrected" else None,
+                    ts,
+                ),
+            )
+            original = self._assertion_row(row) or {}
+
+        result = {"assertion": self.get_assertion(assertion_id)}
+        if action == "corrected":
+            correction = self.add_assertion(
+                original["person_id"],
+                original["subject_key"],
+                corrected_value,
+                correction_evidence_class,
+                reviewer,
+                source_ref=f"review:{assertion_id}",
+                confidence=1.0,
+                review_state="confirmed",
+                supersedes_id=assertion_id,
+            )
+            result["correction"] = correction
+        return result
+
+    def resolved_profile(self, person_id: str) -> dict[str, Any]:
+        """Return a transparent current-view projection without deleting evidence history."""
+        data = self.get_person(person_id)
+        grouped: dict[str, list[dict[str, Any]]] = {}
+        for item in data["assertions"]:
+            grouped.setdefault(item["subject_key"], []).append(item)
+
+        evidence_weight = {
+            "self_corrected": 100,
+            "self_confirmed": 95,
+            "first_person_self_attested": 90,
+            "documented_sourced": 80,
+            "observed": 70,
+            "third_party_reported": 55,
+            "inferred": 40,
+            "historical": 10,
+            "conflicting_unresolved": 0,
+        }
+        review_weight = {
+            "confirmed": 20,
+            "partial": -5,
+            "pending": 0,
+            "corrected": -1000,
+            "outdated": -1000,
+            "rejected": -1000,
+        }
+        resolved: dict[str, Any] = {}
+        unresolved: list[dict[str, Any]] = []
+
+        for subject, items in grouped.items():
+            candidates = []
+            for item in items:
+                if item["evidence_class"] == "conflicting_unresolved":
+                    unresolved.append(item)
+                    continue
+                if item["review_state"] in {"corrected", "outdated", "rejected"}:
+                    continue
+                score = (
+                    evidence_weight.get(item["evidence_class"], 0)
+                    + review_weight.get(item["review_state"], 0)
+                    + float(item.get("confidence") or 0)
+                )
+                candidates.append((score, item))
+            if not candidates:
+                continue
+            candidates.sort(key=lambda pair: (pair[0], pair[1]["created_at"], pair[1]["assertion_id"]), reverse=True)
+            score, selected = candidates[0]
+            resolved[subject] = {
+                "value": selected["value"],
+                "assertion_id": selected["assertion_id"],
+                "evidence_class": selected["evidence_class"],
+                "review_state": selected["review_state"],
+                "confidence": selected["confidence"],
+                "source_actor": selected["source_actor"],
+                "source_ref": selected["source_ref"],
+                "resolution_score": round(score, 4),
+                "candidate_count": len(candidates),
+            }
+
+        return {
+            "ok": True,
+            "schema": "MSC-HUMAN-IDENTITY-PROFILE-1.0",
+            "person": data["person"],
+            "profile": resolved,
+            "unresolved_conflicts": unresolved,
+            "policy": {
+                "projection_only": True,
+                "history_preserved": True,
+                "self_correction_precedes_inference": True,
+                "rejected_outdated_and_superseded_excluded": True,
+            },
+        }
+
+    def get_assertion(self, assertion_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute("SELECT * FROM assertions WHERE assertion_id=?", (assertion_id,)).fetchone()
+            if row is None:
+                raise KeyError(assertion_id)
+            item = self._assertion_row(row) or {}
+            item["reviews"] = self._reviews_for(c, assertion_id)
+            return item
+
+    def state(self) -> dict[str, Any]:
+        people = self.list_people()
+        with self.connect() as c:
+            total = int(c.execute("SELECT COUNT(*) FROM assertions").fetchone()[0])
+            pending = int(c.execute("SELECT COUNT(*) FROM assertions WHERE review_state='pending'").fetchone()[0])
+            confirmed = int(c.execute("SELECT COUNT(*) FROM assertions WHERE review_state='confirmed'").fetchone()[0])
+            conflicting = int(c.execute(
+                "SELECT COUNT(*) FROM assertions WHERE evidence_class='conflicting_unresolved'"
+            ).fetchone()[0])
+            relationships = int(c.execute("SELECT COUNT(*) FROM relationships WHERE status='active'").fetchone()[0])
+            reviews = int(c.execute("SELECT COUNT(*) FROM assertion_reviews").fetchone()[0])
+        return {
+            "ok": True,
+            "schema": "MSC-HUMAN-IDENTITY-1.0",
+            "summary": {
+                "people": len(people),
+                "assertions": total,
+                "pending_review": pending,
+                "confirmed": confirmed,
+                "conflicting_unresolved": conflicting,
+                "relationships": relationships,
+                "reviews": reviews,
+            },
+            "people": people,
+            "evidence_classes": sorted(EVIDENCE_CLASSES),
+            "review_states": sorted(REVIEW_STATES),
+            "relationship_roles": sorted(RELATIONSHIP_ROLES),
+            "permissions": sorted(PERMISSIONS),
+            "authority_modes": sorted(AUTHORITY_MODES),
+            "policy": {
+                "append_only_corrections": True,
+                "provenance_preserved": True,
+                "review_history_append_only": True,
+                "silent_overwrite": False,
+                "first_person_internal_state_precedence": True,
+                "relationship_permissions_explicit": True,
+                "relationship_permissions_enforced_by_http_auth": True,
+                "cross_person_first_person_claims_forbidden": True,
+                "guardian_managed_profiles_explicit": True,
+            },
+        }

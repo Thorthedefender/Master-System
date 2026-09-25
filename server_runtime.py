@@ -644,17 +644,35 @@ class H(cognitive.H):
                 review_state = body.get("review_state")
                 source_actor = body.get("source_actor")
                 if self._person_auth_required():
-                    access = self._profile_access(person_id, "add")
+                    if not actor:
+                        raise PermissionError("authenticated device is not bound to a Human Identity person")
+                    try:
+                        access = IDENTITY_STORE.access_for(actor, person_id)
+                    except KeyError:
+                        raise
                     is_self = bool(access.get("self_access"))
                     source_actor = actor
                     if not is_self and evidence_class in {
                         "self_confirmed", "self_corrected", "first_person_self_attested"
                     }:
                         raise PermissionError("cross-person assertions cannot claim first-person evidence")
+                    permissions = set(access.get("permissions") or [])
+                    explicit_add = "add" in permissions or "administer" in permissions
+                    owner_observation = (
+                        device_role == "owner_admin"
+                        and evidence_class in {
+                            "observed", "inferred", "third_party_reported",
+                            "documented_sourced", "historical", "conflicting_unresolved"
+                        }
+                    )
+                    if not is_self and not explicit_add and not owner_observation:
+                        raise PermissionError("profile add permission required for this cross-person assertion")
                     if not is_self and review_state not in {None, "", "pending"}:
-                        if not (IDENTITY_STORE.can(actor, person_id, "validate") or IDENTITY_STORE.can(actor, person_id, "administer")):
+                        if not ("validate" in permissions or "administer" in permissions):
                             raise PermissionError("cross-person assertions require validate permission before non-pending review state")
                         review_state = str(review_state).lower()
+                    elif not is_self and owner_observation and not explicit_add:
+                        review_state = "pending"
                 assertion = IDENTITY_STORE.add_assertion(
                     person_id,
                     body.get("subject_key"),

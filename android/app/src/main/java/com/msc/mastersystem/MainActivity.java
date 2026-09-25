@@ -300,6 +300,33 @@ public class MainActivity extends Activity {
     private String updateCenterPageUrl(String serverUrl) { return apiRoot(serverUrl) + "/master/updates"; }
     private String notificationCenterPageUrl(String serverUrl) { return apiRoot(serverUrl) + "/master/notifications"; }
 
+    private boolean isSecureConnector(String serverUrl) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection)new URL(apiRoot(serverUrl) + "/api/connector/meta").openConnection();
+            c.setRequestMethod("GET");
+            c.setConnectTimeout(3500);
+            c.setReadTimeout(3500);
+            c.setRequestProperty("Accept", "application/json");
+            c.setRequestProperty("User-Agent", "MSC-Control-Center/" + BuildConfig.VERSION_NAME);
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) return false;
+            BufferedReader reader = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8));
+            StringBuilder text = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) text.append(line);
+            reader.close();
+            JSONObject payload = new JSONObject(text.toString());
+            return "MSC-SECURE-CONNECTOR-1.0".equals(payload.optString("schema"))
+                && "MSC-DEVICE-AUTH-1.0".equals(payload.optString("auth_schema"))
+                && "required".equals(payload.optString("device_authentication"));
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     private int probeStatus(String url) {
         HttpURLConnection c = null;
         try {
@@ -338,6 +365,10 @@ public class MainActivity extends Activity {
         String normalized = normalize(url); if (normalized.isEmpty()) { showServerDialog(true); return; }
         mainFrameFailed = false; status.setText("Connecting…");
         new Thread(() -> {
+            if (!isSecureConnector(normalized)) {
+                runOnUiThread(() -> status.setText("Connection refused · target is not an MSC Secure Connector"));
+                return;
+            }
             int code = probeStatus(normalized);
             if (code == 401) {
                 if (deviceIdentity == null) { runOnUiThread(() -> status.setText("Connector requires device identity · tap Device")); return; }
@@ -347,8 +378,13 @@ public class MainActivity extends Activity {
                 } catch (Exception e) { runOnUiThread(() -> status.setText("Device authentication required · " + e.getMessage() + " · tap Device")); }
                 return;
             }
-            if (code >= 200 && code < 500) runOnUiThread(() -> { webView.loadUrl(normalized); checkNativeUpdate(normalized); });
-            else runOnUiThread(() -> status.setText("Connection failed · server unreachable"));
+            if (code >= 200 && code < 400) {
+                runOnUiThread(() -> { webView.loadUrl(normalized); checkNativeUpdate(normalized); });
+            } else if (code == 403) {
+                runOnUiThread(() -> status.setText("Secure Connector denied this device/session"));
+            } else {
+                runOnUiThread(() -> status.setText("Connection failed · Secure Connector unreachable or unhealthy"));
+            }
         }, "msc-connect").start();
     }
 

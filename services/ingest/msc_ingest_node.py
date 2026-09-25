@@ -35,9 +35,9 @@ DB_PATH = DATA_DIR / "ingest.sqlite3"
 SCAN_SECONDS = max(1.0, float(os.getenv("MSC_INGEST_SCAN_SECONDS", "5")))
 SETTLE_SECONDS = max(0.0, float(os.getenv("MSC_INGEST_SETTLE_SECONDS", "3")))
 AUTO_SCAN = os.getenv("MSC_INGEST_AUTO_SCAN", "false").strip().lower() in {"1", "true", "yes", "on"}
-MAX_FILE_BYTES = int(os.getenv("MSC_INGEST_MAX_FILE_BYTES", str(512 * 1024 * 1024)))
-MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "5000"))
-MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(2 * 1024 * 1024 * 1024)))
+MAX_FILE_BYTES = int(os.getenv("MSC_INGEST_MAX_FILE_BYTES", str(8 * 1024 * 1024 * 1024)))
+MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "50000"))
+MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(128 * 1024 * 1024 * 1024)))
 PREFLIGHT_STORAGE_MARGIN = max(1.0, float(os.getenv("MSC_INGEST_PREFLIGHT_STORAGE_MARGIN", "1.10")))
 DECRYPTION_SECRET_TTL = max(30, min(3600, int(os.getenv("MSC_INGEST_DECRYPTION_SECRET_TTL", "900"))))
 

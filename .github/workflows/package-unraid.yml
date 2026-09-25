@@ -48,6 +48,11 @@ jobs:
           bash deploy/unraid/updater-bootstrap.sh --validate-only
           bash ops/auto-update/deploy-main.sh --validate-only
           bash ops/auto-update/check-main.sh --validate-only
+          docker run --rm \
+            -e MSC_PUBLIC_HOSTNAME=msc.example.invalid \
+            -e MSC_CONNECTOR_EDGE_TOKEN=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee \
+            -v "$PWD/deploy/unraid/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Build install package
         shell: bash

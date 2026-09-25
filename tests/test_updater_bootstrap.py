@@ -26,6 +26,8 @@ class UpdaterBootstrapTests(unittest.TestCase):
             tf.extractall(self.source)
 
         subprocess.run(["git", "-C", str(self.source), "init", "-q", "-b", "main"], check=True)
+        subprocess.run(["git", "-C", str(self.source), "config", "gc.auto", "0"], check=True)
+        subprocess.run(["git", "-C", str(self.source), "config", "maintenance.auto", "false"], check=True)
         subprocess.run(["git", "-C", str(self.source), "config", "user.name", "MSC CI"], check=True)
         subprocess.run(["git", "-C", str(self.source), "config", "user.email", "msc-ci@example.invalid"], check=True)
         subprocess.run(["git", "-C", str(self.source), "add", "."], check=True)

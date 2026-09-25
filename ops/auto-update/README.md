@@ -46,6 +46,12 @@ That engine:
 
 The updater still does **not** enroll, approve, revoke, or otherwise repair Connector devices. It only verifies that the trust state survived the update.
 
+For the first live Tower upgrade, `deploy-main.sh --exercise-rollback` is an
+explicit test mode. It deploys the current CI-approved target, requires all
+normal health/readiness/continuity gates, then deliberately restores the
+previous code SHA and validates it. A successful exercise leaves the previous
+runtime active so the owner can perform the normal update once more.
+
 ## One-time push setup
 
 Install one GitHub self-hosted runner on the MSC Windows machine and give it the custom label:

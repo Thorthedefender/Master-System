@@ -134,7 +134,8 @@ class ConnectorStore:
                     created_at INTEGER NOT NULL,
                     approved_at INTEGER,
                     revoked_at INTEGER,
-                    last_seen_at INTEGER
+                    last_seen_at INTEGER,
+                    person_id TEXT
                 );
                 CREATE INDEX IF NOT EXISTS idx_devices_status ON devices(status, created_at DESC);
                 CREATE TABLE IF NOT EXISTS challenges(
@@ -201,6 +202,9 @@ class ConnectorStore:
                 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_events(created_at DESC);
                 """
             )
+            device_columns = {row["name"] for row in con.execute("PRAGMA table_info(devices)").fetchall()}
+            if "person_id" not in device_columns:
+                con.execute("ALTER TABLE devices ADD COLUMN person_id TEXT")
 
     def _audit(self, event_type: str, *, device_id: str | None = None, remote_addr: str | None = None,
                result: str = "ok", detail: dict[str, Any] | None = None) -> None:
@@ -229,6 +233,7 @@ class ConnectorStore:
             "status": row["status"], "enrollment_label": row["enrollment_label"],
             "created_at": row["created_at"], "approved_at": row["approved_at"],
             "revoked_at": row["revoked_at"], "last_seen_at": row["last_seen_at"],
+            "person_id": row["person_id"] if "person_id" in row.keys() else None,
         }
 
     def verify_internal_token(self, value: str | None) -> bool:
@@ -310,6 +315,30 @@ class ConnectorStore:
                 raise ValueError("revoked device cannot be approved")
             con.execute("UPDATE devices SET status='active',role=?,approved_at=? WHERE device_id=?", (role, now, device_id))
         self._audit("DEVICE_APPROVED", device_id=device_id, detail={"role": role})
+        return {"ok": True, "device": self.get_device(device_id)}
+
+    def bind_device_person(self, device_id: str, person_id: str) -> dict[str, Any]:
+        person_id = str(person_id or "").strip()
+        if not person_id or len(person_id) > 160:
+            raise ValueError("person_id is required")
+        with self._lock, self._connect() as con:
+            row = con.execute("SELECT device_id,status FROM devices WHERE device_id=?", (device_id,)).fetchone()
+            if row is None:
+                raise ValueError("device not found")
+            if row["status"] == "revoked":
+                raise ValueError("revoked device cannot be bound to a person")
+            con.execute("UPDATE devices SET person_id=? WHERE device_id=?", (person_id, device_id))
+        self._audit("DEVICE_PERSON_BOUND", device_id=device_id, detail={"person_id": person_id})
+        return {"ok": True, "device": self.get_device(device_id)}
+
+    def clear_device_person(self, device_id: str) -> dict[str, Any]:
+        with self._lock, self._connect() as con:
+            row = con.execute("SELECT device_id,person_id FROM devices WHERE device_id=?", (device_id,)).fetchone()
+            if row is None:
+                raise ValueError("device not found")
+            previous = row["person_id"]
+            con.execute("UPDATE devices SET person_id=NULL WHERE device_id=?", (device_id,))
+        self._audit("DEVICE_PERSON_UNBOUND", device_id=device_id, detail={"previous_person_id": previous})
         return {"ok": True, "device": self.get_device(device_id)}
 
     def revoke_device(self, device_id: str) -> dict[str, Any]:
@@ -430,7 +459,7 @@ class ConnectorStore:
         now = _now_epoch()
         with self._lock, self._connect() as con:
             row = con.execute(
-                "SELECT s.*,d.device_name,d.device_class,d.role,d.status,d.fingerprint_sha256 "
+                "SELECT s.*,d.device_name,d.device_class,d.role,d.status,d.fingerprint_sha256,d.person_id "
                 "FROM sessions s JOIN devices d ON d.device_id=s.device_id WHERE s.token_hash=?",
                 (token_hash,),
             ).fetchone()
@@ -441,7 +470,8 @@ class ConnectorStore:
         return {"session_id": row["session_id"], "channel": row["channel"],
                 "expires_at": row["expires_at"], "device_id": row["device_id"],
                 "device_name": row["device_name"], "device_class": row["device_class"],
-                "role": row["role"], "fingerprint_sha256": row["fingerprint_sha256"]}
+                "role": row["role"], "fingerprint_sha256": row["fingerprint_sha256"],
+                "person_id": row["person_id"]}
 
     def logout(self, session_id: str, device_id: str, remote_addr: str | None = None) -> None:
         now = _now_epoch()
@@ -649,6 +679,8 @@ class H(BaseHTTPRequestHandler):
             "X-MSC-Device-Class": session["device_class"],
             "X-Forwarded-For": self.remote_addr,
         }
+        if session.get("person_id"):
+            headers["X-MSC-Person-ID"] = session["person_id"]
         content_type = self.headers.get("Content-Type")
         if content_type:
             headers["Content-Type"] = content_type
@@ -714,6 +746,12 @@ class H(BaseHTTPRequestHandler):
                     return True
                 if action == "revoke":
                     self.send_json(200, self.server.store.revoke_device(device_id))
+                    return True
+                if action == "bind-person":
+                    self.send_json(200, self.server.store.bind_device_person(device_id, body.get("person_id")))
+                    return True
+                if action == "clear-person":
+                    self.send_json(200, self.server.store.clear_device_person(device_id))
                     return True
             self.send_json(404, {"ok": False, "error": "internal_route_not_found"})
         except ValueError as exc:

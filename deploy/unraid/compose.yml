@@ -17,7 +17,7 @@ services:
       MASTER_UPDATE_CACHE_DIR: "/update-cache"
       MSC_DEPLOYMENT_HOST: "${MSC_DEPLOYMENT_HOST:-unraid}"
       MSC_LAN_URL: "${MSC_LAN_URL:-}"
-      MSC_REMOTE_ACCESS_MODE: "${MSC_REMOTE_ACCESS_MODE:-secure-connector}"
+      MSC_REMOTE_ACCESS_MODE: "${MSC_REMOTE_ACCESS_MODE:-direct-https}"
       MSC_REMOTE_HOSTNAME: "${MSC_REMOTE_HOSTNAME:-}"
       MSC_REMOTE_ACCESS_URL: "${MSC_REMOTE_ACCESS_URL:-}"
       MSC_REMOTE_PUBLIC: "${MSC_REMOTE_PUBLIC:-false}"
@@ -142,6 +142,7 @@ services:
       MSC_CONNECTOR_BOOTSTRAP_TTL: "${MSC_CONNECTOR_BOOTSTRAP_TTL:-45}"
       MSC_CONNECTOR_ENROLLMENT_TTL: "${MSC_CONNECTOR_ENROLLMENT_TTL:-900}"
       MSC_CONNECTOR_MAX_PROXY_BODY: "${MASTER_INGEST_PROXY_MAX_BODY:-67108864}"
+      MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT: "${MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT:-false}"
       MSC_CONNECTOR_MOBILE_POST_PREFIXES: "${MSC_CONNECTOR_MOBILE_POST_PREFIXES:-/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/,/api/identity/}"
     volumes:
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/connector:/data"

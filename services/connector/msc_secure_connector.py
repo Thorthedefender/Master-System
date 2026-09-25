@@ -563,11 +563,36 @@ class ConnectorServer(ThreadingHTTPServer):
         self.force_secure_cookie = os.environ.get("MSC_CONNECTOR_FORCE_SECURE_COOKIE", "").lower() in {"1", "true", "yes"}
         self.edge_token = os.environ.get("MSC_CONNECTOR_EDGE_TOKEN", "")
         self.allow_remote_enrollment = os.environ.get("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT", "false").lower() in {"1", "true", "yes", "on"}
+        self.remote_auth_window = max(10, min(600, int(os.environ.get("MSC_CONNECTOR_REMOTE_AUTH_WINDOW", "60"))))
+        self.remote_auth_limit = max(10, min(1000, int(os.environ.get("MSC_CONNECTOR_REMOTE_AUTH_LIMIT", "60"))))
+        self._remote_auth_lock = threading.RLock()
+        self._remote_auth_attempts: dict[str, list[int]] = {}
         mobile = os.environ.get(
             "MSC_CONNECTOR_MOBILE_POST_PREFIXES",
             "/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/",
         )
         self.mobile_post_prefixes = tuple(x.strip() for x in mobile.split(",") if x.strip())
+
+    def allow_remote_auth_attempt(self, remote_addr: str) -> tuple[bool, int]:
+        now = _now_epoch()
+        cutoff = now - self.remote_auth_window
+        key = str(remote_addr or "unknown")
+        with self._remote_auth_lock:
+            attempts = [stamp for stamp in self._remote_auth_attempts.get(key, []) if stamp > cutoff]
+            if len(attempts) >= self.remote_auth_limit:
+                retry_after = max(1, self.remote_auth_window - (now - attempts[0]))
+                self._remote_auth_attempts[key] = attempts
+                return False, retry_after
+            attempts.append(now)
+            self._remote_auth_attempts[key] = attempts
+            if len(self._remote_auth_attempts) > 2048:
+                stale = [
+                    addr for addr, stamps in self._remote_auth_attempts.items()
+                    if not stamps or stamps[-1] <= cutoff
+                ]
+                for addr in stale[:1024]:
+                    self._remote_auth_attempts.pop(addr, None)
+        return True, 0
 
 
 class H(BaseHTTPRequestHandler):
@@ -607,6 +632,25 @@ class H(BaseHTTPRequestHandler):
             if forwarded:
                 return forwarded
         return str(self.client_address[0])
+
+    def remote_auth_rate_ok(self) -> bool:
+        if not self.is_remote_edge:
+            return True
+        allowed, retry_after = self.server.allow_remote_auth_attempt(self.remote_addr)
+        if allowed:
+            return True
+        self.server.store._audit(
+            "REMOTE_AUTH_RATE_LIMITED",
+            remote_addr=self.remote_addr,
+            result="denied",
+            detail={"window_seconds": self.server.remote_auth_window, "limit": self.server.remote_auth_limit},
+        )
+        self.send_json(
+            429,
+            {"ok": False, "error": "remote_auth_rate_limited", "retry_after_seconds": retry_after},
+            {"Retry-After": str(retry_after)},
+        )
+        return False
 
     def send_json(self, status: int, payload: Any, extra_headers: dict[str, str] | None = None) -> None:
         raw = json.dumps(payload, indent=2, default=str).encode("utf-8")
@@ -848,6 +892,8 @@ class H(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path.rstrip("/") or "/"
         if path == "/api/connector/enroll/request":
+            if not self.remote_auth_rate_ok():
+                return
             if self.is_remote_edge and not self.server.allow_remote_enrollment:
                 self.server.store._audit(
                     "REMOTE_ENROLLMENT_DENIED", remote_addr=self.remote_addr, result="denied",
@@ -869,6 +915,8 @@ class H(BaseHTTPRequestHandler):
             except (ValueError, OverflowError, json.JSONDecodeError) as exc:
                 return self.send_json(400, {"ok": False, "error": "invalid_enrollment_request", "detail": str(exc)})
         if path == "/api/connector/auth/challenge":
+            if not self.remote_auth_rate_ok():
+                return
             try:
                 body = self.read_json()
                 return self.send_json(200, self.server.store.create_challenge(body.get("device_id"), self.remote_addr))
@@ -877,6 +925,8 @@ class H(BaseHTTPRequestHandler):
             except (ValueError, OverflowError, json.JSONDecodeError) as exc:
                 return self.send_json(400, {"ok": False, "error": "invalid_challenge_request", "detail": str(exc)})
         if path == "/api/connector/auth/verify":
+            if not self.remote_auth_rate_ok():
+                return
             try:
                 body = self.read_json()
                 return self.send_json(200, self.server.store.verify_challenge(body.get("challenge_id"), body.get("signature_b64"), self.remote_addr))

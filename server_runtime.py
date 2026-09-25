@@ -553,49 +553,117 @@ class H(cognitive.H):
         self._send_augmented_page(page, GLOBAL_PAGE_SCRIPTS + list(scripts))
         return True
 
-    def _identity_mutation_allowed(self) -> bool:
-        # Local/dev runtimes remain usable without Connector role headers. On
-        # production deployments where role enforcement is enabled, identity
-        # mutations are owner-admin only until per-person login authorization
-        # is introduced in the next identity slice.
-        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
-            return True
-        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+    def _person_auth_required(self) -> bool:
+        return _bool_env("MSC_REQUIRE_PERSON_AUTH", False)
 
-    def _identity_denied(self) -> None:
-        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_identity_mutation"})
+    def _device_role(self) -> str:
+        return self.headers.get("X-MSC-Device-Role", "").strip()
+
+    def _device_id(self) -> str:
+        return self.headers.get("X-MSC-Device-ID", "").strip()
+
+    def _actor_person_id(self) -> str:
+        return self.headers.get("X-MSC-Person-ID", "").strip()
+
+    def _identity_mutation_allowed(self) -> bool:
+        if not self._person_auth_required():
+            return True
+        return bool(self._device_id()) and self._device_role() in {"owner_admin", "owner_mobile"}
+
+    def _identity_denied(self, error: str = "person_authorization_required", **detail) -> None:
+        payload = {"ok": False, "error": error}
+        payload.update(detail)
+        self.json(403, payload)
+
+    def _profile_access(self, target_person_id: str, permission: str) -> dict:
+        actor = self._actor_person_id()
+        if not self._person_auth_required():
+            return {
+                "ok": True,
+                "actor_person_id": actor or "local-dev",
+                "target_person_id": target_person_id,
+                "permissions": sorted(IDENTITY_STORE.state().get("permissions") or []),
+                "self_access": bool(actor and actor == target_person_id),
+                "local_dev_bypass": True,
+            }
+        if not actor:
+            raise PermissionError("authenticated device is not bound to a Human Identity person")
+        access = IDENTITY_STORE.access_for(actor, target_person_id)
+        if permission not in set(access.get("permissions") or []):
+            raise PermissionError(f"profile permission required: {permission}")
+        return access
 
     def _identity_post(self, route: str) -> None:
         if not self._identity_mutation_allowed():
-            return self._identity_denied()
+            return self._identity_denied("trusted_person_device_required")
         try:
             body = self._body_json()
+            actor = self._actor_person_id()
+            device_role = self._device_role()
             if route == "/api/identity/people":
+                if self._person_auth_required() and device_role != "owner_admin":
+                    return self._identity_denied("owner_admin_device_required_for_person_creation")
                 person = IDENTITY_STORE.create_person(
                     body.get("display_name"),
                     body.get("relationship_role") or "household_member",
                     person_id=body.get("person_id"),
+                    authority_mode=body.get("authority_mode") or "self_controlled",
                 )
                 return self.json(201, {"ok": True, **person})
             if route == "/api/identity/relationships":
+                source_person_id = str(body.get("source_person_id") or "").strip()
+                target_person_id = str(body.get("target_person_id") or "").strip()
+                role = str(body.get("role") or "").strip().lower()
+                if self._person_auth_required():
+                    if not actor:
+                        raise PermissionError("device must be bound to a person before relationship grants")
+                    target = IDENTITY_STORE.get_person(target_person_id)["person"]
+                    self_grant_by_subject = actor == target_person_id
+                    guardian_bootstrap = (
+                        target.get("authority_mode") == "guardian_managed"
+                        and actor == source_person_id
+                        and role in {"parent", "guardian", "caregiver"}
+                        and device_role == "owner_admin"
+                    )
+                    existing_admin = IDENTITY_STORE.can(actor, target_person_id, "administer")
+                    if not (self_grant_by_subject or guardian_bootstrap or existing_admin):
+                        raise PermissionError("only the profile subject or an authorized guardian/admin may grant profile access")
                 relationship = IDENTITY_STORE.link_people(
-                    body.get("source_person_id"),
-                    body.get("target_person_id"),
-                    body.get("role"),
+                    source_person_id,
+                    target_person_id,
+                    role,
                     permissions=body.get("permissions") or ["view"],
-                    provenance=body.get("provenance") or "owner_declared",
+                    provenance=body.get("provenance") or (
+                        "subject_declared" if actor == target_person_id else "guardian_declared"
+                    ),
                 )
                 return self.json(201, {"ok": True, "relationship": relationship})
             if route == "/api/identity/assertions":
+                person_id = str(body.get("person_id") or "").strip()
+                evidence_class = str(body.get("evidence_class") or "").strip().lower()
+                review_state = body.get("review_state")
+                source_actor = body.get("source_actor")
+                if self._person_auth_required():
+                    access = self._profile_access(person_id, "add")
+                    is_self = bool(access.get("self_access"))
+                    source_actor = actor
+                    if not is_self and evidence_class in {
+                        "self_confirmed", "self_corrected", "first_person_self_attested"
+                    }:
+                        raise PermissionError("cross-person assertions cannot claim first-person evidence")
+                    if not is_self and review_state not in {None, "", "pending"}:
+                        if not (IDENTITY_STORE.can(actor, person_id, "validate") or IDENTITY_STORE.can(actor, person_id, "administer")):
+                            raise PermissionError("cross-person assertions require validate permission before non-pending review state")
+                        review_state = str(review_state).lower()
                 assertion = IDENTITY_STORE.add_assertion(
-                    body.get("person_id"),
+                    person_id,
                     body.get("subject_key"),
                     body.get("value"),
-                    body.get("evidence_class"),
-                    body.get("source_actor"),
+                    evidence_class,
+                    source_actor,
                     source_ref=body.get("source_ref"),
                     confidence=float(body.get("confidence", 0.7)),
-                    review_state=body.get("review_state"),
+                    review_state=review_state,
                     supersedes_id=body.get("supersedes_id"),
                 )
                 return self.json(201, {"ok": True, "assertion": assertion})
@@ -604,15 +672,30 @@ class H(cognitive.H):
                 assertion_id = route[len(prefix):-len("/review")].strip("/")
                 if not assertion_id:
                     return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+                reviewer = body.get("reviewer")
+                correction_evidence_class = "self_corrected"
+                if self._person_auth_required():
+                    assertion = IDENTITY_STORE.get_assertion(assertion_id)
+                    target_person_id = assertion["person_id"]
+                    action = str(body.get("action") or "").strip().lower()
+                    permission = "correct" if action == "corrected" else "validate"
+                    self._profile_access(target_person_id, permission)
+                    reviewer = actor
+                    if actor != target_person_id:
+                        correction_evidence_class = "third_party_reported"
                 result = IDENTITY_STORE.review_assertion(
                     assertion_id,
                     body.get("action"),
-                    body.get("reviewer"),
+                    reviewer,
                     note=body.get("note") or "",
                     corrected_value=body.get("corrected_value"),
+                    correction_evidence_class=correction_evidence_class,
                 )
                 return self.json(200, {"ok": True, **result})
             return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+        except PermissionError as exc:
+            return self.json(403, {"ok": False, "error": "identity_permission_denied", "detail": str(exc),
+                                   "actor_person_id": self._actor_person_id() or None})
         except KeyError as exc:
             return self.json(404, {"ok": False, "error": "identity_item_not_found", "detail": str(exc)})
         except (TypeError, ValueError) as exc:

@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "route": "/master/remote",
   "entrypoint": "/msc",
   "title": "MSC Remote Access Center",
@@ -31,7 +31,9 @@
     "internal_services_published_remotely": false,
     "master_publicly_exposed": false,
     "enrollment_remote_allowed_by_default": false,
-    "already_enrolled_devices_can_authenticate_remotely": true
+    "already_enrolled_devices_can_authenticate_remotely": true,
+    "edge_authentication": "dedicated Caddy-to-Connector token generated on host",
+    "forwarded_headers_trusted_only_from_authenticated_edge": true
   },
   "safety_boundary": [
     "Public HTTPS terminates at Caddy and forwards only to Secure Connector",
@@ -40,7 +42,11 @@
     "new device enrollment is denied through the public HTTPS edge by default",
     "Master, ingest, receipt sandbox, databases, Docker socket, and Connector internal API are not directly exposed",
     "device trust and person/profile authority are separate checks",
-    "remote connectivity does not grant cross-person profile authority"
+    "remote connectivity does not grant cross-person profile authority",
+    "Caddy authenticates to Secure Connector with a dedicated edge token before forwarded headers are trusted",
+    "A claimed public-edge request with a missing/invalid edge token is rejected before authentication or proxying",
+    "Browser bootstrap cookies over the public edge are Secure, HttpOnly, and SameSite=Strict",
+    "Client-supplied X-MSC device/person trust headers are discarded and rebuilt from the authenticated Connector session"
   ],
   "public_facing": true
 }

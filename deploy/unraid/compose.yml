@@ -147,7 +147,7 @@ services:
       MSC_CONNECTOR_EDGE_TOKEN: "${MSC_CONNECTOR_EDGE_TOKEN:-}"
       MSC_CONNECTOR_REMOTE_AUTH_WINDOW: "${MSC_CONNECTOR_REMOTE_AUTH_WINDOW:-60}"
       MSC_CONNECTOR_REMOTE_AUTH_LIMIT: "${MSC_CONNECTOR_REMOTE_AUTH_LIMIT:-60}"
-      MSC_CONNECTOR_MOBILE_POST_PREFIXES: "${MSC_CONNECTOR_MOBILE_POST_PREFIXES:-/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/,/api/identity/}"
+      MSC_CONNECTOR_MOBILE_POST_PREFIXES: "${MSC_CONNECTOR_MOBILE_POST_PREFIXES:-/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/,/api/identity/,/api/ingest/scan,/api/ingest/decryption/}"
     volumes:
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/connector:/data"
     ports:

@@ -58,13 +58,14 @@ MSC_DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
 MSC_DROP_ROOT="${MSC_DROP_ROOT:-/mnt/user/msc/drop}"
 MSC_MIGRATION_SOURCE_ROOT="${MSC_MIGRATION_SOURCE_ROOT:-/mnt/user/appdata/msc/migration-sources}"
 MSC_INGEST_AUTO_SCAN="${MSC_INGEST_AUTO_SCAN:-false}"
-MSC_INGEST_MAX_FILE_BYTES="${MSC_INGEST_MAX_FILE_BYTES:-536870912}"
-MSC_INGEST_MAX_ARCHIVE_MEMBERS="${MSC_INGEST_MAX_ARCHIVE_MEMBERS:-5000}"
-MSC_INGEST_MAX_UNPACKED_BYTES="${MSC_INGEST_MAX_UNPACKED_BYTES:-2147483648}"
+MSC_INGEST_MAX_FILE_BYTES="${MSC_INGEST_MAX_FILE_BYTES:-8589934592}"
+MSC_INGEST_MAX_ARCHIVE_MEMBERS="${MSC_INGEST_MAX_ARCHIVE_MEMBERS:-50000}"
+MSC_INGEST_MAX_UNPACKED_BYTES="${MSC_INGEST_MAX_UNPACKED_BYTES:-137438953472}"
 MSC_LAN_PORT="${MSC_LAN_PORT:-8010}"
 MSC_LAN_BIND_IP="${MSC_LAN_BIND_IP:-0.0.0.0}"
 MSC_PUBLIC_HTTP_PORT="${MSC_PUBLIC_HTTP_PORT:-80}"
 MSC_PUBLIC_HTTPS_PORT="${MSC_PUBLIC_HTTPS_PORT:-443}"
+MSC_CONNECTOR_EDGE_TOKEN="${MSC_CONNECTOR_EDGE_TOKEN:-}"
 PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
 
 if have docker; then
@@ -187,7 +188,15 @@ if $PUBLIC; then
   hostname="${MSC_PUBLIC_HOSTNAME:-}"
   if [[ -n "$hostname" && "$hostname" != "msc.example.com" && "$hostname" != *"YOUR-"* ]]; then pass "public hostname is configured: $hostname"; else fail "MSC_PUBLIC_HOSTNAME still needs a real DNS hostname"; fi
   [[ "${MSC_REMOTE_PUBLIC:-false}" == "true" ]] && pass "public exposure has been explicitly opted in" || fail "MSC_REMOTE_PUBLIC must be true before enabling the public edge"
-  [[ "${MSC_REMOTE_ACCESS_MODE:-}" == "secure-connector" ]] && pass "remote access mode is secure-connector" || fail "MSC_REMOTE_ACCESS_MODE must be secure-connector"
+  case "${MSC_REMOTE_ACCESS_MODE:-}" in
+    direct-https|https-device-key) pass "remote access mode is direct HTTPS device-key" ;;
+    *) fail "MSC_REMOTE_ACCESS_MODE must be direct-https before public edge activation" ;;
+  esac
+  if [[ ${#MSC_CONNECTOR_EDGE_TOKEN} -ge 64 ]]; then
+    pass "dedicated Caddy-to-Connector edge token is present"
+  else
+    fail "MSC_CONNECTOR_EDGE_TOKEN is missing/short; run bootstrap before public edge activation"
+  fi
   (( active_owner_admins > 0 )) && pass "owner-admin recovery/control device exists before public exposure" || fail "enroll and approve at least one owner_admin device before public exposure"
   service_running msc-secure-connector 2>/dev/null && pass "Secure Connector is running before TLS edge activation" || fail "Secure Connector must be running before TLS edge activation"
 

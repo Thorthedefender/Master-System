@@ -145,7 +145,7 @@ class ConnectorStore(core.ConnectorStore):
 
         with self._connect() as con:
             row = con.execute(
-                "SELECT c.*,d.public_key_spki_b64,d.status,d.role,d.fingerprint_sha256,d.device_name,d.device_class "
+                "SELECT c.*,d.public_key_spki_b64,d.status,d.role,d.fingerprint_sha256,d.device_name,d.device_class,d.person_id "
                 "FROM challenges c JOIN devices d ON d.device_id=c.device_id WHERE c.challenge_id=?",
                 (challenge_id,),
             ).fetchone()
@@ -182,7 +182,7 @@ class ConnectorStore(core.ConnectorStore):
         with self._lock, self._connect() as con:
             con.execute("BEGIN IMMEDIATE")
             current = con.execute(
-                "SELECT c.*,d.status,d.role,d.fingerprint_sha256,d.device_name,d.device_class "
+                "SELECT c.*,d.status,d.role,d.fingerprint_sha256,d.device_name,d.device_class,d.person_id "
                 "FROM challenges c JOIN devices d ON d.device_id=c.device_id WHERE c.challenge_id=?",
                 (challenge_id,),
             ).fetchone()
@@ -226,6 +226,7 @@ class ConnectorStore(core.ConnectorStore):
                 "role": current["role"],
                 "capabilities": capabilities_for_role(current["role"]),
                 "fingerprint_sha256": current["fingerprint_sha256"],
+                "person_id": current["person_id"],
             },
             "native_session_token": native_token,
             "native_session_expires_at": now + self.session_ttl,

@@ -20,7 +20,7 @@
 
 <section class="section card">
   <div class="section-head"><div><div class="label">Mass ingest safety</div><h2>Preflight before staging</h2></div><span class="badge" id="autoscan-state">AUTO-SCAN —</span></div>
-  <p class="disabled-note">Preflight is read-only: it does not hash the whole source, extract archives, write staging, or create ingest database records. It checks archive shape, current limits, unsafe/encrypted members, settle state, and estimated free-space requirements.</p>
+  <p class="disabled-note">Preflight is read-only: it does not hash the whole source, extract archives, write staging, or create ingest database records. It checks archive shape, current limits, unsafe/encrypted members, settle state, and estimated free-space requirements. Password-encrypted ZIPs are supported through a temporary in-memory passphrase that expires automatically and is never written to MSC state or audit logs.</p>
   <div class="notice" id="preflight-summary">Press <b>Preflight drop</b> after the large ingest file is placed in the watched drop directory. Scan remains an explicit owner action by default.</div>
   <div class="preflight-list section" id="preflight-list"></div>
 </section>
@@ -60,7 +60,7 @@
 </section>
 
 <section class="section"><div class="notice"><b>System invariant:</b> ingest owns staging, source preservation, modality metadata, and its audit ledger only. Human Identity and downstream specialist services remain authoritative for their own state. Pending multimodal analysis is never presented as completed inference, and no cross-service SQLite access is allowed.</div></section>
-<footer><span id="status">Loading…</span> · Master System ingest boundary</footer>
+<footer><span id="status">Loading…</span> · source preserved · decrypt secrets memory-only · plaintext staging explicit · Master System ingest boundary</footer>
 </main>
 <script src="/assets/ingest.js"></script>
 <script src="/assets/ingest-upload.js"></script>

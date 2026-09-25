@@ -10,6 +10,8 @@ import threading
 import time
 import uuid
 import zipfile
+
+import pyzipper
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
@@ -18,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
 from msc_ingest_store import IngestStore
+from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
 
 
@@ -36,6 +39,7 @@ MAX_FILE_BYTES = int(os.getenv("MSC_INGEST_MAX_FILE_BYTES", str(512 * 1024 * 102
 MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "5000"))
 MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(2 * 1024 * 1024 * 1024)))
 PREFLIGHT_STORAGE_MARGIN = max(1.0, float(os.getenv("MSC_INGEST_PREFLIGHT_STORAGE_MARGIN", "1.10")))
+DECRYPTION_SECRET_TTL = max(30, min(3600, int(os.getenv("MSC_INGEST_DECRYPTION_SECRET_TTL", "900"))))
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
@@ -43,6 +47,7 @@ for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
     directory.mkdir(parents=True, exist_ok=True)
 
 STORE = IngestStore(DB_PATH)
+DECRYPTION_SECRETS = IngestSecretVault(default_ttl=DECRYPTION_SECRET_TTL)
 SCAN_LOCK = threading.Lock()
 SCAN_TASK_LOCK = threading.Lock()
 SCAN_TASKS: dict[str, dict[str, Any]] = {}
@@ -57,6 +62,9 @@ def ingest_limits() -> dict[str, Any]:
         "settle_seconds": SETTLE_SECONDS,
         "auto_scan": AUTO_SCAN,
         "preflight_storage_margin": PREFLIGHT_STORAGE_MARGIN,
+        "decryption_secret_ttl_seconds": DECRYPTION_SECRET_TTL,
+        "decryption_protocols": ["zip-password-zipcrypto", "zip-password-aes"],
+        "decryption_secrets_persisted": False,
     }
 
 
@@ -85,6 +93,17 @@ def _storage_state(required_bytes: int) -> dict[str, Any]:
     }
 
 
+def _open_zip(source: Path, password: bytes | None = None) -> pyzipper.AESZipFile:
+    archive = pyzipper.AESZipFile(source, "r")
+    if password:
+        archive.setpassword(password)
+    return archive
+
+
+def _zip_secret(source: Path) -> bytes | None:
+    return DECRYPTION_SECRETS.peek(source.name)
+
+
 def preflight_source(source: Path) -> dict[str, Any]:
     """Inspect one source without hashing, extracting, staging, or writing DB state."""
     if not source.is_file() or source.is_symlink():
@@ -106,8 +125,18 @@ def preflight_source(source: Path) -> dict[str, Any]:
     modality_counts: dict[str, int] = {}
     extension_counts: dict[str, int] = {}
 
+    decryption = {
+        "required": False,
+        "protocol": None,
+        "encrypted_members": 0,
+        "secret_loaded": False,
+        "secret_persisted": False,
+        "plaintext_staging_expected": False,
+    }
+
     if is_zip:
-        with zipfile.ZipFile(source) as zf:
+        secret = _zip_secret(source)
+        with _open_zip(source, secret) as zf:
             infos = zf.infolist()
             files = [info for info in infos if not info.is_dir()]
             total_unpacked = sum(max(0, int(info.file_size)) for info in files)
@@ -139,12 +168,15 @@ def preflight_source(source: Path) -> dict[str, Any]:
                             "location": rel,
                             "size_bytes": int(info.file_size),
                         })
-                        if int(info.file_size) <= 2 * 1024 * 1024 and not (info.flag_bits & 0x1):
-                            try:
-                                parse_manifest_bytes(zf.read(info))
-                                manifest["parseable"] = True
-                            except Exception:
-                                manifest["parseable"] = False
+                        if int(info.file_size) <= 2 * 1024 * 1024:
+                            if (info.flag_bits & 0x1) and not secret:
+                                manifest["parseable"] = None
+                            else:
+                                try:
+                                    parse_manifest_bytes(zf.read(info))
+                                    manifest["parseable"] = True
+                                except Exception:
+                                    manifest["parseable"] = False
                         else:
                             manifest["parseable"] = False
                     continue
@@ -160,7 +192,21 @@ def preflight_source(source: Path) -> dict[str, Any]:
             if oversized_members:
                 blockers.append(f"{oversized_members} archive member(s) exceed per-file limit {MAX_FILE_BYTES}")
             if encrypted:
-                blockers.append(f"{encrypted} encrypted archive member(s) are not ingestible")
+                decryption.update({
+                    "required": True,
+                    "protocol": "zip-password",
+                    "encrypted_members": encrypted,
+                    "secret_loaded": bool(secret),
+                    "plaintext_staging_expected": True,
+                })
+                if secret:
+                    warnings.append(
+                        f"{encrypted} encrypted archive member(s) will use the temporary in-memory decryption secret"
+                    )
+                else:
+                    blockers.append(
+                        f"{encrypted} encrypted archive member(s) require a temporary decryption passphrase"
+                    )
             if unsafe_paths:
                 blockers.append(f"{unsafe_paths} archive member path(s) are unsafe")
             if symlinks:
@@ -181,6 +227,8 @@ def preflight_source(source: Path) -> dict[str, Any]:
                 "unsafe_path_members": unsafe_paths,
                 "oversized_members": oversized_members,
                 "compression_ratio": round(ratio, 3) if ratio is not None else None,
+                "decryption_protocol": decryption["protocol"],
+                "decryption_secret_loaded": decryption["secret_loaded"],
             }
             storage = _storage_state(stat_result.st_size + total_unpacked)
     else:
@@ -242,6 +290,7 @@ def preflight_source(source: Path) -> dict[str, Any]:
         "storage": storage,
         "manifest": manifest,
         "archive": archive,
+        "decryption": decryption,
         "extension_counts": dict(sorted(extension_counts.items())),
         "modality_counts": dict(sorted(modality_counts.items())),
         "side_effects": {
@@ -359,7 +408,8 @@ def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
 
 
 def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
-    with zipfile.ZipFile(source) as zf:
+    secret = _zip_secret(source)
+    with _open_zip(source, secret) as zf:
         infos = zf.infolist()
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             raise ValueError(f"archive has too many members: {len(infos)} > {MAX_ARCHIVE_MEMBERS}")
@@ -373,7 +423,12 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
             if rel.lower() in MANIFEST_NAMES:
                 if info.file_size > 2 * 1024 * 1024:
                     raise ValueError("ingest manifest is too large")
-                return parse_manifest_bytes(zf.read(info))
+                if (info.flag_bits & 0x1) and not secret:
+                    raise ValueError("encrypted ingest manifest requires a temporary decryption passphrase")
+                try:
+                    return parse_manifest_bytes(zf.read(info))
+                except (RuntimeError, pyzipper.BadZipFile) as exc:
+                    raise ValueError("encrypted ingest manifest could not be decrypted with the supplied passphrase") from exc
     return None
 
 
@@ -530,7 +585,9 @@ def _process_zip(
     manifest: Optional[dict[str, Any]],
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
-    with zipfile.ZipFile(source) as zf:
+    secret = _zip_secret(source)
+    encrypted_count = 0
+    with _open_zip(source, secret) as zf:
         infos = zf.infolist()
         if len(infos) > MAX_ARCHIVE_MEMBERS:
             raise ValueError(f"archive has too many members: {len(infos)}")
@@ -552,14 +609,20 @@ def _process_zip(
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 continue
-            if info.flag_bits & 0x1:
-                raise ValueError(f"encrypted archive member rejected: {rel}")
+            encrypted_member = bool(info.flag_bits & 0x1)
+            if encrypted_member:
+                encrypted_count += 1
+                if not secret:
+                    raise ValueError(f"encrypted archive member requires a temporary decryption passphrase: {rel}")
             if info.file_size > MAX_FILE_BYTES:
                 raise ValueError(f"archive member exceeds size limit: {rel}")
 
             work = job_root / ".work" / rel
-            with zf.open(info, "r") as stream:
-                digest, size, sample = _stream_to_work(stream, work)
+            try:
+                with zf.open(info, "r") as stream:
+                    digest, size, sample = _stream_to_work(stream, work)
+            except (RuntimeError, pyzipper.BadZipFile) as exc:
+                raise ValueError(f"archive member decryption failed: {rel}") from exc
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,
@@ -574,6 +637,9 @@ def _process_zip(
                         "container": "zip",
                         "compressed_size": int(info.compress_size),
                         "zip_crc": int(info.CRC),
+                        "encrypted_container_member": encrypted_member,
+                        "decryption_protocol": "zip-password" if encrypted_member else None,
+                        "decryption_secret_persisted": False,
                     },
                 )
             )
@@ -617,6 +683,18 @@ def process_source(source: Path) -> dict[str, Any]:
     if not source.is_file():
         raise ValueError("source must be a regular file")
     preflight = preflight_source(source)
+
+    # Encrypted sources are deduplicated by source bytes even after their
+    # temporary key has expired, so later auto/manual scans do not repeatedly
+    # report "secret required" for material already staged successfully.
+    decryption = preflight.get("decryption") or {}
+    if not preflight["accepted"] and decryption.get("required") and not decryption.get("secret_loaded"):
+        source_sha = sha256_file(source)
+        existing = STORE.job_by_sha(source_sha)
+        if existing:
+            return {"deduplicated": True, "job": existing}
+        raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
+
     if not preflight["accepted"]:
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
@@ -672,6 +750,13 @@ def process_source(source: Path) -> dict[str, Any]:
                 **summary,
                 "source_archive": str(archive_target),
                 "authoritative_write_performed": False,
+                "decryption": {
+                    "required": bool(preflight.get("decryption", {}).get("required")),
+                    "protocol": preflight.get("decryption", {}).get("protocol"),
+                    "secret_persisted": False,
+                    "plaintext_staged": bool(preflight.get("decryption", {}).get("required")),
+                    "encrypted_original_archived": bool(preflight.get("decryption", {}).get("required")),
+                },
             },
         )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
@@ -680,10 +765,13 @@ def process_source(source: Path) -> dict[str, Any]:
             job_id,
             status="FAILED",
             disposition="QUARANTINE",
-            summary={"authoritative_write_performed": False},
+            summary={"authoritative_write_performed": False, "decryption_secret_persisted": False},
             error=str(exc),
         )
         raise
+    finally:
+        if preflight.get("decryption", {}).get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
 
 
 def _scan_sources(source_name: str | None = None) -> list[Path]:

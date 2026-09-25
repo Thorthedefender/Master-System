@@ -79,6 +79,26 @@ if [[ -z "${MSC_CONNECTOR_INTERNAL_TOKEN:-}" ]]; then
   echo "Generated Connector internal token in the local .env."
 fi
 
+# Caddy/public-edge traffic uses a separate secret so the edge can prove it is
+# the configured reverse proxy without receiving the Connector internal-admin
+# token. The Connector trusts forwarded client-address metadata only after this
+# token is verified.
+if [[ -z "${MSC_CONNECTOR_EDGE_TOKEN:-}" ]]; then
+  edge_token="$(dd if=/dev/urandom bs=32 count=1 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+  if [[ ${#edge_token} -lt 64 ]]; then
+    echo "Unable to generate Connector edge token." >&2
+    exit 1
+  fi
+  if grep -q '^MSC_CONNECTOR_EDGE_TOKEN=' "$ENV_FILE"; then
+    sed -i "s|^MSC_CONNECTOR_EDGE_TOKEN=.*$|MSC_CONNECTOR_EDGE_TOKEN=${edge_token}|" "$ENV_FILE"
+  else
+    printf '\nMSC_CONNECTOR_EDGE_TOKEN=%s\n' "$edge_token" >> "$ENV_FILE"
+  fi
+  export MSC_CONNECTOR_EDGE_TOKEN="$edge_token"
+  chmod 600 "$ENV_FILE" 2>/dev/null || true
+  echo "Generated dedicated Connector edge token in the local .env."
+fi
+
 "${compose[@]}" config >/dev/null
 
 echo "MSC Unraid compose validated."

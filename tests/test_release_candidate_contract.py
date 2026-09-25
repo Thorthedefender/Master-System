@@ -30,6 +30,8 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         android = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java").read_text(encoding="utf-8")
 
         self.assertIn("https://msc.example.invalid/msc", desktop)
+        self.assertNotIn('"mode": "direct"', desktop)
+        self.assertIn("target did not identify as the MSC Secure Connector", desktop)
         self.assertIn("MSC-SECURE-CONNECTOR-1.0", android)
         self.assertIn("MSC-DEVICE-AUTH-1.0", android)
         self.assertIn("/api/connector/meta", android)

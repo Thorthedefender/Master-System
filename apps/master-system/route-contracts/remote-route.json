@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.1.0",
+  "schema_version": "2.2.0",
   "route": "/master/remote",
   "entrypoint": "/msc",
   "title": "MSC Remote Access Center",
@@ -33,7 +33,12 @@
     "enrollment_remote_allowed_by_default": false,
     "already_enrolled_devices_can_authenticate_remotely": true,
     "edge_authentication": "dedicated Caddy-to-Connector token generated on host",
-    "forwarded_headers_trusted_only_from_authenticated_edge": true
+    "forwarded_headers_trusted_only_from_authenticated_edge": true,
+    "public_edge_auth_rate_limit": {
+      "window_seconds": 60,
+      "attempts_per_client": 60,
+      "scope": "unauthenticated enroll/challenge/verify"
+    }
   },
   "safety_boundary": [
     "Public HTTPS terminates at Caddy and forwards only to Secure Connector",
@@ -46,7 +51,9 @@
     "Caddy authenticates to Secure Connector with a dedicated edge token before forwarded headers are trusted",
     "A claimed public-edge request with a missing/invalid edge token is rejected before authentication or proxying",
     "Browser bootstrap cookies over the public edge are Secure, HttpOnly, and SameSite=Strict",
-    "Client-supplied X-MSC device/person trust headers are discarded and rebuilt from the authenticated Connector session"
+    "Client-supplied X-MSC device/person trust headers are discarded and rebuilt from the authenticated Connector session",
+    "Unauthenticated public-edge enrollment/challenge/verify requests are rate limited per authenticated forwarded client address",
+    "Rate limiting occurs only after the Caddy-to-Connector edge token is validated"
   ],
   "public_facing": true
 }

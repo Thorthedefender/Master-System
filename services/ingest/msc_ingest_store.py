@@ -167,6 +167,30 @@ class IngestStore:
             ).fetchone()
         return self._row(row)
 
+    def restage_artifact(self, artifact_id: str, staged_path: str, *, note: str = "retry restage") -> dict[str, Any]:
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute("SELECT job_id FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            c.execute(
+                "UPDATE artifacts SET staged_path=?,status='STAGED',updated_at=? WHERE id=?",
+                (staged_path, now, artifact_id),
+            )
+            job_id = row["job_id"]
+        self.event(
+            job_id=job_id,
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_RESTAGED",
+            detail={"staged_path": staged_path, "note": note},
+        )
+        with self.connect() as c:
+            row = c.execute("SELECT * FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+        result = self._row(row)
+        if result is None:
+            raise KeyError(artifact_id)
+        return result
+
     def create_job(
         self,
         *,

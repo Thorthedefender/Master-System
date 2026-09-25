@@ -673,12 +673,14 @@ class H(cognitive.H):
                     )
                     if not is_self and not explicit_add and not owner_observation:
                         raise PermissionError("profile add permission required for this cross-person assertion")
-                    if not is_self and review_state not in {None, "", "pending"}:
+                    if not is_self and owner_observation and not explicit_add:
+                        # Owner observations/inferences may be contributed to a
+                        # self-controlled profile, but never arrive pre-validated.
+                        review_state = "pending"
+                    elif not is_self and review_state not in {None, "", "pending"}:
                         if not ("validate" in permissions or "administer" in permissions):
                             raise PermissionError("cross-person assertions require validate permission before non-pending review state")
                         review_state = str(review_state).lower()
-                    elif not is_self and owner_observation and not explicit_add:
-                        review_state = "pending"
                 assertion = IDENTITY_STORE.add_assertion(
                     person_id,
                     body.get("subject_key"),

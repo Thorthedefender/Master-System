@@ -88,7 +88,7 @@ class ReleaseCandidateContractTests(unittest.TestCase):
     def test_release_files_do_not_reintroduce_personal_lan_defaults(self):
         paths = [
             ROOT / "desktop" / "msc_control_center.py",
-            ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "controlcenter" / "MainActivity.kt",
+            ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java",
             ROOT / "deploy" / "unraid" / ".env.example",
         ]
         combined = "\n".join(path.read_text(encoding="utf-8") for path in paths if path.exists())

@@ -38,12 +38,27 @@ class PortableDeploymentTests(unittest.TestCase):
         }, clear=False):
             state = server_runtime.remote_status()
         self.assertTrue(state["remote"]["public_exposure"])
-        self.assertEqual(state["remote"]["public_component"], "secure-connector-edge")
+        self.assertEqual(state["remote"]["public_component"], "https-edge-to-secure-connector")
         self.assertTrue(state["remote"]["device_bound_authentication"])
+        self.assertFalse(state["remote"]["vpn_required"])
+        self.assertFalse(state["remote"]["new_device_enrollment_remote"])
         self.assertTrue(state["safety"]["router_port_forward_required"])
         self.assertFalse(state["safety"]["master_publicly_exposed"])
         self.assertFalse(state["safety"]["device_private_keys_stored_by_master"])
         self.assertFalse(state["safety"]["connector_database_opened_by_master"])
+
+    def test_direct_https_edge_marks_requests_and_blocks_internal_api(self):
+        caddy = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+        compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
+        env_example = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
+        self.assertIn("X-MSC-Remote-Edge public-https", caddy)
+        self.assertIn("@internal path /internal/*", caddy)
+        self.assertIn("respond @internal 404", caddy)
+        self.assertIn("reverse_proxy msc-secure-connector:8443", caddy)
+        self.assertNotIn("reverse_proxy master-system:8000", caddy)
+        self.assertIn('MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT: "${MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT:-false}"', compose)
+        self.assertIn("MSC_REMOTE_ACCESS_MODE=direct-https", env_example)
+        self.assertIn("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false", env_example)
 
     def test_optional_tailscale_serve_still_routes_through_connector(self):
         config = json.loads((ROOT / "deploy" / "unraid" / "tailscale" / "serve.json").read_text(encoding="utf-8"))

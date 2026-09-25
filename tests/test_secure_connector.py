@@ -117,6 +117,24 @@ class SecureConnectorTests(unittest.TestCase):
         self.assertEqual(viewer, ["msc.read", "notifications.read", "notifications.ack"])
         self.assertEqual(unknown, [])
 
+    def test_device_person_binding_flows_into_authenticated_sessions(self):
+        device_id = self.enroll()
+        bound = self.store.bind_device_person(device_id, "person-owner")
+        self.assertEqual(bound["device"]["person_id"], "person-owner")
+
+        _, verified = self.authenticate(device_id)
+        self.assertEqual(verified["device"]["person_id"], "person-owner")
+        session = self.store.authenticate_session(verified["native_session_token"])
+        self.assertEqual(session["person_id"], "person-owner")
+
+        state = self.store.admin_state()
+        self.assertEqual(state["devices"][0]["person_id"], "person-owner")
+
+        cleared = self.store.clear_device_person(device_id)
+        self.assertIsNone(cleared["device"]["person_id"])
+        refreshed = self.store.authenticate_session(verified["native_session_token"])
+        self.assertIsNone(refreshed["person_id"])
+
     def test_revocation_invalidates_sessions(self):
         device_id = self.enroll()
         _, verified = self.authenticate(device_id)

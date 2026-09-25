@@ -76,7 +76,7 @@ health_ok(){
 connector_snapshot(){
   local output="$1"
   if ! "${compose[@]}" exec -T msc-secure-connector python - <<'PY' >"$output.tmp" 2>/dev/null
-import json, os, urllib.request
+import json, os, sqlite3, urllib.request
 token=os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN","")
 if not token:
     raise SystemExit(2)
@@ -86,6 +86,27 @@ req=urllib.request.Request(
 )
 with urllib.request.urlopen(req, timeout=5) as response:
     state=json.load(response)
+
+# v1.4 stores person bindings in an additive side table so a v1.3 code rollback
+# leaves the legacy devices table untouched. Read the side table directly when
+# present because a v1.3 Connector status response does not know how to expose it.
+bindings={}
+db_path=os.environ.get("MSC_CONNECTOR_DB","/data/connector.sqlite3")
+try:
+    con=sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        exists=con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_person_bindings'"
+        ).fetchone()
+        if exists:
+            bindings={str(device_id): str(person_id) for device_id,person_id in con.execute(
+                "SELECT device_id,person_id FROM device_person_bindings"
+            ).fetchall()}
+    finally:
+        con.close()
+except Exception:
+    bindings={}
+
 devices=[]
 for d in state.get("devices",[]):
     if d.get("status") != "active":
@@ -95,7 +116,7 @@ for d in state.get("devices",[]):
         "fingerprint_sha256": d.get("fingerprint_sha256"),
         "role": d.get("role"),
         "device_class": d.get("device_class"),
-        "person_id": d.get("person_id"),
+        "person_id": d.get("person_id") or bindings.get(str(d.get("device_id") or "")),
     })
 devices.sort(key=lambda x: (x.get("device_id") or ""))
 print(json.dumps({

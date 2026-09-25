@@ -696,14 +696,23 @@ def process_source(source: Path) -> dict[str, Any]:
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
     if not preflight["accepted"]:
+        if decryption.get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
     source_sha = sha256_file(source)
     existing = STORE.job_by_sha(source_sha)
     if existing:
+        if decryption.get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
         return {"deduplicated": True, "job": existing}
 
-    manifest = _source_manifest(source)
+    try:
+        manifest = _source_manifest(source)
+    except Exception:
+        if decryption.get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
+        raise
     job_id = "ing_" + uuid.uuid4().hex
     job_root = STAGE_DIR / job_id
     job_root.mkdir(parents=True, exist_ok=False)

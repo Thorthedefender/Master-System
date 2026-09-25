@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={identity:{people:[],summary:{}},routing:{people:[],summary:{}},selected:null};
+  let state={identity:{people:[],summary:{}},routing:{people:[],summary:{}},selected:null,access:null};
 
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});
@@ -20,7 +20,9 @@
     const root=$('rel-target');if(!root)return;
     const rows=(state.identity.people||[]).filter(x=>x.person_id!==state.selected);
     root.innerHTML=rows.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name)} · ${esc(p.person_id)}</option>`).join('');
-    $('add-relationship').disabled=!state.selected||!rows.length;
+    const perms=new Set(state.access?.permissions||[]);
+    const canGrant=Boolean(state.access?.self_access)||perms.has('administer')||selectedPerson()?.authority_mode==='guardian_managed';
+    $('add-relationship').disabled=!state.selected||!rows.length||!canGrant;
   }
   function renderMetrics(){
     const s=state.identity.summary||{},r=state.routing.summary||{};
@@ -28,21 +30,34 @@
   }
   function renderPeople(){
     const root=$('people-grid'),rows=state.identity.people||[];
-    root.innerHTML=rows.length?rows.map(p=>`<button class="person-card${p.person_id===state.selected?' active':''}" data-person="${esc(p.person_id)}"><strong>${esc(p.display_name)}</strong><span>${esc(p.relationship_role)}</span><small>${p.assertion_count||0} assertions · ${p.pending_review||0} pending</small><small class="mono">${esc(p.person_id)}</small></button>`).join(''):'<div class="notice">No authoritative people yet. Create the first identity record here.</div>';
+    root.innerHTML=rows.length?rows.map(p=>`<button class="person-card${p.person_id===state.selected?' active':''}" data-person="${esc(p.person_id)}"><strong>${esc(p.display_name)}</strong><span>${esc(p.relationship_role)} · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))}</span><small>${p.assertion_count||0} assertions · ${p.pending_review||0} pending</small><small class="mono">${esc(p.person_id)}</small></button>`).join(''):'<div class="notice">No authoritative people yet. Create the first identity record here.</div>';
     root.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>selectPerson(b.dataset.person));
     populateRelationshipTargets();
   }
   async function selectPerson(id){
-    state.selected=id;renderPeople();$('add-assertion').disabled=!id;
+    state.selected=id;renderPeople();
     try{
-      const [d,projection]=await Promise.all([
+      const [d,projection,access]=await Promise.all([
         req('/api/identity/people/'+encodeURIComponent(id)),
-        req('/api/identity/profile?person_id='+encodeURIComponent(id))
+        req('/api/identity/profile?person_id='+encodeURIComponent(id)),
+        req('/api/identity/access?person_id='+encodeURIComponent(id))
       ]);
+      state.access=access;
       const p=d.person||{};$('person-title').textContent=p.display_name||id;
-      $('person-meta').innerHTML=`<b>${esc(p.relationship_role)}</b> · <span class="mono">${esc(p.person_id)}</span> · status ${esc(p.status)}`;
-      renderProfile(projection);renderAssertions(d.assertions||[]);renderRelationships(d.relationships||[]);renderRouting(id);populateRelationshipTargets();
-    }catch(e){$('status').textContent='Identity load failed: '+e.message}
+      $('person-meta').innerHTML=`<b>${esc(p.relationship_role)}</b> · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))} · <span class="mono">${esc(p.person_id)}</span> · status ${esc(p.status)}`;
+      const actor=access.actor_person_id||state.identity.session_actor?.person_id||null;
+      const permissions=access.permissions||[];
+      $('person-access').innerHTML=actor
+        ? `Acting as <b>${esc(actor)}</b> · ${access.self_access?'SELF AUTHORITY':esc(permissions.join(' · ')||'no profile permissions')}`
+        : `<span class="warn">This device is not bound to a Human Identity profile.</span> Bind it in Secure Connector before person-scoped edits.`;
+      $('assert-source').value=actor||'unbound device';
+      const canAdd=Boolean(access.self_access)||permissions.includes('add')||permissions.includes('administer');
+      $('add-assertion').disabled=!canAdd;
+      const firstPerson=$('assert-class').querySelector('option[value="first_person_self_attested"]');
+      if(firstPerson)firstPerson.disabled=!access.self_access;
+      if(!access.self_access&&$('assert-class').value==='first_person_self_attested')$('assert-class').value='observed';
+      renderProfile(projection);renderAssertions(d.assertions||[],access);renderRelationships(d.relationships||[]);renderRouting(id);populateRelationshipTargets();
+    }catch(e){state.access=null;$('add-assertion').disabled=true;$('status').textContent='Identity load failed: '+e.message}
   }
   function valueText(v){return typeof v==='string'?v:JSON.stringify(v)}
   function renderProfile(projection){
@@ -54,32 +69,40 @@
     root.innerHTML=resolved+conflictHtml||'<div class="notice">No current profile values yet. Add evidence below.</div>';
   }
 
-  function renderAssertions(rows){
+  function renderAssertions(rows,access=state.access||{}){
     const root=$('assertions');
-    root.innerHTML=rows.length?rows.map(a=>`<div class="assertion ${esc(a.review_state)}"><strong>${esc(a.subject_key)}</strong><span>${esc(valueText(a.value))}</span><small>${esc(a.evidence_class)} · ${esc(a.review_state)} · confidence ${esc(a.confidence)} · source ${esc(a.source_actor)}</small><small>${a.source_ref?'ref '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''}</small>${a.review_state==='pending'?'<div class="actions"><button class="btn" data-review="confirmed" data-id="'+esc(a.assertion_id)+'">Confirm</button><button class="btn" data-review="partial" data-id="'+esc(a.assertion_id)+'">Partially true</button><button class="btn" data-review="corrected" data-id="'+esc(a.assertion_id)+'">Correct</button><button class="btn" data-review="outdated" data-id="'+esc(a.assertion_id)+'">Outdated</button><button class="btn" data-review="rejected" data-id="'+esc(a.assertion_id)+'">Reject</button></div>':''}</div>`).join(''):'<div class="notice">No assertions for this person yet.</div>';
+    const permissions=new Set(access.permissions||[]);
+    const canValidate=Boolean(access.self_access)||permissions.has('validate')||permissions.has('administer');
+    const canCorrect=Boolean(access.self_access)||permissions.has('correct')||permissions.has('administer');
+    root.innerHTML=rows.length?rows.map(a=>{
+      let actions='';
+      if(a.review_state==='pending'&&canValidate){
+        actions='<div class="actions"><button class="btn" data-review="confirmed" data-id="'+esc(a.assertion_id)+'">Confirm</button><button class="btn" data-review="partial" data-id="'+esc(a.assertion_id)+'">Partially true</button>'+(canCorrect?'<button class="btn" data-review="corrected" data-id="'+esc(a.assertion_id)+'">Correct</button>':'')+'<button class="btn" data-review="outdated" data-id="'+esc(a.assertion_id)+'">Outdated</button><button class="btn" data-review="rejected" data-id="'+esc(a.assertion_id)+'">Reject</button></div>';
+      }
+      return `<div class="assertion ${esc(a.review_state)}"><strong>${esc(a.subject_key)}</strong><span>${esc(valueText(a.value))}</span><small>${esc(a.evidence_class)} · ${esc(a.review_state)} · confidence ${esc(a.confidence)} · source ${esc(a.source_actor)}</small><small>${a.source_ref?'ref '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''}</small>${actions}</div>`;
+    }).join(''):'<div class="notice">No assertions for this person yet.</div>';
     root.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
   }
   function renderRelationships(rows){
     const root=$('relationships');
     if(!root)return;
     root.innerHTML=rows.length?rows.map(r=>{
-      const other=r.source_person_id===state.selected?r.target_person_id:r.source_person_id;
-      const otherPerson=(state.identity.people||[]).find(x=>x.person_id===other);
-      const label=otherPerson?otherPerson.display_name:other;
-      return `<div class="assertion"><strong>${esc(r.role)} · ${esc(label)}</strong><span>${esc((r.permissions||[]).join(', '))}</span><small>${esc(r.provenance)} · ${esc(r.status)}</small><small class="mono">${esc(r.relationship_id)}</small></div>`;
+      const grantee=(state.identity.people||[]).find(x=>x.person_id===r.source_person_id);
+      const subject=(state.identity.people||[]).find(x=>x.person_id===r.target_person_id);
+      return `<div class="assertion"><strong>${esc(grantee?.display_name||r.source_person_id)} → ${esc(subject?.display_name||r.target_person_id)}</strong><span>${esc(r.role)} · ${esc((r.permissions||[]).join(', '))}</span><small>${esc(r.provenance)} · ${esc(r.status)} · source/grantee ${esc(r.source_person_id)} · target/subject ${esc(r.target_person_id)}</small><small class="mono">${esc(r.relationship_id)}</small></div>`;
     }).join(''):'<div class="notice">No relationships recorded for this person.</div>';
   }
   async function addRelationship(){
-    const source=selectedPerson();if(!source)return;
-    const target=$('rel-target').value;if(!target)return;
+    const subject=selectedPerson();if(!subject)return;
+    const grantee=$('rel-target').value;if(!grantee)return;
     try{
       const permissions=$('rel-perms').value.split(',').map(x=>x.trim()).filter(Boolean);
       await req('/api/identity/relationships',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
-        source_person_id:source.person_id,target_person_id:target,role:$('rel-role').value,
+        source_person_id:grantee,target_person_id:subject.person_id,role:$('rel-role').value,
         permissions,provenance:$('rel-provenance').value
       })});
       await refresh();
-    }catch(e){$('status').textContent='Add relationship failed: '+e.message}
+    }catch(e){$('status').textContent='Add access grant failed: '+e.message}
   }
 
   function renderRouting(id){
@@ -105,7 +128,7 @@
   }
   async function createPerson(){
     try{
-      const body={display_name:$('new-name').value,relationship_role:$('new-role').value};
+      const body={display_name:$('new-name').value,relationship_role:$('new-role').value,authority_mode:$('new-authority').value};
       if($('new-id').value.trim())body.person_id=$('new-id').value.trim();
       const d=await req('/api/identity/people',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       $('new-name').value='';$('new-id').value='';state.selected=d.person.person_id;await refresh();
@@ -114,14 +137,14 @@
   async function addAssertion(){
     const p=selectedPerson();if(!p)return;
     try{
-      const body={person_id:p.person_id,subject_key:$('assert-key').value,value:jsonOrText($('assert-value').value),evidence_class:$('assert-class').value,source_actor:$('assert-source').value,source_ref:$('assert-ref').value||null,confidence:Number($('assert-confidence').value)};
+      const body={person_id:p.person_id,subject_key:$('assert-key').value,value:jsonOrText($('assert-value').value),evidence_class:$('assert-class').value,source_actor:state.identity.session_actor?.person_id||$('assert-source').value,source_ref:$('assert-ref').value||null,confidence:Number($('assert-confidence').value)};
       await req('/api/identity/assertions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
       $('assert-key').value='';$('assert-value').value='';$('assert-ref').value='';await refresh();
     }catch(e){$('status').textContent='Add assertion failed: '+e.message}
   }
   async function review(id,action){
     try{
-      const body={action,reviewer:state.selected||'owner-admin',note:''};
+      const body={action,reviewer:state.identity.session_actor?.person_id||'local-dev',note:''};
       if(action==='corrected'){
         const raw=window.prompt('Corrected value (JSON or plain text)');
         if(raw===null)return;body.corrected_value=jsonOrText(raw);

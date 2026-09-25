@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.0.0",
-  "slice": "msc-ingest-v0.5-mass-preflight",
+  "schema_version": "2.1.0",
+  "slice": "msc-ingest-v0.6-encrypted-archive",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
   "status": "implemented",
@@ -26,11 +26,21 @@
       "max_archive_members": 5000,
       "max_unpacked_bytes": 2147483648,
       "preflight_storage_margin": 1.1
+    },
+    "decryption": {
+      "supported_protocols": [
+        "ZIP password / ZipCrypto",
+        "ZIP password / WinZip AES"
+      ],
+      "secret_api": "POST /api/ingest/decryption/secret",
+      "clear_api": "POST /api/ingest/decryption/clear",
+      "status_api": "GET /api/ingest/decryption",
+      "default_secret_ttl_seconds": 900,
+      "secret_storage": "process-memory-only"
     }
   },
   "interactions": [
     "preflight watched ingest drop without staging or database writes",
-    "inspect archive member counts, unpacked size, unsafe/encrypted members, modalities, manifest status, and storage requirement",
     "explicitly scan watched ingest drop after preflight",
     "drag and drop project export files into ingest",
     "choose multiple local files for ingest upload",
@@ -42,7 +52,10 @@
     "validate an approved promotion",
     "dispatch an approved promotion to a configured HTTP adapter",
     "inspect delivery attempts and receipts",
-    "inspect ingest audit events"
+    "inspect ingest audit events",
+    "inspect archive member counts, unpacked size, unsafe paths, encryption state, modalities, manifest status, and storage requirement",
+    "load a temporary per-source encrypted ZIP passphrase into ingest process memory",
+    "clear a temporary decryption secret before expiry"
   ],
   "upload_flow": [
     "browser posts raw bytes to /api/ingest/upload with an explicit filename",
@@ -57,7 +70,7 @@
     "Watched-drop auto-scan is disabled by default on Unraid; scanning is an explicit owner action",
     "Preflight performs no full-source hash, archive extraction, staging write, or ingest database write",
     "Process-source repeats preflight safety checks before hashing or staging",
-    "Archive path traversal and encrypted members block ingest",
+    "Archive path traversal always blocks ingest; encrypted ZIP members require an explicit temporary passphrase before staging",
     "Archive symlinks are reported and skipped",
     "Per-file, archive-member, total-unpacked, and free-storage limits fail closed",
     "Source archives and original classification are preserved",
@@ -69,6 +82,11 @@
     "Artifact bytes are SHA-256 verified immediately before dispatch",
     "Successful delivery requires a destination receipt",
     "Repeated dispatch of an already delivered approval is idempotent",
-    "Browser uploads pass through the same preflight, staging, and review pipeline as watched drop files"
+    "Browser uploads pass through the same preflight, staging, and review pipeline as watched drop files",
+    "Decryption passphrases are never written to SQLite, manifests, audit events, source archives, or job metadata",
+    "Temporary decryption secrets are scoped to one top-level source filename and expire automatically",
+    "Temporary decryption secrets are cleared after successful/failed processing when loaded",
+    "The archived original remains encrypted while successfully decrypted artifact bytes enter protected ingest staging as plaintext",
+    "Previously processed encrypted sources deduplicate by encrypted source bytes even after the temporary passphrase expires"
   ]
 }

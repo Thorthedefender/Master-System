@@ -25,8 +25,8 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install connector test dependency
-        run: python -m pip install -r services/connector/requirements.txt
+      - name: Install connector and ingest test dependencies
+        run: python -m pip install -r services/connector/requirements.txt -r services/ingest/requirements.txt
 
       - name: Compile ingest, sandbox, fabric, connector, and Master integration modules
         run: |

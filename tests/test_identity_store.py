@@ -99,6 +99,57 @@ class HumanIdentityStoreTests(unittest.TestCase):
         self.assertEqual(full["relationships"][0]["provenance"], "owner-declared")
         self.assertEqual(self.store.state()["summary"]["relationships"], 1)
 
+    def test_authority_modes_and_relationship_access_are_explicit(self):
+        owner = self.store.create_person(
+            "Owner", "self", person_id="person-owner", authority_mode="self_controlled"
+        )
+        child = self.store.create_person(
+            "Dependent", "household_member", person_id="person-child", authority_mode="guardian_managed"
+        )
+        adult = self.store.create_person(
+            "Adult", "household_member", person_id="person-adult", authority_mode="self_controlled"
+        )
+        self.assertEqual(owner["person"]["authority_mode"], "self_controlled")
+        self.assertEqual(child["person"]["authority_mode"], "guardian_managed")
+        self.assertEqual(adult["person"]["authority_mode"], "self_controlled")
+
+        relation = self.store.link_people(
+            "person-owner",
+            "person-child",
+            "parent",
+            permissions=["view", "add", "validate", "correct", "administer"],
+            provenance="guardian-declared",
+        )
+        self.assertEqual(relation["target_person_id"], "person-child")
+        access = self.store.access_for("person-owner", "person-child")
+        self.assertFalse(access["self_access"])
+        self.assertEqual(access["target_authority_mode"], "guardian_managed")
+        self.assertTrue({"view", "add", "validate", "correct", "administer"}.issubset(set(access["permissions"])))
+        self.assertTrue(self.store.can("person-owner", "person-child", "correct"))
+        self.assertFalse(self.store.can("person-owner", "person-adult", "correct"))
+
+        self_access = self.store.access_for("person-adult", "person-adult")
+        self.assertTrue(self_access["self_access"])
+        self.assertEqual(set(self_access["permissions"]), set(self.store.state()["permissions"]))
+
+    def test_guardian_correction_never_masquerades_as_self_correction(self):
+        self.store.create_person(
+            "Dependent", "household_member", person_id="person-child", authority_mode="guardian_managed"
+        )
+        original = self.store.add_assertion(
+            "person-child", "preference.example", "old", "inferred", "learning-fabric", confidence=0.5
+        )
+        reviewed = self.store.review_assertion(
+            original["assertion_id"],
+            "corrected",
+            "person-parent",
+            corrected_value="guardian correction",
+            correction_evidence_class="third_party_reported",
+        )
+        self.assertEqual(reviewed["correction"]["evidence_class"], "third_party_reported")
+        self.assertEqual(reviewed["correction"]["source_actor"], "person-parent")
+        self.assertNotEqual(reviewed["correction"]["evidence_class"], "self_corrected")
+
     def test_correction_requires_value_without_mutating_original(self):
         self.store.create_person("Example Person", "self", person_id="person-example")
         item = self.store.add_assertion(

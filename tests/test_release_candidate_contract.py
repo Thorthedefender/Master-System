@@ -25,6 +25,17 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertEqual(manifest["desktop"]["version"], "1.4.0")
         self.assertEqual(manifest["android"]["version"], "1.4.0")
 
+    def test_native_clients_require_connector_and_support_https(self):
+        desktop = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
+        android = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java").read_text(encoding="utf-8")
+
+        self.assertIn("https://msc.example.invalid/msc", desktop)
+        self.assertIn("MSC-SECURE-CONNECTOR-1.0", android)
+        self.assertIn("MSC-DEVICE-AUTH-1.0", android)
+        self.assertIn("/api/connector/meta", android)
+        self.assertIn("target is not an MSC Secure Connector", android)
+        self.assertIn("https://", android)
+
     def test_remote_release_defaults_are_direct_https_and_fail_closed(self):
         env = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
         compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")

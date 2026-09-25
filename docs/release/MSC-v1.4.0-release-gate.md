@@ -52,9 +52,12 @@ Before applying v1.4.0:
    role, and Human Identity person binding.
 9. Verify Windows and Android can authenticate using their existing private
    device keys.
-10. Exercise rollback once and prove the prior runtime returns healthy without
-    losing Connector/device or application state.
-11. Advance to v1.4.0 again and repeat readiness.
+10. For the first live update, run the deploy engine with the explicit
+    `--exercise-rollback` flag. It first requires the approved v1.4 target to
+    pass health/readiness/device-continuity, then deliberately restores the
+    previous code SHA, validates that runtime, and leaves v1.3 active.
+11. Run the normal updater again (without `--exercise-rollback`) to advance to
+    v1.4.0 and repeat readiness.
 
 Any failed gate stops the update. Do not work around a failed continuity or
 readiness check by deleting state or re-enrolling devices.

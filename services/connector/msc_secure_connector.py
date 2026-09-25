@@ -561,6 +561,7 @@ class ConnectorServer(ThreadingHTTPServer):
         self.master_url = os.environ.get("MSC_CONNECTOR_MASTER_URL", "http://master-system:8000").rstrip("/")
         self.max_proxy_body = max(1_000_000, int(os.environ.get("MSC_CONNECTOR_MAX_PROXY_BODY", "67108864")))
         self.force_secure_cookie = os.environ.get("MSC_CONNECTOR_FORCE_SECURE_COOKIE", "").lower() in {"1", "true", "yes"}
+        self.allow_remote_enrollment = os.environ.get("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT", "false").lower() in {"1", "true", "yes", "on"}
         mobile = os.environ.get(
             "MSC_CONNECTOR_MOBILE_POST_PREFIXES",
             "/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/",
@@ -574,6 +575,10 @@ class H(BaseHTTPRequestHandler):
 
     def log_message(self, fmt: str, *args: Any) -> None:
         print("[connector]", fmt % args)
+
+    @property
+    def is_remote_edge(self) -> bool:
+        return self.headers.get("X-MSC-Remote-Edge", "").strip().lower() == "public-https"
 
     @property
     def remote_addr(self) -> str:
@@ -768,7 +773,9 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "schema": SCHEMA, "auth_schema": AUTH_SCHEMA,
                                         "device_authentication": "required", "algorithm": "ecdsa-p256-sha256",
                                         "fingerprint": "sha256-spki", "private_keys_received": False,
-                                        "stable_entrypoint": "/msc", "server_time": _now_epoch()})
+                                        "stable_entrypoint": "/msc", "server_time": _now_epoch(),
+                                        "remote_edge": self.is_remote_edge,
+                                        "remote_enrollment_allowed": (not self.is_remote_edge) or self.server.allow_remote_enrollment})
         if path == "/api/connector/session/bootstrap":
             qs = urllib.parse.parse_qs(parsed.query)
             code = (qs.get("code") or [""])[0]
@@ -814,6 +821,16 @@ class H(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path.rstrip("/") or "/"
         if path == "/api/connector/enroll/request":
+            if self.is_remote_edge and not self.server.allow_remote_enrollment:
+                self.server.store._audit(
+                    "REMOTE_ENROLLMENT_DENIED", remote_addr=self.remote_addr, result="denied",
+                    detail={"path": path},
+                )
+                return self.send_json(403, {
+                    "ok": False,
+                    "error": "remote_enrollment_disabled",
+                    "detail": "Enroll new devices from the trusted LAN, then use the enrolled key remotely.",
+                })
             try:
                 body = self.read_json()
                 result = self.server.store.request_enrollment(

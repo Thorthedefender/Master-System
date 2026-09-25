@@ -52,6 +52,7 @@ class PortableDeploymentTests(unittest.TestCase):
         compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
         env_example = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
         self.assertIn("X-MSC-Remote-Edge public-https", caddy)
+        self.assertIn("X-Forwarded-For {http.request.remote.host}", caddy)
         self.assertIn("@internal path /internal/*", caddy)
         self.assertIn("respond @internal 404", caddy)
         self.assertIn("reverse_proxy msc-secure-connector:8443", caddy)

@@ -58,6 +58,11 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertTrue(remote_contract["remote_contract"]["forwarded_headers_trusted_only_from_authenticated_edge"])
         self.assertFalse(remote_contract["remote_contract"]["vpn_required"])
         self.assertFalse(remote_contract["remote_contract"]["enrollment_remote_allowed_by_default"])
+        rate = remote_contract["remote_contract"]["public_edge_auth_rate_limit"]
+        self.assertEqual(rate["window_seconds"], 60)
+        self.assertEqual(rate["attempts_per_client"], 60)
+        self.assertIn("MSC_CONNECTOR_REMOTE_AUTH_WINDOW=60", env)
+        self.assertIn("MSC_CONNECTOR_REMOTE_AUTH_LIMIT=60", env)
 
     def test_mass_ingest_release_limits_and_safety_contract_are_aligned(self):
         node = (ROOT / "services" / "ingest" / "msc_ingest_node.py").read_text(encoding="utf-8")
@@ -85,6 +90,9 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertTrue(contract["runtime"]["bulk_ingest"]["interrupted_job_resume"])
         self.assertTrue(contract["runtime"]["bulk_ingest"]["source_sha256_deduplication"])
         self.assertTrue(contract["runtime"]["bulk_ingest"]["encrypted_zip_decryption"])
+        self.assertTrue(contract["runtime"]["bulk_ingest"]["source_stability_gate"])
+        self.assertIn("_assert_source_unchanged", node)
+        self.assertIn("_copy_source_archive_verified", node)
 
     def test_updater_preserves_profile_binding_and_state(self):
         updater = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(encoding="utf-8")

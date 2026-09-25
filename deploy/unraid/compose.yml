@@ -144,6 +144,7 @@ services:
       MSC_CONNECTOR_ENROLLMENT_TTL: "${MSC_CONNECTOR_ENROLLMENT_TTL:-900}"
       MSC_CONNECTOR_MAX_PROXY_BODY: "${MASTER_INGEST_PROXY_MAX_BODY:-67108864}"
       MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT: "${MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT:-false}"
+      MSC_CONNECTOR_EDGE_TOKEN: "${MSC_CONNECTOR_EDGE_TOKEN:-}"
       MSC_CONNECTOR_MOBILE_POST_PREFIXES: "${MSC_CONNECTOR_MOBILE_POST_PREFIXES:-/api/master/decisions,/api/brain/feedback,/api/curiosity/resolve,/api/connector/notifications/,/api/identity/}"
     volumes:
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/connector:/data"
@@ -180,6 +181,7 @@ services:
     profiles: ["public-edge"]
     environment:
       MSC_PUBLIC_HOSTNAME: "${MSC_PUBLIC_HOSTNAME}"
+      MSC_CONNECTOR_EDGE_TOKEN: "${MSC_CONNECTOR_EDGE_TOKEN:-}"
     volumes:
       - "./caddy/Caddyfile:/etc/caddy/Caddyfile:ro"
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/caddy/data:/data"

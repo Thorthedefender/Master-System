@@ -31,6 +31,7 @@ RELATIONSHIP_ROLES = {
     "medical_contributor", "viewer",
 }
 PERMISSIONS = {"view", "add", "comment", "validate", "correct", "schedule", "upload", "share", "administer"}
+AUTHORITY_MODES = {"self_controlled", "guardian_managed"}
 
 
 def now() -> str:
@@ -58,6 +59,7 @@ class HumanIdentityStore:
                     person_id TEXT PRIMARY KEY,
                     display_name TEXT NOT NULL,
                     relationship_role TEXT NOT NULL,
+                    authority_mode TEXT NOT NULL DEFAULT 'self_controlled',
                     status TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     updated_at TEXT NOT NULL
@@ -128,6 +130,9 @@ class HumanIdentityStore:
                     ON relationships(target_person_id, source_person_id);
                 """
             )
+            people_columns = {row["name"] for row in c.execute("PRAGMA table_info(people)").fetchall()}
+            if "authority_mode" not in people_columns:
+                c.execute("ALTER TABLE people ADD COLUMN authority_mode TEXT NOT NULL DEFAULT 'self_controlled'")
 
     @staticmethod
     def _json_value(raw: str) -> Any:
@@ -157,21 +162,25 @@ class HumanIdentityStore:
         return items
 
     def create_person(self, display_name: str, relationship_role: str = "household_member",
-                      person_id: str | None = None) -> dict[str, Any]:
+                      person_id: str | None = None,
+                      authority_mode: str = "self_controlled") -> dict[str, Any]:
         display_name = str(display_name or "").strip()
         relationship_role = str(relationship_role or "").strip().lower()
+        authority_mode = str(authority_mode or "self_controlled").strip().lower()
         if not display_name:
             raise ValueError("display_name is required")
         if not relationship_role:
             raise ValueError("relationship_role is required")
+        if authority_mode not in AUTHORITY_MODES:
+            raise ValueError("unsupported authority_mode")
         pid = str(person_id or f"person-{uuid.uuid4().hex[:16]}").strip()
         if not pid or len(pid) > 120:
             raise ValueError("invalid person_id")
         ts = now()
         with self.connect() as c:
             c.execute(
-                "INSERT INTO people(person_id,display_name,relationship_role,status,created_at,updated_at) VALUES(?,?,?,?,?,?)",
-                (pid, display_name[:200], relationship_role[:80], "active", ts, ts),
+                "INSERT INTO people(person_id,display_name,relationship_role,authority_mode,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
+                (pid, display_name[:200], relationship_role[:80], authority_mode, "active", ts, ts),
             )
         return self.get_person(pid)
 
@@ -284,6 +293,62 @@ class HumanIdentityStore:
         item["permissions"] = json.loads(item.pop("permissions_json"))
         return item
 
+    def access_for(self, actor_person_id: str, target_person_id: str) -> dict[str, Any]:
+        actor = str(actor_person_id or "").strip()
+        target = str(target_person_id or "").strip()
+        if not actor or not target:
+            raise ValueError("actor_person_id and target_person_id are required")
+        with self.connect() as c:
+            target_row = c.execute("SELECT * FROM people WHERE person_id=?", (target,)).fetchone()
+            if target_row is None:
+                raise KeyError(target)
+            actor_row = c.execute("SELECT * FROM people WHERE person_id=?", (actor,)).fetchone()
+            if actor_row is None:
+                raise KeyError(actor)
+            if actor == target:
+                rights = sorted(PERMISSIONS)
+                relationships = []
+                relationship_roles = ["self"]
+            else:
+                rows = c.execute(
+                    """
+                    SELECT * FROM relationships
+                    WHERE source_person_id=? AND target_person_id=? AND status='active'
+                    ORDER BY created_at ASC,relationship_id ASC
+                    """,
+                    (actor, target),
+                ).fetchall()
+                relationships = []
+                rights_set: set[str] = set()
+                relationship_roles = []
+                for row in rows:
+                    item = dict(row)
+                    permissions = json.loads(item.pop("permissions_json"))
+                    item["permissions"] = permissions
+                    relationships.append(item)
+                    rights_set.update(str(x) for x in permissions)
+                    relationship_roles.append(str(item["role"]))
+                rights = sorted(rights_set)
+        return {
+            "ok": True,
+            "actor_person_id": actor,
+            "target_person_id": target,
+            "target_authority_mode": target_row["authority_mode"],
+            "permissions": rights,
+            "relationship_roles": sorted(set(relationship_roles)),
+            "relationships": relationships,
+            "self_access": actor == target,
+        }
+
+    def can(self, actor_person_id: str, target_person_id: str, permission: str) -> bool:
+        permission = str(permission or "").strip().lower()
+        if permission not in PERMISSIONS:
+            return False
+        try:
+            return permission in self.access_for(actor_person_id, target_person_id)["permissions"]
+        except (KeyError, ValueError):
+            return False
+
     def add_assertion(self, person_id: str, subject_key: str, value: Any,
                       evidence_class: str, source_actor: str,
                       source_ref: str | None = None, confidence: float = 0.7,
@@ -337,7 +402,8 @@ class HumanIdentityStore:
         return self._assertion_row(row) or {}
 
     def review_assertion(self, assertion_id: str, action: str, reviewer: str,
-                         note: str = "", corrected_value: Any = None) -> dict[str, Any]:
+                         note: str = "", corrected_value: Any = None,
+                         correction_evidence_class: str = "self_corrected") -> dict[str, Any]:
         action = str(action or "").strip().lower()
         reviewer = str(reviewer or "").strip()
         if action not in {"confirmed", "corrected", "partial", "outdated", "rejected"}:
@@ -346,6 +412,9 @@ class HumanIdentityStore:
             raise ValueError("reviewer is required")
         if action == "corrected" and corrected_value is None:
             raise ValueError("corrected_value is required when action=corrected")
+        correction_evidence_class = str(correction_evidence_class or "self_corrected").strip().lower()
+        if action == "corrected" and correction_evidence_class not in EVIDENCE_CLASSES:
+            raise ValueError("unsupported correction_evidence_class")
         with self.connect() as c:
             row = c.execute("SELECT * FROM assertions WHERE assertion_id=?", (assertion_id,)).fetchone()
             if row is None:
@@ -376,7 +445,7 @@ class HumanIdentityStore:
                 original["person_id"],
                 original["subject_key"],
                 corrected_value,
-                "self_corrected",
+                correction_evidence_class,
                 reviewer,
                 source_ref=f"review:{assertion_id}",
                 confidence=1.0,
@@ -496,6 +565,7 @@ class HumanIdentityStore:
             "review_states": sorted(REVIEW_STATES),
             "relationship_roles": sorted(RELATIONSHIP_ROLES),
             "permissions": sorted(PERMISSIONS),
+            "authority_modes": sorted(AUTHORITY_MODES),
             "policy": {
                 "append_only_corrections": True,
                 "provenance_preserved": True,
@@ -503,6 +573,8 @@ class HumanIdentityStore:
                 "silent_overwrite": False,
                 "first_person_internal_state_precedence": True,
                 "relationship_permissions_explicit": True,
-                "relationship_permissions_enforced_by_http_auth": False,
+                "relationship_permissions_enforced_by_http_auth": True,
+                "cross_person_first_person_claims_forbidden": True,
+                "guardian_managed_profiles_explicit": True,
             },
         }

@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -29,11 +30,13 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         server_runtime.IDENTITY_STORE = cls.original_store
         cls.temp.cleanup()
 
-    def request(self, method, path, body=None):
+    def request(self, method, path, body=None, headers=None):
         conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
         raw = None if body is None else json.dumps(body).encode("utf-8")
-        headers = {"Content-Type": "application/json"} if raw is not None else {}
-        conn.request(method, path, body=raw, headers=headers)
+        request_headers = dict(headers or {})
+        if raw is not None:
+            request_headers.setdefault("Content-Type", "application/json")
+        conn.request(method, path, body=raw, headers=request_headers)
         response = conn.getresponse()
         payload = json.loads(response.read().decode("utf-8") or "{}")
         conn.close()

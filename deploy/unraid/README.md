@@ -131,6 +131,19 @@ Run:
 ./backup.sh
 ```
 
+For the later Learning Thor bulk move, the watched-drop lane is intentionally
+configured with much larger local-file/archive ceilings than browser upload.
+Current Unraid defaults are 8 GiB per artifact, 50,000 archive members, and
+128 GiB total unpacked content. Those are still hard ceilings, not targets:
+preflight also requires enough free space plus a 10% safety margin before
+staging begins.
+
+Password-protected ZIPs (including WinZip AES) can be unlocked from Ingest
+Control Center with a per-source temporary passphrase. The passphrase exists
+only in ingest-process memory, expires automatically, and is cleared after
+processing. The original encrypted archive is preserved while decrypted
+artifact bytes enter protected ingest staging.
+
 The backup script:
 
 1. records whether optional remote/public edge profiles are running;
@@ -205,6 +218,12 @@ Use the private HTTPS MSC URL ending in `/msc` on enrolled clients.
 No public Funnel endpoint is enabled by the default private profile.
 
 ## Public HTTPS edge
+
+Public Caddy exposure is intentionally separate and opt-in. Caddy and Secure
+Connector authenticate each other with a dedicated host-local edge token that
+bootstrap generates separately from the Connector internal-admin token. The
+Connector ignores forwarded client-address metadata unless that edge token is
+valid.
 
 Public Caddy exposure is intentionally separate and opt-in:
 

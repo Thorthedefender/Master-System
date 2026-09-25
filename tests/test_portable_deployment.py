@@ -101,12 +101,16 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn("deploy/unraid/readiness.sh", deploy)
         self.assertIn("fingerprint_sha256", deploy)
         self.assertIn("device_id", deploy)
+        self.assertIn("person_id", deploy)
+        self.assertIn("person_bindings_checked", deploy)
         self.assertIn('"${compose[@]}" up -d', backup)
         self.assertIn("--profile remote --profile public-edge stop", backup)
 
     def test_caddy_public_edge_proxies_only_connector(self):
         text = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
         self.assertIn("reverse_proxy msc-secure-connector:8443", text)
+        self.assertIn("X-MSC-Remote-Edge public-https", text)
+        self.assertIn("X-MSC-Edge-Token {$MSC_CONNECTOR_EDGE_TOKEN}", text)
         self.assertNotIn("master-system:8000", text)
 
     def test_dockerfile_runs_portable_runtime(self):

@@ -6,6 +6,7 @@ import json
 import threading
 import tempfile
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from cryptography.hazmat.primitives import hashes, serialization
@@ -184,6 +185,146 @@ class SecureConnectorTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=3)
+
+    def test_public_edge_cookie_and_proxy_identity_are_fail_closed(self):
+        captured = {}
+
+        class MasterProbe(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_GET(self):
+                captured.clear()
+                captured.update({k: v for k, v in self.headers.items()})
+                raw = json.dumps({"ok": True}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        master = ThreadingHTTPServer(("127.0.0.1", 0), MasterProbe)
+        master_thread = threading.Thread(target=master.serve_forever, daemon=True)
+        master_thread.start()
+
+        server = ConnectorServer(("127.0.0.1", 0), H, self.store)
+        server.master_url = f"http://127.0.0.1:{master.server_address[1]}"
+        server.edge_token = "edge-secret-" + ("x" * 52)
+        connector_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        connector_thread.start()
+        host, port = server.server_address
+
+        def request(method, path, body=None, headers=None):
+            conn = http.client.HTTPConnection(host, port, timeout=5)
+            raw = None if body is None else json.dumps(body).encode("utf-8")
+            h = dict(headers or {})
+            if raw is not None:
+                h.setdefault("Content-Type", "application/json")
+            conn.request(method, path, body=raw, headers=h)
+            response = conn.getresponse()
+            response_body = response.read()
+            out_headers = dict(response.getheaders())
+            try:
+                payload = json.loads(response_body.decode("utf-8") or "{}")
+            except Exception:
+                payload = {}
+            status = response.status
+            conn.close()
+            return status, payload, out_headers
+
+        edge_headers = {
+            "X-MSC-Remote-Edge": "public-https",
+            "X-MSC-Edge-Token": server.edge_token,
+            "X-Forwarded-Proto": "https",
+            "X-Forwarded-For": "198.51.100.25",
+        }
+
+        try:
+            issued = self.store.issue_enrollment(label="edge-test", requested_role="owner_admin")
+            enrolled = self.store.request_enrollment(
+                token=issued["enrollment_token"],
+                device_name="Bound Owner",
+                device_class="desktop",
+                algorithm="ecdsa-p256-sha256",
+                public_key_spki_b64=b64e(self.public_der),
+            )
+            device_id = enrolled["device"]["device_id"]
+            self.store.approve_device(device_id, "owner_admin")
+            self.store.bind_device_person(device_id, "person-owner")
+
+            # A forged public-edge marker is rejected before Connector logic uses
+            # forwarded address/protocol metadata.
+            bad_headers = {
+                **edge_headers,
+                "X-MSC-Edge-Token": "wrong-edge-token",
+            }
+            status, denied, _ = request(
+                "POST", "/api/connector/auth/challenge",
+                {"device_id": device_id},
+                headers=bad_headers,
+            )
+            self.assertEqual(status, 403)
+            self.assertEqual(denied["error"], "untrusted_remote_edge")
+
+            status, challenge, _ = request(
+                "POST", "/api/connector/auth/challenge",
+                {"device_id": device_id},
+                headers=edge_headers,
+            )
+            self.assertEqual(status, 200)
+            signature = self.private_key.sign(
+                challenge["message"].encode("utf-8"), ec.ECDSA(hashes.SHA256())
+            )
+            status, verified, _ = request(
+                "POST", "/api/connector/auth/verify",
+                {
+                    "challenge_id": challenge["challenge_id"],
+                    "signature_b64": b64e(signature),
+                },
+                headers=edge_headers,
+            )
+            self.assertEqual(status, 200)
+
+            # Browser bootstrap over the trusted HTTPS edge must create a Secure,
+            # HttpOnly, SameSite=Strict cookie.
+            status, _, bootstrap_headers = request(
+                "GET",
+                f"/api/connector/session/bootstrap?code={verified['web_bootstrap_code']}&next=/msc",
+                headers=edge_headers,
+            )
+            self.assertEqual(status, 302)
+            cookie = bootstrap_headers.get("Set-Cookie", "")
+            self.assertIn("Secure", cookie)
+            self.assertIn("HttpOnly", cookie)
+            self.assertIn("SameSite=Strict", cookie)
+
+            # Client-supplied trust headers never pass through. Connector derives
+            # them from the authenticated device/session and current person binding.
+            status, payload, _ = request(
+                "GET",
+                "/api/probe",
+                headers={
+                    **edge_headers,
+                    "Authorization": "Bearer " + verified["native_session_token"],
+                    "X-MSC-Device-ID": "spoof-device",
+                    "X-MSC-Device-Role": "viewer",
+                    "X-MSC-Person-ID": "person-spoof",
+                },
+            )
+            self.assertEqual(status, 200)
+            self.assertTrue(payload["ok"])
+            self.assertEqual(captured.get("X-Msc-Device-Id"), device_id)
+            self.assertEqual(captured.get("X-Msc-Device-Role"), "owner_admin")
+            self.assertEqual(captured.get("X-Msc-Person-Id"), "person-owner")
+            self.assertEqual(captured.get("X-Forwarded-For"), "198.51.100.25")
+            self.assertNotEqual(captured.get("X-Msc-Person-Id"), "person-spoof")
+        finally:
+            server.shutdown()
+            server.server_close()
+            connector_thread.join(timeout=3)
+            master.shutdown()
+            master.server_close()
+            master_thread.join(timeout=3)
 
     def test_device_person_binding_flows_into_authenticated_sessions(self):
         device_id = self.enroll()

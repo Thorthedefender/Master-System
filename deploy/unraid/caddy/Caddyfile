@@ -9,6 +9,7 @@
     reverse_proxy msc-secure-connector:8443 {
         header_up X-Forwarded-Proto https
         header_up X-Forwarded-Host {host}
+        header_up X-Forwarded-For {http.request.remote.host}
         header_up X-MSC-Remote-Edge public-https
         header_up X-MSC-Edge-Token {$MSC_CONNECTOR_EDGE_TOKEN}
     }

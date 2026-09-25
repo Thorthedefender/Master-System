@@ -346,6 +346,39 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def _source_signature(path: Path) -> tuple[int, int, int]:
+    stat_result = path.stat()
+    return (
+        int(stat_result.st_size),
+        int(stat_result.st_mtime_ns),
+        int(getattr(stat_result, "st_ino", 0)),
+    )
+
+
+def _assert_source_unchanged(path: Path, signature: tuple[int, int, int], phase: str) -> None:
+    current = _source_signature(path)
+    if current != signature:
+        raise ValueError(
+            f"source changed during {phase}; wait for the copy/write to finish and preflight again"
+        )
+
+
+def _copy_source_archive_verified(source: Path, target: Path, expected_sha256: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    digest = hashlib.sha256()
+    try:
+        with source.open("rb") as src, target.open("wb") as dst:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                digest.update(chunk)
+                dst.write(chunk)
+        shutil.copystat(source, target)
+        if digest.hexdigest() != expected_sha256:
+            raise ValueError("source changed while the encrypted/original source archive copy was being preserved")
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+
 def _safe_relative(name: str) -> str:
     name = name.replace("\\", "/")
     path = PurePosixPath(name)
@@ -702,7 +735,9 @@ def process_source(source: Path) -> dict[str, Any]:
     stat_result = source.stat()
     if not source.is_file():
         raise ValueError("source must be a regular file")
+    source_signature = _source_signature(source)
     preflight = preflight_source(source)
+    _assert_source_unchanged(source, source_signature, "preflight")
 
     # Encrypted sources are deduplicated by source bytes even after their
     # temporary key has expired, so later auto/manual scans do not repeatedly
@@ -721,6 +756,7 @@ def process_source(source: Path) -> dict[str, Any]:
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
     source_sha = sha256_file(source)
+    _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         if decryption.get("secret_loaded"):
@@ -772,10 +808,12 @@ def process_source(source: Path) -> dict[str, Any]:
 
         disposition, summary = _summarize_artifacts(artifacts)
 
+        _assert_source_unchanged(source, source_signature, "artifact staging")
         archive_dir = SOURCE_ARCHIVE_DIR / job_id
         archive_dir.mkdir(parents=True, exist_ok=True)
         archive_target = archive_dir / source.name
-        shutil.copy2(source, archive_target)
+        _copy_source_archive_verified(source, archive_target, source_sha)
+        _assert_source_unchanged(source, source_signature, "source archival")
 
         if manifest:
             (job_root / "resolved-manifest.json").write_text(

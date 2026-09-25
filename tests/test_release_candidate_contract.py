@@ -1,0 +1,99 @@
+import json
+import re
+import unittest
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class ReleaseCandidateContractTests(unittest.TestCase):
+    def test_v140_client_and_manifest_versions_are_aligned(self):
+        desktop = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
+        android = (ROOT / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
+        windows_workflow = (ROOT / ".github" / "workflows" / "windows-exe.yml").read_text(encoding="utf-8")
+        android_workflow = (ROOT / ".github" / "workflows" / "android-apk.yml").read_text(encoding="utf-8")
+        package_workflow = (ROOT / ".github" / "workflows" / "package-unraid.yml").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
+
+        self.assertRegex(desktop, r'APP_VERSION\s*=\s*"1\.4\.0"')
+        self.assertRegex(android, r"versionCode\s+13\b")
+        self.assertRegex(android, r"versionName\s+'1\.4\.0'")
+        self.assertIn("MSC-Control-Center-Windows-v1.4.0", windows_workflow)
+        self.assertIn("MSC-Control-Center-v1.4.0", android_workflow)
+        self.assertIn("MSC-Unraid-v1.4.0", package_workflow)
+        self.assertEqual(manifest["desktop"]["version"], "1.4.0")
+        self.assertEqual(manifest["android"]["version"], "1.4.0")
+
+    def test_remote_release_defaults_are_direct_https_and_fail_closed(self):
+        env = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
+        compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
+        caddy = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
+        remote_contract = json.loads(
+            (ROOT / "apps" / "master-system" / "route-contracts" / "remote-route.json").read_text(encoding="utf-8")
+        )
+
+        self.assertIn("MSC_REMOTE_ACCESS_MODE=direct-https", env)
+        self.assertIn("MSC_REMOTE_PUBLIC=false", env)
+        self.assertIn("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT=false", env)
+        self.assertRegex(env, r"(?m)^MSC_CONNECTOR_EDGE_TOKEN=$")
+        self.assertIn('MSC_REQUIRE_PERSON_AUTH: "true"', compose)
+        self.assertIn('MSC_CONNECTOR_EDGE_TOKEN: "${MSC_CONNECTOR_EDGE_TOKEN:-}"', compose)
+        self.assertIn("reverse_proxy msc-secure-connector:8443", caddy)
+        self.assertNotIn("reverse_proxy master-system:8000", caddy)
+        self.assertIn("X-MSC-Edge-Token {$MSC_CONNECTOR_EDGE_TOKEN}", caddy)
+        self.assertTrue(remote_contract["remote_contract"]["forwarded_headers_trusted_only_from_authenticated_edge"])
+        self.assertFalse(remote_contract["remote_contract"]["vpn_required"])
+        self.assertFalse(remote_contract["remote_contract"]["enrollment_remote_allowed_by_default"])
+
+    def test_mass_ingest_release_limits_and_safety_contract_are_aligned(self):
+        node = (ROOT / "services" / "ingest" / "msc_ingest_node.py").read_text(encoding="utf-8")
+        env = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
+        compose = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
+        contract = json.loads(
+            (ROOT / "apps" / "master-system" / "route-contracts" / "ingest-route.json").read_text(encoding="utf-8")
+        )
+
+        expected = {
+            "max_file_bytes": 8589934592,
+            "max_archive_members": 50000,
+            "max_unpacked_bytes": 137438953472,
+        }
+        for key, value in expected.items():
+            self.assertEqual(contract["runtime"]["default_limits"][key], value)
+        self.assertIn("MSC_INGEST_MAX_FILE_BYTES=8589934592", env)
+        self.assertIn("MSC_INGEST_MAX_ARCHIVE_MEMBERS=50000", env)
+        self.assertIn("MSC_INGEST_MAX_UNPACKED_BYTES=137438953472", env)
+        self.assertIn("${MSC_INGEST_MAX_FILE_BYTES:-8589934592}", compose)
+        self.assertIn("${MSC_INGEST_MAX_ARCHIVE_MEMBERS:-50000}", compose)
+        self.assertIn("${MSC_INGEST_MAX_UNPACKED_BYTES:-137438953472}", compose)
+        self.assertIn("IngestSecretVault", node)
+        self.assertIn("DECRYPTION_SECRETS.clear", node)
+        self.assertTrue(contract["runtime"]["bulk_ingest"]["interrupted_job_resume"])
+        self.assertTrue(contract["runtime"]["bulk_ingest"]["source_sha256_deduplication"])
+        self.assertTrue(contract["runtime"]["bulk_ingest"]["encrypted_zip_decryption"])
+
+    def test_updater_preserves_profile_binding_and_state(self):
+        updater = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
+
+        self.assertIn('"person_id": d.get("person_id")', updater)
+        self.assertIn("person_bindings_checked", updater)
+        self.assertIn("deploy/unraid/backup.sh", updater)
+        self.assertIn("deploy/unraid/readiness.sh", updater)
+        self.assertTrue(manifest["runtime"]["pre_update_backup"])
+        self.assertTrue(manifest["runtime"]["connector_continuity_gate"])
+        self.assertTrue(manifest["runtime"]["post_deploy_readiness_gate"])
+
+    def test_release_files_do_not_reintroduce_personal_lan_defaults(self):
+        paths = [
+            ROOT / "desktop" / "msc_control_center.py",
+            ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "controlcenter" / "MainActivity.kt",
+            ROOT / "deploy" / "unraid" / ".env.example",
+        ]
+        combined = "\n".join(path.read_text(encoding="utf-8") for path in paths if path.exists())
+        self.assertNotRegex(combined, r"192\.168\.1\.(?:72|195)\b")
+
+
+if __name__ == "__main__":
+    unittest.main()

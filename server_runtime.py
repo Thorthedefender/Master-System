@@ -992,8 +992,16 @@ class H(cognitive.H):
         if route.startswith(prefix):
             tail = route[len(prefix):]
             device_id, sep, action = tail.partition("/")
-            if not sep or action not in {"approve", "revoke"} or not device_id:
+            if not sep or action not in {"approve", "revoke", "bind-person", "clear-person"} or not device_id:
                 return self.json(404, {"ok": False, "error": "connector_admin_route_not_found"})
+            if action == "bind-person":
+                person_id = str(body.get("person_id") or "").strip()
+                if not person_id:
+                    return self.json(400, {"ok": False, "error": "person_id_required"})
+                try:
+                    IDENTITY_STORE.get_person(person_id)
+                except KeyError:
+                    return self.json(404, {"ok": False, "error": "identity_person_not_found"})
             safe_id = urllib.parse.quote(device_id, safe="")
             status, payload = connector_admin_request("POST", f"/internal/devices/{safe_id}/{action}", body)
             return self.json(status, payload)
@@ -1111,7 +1119,63 @@ class H(cognitive.H):
         if parsed.path == "/api/runtime/data-readiness":
             return self.json(200, data_readiness())
         if parsed.path == "/api/identity/state":
-            return self.json(200, IDENTITY_STORE.state())
+            payload = IDENTITY_STORE.state()
+            payload["session_actor"] = {
+                "person_id": self._actor_person_id() or None,
+                "device_id": self._device_id() or None,
+                "device_role": self._device_role() or None,
+                "person_auth_required": self._person_auth_required(),
+            }
+            return self.json(200, payload)
+        if parsed.path == "/api/identity/me":
+            actor = self._actor_person_id()
+            if not actor:
+                return self.json(200, {
+                    "ok": True,
+                    "person_id": None,
+                    "bound": False,
+                    "device_id": self._device_id() or None,
+                    "device_role": self._device_role() or None,
+                    "person_auth_required": self._person_auth_required(),
+                })
+            try:
+                person = IDENTITY_STORE.get_person(actor)
+            except KeyError:
+                return self.json(409, {
+                    "ok": False,
+                    "error": "bound_identity_person_not_found",
+                    "person_id": actor,
+                })
+            return self.json(200, {
+                "ok": True,
+                "bound": True,
+                "person_id": actor,
+                "device_id": self._device_id() or None,
+                "device_role": self._device_role() or None,
+                **person,
+            })
+        if parsed.path == "/api/identity/access":
+            query = urllib.parse.parse_qs(parsed.query)
+            target = (query.get("person_id") or [""])[0]
+            if not target:
+                return self.json(400, {"ok": False, "error": "person_id_required"})
+            actor = self._actor_person_id()
+            if not actor:
+                return self.json(200, {
+                    "ok": True,
+                    "bound": False,
+                    "actor_person_id": None,
+                    "target_person_id": target,
+                    "permissions": [] if self._person_auth_required() else sorted(IDENTITY_STORE.state().get("permissions") or []),
+                    "person_auth_required": self._person_auth_required(),
+                })
+            try:
+                access = IDENTITY_STORE.access_for(actor, target)
+                access["bound"] = True
+                access["person_auth_required"] = self._person_auth_required()
+                return self.json(200, access)
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "identity_person_not_found"})
         if parsed.path == "/api/learning/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:

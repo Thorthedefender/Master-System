@@ -100,6 +100,8 @@ class ReleaseCandidateContractTests(unittest.TestCase):
 
         self.assertIn('"person_id": d.get("person_id")', updater)
         self.assertIn("person_bindings_checked", updater)
+        self.assertIn("--exercise-rollback", updater)
+        self.assertIn("ROLLBACK_TEST_PASSED", updater)
         self.assertIn("deploy/unraid/backup.sh", updater)
         self.assertIn("deploy/unraid/readiness.sh", updater)
         self.assertTrue(manifest["runtime"]["pre_update_backup"])

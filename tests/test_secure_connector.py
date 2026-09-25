@@ -152,6 +152,26 @@ class SecureConnectorTests(unittest.TestCase):
         self.assertEqual(viewer, ["msc.read", "notifications.read", "notifications.ack"])
         self.assertEqual(unknown, [])
 
+    def test_owner_mobile_can_control_ingest_scan_and_decryption_but_not_broad_ingest_writes(self):
+        server = ConnectorServer(("127.0.0.1", 0), H, self.store)
+        handler = object.__new__(H)
+        handler.server = server
+        session = {
+            "role": "owner_mobile",
+            "capabilities": capabilities_for_role("owner_mobile"),
+        }
+        try:
+            self.assertTrue(handler.role_allows_proxy(session, "POST", "/api/identity/assertions"))
+            self.assertTrue(handler.role_allows_proxy(session, "POST", "/api/ingest/scan"))
+            self.assertTrue(handler.role_allows_proxy(session, "POST", "/api/ingest/decryption/secret"))
+            self.assertTrue(handler.role_allows_proxy(session, "POST", "/api/ingest/decryption/clear"))
+            self.assertFalse(handler.role_allows_proxy(session, "POST", "/api/ingest/upload"))
+            self.assertFalse(handler.role_allows_proxy(session, "POST", "/api/ingest/artifacts/example/approve"))
+            self.assertFalse(handler.role_allows_proxy(session, "POST", "/api/ingest/promotions/example/dispatch"))
+            self.assertFalse(handler.role_allows_proxy(session, "POST", "/api/connector-admin/devices/example/revoke"))
+        finally:
+            server.server_close()
+
     def test_public_https_edge_denies_enrollment_but_allows_enrolled_key_auth(self):
         server = ConnectorServer(("127.0.0.1", 0), H, self.store)
         server.edge_token = "e" * 64

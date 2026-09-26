@@ -83,6 +83,10 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path == "/api/ingest/decoder":
+            self._send(HTTPStatus.OK, {"ok": True, "decoder": decoder_status()})
+            return
+
         if path == "/api/ingest/decryption":
             source = query.get("source", [None])[0]
             try:
@@ -338,6 +342,16 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path == "/api/ingest/decoder/reprocess":
+            try:
+                body = runtime._json_body(self)
+                limit = int(body.get("limit", 100))
+                result = reprocess_pending_decoders(runtime.STORE, limit=limit)
+                self._send(HTTPStatus.OK, result)
+            except (TypeError, ValueError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_decoder_reprocess_request", "detail": str(exc)})
+            return
 
         if path == "/api/ingest/decryption/secret":
             try:

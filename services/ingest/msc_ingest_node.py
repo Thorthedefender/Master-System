@@ -28,6 +28,7 @@ from msc_ingest_corpus import (
     package_summary,
     reprocess_existing,
 )
+from msc_ingest_decoder import decode_image, decoder_status
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for

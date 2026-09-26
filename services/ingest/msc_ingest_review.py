@@ -73,6 +73,7 @@ class IngestReview:
                 ON artifact_decisions(job_id, seq DESC);
                 """
             )
+        self.store.reconcile_all_jobs()
 
     @staticmethod
     def _row(row: Any) -> Optional[dict[str, Any]]:
@@ -232,6 +233,7 @@ class IngestReview:
             event_type="ARTIFACT_REVIEW_DECISION",
             detail=detail,
         )
+        self.store.reconcile_job(artifact["job_id"])
         return {
             **detail,
             "artifact_id": artifact_id,

@@ -88,6 +88,13 @@ class IngestReviewTests(unittest.TestCase):
                 "people/bob/calibration/candidates/new.json",
             )
 
+            job = store.get_job("ing_review_test")
+            self.assertEqual(job["status"], "APPROVED")
+            self.assertEqual(job["disposition"], "APPROVED_FOR_DOWNSTREAM_IMPORT")
+            self.assertEqual(job["summary"]["staged_count"], 0)
+            self.assertEqual(job["summary"]["approved_count"], 1)
+            self.assertEqual(job["summary"]["review_required_count"], 0)
+
             ready = review.ready_for_promotion()
             self.assertEqual(len(ready), 1)
             envelope = ready[0]

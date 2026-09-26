@@ -64,7 +64,9 @@ class IngestSmokeTests(unittest.TestCase):
                 media_job = n.STORE.get_job(media_job_id)
                 media_artifact = media_job["artifacts"][0]
                 assert media_artifact["domain"] == "multimodal"
-                assert media_artifact["disposition"] == "REVIEW_REQUIRED"
+                assert media_artifact["status"] == "APPROVED"
+                assert media_artifact["disposition"] == "APPROVED_FOR_DOWNSTREAM_IMPORT"
+                assert media_artifact["proposed_route"] == "archive/multimodal/alice"
                 assert media_artifact["metadata"]["multimodal"]["modality"] == "image"
                 assert media_artifact["metadata"]["multimodal"]["extraction"]["model_required"] is True
                 assert media_job["summary"]["modality_counts"]["image"] == 1

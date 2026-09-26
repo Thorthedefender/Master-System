@@ -614,8 +614,8 @@ class H(cognitive.H):
     <h1>That route is no longer available.</h1>
     <p><code>{safe_route}</code> is not part of the current owner-facing route set. You can return to the previous MSC page or go straight to the dashboard.</p>
     <div class="actions">
-      <button id="msc-recovery-back" type="button">← Back</button>
-      <a class="button" href="/master/dashboard">Dashboard</a>
+      <button class="btn" id="msc-recovery-back" type="button">← Back</button>
+      <a class="btn" href="/master/dashboard">Dashboard</a>
     </div>
   </section>
 </main>

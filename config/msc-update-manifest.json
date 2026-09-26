@@ -39,7 +39,8 @@
     "version": "1.4.1",
     "platform": "android",
     "update_mode": "verified-download-android-confirmed-install",
-    "status": "v1.4.1-update-handoff-fix"
+    "status": "v1.4.1-update-handoff-fix",
+    "version_code": 14
   },
   "release": {
     "version": "1.4.1",

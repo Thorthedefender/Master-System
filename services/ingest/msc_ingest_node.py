@@ -700,6 +700,13 @@ def _process_zip(
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
                 continue
+            package_manifest_member = (
+                ((manifest or {}).get("package") or {}).get("manifest_member")
+                if isinstance((manifest or {}).get("package"), dict)
+                else None
+            )
+            if package_manifest_member and rel == package_manifest_member:
+                continue
             encrypted_member = bool(info.flag_bits & 0x1)
             if encrypted_member:
                 encrypted_count += 1

@@ -83,6 +83,7 @@ def detect_corpus_package(zf: Any) -> Optional[dict[str, Any]]:
             "relative_path": rel,
             "filename": str(raw.get("filename") or PurePosixPath(rel).name),
             "sha256": sha,
+            "size_bytes": int(raw.get("size_bytes") or 0),
             "artifact_class": str(raw.get("artifact_class") or "UNCLASSIFIED").strip(),
             "era": str(raw.get("era") or "UNSPECIFIED").strip(),
             "source_tier": str(raw.get("source_tier") or "UNSPECIFIED").strip(),

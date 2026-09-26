@@ -56,6 +56,27 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertTrue(manifest["runtime"]["route_recovery_page"])
         self.assertEqual(manifest["desktop"]["navigation_recovery"], "primary-nav-safe-back-invalid-route-recovery")
 
+    def test_windows_update_handoff_is_verified_and_restart_safe(self):
+        desktop = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
+
+        self.assertIn("download_verified_windows_update", desktop)
+        self.assertIn("stage_windows_self_update", desktop)
+        self.assertIn('"Authorization": f"Bearer {bearer}"', desktop)
+        self.assertIn("Downloaded Windows update failed SHA-256 verification", desktop)
+        self.assertIn("Get-FileHash -LiteralPath $Staged -Algorithm SHA256", desktop)
+        self.assertIn("Get-FileHash -LiteralPath $Target -Algorithm SHA256", desktop)
+        self.assertIn("previous executable restored", desktop)
+        self.assertIn("Start-Process -FilePath $Target", desktop)
+        self.assertIn("MessageBoxW", desktop)
+        self.assertIn("bridge.install_update", desktop)
+        self.assertTrue(manifest["runtime"]["windows_verified_self_update"])
+        self.assertTrue(manifest["desktop"]["verified_download"])
+        self.assertTrue(manifest["desktop"]["local_sha256_verification"])
+        self.assertTrue(manifest["desktop"]["confirmed_restart_replacement"])
+        self.assertTrue(manifest["desktop"]["previous_exe_backup"])
+        self.assertEqual(manifest["desktop"]["update_mode"], "verified-download-confirmed-self-replacement")
+
     def test_android_update_handoff_is_verified_and_unraid_stageable(self):
         main_activity = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java").read_text(encoding="utf-8")
         android_manifest = (ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")

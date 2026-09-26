@@ -351,8 +351,9 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
 def _learning_register_job(job: dict) -> int:
     """Register ingest artifact metadata as Learning Fabric sources.
 
-    This copies only provenance and extraction-status metadata. Source bytes
-    remain owned by ingest; no semantic observation is fabricated here.
+    Source bytes remain owned by ingest. Verified corpus descriptors are
+    recorded as documented provenance; model decoder outputs remain pending
+    Learning Fabric candidates until reviewed.
     """
     registered = 0
     job_id = str(job.get("id") or "")
@@ -371,7 +372,7 @@ def _learning_register_job(job: dict) -> int:
         related = metadata.get("related_person_refs")
         if not isinstance(related, list):
             related = decoder.get("related_person_refs") if isinstance(decoder.get("related_person_refs"), list) else []
-        LEARNING_STORE.register_source(
+        source = LEARNING_STORE.register_source(
             source_kind="ingest_artifact",
             source_ref=artifact_id,
             modality=modality,
@@ -401,6 +402,53 @@ def _learning_register_job(job: dict) -> int:
                 "decoder": decoder,
             },
         )
+        source_id = str(source.get("source_id") or "")
+        if source_id and corpus.get("manifest_sha_verified"):
+            LEARNING_STORE.ensure_observation(
+                source_id=source_id,
+                feature_type="corpus.artifact_descriptor",
+                value={
+                    "project_ref": corpus.get("project_ref"),
+                    "artifact_class": corpus.get("artifact_class"),
+                    "era": corpus.get("era"),
+                    "source_tier": corpus.get("source_tier"),
+                    "relative_path": artifact.get("relative_path"),
+                    "ellie_side_evidence": corpus.get("ellie_side_evidence"),
+                    "thor_growth_evidence": corpus.get("thor_growth_evidence"),
+                    "raw_source": corpus.get("raw_source"),
+                    "duplicate": corpus.get("duplicate") or {},
+                },
+                confidence=1.0,
+                derivation_type="documented",
+                extractor="msc-corpus-bridge",
+                review_state="approved",
+            )
+            refs = decoder.get("canonical_decode_refs")
+            if isinstance(refs, list) and refs:
+                LEARNING_STORE.ensure_observation(
+                    source_id=source_id,
+                    feature_type="decoder.prior_canonical_links",
+                    value={"canonical_decode_refs": [str(x) for x in refs if str(x).strip()]},
+                    confidence=1.0,
+                    derivation_type="documented",
+                    extractor="msc-corpus-bridge",
+                    review_state="approved",
+                )
+        if source_id:
+            observations = decoder.get("observations")
+            if isinstance(observations, list):
+                for item in observations:
+                    if not isinstance(item, dict) or not str(item.get("feature_type") or "").strip():
+                        continue
+                    LEARNING_STORE.ensure_observation(
+                        source_id=source_id,
+                        feature_type=item.get("feature_type"),
+                        value=item.get("value"),
+                        confidence=float(item.get("confidence", 0.5)),
+                        derivation_type=item.get("derivation_type") or "extracted",
+                        extractor="msc-semantic-decoder",
+                        review_state="pending",
+                    )
         registered += 1
     return registered
 

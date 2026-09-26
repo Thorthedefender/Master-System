@@ -5,6 +5,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
     mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [],
+    reviewQueue: [], identityPeople: [], reviewSelected: new Set(), reviewPage: 0, reviewPageSize: 24,
     selectedJob: null, selectedArtifact: null
   };
 
@@ -74,12 +75,14 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, adapters, ready, deliveries] = await Promise.all([
+    const [summary, jobs, adapters, ready, deliveries, reviewQueue, identity] = await Promise.all([
       request(`${API}/summary`),
-      request(`${API}/jobs?limit=100`),
+      request(`${API}/jobs?limit=500`),
       request(`${API}/adapters`),
-      request(`${API}/ready?limit=100`),
-      request(`${API}/deliveries?limit=100`)
+      request(`${API}/ready?limit=500`),
+      request(`${API}/deliveries?limit=500`),
+      request(`${API}/review-queue?limit=1000&modality=image`),
+      request('/api/identity/state').catch(() => ({people:[]}))
     ]);
     state.summary = summary.queue || {};
     state.limits = summary.limits || {};
@@ -87,9 +90,15 @@
     state.adapters = adapters.adapters || [];
     state.ready = ready.envelopes || [];
     state.deliveries = deliveries.deliveries || [];
+    state.reviewQueue = reviewQueue.artifacts || [];
+    state.identityPeople = identity.people || [];
+    const liveIds = new Set(state.reviewQueue.map(x => x.id));
+    state.reviewSelected = new Set([...state.reviewSelected].filter(id => liveIds.has(id)));
+    const maxPage = Math.max(0, Math.ceil(state.reviewQueue.length / state.reviewPageSize) - 1);
+    state.reviewPage = Math.min(state.reviewPage, maxPage);
     state.events = [];
     setMode('live');
-    setStatus('Live: review, handoff, and node drill-down APIs connected.');
+    setStatus('Live: review, previews, bulk person assignment, handoff, and node drill-down APIs connected.');
   }
 
   async function loadFixture() {
@@ -101,6 +110,9 @@
     state.adapters = fixture.adapters || fallbackAdapters();
     state.deliveries = fixture.deliveries || [];
     state.ready = fixture.ready || [];
+    state.reviewQueue = [];
+    state.identityPeople = [];
+    state.reviewSelected.clear();
     setMode('fixture');
     setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');
   }
@@ -200,6 +212,103 @@
       setStatus(state.preflight.accepted?'Preflight passed. Review the report, then Scan drop when ready.':'Preflight found blockers. Nothing was staged.');
     }catch(e){
       state.preflight=null;renderPreflight();setStatus(`Preflight failed: ${e.message}`);
+    }
+  }
+
+  function reviewPageRows() {
+    const start = state.reviewPage * state.reviewPageSize;
+    return state.reviewQueue.slice(start, start + state.reviewPageSize);
+  }
+
+  function renderReviewWorkbench() {
+    const root = $('review-grid');
+    if (!root) return;
+    const rows = reviewPageRows();
+    const total = state.reviewQueue.length;
+    const selected = state.reviewSelected.size;
+    const pageCount = Math.max(1, Math.ceil(total / state.reviewPageSize));
+    $('review-workbench-count').textContent = `${total} IMAGE${total===1?'':'S'} NEED REVIEW`;
+    $('review-page-label').textContent = total ? `Page ${state.reviewPage + 1} of ${pageCount} · ${selected} selected` : 'No image review items';
+    $('review-prev').disabled = state.reviewPage <= 0;
+    $('review-next').disabled = state.reviewPage >= pageCount - 1 || total === 0;
+
+    const personSelect = $('review-person');
+    const previous = personSelect.value;
+    personSelect.innerHTML = '<option value="">Choose a known person…</option>' + state.identityPeople.map(person =>
+      `<option value="${esc(person.person_id)}">${esc(person.display_name || person.person_id)} · ${esc(person.person_id)}</option>`
+    ).join('');
+    if (state.identityPeople.some(person => person.person_id === previous)) personSelect.value = previous;
+
+    const hasPerson = Boolean(personSelect.value);
+    $('review-assign').disabled = state.mode !== 'live' || !selected || !hasPerson;
+    $('review-approve').disabled = state.mode !== 'live' || !selected || !hasPerson;
+    $('review-select-page').disabled = !rows.length;
+    $('review-clear').disabled = !selected;
+
+    if (!state.identityPeople.length) {
+      $('review-workbench-status').innerHTML = '<span class="warn">No authoritative people exist yet.</span> Create a person in <b>People</b>, then return here. The  staged files stay untouched.';
+    } else if (!total) {
+      $('review-workbench-status').innerHTML = '<span class="good">No staged images currently require review.</span>';
+    } else {
+      $('review-workbench-status').innerHTML = `${total} staged image${total===1?'':'s'} are actionable. Preview them, select related items, then choose a known person. No visual identity is inferred automatically.`;
+    }
+
+    root.innerHTML = rows.map(a => {
+      const checked = state.reviewSelected.has(a.id);
+      const effective = a.effective_person_ref || a.person_ref || 'unassigned';
+      const source = a.source_project || a.source_name || a.job_id;
+      return `<label class="review-card${checked?' selected':''}" data-review-card="${esc(a.id)}">
+        <input type="checkbox" data-review-check="${esc(a.id)}" ${checked?'checked':''}>
+        <img loading="lazy" alt="Preview of ${esc(a.relative_path)}" src="${API}/artifacts/${encodeURIComponent(a.id)}/preview?max=480">
+        <div class="review-meta"><strong>${esc(a.relative_path)}</strong><span>${esc(source)}</span><small>person ${esc(effective)} · ${esc(a.disposition)}</small></div>
+      </label>`;
+    }).join('');
+
+    root.querySelectorAll('[data-review-check]').forEach(input => {
+      input.addEventListener('change', () => {
+        const id = input.dataset.reviewCheck;
+        if (input.checked) state.reviewSelected.add(id); else state.reviewSelected.delete(id);
+        renderReviewWorkbench();
+      });
+    });
+    root.querySelectorAll('img').forEach(img => {
+      img.addEventListener('error', () => {
+        const replacement = document.createElement('div');
+        replacement.className = 'preview-failed';
+        replacement.textContent = 'Preview unavailable';
+        img.replaceWith(replacement);
+      }, {once:true});
+    });
+  }
+
+  async function batchReview(action) {
+    if (state.mode !== 'live') return;
+    const person = $('review-person').value;
+    const ids = [...state.reviewSelected];
+    if (!ids.length) { setStatus('Select one or more staged images first.'); return; }
+    if (!person) { setStatus('Choose the known person for the selected images first.'); return; }
+
+    const label = action === 'approve' ? 'Assigning + approving' : 'Assigning';
+    setStatus(`${label} ${ids.length} image${ids.length===1?'':'s'}…`);
+    $('review-assign').disabled = true;
+    $('review-approve').disabled = true;
+    try {
+      const result = await post(`${API}/review/batch`, {
+        action,
+        artifact_ids: ids,
+        person_ref: person,
+        actor: 'control-center',
+        note: action === 'approve' ? 'visual review batch assignment + approval' : 'visual review batch assignment'
+      });
+      state.reviewSelected.clear();
+      await refresh();
+      const failed = Number(result.failed || 0);
+      setStatus(failed
+        ? `Batch finished with ${result.succeeded || 0} succeeded and ${failed} failed. Review the remaining queue.`
+        : `Batch complete · ${result.succeeded || ids.length} ${action === 'approve' ? 'assigned + approved' : 'assigned'}.`);
+    } catch (error) {
+      setStatus(`Batch review failed: ${error.message}`);
+      renderReviewWorkbench();
     }
   }
 
@@ -356,7 +465,7 @@
     $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
   }
 
-  function renderAll() { renderCounts(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+  function renderAll() { renderCounts(); renderPreflight(); renderReviewWorkbench(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
 
   async function pollScanTask(taskId) {
     try{
@@ -429,6 +538,17 @@
       try { const fresh=await request(`${API}/deliveries?limit=100`); state.deliveries=fresh.deliveries || []; renderDeliveries(); } catch(_) {}
     }
   }
+
+  $('review-person').onchange=()=>renderReviewWorkbench();
+  $('review-select-page').onclick=()=>{
+    reviewPageRows().forEach(a=>state.reviewSelected.add(a.id));
+    renderReviewWorkbench();
+  };
+  $('review-clear').onclick=()=>{state.reviewSelected.clear();renderReviewWorkbench();};
+  $('review-prev').onclick=()=>{if(state.reviewPage>0){state.reviewPage--;renderReviewWorkbench();window.location.hash='review-workbench';}};
+  $('review-next').onclick=()=>{const max=Math.max(0,Math.ceil(state.reviewQueue.length/state.reviewPageSize)-1);if(state.reviewPage<max){state.reviewPage++;renderReviewWorkbench();window.location.hash='review-workbench';}};
+  $('review-assign').onclick=()=>batchReview('assign');
+  $('review-approve').onclick=()=>batchReview('approve');
 
   $('refresh').onclick=()=>refresh();
   $('preflight').onclick=()=>preflightDrop();

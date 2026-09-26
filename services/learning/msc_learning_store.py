@@ -312,8 +312,14 @@ class LearningFabricStore:
         """
         args: list[Any] = []
         if person_id:
-            sql += " AND s.person_id=?"
-            args.append(person_id)
+            sql += """ AND (
+                s.person_id=?
+                OR EXISTS (
+                    SELECT 1 FROM source_people sp
+                    WHERE sp.source_id=s.source_id AND sp.person_id=?
+                )
+            )"""
+            args.extend([person_id, person_id])
         sql += " ORDER BY o.updated_at DESC, o.observation_id DESC LIMIT ?"
         args.append(limit)
         with self.connect() as c:

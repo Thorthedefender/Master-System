@@ -21,9 +21,9 @@ class CanonicalRouteTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=3)
 
-    def request(self, path):
+    def request(self, path, headers=None):
         conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
-        conn.request("GET", path)
+        conn.request("GET", path, headers=headers or {})
         response = conn.getresponse()
         body = response.read().decode("utf-8")
         headers = dict(response.getheaders())
@@ -55,6 +55,18 @@ class CanonicalRouteTests(unittest.TestCase):
         payload = json.loads(body)
         self.assertEqual(payload["error"], "msc_route_not_available")
         self.assertEqual(payload["dashboard"], "/master/dashboard")
+
+    def test_unknown_master_route_has_browser_recovery_page(self):
+        status, headers, body = self.request(
+            "/master/control/old-panel",
+            headers={"Accept": "text/html,application/xhtml+xml"},
+        )
+        self.assertEqual(status, 404)
+        self.assertIn("text/html", headers.get("Content-Type", ""))
+        self.assertIn("That route is no longer available.", body)
+        self.assertIn("msc-safe-nav-history-v1", body)
+        self.assertIn("/master/dashboard", body)
+        self.assertIn("← Back", body)
 
     def test_every_canonical_page_exists(self):
         for route, (page, _scripts) in server_runtime.CANONICAL_PAGES.items():

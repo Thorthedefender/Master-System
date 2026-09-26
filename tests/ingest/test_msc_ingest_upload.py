@@ -30,8 +30,8 @@ class _Runtime:
         self.STORE = _Store()
         self.seen = []
 
-    def process_source(self, path: Path):
-        self.seen.append((path.name, path.read_bytes()))
+    def process_source(self, path: Path, *, assume_settled=False, relative_path=None):
+        self.seen.append((path.name, path.read_bytes(), assume_settled, relative_path))
         return {
             "deduplicated": False,
             "job": {"id": "ing_upload_test", "source_name": path.name},
@@ -53,7 +53,10 @@ class IngestUploadTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertEqual(result["filename"], "person__alice__growth.json")
             self.assertFalse(result["authoritative_write_performed"])
-            self.assertEqual(runtime.seen, [("person__alice__growth.json", body)])
+            self.assertEqual(
+                runtime.seen,
+                [("person__alice__growth.json", body, True, "person__alice__growth.json")],
+            )
             self.assertEqual(runtime.STORE.events[0]["event_type"], "UPLOAD_RECEIVED")
             incoming = Path(td) / "incoming"
             self.assertTrue(incoming.is_dir())
@@ -71,6 +74,35 @@ class IngestUploadTests(unittest.TestCase):
                         filename="export.zip",
                     )
             self.assertEqual(runtime.seen, [])
+
+    def test_folder_upload_preserves_safe_relative_path(self):
+        with tempfile.TemporaryDirectory(prefix="msc-upload-") as td:
+            runtime = _Runtime(Path(td))
+            body = b"photo"
+            result = receive_upload(
+                runtime,
+                io.BytesIO(body),
+                content_length=len(body),
+                filename="17354.jpg",
+                relative_path="people/alice/photos/17354.jpg",
+            )
+            self.assertEqual(result["relative_path"], "people/alice/photos/17354.jpg")
+            self.assertEqual(
+                runtime.seen,
+                [("17354.jpg", body, True, "people/alice/photos/17354.jpg")],
+            )
+
+    def test_unsafe_folder_relative_path_is_rejected(self):
+        with tempfile.TemporaryDirectory(prefix="msc-upload-") as td:
+            runtime = _Runtime(Path(td))
+            with self.assertRaises(UploadError):
+                receive_upload(
+                    runtime,
+                    io.BytesIO(b"x"),
+                    content_length=1,
+                    filename="x.jpg",
+                    relative_path="../../people/alice/x.jpg",
+                )
 
     def test_empty_or_incomplete_upload_fails_closed(self):
         with tempfile.TemporaryDirectory(prefix="msc-upload-") as td:

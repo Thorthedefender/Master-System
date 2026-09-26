@@ -262,6 +262,41 @@ class LearningFabricStore:
             row = c.execute("SELECT * FROM observations WHERE observation_id=?", (observation_id,)).fetchone()
         return self._observation_row(row) or {}
 
+    def ensure_observation(
+        self,
+        *,
+        source_id: str,
+        feature_type: str,
+        value: Any,
+        confidence: float,
+        derivation_type: str,
+        extractor: str,
+        review_state: str = "pending",
+    ) -> dict[str, Any]:
+        """Idempotently register an observation produced from one source."""
+        value_json = json.dumps(value, ensure_ascii=False, sort_keys=True)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM observations
+                WHERE source_id=? AND feature_type=? AND value_json=? AND extractor=?
+                ORDER BY created_at,observation_id
+                LIMIT 1
+                """,
+                (source_id, str(feature_type or "").strip(), value_json, str(extractor or "").strip()),
+            ).fetchone()
+        if row is not None:
+            return self._observation_row(row) or {}
+        return self.add_observation(
+            source_id=source_id,
+            feature_type=feature_type,
+            value=value,
+            confidence=confidence,
+            derivation_type=derivation_type,
+            extractor=extractor,
+            review_state=review_state,
+        )
+
     def review_observation(self, observation_id: str, action: str, reviewer: str, note: str = "") -> dict[str, Any]:
         action = str(action or "").strip().lower()
         reviewer = str(reviewer or "").strip()

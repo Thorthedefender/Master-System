@@ -54,6 +54,39 @@ class IdentityLearningFoundationTests(unittest.TestCase):
             self.assertEqual(context["count"], 1)
             self.assertEqual(context["items"][0]["source_ref"], "art-1")
 
+    def test_learning_sources_preserve_project_tier_role_and_related_people(self):
+        with tempfile.TemporaryDirectory() as td:
+            store = LearningFabricStore(Path(td) / "learning.sqlite3")
+            source = store.register_source(
+                source_kind="ingest_artifact",
+                source_ref="art-corpus-1",
+                modality="image",
+                person_id="Thor",
+                project_ref="learning-thor",
+                evidence_tier="TIER_1",
+                source_role="RAW_SCREENSHOT",
+                related_person_ids=["Thor", "Els"],
+                content_sha256="a" * 64,
+                metadata={"decoder": {"status": "linked_prior_canonical_decode"}},
+            )
+            self.assertEqual(source["project_ref"], "learning-thor")
+            self.assertEqual(source["evidence_tier"], "TIER_1")
+            self.assertEqual(source["source_role"], "RAW_SCREENSHOT")
+            self.assertEqual(
+                {x["person_id"] for x in source["related_people"]},
+                {"Thor", "Els"},
+            )
+            observation = store.add_observation(
+                source_id=source["source_id"],
+                feature_type="telegram.source_link",
+                value={"verified": True},
+                confidence=1.0,
+                derivation_type="documented",
+                extractor="msc-corpus-bridge",
+            )
+            store.review_observation(observation["observation_id"], "approved", "owner-admin")
+            self.assertEqual(store.context(person_id="Els")["count"], 1)
+
     def test_learning_and_people_surfaces_are_not_placeholder_shells(self):
         people = (REPO_ROOT / "apps/master-system/web/routes/master/people/index.html").read_text(encoding="utf-8")
         learning = (REPO_ROOT / "apps/master-system/web/routes/master/learning/index.html").read_text(encoding="utf-8")

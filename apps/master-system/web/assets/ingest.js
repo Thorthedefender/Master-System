@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
-    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [],
+    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
     selectedJob: null, selectedArtifact: null
   };
 
@@ -74,12 +74,13 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, adapters, ready, deliveries] = await Promise.all([
+    const [summary, jobs, adapters, ready, deliveries, identity] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
-      request(`${API}/deliveries?limit=100`)
+      request(`${API}/deliveries?limit=100`),
+      request('/api/identity/state').catch(() => ({people:[]}))
     ]);
     state.summary = summary.queue || {};
     state.limits = summary.limits || {};
@@ -87,6 +88,7 @@
     state.adapters = adapters.adapters || [];
     state.ready = ready.envelopes || [];
     state.deliveries = deliveries.deliveries || [];
+    state.identityPeople = identity.people || [];
     state.events = [];
     setMode('live');
     setStatus('Live: review, handoff, and node drill-down APIs connected.');
@@ -101,6 +103,7 @@
     state.adapters = fixture.adapters || fallbackAdapters();
     state.deliveries = fixture.deliveries || [];
     state.ready = fixture.ready || [];
+    state.identityPeople = [];
     setMode('fixture');
     setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');
   }
@@ -282,11 +285,58 @@
     state.selectedArtifact = a; renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
   }
 
+  function routeForPerson(a, personId) {
+    const current=String(a.effective_route || a.proposed_route || '').trim();
+    if(current.includes('/unassigned')) return current.replace('/unassigned', `/${personId}`);
+    if(current.endsWith('unassigned')) return current.slice(0,-10)+personId;
+    const domain=String(a.domain || 'person').trim().toLowerCase() || 'person';
+    return `${domain}/${personId}`;
+  }
+
+  function identitySuggestion(a) {
+    if(!a) return null;
+    const path=String(a.relative_path || '').toLowerCase();
+    const normalizedPath=path.replace(/[^a-z0-9]+/g,'-');
+    for(const p of state.identityPeople || []){
+      const values=[p.person_id,p.display_name].filter(Boolean).map(x=>String(x).toLowerCase().replace(/[^a-z0-9]+/g,'-')).filter(Boolean);
+      if(values.some(v=>normalizedPath.includes(v))) return p;
+    }
+    return null;
+  }
+
+  async function assignIdentity(approveAfter=false) {
+    const a=state.selectedArtifact;
+    const select=$('identity-person');
+    const personId=select?.value || '';
+    if(!a || !personId){setStatus('Choose a Human Identity person first.');return}
+    const person=(state.identityPeople||[]).find(p=>p.person_id===personId);
+    try{
+      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/reroute`,{
+        actor:'control-center',
+        person_ref:personId,
+        route:routeForPerson(a,personId),
+        note:`Human Identity assignment: ${person?.display_name || personId}`
+      });
+      if(approveAfter){
+        await post(`${API}/artifacts/${encodeURIComponent(a.id)}/approve`,{
+          actor:'control-center',
+          note:`Approved after Human Identity assignment: ${person?.display_name || personId}`
+        });
+      }
+      setStatus(approveAfter?`Assigned to ${person?.display_name || personId} and approved.`:`Assigned to ${person?.display_name || personId}; artifact remains staged for review.`);
+      const jobId=state.selectedJob?.id || a.job_id;
+      await refresh();
+      await selectJob(jobId,a.id);
+    }catch(e){setStatus(`Identity assignment blocked: ${e.message}`)}
+  }
+
   function renderArtifact() {
     const a=state.selectedArtifact;
     $('artifact-title').textContent=a?.relative_path || 'Select an artifact';
     $('open-artifact-node').hidden = !a;
     $('open-artifact-node').href = a ? `/master/node?node=artifact&id=${encodeURIComponent(a.id)}` : '/master/node?node=ingest';
+    const preview=$('artifact-preview');
+    const identity=$('identity-resolution');
     if(a){
       const mm=a.metadata?.multimodal||{};
       const extraction=mm.extraction||{};
@@ -305,8 +355,40 @@
         ['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],
         ['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
       ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+
+      const modality=mm.modality || (String(a.media_type||'').startsWith('image/')?'image':'');
+      if(state.mode==='live' && modality==='image'){
+        preview.hidden=false;
+        preview.innerHTML=`<img src="${API}/artifacts/${encodeURIComponent(a.id)}/preview" alt="Staged preview of ${esc(a.relative_path)}">`;
+      }else{
+        preview.hidden=true;
+        preview.innerHTML='';
+      }
+
+      const effectivePerson=a.effective_person_ref ?? a.person_ref ?? null;
+      const people=state.identityPeople || [];
+      if(a.status==='STAGED'){
+        if(people.length){
+          const suggestion=identitySuggestion(a);
+          const options=people.map(p=>`<option value="${esc(p.person_id)}" ${p.person_id===effectivePerson?'selected':''}>${esc(p.display_name || p.person_id)} · ${esc(p.person_id)}</option>`).join('');
+          const suggested=suggestion && !effectivePerson ? `<span class="good">Path-based suggestion: ${esc(suggestion.display_name || suggestion.person_id)}. This is filename/path evidence only, not image recognition.</span>` : '';
+          identity.className=`identity-resolution${effectivePerson?' resolved':''}`;
+          identity.innerHTML=`<strong>${effectivePerson?'Human Identity assigned':'Identity unresolved'}</strong><span>${effectivePerson?'You can change the assignment before approval.':'MSC has no evidence-based image identity yet. Preview the staged image and choose an authoritative person, or add a person first.'}</span>${suggested}<div class="actions"><select id="identity-person"><option value="">Choose person…</option>${options}</select><button class="btn" id="assign-person">Assign person</button><button class="btn primary" id="assign-approve">Assign + approve</button><a class="btn" href="/master/people">Manage people</a></div>`;
+          if(suggestion && !effectivePerson) $('identity-person').value=suggestion.person_id;
+          $('assign-person').onclick=()=>assignIdentity(false);
+          $('assign-approve').onclick=()=>assignIdentity(true);
+        }else{
+          identity.className='identity-resolution';
+          identity.innerHTML='<strong>Identity unresolved</strong><span>No authoritative Human Identity people are available yet.</span><div class="actions"><a class="btn primary" href="/master/people">Add a person</a></div>';
+        }
+      }else{
+        identity.className=effectivePerson?'identity-resolution resolved':'';
+        identity.innerHTML=effectivePerson?`<strong>Human Identity: ${esc(effectivePerson)}</strong><span>This effective assignment is recorded in the ingest review ledger.</span>`:'';
+      }
     } else {
       $('artifact-inspector').innerHTML='';
+      preview.hidden=true; preview.innerHTML='';
+      identity.className=''; identity.innerHTML='';
     }
     const terminal = !a || a.status === 'REJECTED';
     $('approve').disabled = terminal || a.status === 'APPROVED';

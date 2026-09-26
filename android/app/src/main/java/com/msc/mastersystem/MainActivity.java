@@ -234,7 +234,7 @@ public class MainActivity extends Activity {
         if (intent == null || !ACTION_INSTALL_STATUS.equals(intent.getAction())) return;
         int installStatus = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
         if (installStatus == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-            Intent confirmation = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            Intent confirmation = (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirmation != null) {
                 confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try {

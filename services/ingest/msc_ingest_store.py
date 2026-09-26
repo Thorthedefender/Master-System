@@ -283,6 +283,122 @@ class IngestStore:
             detail={"status": status, "disposition": disposition, "error": error},
         )
 
+    def reconcile_job(self, job_id: str) -> dict[str, Any]:
+        """Recompute parent job state from current artifact review state.
+
+        Ingest jobs begin as STAGED, but artifact decisions may later resolve every
+        child. Keep the parent aggregate truthful so completed review work does not
+        remain displayed as permanently STAGED / REVIEW_REQUIRED.
+        """
+        now = utc_now()
+        with self.connect() as c:
+            job_row = c.execute("SELECT * FROM jobs WHERE id=?", (job_id,)).fetchone()
+            if job_row is None:
+                raise KeyError(job_id)
+
+            rows = c.execute(
+                """
+                SELECT status, disposition, COUNT(*) AS n
+                FROM artifacts
+                WHERE job_id=?
+                GROUP BY status, disposition
+                """,
+                (job_id,),
+            ).fetchall()
+
+            total = sum(int(row["n"]) for row in rows)
+            approved = sum(int(row["n"]) for row in rows if row["status"] == "APPROVED")
+            rejected = sum(int(row["n"]) for row in rows if row["status"] == "REJECTED")
+            staged = sum(int(row["n"]) for row in rows if row["status"] == "STAGED")
+            review_required = sum(
+                int(row["n"])
+                for row in rows
+                if row["status"] == "STAGED" and row["disposition"] == "REVIEW_REQUIRED"
+            )
+            quarantine = sum(
+                int(row["n"])
+                for row in rows
+                if row["status"] == "STAGED" and row["disposition"] == "QUARANTINE"
+            )
+            auto_stage = sum(
+                int(row["n"])
+                for row in rows
+                if row["status"] == "STAGED" and row["disposition"] == "AUTO_STAGE"
+            )
+
+            if total == 0:
+                status = job_row["status"]
+                disposition = job_row["disposition"]
+            elif quarantine:
+                status = "STAGED"
+                disposition = "QUARANTINE"
+            elif review_required:
+                status = "STAGED"
+                disposition = "REVIEW_REQUIRED"
+            elif staged:
+                status = "STAGED"
+                disposition = "AUTO_STAGE"
+            elif approved:
+                status = "APPROVED"
+                disposition = "APPROVED_FOR_DOWNSTREAM_IMPORT"
+            else:
+                status = "REJECTED"
+                disposition = "REJECTED"
+
+            try:
+                summary = json.loads(job_row["summary_json"] or "{}")
+            except json.JSONDecodeError:
+                summary = {}
+            if not isinstance(summary, dict):
+                summary = {}
+            summary.update(
+                {
+                    "artifact_count": total,
+                    "staged_count": staged,
+                    "approved_count": approved,
+                    "rejected_count": rejected,
+                    "review_required_count": review_required,
+                    "quarantine_count": quarantine,
+                    "auto_stage_count": auto_stage,
+                }
+            )
+
+            c.execute(
+                """
+                UPDATE jobs
+                SET status=?, disposition=?, summary_json=?, updated_at=?
+                WHERE id=?
+                """,
+                (status, disposition, json.dumps(summary, sort_keys=True), now, job_id),
+            )
+
+        self.event(
+            job_id=job_id,
+            event_type="JOB_STATE_RECONCILED",
+            detail={
+                "status": status,
+                "disposition": disposition,
+                "artifact_count": total,
+                "staged_count": staged,
+                "approved_count": approved,
+                "rejected_count": rejected,
+                "review_required_count": review_required,
+                "quarantine_count": quarantine,
+            },
+        )
+        result = self.get_job(job_id, include_artifacts=True)
+        if result is None:
+            raise KeyError(job_id)
+        return result
+
+    def reconcile_all_jobs(self) -> int:
+        """Backfill stale parent job state after an upgrade or restart."""
+        with self.connect() as c:
+            job_ids = [str(row["id"]) for row in c.execute("SELECT id FROM jobs").fetchall()]
+        for job_id in job_ids:
+            self.reconcile_job(job_id)
+        return len(job_ids)
+
     def update_job_status(self, job_id: str, status: str, *, note: str = "") -> bool:
         now = utc_now()
         with self.connect() as c:

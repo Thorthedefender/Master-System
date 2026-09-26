@@ -27,12 +27,24 @@ def _safe_filename(value: str) -> str:
     return f"{stem}{suffix}"
 
 
+def _safe_relative_upload_path(value: str, fallback: str) -> str:
+    raw = str(value or "").strip().replace("\\", "/").strip("/")
+    if not raw:
+        return fallback
+    parts = [part for part in raw.split("/") if part not in ("", ".")]
+    if not parts or any(part == ".." for part in parts):
+        raise UploadError("unsafe relative upload path")
+    safe_parts = [_safe_filename(part) for part in parts]
+    return "/".join(safe_parts)
+
+
 def receive_upload(
     runtime: Any,
     stream: BinaryIO,
     *,
     content_length: int,
     filename: str,
+    relative_path: str = "",
 ) -> dict[str, Any]:
     """Receive one raw browser upload into ingest-owned temporary storage.
 
@@ -41,6 +53,7 @@ def receive_upload(
     process_source keeps the immutable source archive and staged artifacts.
     """
     safe_name = _safe_filename(filename)
+    safe_relative_path = _safe_relative_upload_path(relative_path, safe_name)
     max_bytes = int(os.getenv("MSC_INGEST_MAX_UPLOAD_BYTES", str(runtime.MAX_FILE_BYTES)))
     if content_length <= 0:
         raise UploadError("empty upload")
@@ -52,7 +65,8 @@ def receive_upload(
     upload_id = "upl_" + uuid.uuid4().hex
     upload_root = incoming_root / upload_id
     upload_root.mkdir(parents=True, exist_ok=False)
-    target = upload_root / safe_name
+    target = upload_root / safe_relative_path
+    target.parent.mkdir(parents=True, exist_ok=True)
 
     remaining = content_length
     written = 0
@@ -66,7 +80,11 @@ def receive_upload(
                 written += len(chunk)
                 remaining -= len(chunk)
 
-        result = runtime.process_source(target)
+        result = runtime.process_source(
+            target,
+            assume_settled=True,
+            relative_path=safe_relative_path,
+        )
         job = result["job"]
         runtime.STORE.event(
             job_id=job["id"],
@@ -74,6 +92,7 @@ def receive_upload(
             detail={
                 "upload_id": upload_id,
                 "filename": safe_name,
+                "relative_path": safe_relative_path,
                 "size_bytes": written,
                 "deduplicated": bool(result["deduplicated"]),
                 "authoritative_write_performed": False,
@@ -83,6 +102,7 @@ def receive_upload(
             "ok": True,
             "upload_id": upload_id,
             "filename": safe_name,
+            "relative_path": safe_relative_path,
             "size_bytes": written,
             "deduplicated": bool(result["deduplicated"]),
             "job": job,

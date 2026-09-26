@@ -2,6 +2,8 @@
   const zone = document.getElementById('upload-zone');
   const input = document.getElementById('upload-input');
   const pick = document.getElementById('upload-pick');
+  const folderPick = document.getElementById('upload-folder-pick');
+  const folderInput = document.getElementById('upload-folder-input');
   const list = document.getElementById('upload-list');
   if (!zone || !input || !pick || !list) return;
 
@@ -15,10 +17,14 @@
 
   let busy = false;
 
+  function displayName(file) {
+    return file.webkitRelativePath || file.name;
+  }
+
   function row(file) {
     const el = document.createElement('div');
     el.className = 'upload-row';
-    el.innerHTML = `<div><strong>${esc(file.name)}</strong><span>${esc(fmt(file.size))}</span></div><b class="warn">QUEUED</b>`;
+    el.innerHTML = `<div><strong>${esc(displayName(file))}</strong><span>${esc(fmt(file.size))}</span></div><b class="warn">QUEUED</b>`;
     list.prepend(el);
     return el;
   }
@@ -29,7 +35,8 @@
     state.textContent = 'UPLOADING';
     state.className = 'warn';
     try {
-      const response = await fetch(`/api/ingest/upload?filename=${encodeURIComponent(file.name)}`, {
+      const relativePath = file.webkitRelativePath || file.name;
+      const response = await fetch(`/api/ingest/upload?filename=${encodeURIComponent(file.name)}&relative_path=${encodeURIComponent(relativePath)}`, {
         method: 'POST',
         headers: {'Content-Type': 'application/octet-stream'},
         body: file
@@ -58,6 +65,7 @@
     busy = true;
     zone.dataset.busy = 'true';
     pick.disabled = true;
+    if (folderPick) folderPick.disabled = true;
     let changed = false;
     try {
       for (const file of queue) changed = (await uploadOne(file)) || changed;
@@ -65,13 +73,22 @@
       busy = false;
       zone.dataset.busy = 'false';
       pick.disabled = false;
+      if (folderPick) folderPick.disabled = false;
       input.value = '';
+      if (folderInput) folderInput.value = '';
     }
     if (changed) document.getElementById('refresh')?.click();
   }
 
   pick.addEventListener('click', () => input.click());
   input.addEventListener('change', () => uploadFiles(input.files));
+  if (folderPick && folderInput) {
+    folderPick.addEventListener('click', event => {
+      event.stopPropagation();
+      folderInput.click();
+    });
+    folderInput.addEventListener('change', () => uploadFiles(folderInput.files));
+  }
   zone.addEventListener('click', event => {
     if (event.target === zone || event.target.closest('.upload-copy')) input.click();
   });

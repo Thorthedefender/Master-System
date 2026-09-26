@@ -15,6 +15,7 @@ external action.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 from datetime import datetime, timezone
@@ -51,7 +52,9 @@ UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "conf
 UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
 UPDATE_CACHE_DIR = Path(os.environ.get("MASTER_UPDATE_CACHE_DIR", "/update-cache"))
 PROXY_MAX_BODY = int(os.environ.get("MASTER_INGEST_PROXY_MAX_BODY", str(64 * 1024 * 1024)))
+PROXY_UPLOAD_MAX_BODY = int(os.environ.get("MASTER_INGEST_UPLOAD_MAX_BODY", str(8 * 1024 * 1024 * 1024)))
 PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "12"))
+PROXY_UPLOAD_TIMEOUT = float(os.environ.get("MASTER_INGEST_UPLOAD_TIMEOUT_SECONDS", "900"))
 CLIENT_TYPES = {
     "desktop": ("application/vnd.microsoft.portable-executable", ".exe"),
     "android": ("application/vnd.android.package-archive", ".apk"),
@@ -381,6 +384,53 @@ class H(master.H):
                     break
                 self.wfile.write(chunk)
 
+    def _proxy_stream_post(self, upstream: str, *, label: str, max_bytes: int) -> None:
+        """Stream a large POST body upstream without buffering it in Master RAM."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self.json(400, {"ok": False, "error": "invalid Content-Length"})
+        if length <= 0:
+            return self.json(400, {"ok": False, "error": "empty request body"})
+        if length > max_bytes:
+            return self.json(413, {"ok": False, "error": "payload too large", "max_bytes": max_bytes})
+
+        target = urlparse(upstream + self.path)
+        if target.scheme not in {"http", "https"} or not target.hostname:
+            return self.json(502, {"ok": False, "error": f"{label}_upstream_invalid"})
+        port = target.port or (443 if target.scheme == "https" else 80)
+        connection_cls = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
+        conn = connection_cls(target.hostname, port, timeout=PROXY_UPLOAD_TIMEOUT)
+        request_target = target.path or "/"
+        if target.query:
+            request_target += "?" + target.query
+        headers = {
+            "Accept": self.headers.get("Accept", "application/json"),
+            "Content-Type": self.headers.get("Content-Type", "application/octet-stream"),
+            "Content-Length": str(length),
+            "User-Agent": self.headers.get("User-Agent", "MSC-Master/stream-proxy"),
+        }
+        remaining = length
+        try:
+            conn.putrequest("POST", request_target, skip_accept_encoding=True)
+            for key, value in headers.items():
+                conn.putheader(key, value)
+            conn.endheaders()
+            while remaining:
+                chunk = self.rfile.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    conn.close()
+                    return self.json(400, {"ok": False, "error": "request body ended early"})
+                conn.send(chunk)
+                remaining -= len(chunk)
+            response = conn.getresponse()
+            raw = response.read()
+            self._relay(response.status, response.getheader("Content-Type"), raw)
+        except (OSError, http.client.HTTPException, TimeoutError) as exc:
+            self.json(502, {"ok": False, "error": f"{label}_upstream_unavailable", "detail": str(exc), "upstream": upstream})
+        finally:
+            conn.close()
+
     def _proxy(self, method: str, upstream: str, *, label: str, allow_body: bool) -> None:
         body = None
         if method == "POST":
@@ -499,6 +549,8 @@ class H(master.H):
             return self._memory_post(route)
         if parsed.path.startswith("/api/world/"):
             return self._world_post(route)
+        if parsed.path == "/api/ingest/upload":
+            return self._proxy_stream_post(INGEST_UPSTREAM, label="ingest", max_bytes=PROXY_UPLOAD_MAX_BODY)
         if parsed.path.startswith("/api/ingest"):
             return self._proxy("POST", INGEST_UPSTREAM, label="ingest", allow_body=True)
         if parsed.path.startswith("/api/sandbox"):

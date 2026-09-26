@@ -8,6 +8,7 @@ host-local token but never opens the Connector database directly.
 """
 from __future__ import annotations
 
+import html
 import json
 import os
 import threading
@@ -550,6 +551,64 @@ class H(cognitive.H):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", "0")
         self.end_headers()
+
+    def _master_route_not_available(self, route: str) -> None:
+        payload = {
+            "ok": False,
+            "error": "msc_route_not_available",
+            "route": route,
+            "dashboard": "/master/dashboard",
+        }
+        accept = self.headers.get("Accept", "").lower()
+        if "text/html" not in accept:
+            return self.json(404, payload)
+
+        safe_route = html.escape(route, quote=True)
+        raw = f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MSC route unavailable</title>
+<link rel="stylesheet" href="/assets/master.css">
+</head>
+<body data-route="{safe_route}">
+<main class="shell">
+  <section class="hero">
+    <div class="eyebrow">MSC navigation recovery</div>
+    <h1>That route is no longer available.</h1>
+    <p><code>{safe_route}</code> is not part of the current owner-facing route set. You can return to the previous MSC page or go straight to the dashboard.</p>
+    <div class="actions">
+      <button id="msc-recovery-back" type="button">← Back</button>
+      <a class="button" href="/master/dashboard">Dashboard</a>
+    </div>
+  </section>
+</main>
+<script>
+(() => {{
+  const key='msc-safe-nav-history-v1';
+  const back=document.getElementById('msc-recovery-back');
+  if(!back)return;
+  back.addEventListener('click',()=>{{
+    let items=[];
+    try{{const parsed=JSON.parse(sessionStorage.getItem(key)||'[]');if(Array.isArray(parsed))items=parsed;}}catch(_err){{}}
+    const current=location.pathname+location.search;
+    while(items.length && items[items.length-1]===current)items.pop();
+    const target=items.pop()||'/master/dashboard';
+    sessionStorage.setItem(key,JSON.stringify(items));
+    location.assign(target);
+  }});
+}})();
+</script>
+</body>
+</html>""".encode("utf-8")
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
 
     def _serve_canonical_page(self, route: str) -> bool:
         entry = CANONICAL_PAGES.get(route)
@@ -1284,12 +1343,7 @@ class H(cognitive.H):
         # fall through to server.py's generic SPA. That behavior made old
         # project shells look like live MSC modules and broke navigation.
         if route.startswith("/master/"):
-            return self.json(404, {
-                "ok": False,
-                "error": "msc_route_not_available",
-                "route": route,
-                "dashboard": "/master/dashboard",
-            })
+            return self._master_route_not_available(route)
         return super().do_GET()
 
     def do_POST(self) -> None:

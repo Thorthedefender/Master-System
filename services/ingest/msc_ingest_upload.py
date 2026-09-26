@@ -121,8 +121,8 @@ def receive_folder_file(
         raise UploadError("folder upload session not found")
     rel = _safe_relative_path(relative_path)
     max_file = int(getattr(runtime, "MAX_FILE_BYTES", 8 * 1024 * 1024 * 1024))
-    if content_length <= 0:
-        raise UploadError("empty upload")
+    if content_length < 0:
+        raise UploadError("invalid upload length")
     if content_length > max_file:
         raise UploadTooLarge(f"folder file exceeds limit: {content_length} > {max_file}")
 

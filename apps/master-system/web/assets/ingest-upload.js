@@ -29,21 +29,47 @@
     return el;
   }
 
+  function sendUpload(file, relativePath, state) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const url = `/api/ingest/upload?filename=${encodeURIComponent(file.name)}&relative_path=${encodeURIComponent(relativePath)}`;
+      xhr.open('POST', url);
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.responseType = 'text';
+      xhr.timeout = 0;
+
+      xhr.upload.addEventListener('progress', event => {
+        if (!event.lengthComputable || !event.total) return;
+        const percent = Math.min(100, Math.floor((event.loaded / event.total) * 100));
+        state.textContent = percent >= 100 ? 'PROCESSING' : `UPLOADING ${percent}%`;
+      });
+
+      xhr.addEventListener('load', () => {
+        let payload = {};
+        try { payload = JSON.parse(xhr.responseText || '{}'); } catch (_) {}
+        if (xhr.status < 200 || xhr.status >= 300) {
+          const message = payload.detail || payload.error || `${xhr.status} ${xhr.statusText || 'upload failed'}`;
+          reject(new Error(message));
+          return;
+        }
+        resolve(payload);
+      });
+      xhr.addEventListener('error', () => reject(new Error(
+        'Network path closed during upload. MSC now supports streamed large uploads; refresh after the current server update and retry.'
+      )));
+      xhr.addEventListener('abort', () => reject(new Error('Upload aborted.')));
+      xhr.send(file);
+    });
+  }
+
   async function uploadOne(file) {
     const el = row(file);
     const state = el.querySelector('b');
-    state.textContent = 'UPLOADING';
+    state.textContent = 'UPLOADING 0%';
     state.className = 'warn';
     try {
       const relativePath = file.webkitRelativePath || file.name;
-      const response = await fetch(`/api/ingest/upload?filename=${encodeURIComponent(file.name)}&relative_path=${encodeURIComponent(relativePath)}`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/octet-stream'},
-        body: file
-      });
-      let payload = {};
-      try { payload = await response.json(); } catch (_) {}
-      if (!response.ok) throw new Error(payload.detail || payload.error || `${response.status} ${response.statusText}`);
+      const payload = await sendUpload(file, relativePath, state);
       state.textContent = payload.deduplicated ? 'ALREADY INGESTED' : 'STAGED';
       state.className = 'good';
       el.title = payload.job?.id || '';

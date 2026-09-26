@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, Optional
 from urllib.parse import parse_qs, urlparse
 
+from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
@@ -794,6 +795,7 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                     disposition=disposition,
                     summary={**prior_summary, **summary},
                 )
+                auto_resolve_job(STORE, job_id)
                 STORE.event(
                     job_id=job_id,
                     artifact_id=added[0]["id"] if added else None,
@@ -885,6 +887,7 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 },
             },
         )
+        auto_resolve_job(STORE, job_id)
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:
         STORE.finish_job(

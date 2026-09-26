@@ -11,6 +11,7 @@ from __future__ import annotations
 import html
 import json
 import os
+import re
 import threading
 import urllib.error
 import urllib.parse
@@ -544,6 +545,40 @@ def _host_notification_monitor(stop: threading.Event) -> None:
 
 class H(cognitive.H):
     server_version = "MasterSystem/portable-runtime"
+
+    def _send_augmented_page(self, path, scripts: list[str]) -> None:
+        try:
+            text = path.read_text(encoding="utf-8")
+        except OSError:
+            self.send_error(404)
+            return
+
+        # Route HTML files preserve historical markup for repository context, but
+        # the runtime never serves those stale flattened nav links. The current
+        # navigation script owns the live menu.
+        fallback_nav = (
+            '<nav class="mainnav" aria-label="Primary navigation">'
+            '<a href="/master/dashboard">Dashboard</a>'
+            '<span class="micro">Loading current navigation…</span>'
+            '</nav>'
+        )
+        text = re.sub(
+            r'<nav class="mainnav">.*?</nav>',
+            fallback_nav,
+            text,
+            count=1,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        tags = "\n".join(f'<script src="{src}"></script>' for src in scripts)
+        text = text.replace("</body>", tags + "\n</body>", 1) if "</body>" in text else text + tags
+        raw = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(raw)
 
     def _redirect(self, location: str, status: int = 302) -> None:
         self.send_response(status)

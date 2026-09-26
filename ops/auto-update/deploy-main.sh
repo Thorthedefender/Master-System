@@ -149,12 +149,18 @@ PY
 
 connector_continuity_ok(){
   local before="$1" after="$2"
-  python - "$before" "$after" <<'PY'
+  {
+    cat "$before"
+    printf '\n'
+    cat "$after"
+  } | "${compose[@]}" exec -T msc-secure-connector python -c '
 import json, sys
-with open(sys.argv[1], encoding="utf-8") as handle:
-    before=json.load(handle)
-with open(sys.argv[2], encoding="utf-8") as handle:
-    after=json.load(handle)
+text=sys.stdin.read()
+decoder=json.JSONDecoder()
+before, offset=decoder.raw_decode(text.lstrip())
+consumed=len(text)-len(text.lstrip())+offset
+after_text=text[consumed:].lstrip()
+after,_=decoder.raw_decode(after_text)
 def key(item):
     return (
         item.get("device_id"),
@@ -174,7 +180,7 @@ result={
 }
 print(json.dumps(result, sort_keys=True))
 raise SystemExit(0 if not missing else 1)
-PY
+'
 }
 
 readiness_ok(){

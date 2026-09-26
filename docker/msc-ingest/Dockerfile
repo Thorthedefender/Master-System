@@ -12,6 +12,7 @@ COPY services/ingest/msc_ingest_node.py ./msc_ingest_node.py
 COPY services/ingest/msc_ingest_auto.py ./msc_ingest_auto.py
 COPY services/ingest/msc_ingest_store.py ./msc_ingest_store.py
 COPY services/ingest/msc_ingest_classifier.py ./msc_ingest_classifier.py
+COPY services/ingest/msc_ingest_corpus.py ./msc_ingest_corpus.py
 COPY services/ingest/msc_ingest_review.py ./msc_ingest_review.py
 COPY services/ingest/msc_ingest_delivery.py ./msc_ingest_delivery.py
 COPY services/ingest/msc_ingest_upload.py ./msc_ingest_upload.py

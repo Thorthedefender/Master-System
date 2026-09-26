@@ -52,7 +52,7 @@ class IngestClassifierTests(unittest.TestCase):
         )
         self.assertEqual(result.person_ref, "Thor")
 
-    def test_multimodal_media_is_review_gated_not_quarantined(self):
+    def test_multimodal_media_auto_archives_while_semantic_decode_is_separate(self):
         for path, artifact_type in (
             ("people/alice/photo.jpg", "image_media"),
             ("people/alice/voice.m4a", "audio_media"),
@@ -62,8 +62,8 @@ class IngestClassifierTests(unittest.TestCase):
             self.assertEqual(result.domain, "multimodal")
             self.assertEqual(result.person_ref, "alice")
             self.assertEqual(result.artifact_type, artifact_type)
-            self.assertEqual(result.disposition, "REVIEW_REQUIRED")
-            self.assertEqual(result.proposed_route, "multimodal/alice")
+            self.assertEqual(result.disposition, "AUTO_STAGE")
+            self.assertEqual(result.proposed_route, "archive/multimodal/alice")
 
     def test_unclassified_artifact_quarantines(self):
         result = classify_artifact("mystery.bin")

@@ -1,0 +1,126 @@
+import io
+import json
+import sys
+import unittest
+import zipfile
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+INGEST_DIR = REPO_ROOT / "services" / "ingest"
+sys.path.insert(0, str(INGEST_DIR))
+
+from msc_ingest_classifier import classify_artifact
+from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
+
+
+class LearningThorPackageTests(unittest.TestCase):
+    def _package(self) -> io.BytesIO:
+        out = io.BytesIO()
+        screenshot = b"fake-jpeg-bytes"
+        timeline = (
+            b"# Timeline\n"
+            b"Source archive: /Learning Thor/Source Screenshots/2026-09-15 Live/15621.jpg\n"
+        )
+        rows = [
+            {
+                "relative_path": "Source Screenshots/2026-09-15 Live/15621.jpg",
+                "filename": "15621.jpg",
+                "extension": ".jpg",
+                "size_bytes": len(screenshot),
+                "sha256": __import__("hashlib").sha256(screenshot).hexdigest(),
+                "event_date_from_path": "2026-09-15",
+                "era": "CURRENT_HOUSE_C_POST_BREAKUP",
+                "artifact_class": "RAW_SCREENSHOT",
+                "source_tier": "TIER1_RAW_SCREENSHOT",
+                "ellie_side_evidence": True,
+                "thor_growth_evidence": False,
+                "raw_source": True,
+                "notes": "Tier-1 current screenshot.",
+                "duplicate_group_size": 1,
+                "duplicate_paths": "",
+            },
+            {
+                "relative_path": "Thor-Ellie Timeline 2026-09-15.md",
+                "filename": "Thor-Ellie Timeline 2026-09-15.md",
+                "extension": ".md",
+                "size_bytes": len(timeline),
+                "sha256": __import__("hashlib").sha256(timeline).hexdigest(),
+                "event_date_from_path": "2026-09-15",
+                "era": "CURRENT_HOUSE_C_POST_BREAKUP",
+                "artifact_class": "CURRENT_TIMELINE",
+                "source_tier": "TIMELINE_DERIVED_FROM_TIER1",
+                "ellie_side_evidence": True,
+                "thor_growth_evidence": False,
+                "raw_source": False,
+                "notes": "Canonical current timeline.",
+                "duplicate_group_size": 1,
+                "duplicate_paths": "",
+            },
+        ]
+        root = "MSC_Learning_Thor_Ingest/"
+        with zipfile.ZipFile(out, "w") as zf:
+            zf.writestr(root + "00_MSC_INGEST_README.md", "# MSC Learning Thor Full Ingest Package")
+            zf.writestr(
+                root + "04_PACKAGE_SUMMARY.json",
+                json.dumps(
+                    {
+                        "package_version": "MSC-LT-INGEST-1.0",
+                        "raw_project_file_count": 2,
+                        "raw_screenshot_count": 1,
+                        "historical_raw_screenshot_pixels_present": False,
+                    }
+                ),
+            )
+            zf.writestr(
+                root + "01_FILE_MANIFEST.jsonl",
+                "\n".join(json.dumps(row) for row in rows) + "\n",
+            )
+            zf.writestr(root + "raw_project/Source Screenshots/2026-09-15 Live/15621.jpg", screenshot)
+            zf.writestr(root + "raw_project/Thor-Ellie Timeline 2026-09-15.md", timeline)
+        out.seek(0)
+        return out
+
+    def test_package_manifest_restores_provenance_and_canonical_reference(self):
+        with zipfile.ZipFile(self._package(), "r") as zf:
+            manifest = parse_learning_thor_package(zf)
+
+        self.assertIsNotNone(manifest)
+        self.assertEqual(manifest["source_project"], "Learning Thor")
+        screenshot = next(
+            item for item in manifest["artifacts"]
+            if item.get("artifact_class") == "RAW_SCREENSHOT"
+        )
+        self.assertEqual(screenshot["domain"], "knowledge")
+        self.assertEqual(screenshot["related_person_refs"], ["Thor", "Els"])
+        self.assertTrue(screenshot["canonical_decode_available"])
+        self.assertEqual(
+            screenshot["canonical_reference_paths"],
+            ["Thor-Ellie Timeline 2026-09-15.md"],
+        )
+
+        classification = classify_artifact(
+            screenshot["path"],
+            hints=screenshot,
+        )
+        self.assertEqual(classification.disposition, "AUTO_STAGE")
+        self.assertEqual(classification.domain, "knowledge")
+        self.assertIsNone(classification.person_ref)
+
+    def test_trusted_manifest_hash_mismatch_fails_closed(self):
+        with zipfile.ZipFile(self._package(), "r") as zf:
+            manifest = parse_learning_thor_package(zf)
+        screenshot = next(
+            item for item in manifest["artifacts"]
+            if item.get("artifact_class") == "RAW_SCREENSHOT"
+        )
+        with self.assertRaises(ValueError):
+            verify_manifest_artifact(
+                screenshot,
+                sha256="0" * 64,
+                size_bytes=screenshot["manifest_size_bytes"],
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

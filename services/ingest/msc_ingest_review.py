@@ -45,8 +45,9 @@ class IngestReview:
     route/person override and readiness state without opening a downstream DB.
     """
 
-    def __init__(self, store: IngestStore):
+    def __init__(self, store: IngestStore, *, reconcile_existing: bool = True):
         self.store = store
+        self.reconcile_existing = bool(reconcile_existing)
         self.initialize()
 
     def initialize(self) -> None:
@@ -73,7 +74,8 @@ class IngestReview:
                 ON artifact_decisions(job_id, seq DESC);
                 """
             )
-        self.store.reconcile_all_jobs()
+        if self.reconcile_existing:
+            self.store.reconcile_all_jobs()
 
     @staticmethod
     def _row(row: Any) -> Optional[dict[str, Any]]:

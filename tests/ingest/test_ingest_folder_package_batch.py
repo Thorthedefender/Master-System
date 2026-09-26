@@ -132,7 +132,8 @@ class FolderPackageBatchTests(unittest.TestCase):
                 assert job["source_project"] == "Learning Thor", job
                 assert job["summary"]["review_required_count"] == 0, job["summary"]
                 assert job["summary"]["quarantine_count"] == 0, job["summary"]
-                assert job["summary"]["auto_stage_count"] == 4, job["summary"]
+                assert job["summary"]["approved_count"] == 4, job["summary"]
+                assert job["summary"]["staged_count"] == 0, job["summary"]
 
                 artifacts = n.STORE.get_job(job["id"], include_artifacts=True)["artifacts"]
                 screenshot_artifact = next(

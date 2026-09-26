@@ -20,7 +20,14 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
-from msc_ingest_corpus import detect_corpus_package, entry_hints, entry_metadata, package_summary, reprocess_existing
+from msc_ingest_corpus import (
+    detect_corpus_package,
+    entry_hints,
+    entry_metadata,
+    existing_match_paths,
+    package_summary,
+    reprocess_existing,
+)
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
@@ -807,6 +814,12 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
 
     source_sha = sha256_file(source)
     _assert_source_unchanged(source, source_signature, "source hashing")
+    try:
+        corpus_package = _source_corpus_package(source)
+    except Exception:
+        if decryption.get("secret_loaded"):
+            DECRYPTION_SECRETS.clear(source.name)
+        raise
     existing = STORE.job_by_sha(source_sha)
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         # Folder uploads may contain byte-identical files at different logical
@@ -864,6 +877,13 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             DECRYPTION_SECRETS.clear(source.name)
         raise
 
+    corpus_matches = existing_match_paths(STORE, corpus_package) if corpus_package else set()
+    source_project = (
+        corpus_package["project_name"]
+        if corpus_package is not None
+        else _manifest_source_project(manifest)
+    )
+
     if existing:
         job_id = existing["id"]
         job_root = STAGE_DIR / job_id
@@ -871,7 +891,7 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
         STORE.reset_job_for_retry(
             job_id,
             source_path=str(source),
-            source_project=_manifest_source_project(manifest),
+            source_project=source_project,
             note=f"resume source sha256={source_sha}",
         )
     else:
@@ -884,13 +904,18 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             source_path=str(source),
             source_sha256=source_sha,
             size_bytes=stat_result.st_size,
-            source_project=_manifest_source_project(manifest),
+            source_project=source_project,
         )
 
     try:
         if zipfile.is_zipfile(source):
             artifacts = _process_zip(
-                source, job_id=job_id, job_root=job_root, manifest=manifest
+                source,
+                job_id=job_id,
+                job_root=job_root,
+                manifest=manifest,
+                corpus_package=corpus_package,
+                skip_corpus_paths=corpus_matches,
             )
         else:
             artifacts = _process_regular_file(
@@ -901,10 +926,25 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 relative_path=relative_path,
             )
 
-        if not artifacts:
+        if not artifacts and corpus_package is None:
             raise ValueError("source contained no ingestible artifacts")
 
+        # Only after every corpus member has been hashed and verified do we
+        # mutate older flattened ingest rows. A corrupt package therefore
+        # cannot rewrite prior state from its manifest alone.
+        corpus_reconciliation = (
+            reprocess_existing(STORE, corpus_package)
+            if corpus_package is not None
+            else None
+        )
+
         disposition, summary = _summarize_artifacts(artifacts)
+        if corpus_package is not None:
+            summary["corpus"] = {
+                **package_summary(corpus_package),
+                "matched_existing_paths": len(corpus_matches),
+                "reconciliation": corpus_reconciliation,
+            }
 
         _assert_source_unchanged(source, source_signature, "artifact staging")
         archive_dir = SOURCE_ARCHIVE_DIR / job_id
@@ -918,10 +958,11 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8"
             )
 
+        corpus_only = corpus_package is not None and not artifacts
         STORE.finish_job(
             job_id,
-            status="STAGED",
-            disposition=disposition,
+            status="APPROVED" if corpus_only else "STAGED",
+            disposition="CORPUS_RECONCILED" if corpus_only else disposition,
             summary={
                 **summary,
                 "source_archive": str(archive_target),
@@ -935,8 +976,17 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 },
             },
         )
-        auto_resolve_job(STORE, job_id)
-        return {"deduplicated": False, "job": STORE.get_job(job_id)}
+        if artifacts:
+            auto_resolve_job(STORE, job_id)
+        if corpus_reconciliation is not None:
+            for affected_job_id in corpus_reconciliation.get("affected_job_ids") or []:
+                if affected_job_id != job_id:
+                    auto_resolve_job(STORE, affected_job_id)
+        return {
+            "deduplicated": False,
+            "job": STORE.get_job(job_id),
+            "corpus": summary.get("corpus"),
+        }
     except Exception as exc:
         STORE.finish_job(
             job_id,
@@ -1161,7 +1211,7 @@ class Handler(BaseHTTPRequestHandler):
                     "queue": STORE.queue_counts(),
                     "drop_dir": str(DROP_DIR),
                     "staging_dir": str(STAGE_DIR),
-                    "mode": "STAGE_ONLY",
+                    "mode": "AUTO_WITH_EXCEPTIONS",
                     "limits": ingest_limits(),
                 },
             )

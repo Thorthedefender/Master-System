@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import shutil
 from http import HTTPStatus
+from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
@@ -165,6 +167,59 @@ class Handler(runtime.Handler):
                 )
                 return
             self._send(HTTPStatus.OK, {"ok": True, "promotion": envelope})
+            return
+
+        if (
+            len(parts) == 5
+            and parts[:3] == ["api", "ingest", "artifacts"]
+            and parts[4] == "preview"
+        ):
+            artifact = REVIEW.get_artifact(parts[3])
+            if not artifact:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "artifact_not_found"},
+                )
+                return
+            media_type = str(artifact.get("media_type") or "")
+            if not media_type.startswith("image/"):
+                self._send(
+                    HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                    {"ok": False, "error": "preview_not_supported_for_media_type"},
+                )
+                return
+            staged_path = artifact.get("staged_path")
+            if not staged_path:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "staged_artifact_not_available"},
+                )
+                return
+            try:
+                stage_root = runtime.STAGE_DIR.resolve()
+                preview_path = Path(str(staged_path)).resolve()
+                preview_path.relative_to(stage_root)
+            except (OSError, ValueError):
+                self._send(
+                    HTTPStatus.FORBIDDEN,
+                    {"ok": False, "error": "unsafe_preview_path"},
+                )
+                return
+            if not preview_path.is_file():
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "staged_artifact_not_available"},
+                )
+                return
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", media_type)
+            self.send_header("Content-Length", str(preview_path.stat().st_size))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Disposition", "inline")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
+            with preview_path.open("rb") as source:
+                shutil.copyfileobj(source, self.wfile, length=1024 * 1024)
             return
 
         if len(parts) == 4 and parts[:3] == ["api", "ingest", "artifacts"]:

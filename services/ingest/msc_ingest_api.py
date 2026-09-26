@@ -577,7 +577,7 @@ def main() -> None:
     server.daemon_threads = True
     server.timeout = 1
     print(
-        f"MSC Ingest Node 0.4 listening on http://{runtime.HOST}:{runtime.PORT} "
+        f"MSC Ingest Node 0.5 listening on http://{runtime.HOST}:{runtime.PORT} "
         f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} upload=enabled review=enabled delivery=enabled",
         flush=True,
     )

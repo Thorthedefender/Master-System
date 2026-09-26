@@ -462,9 +462,12 @@ def _capture_ingest_sources_async(route: str, payload: dict) -> None:
                     _learning_register_job(job)
                 corpus = payload.get("corpus") if isinstance(payload.get("corpus"), dict) else {}
                 reconciliation = corpus.get("reconciliation") if isinstance(corpus.get("reconciliation"), dict) else {}
-                for job_id in reconciliation.get("affected_job_ids") or []:
+                decoder_reprocess = payload.get("decoder_reprocess") if isinstance(payload.get("decoder_reprocess"), dict) else {}
+                affected_ids = set(reconciliation.get("affected_job_ids") or [])
+                affected_ids.update(decoder_reprocess.get("affected_job_ids") or [])
+                for job_id in sorted(str(x) for x in affected_ids if str(x).strip()):
                     status, detail = _json_get(
-                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(str(job_id), safe=""),
+                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
                         timeout=8.0,
                     )
                     if status == 200 and isinstance(detail.get("job"), dict):

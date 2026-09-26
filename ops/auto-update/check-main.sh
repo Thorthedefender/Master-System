@@ -97,11 +97,18 @@ if [[ -n "$(git_root status --porcelain)" ]]; then
   exit 3
 fi
 
-DEPLOY_SCRIPT="$SCRIPT_DIR/deploy-main.sh"
-[[ -f "$DEPLOY_SCRIPT" ]] || { echo "Deployment script missing: $DEPLOY_SCRIPT" >&2; exit 1; }
-write_state "DEPLOYING" "$LOCAL_SHA" "$APPROVED_SHA" true "Pull safety-net found a newer CI-approved commit and started the shared Linux deployment engine."
+TARGET_DEPLOY_SCRIPT="$(mktemp "$STATE_ROOT/deploy-main.XXXXXX.sh")"
+cleanup_target_engine(){ rm -f "$TARGET_DEPLOY_SCRIPT"; }
+trap cleanup_target_engine EXIT
+if ! git_root show "${APPROVED_SHA}:ops/auto-update/deploy-main.sh" >"$TARGET_DEPLOY_SCRIPT" \
+  || ! bash -n "$TARGET_DEPLOY_SCRIPT"; then
+  write_state "ENGINE_ERROR" "$LOCAL_SHA" "$APPROVED_SHA" false "Unable to load the deployment engine from the CI-approved commit."
+  cat "$STATE_ROOT/update-status.json"
+  exit 5
+fi
+write_state "DEPLOYING" "$LOCAL_SHA" "$APPROVED_SHA" true "Pull safety-net found a newer CI-approved commit and started the approved Linux deployment engine."
 
-if bash "$DEPLOY_SCRIPT" --target-sha "$APPROVED_SHA"; then
+if MSC_DEPLOY_ROOT="$ROOT" bash "$TARGET_DEPLOY_SCRIPT" --target-sha "$APPROVED_SHA"; then
   NEW_SHA="$(git_root rev-parse HEAD)"
   write_state "CURRENT" "$NEW_SHA" "$APPROVED_SHA" true "Pull safety-net deployment completed successfully."
   cat "$STATE_ROOT/update-status.json"

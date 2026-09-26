@@ -48,7 +48,8 @@ class IngestSmokeTests(unittest.TestCase):
                 first_job = n.STORE.get_job(first["processed"][0]["job_id"])
                 assert first_job["artifacts"][0]["person_ref"] == "alice"
                 assert first_job["artifacts"][0]["domain"] == "growth"
-                assert first_job["artifacts"][0]["disposition"] == "AUTO_STAGE"
+                assert first_job["artifacts"][0]["status"] == "APPROVED"
+                assert first_job["artifacts"][0]["disposition"] == "APPROVED_FOR_DOWNSTREAM_IMPORT"
 
                 second = n.scan_drop()
                 assert second["processed"][0]["deduplicated"] is True, second

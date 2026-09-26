@@ -45,6 +45,9 @@ class LearningFabricStore:
                     source_kind TEXT NOT NULL,
                     source_ref TEXT NOT NULL,
                     person_id TEXT,
+                    project_ref TEXT,
+                    evidence_tier TEXT,
+                    source_role TEXT,
                     modality TEXT NOT NULL,
                     content_sha256 TEXT,
                     authorization_scope TEXT NOT NULL,
@@ -54,6 +57,17 @@ class LearningFabricStore:
                     updated_at TEXT NOT NULL,
                     UNIQUE(source_kind, source_ref)
                 );
+                CREATE TABLE IF NOT EXISTS source_people (
+                    source_id TEXT NOT NULL,
+                    person_id TEXT NOT NULL,
+                    relationship TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(source_id, person_id, relationship),
+                    FOREIGN KEY(source_id) REFERENCES sources(source_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_learning_source_people_person
+                    ON source_people(person_id, source_id);
+
                 CREATE TABLE IF NOT EXISTS observations (
                     observation_id TEXT PRIMARY KEY,
                     source_id TEXT NOT NULL,
@@ -84,6 +98,10 @@ class LearningFabricStore:
                     ON observation_reviews(observation_id, created_at DESC);
                 """
             )
+            columns = {row["name"] for row in c.execute("PRAGMA table_info(sources)").fetchall()}
+            for name in ("project_ref", "evidence_tier", "source_role"):
+                if name not in columns:
+                    c.execute(f"ALTER TABLE sources ADD COLUMN {name} TEXT")
 
     @staticmethod
     def _decode_json(raw: str) -> Any:
@@ -92,11 +110,19 @@ class LearningFabricStore:
         except Exception:
             return raw
 
-    def _source_row(self, row: sqlite3.Row | None) -> dict[str, Any] | None:
+    def _source_row(self, row: sqlite3.Row | None, c: sqlite3.Connection | None = None) -> dict[str, Any] | None:
         if row is None:
             return None
         item = dict(row)
         item["metadata"] = self._decode_json(item.pop("metadata_json"))
+        if c is not None:
+            item["related_people"] = [
+                {"person_id": str(x["person_id"]), "relationship": str(x["relationship"])}
+                for x in c.execute(
+                    "SELECT person_id,relationship FROM source_people WHERE source_id=? ORDER BY relationship,person_id",
+                    (item["source_id"],),
+                ).fetchall()
+            ]
         return item
 
     def _observation_row(self, row: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -113,6 +139,10 @@ class LearningFabricStore:
         source_ref: str,
         modality: str,
         person_id: str | None = None,
+        project_ref: str | None = None,
+        evidence_tier: str | None = None,
+        source_role: str | None = None,
+        related_person_ids: list[str] | None = None,
         content_sha256: str | None = None,
         authorization_scope: str = "owner",
         metadata: dict[str, Any] | None = None,
@@ -121,6 +151,15 @@ class LearningFabricStore:
         source_ref = str(source_ref or "").strip()
         modality = str(modality or "").strip().lower()
         authorization_scope = str(authorization_scope or "").strip().lower()
+        person_id = str(person_id or "").strip() or None
+        project_ref = str(project_ref or "").strip() or None
+        evidence_tier = str(evidence_tier or "").strip() or None
+        source_role = str(source_role or "").strip() or None
+        related_people = sorted(set(
+            str(x).strip() for x in (related_person_ids or []) if str(x).strip()
+        ))
+        if person_id and person_id not in related_people:
+            related_people.insert(0, person_id)
         if not source_kind or not source_ref or not modality:
             raise ValueError("source_kind, source_ref, and modality are required")
         if not authorization_scope:
@@ -134,36 +173,49 @@ class LearningFabricStore:
             if existing is not None:
                 c.execute(
                     """
-                    UPDATE sources SET person_id=?, modality=?, content_sha256=?,
-                        authorization_scope=?, metadata_json=?, updated_at=?
+                    UPDATE sources SET person_id=?,project_ref=?,evidence_tier=?,source_role=?,
+                        modality=?, content_sha256=?, authorization_scope=?, metadata_json=?, updated_at=?
                     WHERE source_id=?
                     """,
                     (
-                        person_id, modality, content_sha256, authorization_scope,
+                        person_id, project_ref, evidence_tier, source_role, modality,
+                        content_sha256, authorization_scope,
                         json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
                         ts, existing["source_id"],
                     ),
                 )
+                c.execute("DELETE FROM source_people WHERE source_id=?", (existing["source_id"],))
+                for related in related_people:
+                    c.execute(
+                        "INSERT OR IGNORE INTO source_people(source_id,person_id,relationship,created_at) VALUES(?,?,?,?)",
+                        (existing["source_id"], related, "primary" if related == person_id else "related", ts),
+                    )
                 row = c.execute("SELECT * FROM sources WHERE source_id=?", (existing["source_id"],)).fetchone()
-                return self._source_row(row) or {}
+                return self._source_row(row, c) or {}
             source_id = f"learn-src-{uuid.uuid4().hex}"
             c.execute(
                 """
                 INSERT INTO sources(
-                    source_id,source_kind,source_ref,person_id,modality,
+                    source_id,source_kind,source_ref,person_id,project_ref,evidence_tier,source_role,modality,
                     content_sha256,authorization_scope,status,metadata_json,
                     created_at,updated_at
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
-                    source_id, source_kind, source_ref, person_id, modality,
+                    source_id, source_kind, source_ref, person_id, project_ref, evidence_tier, source_role, modality,
                     content_sha256, authorization_scope, "registered",
                     json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
                     ts, ts,
                 ),
             )
+            for related in related_people:
+                c.execute(
+                    "INSERT OR IGNORE INTO source_people(source_id,person_id,relationship,created_at) VALUES(?,?,?,?)",
+                    (source_id, related, "primary" if related == person_id else "related", ts),
+                )
             row = c.execute("SELECT * FROM sources WHERE source_id=?", (source_id,)).fetchone()
-        return self._source_row(row) or {}
+            result = self._source_row(row, c)
+        return result or {}
 
     def add_observation(
         self,
@@ -251,7 +303,8 @@ class LearningFabricStore:
     def context(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
         sql = """
-            SELECT o.*, s.source_kind, s.source_ref, s.person_id, s.modality,
+            SELECT o.*, s.source_kind, s.source_ref, s.person_id, s.project_ref,
+                   s.evidence_tier, s.source_role, s.modality,
                    s.content_sha256, s.authorization_scope
             FROM observations o
             JOIN sources s ON s.source_id=o.source_id
@@ -265,11 +318,18 @@ class LearningFabricStore:
         args.append(limit)
         with self.connect() as c:
             rows = c.execute(sql, tuple(args)).fetchall()
-        items = []
-        for row in rows:
-            item = dict(row)
-            item["value"] = self._decode_json(item.pop("value_json"))
-            items.append(item)
+            items = []
+            for row in rows:
+                item = dict(row)
+                item["value"] = self._decode_json(item.pop("value_json"))
+                item["related_people"] = [
+                    {"person_id": str(x["person_id"]), "relationship": str(x["relationship"])}
+                    for x in c.execute(
+                        "SELECT person_id,relationship FROM source_people WHERE source_id=? ORDER BY relationship,person_id",
+                        (item["source_id"],),
+                    ).fetchall()
+                ]
+                items.append(item)
         return {
             "ok": True,
             "schema": "MSC-LEARNING-CONTEXT-1.0",
@@ -286,7 +346,7 @@ class LearningFabricStore:
     def state(self, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
         with self.connect() as c:
-            sources = [self._source_row(r) for r in c.execute(
+            sources = [self._source_row(r, c) for r in c.execute(
                 "SELECT * FROM sources ORDER BY updated_at DESC, source_id DESC LIMIT ?", (limit,)
             ).fetchall()]
             observations = [self._observation_row(r) for r in c.execute(
@@ -299,6 +359,7 @@ class LearningFabricStore:
                 "approved": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='approved'").fetchone()[0]),
                 "rejected": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='rejected'").fetchone()[0]),
                 "reviews": int(c.execute("SELECT COUNT(*) FROM observation_reviews").fetchone()[0]),
+                "source_people_links": int(c.execute("SELECT COUNT(*) FROM source_people").fetchone()[0]),
             }
         return {
             "ok": True,
@@ -314,5 +375,7 @@ class LearningFabricStore:
                 "raw_source_bytes_copied": False,
                 "automatic_authoritative_promotion": False,
                 "provenance_required": True,
+                "multi_person_sources_supported": True,
+                "project_and_evidence_tier_preserved": True,
             },
         }

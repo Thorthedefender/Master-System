@@ -58,7 +58,12 @@ def infer_person_ref(relative_path: str, hints: Optional[Mapping[str, Any]] = No
     hints = hints or {}
     explicit = hints.get("person_ref")
     if isinstance(explicit, str) and explicit.strip():
-        return _slug(explicit)
+        # Manifest/API person refs are identifiers, not labels. Preserve their
+        # exact case so they continue to match Human Identity primary keys.
+        person_id = explicit.strip()
+        if len(person_id) > 128 or any(ch in person_id for ch in ("/", "\\", "\x00")):
+            raise ValueError("unsafe explicit person_ref")
+        return person_id
 
     path = PurePosixPath(relative_path.replace("\\", "/"))
     parts = [p for p in path.parts if p not in (".", "..")]

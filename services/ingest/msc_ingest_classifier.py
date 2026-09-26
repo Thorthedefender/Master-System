@@ -196,7 +196,10 @@ def classify_artifact(
     elif domain == "calibration":
         route = "calibration/candidates"
     elif domain == "multimodal":
-        route = f"multimodal/{person_ref or 'unassigned'}"
+        # Raw media is always safe to preserve in the project archive. Semantic
+        # decoding/identity attribution is tracked separately from source-byte
+        # custody and must not force the owner to manually approve each image.
+        route = f"archive/multimodal/{person_ref or 'unassigned'}"
     elif domain in {"growth", "timeline", "knowledge", "person"}:
         route = f"{domain}/{person_ref or 'unassigned'}"
     else:
@@ -216,8 +219,12 @@ def classify_artifact(
             disposition = "REVIEW_REQUIRED"
             reason += "; calibration candidates are never auto-promoted without candidate-only manifest provenance"
     elif domain == "multimodal":
-        disposition = "REVIEW_REQUIRED"
-        reason += "; multimodal semantic extraction and identity attribution remain review-gated"
+        if hints.get("require_review") is True:
+            disposition = "REVIEW_REQUIRED"
+            reason += "; manifest requested review"
+        else:
+            disposition = "AUTO_STAGE"
+            reason += "; raw media auto-archives while semantic decoding remains independently tracked"
     elif domain in {"growth", "timeline", "knowledge", "person"} and not person_ref:
         disposition = "REVIEW_REQUIRED"
         reason += "; person attribution unresolved"

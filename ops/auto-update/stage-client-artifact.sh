@@ -6,7 +6,7 @@ version=""
 artifact_path=""
 sha256_path=""
 signature_path=""
-cache_root="\${MSC_UPDATE_CACHE_DIR:-\${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-cache}"
+cache_root="${MSC_UPDATE_CACHE_DIR:-${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-cache}"
 validate_only=false
 
 usage() {
@@ -19,12 +19,12 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --platform) platform="\${2:-}"; shift 2 ;;
-    --version) version="\${2:-}"; shift 2 ;;
-    --artifact) artifact_path="\${2:-}"; shift 2 ;;
-    --sha256) sha256_path="\${2:-}"; shift 2 ;;
-    --signature) signature_path="\${2:-}"; shift 2 ;;
-    --cache-root) cache_root="\${2:-}"; shift 2 ;;
+    --platform) platform="${2:-}"; shift 2 ;;
+    --version) version="${2:-}"; shift 2 ;;
+    --artifact) artifact_path="${2:-}"; shift 2 ;;
+    --sha256) sha256_path="${2:-}"; shift 2 ;;
+    --signature) signature_path="${2:-}"; shift 2 ;;
+    --cache-root) cache_root="${2:-}"; shift 2 ;;
     --validate-only) validate_only=true; shift ;;
     -h|--help) usage; exit 0 ;;
     *) echo "Unknown argument: $1" >&2; usage >&2; exit 2 ;;
@@ -54,10 +54,10 @@ actual="$(sha256sum "$artifact_path" | awk '{print tolower($1)}')"
 }
 
 size_bytes="$(stat -c '%s' "$artifact_path")"
-canonical_name="MSC-Control-Center-\${version}\${extension}"
-target_dir="\${cache_root%/}/\${platform}"
-target_path="\${target_dir}/\${canonical_name}"
-latest_path="\${target_dir}/latest.json"
+canonical_name="MSC-Control-Center-${version}${extension}"
+target_dir="${cache_root%/}/${platform}"
+target_path="${target_dir}/${canonical_name}"
+latest_path="${target_dir}/latest.json"
 
 if $validate_only; then
   echo "Client artifact staging preflight OK."
@@ -69,8 +69,8 @@ if $validate_only; then
 fi
 
 mkdir -p "$target_dir"
-tmp_artifact="\${target_path}.tmp.$$"
-tmp_metadata="\${latest_path}.tmp.$$"
+tmp_artifact="${target_path}.tmp.$$"
+tmp_metadata="${latest_path}.tmp.$$"
 trap 'rm -f "$tmp_artifact" "$tmp_metadata"' EXIT
 
 cp "$artifact_path" "$tmp_artifact"
@@ -83,7 +83,7 @@ mv -f "$tmp_artifact" "$target_path"
 
 signature_json="null"
 if [[ -n "$signature_path" ]]; then
-  cp "$signature_path" "\${target_dir}/signature.txt"
+  cp "$signature_path" "${target_dir}/signature.txt"
   signature_json='"signature.txt"'
 fi
 
@@ -107,7 +107,7 @@ EOF
 mv -f "$tmp_metadata" "$latest_path"
 chmod 0644 "$target_path" "$latest_path"
 if [[ "$signature_json" != "null" ]]; then
-  chmod 0644 "\${target_dir}/signature.txt"
+  chmod 0644 "${target_dir}/signature.txt"
 fi
 trap - EXIT
 

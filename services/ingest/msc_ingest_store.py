@@ -380,6 +380,7 @@ class IngestStore:
             total = sum(int(row["n"]) for row in rows)
             approved = sum(int(row["n"]) for row in rows if row["status"] == "APPROVED")
             rejected = sum(int(row["n"]) for row in rows if row["status"] == "REJECTED")
+            superseded = sum(int(row["n"]) for row in rows if row["status"] == "SUPERSEDED")
             staged = sum(int(row["n"]) for row in rows if row["status"] == "STAGED")
             review_required = sum(
                 int(row["n"])
@@ -412,6 +413,9 @@ class IngestStore:
             elif approved:
                 status = "APPROVED"
                 disposition = "APPROVED_FOR_DOWNSTREAM_IMPORT"
+            elif superseded and superseded + rejected == total:
+                status = "SUPERSEDED"
+                disposition = "SUPERSEDED_BY_TRUSTED_PACKAGE"
             else:
                 status = "REJECTED"
                 disposition = "REJECTED"
@@ -428,6 +432,7 @@ class IngestStore:
                     "staged_count": staged,
                     "approved_count": approved,
                     "rejected_count": rejected,
+                    "superseded_count": superseded,
                     "review_required_count": review_required,
                     "quarantine_count": quarantine,
                     "auto_stage_count": auto_stage,

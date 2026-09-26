@@ -155,6 +155,23 @@ class IngestUploadTests(unittest.TestCase):
                     relative_path="/absolute.txt",
                 )
 
+    def test_folder_upload_preserves_zero_byte_placeholder_files(self):
+        with tempfile.TemporaryDirectory(prefix="msc-folder-empty-file-") as td:
+            runtime = _Runtime(Path(td))
+            folder_id = begin_folder_upload(runtime, name="project", expected_files=1)["folder_id"]
+            result = receive_folder_file(
+                runtime,
+                io.BytesIO(b""),
+                content_length=0,
+                folder_id=folder_id,
+                relative_path="project/.keep",
+            )
+            self.assertEqual(result["size_bytes"], 0)
+            finalize_folder_upload(runtime, folder_id=folder_id)
+            with zipfile.ZipFile(io.BytesIO(runtime.seen[0][1]), "r") as archive:
+                self.assertEqual(archive.namelist(), ["project/.keep"])
+                self.assertEqual(archive.read("project/.keep"), b"")
+
     def test_empty_or_incomplete_upload_fails_closed(self):
         with tempfile.TemporaryDirectory(prefix="msc-upload-") as td:
             runtime = _Runtime(Path(td))

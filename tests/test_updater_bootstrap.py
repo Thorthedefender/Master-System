@@ -135,6 +135,20 @@ class UpdaterBootstrapTests(unittest.TestCase):
         self.assertEqual(head, self.baseline)
         self.assertIn(f"Deployment root:   {package}", result.stdout)
 
+    def test_incomplete_git_metadata_is_repaired(self):
+        package = self.make_package()
+        subprocess.run(["git", "-C", str(package), "init", "-q"], check=True)
+        self.assertTrue((package / ".git").is_dir())
+
+        result = self.run_bootstrap(package)
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Incomplete Git metadata detected", result.stdout)
+        head = subprocess.check_output(
+            ["git", "-C", str(package), "rev-parse", "HEAD"], text=True
+        ).strip()
+        self.assertEqual(head, self.baseline)
+
     def test_dirty_package_is_rejected_and_partial_git_metadata_removed(self):
         package = self.make_package(dirty=True)
         result = self.run_bootstrap(package)

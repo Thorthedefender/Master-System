@@ -390,8 +390,8 @@ class H(master.H):
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             return self.json(400, {"ok": False, "error": "invalid Content-Length"})
-        if length <= 0:
-            return self.json(400, {"ok": False, "error": "empty request body"})
+        if length < 0:
+            return self.json(400, {"ok": False, "error": "invalid request body length"})
         if length > max_bytes:
             return self.json(413, {"ok": False, "error": "payload too large", "max_bytes": max_bytes})
 

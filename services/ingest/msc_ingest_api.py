@@ -8,7 +8,8 @@ from urllib.parse import parse_qs, urlparse
 import msc_ingest_node as runtime
 from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
 from msc_ingest_people import routing_snapshot
-from msc_ingest_review import IngestReview
+from msc_ingest_preview import PreviewError, render_image_preview
+from msc_ingest_review import IngestReview, normalize_person_ref
 from msc_ingest_upload import (
     UploadError,
     UploadTooLarge,
@@ -55,9 +56,19 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
 
 
 class Handler(runtime.Handler):
-    """v0.4 upload + review + routing inventory + receipt-driven handoff API."""
+    """v0.5 upload + bulk review + previews + routing inventory + receipt-driven handoff API."""
 
-    server_version = "MSCIngest/0.4"
+    server_version = "MSCIngest/0.5"
+
+    def _send_bytes(self, status: int, body: bytes, content_type: str) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
 
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
@@ -71,7 +82,7 @@ class Handler(runtime.Handler):
                 {
                     "ok": True,
                     "service": "msc-ingest-node",
-                    "version": "0.4.0",
+                    "version": "0.5.0",
                     "drop_dir": str(runtime.DROP_DIR),
                     "data_dir": str(runtime.DATA_DIR),
                     "queue": runtime.STORE.queue_counts(),
@@ -118,6 +129,30 @@ class Handler(runtime.Handler):
             except ValueError:
                 limit = 5000
             self._send(HTTPStatus.OK, routing_snapshot(runtime.STORE, limit=limit))
+            return
+
+        if path == "/api/ingest/review-queue":
+            try:
+                limit = int(query.get("limit", ["1000"])[0])
+            except ValueError:
+                limit = 1000
+            modality = str(query.get("modality", [""])[0] or "").strip().lower()
+            rows = REVIEW.review_queue(limit=limit)
+            if modality:
+                rows = [
+                    row for row in rows
+                    if str((((row.get("metadata") or {}).get("multimodal") or {}).get("modality") or "")).lower() == modality
+                ]
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-REVIEW-QUEUE-1.0",
+                    "count": len(rows),
+                    "artifacts": rows,
+                    "authoritative_writes": False,
+                },
+            )
             return
 
         if path == "/api/ingest/adapters":
@@ -172,6 +207,30 @@ class Handler(runtime.Handler):
                 )
                 return
             self._send(HTTPStatus.OK, {"ok": True, "promotion": envelope})
+            return
+
+        if (
+            len(parts) == 5
+            and parts[:3] == ["api", "ingest", "artifacts"]
+            and parts[4] == "preview"
+        ):
+            artifact = REVIEW.get_artifact(parts[3])
+            if not artifact:
+                self._send(HTTPStatus.NOT_FOUND, {"ok": False, "error": "artifact_not_found"})
+                return
+            try:
+                edge = int(query.get("max", ["512"])[0])
+                body, content_type = render_image_preview(
+                    artifact,
+                    staging_root=runtime.STAGE_DIR,
+                    max_edge=edge,
+                )
+                self._send_bytes(HTTPStatus.OK, body, content_type)
+            except (TypeError, ValueError, PreviewError) as exc:
+                self._send(
+                    HTTPStatus.UNPROCESSABLE_ENTITY,
+                    {"ok": False, "error": "preview_unavailable", "detail": str(exc)},
+                )
             return
 
         if len(parts) == 4 and parts[:3] == ["api", "ingest", "artifacts"]:
@@ -296,6 +355,89 @@ class Handler(runtime.Handler):
         status = HTTPStatus.OK if result.get("deduplicated") else HTTPStatus.CREATED
         self._send(status, result)
 
+    @staticmethod
+    def _person_route(artifact: dict[str, Any], person_ref: str) -> str:
+        person = normalize_person_ref(person_ref)
+        if not person:
+            raise ValueError("person_ref is required")
+        relative = str(artifact.get("relative_path") or artifact.get("id") or "artifact").replace("\\", "/").strip("/")
+        if not relative:
+            relative = str(artifact.get("id") or "artifact")
+        domain = str(artifact.get("domain") or "").strip().lower()
+        if domain == "multimodal":
+            return f"people/{person}/media/{relative}"
+        current = str(artifact.get("effective_route") or artifact.get("proposed_route") or "").strip("/")
+        if "/unassigned" in current:
+            return current.replace("/unassigned", f"/{person}", 1)
+        if current.endswith("unassigned"):
+            return current[: -len("unassigned")] + person
+        return current or f"people/{person}/artifacts/{relative}"
+
+    def _batch_review(self, body: dict[str, Any]) -> None:
+        raw_ids = body.get("artifact_ids")
+        if not isinstance(raw_ids, list):
+            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "artifact_ids must be a list"})
+            return
+        artifact_ids = list(dict.fromkeys(str(x).strip() for x in raw_ids if str(x).strip()))
+        if not artifact_ids or len(artifact_ids) > 500:
+            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "artifact_ids must contain 1 to 500 unique ids"})
+            return
+
+        action = str(body.get("action") or "").strip().lower()
+        if action not in {"assign", "approve", "reject"}:
+            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "action must be assign, approve, or reject"})
+            return
+        person_ref = body.get("person_ref")
+        if action in {"assign", "approve"} and not str(person_ref or "").strip():
+            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "person_ref is required"})
+            return
+
+        actor = str(body.get("actor") or "control-center")
+        note = str(body.get("note") or "")
+        successes: list[dict[str, Any]] = []
+        failures: list[dict[str, str]] = []
+        for artifact_id in artifact_ids:
+            try:
+                artifact = REVIEW.get_artifact(artifact_id)
+                if not artifact:
+                    raise KeyError("artifact_not_found")
+                if action == "reject":
+                    decision = REVIEW.decide(
+                        artifact_id,
+                        action="reject",
+                        actor=actor,
+                        note=note,
+                    )
+                else:
+                    route = self._person_route(artifact, str(person_ref))
+                    decision = REVIEW.decide(
+                        artifact_id,
+                        action="reroute" if action == "assign" else "approve",
+                        route=route,
+                        person_ref=str(person_ref),
+                        actor=actor,
+                        note=note or ("bulk person assignment" if action == "assign" else "bulk person assignment + approval"),
+                    )
+                successes.append({"artifact_id": artifact_id, "decision": decision})
+            except (KeyError, ValueError) as exc:
+                failures.append({"artifact_id": artifact_id, "error": str(exc)})
+
+        status = HTTPStatus.OK if not failures else HTTPStatus.MULTI_STATUS
+        self._send(
+            status,
+            {
+                "ok": not failures,
+                "schema": "MSC-INGEST-BATCH-REVIEW-1.0",
+                "action": action,
+                "requested": len(artifact_ids),
+                "succeeded": len(successes),
+                "failed": len(failures),
+                "results": successes,
+                "failures": failures,
+                "authoritative_write_performed": False,
+            },
+        )
+
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
         path = parsed.path.rstrip("/") or "/"
@@ -347,6 +489,15 @@ class Handler(runtime.Handler):
                 })
             except ValueError as exc:
                 self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_decryption_source", "detail": str(exc)})
+            return
+
+        if path == "/api/ingest/review/batch":
+            try:
+                body = runtime._json_body(self)
+            except (ValueError, json.JSONDecodeError) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                return
+            self._batch_review(body)
             return
 
         if path == "/api/ingest/folders/begin":

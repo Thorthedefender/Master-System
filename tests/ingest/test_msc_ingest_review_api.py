@@ -110,6 +110,28 @@ class IngestReviewApiTests(unittest.TestCase):
                         "metadata": {"multimodal": {"modality": "image", "extraction": {"status": "metadata_only"}}},
                     }
                 )
+                shared_path = runtime.STAGE_DIR / "ing_api_image" / "routes" / "multimodal" / "unassigned" / "shared.jpg"
+                Image.new("RGB", (640, 480), (120, 80, 40)).save(shared_path, format="JPEG")
+                runtime.STORE.add_artifact(
+                    {
+                        "id": "art_api_shared",
+                        "job_id": "ing_api_image",
+                        "relative_path": "shared.jpg",
+                        "sha256": hashlib.sha256(shared_path.read_bytes()).hexdigest(),
+                        "size_bytes": shared_path.stat().st_size,
+                        "media_type": "image/jpeg",
+                        "artifact_type": "image_media",
+                        "domain": "multimodal",
+                        "person_ref": None,
+                        "confidence": 0.95,
+                        "proposed_route": "multimodal/unassigned",
+                        "disposition": "REVIEW_REQUIRED",
+                        "status": "STAGED",
+                        "staged_path": str(shared_path),
+                        "reason": "image media type detected",
+                        "metadata": {"multimodal": {"modality": "image", "extraction": {"status": "metadata_only"}}},
+                    }
+                )
                 runtime.STORE.finish_job(
                     "ing_api_image",
                     status="STAGED",
@@ -173,8 +195,8 @@ class IngestReviewApiTests(unittest.TestCase):
                     assert len(detail["artifact"]["latest_decision"]["decision_id"]) > 10
 
                     queue = get("/api/ingest/review-queue?modality=image")
-                    assert queue["count"] == 1, queue
-                    assert queue["artifacts"][0]["id"] == "art_api_image", queue
+                    assert queue["count"] == 2, queue
+                    assert {x["id"] for x in queue["artifacts"]} == {"art_api_image", "art_api_shared"}, queue
 
                     preview_status, preview_type, preview_bytes = get_raw("/api/ingest/artifacts/art_api_image/preview?max=240")
                     assert preview_status == 200
@@ -196,6 +218,21 @@ class IngestReviewApiTests(unittest.TestCase):
                     assert image_detail["artifact"]["status"] == "APPROVED", image_detail
                     assert image_detail["artifact"]["effective_person_ref"] == "bob", image_detail
                     assert image_detail["artifact"]["effective_route"].startswith("people/bob/media/"), image_detail
+
+                    archived = post(
+                        "/api/ingest/review/batch",
+                        {
+                            "action": "archive",
+                            "artifact_ids": ["art_api_shared"],
+                            "actor": "control-center-test",
+                        },
+                    )
+                    assert archived["ok"], archived
+                    shared_detail = get("/api/ingest/artifacts/art_api_shared")
+                    assert shared_detail["artifact"]["status"] == "APPROVED", shared_detail
+                    assert shared_detail["artifact"]["effective_person_ref"] is None, shared_detail
+                    assert shared_detail["artifact"]["effective_route"] == "archive/shared.jpg", shared_detail
+
                     queue_after = get("/api/ingest/review-queue?modality=image")
                     assert queue_after["count"] == 0, queue_after
 

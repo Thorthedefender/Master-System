@@ -54,6 +54,17 @@ class LearningFabricStore:
                     updated_at TEXT NOT NULL,
                     UNIQUE(source_kind, source_ref)
                 );
+                CREATE TABLE IF NOT EXISTS source_people (
+                    source_id TEXT NOT NULL,
+                    person_id TEXT NOT NULL,
+                    relationship_kind TEXT NOT NULL DEFAULT 'related',
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(source_id, person_id),
+                    FOREIGN KEY(source_id) REFERENCES sources(source_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_learning_source_people_person
+                    ON source_people(person_id, source_id);
+
                 CREATE TABLE IF NOT EXISTS observations (
                     observation_id TEXT PRIMARY KEY,
                     source_id TEXT NOT NULL,
@@ -116,6 +127,7 @@ class LearningFabricStore:
         content_sha256: str | None = None,
         authorization_scope: str = "owner",
         metadata: dict[str, Any] | None = None,
+        related_person_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         source_kind = str(source_kind or "").strip().lower()
         source_ref = str(source_ref or "").strip()
@@ -125,6 +137,14 @@ class LearningFabricStore:
             raise ValueError("source_kind, source_ref, and modality are required")
         if not authorization_scope:
             raise ValueError("authorization_scope is required")
+        related_people = sorted(set(
+            str(value).strip()
+            for value in (related_person_ids or [])
+            if str(value).strip()
+        ))
+        if person_id and str(person_id).strip() not in related_people:
+            related_people.append(str(person_id).strip())
+            related_people.sort()
         ts = now()
         with self.connect() as c:
             existing = c.execute(
@@ -144,8 +164,16 @@ class LearningFabricStore:
                         ts, existing["source_id"],
                     ),
                 )
+                c.execute("DELETE FROM source_people WHERE source_id=?", (existing["source_id"],))
+                for related_person_id in related_people:
+                    c.execute(
+                        "INSERT INTO source_people(source_id,person_id,relationship_kind,created_at) VALUES(?,?,?,?)",
+                        (existing["source_id"], related_person_id, "primary" if related_person_id == person_id else "related", ts),
+                    )
                 row = c.execute("SELECT * FROM sources WHERE source_id=?", (existing["source_id"],)).fetchone()
-                return self._source_row(row) or {}
+                item = self._source_row(row) or {}
+                item["related_person_ids"] = related_people
+                return item
             source_id = f"learn-src-{uuid.uuid4().hex}"
             c.execute(
                 """
@@ -162,8 +190,15 @@ class LearningFabricStore:
                     ts, ts,
                 ),
             )
+            for related_person_id in related_people:
+                c.execute(
+                    "INSERT INTO source_people(source_id,person_id,relationship_kind,created_at) VALUES(?,?,?,?)",
+                    (source_id, related_person_id, "primary" if related_person_id == person_id else "related", ts),
+                )
             row = c.execute("SELECT * FROM sources WHERE source_id=?", (source_id,)).fetchone()
-        return self._source_row(row) or {}
+        item = self._source_row(row) or {}
+        item["related_person_ids"] = related_people
+        return item
 
     def add_observation(
         self,
@@ -259,17 +294,30 @@ class LearningFabricStore:
         """
         args: list[Any] = []
         if person_id:
-            sql += " AND s.person_id=?"
-            args.append(person_id)
+            sql += """
+                AND (
+                    s.person_id=?
+                    OR EXISTS (
+                        SELECT 1 FROM source_people sp
+                        WHERE sp.source_id=s.source_id AND sp.person_id=?
+                    )
+                )
+            """
+            args.extend([person_id, person_id])
         sql += " ORDER BY o.updated_at DESC, o.observation_id DESC LIMIT ?"
         args.append(limit)
         with self.connect() as c:
             rows = c.execute(sql, tuple(args)).fetchall()
-        items = []
-        for row in rows:
-            item = dict(row)
-            item["value"] = self._decode_json(item.pop("value_json"))
-            items.append(item)
+            items = []
+            for row in rows:
+                item = dict(row)
+                item["value"] = self._decode_json(item.pop("value_json"))
+                people = c.execute(
+                    "SELECT person_id FROM source_people WHERE source_id=? ORDER BY person_id",
+                    (item["source_id"],),
+                ).fetchall()
+                item["related_person_ids"] = [str(person["person_id"]) for person in people]
+                items.append(item)
         return {
             "ok": True,
             "schema": "MSC-LEARNING-CONTEXT-1.0",
@@ -286,9 +334,17 @@ class LearningFabricStore:
     def state(self, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
         with self.connect() as c:
-            sources = [self._source_row(r) for r in c.execute(
+            sources = []
+            for row in c.execute(
                 "SELECT * FROM sources ORDER BY updated_at DESC, source_id DESC LIMIT ?", (limit,)
-            ).fetchall()]
+            ).fetchall():
+                item = self._source_row(row) or {}
+                people = c.execute(
+                    "SELECT person_id FROM source_people WHERE source_id=? ORDER BY person_id",
+                    (item["source_id"],),
+                ).fetchall()
+                item["related_person_ids"] = [str(person["person_id"]) for person in people]
+                sources.append(item)
             observations = [self._observation_row(r) for r in c.execute(
                 "SELECT * FROM observations ORDER BY updated_at DESC, observation_id DESC LIMIT ?", (limit,)
             ).fetchall()]
@@ -314,5 +370,6 @@ class LearningFabricStore:
                 "raw_source_bytes_copied": False,
                 "automatic_authoritative_promotion": False,
                 "provenance_required": True,
+                "multi_person_sources": True,
             },
         }

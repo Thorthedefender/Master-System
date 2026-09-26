@@ -157,6 +157,30 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("_assert_source_unchanged", node)
         self.assertIn("_copy_source_archive_verified", node)
 
+    def test_live_ingest_hotfix_is_streaming_folder_capable_and_actionable(self):
+        manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
+        master = (ROOT / "server_integrated.py").read_text(encoding="utf-8")
+        connector = (ROOT / "services" / "connector" / "msc_secure_connector.py").read_text(encoding="utf-8")
+        ingest_api = (ROOT / "services" / "ingest" / "msc_ingest_api.py").read_text(encoding="utf-8")
+        upload = (ROOT / "services" / "ingest" / "msc_ingest_upload.py").read_text(encoding="utf-8")
+        html = (ROOT / "apps" / "master-system" / "web" / "routes" / "master" / "ingest" / "index.html").read_text(encoding="utf-8")
+        js = (ROOT / "apps" / "master-system" / "web" / "assets" / "ingest.js").read_text(encoding="utf-8")
+
+        self.assertIn("_proxy_stream_post", master)
+        self.assertIn("_proxy_stream_post", connector)
+        self.assertIn("begin_folder_upload", upload)
+        self.assertIn("finalize_folder_upload", upload)
+        self.assertIn("/api/ingest/review-queue", ingest_api)
+        self.assertIn("/api/ingest/review/batch", ingest_api)
+        self.assertIn("/preview", ingest_api)
+        self.assertIn("webkitdirectory", html)
+        self.assertIn("Assign + approve selected", html)
+        self.assertIn("review-queue?limit=1000&modality=image", js)
+        self.assertTrue(manifest["runtime"]["streaming_browser_ingest"])
+        self.assertTrue(manifest["runtime"]["browser_folder_ingest"])
+        self.assertTrue(manifest["runtime"]["staged_image_preview"])
+        self.assertTrue(manifest["runtime"]["bulk_person_review"])
+
     def test_updater_preserves_profile_binding_and_state(self):
         updater = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(encoding="utf-8")
         manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))

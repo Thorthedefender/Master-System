@@ -304,7 +304,7 @@ def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
                     c.execute(
                         """UPDATE artifacts SET relative_path=?,artifact_type=?,domain=?,person_ref=?,confidence=?,proposed_route=?,disposition=?,reason=?,metadata_json=?,updated_at=? WHERE id=?""",
                         (entry["relative_path"], classification.artifact_type, classification.domain, classification.person_ref, classification.confidence,
-                         classification.proposed_route, classification.disposition, classification.reason + "; reconciled from verified corpus manifest",
+                         classification.proposed_route, classification.disposition, classification.reason + "; reconciled from verified corpus package",
                          json.dumps(metadata, sort_keys=True), now, candidate["id"]),
                     )
                 else:

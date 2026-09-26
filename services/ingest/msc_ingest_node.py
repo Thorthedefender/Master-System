@@ -28,7 +28,7 @@ from msc_ingest_corpus import (
     package_summary,
     reprocess_existing,
 )
-from msc_ingest_decoder import decode_image, decoder_status
+from msc_ingest_decoder import decode_image, decoder_status, reprocess_pending_decoders
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
@@ -1011,10 +1011,16 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             for affected_job_id in corpus_reconciliation.get("affected_job_ids") or []:
                 if affected_job_id != job_id:
                     auto_resolve_job(STORE, affected_job_id)
+
+        decoder_reprocess = None
+        if corpus_package is not None and decoder_status().get("configured"):
+            decoder_reprocess = reprocess_pending_decoders(STORE, limit=1000)
+
         return {
             "deduplicated": False,
             "job": STORE.get_job(job_id),
             "corpus": summary.get("corpus"),
+            "decoder_reprocess": decoder_reprocess,
         }
     except Exception as exc:
         STORE.finish_job(

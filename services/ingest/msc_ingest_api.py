@@ -250,6 +250,7 @@ class Handler(runtime.Handler):
 
     def _upload(self, query: dict[str, list[str]]) -> None:
         filename = query.get("filename", [""])[0]
+        relative_path = query.get("relative_path", [""])[0]
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -262,6 +263,7 @@ class Handler(runtime.Handler):
                 self.rfile,
                 content_length=content_length,
                 filename=filename,
+                relative_path=relative_path,
             )
         except UploadTooLarge as exc:
             self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "upload_too_large", "detail": str(exc)})

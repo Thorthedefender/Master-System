@@ -786,8 +786,8 @@ class H(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0") or 0)
         except ValueError:
             return self.send_json(400, {"ok": False, "error": "invalid_content_length"})
-        if length <= 0:
-            return self.send_json(400, {"ok": False, "error": "empty_request_body"})
+        if length < 0:
+            return self.send_json(400, {"ok": False, "error": "invalid_request_body_length"})
         if length > self.server.max_stream_body:
             return self.send_json(413, {"ok": False, "error": "payload_too_large", "max_bytes": self.server.max_stream_body})
 

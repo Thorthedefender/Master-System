@@ -422,6 +422,15 @@ def _capture_ingest_sources_async(route: str, payload: dict) -> None:
                     if status == 200 and isinstance(detail.get("job"), dict):
                         _learning_register_job(detail["job"])
                 return
+            if route == "/api/ingest/decoder/reprocess":
+                for job_id in payload.get("affected_job_ids") or []:
+                    status, detail = _json_get(
+                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(str(job_id), safe=""),
+                        timeout=8.0,
+                    )
+                    if status == 200 and isinstance(detail.get("job"), dict):
+                        _learning_register_job(detail["job"])
+                return
             if route == "/api/ingest/scan":
                 for item in payload.get("processed") or []:
                     if not isinstance(item, dict):

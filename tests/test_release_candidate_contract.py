@@ -16,13 +16,13 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         package_workflow = (ROOT / ".github" / "workflows" / "package-unraid.yml").read_text(encoding="utf-8")
         manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
 
-        self.assertRegex(desktop, r'APP_VERSION\s*=\s*"1\.4\.0"')
+        self.assertRegex(desktop, r'APP_VERSION\s*=\s*"1\.4\.1"')
         self.assertRegex(android, r"versionCode\s+14\b")
         self.assertRegex(android, r"versionName\s+'1\.4\.1'")
-        self.assertIn("MSC-Control-Center-Windows-v1.4.0", windows_workflow)
+        self.assertIn("MSC-Control-Center-Windows-v1.4.1", windows_workflow)
         self.assertIn("MSC-Control-Center-v1.4.1", android_workflow)
         self.assertIn("MSC-Unraid-v1.4.1", package_workflow)
-        self.assertEqual(manifest["desktop"]["version"], "1.4.0")
+        self.assertEqual(manifest["desktop"]["version"], "1.4.1")
         self.assertEqual(manifest["android"]["version"], "1.4.1")
         self.assertEqual(manifest["android"]["version_code"], 14)
         self.assertEqual(manifest["runtime"]["version"], "1.4.1")
@@ -40,6 +40,21 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("/api/connector/meta", android)
         self.assertIn("target is not an MSC Secure Connector", android)
         self.assertIn("https://", android)
+
+    def test_v141_navigation_recovery_contract(self):
+        nav = (ROOT / "apps" / "master-system" / "web" / "assets" / "msc-nav.js").read_text(encoding="utf-8")
+        runtime = (ROOT / "server_runtime.py").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
+
+        self.assertIn("msc-safe-nav-history-v1", nav)
+        self.assertIn('data-msc-back="1"', nav)
+        self.assertNotIn("['/master/control','Control']", nav)
+        self.assertNotIn("['/master/handoff-lab','Handoff']", nav)
+        self.assertIn("_master_route_not_available", runtime)
+        self.assertIn("That route is no longer available.", runtime)
+        self.assertTrue(manifest["runtime"]["primary_navigation_v2"])
+        self.assertTrue(manifest["runtime"]["route_recovery_page"])
+        self.assertEqual(manifest["desktop"]["navigation_recovery"], "primary-nav-safe-back-invalid-route-recovery")
 
     def test_android_update_handoff_is_verified_and_unraid_stageable(self):
         main_activity = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java").read_text(encoding="utf-8")

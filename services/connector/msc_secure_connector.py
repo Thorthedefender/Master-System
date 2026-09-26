@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import hmac
 import json
 import os
@@ -608,6 +609,8 @@ class ConnectorServer(ThreadingHTTPServer):
         self.store = store
         self.master_url = os.environ.get("MSC_CONNECTOR_MASTER_URL", "http://master-system:8000").rstrip("/")
         self.max_proxy_body = max(1_000_000, int(os.environ.get("MSC_CONNECTOR_MAX_PROXY_BODY", "67108864")))
+        self.max_stream_body = max(self.max_proxy_body, int(os.environ.get("MSC_CONNECTOR_MAX_STREAM_BODY", "8589934592")))
+        self.stream_timeout = max(30, int(os.environ.get("MSC_CONNECTOR_STREAM_TIMEOUT_SECONDS", "900")))
         self.force_secure_cookie = os.environ.get("MSC_CONNECTOR_FORCE_SECURE_COOKIE", "").lower() in {"1", "true", "yes"}
         self.edge_token = os.environ.get("MSC_CONNECTOR_EDGE_TOKEN", "")
         self.allow_remote_enrollment = os.environ.get("MSC_CONNECTOR_ALLOW_REMOTE_ENROLLMENT", "false").lower() in {"1", "true", "yes", "on"}
@@ -777,6 +780,74 @@ class H(BaseHTTPRequestHandler):
             return any(path.startswith(prefix) for prefix in self.server.mobile_post_prefixes)
         return False
 
+    def _proxy_stream_post(self, session: dict[str, Any], parsed: Any) -> None:
+        """Stream a large authenticated POST to Master without buffering it at the edge."""
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            return self.send_json(400, {"ok": False, "error": "invalid_content_length"})
+        if length <= 0:
+            return self.send_json(400, {"ok": False, "error": "empty_request_body"})
+        if length > self.server.max_stream_body:
+            return self.send_json(413, {"ok": False, "error": "payload_too_large", "max_bytes": self.server.max_stream_body})
+
+        upstream_url = self.server.master_url + parsed.path + (("?" + parsed.query) if parsed.query else "")
+        target = urllib.parse.urlsplit(upstream_url)
+        if target.scheme not in {"http", "https"} or not target.hostname:
+            return self.send_json(502, {"ok": False, "error": "msc_upstream_invalid"})
+        port = target.port or (443 if target.scheme == "https" else 80)
+        connection_cls = http.client.HTTPSConnection if target.scheme == "https" else http.client.HTTPConnection
+        conn = connection_cls(target.hostname, port, timeout=self.server.stream_timeout)
+        request_target = target.path or "/"
+        if target.query:
+            request_target += "?" + target.query
+        headers = {
+            "User-Agent": self.headers.get("User-Agent", "MSC-Connector/1.0"),
+            "Accept": self.headers.get("Accept", "*/*"),
+            "Content-Type": self.headers.get("Content-Type", "application/octet-stream"),
+            "Content-Length": str(length),
+            "X-MSC-Device-ID": session["device_id"],
+            "X-MSC-Device-Role": session["role"],
+            "X-MSC-Device-Class": session["device_class"],
+            "X-Forwarded-For": self.remote_addr,
+        }
+        if session.get("person_id"):
+            headers["X-MSC-Person-ID"] = session["person_id"]
+
+        remaining = length
+        try:
+            conn.putrequest("POST", request_target, skip_accept_encoding=True)
+            for key, value in headers.items():
+                conn.putheader(key, value)
+            conn.endheaders()
+            while remaining:
+                chunk = self.rfile.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    conn.close()
+                    return self.send_json(400, {"ok": False, "error": "request_body_ended_early"})
+                conn.send(chunk)
+                remaining -= len(chunk)
+            response = conn.getresponse()
+            raw = response.read()
+            status = int(response.status)
+            response_headers = response.headers
+        except Exception as exc:
+            self.server.store._audit("PROXY_UPSTREAM_ERROR", device_id=session["device_id"], remote_addr=self.remote_addr,
+                                     result="error", detail={"method": "POST", "path": parsed.path, "error": str(exc)})
+            return self.send_json(502, {"ok": False, "error": "msc_upstream_unavailable"})
+        finally:
+            conn.close()
+
+        self.send_response(status)
+        blocked = {"connection", "transfer-encoding", "keep-alive", "proxy-authenticate", "proxy-authorization", "upgrade", "content-length"}
+        for key, value in response_headers.items():
+            if key.lower() not in blocked:
+                self.send_header(key, value)
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("X-MSC-Authenticated-Device", session["device_id"])
+        self.end_headers()
+        self.wfile.write(raw)
+
     def proxy(self, session: dict[str, Any]) -> None:
         parsed = urllib.parse.urlsplit(self.path)
         path = parsed.path
@@ -786,6 +857,8 @@ class H(BaseHTTPRequestHandler):
             return self.send_json(403, {"ok": False, "error": "device_role_forbids_action", "role": session["role"]})
         if self.command not in {"GET", "HEAD"} and not self.unsafe_origin_ok():
             return self.send_json(403, {"ok": False, "error": "origin_check_failed"})
+        if self.command == "POST" and path == "/api/ingest/upload":
+            return self._proxy_stream_post(session, parsed)
         try:
             body = self.read_body(self.server.max_proxy_body) if self.command not in {"GET", "HEAD"} else None
         except OverflowError:

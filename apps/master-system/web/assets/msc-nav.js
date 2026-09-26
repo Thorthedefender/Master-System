@@ -13,7 +13,9 @@
     ['/master/ingest','Ingest'],
     ['/master/people','People'],
     ['/master/medical','Medical'],
-    ['/master/generators','Generators'],
+    ['/master/generators','Generators']
+  ];
+  const systemLinks=[
     ['/master/notifications','Notifications'],
     ['/master/updates','Updates'],
     ['/master/remote','Remote'],
@@ -54,12 +56,18 @@
   }
 
   remember();
+  const renderLink=([href,label])=>{
+    const active=current===href || (current==='/msc' && href==='/master/dashboard');
+    return '<a'+(active?' class="active"':'')+' href="'+href+'">'+label+'</a>';
+  };
+  const systemActive=systemLinks.some(([href])=>current===href);
   nav.innerHTML=
     '<a href="#" data-msc-back="1" title="Return to the previous MSC page">← Back</a>'+
-    links.map(([href,label])=>{
-      const active=current===href || (current==='/msc' && href==='/master/dashboard');
-      return '<a'+(active?' class="active"':'')+' href="'+href+'">'+label+'</a>';
-    }).join('');
+    links.map(renderLink).join('')+
+    '<details class="msc-nav-system"'+(systemActive?' open':'')+'>'+
+      '<summary'+(systemActive?' class="active"':'')+'>System</summary>'+
+      '<div class="msc-nav-system-menu">'+systemLinks.map(renderLink).join('')+'</div>'+
+    '</details>';
 
   const back=nav.querySelector('[data-msc-back="1"]');
   if(back)back.addEventListener('click',event=>{event.preventDefault();goBack();});

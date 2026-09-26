@@ -28,7 +28,11 @@
     "unraid_client_cache_staging": true,
     "primary_navigation_v2": true,
     "route_recovery_page": true,
-    "windows_verified_self_update": true
+    "windows_verified_self_update": true,
+    "streaming_browser_ingest": true,
+    "browser_folder_ingest": true,
+    "staged_image_preview": true,
+    "bulk_person_review": true
   },
   "desktop": {
     "name": "MSC Control Center",
@@ -56,6 +60,6 @@
     "owner_promotion_required": true,
     "live_tower_validation_required": true,
     "massive_ingest_after_live_validation": true,
-    "final_automated_gate_set": "v1.4.1-bootstrap-update-generation"
+    "final_automated_gate_set": "v1.4.1-live-ingest-hotfix"
   }
 }

@@ -104,14 +104,14 @@ def _zip_secret(source: Path) -> bytes | None:
     return DECRYPTION_SECRETS.peek(source.name)
 
 
-def preflight_source(source: Path) -> dict[str, Any]:
+def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str, Any]:
     """Inspect one source without hashing, extracting, staging, or writing DB state."""
     if not source.is_file() or source.is_symlink():
         raise ValueError("source must be a regular non-symlink file")
 
     stat_result = source.stat()
     age_seconds = max(0.0, time.time() - stat_result.st_mtime)
-    settled = age_seconds >= SETTLE_SECONDS
+    settled = bool(assume_settled) or age_seconds >= SETTLE_SECONDS
     blockers: list[str] = []
     warnings: list[str] = []
     is_zip = zipfile.is_zipfile(source)
@@ -610,8 +610,9 @@ def _process_regular_file(
     job_id: str,
     job_root: Path,
     manifest: Optional[dict[str, Any]],
+    relative_path: Optional[str] = None,
 ) -> list[dict[str, Any]]:
-    rel = _safe_relative(source.name)
+    rel = _safe_relative(relative_path or source.name)
     work = job_root / ".work" / rel
     with source.open("rb") as stream:
         digest, size, sample = _stream_to_work(stream, work)
@@ -731,12 +732,12 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
     return job_disposition, summary
 
 
-def process_source(source: Path) -> dict[str, Any]:
+def process_source(source: Path, *, assume_settled: bool = False, relative_path: Optional[str] = None) -> dict[str, Any]:
     stat_result = source.stat()
     if not source.is_file():
         raise ValueError("source must be a regular file")
     source_signature = _source_signature(source)
-    preflight = preflight_source(source)
+    preflight = preflight_source(source, assume_settled=assume_settled)
     _assert_source_unchanged(source, source_signature, "preflight")
 
     # Encrypted sources are deduplicated by source bytes even after their
@@ -800,7 +801,11 @@ def process_source(source: Path) -> dict[str, Any]:
             )
         else:
             artifacts = _process_regular_file(
-                source, job_id=job_id, job_root=job_root, manifest=manifest
+                source,
+                job_id=job_id,
+                job_root=job_root,
+                manifest=manifest,
+                relative_path=relative_path,
             )
 
         if not artifacts:

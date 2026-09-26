@@ -365,16 +365,26 @@ def _learning_register_job(job: dict) -> int:
         metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
         multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
+        corpus = metadata.get("corpus") if isinstance(metadata.get("corpus"), dict) else {}
+        decoder = metadata.get("decoder") if isinstance(metadata.get("decoder"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
+        related = metadata.get("related_person_refs")
+        if not isinstance(related, list):
+            related = decoder.get("related_person_refs") if isinstance(decoder.get("related_person_refs"), list) else []
         LEARNING_STORE.register_source(
             source_kind="ingest_artifact",
             source_ref=artifact_id,
             modality=modality,
             person_id=artifact.get("person_ref"),
+            project_ref=corpus.get("project_ref"),
+            evidence_tier=corpus.get("source_tier"),
+            source_role=corpus.get("artifact_class"),
+            related_person_ids=[str(x) for x in related if str(x).strip()],
             content_sha256=artifact.get("sha256"),
             authorization_scope="owner",
             metadata={
                 "job_id": job_id or artifact.get("job_id"),
+                "source_project": job.get("source_project"),
                 "relative_path": artifact.get("relative_path"),
                 "domain": artifact.get("domain"),
                 "artifact_type": artifact.get("artifact_type"),
@@ -387,6 +397,8 @@ def _learning_register_job(job: dict) -> int:
                 "planned_features": extraction.get("planned_features") or [],
                 "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
                 "identity_link_status": "unverified" if artifact.get("person_ref") else "unassigned",
+                "corpus": corpus,
+                "decoder": decoder,
             },
         )
         registered += 1
@@ -400,6 +412,15 @@ def _capture_ingest_sources_async(route: str, payload: dict) -> None:
                 job = payload.get("job")
                 if isinstance(job, dict):
                     _learning_register_job(job)
+                corpus = payload.get("corpus") if isinstance(payload.get("corpus"), dict) else {}
+                reconciliation = corpus.get("reconciliation") if isinstance(corpus.get("reconciliation"), dict) else {}
+                for job_id in reconciliation.get("affected_job_ids") or []:
+                    status, detail = _json_get(
+                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(str(job_id), safe=""),
+                        timeout=8.0,
+                    )
+                    if status == 200 and isinstance(detail.get("job"), dict):
+                        _learning_register_job(detail["job"])
                 return
             if route == "/api/ingest/scan":
                 for item in payload.get("processed") or []:
@@ -844,6 +865,10 @@ class H(cognitive.H):
                     source_ref=body.get("source_ref"),
                     modality=body.get("modality"),
                     person_id=body.get("person_id"),
+                    project_ref=body.get("project_ref"),
+                    evidence_tier=body.get("evidence_tier"),
+                    source_role=body.get("source_role"),
+                    related_person_ids=body.get("related_person_ids") if isinstance(body.get("related_person_ids"), list) else [],
                     content_sha256=body.get("content_sha256"),
                     authorization_scope=body.get("authorization_scope") or "owner",
                     metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},

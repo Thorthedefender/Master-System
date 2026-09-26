@@ -593,6 +593,31 @@ def _record_staged_artifact(
     artifact_metadata["multimodal"] = multimodal
 
     artifact_id = "art_" + uuid.uuid4().hex
+    if multimodal["modality"] == "image":
+        prior_decoder = artifact_metadata.get("decoder") if isinstance(artifact_metadata.get("decoder"), dict) else {}
+        if not str(prior_decoder.get("status") or "").startswith("linked_prior"):
+            corpus_meta = artifact_metadata.get("corpus") if isinstance(artifact_metadata.get("corpus"), dict) else {}
+            decoder = decode_image(
+                target,
+                artifact_id=artifact_id,
+                relative_path=relative_path,
+                sha256=sha256,
+                media_type=classification.media_type,
+                context={
+                    "project_ref": corpus_meta.get("project_ref"),
+                    "artifact_class": corpus_meta.get("artifact_class"),
+                    "era": corpus_meta.get("era"),
+                    "source_tier": corpus_meta.get("source_tier"),
+                    "canonical_decode_refs": prior_decoder.get("canonical_decode_refs") or [],
+                },
+            )
+            artifact_metadata["decoder"] = decoder
+            artifact_metadata["related_person_refs"] = decoder.get("related_person_refs") or []
+        else:
+            artifact_metadata["related_person_refs"] = prior_decoder.get("related_person_refs") or []
+
+    decoder_meta = artifact_metadata.get("decoder") if isinstance(artifact_metadata.get("decoder"), dict) else {}
+    resolved_person = decoder_meta.get("primary_person_ref") or classification.person_ref
     artifact = {
         "id": artifact_id,
         "job_id": job_id,
@@ -602,7 +627,7 @@ def _record_staged_artifact(
         "media_type": classification.media_type,
         "artifact_type": classification.artifact_type,
         "domain": classification.domain,
-        "person_ref": classification.person_ref,
+        "person_ref": resolved_person,
         "confidence": classification.confidence,
         "proposed_route": classification.proposed_route,
         "disposition": classification.disposition,

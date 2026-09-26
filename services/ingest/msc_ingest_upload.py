@@ -22,9 +22,12 @@ _FOLDER_ID = re.compile(r"^fld_[0-9a-f]{32}$")
 
 
 def _safe_relative_path(value: str) -> str:
-    raw = str(value or "").strip().replace("\\", "/").strip("/")
+    supplied = str(value or "").strip().replace("\\", "/")
+    if not supplied or supplied.startswith("/") or re.match(r"^[A-Za-z]:/", supplied):
+        raise UploadError("relative path is required")
+    raw = supplied.strip("/")
     path = PurePosixPath(raw)
-    if not raw or path.is_absolute():
+    if path.is_absolute():
         raise UploadError("relative path is required")
     parts: list[str] = []
     for part in path.parts:
@@ -231,7 +234,7 @@ def receive_upload(
     process_source keeps the immutable source archive and staged artifacts.
     """
     safe_name = _safe_filename(filename)
-    max_bytes = int(os.getenv("MSC_INGEST_MAX_UPLOAD_BYTES", str(runtime.MAX_FILE_BYTES)))
+    max_bytes = int(os.getenv("MSC_INGEST_BROWSER_UPLOAD_MAX_BYTES", os.getenv("MSC_INGEST_MAX_UPLOAD_BYTES", str(runtime.MAX_FILE_BYTES))))
     if content_length <= 0:
         raise UploadError("empty upload")
     if content_length > max_bytes:

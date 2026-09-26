@@ -589,6 +589,7 @@ def _record_staged_artifact(
     artifact_metadata = dict(metadata or {})
     if corpus_entry is not None and corpus_package is not None:
         artifact_metadata.update(entry_metadata(corpus_entry, corpus_package))
+        artifact_metadata.setdefault("corpus", {})["manifest_sha_verified"] = True
     artifact_metadata["multimodal"] = multimodal
 
     artifact_id = "art_" + uuid.uuid4().hex

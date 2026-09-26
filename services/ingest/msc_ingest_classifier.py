@@ -205,8 +205,14 @@ def classify_artifact(
         disposition = "REVIEW_REQUIRED"
         reason += "; multimodal semantic extraction and identity attribution remain review-gated"
     elif domain in {"growth", "timeline", "knowledge", "person"} and not person_ref:
-        disposition = "REVIEW_REQUIRED"
-        reason += "; person attribution unresolved"
+        related = hints.get("related_person_refs")
+        project_scoped = bool(hints.get("project_scoped"))
+        if domain in {"knowledge", "timeline"} and project_scoped and isinstance(related, list):
+            disposition = "AUTO_STAGE"
+            reason += "; trusted project-scoped provenance supplies related-person context"
+        else:
+            disposition = "REVIEW_REQUIRED"
+            reason += "; person attribution unresolved"
     elif domain == "unclassified":
         disposition = "QUARANTINE"
     elif hints.get("require_review") is True:

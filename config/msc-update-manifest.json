@@ -27,15 +27,20 @@
     "android_verified_install_flow": true,
     "unraid_client_cache_staging": true,
     "primary_navigation_v2": true,
-    "route_recovery_page": true
+    "route_recovery_page": true,
+    "windows_verified_self_update": true
   },
   "desktop": {
     "name": "MSC Control Center",
     "version": "1.4.1",
     "platform": "windows-x64",
-    "update_mode": "prompted-native-update",
-    "status": "v1.4.1-navigation-recovery",
-    "navigation_recovery": "primary-nav-safe-back-invalid-route-recovery"
+    "update_mode": "verified-download-confirmed-self-replacement",
+    "status": "v1.4.1-navigation-and-self-update",
+    "navigation_recovery": "primary-nav-safe-back-invalid-route-recovery",
+    "verified_download": true,
+    "local_sha256_verification": true,
+    "confirmed_restart_replacement": true,
+    "previous_exe_backup": true
   },
   "android": {
     "name": "MSC Control Center",
@@ -51,6 +56,6 @@
     "owner_promotion_required": true,
     "live_tower_validation_required": true,
     "massive_ingest_after_live_validation": true,
-    "final_automated_gate_set": "v1.4.1-android-update-fix"
+    "final_automated_gate_set": "v1.4.1-bootstrap-update-generation"
   }
 }

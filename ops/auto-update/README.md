@@ -74,6 +74,21 @@ Recommended repository variables:
 
 Keep `MSC_AUTO_DEPLOY_ENABLED` and `MSC_STAGE_CLIENT_UPDATES` unset/false until the self-hosted runner and live compose path are confirmed.
 
+For the live Unraid/Tower lane, use the `msc-unraid-deploy` self-hosted runner. The relevant repository variables are:
+
+| Variable | Purpose |
+| --- | --- |
+| `MSC_UNRAID_AUTO_DEPLOY_ENABLED` | Allows the CI-approved runtime commit to deploy to Tower after the Unraid runner is proven. |
+| `MSC_UNRAID_DEPLOY_ROOT` | Git-backed MSC deployment root on Tower. |
+| `MSC_UNRAID_DEPLOY_COMPOSE_FILE` | Usually `deploy/unraid/compose.yml` under that root. |
+| `MSC_UNRAID_DEPLOY_ENV_FILE` | Host-local untracked `deploy/unraid/.env`. |
+| `MSC_UNRAID_UPDATE_STATE_DIR` | Usually `${MSC_DATA_ROOT}/update-state`. |
+| `MSC_UNRAID_STAGE_CLIENT_UPDATES` | Allows verified Windows/Android artifacts to be staged into Tower's update cache. |
+| `MSC_UNRAID_DATA_ROOT` | Usually `/mnt/user/appdata/msc`; optional when the deployment default is correct. |
+| `MSC_UNRAID_UPDATE_CACHE_DIR` | Optional explicit cache override; defaults to `${MSC_DATA_ROOT}/update-cache`. |
+
+These switches are intentionally separate: runtime deployment and native-client artifact staging can be enabled/tested independently.
+
 ## One-time pull-safety-net setup
 
 After the current MSC tree is synchronized on the Windows machine, install the scheduled checker from PowerShell:

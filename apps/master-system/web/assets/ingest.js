@@ -242,6 +242,7 @@
     const hasPerson = Boolean(personSelect.value);
     $('review-assign').disabled = state.mode !== 'live' || !selected || !hasPerson;
     $('review-approve').disabled = state.mode !== 'live' || !selected || !hasPerson;
+    $('review-archive').disabled = state.mode !== 'live' || !selected;
     $('review-reject').disabled = state.mode !== 'live' || !selected;
     $('review-select-page').disabled = !rows.length;
     $('review-clear').disabled = !selected;
@@ -287,9 +288,9 @@
     const person = $('review-person').value;
     const ids = [...state.reviewSelected];
     if (!ids.length) { setStatus('Select one or more staged images first.'); return; }
-    if (action !== 'reject' && !person) { setStatus('Choose the known person for the selected images first.'); return; }
+    if (!['reject','archive'].includes(action) && !person) { setStatus('Choose the known person for the selected images first.'); return; }
 
-    const label = action === 'approve' ? 'Assigning + approving' : (action === 'reject' ? 'Rejecting' : 'Assigning');
+    const label = action === 'approve' ? 'Assigning + approving' : (action === 'archive' ? 'Approving as shared/archive' : (action === 'reject' ? 'Rejecting' : 'Assigning'));
     setStatus(`${label} ${ids.length} image${ids.length===1?'':'s'}…`);
     $('review-assign').disabled = true;
     $('review-approve').disabled = true;
@@ -297,16 +298,16 @@
       const result = await post(`${API}/review/batch`, {
         action,
         artifact_ids: ids,
-        person_ref: action === 'reject' ? null : person,
+        person_ref: ['reject','archive'].includes(action) ? null : person,
         actor: 'control-center',
-        note: action === 'approve' ? 'visual review batch assignment + approval' : (action === 'reject' ? 'visual review batch rejection' : 'visual review batch assignment')
+        note: action === 'approve' ? 'visual review batch assignment + approval' : (action === 'archive' ? 'visual review batch shared/archive approval' : (action === 'reject' ? 'visual review batch rejection' : 'visual review batch assignment'))
       });
       state.reviewSelected.clear();
       await refresh();
       const failed = Number(result.failed || 0);
       setStatus(failed
         ? `Batch finished with ${result.succeeded || 0} succeeded and ${failed} failed. Review the remaining queue.`
-        : `Batch complete · ${result.succeeded || ids.length} ${action === 'approve' ? 'assigned + approved' : (action === 'reject' ? 'rejected' : 'assigned')}.`);
+        : `Batch complete · ${result.succeeded || ids.length} ${action === 'approve' ? 'assigned + approved' : (action === 'archive' ? 'approved as shared/archive' : (action === 'reject' ? 'rejected' : 'assigned'))}.`);
     } catch (error) {
       setStatus(`Batch review failed: ${error.message}`);
       renderReviewWorkbench();
@@ -550,6 +551,7 @@
   $('review-next').onclick=()=>{const max=Math.max(0,Math.ceil(state.reviewQueue.length/state.reviewPageSize)-1);if(state.reviewPage<max){state.reviewPage++;renderReviewWorkbench();window.location.hash='review-workbench';}};
   $('review-assign').onclick=()=>batchReview('assign');
   $('review-approve').onclick=()=>batchReview('approve');
+  $('review-archive').onclick=()=>batchReview('archive');
   $('review-reject').onclick=()=>batchReview('reject');
 
   $('refresh').onclick=()=>refresh();

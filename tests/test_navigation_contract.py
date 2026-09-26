@@ -79,6 +79,37 @@ class CanonicalNavigationContractTests(unittest.TestCase):
         self.assertFalse(any(route.startswith("/master/apps") for route in routes))
         self.assertFalse(any(route.startswith("/master/ai") for route in routes))
 
+    def test_global_navigation_is_primary_surfaces_not_internal_submodules(self):
+        routes = [route for route, _label in self.nav_routes()]
+        hidden_from_global = {
+            "/master/attention",
+            "/master/decision",
+            "/master/homeostasis",
+            "/master/skills",
+            "/master/fabrics",
+            "/master/control",
+            "/master/handoff-lab",
+            "/master/capabilities",
+        }
+        self.assertTrue(hidden_from_global.isdisjoint(routes), f"internal/deprecated routes leaked into global nav: {hidden_from_global & set(routes)}")
+        for route in (
+            "/master/dashboard",
+            "/master/brain",
+            "/master/memory",
+            "/master/world",
+            "/master/learning",
+            "/master/people",
+            "/master/updates",
+        ):
+            self.assertIn(route, routes)
+
+    def test_navigation_has_safe_back_recovery(self):
+        text = NAV_JS.read_text(encoding="utf-8")
+        self.assertIn("msc-safe-nav-history-v1", text)
+        self.assertIn('data-msc-back="1"', text)
+        self.assertIn("ArrowLeft", text)
+        self.assertIn("location.assign(target)", text)
+
 
 if __name__ == "__main__":
     unittest.main()

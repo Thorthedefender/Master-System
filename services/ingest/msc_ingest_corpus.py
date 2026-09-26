@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import re
@@ -91,6 +92,7 @@ def detect_corpus_package(zf: Any) -> Optional[dict[str, Any]]:
             "ellie_side_evidence": _bool(raw.get("ellie_side_evidence")),
             "thor_growth_evidence": _bool(raw.get("thor_growth_evidence")),
             "raw_source": _bool(raw.get("raw_source")),
+            "manifest_member": True,
             "notes": str(raw.get("notes") or "").strip(),
         }
         entries.append(entry)
@@ -111,6 +113,37 @@ def detect_corpus_package(zf: Any) -> Optional[dict[str, Any]]:
             continue
         refs = sorted({rel for rel, text in canonical_text if entry["filename"] in text or entry["relative_path"] in text})
         entry["decoder"] = {"status": "linked_prior_canonical_decode" if refs else "pending_decoder", "canonical_decode_refs": refs}
+
+    # Package manifests/readmes/reports are provenance controls, not project
+    # observations. Keep them auditable and auto-archive them separately.
+    control_entries: list[dict[str, Any]] = []
+    root_prefix = (root + "/").strip("/")
+    raw_prefix_slash = raw_prefix.rstrip("/") + "/"
+    for safe in names:
+        if safe.startswith(raw_prefix_slash):
+            continue
+        if root and not safe.startswith(root_prefix):
+            continue
+        raw_bytes = zf.read(lookup[safe.lower()])
+        control_rel = str(PurePosixPath("_package") / PurePosixPath(safe).relative_to(root)) if root else str(PurePosixPath("_package") / safe)
+        control = {
+            "relative_path": _safe(control_rel),
+            "filename": PurePosixPath(safe).name,
+            "sha256": hashlib.sha256(raw_bytes).hexdigest(),
+            "size_bytes": len(raw_bytes),
+            "artifact_class": "INGEST_PACKAGE_CONTROL",
+            "era": "PACKAGE",
+            "source_tier": "PACKAGE_CONTROL",
+            "event_date": None,
+            "ellie_side_evidence": False,
+            "thor_growth_evidence": False,
+            "raw_source": False,
+            "manifest_member": False,
+            "notes": "self-describing ingest package control/provenance",
+        }
+        control_entries.append(control)
+        by_archive[safe] = control
+        by_sha.setdefault(control["sha256"], []).append(control)
 
     # Duplicate screenshots inherit a prior decode by identical bytes but never gain evidence credit twice.
     for sha, group in by_sha.items():
@@ -136,6 +169,8 @@ def detect_corpus_package(zf: Any) -> Optional[dict[str, Any]]:
         "by_archive": by_archive,
         "by_sha": by_sha,
         "entry_by_rel": entry_by_rel,
+        "control_entries": control_entries,
+        "all_entries": entries + control_entries,
     }
 
 
@@ -152,6 +187,7 @@ def package_summary(package: dict[str, Any]) -> dict[str, Any]:
         "project_name": package["project_name"],
         "project_ref": package["project_ref"],
         "entry_count": len(package["entries"]),
+        "control_entry_count": len(package.get("control_entries") or []),
         "artifact_class_counts": classes,
         "decoder_counts": decoders,
     }
@@ -178,7 +214,8 @@ def entry_metadata(entry: dict[str, Any], package: dict[str, Any]) -> dict[str, 
             "package_version": package["package_version"], "project_name": package["project_name"], "project_ref": package["project_ref"],
             "artifact_class": entry["artifact_class"], "era": entry["era"], "source_tier": entry["source_tier"], "event_date": entry["event_date"],
             "ellie_side_evidence": entry["ellie_side_evidence"], "thor_growth_evidence": entry["thor_growth_evidence"], "raw_source": entry["raw_source"],
-            "notes": entry["notes"], "duplicate": entry.get("duplicate") or {},
+            "notes": entry["notes"], "manifest_member": bool(entry.get("manifest_member")),
+            "duplicate": entry.get("duplicate") or {},
             "provenance_rules": {"duplicate_zero_credit": True, "growth_not_relational_evidence": True, "simulation_not_observation": True, "historical_current_separation": True},
         },
         "decoder": entry.get("decoder") or {},
@@ -246,7 +283,8 @@ def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
             metadata.setdefault("ingest_original_relative_path", candidate["relative_path"])
             metadata.update(entry_metadata(entry, package))
             metadata["corpus"]["match_kind"] = match_kind
-            metadata["corpus"]["manifest_sha_verified"] = True
+            metadata["corpus"]["manifest_sha_verified"] = bool(entry.get("manifest_member"))
+            metadata["corpus"]["package_member_verified"] = True
             now = utc_now()
             staged = candidate.get("status") == "STAGED"
             with store.connect() as c:
@@ -275,4 +313,4 @@ def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
     for job_id in sorted(affected):
         store.reconcile_job(job_id)
     return {"reconciled_artifacts": reconciled, "matched_paths": sorted(matched_paths), "affected_job_ids": sorted(affected),
-            "unmatched_entries": len(package["entries"]) - len(matched_paths)}
+            "unmatched_entries": len(package.get("all_entries") or package["entries"]) - len(matched_paths)}

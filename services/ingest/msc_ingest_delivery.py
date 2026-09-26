@@ -145,9 +145,15 @@ def validate_envelope(envelope: dict[str, Any]) -> tuple[AdapterSpec, list[str]]
         problems.append("staged_path is required")
 
     adapter = select_adapter(envelope)
-    if adapter.adapter_id in {"person-store", "growth-engine", "knowledge-fabric"}:
+    if adapter.adapter_id in {"person-store", "growth-engine"}:
         if not approval.get("effective_person_ref"):
             problems.append(f"{adapter.adapter_id} requires effective_person_ref")
+    if adapter.adapter_id == "knowledge-fabric" and not approval.get("effective_person_ref"):
+        metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
+        related = metadata.get("related_person_refs")
+        package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+        if not (isinstance(related, list) and related) and not package.get("project_scoped"):
+            problems.append("knowledge-fabric requires a primary person or project-scoped related-person provenance")
 
     return adapter, problems
 

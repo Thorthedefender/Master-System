@@ -292,6 +292,7 @@ class IngestReview:
                             "classification_person_ref": raw["person_ref"],
                             "classification_route": raw["proposed_route"],
                             "confidence": raw["confidence"],
+                            "metadata": self.store._row(row).get("metadata", {}),
                         },
                         "approval": {
                             "decision_id": latest["decision_id"],

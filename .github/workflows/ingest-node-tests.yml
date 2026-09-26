@@ -8,6 +8,9 @@ on:
       - msc-next-round-v03
       - msc-next-round-v04
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:

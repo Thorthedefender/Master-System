@@ -258,6 +258,69 @@ class IngestStore:
                 ),
             )
 
+    def supersede_unresolved_by_sha(
+        self,
+        sha256: str,
+        *,
+        winner_artifact_id: str,
+        winner_job_id: str,
+    ) -> list[str]:
+        """Retire older unresolved copies when trusted package provenance arrives.
+
+        This is deliberately narrow: only STAGED REVIEW_REQUIRED/QUARANTINE
+        artifacts with identical bytes in other jobs are superseded. Approved,
+        rejected, or already package-resolved artifacts are never rewritten.
+        """
+        now = utc_now()
+        superseded: list[str] = []
+        affected_jobs: set[str] = set()
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT id, job_id, metadata_json
+                FROM artifacts
+                WHERE sha256=? AND job_id<>? AND status='STAGED'
+                  AND disposition IN ('REVIEW_REQUIRED','QUARANTINE')
+                """,
+                (sha256, winner_job_id),
+            ).fetchall()
+            for row in rows:
+                try:
+                    metadata = json.loads(row["metadata_json"] or "{}")
+                except json.JSONDecodeError:
+                    metadata = {}
+                package = metadata.get("package") if isinstance(metadata, dict) else None
+                if isinstance(package, dict) and package.get("trusted_package_manifest"):
+                    continue
+                c.execute(
+                    """
+                    UPDATE artifacts
+                    SET status='SUPERSEDED',
+                        disposition='SUPERSEDED_BY_TRUSTED_PACKAGE',
+                        reason=reason || '; superseded by trusted package artifact ' || ?,
+                        updated_at=?
+                    WHERE id=?
+                    """,
+                    (winner_artifact_id, now, row["id"]),
+                )
+                superseded.append(str(row["id"]))
+                affected_jobs.add(str(row["job_id"]))
+
+        for artifact_id in superseded:
+            self.event(
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_SUPERSEDED",
+                detail={
+                    "winner_artifact_id": winner_artifact_id,
+                    "winner_job_id": winner_job_id,
+                    "sha256": sha256,
+                    "reason": "trusted package supplied stronger provenance for identical bytes",
+                },
+            )
+        for job_id in affected_jobs:
+            self.reconcile_job(job_id)
+        return superseded
+
     def finish_job(
         self,
         job_id: str,
@@ -317,6 +380,7 @@ class IngestStore:
             total = sum(int(row["n"]) for row in rows)
             approved = sum(int(row["n"]) for row in rows if row["status"] == "APPROVED")
             rejected = sum(int(row["n"]) for row in rows if row["status"] == "REJECTED")
+            superseded = sum(int(row["n"]) for row in rows if row["status"] == "SUPERSEDED")
             staged = sum(int(row["n"]) for row in rows if row["status"] == "STAGED")
             review_required = sum(
                 int(row["n"])
@@ -349,6 +413,9 @@ class IngestStore:
             elif approved:
                 status = "APPROVED"
                 disposition = "APPROVED_FOR_DOWNSTREAM_IMPORT"
+            elif superseded and superseded + rejected == total:
+                status = "SUPERSEDED"
+                disposition = "SUPERSEDED_BY_TRUSTED_PACKAGE"
             else:
                 status = "REJECTED"
                 disposition = "REJECTED"
@@ -365,6 +432,7 @@ class IngestStore:
                     "staged_count": staged,
                     "approved_count": approved,
                     "rejected_count": rejected,
+                    "superseded_count": superseded,
                     "review_required_count": review_required,
                     "quarantine_count": quarantine,
                     "auto_stage_count": auto_stage,

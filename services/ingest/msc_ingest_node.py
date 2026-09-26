@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
+from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
@@ -463,6 +464,16 @@ def _read_zip_manifest(source: Path) -> Optional[dict[str, Any]]:
                     return parse_manifest_bytes(zf.read(info))
                 except (RuntimeError, pyzipper.BadZipFile) as exc:
                     raise ValueError("encrypted ingest manifest could not be decrypted with the supplied passphrase") from exc
+
+        # Curated project export packages may carry richer provenance manifests
+        # than the generic _msc_ingest.json schema. Translate known package
+        # formats into the same internal manifest contract.
+        try:
+            packaged = parse_learning_thor_package(zf)
+        except (RuntimeError, pyzipper.BadZipFile) as exc:
+            raise ValueError("packaged ingest manifest could not be read") from exc
+        if packaged:
+            return packaged
     return None
 
 
@@ -531,6 +542,7 @@ def _record_staged_artifact(
     metadata: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     hints = _manifest_hints(manifest, relative_path)
+    verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
 
     # Resume an interrupted job without duplicating already verified artifacts.
@@ -567,6 +579,18 @@ def _record_staged_artifact(
     )
     artifact_metadata = dict(metadata or {})
     artifact_metadata["multimodal"] = multimodal
+    if hints:
+        package_keys = (
+            "trusted_package_manifest", "package_version", "project_relative_path",
+            "era", "artifact_class", "source_tier", "ellie_side_evidence",
+            "thor_growth_evidence", "raw_source", "related_person_refs",
+            "evidence_credit", "duplicate_group_size", "duplicate_paths", "notes",
+            "canonical_reference_paths", "canonical_decode_available", "project_scoped",
+        )
+        package_metadata = {key: hints.get(key) for key in package_keys if key in hints}
+        if package_metadata:
+            artifact_metadata["package"] = package_metadata
+            artifact_metadata["related_person_refs"] = list(hints.get("related_person_refs") or [])
 
     artifact_id = "art_" + uuid.uuid4().hex
     artifact = {
@@ -588,6 +612,13 @@ def _record_staged_artifact(
         "metadata": artifact_metadata,
     }
     STORE.add_artifact(artifact)
+    superseded = []
+    if hints.get("trusted_package_manifest"):
+        superseded = STORE.supersede_unresolved_by_sha(
+            sha256,
+            winner_artifact_id=artifact_id,
+            winner_job_id=job_id,
+        )
     STORE.event(
         job_id=job_id,
         artifact_id=artifact_id,
@@ -600,6 +631,11 @@ def _record_staged_artifact(
             "disposition": classification.disposition,
             "modality": multimodal["modality"],
             "extraction_status": multimodal["extraction"]["status"],
+            "trusted_package_manifest": bool(hints.get("trusted_package_manifest")),
+            "artifact_class": hints.get("artifact_class"),
+            "related_person_refs": list(hints.get("related_person_refs") or []),
+            "canonical_decode_available": bool(hints.get("canonical_decode_available")),
+            "superseded_prior_artifacts": superseded,
         },
     )
     return artifact
@@ -663,6 +699,13 @@ def _process_zip(
 
             rel = _safe_relative(info.filename)
             if rel.lower() in MANIFEST_NAMES:
+                continue
+            package_manifest_member = (
+                ((manifest or {}).get("package") or {}).get("manifest_member")
+                if isinstance((manifest or {}).get("package"), dict)
+                else None
+            )
+            if package_manifest_member and rel == package_manifest_member:
                 continue
             encrypted_member = bool(info.flag_bits & 0x1)
             if encrypted_member:
@@ -1113,7 +1156,7 @@ class Handler(BaseHTTPRequestHandler):
                     "queue": STORE.queue_counts(),
                     "drop_dir": str(DROP_DIR),
                     "staging_dir": str(STAGE_DIR),
-                    "mode": "STAGE_ONLY",
+                    "mode": "AUTOMATIC_WITH_EXCEPTION_REVIEW",
                     "limits": ingest_limits(),
                 },
             )

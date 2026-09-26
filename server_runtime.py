@@ -366,11 +366,16 @@ def _learning_register_job(job: dict) -> int:
         multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
+        package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+        related_people = metadata.get("related_person_refs")
+        if not isinstance(related_people, list):
+            related_people = package.get("related_person_refs") if isinstance(package.get("related_person_refs"), list) else []
         LEARNING_STORE.register_source(
             source_kind="ingest_artifact",
             source_ref=artifact_id,
             modality=modality,
             person_id=artifact.get("person_ref"),
+            related_person_ids=related_people,
             content_sha256=artifact.get("sha256"),
             authorization_scope="owner",
             metadata={
@@ -386,7 +391,13 @@ def _learning_register_job(job: dict) -> int:
                 "model_required": extraction.get("model_required"),
                 "planned_features": extraction.get("planned_features") or [],
                 "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
-                "identity_link_status": "unverified" if artifact.get("person_ref") else "unassigned",
+                "identity_link_status": (
+                    "unverified" if artifact.get("person_ref")
+                    else "multi_person" if related_people
+                    else "unassigned"
+                ),
+                "related_person_ids": related_people,
+                "package": package,
             },
         )
         registered += 1
@@ -847,6 +858,7 @@ class H(cognitive.H):
                     content_sha256=body.get("content_sha256"),
                     authorization_scope=body.get("authorization_scope") or "owner",
                     metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    related_person_ids=body.get("related_person_ids") if isinstance(body.get("related_person_ids"), list) else [],
                 )
                 return self.json(201, {"ok": True, "source": source})
             if route == "/api/learning/observations":

@@ -1,0 +1,60 @@
+import os
+import sys
+import unittest
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+INGEST_DIR = REPO_ROOT / "services" / "ingest"
+sys.path.insert(0, str(INGEST_DIR))
+
+from msc_ingest_classifier import classify_artifact
+from msc_ingest_package import parse_learning_thor_package
+
+
+class LearningThorExternalCorpusTests(unittest.TestCase):
+    @unittest.skipUnless(
+        os.environ.get("MSC_LT_REGRESSION_ZIP"),
+        "set MSC_LT_REGRESSION_ZIP to run the private Learning Thor golden corpus",
+    )
+    def test_real_package_is_fully_manifest_routable(self):
+        path = Path(os.environ["MSC_LT_REGRESSION_ZIP"])
+        self.assertTrue(path.is_file(), path)
+        with zipfile.ZipFile(path, "r") as zf:
+            manifest = parse_learning_thor_package(zf)
+
+        self.assertIsNotNone(manifest)
+        package = manifest["package"]
+        self.assertEqual(package["version"], "MSC-LT-INGEST-1.0")
+        self.assertEqual(package["raw_project_file_count"], 452)
+        self.assertEqual(package["raw_screenshot_count"], 299)
+
+        artifacts = [
+            item for item in manifest["artifacts"]
+            if item.get("artifact_class") != "PACKAGE_CONTROL"
+        ]
+        self.assertEqual(len(artifacts), 452)
+        classes = Counter(item.get("artifact_class") for item in artifacts)
+        self.assertEqual(classes["RAW_SCREENSHOT"], 299)
+
+        unresolved = []
+        canonical_screenshots = 0
+        for item in artifacts:
+            classification = classify_artifact(item["path"], hints=item)
+            if classification.disposition != "AUTO_STAGE":
+                unresolved.append((item["path"], classification.disposition, classification.reason))
+            if item.get("artifact_class") == "RAW_SCREENSHOT" and item.get("canonical_decode_available"):
+                canonical_screenshots += 1
+
+        self.assertEqual(unresolved, [])
+        self.assertGreaterEqual(
+            canonical_screenshots,
+            250,
+            "real corpus should recover the large majority of historical screenshot decode references",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

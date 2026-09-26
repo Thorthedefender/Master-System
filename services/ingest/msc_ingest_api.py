@@ -9,7 +9,14 @@ import msc_ingest_node as runtime
 from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
 from msc_ingest_people import routing_snapshot
 from msc_ingest_review import IngestReview
-from msc_ingest_upload import UploadError, UploadTooLarge, receive_upload
+from msc_ingest_upload import (
+    UploadError,
+    UploadTooLarge,
+    begin_folder_upload,
+    finalize_folder_upload,
+    receive_folder_file,
+    receive_upload,
+)
 
 
 REVIEW = IngestReview(runtime.STORE)
@@ -250,6 +257,8 @@ class Handler(runtime.Handler):
 
     def _upload(self, query: dict[str, list[str]]) -> None:
         filename = query.get("filename", [""])[0]
+        folder_id = query.get("folder_id", [None])[0]
+        relative_path = query.get("relative_path", [None])[0]
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -257,12 +266,23 @@ class Handler(runtime.Handler):
             return
 
         try:
-            result = receive_upload(
-                runtime,
-                self.rfile,
-                content_length=content_length,
-                filename=filename,
-            )
+            if folder_id:
+                if not relative_path:
+                    raise UploadError("relative_path is required for folder upload")
+                result = receive_folder_file(
+                    runtime,
+                    self.rfile,
+                    content_length=content_length,
+                    folder_id=folder_id,
+                    relative_path=relative_path,
+                )
+            else:
+                result = receive_upload(
+                    runtime,
+                    self.rfile,
+                    content_length=content_length,
+                    filename=filename,
+                )
         except UploadTooLarge as exc:
             self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "upload_too_large", "detail": str(exc)})
             return
@@ -273,7 +293,8 @@ class Handler(runtime.Handler):
             self._send(HTTPStatus.UNPROCESSABLE_ENTITY, {"ok": False, "error": "ingest_upload_failed", "detail": str(exc)})
             return
 
-        self._send(HTTPStatus.OK if result.get("deduplicated") else HTTPStatus.CREATED, result)
+        status = HTTPStatus.OK if result.get("deduplicated") else HTTPStatus.CREATED
+        self._send(status, result)
 
     def do_POST(self) -> None:
         parsed = urlparse(self.path)
@@ -326,6 +347,32 @@ class Handler(runtime.Handler):
                 })
             except ValueError as exc:
                 self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_decryption_source", "detail": str(exc)})
+            return
+
+        if path == "/api/ingest/folders/begin":
+            try:
+                body = runtime._json_body(self)
+                result = begin_folder_upload(
+                    runtime,
+                    name=str(body.get("name") or "folder"),
+                    expected_files=int(body.get("expected_files") or 0),
+                )
+                self._send(HTTPStatus.CREATED, result)
+            except (TypeError, ValueError, UploadError, UploadTooLarge) as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "folder_upload_begin_failed", "detail": str(exc)})
+            return
+
+        if len(parts) == 5 and parts[:3] == ["api", "ingest", "folders"] and parts[4] == "finalize":
+            try:
+                runtime._json_body(self)
+                result = finalize_folder_upload(runtime, folder_id=parts[3])
+                self._send(HTTPStatus.OK if result.get("deduplicated") else HTTPStatus.CREATED, result)
+            except UploadTooLarge as exc:
+                self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "folder_upload_too_large", "detail": str(exc)})
+            except UploadError as exc:
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "folder_upload_finalize_failed", "detail": str(exc)})
+            except Exception as exc:
+                self._send(HTTPStatus.UNPROCESSABLE_ENTITY, {"ok": False, "error": "folder_ingest_failed", "detail": str(exc)})
             return
 
         if path == "/api/ingest/upload":

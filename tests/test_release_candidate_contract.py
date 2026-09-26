@@ -172,7 +172,7 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("finalize_folder_upload", upload)
         self.assertIn("/api/ingest/review-queue", ingest_api)
         self.assertIn("/api/ingest/review/batch", ingest_api)
-        self.assertIn("/preview", ingest_api)
+        self.assertIn('parts[4] == "preview"', ingest_api)
         self.assertIn("webkitdirectory", html)
         self.assertIn("Assign + approve selected", html)
         self.assertIn("review-queue?limit=1000&modality=image", js)

@@ -296,6 +296,14 @@ class IngestStore:
             if job_row is None:
                 raise KeyError(job_id)
 
+            current_status = str(job_row["status"] or "")
+            current_disposition = str(job_row["disposition"] or "")
+            if current_status in {"PROCESSING", "FAILED"}:
+                result = self._row(job_row)
+                if result is None:
+                    raise KeyError(job_id)
+                return result
+
             rows = c.execute(
                 """
                 SELECT status, disposition, COUNT(*) AS n
@@ -372,20 +380,23 @@ class IngestStore:
                 (status, disposition, json.dumps(summary, sort_keys=True), now, job_id),
             )
 
-        self.event(
-            job_id=job_id,
-            event_type="JOB_STATE_RECONCILED",
-            detail={
-                "status": status,
-                "disposition": disposition,
-                "artifact_count": total,
-                "staged_count": staged,
-                "approved_count": approved,
-                "rejected_count": rejected,
-                "review_required_count": review_required,
-                "quarantine_count": quarantine,
-            },
-        )
+        if status != current_status or disposition != current_disposition:
+            self.event(
+                job_id=job_id,
+                event_type="JOB_STATE_RECONCILED",
+                detail={
+                    "previous_status": current_status,
+                    "previous_disposition": current_disposition,
+                    "status": status,
+                    "disposition": disposition,
+                    "artifact_count": total,
+                    "staged_count": staged,
+                    "approved_count": approved,
+                    "rejected_count": rejected,
+                    "review_required_count": review_required,
+                    "quarantine_count": quarantine,
+                },
+            )
         result = self.get_job(job_id, include_artifacts=True)
         if result is None:
             raise KeyError(job_id)

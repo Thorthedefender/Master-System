@@ -6,11 +6,13 @@ on:
       - msc-android-round-sync
       - msc-ui-update-round-v02
       - msc-next-round-v03
+      - msc-next-round-v04
       - main
     paths:
       - 'android/**'
       - 'config/msc-update-manifest.json'
       - 'ops/auto-update/stage-client-artifact.ps1'
+      - 'ops/auto-update/stage-client-artifact.sh'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
@@ -97,7 +99,7 @@ jobs:
 
   stage-on-unraid:
     needs: build
-    if: \${{ github.ref == 'refs/heads/main' && vars.MSC_UNRAID_STAGE_CLIENT_UPDATES == 'true' }}
+    if: ${{ github.ref == 'refs/heads/main' && vars.MSC_UNRAID_STAGE_CLIENT_UPDATES == 'true' }}
     runs-on:
       - self-hosted
       - linux
@@ -108,25 +110,25 @@ jobs:
       - name: Checkout staging tool
         uses: actions/checkout@v4
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
 
       - name: Download verified Android artifact
         uses: actions/download-artifact@v4
         with:
           name: MSC-Control-Center-v1.4.1
-          path: \${{ runner.temp }}/msc-android-update
+          path: ${{ runner.temp }}/msc-android-update
 
       - name: Stage Android client in Unraid update cache
         shell: bash
         env:
-          MSC_DATA_ROOT: \${{ vars.MSC_UNRAID_DATA_ROOT }}
-          MSC_UPDATE_CACHE_DIR: \${{ vars.MSC_UNRAID_UPDATE_CACHE_DIR }}
+          MSC_DATA_ROOT: ${{ vars.MSC_UNRAID_DATA_ROOT }}
+          MSC_UPDATE_CACHE_DIR: ${{ vars.MSC_UNRAID_UPDATE_CACHE_DIR }}
         run: |
           chmod +x ./ops/auto-update/stage-client-artifact.sh
           ./ops/auto-update/stage-client-artifact.sh \
             --platform android \
             --version 1.4.1 \
-            --artifact "\${{ runner.temp }}/msc-android-update/MSC-Control-Center-v1.4.1.apk" \
-            --sha256 "\${{ runner.temp }}/msc-android-update/MSC-Control-Center-v1.4.1.apk.sha256" \
-            --signature "\${{ runner.temp }}/msc-android-update/MSC-Control-Center-v1.4.1.signature.txt"
+            --artifact "${{ runner.temp }}/msc-android-update/MSC-Control-Center-v1.4.1.apk" \
+            --sha256 "${{ runner.temp }}/msc-android-update/MSC-Control-Center-v1.4.1.apk.sha256" \
+            --signature "${{ runner.temp }}/msc-android-update/MSC-Control-Center-v1.4.1.signature.txt"
 

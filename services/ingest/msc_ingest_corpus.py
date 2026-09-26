@@ -222,6 +222,35 @@ def entry_metadata(entry: dict[str, Any], package: dict[str, Any]) -> dict[str, 
     }
 
 
+def _match_existing_group(
+    entries: list[dict[str, Any]],
+    rows: list[dict[str, Any]],
+) -> list[tuple[dict[str, Any], dict[str, Any], str]]:
+    """Match duplicate-SHA groups without letting SHA fallback steal a filename match."""
+    remaining = sorted(entries, key=lambda x: x["relative_path"].lower())
+    unused = {str(x["id"]): x for x in rows}
+    matches: list[tuple[dict[str, Any], dict[str, Any], str]] = []
+
+    for entry in list(remaining):
+        filename = entry["filename"].lower()
+        candidate = next(
+            (x for x in unused.values() if PurePosixPath(str(x["relative_path"])).name.lower() == filename),
+            None,
+        )
+        if candidate is None:
+            continue
+        matches.append((entry, candidate, "sha256+filename"))
+        unused.pop(str(candidate["id"]), None)
+        remaining.remove(entry)
+
+    if len(remaining) == 1 and len(unused) == 1:
+        entry = remaining[0]
+        candidate = next(iter(unused.values()))
+        matches.append((entry, candidate, "sha256"))
+
+    return matches
+
+
 def existing_match_paths(store: Any, package: dict[str, Any]) -> set[str]:
     """Plan corpus-to-existing matches without mutating state.
 
@@ -236,19 +265,8 @@ def existing_match_paths(store: Any, package: dict[str, Any]) -> set[str]:
                 "SELECT * FROM artifacts WHERE sha256=? ORDER BY CASE status WHEN 'STAGED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,created_at,id",
                 (sha,),
             ).fetchall()]
-        unused = {str(x["id"]): x for x in rows}
-        for entry in sorted(entries, key=lambda x: x["relative_path"].lower()):
-            filename = entry["filename"].lower()
-            candidate = next(
-                (x for x in unused.values() if PurePosixPath(str(x["relative_path"])).name.lower() == filename),
-                None,
-            )
-            if candidate is None and len(unused) == 1:
-                candidate = next(iter(unused.values()))
-            if candidate is None:
-                continue
+        for entry, _candidate, _kind in _match_existing_group(entries, rows):
             matched.add(entry["relative_path"])
-            unused.pop(str(candidate["id"]), None)
     return matched
 
 
@@ -262,17 +280,11 @@ def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
     reconciled = 0
     for sha, entries in package["by_sha"].items():
         with store.connect() as c:
-            rows = [dict(x) for x in c.execute("SELECT * FROM artifacts WHERE sha256=? ORDER BY CASE status WHEN 'STAGED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,created_at,id", (sha,)).fetchall()]
-        unused = {str(x["id"]): x for x in rows}
-        for entry in sorted(entries, key=lambda x: x["relative_path"].lower()):
-            filename = entry["filename"].lower()
-            candidate = next((x for x in unused.values() if PurePosixPath(str(x["relative_path"])).name.lower() == filename), None)
-            match_kind = "sha256+filename"
-            if candidate is None and len(unused) == 1:
-                candidate = next(iter(unused.values()))
-                match_kind = "sha256"
-            if candidate is None:
-                continue
+            rows = [dict(x) for x in c.execute(
+                "SELECT * FROM artifacts WHERE sha256=? ORDER BY CASE status WHEN 'STAGED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,created_at,id",
+                (sha,),
+            ).fetchall()]
+        for entry, candidate, match_kind in _match_existing_group(entries, rows):
             classification = classify_artifact(entry["relative_path"], hints=entry_hints(entry, package))
             try:
                 metadata = json.loads(candidate.get("metadata_json") or "{}")
@@ -307,7 +319,6 @@ def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
                                 "status_preserved": None if staged else candidate.get("status")})
             affected.add(str(candidate["job_id"]))
             matched_paths.add(entry["relative_path"])
-            unused.pop(str(candidate["id"]), None)
             if staged:
                 reconciled += 1
     for job_id in sorted(affected):

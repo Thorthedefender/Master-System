@@ -107,6 +107,62 @@ class IngestReview:
         artifact["authoritative_write_performed"] = False
         return artifact
 
+    def review_queue(
+        self,
+        *,
+        limit: int = 1000,
+        status: str = "STAGED",
+        dispositions: tuple[str, ...] = ("REVIEW_REQUIRED", "QUARANTINE"),
+    ) -> list[dict[str, Any]]:
+        """Return actionable review rows across jobs without reading artifact bytes."""
+        limit = max(1, min(int(limit), 5000))
+        wanted_status = str(status or "STAGED").strip().upper()
+        wanted_dispositions = tuple(
+            str(value).strip().upper() for value in dispositions if str(value).strip()
+        )
+        if not wanted_dispositions:
+            return []
+        placeholders = ",".join("?" for _ in wanted_dispositions)
+        sql = f"""
+            SELECT
+                a.*,
+                j.source_name,
+                j.source_project,
+                d.decision_id AS decision_id,
+                d.action AS decision_action,
+                d.route AS decision_route,
+                d.person_ref AS decision_person_ref,
+                d.created_at AS decision_at
+            FROM artifacts a
+            JOIN jobs j ON j.id = a.job_id
+            LEFT JOIN artifact_decisions d
+              ON d.seq = (
+                SELECT MAX(d2.seq)
+                FROM artifact_decisions d2
+                WHERE d2.artifact_id = a.id
+              )
+            WHERE a.status=? AND a.disposition IN ({placeholders})
+            ORDER BY a.updated_at DESC, a.id
+            LIMIT ?
+        """
+        params = (wanted_status, *wanted_dispositions, limit)
+        with self.store.connect() as c:
+            rows = c.execute(sql, params).fetchall()
+
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            item = self.store._row(row)
+            latest_exists = item.get("decision_action") is not None
+            item["effective_route"] = (
+                item.get("decision_route") or item.get("proposed_route")
+            )
+            item["effective_person_ref"] = (
+                item.get("decision_person_ref") if latest_exists else item.get("person_ref")
+            )
+            item["authoritative_write_performed"] = False
+            result.append(item)
+        return result
+
     def list_decisions(self, artifact_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
         with self.store.connect() as c:

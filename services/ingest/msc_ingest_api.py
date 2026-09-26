@@ -384,8 +384,8 @@ class Handler(runtime.Handler):
             return
 
         action = str(body.get("action") or "").strip().lower()
-        if action not in {"assign", "approve", "reject"}:
-            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "action must be assign, approve, or reject"})
+        if action not in {"assign", "approve", "archive", "reject"}:
+            self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "action must be assign, approve, archive, or reject"})
             return
         person_ref = body.get("person_ref")
         if action in {"assign", "approve"} and not str(person_ref or "").strip():
@@ -407,6 +407,16 @@ class Handler(runtime.Handler):
                         action="reject",
                         actor=actor,
                         note=note,
+                    )
+                elif action == "archive":
+                    relative = str(artifact.get("relative_path") or artifact_id).replace("\\", "/").strip("/")
+                    decision = REVIEW.decide(
+                        artifact_id,
+                        action="approve",
+                        route=f"archive/{relative}",
+                        person_ref=None,
+                        actor=actor,
+                        note=note or "bulk approval as shared/project artifact",
                     )
                 else:
                     route = self._person_route(artifact, str(person_ref))

@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
+from msc_ingest_corpus import detect_corpus_package, entry_hints, entry_metadata, package_summary, reprocess_existing
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
@@ -472,6 +473,14 @@ def _source_manifest(source: Path) -> Optional[dict[str, Any]]:
     return _read_sidecar_manifest(source)
 
 
+def _source_corpus_package(source: Path) -> Optional[dict[str, Any]]:
+    if not zipfile.is_zipfile(source):
+        return None
+    secret = _zip_secret(source)
+    with _open_zip(source, secret) as zf:
+        return detect_corpus_package(zf)
+
+
 def _manifest_source_project(manifest: Optional[dict[str, Any]]) -> Optional[str]:
     if not manifest:
         return None
@@ -529,8 +538,12 @@ def _record_staged_artifact(
     sample_text: str,
     manifest: Optional[dict[str, Any]],
     metadata: Optional[dict[str, Any]] = None,
+    corpus_entry: Optional[dict[str, Any]] = None,
+    corpus_package: Optional[dict[str, Any]] = None,
 ) -> dict[str, Any]:
     hints = _manifest_hints(manifest, relative_path)
+    if corpus_entry is not None and corpus_package is not None:
+        hints.update(entry_hints(corpus_entry, corpus_package))
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
 
     # Resume an interrupted job without duplicating already verified artifacts.
@@ -566,6 +579,8 @@ def _record_staged_artifact(
         sample_text=sample_text,
     )
     artifact_metadata = dict(metadata or {})
+    if corpus_entry is not None and corpus_package is not None:
+        artifact_metadata.update(entry_metadata(corpus_entry, corpus_package))
     artifact_metadata["multimodal"] = multimodal
 
     artifact_id = "art_" + uuid.uuid4().hex
@@ -638,8 +653,11 @@ def _process_zip(
     job_id: str,
     job_root: Path,
     manifest: Optional[dict[str, Any]],
+    corpus_package: Optional[dict[str, Any]] = None,
+    skip_corpus_paths: Optional[set[str]] = None,
 ) -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
+    skip_corpus_paths = skip_corpus_paths or set()
     secret = _zip_secret(source)
     encrypted_count = 0
     with _open_zip(source, secret) as zf:
@@ -661,9 +679,18 @@ def _process_zip(
                 )
                 continue
 
-            rel = _safe_relative(info.filename)
-            if rel.lower() in MANIFEST_NAMES:
+            archive_rel = _safe_relative(info.filename)
+            if archive_rel.lower() in MANIFEST_NAMES:
                 continue
+            corpus_entry = None
+            rel = archive_rel
+            if corpus_package is not None:
+                corpus_entry = corpus_package["by_archive"].get(archive_rel)
+                if corpus_entry is None:
+                    # Package README/manifest/reports describe the corpus but are
+                    # not themselves project artifacts.
+                    continue
+                rel = corpus_entry["relative_path"]
             encrypted_member = bool(info.flag_bits & 0x1)
             if encrypted_member:
                 encrypted_count += 1
@@ -678,6 +705,24 @@ def _process_zip(
                     digest, size, sample = _stream_to_work(stream, work)
             except (RuntimeError, pyzipper.BadZipFile) as exc:
                 raise ValueError(f"archive member decryption failed: {rel}") from exc
+
+            if corpus_entry is not None:
+                if digest != corpus_entry["sha256"]:
+                    work.unlink(missing_ok=True)
+                    raise ValueError(f"corpus manifest SHA-256 mismatch: {rel}")
+                expected_size = int(corpus_entry.get("size_bytes") or 0)
+                if expected_size and size != expected_size:
+                    work.unlink(missing_ok=True)
+                    raise ValueError(f"corpus manifest size mismatch: {rel}")
+                if rel in skip_corpus_paths:
+                    work.unlink(missing_ok=True)
+                    STORE.event(
+                        job_id=job_id,
+                        event_type="CORPUS_MEMBER_LINKED_EXISTING",
+                        detail={"relative_path": rel, "sha256": digest},
+                    )
+                    continue
+
             results.append(
                 _record_staged_artifact(
                     job_id=job_id,
@@ -690,12 +735,15 @@ def _process_zip(
                     manifest=manifest,
                     metadata={
                         "container": "zip",
+                        "archive_member_path": archive_rel,
                         "compressed_size": int(info.compress_size),
                         "zip_crc": int(info.CRC),
                         "encrypted_container_member": encrypted_member,
                         "decryption_protocol": "zip-password" if encrypted_member else None,
                         "decryption_secret_persisted": False,
                     },
+                    corpus_entry=corpus_entry,
+                    corpus_package=corpus_package,
                 )
             )
     return results

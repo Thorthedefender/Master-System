@@ -24,6 +24,7 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("MSC-Unraid-v1.4.1", package_workflow)
         self.assertEqual(manifest["desktop"]["version"], "1.4.0")
         self.assertEqual(manifest["android"]["version"], "1.4.1")
+        self.assertEqual(manifest["android"]["version_code"], 14)
         self.assertEqual(manifest["runtime"]["version"], "1.4.1")
         self.assertEqual(manifest["release"]["version"], "1.4.1")
 

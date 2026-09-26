@@ -44,6 +44,51 @@ fi
 
 mkdir -p "$STATE_ROOT"
 
+UPDATE_LOCK_FILE="${MSC_UPDATE_LOCK_FILE:-$STATE_ROOT/update.lock}"
+UPDATE_LOCK_DIR="${UPDATE_LOCK_FILE}.d"
+UPDATE_LOCK_FALLBACK=false
+
+release_update_lock(){
+  if [[ "$UPDATE_LOCK_FALLBACK" == "true" ]]; then
+    rm -rf "$UPDATE_LOCK_DIR"
+  fi
+}
+
+acquire_update_lock(){
+  if [[ "${MSC_UPDATE_LOCK_HELD:-}" == "1" ]]; then
+    return 0
+  fi
+
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$UPDATE_LOCK_FILE"
+    if ! flock -n 9; then
+      echo "MSC update skipped: another updater operation is already running."
+      exit 0
+    fi
+  else
+    if ! mkdir "$UPDATE_LOCK_DIR" 2>/dev/null; then
+      lock_pid=""
+      [[ -f "$UPDATE_LOCK_DIR/pid" ]] && read -r lock_pid <"$UPDATE_LOCK_DIR/pid" || true
+      if [[ "$lock_pid" =~ ^[0-9]+$ ]] && kill -0 "$lock_pid" 2>/dev/null; then
+        echo "MSC update skipped: another updater operation is already running."
+        exit 0
+      fi
+      rm -rf "$UPDATE_LOCK_DIR"
+      mkdir "$UPDATE_LOCK_DIR" || {
+        echo "Unable to acquire MSC updater lock: $UPDATE_LOCK_DIR" >&2
+        exit 1
+      }
+    fi
+    printf '%s\n' "$" >"$UPDATE_LOCK_DIR/pid"
+    UPDATE_LOCK_FALLBACK=true
+    trap release_update_lock EXIT
+  fi
+
+  export MSC_UPDATE_LOCK_HELD=1
+}
+
+acquire_update_lock
+
 write_state(){
   local status="$1" local_sha="$2" approved_sha="$3" requested="$4" detail="$5"
   cat >"$STATE_ROOT/update-status.json" <<EOF

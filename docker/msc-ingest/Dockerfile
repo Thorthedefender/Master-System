@@ -15,6 +15,7 @@ COPY services/ingest/msc_ingest_review.py ./msc_ingest_review.py
 COPY services/ingest/msc_ingest_delivery.py ./msc_ingest_delivery.py
 COPY services/ingest/msc_ingest_upload.py ./msc_ingest_upload.py
 COPY services/ingest/msc_ingest_people.py ./msc_ingest_people.py
+COPY services/ingest/msc_ingest_preview.py ./msc_ingest_preview.py
 COPY services/ingest/msc_ingest_secrets.py ./msc_ingest_secrets.py
 COPY services/ingest/msc_multimodal_metadata.py ./msc_multimodal_metadata.py
 COPY services/ingest/msc_ingest_api.py ./msc_ingest_api.py

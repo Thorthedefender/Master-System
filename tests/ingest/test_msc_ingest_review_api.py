@@ -33,9 +33,12 @@ class IngestReviewApiTests(unittest.TestCase):
 
             script = textwrap.dedent(
                 r'''
+                import hashlib
                 import json
                 import threading
                 import urllib.request
+
+                from PIL import Image
 
                 import msc_ingest_node as runtime
                 import msc_ingest_api as api
@@ -75,6 +78,45 @@ class IngestReviewApiTests(unittest.TestCase):
                     summary={"authoritative_write_performed": False},
                 )
 
+                image_path = runtime.STAGE_DIR / "ing_api_image" / "routes" / "multimodal" / "unassigned" / "photo.jpg"
+                image_path.parent.mkdir(parents=True, exist_ok=True)
+                Image.new("RGB", (800, 600), (40, 80, 120)).save(image_path, format="JPEG")
+                image_sha = hashlib.sha256(image_path.read_bytes()).hexdigest()
+                runtime.STORE.create_job(
+                    job_id="ing_api_image",
+                    source_name="photo.jpg",
+                    source_path="/drop/photo.jpg",
+                    source_sha256="e" * 64,
+                    size_bytes=image_path.stat().st_size,
+                    source_project="Photo-Test",
+                )
+                runtime.STORE.add_artifact(
+                    {
+                        "id": "art_api_image",
+                        "job_id": "ing_api_image",
+                        "relative_path": "photo.jpg",
+                        "sha256": image_sha,
+                        "size_bytes": image_path.stat().st_size,
+                        "media_type": "image/jpeg",
+                        "artifact_type": "image_media",
+                        "domain": "multimodal",
+                        "person_ref": None,
+                        "confidence": 0.95,
+                        "proposed_route": "multimodal/unassigned",
+                        "disposition": "REVIEW_REQUIRED",
+                        "status": "STAGED",
+                        "staged_path": str(image_path),
+                        "reason": "image media type detected",
+                        "metadata": {"multimodal": {"modality": "image", "extraction": {"status": "metadata_only"}}},
+                    }
+                )
+                runtime.STORE.finish_job(
+                    "ing_api_image",
+                    status="STAGED",
+                    disposition="REVIEW_REQUIRED",
+                    summary={"authoritative_write_performed": False},
+                )
+
                 server = runtime.ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
                 thread = threading.Thread(target=server.serve_forever, daemon=True)
                 thread.start()
@@ -93,6 +135,10 @@ class IngestReviewApiTests(unittest.TestCase):
                 def get(path):
                     with urllib.request.urlopen(base + path, timeout=3) as response:
                         return json.load(response)
+
+                def get_raw(path):
+                    with urllib.request.urlopen(base + path, timeout=3) as response:
+                        return response.status, response.headers.get("Content-Type"), response.read()
 
                 try:
                     reroute = post(
@@ -125,6 +171,34 @@ class IngestReviewApiTests(unittest.TestCase):
 
                     detail = get("/api/ingest/artifacts/art_api_growth")
                     assert len(detail["artifact"]["latest_decision"]["decision_id"]) > 10
+
+                    queue = get("/api/ingest/review-queue?modality=image")
+                    assert queue["count"] == 1, queue
+                    assert queue["artifacts"][0]["id"] == "art_api_image", queue
+
+                    preview_status, preview_type, preview_bytes = get_raw("/api/ingest/artifacts/art_api_image/preview?max=240")
+                    assert preview_status == 200
+                    assert preview_type == "image/jpeg"
+                    assert len(preview_bytes) > 100
+
+                    batch = post(
+                        "/api/ingest/review/batch",
+                        {
+                            "action": "approve",
+                            "artifact_ids": ["art_api_image"],
+                            "person_ref": "bob",
+                            "actor": "control-center-test",
+                        },
+                    )
+                    assert batch["ok"], batch
+                    assert batch["succeeded"] == 1, batch
+                    image_detail = get("/api/ingest/artifacts/art_api_image")
+                    assert image_detail["artifact"]["status"] == "APPROVED", image_detail
+                    assert image_detail["artifact"]["effective_person_ref"] == "bob", image_detail
+                    assert image_detail["artifact"]["effective_route"].startswith("people/bob/media/"), image_detail
+                    queue_after = get("/api/ingest/review-queue?modality=image")
+                    assert queue_after["count"] == 0, queue_after
+
                     print("MSC_INGEST_REVIEW_API_PASS")
                 finally:
                     server.shutdown()

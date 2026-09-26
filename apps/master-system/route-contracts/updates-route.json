@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.0.0",
+  "schema_version": "3.1.0",
   "route": "/master/updates",
   "title": "MSC Update Center",
   "status": "functional_read_only_control_surface",
@@ -40,7 +40,10 @@
     "download_routes": {
       "desktop": "/api/update/download/desktop",
       "android": "/api/update/download/android"
-    }
+    },
+    "unraid_staging_tool": "ops/auto-update/stage-client-artifact.sh",
+    "unraid_host_path": "${MSC_DATA_ROOT}/update-cache",
+    "unraid_workflow_gate": "MSC_UNRAID_STAGE_CLIENT_UPDATES"
   },
   "native_clients": {
     "desktop": {
@@ -50,10 +53,11 @@
       "native_binary_updates": "prompted_install_next"
     },
     "android": {
-      "current_manifest_version": "1.4.0",
+      "current_manifest_version": "1.4.1",
       "web_ui_updates": "automatic_after_runtime_update",
-      "update_awareness": "enabled",
-      "native_binary_updates": "android_confirmed_install_next"
+      "update_awareness": "enabled_with_staged_artifact_preference",
+      "native_binary_updates": "sha256_verified_packageinstaller_android_confirmed",
+      "first_upgrade_from_v1_3": "one_time_manual_or_owner_supplied_install_required"
     }
   },
   "ui_actions": [
@@ -73,6 +77,8 @@
     "web_ui_can_install_native_binaries": false,
     "web_ui_can_download_pre_staged_native_binary": true,
     "host_updater_executes_deployments": true,
-    "connector_mutation": false
+    "connector_mutation": false,
+    "android_native_shell_can_stage_verified_apk": true,
+    "android_os_confirmation_required": true
   }
 }

@@ -3,15 +3,18 @@ package com.msc.mastersystem;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -30,11 +33,16 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -45,6 +53,8 @@ public class MainActivity extends Activity {
     private static final String SERVER_HINT = "http://<unraid-lan-ip>:8010/msc";
     private static final int FILE_CHOOSER_REQUEST = 1207;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 1208;
+    private static final int UPDATE_INSTALL_REQUEST = 1209;
+    private static final String ACTION_INSTALL_STATUS = "com.msc.mastersystem.INSTALL_STATUS";
 
     private WebView webView;
     private ProgressBar progress;
@@ -56,6 +66,10 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFileCallback;
     private MscDeviceIdentity deviceIdentity;
     private String nativeSessionToken = "";
+    private String pendingUpdateVersion = "";
+    private String pendingUpdateSha256 = "";
+    private String pendingUpdateDownloadPath = "";
+    private long pendingUpdateSizeBytes = 0L;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -68,6 +82,7 @@ public class MainActivity extends Activity {
         try { deviceIdentity = new MscDeviceIdentity(this, prefs); }
         catch (Exception e) { deviceIdentity = null; }
         setContentView(buildUi());
+        handleInstallStatusIntent(getIntent());
         String saved = prefs.getString(KEY_URL, "");
         if (saved == null || saved.trim().isEmpty()) showServerDialog(true);
         else load(saved);
@@ -143,7 +158,7 @@ public class MainActivity extends Activity {
         updateStatus.setTextColor(Color.rgb(110, 231, 249));
         updateStatus.setTextSize(12);
         updateStatus.setPadding(dp(8), dp(4), dp(8), dp(4));
-        updateStatus.setOnClickListener(v -> webView.loadUrl(updateCenterPageUrl(prefs.getString(KEY_URL, DEFAULT_URL))));
+        updateStatus.setOnClickListener(v -> onUpdateStatusTapped());
         statusRow.addView(updateStatus);
         root.addView(statusRow);
 
@@ -207,10 +222,190 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        handleInstallStatusIntent(intent);
         if (intent != null && intent.getBooleanExtra("open_notifications", false)) {
             openNotificationsAfterConnect = true;
             String server = prefs.getString(KEY_URL, "");
             if (server != null && !server.trim().isEmpty()) load(server);
+        }
+    }
+
+    private void handleInstallStatusIntent(Intent intent) {
+        if (intent == null || !ACTION_INSTALL_STATUS.equals(intent.getAction())) return;
+        int installStatus = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (installStatus == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirmation = (Intent) intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            if (confirmation != null) {
+                confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try {
+                    startActivity(confirmation);
+                    status.setText("Android confirmation required to install the MSC update");
+                } catch (Exception e) {
+                    status.setText("Unable to open Android install confirmation · " + e.getMessage());
+                }
+            }
+            return;
+        }
+        if (installStatus == PackageInstaller.STATUS_SUCCESS) {
+            status.setText("MSC update installed");
+            updateStatus.setText("App updated");
+            return;
+        }
+        String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+        status.setText("MSC update install failed" + (detail == null || detail.isEmpty() ? "" : " · " + detail));
+    }
+
+    private void onUpdateStatusTapped() {
+        if (!pendingUpdateVersion.isEmpty() && !pendingUpdateSha256.isEmpty() && !pendingUpdateDownloadPath.isEmpty()) {
+            showNativeUpdateDialog();
+            return;
+        }
+        String server = prefs.getString(KEY_URL, DEFAULT_URL);
+        if (server == null || server.trim().isEmpty()) {
+            showServerDialog(true);
+            return;
+        }
+        webView.loadUrl(updateCenterPageUrl(server));
+    }
+
+    private void showNativeUpdateDialog() {
+        String sizeText = pendingUpdateSizeBytes > 0 ? " (" + formatBytes(pendingUpdateSizeBytes) + ")" : "";
+        new AlertDialog.Builder(this)
+            .setTitle("MSC update " + pendingUpdateVersion)
+            .setMessage("Download the verified APK" + sizeText + " and hand it to Android for a confirmed in-place update. Your MSC server setting, enrollment record, and Android Keystore device key remain in the app data store.")
+            .setPositiveButton("Download & install", (dialog, which) -> beginNativeUpdate())
+            .setNeutralButton("Update Center", (dialog, which) -> {
+                String server = prefs.getString(KEY_URL, DEFAULT_URL);
+                if (server != null && !server.trim().isEmpty()) webView.loadUrl(updateCenterPageUrl(server));
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+    }
+
+    private String formatBytes(long bytes) {
+        if (bytes < 1024L * 1024L) return String.format("%.1f KB", bytes / 1024.0);
+        return String.format("%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+
+    private void beginNativeUpdate() {
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            status.setText("Allow MSC Control Center to install this verified update, then tap the update badge again");
+            try {
+                Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()));
+                startActivity(settings);
+            } catch (Exception e) {
+                status.setText("Open Android settings and allow installs for MSC Control Center");
+            }
+            return;
+        }
+
+        final String version = pendingUpdateVersion;
+        final String expectedSha = pendingUpdateSha256.toLowerCase();
+        final String downloadPath = pendingUpdateDownloadPath;
+        final long expectedSize = pendingUpdateSizeBytes;
+        final String server = prefs.getString(KEY_URL, DEFAULT_URL);
+        if (server == null || server.trim().isEmpty()) {
+            showServerDialog(true);
+            return;
+        }
+
+        updateStatus.setText("Update v" + version + " · downloading");
+        status.setText("Downloading verified MSC update…");
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            File apk = new File(getCacheDir(), "msc-update-" + version.replaceAll("[^0-9A-Za-z._-]", "_") + ".apk");
+            try {
+                String url = downloadPath.startsWith("http://") || downloadPath.startsWith("https://")
+                    ? downloadPath : apiRoot(server) + downloadPath;
+                connection = (HttpURLConnection)new URL(url).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(5000);
+                connection.setReadTimeout(30000);
+                connection.setRequestProperty("Accept", "application/vnd.android.package-archive");
+                connection.setRequestProperty("User-Agent", "MSC-Control-Center/" + BuildConfig.VERSION_NAME);
+                if (!nativeSessionToken.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + nativeSessionToken);
+                int code = connection.getResponseCode();
+                if (code < 200 || code >= 300) throw new IllegalStateException("download HTTP " + code);
+
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                long received = 0L;
+                try (InputStream in = connection.getInputStream(); FileOutputStream out = new FileOutputStream(apk, false)) {
+                    byte[] buffer = new byte[1024 * 256];
+                    int count;
+                    while ((count = in.read(buffer)) != -1) {
+                        if (count == 0) continue;
+                        out.write(buffer, 0, count);
+                        digest.update(buffer, 0, count);
+                        received += count;
+                    }
+                    out.getFD().sync();
+                }
+                if (expectedSize > 0 && received != expectedSize) {
+                    throw new IllegalStateException("download size mismatch");
+                }
+                String actualSha = hex(digest.digest());
+                if (!actualSha.equals(expectedSha)) {
+                    throw new SecurityException("SHA-256 mismatch");
+                }
+                runOnUiThread(() -> {
+                    updateStatus.setText("Update v" + version + " · verified");
+                    status.setText("APK verified · opening Android installer…");
+                });
+                installVerifiedApk(apk);
+            } catch (Exception e) {
+                apk.delete();
+                runOnUiThread(() -> {
+                    updateStatus.setText("Update v" + version + " · retry");
+                    updateStatus.setTextColor(Color.rgb(246,196,83));
+                    status.setText("MSC update failed · " + e.getMessage());
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }, "msc-update-download").start();
+    }
+
+    private String hex(byte[] bytes) {
+        StringBuilder value = new StringBuilder(bytes.length * 2);
+        for (byte b : bytes) value.append(String.format("%02x", b & 0xff));
+        return value.toString();
+    }
+
+    private void installVerifiedApk(File apk) throws Exception {
+        PackageInstaller installer = getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setAppPackageName(getPackageName());
+        if (Build.VERSION.SDK_INT >= 31) {
+            params.setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED);
+        }
+        int sessionId = installer.createSession(params);
+        PackageInstaller.Session session = installer.openSession(sessionId);
+        boolean committed = false;
+        try (FileInputStream in = new FileInputStream(apk);
+             OutputStream out = session.openWrite("msc-control-center.apk", 0, apk.length())) {
+            byte[] buffer = new byte[1024 * 256];
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                if (count == 0) continue;
+                out.write(buffer, 0, count);
+            }
+            session.fsync(out);
+        }
+        try {
+            Intent callback = new Intent(this, MainActivity.class)
+                .setAction(ACTION_INSTALL_STATUS)
+                .putExtra("expected_version", pendingUpdateVersion);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= 31) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent pendingIntent = PendingIntent.getActivity(this, UPDATE_INSTALL_REQUEST, callback, flags);
+            session.commit(pendingIntent.getIntentSender());
+            committed = true;
+            runOnUiThread(() -> status.setText("Verified APK staged · waiting for Android confirmation"));
+        } finally {
+            if (!committed) {
+                try { session.abandon(); } catch (Exception ignored) {}
+            }
+            session.close();
         }
     }
 
@@ -348,16 +543,68 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             HttpURLConnection connection = null;
             try {
-                connection = (HttpURLConnection)new URL(updateStatusUrl(normalized)).openConnection(); connection.setRequestMethod("GET"); connection.setConnectTimeout(3000); connection.setReadTimeout(3000);
-                connection.setRequestProperty("Accept", "application/json"); connection.setRequestProperty("User-Agent", "MSC-Control-Center/" + BuildConfig.VERSION_NAME);
+                connection = (HttpURLConnection)new URL(updateStatusUrl(normalized)).openConnection();
+                connection.setRequestMethod("GET");
+                connection.setConnectTimeout(3000);
+                connection.setReadTimeout(5000);
+                connection.setRequestProperty("Accept", "application/json");
+                connection.setRequestProperty("User-Agent", "MSC-Control-Center/" + BuildConfig.VERSION_NAME);
                 if (!nativeSessionToken.isEmpty()) connection.setRequestProperty("Authorization", "Bearer " + nativeSessionToken);
-                int code = connection.getResponseCode(); if (code < 200 || code >= 300) throw new IllegalStateException("HTTP " + code);
-                BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8)); StringBuilder text = new StringBuilder(); String line; while ((line = reader.readLine()) != null) text.append(line); reader.close();
-                JSONObject payload = new JSONObject(text.toString()); JSONObject manifest = payload.optJSONObject("manifest"); JSONObject android = manifest == null ? null : manifest.optJSONObject("android"); JSONObject clients = payload.optJSONObject("clients"); JSONObject staged = clients == null ? null : clients.optJSONObject("android");
-                String latest = android == null ? BuildConfig.VERSION_NAME : android.optString("version", BuildConfig.VERSION_NAME); boolean available = isNewerVersion(latest, BuildConfig.VERSION_NAME); boolean stagedReady = staged != null && staged.optBoolean("available", false) && isNewerVersion(staged.optString("version", latest), BuildConfig.VERSION_NAME);
-                runOnUiThread(() -> { updateStatus.setText(available ? (stagedReady ? "Update v" + latest + " ready ›" : "Update v" + latest + " ›") : "App v" + BuildConfig.VERSION_NAME); updateStatus.setTextColor(available ? Color.rgb(246,196,83) : Color.rgb(110,231,249)); });
-            } catch (Exception ignored) { runOnUiThread(() -> { updateStatus.setText("App v" + BuildConfig.VERSION_NAME); updateStatus.setTextColor(Color.LTGRAY); }); }
-            finally { if (connection != null) connection.disconnect(); }
+                int code = connection.getResponseCode();
+                if (code < 200 || code >= 300) throw new IllegalStateException("HTTP " + code);
+
+                BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8));
+                StringBuilder text = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) text.append(line);
+                reader.close();
+
+                JSONObject payload = new JSONObject(text.toString());
+                JSONObject manifest = payload.optJSONObject("manifest");
+                JSONObject android = manifest == null ? null : manifest.optJSONObject("android");
+                JSONObject clients = payload.optJSONObject("clients");
+                JSONObject staged = clients == null ? null : clients.optJSONObject("android");
+
+                String manifestVersion = android == null ? BuildConfig.VERSION_NAME : android.optString("version", BuildConfig.VERSION_NAME);
+                boolean manifestNewer = isNewerVersion(manifestVersion, BuildConfig.VERSION_NAME);
+                boolean stagedAvailable = staged != null && staged.optBoolean("available", false);
+                String stagedVersion = stagedAvailable ? staged.optString("version", "") : "";
+                boolean stagedNewer = stagedAvailable && isNewerVersion(stagedVersion, BuildConfig.VERSION_NAME);
+                String stagedSha = stagedAvailable ? staged.optString("sha256", "") : "";
+                String stagedPath = stagedAvailable ? staged.optString("download_url", staged.optString("download_path", "")) : "";
+                long stagedSize = stagedAvailable ? staged.optLong("size_bytes", 0L) : 0L;
+
+                if (stagedNewer && stagedSha.matches("(?i)^[0-9a-f]{64}$") && !stagedPath.isEmpty()) {
+                    pendingUpdateVersion = stagedVersion;
+                    pendingUpdateSha256 = stagedSha;
+                    pendingUpdateDownloadPath = stagedPath;
+                    pendingUpdateSizeBytes = stagedSize;
+                    runOnUiThread(() -> {
+                        updateStatus.setText("Update v" + stagedVersion + " ready · tap");
+                        updateStatus.setTextColor(Color.rgb(246,196,83));
+                    });
+                } else {
+                    pendingUpdateVersion = "";
+                    pendingUpdateSha256 = "";
+                    pendingUpdateDownloadPath = "";
+                    pendingUpdateSizeBytes = 0L;
+                    runOnUiThread(() -> {
+                        updateStatus.setText(manifestNewer ? "Update v" + manifestVersion + " not staged" : "App v" + BuildConfig.VERSION_NAME);
+                        updateStatus.setTextColor(manifestNewer ? Color.rgb(246,196,83) : Color.rgb(110,231,249));
+                    });
+                }
+            } catch (Exception e) {
+                pendingUpdateVersion = "";
+                pendingUpdateSha256 = "";
+                pendingUpdateDownloadPath = "";
+                pendingUpdateSizeBytes = 0L;
+                runOnUiThread(() -> {
+                    updateStatus.setText("App v" + BuildConfig.VERSION_NAME + " · update check failed");
+                    updateStatus.setTextColor(Color.LTGRAY);
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
         }, "msc-update-check").start();
     }
 

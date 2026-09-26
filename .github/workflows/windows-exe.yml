@@ -5,11 +5,13 @@ on:
     branches:
       - msc-ui-update-round-v02
       - msc-next-round-v03
+      - msc-next-round-v04
       - main
     paths:
       - 'desktop/**'
       - 'config/msc-update-manifest.json'
       - 'ops/auto-update/stage-client-artifact.ps1'
+      - 'ops/auto-update/stage-client-artifact.sh'
       - '.github/workflows/windows-exe.yml'
   workflow_dispatch:
 
@@ -63,7 +65,7 @@ jobs:
       - name: Upload Windows build
         uses: actions/upload-artifact@v4
         with:
-          name: MSC-Control-Center-Windows-v1.4.0
+          name: MSC-Control-Center-Windows-v1.4.1
           path: |
             dist/MSC-Control-Center.exe
             dist/MSC-Control-Center.exe.sha256
@@ -88,7 +90,7 @@ jobs:
       - name: Download verified Windows artifact
         uses: actions/download-artifact@v4
         with:
-          name: MSC-Control-Center-Windows-v1.4.0
+          name: MSC-Control-Center-Windows-v1.4.1
           path: ${{ runner.temp }}/msc-desktop-update
 
       - name: Stage Windows client in MSC update cache
@@ -99,6 +101,41 @@ jobs:
         run: >-
           ./ops/auto-update/stage-client-artifact.ps1
           -Platform desktop
-          -Version 1.4.0
+          -Version 1.4.1
           -ArtifactPath "${{ runner.temp }}/msc-desktop-update/MSC-Control-Center.exe"
           -Sha256Path "${{ runner.temp }}/msc-desktop-update/MSC-Control-Center.exe.sha256"
+
+  stage-on-unraid:
+    needs: build
+    if: ${{ github.ref == 'refs/heads/main' && vars.MSC_UNRAID_STAGE_CLIENT_UPDATES == 'true' }}
+    runs-on:
+      - self-hosted
+      - linux
+      - x64
+      - msc-unraid-deploy
+    timeout-minutes: 10
+    steps:
+      - name: Checkout staging tool
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Download verified Windows artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: MSC-Control-Center-Windows-v1.4.1
+          path: ${{ runner.temp }}/msc-desktop-update
+
+      - name: Stage Windows client in Unraid update cache
+        shell: bash
+        env:
+          MSC_DATA_ROOT: ${{ vars.MSC_UNRAID_DATA_ROOT }}
+          MSC_UPDATE_CACHE_DIR: ${{ vars.MSC_UNRAID_UPDATE_CACHE_DIR }}
+        run: |
+          chmod +x ./ops/auto-update/stage-client-artifact.sh
+          ./ops/auto-update/stage-client-artifact.sh \
+            --platform desktop \
+            --version 1.4.1 \
+            --artifact "${{ runner.temp }}/msc-desktop-update/MSC-Control-Center.exe" \
+            --sha256 "${{ runner.temp }}/msc-desktop-update/MSC-Control-Center.exe.sha256"
+

@@ -6,6 +6,7 @@ on:
       - msc-ingest-node-v01
       - msc-ui-update-round-v02
       - msc-next-round-v03
+      - msc-next-round-v04
       - main
   workflow_dispatch:
 
@@ -91,6 +92,7 @@ jobs:
         run: |
           bash -n ops/auto-update/deploy-main.sh
           bash -n ops/auto-update/check-main.sh
+          bash -n ops/auto-update/stage-client-artifact.sh
           bash -n deploy/unraid/bootstrap.sh
           bash -n deploy/unraid/readiness.sh
           bash -n deploy/unraid/backup.sh
@@ -99,6 +101,10 @@ jobs:
           bash -n deploy/unraid/connector-admin.sh
           bash ops/auto-update/deploy-main.sh --validate-only
           bash ops/auto-update/check-main.sh --validate-only
+          mkdir -p ./runtime/update-artifact-linux-ci
+          printf 'msc-android-update-test' > ./runtime/update-artifact-linux-ci/dummy.apk
+          sha256sum ./runtime/update-artifact-linux-ci/dummy.apk > ./runtime/update-artifact-linux-ci/dummy.apk.sha256
+          bash ops/auto-update/stage-client-artifact.sh --platform android --version 0.0.0-test --artifact ./runtime/update-artifact-linux-ci/dummy.apk --sha256 ./runtime/update-artifact-linux-ci/dummy.apk.sha256 --cache-root ./runtime/update-cache-linux-ci --validate-only
           bash deploy/unraid/updater-bootstrap.sh --validate-only
           MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/bootstrap.sh --validate-only
           MSC_ENV_FILE=deploy/unraid/.env.example bash deploy/unraid/readiness.sh --validate-only

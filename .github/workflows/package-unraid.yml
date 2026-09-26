@@ -1,9 +1,10 @@
-name: Package Unraid v1.4.0
+name: Package Unraid v1.4.1
 
 on:
   push:
     branches:
       - msc-next-round-v03
+      - msc-next-round-v04
       - main
     paths:
       - '.github/workflows/package-unraid.yml'
@@ -39,7 +40,8 @@ jobs:
             deploy/unraid/connector-admin.sh \
             deploy/unraid/readiness.sh \
             ops/auto-update/deploy-main.sh \
-            ops/auto-update/check-main.sh
+            ops/auto-update/check-main.sh \
+            ops/auto-update/stage-client-artifact.sh
           do
             bash -n "$script"
           done
@@ -58,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION="1.4.0"
+          VERSION="1.4.1"
           SHA="$GITHUB_SHA"
           PKG="${RUNNER_TEMP}/MSC-Unraid-v${VERSION}"
           mkdir -p "$PKG"
@@ -114,8 +116,8 @@ jobs:
       - name: Upload Unraid installer
         uses: actions/upload-artifact@v4
         with:
-          name: MSC-Unraid-v1.4.0
-          path: ${{ runner.temp }}/MSC-Unraid-v1.4.0
+          name: MSC-Unraid-v1.4.1
+          path: ${{ runner.temp }}/MSC-Unraid-v1.4.1
           if-no-files-found: error
           include-hidden-files: true
           retention-days: 30

@@ -74,6 +74,21 @@ Recommended repository variables:
 
 Keep `MSC_AUTO_DEPLOY_ENABLED` and `MSC_STAGE_CLIENT_UPDATES` unset/false until the self-hosted runner and live compose path are confirmed.
 
+For the live Unraid/Tower lane, use the `msc-unraid-deploy` self-hosted runner. The relevant repository variables are:
+
+| Variable | Purpose |
+| --- | --- |
+| `MSC_UNRAID_AUTO_DEPLOY_ENABLED` | Allows the CI-approved runtime commit to deploy to Tower after the Unraid runner is proven. |
+| `MSC_UNRAID_DEPLOY_ROOT` | Git-backed MSC deployment root on Tower. |
+| `MSC_UNRAID_DEPLOY_COMPOSE_FILE` | Usually `deploy/unraid/compose.yml` under that root. |
+| `MSC_UNRAID_DEPLOY_ENV_FILE` | Host-local untracked `deploy/unraid/.env`. |
+| `MSC_UNRAID_UPDATE_STATE_DIR` | Usually `${MSC_DATA_ROOT}/update-state`. |
+| `MSC_UNRAID_STAGE_CLIENT_UPDATES` | Allows verified Windows/Android artifacts to be staged into Tower's update cache. |
+| `MSC_UNRAID_DATA_ROOT` | Usually `/mnt/user/appdata/msc`; optional when the deployment default is correct. |
+| `MSC_UNRAID_UPDATE_CACHE_DIR` | Optional explicit cache override; defaults to `${MSC_DATA_ROOT}/update-cache`. |
+
+These switches are intentionally separate: runtime deployment and native-client artifact staging can be enabled/tested independently.
+
 ## One-time pull-safety-net setup
 
 After the current MSC tree is synchronized on the Windows machine, install the scheduled checker from PowerShell:
@@ -141,28 +156,21 @@ self-hosted runner         scheduled Windows checker
 
 Most visible MSC changes are server/UI changes. Both native apps are thin shells around the live MSC Control Center, so normal dashboard/UI changes appear after the runtime updates without replacing the EXE/APK.
 
-When native code changes, the client workflows build and verify new binaries. If `MSC_STAGE_CLIENT_UPDATES=true`, a second job on the trusted Windows `msc-deploy` runner downloads the just-built GitHub Actions artifact and passes it through:
+When native code changes, the client workflows build and verify new binaries. Verified artifacts can be staged on either supported deployment host:
 
-```text
-ops/auto-update/stage-client-artifact.ps1
-```
+- Windows runner: set `MSC_STAGE_CLIENT_UPDATES=true`; the workflow uses `ops/auto-update/stage-client-artifact.ps1`.
+- Unraid runner: set `MSC_UNRAID_STAGE_CLIENT_UPDATES=true`; the workflow uses `ops/auto-update/stage-client-artifact.sh` and writes to `${MSC_DATA_ROOT}/update-cache` (or `MSC_UNRAID_UPDATE_CACHE_DIR` when explicitly configured).
 
-The staging script:
+Both staging tools:
 
-- requires a SHA-256 sidecar;
-- recalculates and compares the artifact hash;
-- copies only a known desktop EXE or Android APK lane;
-- preserves versioned client filenames;
-- writes a small `latest.json` receipt containing version, hash, size, and download path;
-- optionally retains the Android signature-verification report.
+- require a SHA-256 sidecar;
+- recalculate and compare the artifact hash before publishing;
+- copy only a known desktop EXE or Android APK lane;
+- preserve versioned client filenames;
+- write a small `latest.json` receipt containing version, hash, size, and download path;
+- optionally retain the Android signature-verification report.
 
-The default cache is:
-
-```text
-C:\Users\joe70\MSC\runtime\update-cache
-```
-
-Master mounts it **read-only** at `/update-cache`. `/api/update/status` exposes metadata about staged clients, and the only binary download routes are:
+Master mounts the deployment host's update cache **read-only** at `/update-cache`. `/api/update/status` exposes metadata about staged clients, and the only binary download routes are:
 
 ```text
 /api/update/download/desktop
@@ -175,8 +183,13 @@ No arbitrary filesystem path is accepted by those routes.
 
 - Native clients ask MSC's Update Center for version/build metadata; they do not carry private GitHub credentials.
 - A staged client build has already been built/verified by GitHub Actions and SHA-256 verified again on the MSC host before it becomes downloadable.
-- The client is expected to verify the advertised SHA-256 again after download before installation.
+- The Android v1.4.1+ client downloads through its authenticated Connector session, verifies the exact staged APK SHA-256 locally, then writes it into an Android `PackageInstaller` session.
 - Windows EXE replacement is a **prompted** native update path, not silent replacement.
-- Android APK replacement remains an **Android-confirmed** install/update flow.
+- Android installation is **not silent**: the OS/package-installer confirmation remains authoritative unless the device is separately provisioned with system/device-owner privileges.
+- App replacement preserves SharedPreferences and the Android Keystore entry when the package name and signing certificate remain unchanged.
+
+### v1.3 bootstrap note
+
+The installed v1.3 Android shell only had update awareness; it did not contain a native APK download/installer implementation. Therefore the first upgrade from v1.3 to a build that contains the new updater is a one-time owner-confirmed/manual APK install. After v1.4.1 is installed, later staged releases can use the verified in-app handoff described above.
 
 The current update manifest is `config/msc-update-manifest.json`.

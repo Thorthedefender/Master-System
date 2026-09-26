@@ -8,6 +8,8 @@ import hashlib
 import json
 import os
 import platform
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -23,7 +25,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from winotify import Notification
 
 APP_NAME = "MSC Control Center"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 DEFAULT_URL = "http://127.0.0.1:8010/msc"
 IDENTITY_SCHEMA = "MSC-DESKTOP-DEVICE-1.0"
 NOTIFICATION_POLL_SECONDS = 60
@@ -304,6 +306,175 @@ def client_update_status(server_url: str, timeout: float = 3.0, bearer: str | No
     }
 
 
+def windows_update_dir() -> Path:
+    path = app_root() / "updates"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while True:
+            chunk = handle.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest().lower()
+
+
+def download_verified_windows_update(update: dict[str, object], bearer: str) -> Path:
+    url = str(update.get("download_url") or "").strip()
+    expected_sha = str(update.get("sha256") or "").strip().lower()
+    version = str(update.get("artifact_version") or update.get("latest") or "unknown").strip()
+    expected_size = int(update.get("size_bytes") or 0)
+    if not url.startswith(("http://", "https://")):
+        raise RuntimeError("Update metadata did not contain a valid download URL")
+    if len(expected_sha) != 64 or any(ch not in "0123456789abcdef" for ch in expected_sha):
+        raise RuntimeError("Update metadata did not contain a valid SHA-256")
+    if not bearer:
+        raise RuntimeError("Authenticated Connector session required for update download")
+
+    safe_version = "".join(ch for ch in version if ch.isalnum() or ch in ".-_") or "update"
+    target = windows_update_dir() / f"MSC-Control-Center-{safe_version}.exe"
+    temporary = target.with_suffix(".exe.download")
+    temporary.unlink(missing_ok=True)
+
+    request = urllib.request.Request(
+        url,
+        method="GET",
+        headers={
+            "Accept": "application/vnd.microsoft.portable-executable,application/octet-stream",
+            "Authorization": f"Bearer {bearer}",
+            "User-Agent": f"MSC-Control-Center/{APP_VERSION}",
+        },
+    )
+    digest = hashlib.sha256()
+    received = 0
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+            while True:
+                chunk = response.read(1024 * 1024)
+                if not chunk:
+                    break
+                output.write(chunk)
+                digest.update(chunk)
+                received += len(chunk)
+        actual_sha = digest.hexdigest().lower()
+        if expected_size > 0 and received != expected_size:
+            raise RuntimeError(f"Update size mismatch: expected {expected_size}, received {received}")
+        if actual_sha != expected_sha:
+            raise RuntimeError("Downloaded Windows update failed SHA-256 verification")
+        temporary.replace(target)
+        return target
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+
+
+def _windows_update_helper_script() -> Path:
+    path = windows_update_dir() / "apply-update.ps1"
+    path.write_text(r'''param(
+  [Parameter(Mandatory=$true)][int]$ParentPid,
+  [Parameter(Mandatory=$true)][string]$Target,
+  [Parameter(Mandatory=$true)][string]$Staged,
+  [Parameter(Mandatory=$true)][string]$ExpectedSha,
+  [Parameter(Mandatory=$true)][string]$Backup,
+  [Parameter(Mandatory=$true)][string]$LogPath
+)
+$ErrorActionPreference = "Stop"
+function Log([string]$Message) {
+  $stamp = (Get-Date).ToUniversalTime().ToString("o")
+  Add-Content -LiteralPath $LogPath -Value "$stamp $Message"
+}
+try {
+  Log "waiting for MSC Control Center PID $ParentPid"
+  Wait-Process -Id $ParentPid -ErrorAction SilentlyContinue
+  Start-Sleep -Milliseconds 500
+
+  $stagedHash = (Get-FileHash -LiteralPath $Staged -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($stagedHash -ne $ExpectedSha.ToLowerInvariant()) {
+    throw "staged update hash mismatch"
+  }
+
+  if (Test-Path -LiteralPath $Backup) {
+    Remove-Item -LiteralPath $Backup -Force
+  }
+  if (Test-Path -LiteralPath $Target) {
+    Copy-Item -LiteralPath $Target -Destination $Backup -Force
+  }
+
+  Copy-Item -LiteralPath $Staged -Destination $Target -Force
+  $installedHash = (Get-FileHash -LiteralPath $Target -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($installedHash -ne $ExpectedSha.ToLowerInvariant()) {
+    throw "installed update hash mismatch"
+  }
+
+  Log "verified replacement installed; restarting MSC Control Center"
+  Start-Process -FilePath $Target
+  Remove-Item -LiteralPath $Staged -Force -ErrorAction SilentlyContinue
+  exit 0
+}
+catch {
+  Log ("update failed: " + $_.Exception.Message)
+  try {
+    if (Test-Path -LiteralPath $Backup) {
+      Copy-Item -LiteralPath $Backup -Destination $Target -Force
+      Log "previous executable restored"
+      Start-Process -FilePath $Target
+    }
+  } catch {
+    Log ("rollback failed: " + $_.Exception.Message)
+  }
+  exit 1
+}
+''', encoding="utf-8")
+    return path
+
+
+def stage_windows_self_update(update: dict[str, object], bearer: str) -> dict[str, object]:
+    if os.name != "nt":
+        return {"ok": False, "error": "Windows self-update is only available on Windows"}
+    if not getattr(sys, "frozen", False):
+        return {"ok": False, "error": "Self-update is only available from the packaged MSC Control Center EXE"}
+
+    expected_sha = str(update.get("sha256") or "").strip().lower()
+    staged = download_verified_windows_update(update, bearer)
+    if _sha256_file(staged) != expected_sha:
+        staged.unlink(missing_ok=True)
+        return {"ok": False, "error": "Staged update failed final SHA-256 verification"}
+
+    target = Path(sys.executable).resolve()
+    backup = target.with_suffix(target.suffix + ".previous")
+    helper = _windows_update_helper_script()
+    log_path = windows_update_dir() / "update.log"
+    args = [
+        "powershell.exe",
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy", "Bypass",
+        "-WindowStyle", "Hidden",
+        "-File", str(helper),
+        "-ParentPid", str(os.getpid()),
+        "-Target", str(target),
+        "-Staged", str(staged),
+        "-ExpectedSha", expected_sha,
+        "-Backup", str(backup),
+        "-LogPath", str(log_path),
+    ]
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    subprocess.Popen(args, close_fds=True, creationflags=creationflags)
+    return {
+        "ok": True,
+        "version": update.get("artifact_version") or update.get("latest"),
+        "staged": str(staged),
+        "target": str(target),
+        "backup": str(backup),
+        "log": str(log_path),
+        "restart_required": True,
+    }
+
+
 def load_saved_url() -> str:
     try:
         payload = json.loads(config_path().read_text(encoding="utf-8"))
@@ -333,8 +504,8 @@ def connector_meta(server_url: str, timeout: float = 2.0) -> tuple[bool, dict[st
 SETUP_HTML = r"""
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MSC Control Center</title>
 <style>:root{color-scheme:dark;font-family:Inter,Segoe UI,system-ui,sans-serif;background:#08111c;color:#eef6ff}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 30% 20%,#16304b 0,#08111c 45%,#050a11 100%)}main{width:min(820px,calc(100vw - 36px));border:1px solid #29425b;border-radius:22px;background:#0b1725ee;box-shadow:0 30px 80px #0009;padding:30px}.eyebrow{font-size:.73rem;letter-spacing:.16em;text-transform:uppercase;color:#6dd6ff}.status{display:inline-flex;border:1px solid #5b4920;border-radius:999px;padding:5px 10px;color:#ffd36c;background:#201a0d;margin-bottom:18px}h1{font-size:clamp(2rem,5vw,3.8rem);letter-spacing:-.055em;margin:.1em 0 .25em}p{color:#9eb2c7;line-height:1.6}label{display:block;color:#9eb2c7;font-size:.82rem;margin:18px 0 7px}.row{display:flex;gap:8px}input{flex:1;min-width:0;border:1px solid #29425b;border-radius:12px;background:#07101a;color:#fff;padding:13px 14px;font:inherit;outline:none}input:focus{border-color:#4bb9ee}button{border:1px solid #35516b;border-radius:12px;padding:12px 16px;background:#112337;color:#eef6ff;font:inherit;font-weight:650;cursor:pointer}button.primary{background:#1d7eb0;border-color:#54c8ff}button:hover{filter:brightness(1.08)}#message{min-height:1.6em;margin-top:13px;color:#9eb2c7}.bad{color:#ff8696!important}.good{color:#75e3a8!important}.foot{margin-top:25px;padding-top:18px;border-top:1px solid #20364b;font-size:.8rem;color:#71889f}.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.identity{margin-top:18px;border:1px solid #29425b;border-radius:12px;padding:12px;background:#07101a}.identity b,.identity span{display:block}.identity span{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#72d8ff;font-size:.76rem;word-break:break-all;margin-top:4px}@media(max-width:560px){main{padding:22px}.row{display:grid}button{width:100%}}</style></head>
-<body><main><div class="status">MSC device trust</div><div class="eyebrow">Windows Owner Console · v1.4.0</div><h1>MSC Control Center</h1><p>This desktop owns a device-bound ECDSA P-256 identity protected by Windows DPAPI. MSC access requires the Secure Connector. This app signs a one-time challenge with the enrolled device key before the web control surface is opened.</p><div class="identity"><b>This device fingerprint</b><span>__FINGERPRINT__</span><small id="device-id">__DEVICE_ID__</small></div><label for="server">MSC server</label><div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div><label for="token">One-time enrollment token</label><div class="row"><input id="token" placeholder="Only needed when enrolling this device"><button onclick="enroll()">Enroll device</button></div><div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open address in browser</button><button onclick="openAlerts()">Open alerts</button><button onclick="checkUpdate()">Check app update</button></div><div id="message">Waiting for MSC…</div><div class="foot">The private key never leaves this Windows profile. MSC stores the public key and its SHA-256 fingerprint. Native notification checks and updates go through MSC rather than embedding GitHub or cloud-push credentials.</div></main>
-<script>const box=document.getElementById('server'),token=document.getElementById('token'),msg=document.getElementById('message');async function connect(){msg.className='';msg.textContent='Authenticating device and checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}async function enroll(){if(!token.value.trim()){msg.className='bad';msg.textContent='Paste a one-time enrollment token first.';return;}msg.className='';msg.textContent='Sending public key enrollment request…';const r=await pywebview.api.enroll(box.value,token.value.trim());if(!r.ok){msg.className='bad';msg.textContent='Enrollment failed · '+r.error;return;}token.value='';msg.className='good';msg.textContent='Enrollment requested. Approve this fingerprint in the Connector owner console, then press Connect.';}function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}async function openAlerts(){await pywebview.api.open_notifications(box.value);}async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest}`):`Desktop is current · ${r.current}`;}box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});</script></body></html>
+<body><main><div class="status">MSC device trust</div><div class="eyebrow">Windows Owner Console · v1.4.1</div><h1>MSC Control Center</h1><p>This desktop owns a device-bound ECDSA P-256 identity protected by Windows DPAPI. MSC access requires the Secure Connector. This app signs a one-time challenge with the enrolled device key before the web control surface is opened.</p><div class="identity"><b>This device fingerprint</b><span>__FINGERPRINT__</span><small id="device-id">__DEVICE_ID__</small></div><label for="server">MSC server</label><div class="row"><input id="server" value="__SERVER__" autocomplete="off" spellcheck="false"><button class="primary" onclick="connect()">Connect</button></div><label for="token">One-time enrollment token</label><div class="row"><input id="token" placeholder="Only needed when enrolling this device"><button onclick="enroll()">Enroll device</button></div><div class="actions"><button onclick="useLocal()">Use local MSC</button><button onclick="openBrowser()">Open address in browser</button><button onclick="openAlerts()">Open alerts</button><button onclick="checkUpdate()">Check app update</button></div><div id="message">Waiting for MSC…</div><div class="foot">The private key never leaves this Windows profile. MSC stores the public key and its SHA-256 fingerprint. Native notification checks and updates go through MSC rather than embedding GitHub or cloud-push credentials.</div></main>
+<script>const box=document.getElementById('server'),token=document.getElementById('token'),msg=document.getElementById('message');async function connect(){msg.className='';msg.textContent='Authenticating device and checking MSC…';const r=await pywebview.api.connect(box.value);if(!r.ok){msg.className='bad';msg.textContent='Connection failed · '+r.error;}}async function enroll(){if(!token.value.trim()){msg.className='bad';msg.textContent='Paste a one-time enrollment token first.';return;}msg.className='';msg.textContent='Sending public key enrollment request…';const r=await pywebview.api.enroll(box.value,token.value.trim());if(!r.ok){msg.className='bad';msg.textContent='Enrollment failed · '+r.error;return;}token.value='';msg.className='good';msg.textContent='Enrollment requested. Approve this fingerprint in the Connector owner console, then press Connect.';}function useLocal(){box.value='http://127.0.0.1:8010/msc';connect();}async function openBrowser(){const r=await pywebview.api.open_browser(box.value);if(!r.ok){msg.className='bad';msg.textContent=r.error;}}async function openAlerts(){await pywebview.api.open_notifications(box.value);}async function checkUpdate(){msg.className='';msg.textContent='Checking MSC Update Center…';const r=await pywebview.api.check_update(box.value);if(!r.ok){msg.className='bad';msg.textContent='Update check failed · '+r.error;return;}msg.className=r.available?'good':'';msg.textContent=r.available?(r.artifact_ready?`Desktop update ready · ${r.current} → ${r.artifact_version}`:`Desktop update listed · ${r.current} → ${r.latest}`):`Desktop is current · ${r.current}`;if(r.artifact_ready&&confirm(`Install verified MSC Control Center ${r.artifact_version} now? The app will close and restart automatically.`)){msg.className='';msg.textContent='Downloading and verifying update…';const install=await pywebview.api.install_update(box.value);if(!install.ok){msg.className='bad';msg.textContent='Update failed · '+install.error;}else{msg.className='good';msg.textContent='Verified update staged · restarting…';}}}box.addEventListener('keydown',e=>{if(e.key==='Enter')connect();});</script></body></html>
 """
 
 
@@ -345,6 +516,7 @@ class Bridge:
         self.notification_server: str | None = None
         self.notification_thread: threading.Thread | None = None
         self.notification_stop = threading.Event()
+        self.update_prompt_started = False
 
     def _refresh_native_session(self) -> bool:
         if not self.notification_server:
@@ -398,6 +570,77 @@ class Bridge:
         self.notification_thread = threading.Thread(target=self._notification_loop, name="msc-desktop-notifications", daemon=True)
         self.notification_thread.start()
 
+    def _close_for_update(self) -> None:
+        time.sleep(0.75)
+        try:
+            self.window.destroy()
+        except Exception:
+            os._exit(0)
+
+    def install_update(self, value: str) -> dict[str, object]:
+        try:
+            url = normalize_url(value)
+            if not self.native_session_token:
+                result = authenticate_device(url)
+                if not result.get("ok"):
+                    return {"ok": False, "error": result.get("error") or "Device authentication failed"}
+                self.native_session_token = str(result.get("native_session_token") or "") or None
+            update = client_update_status(url, bearer=self.native_session_token)
+            if not update.get("ok"):
+                return {"ok": False, "error": update.get("error") or "Update status unavailable"}
+            if not update.get("artifact_ready"):
+                return {"ok": False, "error": "No newer verified Windows artifact is staged on MSC"}
+            result = stage_windows_self_update(update, self.native_session_token or "")
+            if result.get("ok"):
+                threading.Thread(target=self._close_for_update, name="msc-desktop-update-close", daemon=True).start()
+            return result
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
+    def _prompt_update_worker(self, server_url: str) -> None:
+        time.sleep(4)
+        try:
+            update = client_update_status(server_url, bearer=self.native_session_token)
+            if not update.get("artifact_ready"):
+                return
+            version = str(update.get("artifact_version") or update.get("latest") or "new")
+            answer = ctypes.windll.user32.MessageBoxW(
+                None,
+                f"MSC Control Center {version} is staged and verified by the Update Center.\n\n"
+                "Download it through the authenticated Connector, verify SHA-256 locally, "
+                "replace this EXE, and restart now?",
+                f"{APP_NAME} update",
+                0x00000004 | 0x00000040 | 0x00000100,
+            )
+            if answer != 6:
+                return
+            result = stage_windows_self_update(update, self.native_session_token or "")
+            if not result.get("ok"):
+                ctypes.windll.user32.MessageBoxW(
+                    None,
+                    str(result.get("error") or "Windows update failed"),
+                    f"{APP_NAME} update failed",
+                    0x00000010,
+                )
+                return
+            self._close_for_update()
+        except Exception as exc:
+            try:
+                ctypes.windll.user32.MessageBoxW(None, str(exc), f"{APP_NAME} update failed", 0x00000010)
+            except Exception:
+                pass
+
+    def schedule_update_prompt(self, server_url: str) -> None:
+        if os.name != "nt" or not getattr(sys, "frozen", False) or self.update_prompt_started:
+            return
+        self.update_prompt_started = True
+        threading.Thread(
+            target=self._prompt_update_worker,
+            args=(normalize_url(server_url),),
+            name="msc-desktop-update-prompt",
+            daemon=True,
+        ).start()
+
     def connect(self, value: str) -> dict[str, object]:
         try:
             url = normalize_url(value)
@@ -411,6 +654,7 @@ class Bridge:
                 return result
             self.native_session_token = str(result.get("native_session_token") or "") or None
             self.start_notifications(url)
+            self.schedule_update_prompt(url)
             self.window.load_url(str(result["bootstrap_url"]))
             return {"ok": True, "url": url, "mode": "secure-connector", "device": result.get("device")}
 
@@ -503,11 +747,13 @@ def main() -> None:
     is_connector, _ = connector_meta(url)
     initial_url = None
     initial_html = None
+    initial_session_token: str | None = None
 
     if is_connector and identity.get("device_id"):
         result = authenticate_device(url)
         if result.get("ok"):
             initial_url = str(result["bootstrap_url"])
+            initial_session_token = str(result.get("native_session_token") or "") or None
         else:
             initial_html = setup_html(url)
     else:
@@ -521,7 +767,18 @@ def main() -> None:
     window = webview.create_window(APP_NAME, url=initial_url, html=initial_html, width=1440, height=920,
                                    min_size=(860, 560), background_color="#08111c")
     bridge = Bridge(window)
-    window.expose(bridge.connect, bridge.enroll, bridge.open_browser, bridge.open_notifications, bridge.check_update)
+    if initial_session_token:
+        bridge.native_session_token = initial_session_token
+        bridge.start_notifications(url)
+        bridge.schedule_update_prompt(url)
+    window.expose(
+        bridge.connect,
+        bridge.enroll,
+        bridge.open_browser,
+        bridge.open_notifications,
+        bridge.check_update,
+        bridge.install_update,
+    )
     webview.start(debug=False, private_mode=False)
     bridge.notification_stop.set()
 

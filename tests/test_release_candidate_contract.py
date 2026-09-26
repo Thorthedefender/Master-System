@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ReleaseCandidateContractTests(unittest.TestCase):
-    def test_v140_client_and_manifest_versions_are_aligned(self):
+    def test_v141_patch_versions_are_aligned(self):
         desktop = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
         android = (ROOT / "android" / "app" / "build.gradle").read_text(encoding="utf-8")
         windows_workflow = (ROOT / ".github" / "workflows" / "windows-exe.yml").read_text(encoding="utf-8")
@@ -16,14 +16,17 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         package_workflow = (ROOT / ".github" / "workflows" / "package-unraid.yml").read_text(encoding="utf-8")
         manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
 
-        self.assertRegex(desktop, r'APP_VERSION\s*=\s*"1\.4\.0"')
-        self.assertRegex(android, r"versionCode\s+13\b")
-        self.assertRegex(android, r"versionName\s+'1\.4\.0'")
-        self.assertIn("MSC-Control-Center-Windows-v1.4.0", windows_workflow)
-        self.assertIn("MSC-Control-Center-v1.4.0", android_workflow)
-        self.assertIn("MSC-Unraid-v1.4.0", package_workflow)
-        self.assertEqual(manifest["desktop"]["version"], "1.4.0")
-        self.assertEqual(manifest["android"]["version"], "1.4.0")
+        self.assertRegex(desktop, r'APP_VERSION\s*=\s*"1\.4\.1"')
+        self.assertRegex(android, r"versionCode\s+14\b")
+        self.assertRegex(android, r"versionName\s+'1\.4\.1'")
+        self.assertIn("MSC-Control-Center-Windows-v1.4.1", windows_workflow)
+        self.assertIn("MSC-Control-Center-v1.4.1", android_workflow)
+        self.assertIn("MSC-Unraid-v1.4.1", package_workflow)
+        self.assertEqual(manifest["desktop"]["version"], "1.4.1")
+        self.assertEqual(manifest["android"]["version"], "1.4.1")
+        self.assertEqual(manifest["android"]["version_code"], 14)
+        self.assertEqual(manifest["runtime"]["version"], "1.4.1")
+        self.assertEqual(manifest["release"]["version"], "1.4.1")
 
     def test_native_clients_require_connector_and_support_https(self):
         desktop = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
@@ -37,6 +40,64 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("/api/connector/meta", android)
         self.assertIn("target is not an MSC Secure Connector", android)
         self.assertIn("https://", android)
+
+    def test_v141_navigation_recovery_contract(self):
+        nav = (ROOT / "apps" / "master-system" / "web" / "assets" / "msc-nav.js").read_text(encoding="utf-8")
+        runtime = (ROOT / "server_runtime.py").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
+
+        self.assertIn("msc-safe-nav-history-v1", nav)
+        self.assertIn('data-msc-back="1"', nav)
+        self.assertNotIn("['/master/control','Control']", nav)
+        self.assertNotIn("['/master/handoff-lab','Handoff']", nav)
+        self.assertIn("_master_route_not_available", runtime)
+        self.assertIn("That route is no longer available.", runtime)
+        self.assertTrue(manifest["runtime"]["primary_navigation_v2"])
+        self.assertTrue(manifest["runtime"]["route_recovery_page"])
+        self.assertEqual(manifest["desktop"]["navigation_recovery"], "primary-nav-safe-back-invalid-route-recovery")
+
+    def test_windows_update_handoff_is_verified_and_restart_safe(self):
+        desktop = (ROOT / "desktop" / "msc_control_center.py").read_text(encoding="utf-8")
+        manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))
+
+        self.assertIn("download_verified_windows_update", desktop)
+        self.assertIn("stage_windows_self_update", desktop)
+        self.assertIn('"Authorization": f"Bearer {bearer}"', desktop)
+        self.assertIn("Downloaded Windows update failed SHA-256 verification", desktop)
+        self.assertIn("Get-FileHash -LiteralPath $Staged -Algorithm SHA256", desktop)
+        self.assertIn("Get-FileHash -LiteralPath $Target -Algorithm SHA256", desktop)
+        self.assertIn("previous executable restored", desktop)
+        self.assertIn("Start-Process -FilePath $Target", desktop)
+        self.assertIn("MessageBoxW", desktop)
+        self.assertIn("bridge.install_update", desktop)
+        self.assertTrue(manifest["runtime"]["windows_verified_self_update"])
+        self.assertTrue(manifest["desktop"]["verified_download"])
+        self.assertTrue(manifest["desktop"]["local_sha256_verification"])
+        self.assertTrue(manifest["desktop"]["confirmed_restart_replacement"])
+        self.assertTrue(manifest["desktop"]["previous_exe_backup"])
+        self.assertEqual(manifest["desktop"]["update_mode"], "verified-download-confirmed-self-replacement")
+
+    def test_android_update_handoff_is_verified_and_unraid_stageable(self):
+        main_activity = (ROOT / "android" / "app" / "src" / "main" / "java" / "com" / "msc" / "mastersystem" / "MainActivity.java").read_text(encoding="utf-8")
+        android_manifest = (ROOT / "android" / "app" / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+        android_workflow = (ROOT / ".github" / "workflows" / "android-apk.yml").read_text(encoding="utf-8")
+        windows_workflow = (ROOT / ".github" / "workflows" / "windows-exe.yml").read_text(encoding="utf-8")
+        staging = (ROOT / "ops" / "auto-update" / "stage-client-artifact.sh").read_text(encoding="utf-8")
+
+        self.assertIn("android.permission.REQUEST_INSTALL_PACKAGES", android_manifest)
+        self.assertIn("PackageInstaller.SessionParams", main_activity)
+        self.assertIn("USER_ACTION_REQUIRED", main_activity)
+        self.assertIn("canRequestPackageInstalls", main_activity)
+        self.assertIn("MessageDigest.getInstance(\"SHA-256\")", main_activity)
+        self.assertIn("SHA-256 mismatch", main_activity)
+        self.assertIn('Authorization", "Bearer " + nativeSessionToken', main_activity)
+        self.assertIn("MSC_UNRAID_STAGE_CLIENT_UPDATES", android_workflow)
+        self.assertIn("stage-client-artifact.sh", android_workflow)
+        self.assertIn("MSC_UNRAID_STAGE_CLIENT_UPDATES", windows_workflow)
+        self.assertIn("stage-client-artifact.sh", windows_workflow)
+        self.assertIn('[[ "$actual" == "$expected" ]]', staging)
+        self.assertIn('"schema": "MSC-CLIENT-UPDATE-1.0"', staging)
+        self.assertIn('"download_path": "/api/update/download/$platform"', staging)
 
     def test_remote_release_defaults_are_direct_https_and_fail_closed(self):
         env = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")

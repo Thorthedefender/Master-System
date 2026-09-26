@@ -30,6 +30,28 @@ class IngestClassifierTests(unittest.TestCase):
         self.assertEqual(result.disposition, "REVIEW_REQUIRED")
         self.assertEqual(result.proposed_route, "calibration/candidates")
 
+    def test_candidate_only_manifest_calibration_can_auto_stage(self):
+        result = classify_artifact(
+            "Learning Thor/calibration-v2.json",
+            hints={
+                "domain": "calibration",
+                "artifact_type": "calibration_candidate",
+                "destination": "calibration/candidates/learning-thor",
+                "candidate_only": True,
+                "auto_stage": True,
+            },
+        )
+        self.assertEqual(result.domain, "calibration")
+        self.assertEqual(result.disposition, "AUTO_STAGE")
+        self.assertTrue(result.proposed_route.startswith("calibration/candidates/"))
+
+    def test_explicit_person_ref_preserves_authoritative_id_case(self):
+        result = classify_artifact(
+            "growth.json",
+            hints={"domain": "growth", "person_ref": "Thor", "destination": "growth/Thor"},
+        )
+        self.assertEqual(result.person_ref, "Thor")
+
     def test_multimodal_media_is_review_gated_not_quarantined(self):
         for path, artifact_type in (
             ("people/alice/photo.jpg", "image_media"),

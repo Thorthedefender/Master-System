@@ -7,6 +7,7 @@ on:
       - msc-ui-update-round-v02
       - msc-next-round-v03
       - msc-next-round-v04
+      - msc-ingest-real-world-fixes-v01
       - main
   workflow_dispatch:
 

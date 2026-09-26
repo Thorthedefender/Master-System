@@ -403,7 +403,7 @@ def _learning_register_job(job: dict) -> int:
             },
         )
         source_id = str(source.get("source_id") or "")
-        if source_id and corpus.get("manifest_sha_verified"):
+        if source_id and (corpus.get("manifest_sha_verified") or corpus.get("package_member_verified")):
             LEARNING_STORE.ensure_observation(
                 source_id=source_id,
                 feature_type="corpus.artifact_descriptor",

@@ -414,7 +414,7 @@ class Handler(runtime.Handler):
                         artifact_id,
                         action="approve",
                         route=f"archive/{relative}",
-                        person_ref=None,
+                        person_ref="",
                         actor=actor,
                         note=note or "bulk approval as shared/project artifact",
                     )

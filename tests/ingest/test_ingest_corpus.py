@@ -123,6 +123,10 @@ class IngestCorpusTests(unittest.TestCase):
             summary = package_summary(package)
             self.assertEqual(summary["project_name"], "Learning Thor")
             self.assertEqual(summary["project_ref"], "learning-thor")
+            self.assertEqual(summary["control_entry_count"], 2)
+            controls = package["control_entries"]
+            self.assertTrue(all(x["artifact_class"] == "INGEST_PACKAGE_CONTROL" for x in controls))
+            self.assertTrue(entry_hints(controls[0], package)["destination"].startswith("project/learning-thor/"))
             shots = [x for x in package["entries"] if x["artifact_class"] == "RAW_SCREENSHOT"]
             first = next(x for x in shots if x["filename"] == "15621.jpg")
             duplicate = next(x for x in shots if x["filename"] == "15621-copy.jpg")

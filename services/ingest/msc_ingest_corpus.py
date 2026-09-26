@@ -194,7 +194,7 @@ def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
     reconciled = 0
     for sha, entries in package["by_sha"].items():
         with store.connect() as c:
-            rows = [dict(x) for x in c.execute("SELECT * FROM artifacts WHERE sha256=? AND status='STAGED' ORDER BY created_at,id", (sha,)).fetchall()]
+            rows = [dict(x) for x in c.execute("SELECT * FROM artifacts WHERE sha256=? ORDER BY CASE status WHEN 'STAGED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,created_at,id", (sha,)).fetchall()]
         unused = {str(x["id"]): x for x in rows}
         for entry in sorted(entries, key=lambda x: x["relative_path"].lower()):
             filename = entry["filename"].lower()
@@ -217,20 +217,30 @@ def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
             metadata["corpus"]["match_kind"] = match_kind
             metadata["corpus"]["manifest_sha_verified"] = True
             now = utc_now()
+            staged = candidate.get("status") == "STAGED"
             with store.connect() as c:
-                c.execute(
-                    """UPDATE artifacts SET relative_path=?,artifact_type=?,domain=?,person_ref=?,confidence=?,proposed_route=?,disposition=?,reason=?,metadata_json=?,updated_at=? WHERE id=?""",
-                    (entry["relative_path"], classification.artifact_type, classification.domain, classification.person_ref, classification.confidence,
-                     classification.proposed_route, classification.disposition, classification.reason + "; reconciled from verified corpus manifest",
-                     json.dumps(metadata, sort_keys=True), now, candidate["id"]),
-                )
-            store.event(job_id=candidate["job_id"], artifact_id=candidate["id"], event_type="ARTIFACT_CORPUS_RECONCILED",
+                if staged:
+                    c.execute(
+                        """UPDATE artifacts SET relative_path=?,artifact_type=?,domain=?,person_ref=?,confidence=?,proposed_route=?,disposition=?,reason=?,metadata_json=?,updated_at=? WHERE id=?""",
+                        (entry["relative_path"], classification.artifact_type, classification.domain, classification.person_ref, classification.confidence,
+                         classification.proposed_route, classification.disposition, classification.reason + "; reconciled from verified corpus manifest",
+                         json.dumps(metadata, sort_keys=True), now, candidate["id"]),
+                    )
+                else:
+                    c.execute(
+                        "UPDATE artifacts SET relative_path=?,metadata_json=?,updated_at=? WHERE id=?",
+                        (entry["relative_path"], json.dumps(metadata, sort_keys=True), now, candidate["id"]),
+                    )
+            store.event(job_id=candidate["job_id"], artifact_id=candidate["id"],
+                        event_type="ARTIFACT_CORPUS_RECONCILED" if staged else "ARTIFACT_CORPUS_PROVENANCE_ENRICHED",
                         detail={"project_ref": package["project_ref"], "relative_path": entry["relative_path"], "artifact_class": entry["artifact_class"],
-                                "source_tier": entry["source_tier"], "decoder_status": (entry.get("decoder") or {}).get("status"), "match_kind": match_kind})
+                                "source_tier": entry["source_tier"], "decoder_status": (entry.get("decoder") or {}).get("status"), "match_kind": match_kind,
+                                "status_preserved": None if staged else candidate.get("status")})
             affected.add(str(candidate["job_id"]))
             matched_paths.add(entry["relative_path"])
             unused.pop(str(candidate["id"]), None)
-            reconciled += 1
+            if staged:
+                reconciled += 1
     for job_id in sorted(affected):
         store.reconcile_job(job_id)
     return {"reconciled_artifacts": reconciled, "matched_paths": sorted(matched_paths), "affected_job_ids": sorted(affected),

@@ -15,6 +15,7 @@ external action.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 from datetime import datetime, timezone
@@ -51,7 +52,8 @@ UPDATE_MANIFEST = Path(os.environ.get("MASTER_UPDATE_MANIFEST", str(ROOT / "conf
 UPDATE_STATE_DIR = Path(os.environ.get("MASTER_UPDATE_STATE_DIR", "/update-state"))
 UPDATE_CACHE_DIR = Path(os.environ.get("MASTER_UPDATE_CACHE_DIR", "/update-cache"))
 PROXY_MAX_BODY = int(os.environ.get("MASTER_INGEST_PROXY_MAX_BODY", str(64 * 1024 * 1024)))
-PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "12"))
+INGEST_UPLOAD_MAX_BODY = int(os.environ.get("MASTER_INGEST_UPLOAD_MAX_BODY", str(8 * 1024 * 1024 * 1024)))
+PROXY_TIMEOUT = float(os.environ.get("MASTER_INGEST_PROXY_TIMEOUT_SECONDS", "900"))
 CLIENT_TYPES = {
     "desktop": ("application/vnd.microsoft.portable-executable", ".exe"),
     "android": ("application/vnd.android.package-archive", ".apk"),
@@ -381,7 +383,87 @@ class H(master.H):
                     break
                 self.wfile.write(chunk)
 
+    def _proxy_stream_upload(self, upstream: str, *, label: str) -> None:
+        """Stream a browser ingest upload to the ingest node without RAM buffering."""
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            return self.json(400, {"ok": False, "error": "invalid Content-Length"})
+        if length <= 0:
+            return self.json(400, {"ok": False, "error": "empty upload"})
+        if length > INGEST_UPLOAD_MAX_BODY:
+            return self.json(413, {
+                "ok": False,
+                "error": "payload too large",
+                "max_bytes": INGEST_UPLOAD_MAX_BODY,
+            })
+
+        target = urlparse(upstream + self.path)
+        if target.scheme not in {"http", "https"} or not target.hostname:
+            return self.json(502, {"ok": False, "error": f"{label}_upstream_invalid"})
+        request_target = target.path or "/"
+        if target.query:
+            request_target += "?" + target.query
+
+        connection_cls = (
+            http.client.HTTPSConnection if target.scheme == "https"
+            else http.client.HTTPConnection
+        )
+        connection = connection_cls(
+            target.hostname,
+            target.port,
+            timeout=PROXY_TIMEOUT,
+        )
+        headers = {
+            "Accept": self.headers.get("Accept", "application/json"),
+            "Content-Type": self.headers.get("Content-Type", "application/octet-stream"),
+            "Content-Length": str(length),
+        }
+
+        try:
+            connection.putrequest("POST", request_target)
+            for key, value in headers.items():
+                connection.putheader(key, value)
+            connection.endheaders()
+
+            remaining = length
+            while remaining:
+                chunk = self.rfile.read(min(1024 * 1024, remaining))
+                if not chunk:
+                    raise ConnectionError(
+                        f"client upload ended early with {remaining} byte(s) remaining"
+                    )
+                connection.send(chunk)
+                remaining -= len(chunk)
+
+            response = connection.getresponse()
+            raw = response.read()
+            self._relay(
+                int(response.status),
+                response.getheader("Content-Type"),
+                raw,
+            )
+        except (OSError, TimeoutError, http.client.HTTPException, ConnectionError) as exc:
+            self.json(
+                502,
+                {
+                    "ok": False,
+                    "error": f"{label}_upstream_unavailable",
+                    "detail": str(exc),
+                    "upstream": upstream,
+                },
+            )
+        finally:
+            connection.close()
+
     def _proxy(self, method: str, upstream: str, *, label: str, allow_body: bool) -> None:
+        if (
+            method == "POST"
+            and upstream == INGEST_UPSTREAM
+            and (urlparse(self.path).path.rstrip("/") or "/") == "/api/ingest/upload"
+        ):
+            return self._proxy_stream_upload(upstream, label=label)
+
         body = None
         if method == "POST":
             if not allow_body:

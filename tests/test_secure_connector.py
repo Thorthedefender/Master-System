@@ -376,6 +376,77 @@ class SecureConnectorTests(unittest.TestCase):
             master.server_close()
             master_thread.join(timeout=3)
 
+    def test_large_ingest_upload_streams_past_small_general_proxy_limit(self):
+        captured = {}
+
+        class MasterUploadProbe(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                remaining = length
+                received = 0
+                while remaining:
+                    chunk = self.rfile.read(min(128 * 1024, remaining))
+                    if not chunk:
+                        break
+                    received += len(chunk)
+                    remaining -= len(chunk)
+                captured["path"] = self.path
+                captured["received"] = received
+                captured["device_id"] = self.headers.get("X-MSC-Device-ID")
+                raw = json.dumps({"ok": True, "received": received}).encode("utf-8")
+                self.send_response(201)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+        master = ThreadingHTTPServer(("127.0.0.1", 0), MasterUploadProbe)
+        master_thread = threading.Thread(target=master.serve_forever, daemon=True)
+        master_thread.start()
+
+        server = ConnectorServer(("127.0.0.1", 0), H, self.store)
+        server.master_url = f"http://127.0.0.1:{master.server_address[1]}"
+        server.max_proxy_body = 1024
+        server.max_upload_body = 2 * 1024 * 1024
+        server.proxy_timeout = 10
+        connector_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        connector_thread.start()
+
+        try:
+            device_id = self.enroll()
+            _, verified = self.authenticate(device_id)
+            body = b"x" * (1536 * 1024)
+            conn = http.client.HTTPConnection(*server.server_address, timeout=10)
+            conn.request(
+                "POST",
+                "/api/ingest/upload?filename=large.zip&relative_path=large.zip",
+                body=body,
+                headers={
+                    "Authorization": "Bearer " + verified["native_session_token"],
+                    "Content-Type": "application/octet-stream",
+                    "Content-Length": str(len(body)),
+                },
+            )
+            response = conn.getresponse()
+            payload = json.loads(response.read().decode("utf-8") or "{}")
+            conn.close()
+
+            self.assertEqual(response.status, 201)
+            self.assertEqual(payload["received"], len(body))
+            self.assertEqual(captured["received"], len(body))
+            self.assertEqual(captured["device_id"], device_id)
+            self.assertIn("/api/ingest/upload", captured["path"])
+        finally:
+            server.shutdown()
+            server.server_close()
+            connector_thread.join(timeout=3)
+            master.shutdown()
+            master.server_close()
+            master_thread.join(timeout=3)
+
     def test_public_edge_authentication_is_rate_limited_per_forwarded_client(self):
         server = ConnectorServer(("127.0.0.1", 0), H, self.store)
         server.edge_token = "rate-edge-" + ("r" * 55)

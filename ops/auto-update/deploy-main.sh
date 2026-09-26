@@ -28,6 +28,20 @@ need docker
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is required." >&2; exit 1; }
 
 ROOT="${MSC_DEPLOY_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"
+git_root(){
+  git -c safe.directory="$ROOT" -C "$ROOT" "$@"
+}
+configure_git_ssh(){
+  local origin
+  origin="$(git_root remote get-url origin 2>/dev/null || true)"
+  if [[ "$origin" == git@* || "$origin" == ssh://* ]]; then
+    local command="${MSC_UPDATE_GIT_SSH_COMMAND:-${GIT_SSH_COMMAND:-ssh}}"
+    if [[ "$command" != *"UpdateHostKeys="* ]]; then
+      command="$command -o UpdateHostKeys=no"
+    fi
+    export GIT_SSH_COMMAND="$command"
+  fi
+}
 STATE_ROOT="${MSC_UPDATE_STATE_DIR:-${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state}"
 COMPOSE_FILE="${MSC_DEPLOY_COMPOSE_FILE:-$ROOT/deploy/unraid/compose.yml}"
 ENV_FILE="${MSC_DEPLOY_ENV_FILE:-$ROOT/deploy/unraid/.env}"
@@ -41,6 +55,7 @@ mkdir -p "$STATE_ROOT"
 [[ -f "$ENV_FILE" ]] || { echo "Deployment env file does not exist: $ENV_FILE" >&2; exit 1; }
 
 compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
+configure_git_ssh
 
 write_state(){
   local sha="$1" compose_file="$2" status="$3"
@@ -170,12 +185,12 @@ readiness_ok(){
 }
 
 cd "$ROOT"
-if [[ -n "$(git status --porcelain)" ]]; then
+if [[ -n "$(git_root status --porcelain)" ]]; then
   echo "Auto-update refused: deployment checkout has uncommitted changes." >&2
   exit 1
 fi
 
-PREVIOUS_SHA="$(git rev-parse HEAD)"
+PREVIOUS_SHA="$(git_root rev-parse HEAD)"
 PRE_CONNECTOR_SNAPSHOT="$STATE_ROOT/pre-update-connector.json"
 POST_CONNECTOR_SNAPSHOT="$STATE_ROOT/post-update-connector.json"
 ROLLBACK_CONNECTOR_SNAPSHOT="$STATE_ROOT/rollback-test-connector.json"
@@ -200,13 +215,13 @@ if [[ "$BACKUP_BEFORE_DEPLOY" == "true" ]]; then
   }
 fi
 
-git fetch --prune origin main deploy-approved
-REMOTE_MAIN_SHA="$(git rev-parse origin/main)"
-APPROVED_SHA="$(git rev-parse origin/deploy-approved)"
+git_root fetch --prune origin main deploy-approved
+REMOTE_MAIN_SHA="$(git_root rev-parse origin/main)"
+APPROVED_SHA="$(git_root rev-parse origin/deploy-approved)"
 TARGET="${TARGET_SHA:-$APPROVED_SHA}"
 
 [[ "$TARGET" == "$APPROVED_SHA" ]] || { echo "Refusing deploy: target $TARGET is not current CI-approved commit $APPROVED_SHA." >&2; exit 1; }
-git merge-base --is-ancestor "$TARGET" origin/main || { echo "Refusing deploy: approved commit is not contained in origin/main." >&2; exit 1; }
+git_root merge-base --is-ancestor "$TARGET" origin/main || { echo "Refusing deploy: approved commit is not contained in origin/main." >&2; exit 1; }
 if $EXERCISE_ROLLBACK && [[ "$TARGET" == "$PREVIOUS_SHA" ]]; then
   echo "Rollback exercise refused: approved target is already the deployed SHA." >&2
   exit 1
@@ -233,9 +248,9 @@ deploy_stack(){
   fi
 }
 
-git checkout main
-git reset --hard "$TARGET"
-[[ "$(git rev-parse HEAD)" == "$TARGET" ]] || { echo "Deployment checkout does not match approved target." >&2; exit 1; }
+git_root checkout main
+git_root reset --hard "$TARGET"
+[[ "$(git_root rev-parse HEAD)" == "$TARGET" ]] || { echo "Deployment checkout does not match approved target." >&2; exit 1; }
 
 "${compose[@]}" config >/dev/null
 
@@ -250,8 +265,8 @@ if deploy_stack && health_ok 45 && readiness_ok; then
     if $EXERCISE_ROLLBACK; then
       write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_TARGET_VALIDATED"
       echo "Approved target is healthy and continuity passed. Exercising explicit rollback to $PREVIOUS_SHA..."
-      git reset --hard "$PREVIOUS_SHA"
-      [[ "$(git rev-parse HEAD)" == "$PREVIOUS_SHA" ]] || {
+      git_root reset --hard "$PREVIOUS_SHA"
+      [[ "$(git_root rev-parse HEAD)" == "$PREVIOUS_SHA" ]] || {
         write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_CHECKOUT_FAILED"
         echo "CRITICAL: rollback exercise could not restore previous code SHA." >&2
         exit 2
@@ -281,7 +296,7 @@ fi
 
 DEPLOY_ERROR="deployment or health check failed"
 echo "Deployment failed; rolling back to $PREVIOUS_SHA" >&2
-git reset --hard "$PREVIOUS_SHA"
+git_root reset --hard "$PREVIOUS_SHA"
 "${compose[@]}" config >/dev/null
 
 if deploy_stack && health_ok 45; then

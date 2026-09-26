@@ -11,7 +11,14 @@ import msc_ingest_node as runtime
 from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
 from msc_ingest_people import routing_snapshot
 from msc_ingest_review import IngestReview
-from msc_ingest_upload import UploadError, UploadTooLarge, receive_upload
+from msc_ingest_upload import (
+    UploadError,
+    UploadTooLarge,
+    abort_folder_batch,
+    finalize_folder_batch,
+    receive_upload,
+    start_folder_batch,
+)
 
 
 REVIEW = IngestReview(runtime.STORE)
@@ -306,6 +313,7 @@ class Handler(runtime.Handler):
     def _upload(self, query: dict[str, list[str]]) -> None:
         filename = query.get("filename", [""])[0]
         relative_path = query.get("relative_path", [""])[0]
+        batch_id = query.get("batch_id", [""])[0]
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -319,6 +327,7 @@ class Handler(runtime.Handler):
                 content_length=content_length,
                 filename=filename,
                 relative_path=relative_path,
+                batch_id=batch_id,
             )
         except UploadTooLarge as exc:
             self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "upload_too_large", "detail": str(exc)})
@@ -337,6 +346,57 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path == "/api/ingest/folder-batches/start":
+            try:
+                body = runtime._json_body(self)
+                result = start_folder_batch(
+                    runtime,
+                    root_name=str(body.get("root_name") or "folder"),
+                    expected_files=int(body.get("expected_files") or 0),
+                    expected_bytes=int(body.get("expected_bytes") or 0),
+                )
+                self._send(HTTPStatus.CREATED, result)
+            except UploadTooLarge as exc:
+                self._send(
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                    {"ok": False, "error": "folder_batch_too_large", "detail": str(exc)},
+                )
+            except (TypeError, ValueError, UploadError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {"ok": False, "error": "invalid_folder_batch", "detail": str(exc)},
+                )
+            return
+
+        if (
+            len(parts) == 5
+            and parts[:3] == ["api", "ingest", "folder-batches"]
+            and parts[4] in {"finalize", "abort"}
+        ):
+            batch_id = parts[3]
+            try:
+                if parts[4] == "abort":
+                    result = abort_folder_batch(runtime, batch_id)
+                else:
+                    result = finalize_folder_batch(runtime, batch_id)
+                self._send(HTTPStatus.OK, result)
+            except UploadTooLarge as exc:
+                self._send(
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                    {"ok": False, "error": "folder_batch_too_large", "detail": str(exc)},
+                )
+            except UploadError as exc:
+                self._send(
+                    HTTPStatus.CONFLICT,
+                    {"ok": False, "error": "folder_batch_not_ready", "detail": str(exc)},
+                )
+            except Exception as exc:
+                self._send(
+                    HTTPStatus.UNPROCESSABLE_ENTITY,
+                    {"ok": False, "error": "folder_batch_finalize_failed", "detail": str(exc)},
+                )
+            return
 
         if path == "/api/ingest/decryption/secret":
             try:

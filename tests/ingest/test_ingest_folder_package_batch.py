@@ -38,6 +38,7 @@ class FolderPackageBatchTests(unittest.TestCase):
                 import hashlib
                 import io
                 import json
+                from pathlib import Path
 
                 import msc_ingest_node as n
                 from msc_ingest_upload import (

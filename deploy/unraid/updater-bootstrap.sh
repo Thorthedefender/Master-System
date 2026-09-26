@@ -21,6 +21,20 @@ done
 need(){ command -v "$1" >/dev/null 2>&1 || { echo "Required command not found: $1" >&2; exit 1; }; }
 need git
 
+git_root(){
+  git -c safe.directory="$ROOT" -C "$ROOT" "$@"
+}
+
+configure_git_ssh(){
+  if [[ "$REMOTE_URL" == git@* || "$REMOTE_URL" == ssh://* ]]; then
+    local command="${MSC_UPDATE_GIT_SSH_COMMAND:-${GIT_SSH_COMMAND:-ssh}}"
+    if [[ "$command" != *"UpdateHostKeys="* ]]; then
+      command="$command -o UpdateHostKeys=no"
+    fi
+    export GIT_SSH_COMMAND="$command"
+  fi
+}
+
 if $VALIDATE_ONLY; then
   bash -n "$0"
   echo "MSC updater bootstrap syntax/preflight loaded successfully."
@@ -33,15 +47,26 @@ if [[ -z "$ROOT" || ! -d "$ROOT" ]]; then
   exit 1
 fi
 ROOT="$(cd "$ROOT" && pwd)"
+configure_git_ssh
 
 if [[ -d "$ROOT/.git" ]]; then
-  cd "$ROOT"
-  echo "Deployment root is already a Git checkout: $ROOT"
-  echo "HEAD: $(git rev-parse HEAD)"
-  if git remote get-url origin >/dev/null 2>&1; then
-    echo "origin: $(git remote get-url origin)"
+  if git_root rev-parse --verify HEAD >/dev/null 2>&1; then
+    echo "Deployment root is already a Git checkout: $ROOT"
+    echo "HEAD: $(git_root rev-parse HEAD)"
+    if git_root remote get-url origin >/dev/null 2>&1; then
+      echo "origin: $(git_root remote get-url origin)"
+    fi
+    exit 0
   fi
-  exit 0
+
+  refs="$(git_root for-each-ref --format='%(refname)' refs/heads refs/tags 2>/dev/null || true)"
+  if [[ -n "$refs" ]]; then
+    echo "Git metadata exists but HEAD is invalid and repository refs are present; refusing automatic repair." >&2
+    echo "Inspect $ROOT/.git manually before retrying updater bootstrap." >&2
+    exit 1
+  fi
+  echo "Incomplete Git metadata detected at $ROOT/.git; rebuilding updater metadata."
+  rm -rf "$ROOT/.git"
 fi
 
 if [[ -z "$BASELINE_SHA" && -f "$ROOT/INSTALL-UNRAID.txt" ]]; then
@@ -69,10 +94,10 @@ cleanup_on_failure(){
 trap cleanup_on_failure EXIT
 
 cd "$ROOT"
-git init -q
+git_root init -q
 created_git=true
-git config core.fileMode false
-git remote add origin "$REMOTE_URL"
+git_root config core.fileMode false
+git_root remote add origin "$REMOTE_URL"
 
 # Package-only and host-local files are intentionally outside the tracked tree.
 mkdir -p .git/info
@@ -85,7 +110,7 @@ cat >>.git/info/exclude <<'EOF'
 EOF
 
 echo "Fetching private MSC update refs from origin..."
-if ! git fetch --prune origin main deploy-approved; then
+if ! git_root fetch --prune origin main deploy-approved; then
   cat >&2 <<EOF
 Unable to read the MSC repository from:
   $REMOTE_URL
@@ -97,30 +122,30 @@ EOF
   exit 1
 fi
 
-git cat-file -e "${BASELINE_SHA}^{commit}" 2>/dev/null || {
+git_root cat-file -e "${BASELINE_SHA}^{commit}" 2>/dev/null || {
   echo "Installed baseline commit is not available from the configured repository: $BASELINE_SHA" >&2
   exit 1
 }
-git merge-base --is-ancestor "$BASELINE_SHA" origin/main || {
+git_root merge-base --is-ancestor "$BASELINE_SHA" origin/main || {
   echo "Installed baseline is not an ancestor of origin/main; refusing conversion." >&2
   exit 1
 }
 
 # Populate the index from the known package baseline without overwriting files.
-git reset --mixed "$BASELINE_SHA" >/dev/null
-dirty="$(git status --porcelain --untracked-files=all)"
+git_root reset --mixed "$BASELINE_SHA" >/dev/null
+dirty="$(git_root status --porcelain --untracked-files=all)"
 if [[ -n "$dirty" ]]; then
   echo "Package contents do not match the claimed baseline; updater bootstrap refused." >&2
   echo "$dirty" >&2
   exit 1
 fi
 
-git checkout -q -B main "$BASELINE_SHA"
-git branch --set-upstream-to=origin/main main >/dev/null 2>&1 || true
-[[ "$(git rev-parse HEAD)" == "$BASELINE_SHA" ]] || { echo "Git bootstrap HEAD mismatch." >&2; exit 1; }
-[[ -z "$(git status --porcelain --untracked-files=all)" ]] || { echo "Git bootstrap did not finish cleanly." >&2; exit 1; }
+git_root checkout -q -B main "$BASELINE_SHA"
+git_root branch --set-upstream-to=origin/main main >/dev/null 2>&1 || true
+[[ "$(git_root rev-parse HEAD)" == "$BASELINE_SHA" ]] || { echo "Git bootstrap HEAD mismatch." >&2; exit 1; }
+[[ -z "$(git_root status --porcelain --untracked-files=all)" ]] || { echo "Git bootstrap did not finish cleanly." >&2; exit 1; }
 
-APPROVED_SHA="$(git rev-parse origin/deploy-approved)"
+APPROVED_SHA="$(git_root rev-parse origin/deploy-approved)"
 trap - EXIT
 created_git=false
 

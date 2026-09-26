@@ -110,6 +110,18 @@ class CanonicalNavigationContractTests(unittest.TestCase):
         self.assertIn("ArrowLeft", text)
         self.assertIn("location.assign(target)", text)
 
+    def test_runtime_strips_stale_embedded_nav_before_serving_page(self):
+        status, body = self.get("/master/dashboard")
+        self.assertEqual(status, 200)
+        match = re.search(r'<nav class="mainnav"[^>]*>(.*?)</nav>', body, flags=re.DOTALL)
+        self.assertIsNotNone(match)
+        served_nav = match.group(1)
+        self.assertIn("/master/dashboard", served_nav)
+        self.assertNotIn("/master/control", served_nav)
+        self.assertNotIn("/master/handoff-lab", served_nav)
+        self.assertNotIn("/master/fabrics", served_nav)
+        self.assertIn("/assets/msc-nav.js", body)
+
 
 if __name__ == "__main__":
     unittest.main()

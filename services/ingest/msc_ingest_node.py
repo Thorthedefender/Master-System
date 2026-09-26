@@ -1156,7 +1156,7 @@ class Handler(BaseHTTPRequestHandler):
                     "queue": STORE.queue_counts(),
                     "drop_dir": str(DROP_DIR),
                     "staging_dir": str(STAGE_DIR),
-                    "mode": "STAGE_ONLY",
+                    "mode": "AUTOMATIC_WITH_EXCEPTION_REVIEW",
                     "limits": ingest_limits(),
                 },
             )

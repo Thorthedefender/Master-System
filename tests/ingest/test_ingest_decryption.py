@@ -72,7 +72,8 @@ class IngestDecryptionTests(unittest.TestCase):
                 result = n.process_source(source)
                 assert result["deduplicated"] is False, result
                 job = result["job"]
-                assert job["status"] == "STAGED", job
+                assert job["status"] == "APPROVED", job
+                assert job["disposition"] == "APPROVED_FOR_DOWNSTREAM_IMPORT", job
                 assert job["source_project"] == "Encrypted-Test", job
                 assert job["summary"]["decryption"]["required"] is True, job
                 assert job["summary"]["decryption"]["secret_persisted"] is False, job
@@ -80,6 +81,8 @@ class IngestDecryptionTests(unittest.TestCase):
                 assert job["summary"]["decryption"]["encrypted_original_archived"] is True, job
 
                 artifact = next(x for x in job["artifacts"] if x["relative_path"] == "notes/learning.txt")
+                assert artifact["status"] == "APPROVED", artifact
+                assert artifact["disposition"] == "APPROVED_FOR_DOWNSTREAM_IMPORT", artifact
                 assert artifact["metadata"]["encrypted_container_member"] is True, artifact
                 assert artifact["metadata"]["decryption_secret_persisted"] is False, artifact
                 staged = pathlib.Path(artifact["staged_path"])

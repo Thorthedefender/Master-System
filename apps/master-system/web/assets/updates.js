@@ -104,11 +104,13 @@
     $('android-version').textContent = android.version || clients.android?.version || '—';
     $('android-badge').textContent = androidState.label;
     $('android-badge').className = `badge ${androidState.tone}`.trim();
-    $('android-detail').textContent = android.status === 'update-awareness-enabled'
-      ? 'The Android shell asks MSC for its current APK version. A verified staged APK can be downloaded locally; Android still owns the installation confirmation.'
-      : android.status === 'client-updater-not-yet-enabled'
-        ? 'The Android shell loads live MSC UI automatically; native APK replacement remains a prompted Android install flow.'
-        : (android.status || 'No Android update metadata.');
+    $('android-detail').textContent = android.status === 'verified-android-install-enabled' || android.status === 'v1.4.1-update-handoff-fix'
+      ? 'The Android shell prefers the verified staged APK, re-checks its SHA-256 locally, and hands it to Android PackageInstaller. Android confirmation remains required.'
+      : android.status === 'update-awareness-enabled'
+        ? 'The Android shell asks MSC for its current APK version. A verified staged APK can be downloaded locally; Android still owns the installation confirmation.'
+        : android.status === 'client-updater-not-yet-enabled'
+          ? 'The Android shell loads live MSC UI automatically; native APK replacement remains a prompted Android install flow.'
+          : (android.status || 'No Android update metadata.');
     renderArtifact('android', clients.android);
 
     $('last-refresh').textContent = new Date().toLocaleTimeString();

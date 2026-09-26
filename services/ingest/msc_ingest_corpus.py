@@ -185,6 +185,36 @@ def entry_metadata(entry: dict[str, Any], package: dict[str, Any]) -> dict[str, 
     }
 
 
+def existing_match_paths(store: Any, package: dict[str, Any]) -> set[str]:
+    """Plan corpus-to-existing matches without mutating state.
+
+    Matching is deliberately conservative: SHA-256 is mandatory, filename is
+    preferred, and SHA-only fallback is allowed only when one unused artifact
+    remains for that digest.
+    """
+    matched: set[str] = set()
+    for sha, entries in package["by_sha"].items():
+        with store.connect() as c:
+            rows = [dict(x) for x in c.execute(
+                "SELECT * FROM artifacts WHERE sha256=? ORDER BY CASE status WHEN 'STAGED' THEN 0 WHEN 'APPROVED' THEN 1 ELSE 2 END,created_at,id",
+                (sha,),
+            ).fetchall()]
+        unused = {str(x["id"]): x for x in rows}
+        for entry in sorted(entries, key=lambda x: x["relative_path"].lower()):
+            filename = entry["filename"].lower()
+            candidate = next(
+                (x for x in unused.values() if PurePosixPath(str(x["relative_path"])).name.lower() == filename),
+                None,
+            )
+            if candidate is None and len(unused) == 1:
+                candidate = next(iter(unused.values()))
+            if candidate is None:
+                continue
+            matched.add(entry["relative_path"])
+            unused.pop(str(candidate["id"]), None)
+    return matched
+
+
 def reprocess_existing(store: Any, package: dict[str, Any]) -> dict[str, Any]:
     """Use manifest SHA + filename evidence to repair already-staged flattened uploads."""
     from msc_ingest_classifier import classify_artifact

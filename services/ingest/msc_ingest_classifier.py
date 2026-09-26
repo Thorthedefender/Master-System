@@ -197,10 +197,19 @@ def classify_artifact(
     else:
         route = "review/unclassified"
 
-    # Fail-closed routing decisions.
+    # Fail-closed routing decisions. A self-describing corpus may auto-stage
+    # calibration *candidates* only when the route remains inside the candidate
+    # registry. This never authorizes a controlling calibration write.
     if domain == "calibration":
-        disposition = "REVIEW_REQUIRED"
-        reason += "; calibration candidates are never auto-promoted"
+        candidate_only = hints.get("candidate_only") is True
+        manifest_auto = hints.get("auto_stage") is True
+        safe_candidate_route = route.startswith("calibration/candidates")
+        if candidate_only and manifest_auto and safe_candidate_route:
+            disposition = "AUTO_STAGE"
+            reason += "; verified manifest marks candidate-only calibration for automatic staging"
+        else:
+            disposition = "REVIEW_REQUIRED"
+            reason += "; calibration candidates are never auto-promoted without candidate-only manifest provenance"
     elif domain == "multimodal":
         disposition = "REVIEW_REQUIRED"
         reason += "; multimodal semantic extraction and identity attribution remain review-gated"

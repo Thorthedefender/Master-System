@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import time
 import uuid
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -52,7 +53,29 @@ def _folder_root(runtime: Any, folder_id: str) -> Path:
     return runtime.DATA_DIR / "incoming" / "folders" / folder_id
 
 
+def cleanup_folder_uploads(runtime: Any, *, ttl_seconds: int | None = None) -> int:
+    """Remove abandoned folder-upload sessions; staged/archived ingest data is untouched."""
+    ttl = int(ttl_seconds if ttl_seconds is not None else os.getenv("MSC_INGEST_FOLDER_UPLOAD_TTL_SECONDS", "86400"))
+    ttl = max(900, ttl)
+    parent = runtime.DATA_DIR / "incoming" / "folders"
+    if not parent.is_dir():
+        return 0
+    cutoff = time.time() - ttl
+    removed = 0
+    for child in parent.iterdir():
+        if not child.is_dir() or not _FOLDER_ID.fullmatch(child.name):
+            continue
+        try:
+            if child.stat().st_mtime < cutoff:
+                shutil.rmtree(child, ignore_errors=True)
+                removed += 1
+        except OSError:
+            continue
+    return removed
+
+
 def begin_folder_upload(runtime: Any, *, name: str, expected_files: int) -> dict[str, Any]:
+    cleanup_folder_uploads(runtime)
     expected = int(expected_files)
     if expected <= 0:
         raise UploadError("folder contains no files")

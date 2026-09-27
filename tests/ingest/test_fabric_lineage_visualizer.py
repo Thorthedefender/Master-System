@@ -70,6 +70,36 @@ class _IdentityStore:
         ]
 
 
+class _MemoryStore:
+    def by_source_refs(
+        self,
+        source_kind,
+        source_refs,
+        *,
+        kind=None,
+        include_archived=False,
+        limit=500,
+    ):
+        self.last_query = {
+            "source_kind": source_kind,
+            "source_refs": set(source_refs),
+            "kind": kind,
+            "include_archived": include_archived,
+            "limit": limit,
+        }
+        return [
+            {
+                "memory_id": "memory-1",
+                "kind": "provenance",
+                "subject": "Ingest provenance · engines/decoder/config.json",
+                "status": "active",
+                "source_kind": "ingest_artifact",
+                "source_ref": "art-lineage-1",
+                "person_ref": "person-els",
+            }
+        ]
+
+
 class _SystemRegistry:
     def state(self, limit=1000):
         return {
@@ -94,11 +124,13 @@ class FabricLineageVisualizerTests(unittest.TestCase):
         self.original_learning = server_runtime.LEARNING_STORE
         self.original_identity = server_runtime.IDENTITY_STORE
         self.original_systems = server_runtime.SYSTEM_REGISTRY
+        self.original_memory = server_runtime.cognitive.integrated.MEMORY_STORE
 
         server_runtime.INGEST_PROJECTION_STORE = _ProjectionStore()
         server_runtime.LEARNING_STORE = _LearningStore()
         server_runtime.IDENTITY_STORE = _IdentityStore()
         server_runtime.SYSTEM_REGISTRY = _SystemRegistry()
+        server_runtime.cognitive.integrated.MEMORY_STORE = _MemoryStore()
 
         def fake_get(url, timeout=8.0):
             if "/api/ingest/jobs?" in url:
@@ -147,6 +179,7 @@ class FabricLineageVisualizerTests(unittest.TestCase):
         server_runtime.LEARNING_STORE = self.original_learning
         server_runtime.IDENTITY_STORE = self.original_identity
         server_runtime.SYSTEM_REGISTRY = self.original_systems
+        server_runtime.cognitive.integrated.MEMORY_STORE = self.original_memory
 
     def test_ingest_lineage_normalizes_cross_fabric_objects(self):
         graph = server_runtime.fabric_ingest_lineage_state(limit=10)
@@ -162,6 +195,7 @@ class FabricLineageVisualizerTests(unittest.TestCase):
         self.assertIn("projection:art-lineage-1:evidence", by_id)
         self.assertIn("projection:art-lineage-1:learning", by_id)
         self.assertIn("projection:art-lineage-1:memory_provenance", by_id)
+        self.assertIn("memory:memory-1", by_id)
         self.assertIn("learning:learn-obs-1", by_id)
         self.assertIn("mention:mention-1", by_id)
         self.assertIn("system:system-1", by_id)
@@ -192,6 +226,14 @@ class FabricLineageVisualizerTests(unittest.TestCase):
                 "artifact:art-lineage-1",
                 "projection:art-lineage-1:evidence",
                 "projects_to",
+            ),
+            edge_triples,
+        )
+        self.assertIn(
+            (
+                "projection:art-lineage-1:memory_provenance",
+                "memory:memory-1",
+                "materialized_as",
             ),
             edge_triples,
         )

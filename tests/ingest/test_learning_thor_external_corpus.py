@@ -68,6 +68,27 @@ class LearningThorExternalCorpusTests(unittest.TestCase):
         classes = Counter(item.get("artifact_class") for item in artifacts)
         self.assertEqual(classes["RAW_SCREENSHOT"], 299)
 
+        duplicate_groups = {}
+        for item in artifacts:
+            if int(item.get("duplicate_group_size") or 1) <= 1:
+                continue
+            duplicate_groups.setdefault(item["evidence_group_sha256"], []).append(item)
+        self.assertEqual(len(duplicate_groups), 9)
+        for digest, members in duplicate_groups.items():
+            self.assertEqual(len(members), 2, (digest, members))
+            eligible = [item for item in members if item.get("evidence_credit") == "eligible_once"]
+            zero_credit = [item for item in members if item.get("evidence_credit") == "zero_additional_credit"]
+            self.assertEqual(len(eligible), 1, (digest, members))
+            self.assertEqual(len(zero_credit), 1, (digest, members))
+            self.assertEqual(
+                eligible[0]["project_relative_path"],
+                eligible[0]["duplicate_group_canonical_path"],
+            )
+            self.assertTrue(all(
+                item["duplicate_group_canonical_path"] == eligible[0]["project_relative_path"]
+                for item in members
+            ))
+
         unresolved = []
         legacy_auto_stage = []
         canonical_screenshots = 0

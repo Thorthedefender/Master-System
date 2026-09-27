@@ -855,9 +855,15 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 if decryption.get("secret_loaded"):
                     DECRYPTION_SECRETS.clear(source.name)
                 return {"deduplicated": False, "job": STORE.get_job(job_id)}
+        # Exact-source dedupe preserves the existing artifact rows, but must
+        # still retry unresolved handoff for artifacts previously approved by
+        # the deterministic auto-router. This is idempotent after a receipt and
+        # leaves human-reviewed/review-gated artifacts untouched.
+        auto_resolve_job(STORE, existing["id"])
+        refreshed = STORE.get_job(existing["id"]) or existing
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)
-        return {"deduplicated": True, "job": existing}
+        return {"deduplicated": True, "job": refreshed}
 
     try:
         manifest = _source_manifest(source)

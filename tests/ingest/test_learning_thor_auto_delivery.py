@@ -169,9 +169,12 @@ class LearningThorAutoDeliveryTests(unittest.TestCase):
                     assert job["disposition"] == "APPROVED_FOR_DOWNSTREAM_IMPORT", job
                     assert job["summary"]["review_required_count"] == 0, job["summary"]
                     assert job["summary"]["quarantine_count"] == 0, job["summary"]
+                    assert job["summary"]["handoff"]["status"] == "DELIVERED", job["summary"]
                     artifact_count = int(job["summary"]["artifact_count"])
                     assert artifact_count == 4, job["summary"]
                     assert job["summary"]["approved_count"] == artifact_count, job["summary"]
+                    assert job["summary"]["handoff"]["delivered_count"] == artifact_count, job["summary"]
+                    assert job["summary"]["handoff"]["blocked_count"] == 0, job["summary"]
 
                     delivery = IngestDelivery(n.STORE)
                     attempts = delivery.list_attempts(limit=100)

@@ -1513,6 +1513,40 @@ def _learning_register_job(job: dict) -> int:
     return registered
 
 
+def _learning_register_job_isolated(job: dict) -> dict:
+    """Project every artifact independently so one bad row cannot truncate a job."""
+    artifacts = [
+        item for item in (job.get("artifacts") or [])
+        if isinstance(item, dict)
+    ]
+    registered = 0
+    errors = []
+    for artifact in artifacts:
+        artifact_id = str(artifact.get("id") or "").strip()
+        single = dict(job)
+        single["artifacts"] = [artifact]
+        try:
+            registered += _learning_register_job(single)
+        except Exception as exc:
+            errors.append(
+                {
+                    "artifact_id": artifact_id or None,
+                    "relative_path": artifact.get("relative_path"),
+                    "error": str(exc),
+                }
+            )
+            print(
+                f"[learning-fabric] isolated ingest projection failed "
+                f"artifact={artifact_id}: {exc}",
+                flush=True,
+            )
+    return {
+        "attempted": len(artifacts),
+        "registered": registered,
+        "errors": errors,
+    }
+
+
 def _is_folder_batch_finalize_route(route: str) -> bool:
     parts = [part for part in str(route or "").strip("/").split("/") if part]
     return (
@@ -1647,7 +1681,7 @@ def _capture_ingest_sources(route: str, payload: dict) -> int:
     if route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route):
         job = payload.get("job")
         if isinstance(job, dict):
-            registered += _learning_register_job(job)
+            registered += _learning_register_job_isolated(job)["registered"]
         return registered
     if route == "/api/ingest/scan":
         for item in payload.get("processed") or []:
@@ -1661,7 +1695,9 @@ def _capture_ingest_sources(route: str, payload: dict) -> int:
                 timeout=6.0,
             )
             if status == 200 and isinstance(detail.get("job"), dict):
-                registered += _learning_register_job(detail["job"])
+                registered += _learning_register_job_isolated(
+                    detail["job"]
+                )["registered"]
     return registered
 
 
@@ -1725,7 +1761,10 @@ def learning_sync_ingest(limit: int = 200) -> dict:
             errors.append({"job_id": job_id, "status": detail_status})
             continue
         inspected += 1
-        registered += _learning_register_job(detail["job"])
+        outcome = _learning_register_job_isolated(detail["job"])
+        registered += int(outcome.get("registered") or 0)
+        for error in outcome.get("errors") or []:
+            errors.append({"job_id": job_id, **error})
     return {
         "ok": True,
         "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
@@ -1734,6 +1773,38 @@ def learning_sync_ingest(limit: int = 200) -> dict:
         "sources_registered": registered,
         "errors": errors,
         "authoritative_writes_performed": False,
+    }
+
+
+def native_ingest_reconcile(limit: int = 1000) -> dict:
+    """Idempotently repair native ingest projections and report residual gaps."""
+    before = INGEST_PROJECTION_STORE.state(limit=1)
+    result = learning_sync_ingest(limit)
+    after = INGEST_PROJECTION_STORE.state(limit=1)
+    before_summary = (
+        before.get("summary") if isinstance(before.get("summary"), dict) else {}
+    )
+    after_summary = (
+        after.get("summary") if isinstance(after.get("summary"), dict) else {}
+    )
+    return {
+        "ok": bool(result.get("ok")),
+        "schema": "MSC-NATIVE-INGEST-RECONCILE-1.0",
+        "jobs_seen": result.get("jobs_seen", 0),
+        "jobs_inspected": result.get("jobs_inspected", 0),
+        "artifact_projection_attempts": result.get("sources_registered", 0),
+        "errors": result.get("errors") or [],
+        "before": before_summary,
+        "after": after_summary,
+        "repaired_core_complete": max(
+            0,
+            int(after_summary.get("core_complete") or 0)
+            - int(before_summary.get("core_complete") or 0),
+        ),
+        "remaining_core_incomplete": int(
+            after_summary.get("core_incomplete") or 0
+        ),
+        "authoritative_semantic_promotion_performed": False,
     }
 
 
@@ -3937,6 +4008,24 @@ class H(cognitive.H):
             return self._connector_admin_post(route)
         if route.startswith("/api/identity/"):
             return self._identity_post(route)
+        if route == "/api/native-ingest/reconcile":
+            if not self._learning_mutation_allowed():
+                return self._learning_denied()
+            try:
+                body = self._body_json()
+                return self.json(
+                    200,
+                    native_ingest_reconcile(int(body.get("limit", 1000))),
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_native_ingest_reconcile_request",
+                        "detail": str(exc),
+                    },
+                )
         if route.startswith("/api/learning/"):
             return self._learning_post(route)
         if route.startswith("/api/medical/"):

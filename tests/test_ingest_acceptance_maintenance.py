@@ -19,6 +19,11 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
         artifact_count: int = 2,
         learning_sources: int = 2,
         memory_sources: int = 2,
+        content_artifacts: int = 0,
+        memory_content_sources: int | None = None,
+        person_candidate_artifacts: int = 0,
+        identity_mention_artifacts: int | None = None,
+        world_sources: int | None = None,
         core_complete: int = 2,
         external_delivered: int = 0,
         receipts: int = 0,
@@ -35,6 +40,17 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
         )
         artifact_status = "STAGED" if auto_stage else "APPROVED"
         artifact_disposition = job_disposition
+        memory_content_sources = (
+            content_artifacts
+            if memory_content_sources is None
+            else memory_content_sources
+        )
+        identity_mention_artifacts = (
+            person_candidate_artifacts
+            if identity_mention_artifacts is None
+            else identity_mention_artifacts
+        )
+        world_sources = artifact_count if world_sources is None else world_sources
         summary = {
             "artifact_count": artifact_count,
             "approved_count": 0 if auto_stage else artifact_count,
@@ -59,7 +75,8 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                     id TEXT PRIMARY KEY,
                     job_id TEXT,
                     status TEXT,
-                    disposition TEXT
+                    disposition TEXT,
+                    metadata_json TEXT
                 );
                 CREATE TABLE artifact_workflow(
                     artifact_id TEXT PRIMARY KEY,
@@ -92,13 +109,30 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                 ),
             )
             con.executemany(
-                "INSERT INTO artifacts VALUES(?,?,?,?)",
+                "INSERT INTO artifacts VALUES(?,?,?,?,?)",
                 [
                     (
                         f"art-{idx + 1}",
                         "ing-acceptance",
                         artifact_status,
                         artifact_disposition,
+                        json.dumps({
+                            "content_analysis": {
+                                **({
+                                    "document_candidate": {
+                                        "text": f"Extracted content {idx + 1}",
+                                        "authoritative": False,
+                                    }
+                                } if idx < content_artifacts else {}),
+                                **({
+                                    "person_candidates": [{
+                                        "raw_text": f"Person {idx + 1}",
+                                        "relationship_role": "author",
+                                        "confidence": 0.86,
+                                    }]
+                                } if idx < person_candidate_artifacts else {}),
+                            }
+                        }),
                     )
                     for idx in range(artifact_count)
                 ],
@@ -183,6 +217,74 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                         "active",
                     ),
                 )
+            for idx in range(memory_content_sources):
+                con.execute(
+                    "INSERT INTO memories VALUES(?,?,?,?,?)",
+                    (
+                        f"memory-content-{idx + 1}",
+                        "ingest_artifact_content",
+                        f"art-{idx + 1}",
+                        "semantic",
+                        "active",
+                    ),
+                )
+
+        world_db = root / "master" / "world-model.sqlite3"
+        with sqlite3.connect(world_db) as con:
+            con.execute(
+                """
+                CREATE TABLE world_entities(
+                    entity_id TEXT,
+                    kind TEXT,
+                    name TEXT,
+                    state_json TEXT,
+                    confidence REAL,
+                    salience REAL,
+                    source_kind TEXT,
+                    source_ref TEXT,
+                    created_at TEXT,
+                    updated_at TEXT
+                )
+                """
+            )
+            for idx in range(world_sources):
+                con.execute(
+                    "INSERT INTO world_entities VALUES(?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        f"ingest-artifact:art-{idx + 1}",
+                        "source_artifact",
+                        f"artifact-{idx + 1}",
+                        "{}",
+                        1.0,
+                        0.62,
+                        "ingest_artifact",
+                        f"art-{idx + 1}",
+                        "2026-09-27T00:00:00Z",
+                        "2026-09-27T00:00:00Z",
+                    ),
+                )
+
+        if person_candidate_artifacts or identity_mention_artifacts:
+            identity_db = root / "master" / "human-identity.sqlite3"
+            with sqlite3.connect(identity_db) as con:
+                con.execute(
+                    """
+                    CREATE TABLE person_mentions(
+                        mention_id TEXT,
+                        source_kind TEXT,
+                        source_ref TEXT
+                    )
+                    """
+                )
+                for idx in range(identity_mention_artifacts):
+                    con.execute(
+                        "INSERT INTO person_mentions VALUES(?,?,?)",
+                        (
+                            f"mention-{idx + 1}",
+                            "ingest_artifact",
+                            f"art-{idx + 1}",
+                        ),
+                    )
 
         projection_db = root / "master" / "ingest-projections.sqlite3"
         with sqlite3.connect(projection_db) as con:
@@ -263,7 +365,44 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
             self.assertEqual(result["counts"]["native_core_complete"], 2)
             self.assertEqual(result["counts"]["learning_active_sources"], 2)
             self.assertEqual(result["counts"]["memory_active_provenance"], 2)
+            self.assertEqual(result["counts"]["world_source_artifacts"], 2)
             self.assertEqual(result["failures"], [])
+
+    def test_actual_extracted_memory_world_and_people_are_required_when_expected(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-data-"
+        ) as td:
+            root = Path(td)
+            self._seed(
+                root,
+                content_artifacts=2,
+                memory_content_sources=1,
+                person_candidate_artifacts=2,
+                identity_mention_artifacts=1,
+                world_sources=1,
+            )
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["counts"]["artifacts_with_extracted_text"], 2)
+            self.assertEqual(result["counts"]["memory_active_extracted_content"], 1)
+            self.assertEqual(result["counts"]["world_source_artifacts"], 1)
+            self.assertEqual(result["counts"]["artifacts_with_person_candidates"], 2)
+            self.assertEqual(result["counts"]["identity_artifacts_with_mentions"], 1)
+            self.assertTrue(any(
+                "no active extracted-content Memory" in item
+                for item in result["failures"]
+            ), result)
+            self.assertTrue(any(
+                "missing World source observations" in item
+                for item in result["failures"]
+            ), result)
+            self.assertTrue(any(
+                "no Human Identity mention evidence" in item
+                for item in result["failures"]
+            ), result)
 
     def test_auto_stage_operational_mode_accepts_only_verified_completed_work(self):
         with tempfile.TemporaryDirectory(

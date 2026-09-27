@@ -2813,6 +2813,7 @@ class H(cognitive.H):
                     coordinates=coords,
                     model_epoch=body.get("model_epoch") or "epoch-1",
                     architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    measurement_architecture=body.get("measurement_architecture") or "MSC-MUAC-0.3_R6",
                     parent_snapshot_id=body.get("parent_snapshot_id"),
                     event_id=body.get("event_id"),
                     immutable=bool(body.get("immutable", False)),

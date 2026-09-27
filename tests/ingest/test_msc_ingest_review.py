@@ -194,7 +194,7 @@ class IngestReviewTests(unittest.TestCase):
             self.assertEqual(envelope["source"]["project"], "Large-Project")
             self.assertEqual(
                 envelope["approval"]["effective_route"],
-                "knowledge/owner/500.json",
+                "knowledge/owner/000500.json",
             )
 
     def test_unsafe_reroute_is_rejected(self):

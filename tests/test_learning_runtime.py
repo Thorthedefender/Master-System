@@ -138,6 +138,20 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(completed, ("/api/ingest/scan", result))
 
+    def test_direct_ingest_job_response_routes_include_folder_finalize(self):
+        self.assertTrue(server_runtime._ingest_job_response_route("/api/ingest/upload"))
+        self.assertTrue(
+            server_runtime._ingest_job_response_route(
+                "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/finalize"
+            )
+        )
+        self.assertFalse(server_runtime._ingest_job_response_route("/api/ingest/scan"))
+        self.assertFalse(
+            server_runtime._ingest_job_response_route(
+                "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/start"
+            )
+        )
+
     def test_folder_batch_finalize_is_captured_into_learning(self):
         self.assertTrue(server_runtime._learning_capture_route("/api/ingest/upload"))
         self.assertTrue(server_runtime._learning_capture_route("/api/ingest/scan"))

@@ -422,11 +422,29 @@ def _learning_capture_route(route: str) -> bool:
     if route in {"/api/ingest/upload", "/api/ingest/scan"}:
         return True
     parts = [part for part in route.split("/") if part]
-    return (
+    if (
         len(parts) == 5
         and parts[:3] == ["api", "ingest", "folder-batches"]
         and parts[4] == "finalize"
-    )
+    ):
+        return True
+    return len(parts) == 4 and parts[:3] == ["api", "ingest", "scan-tasks"]
+
+
+def _learning_capture_payload(route: str, payload: dict) -> tuple[str, dict] | None:
+    route = str(route or "").rstrip("/") or "/"
+    parts = [part for part in route.split("/") if part]
+    if len(parts) == 4 and parts[:3] == ["api", "ingest", "scan-tasks"]:
+        task = payload.get("task") if isinstance(payload.get("task"), dict) else {}
+        if str(task.get("status") or "").lower() != "completed":
+            return None
+        result = task.get("result") if isinstance(task.get("result"), dict) else None
+        if result is None:
+            return None
+        return "/api/ingest/scan", result
+    if _learning_capture_route(route):
+        return route, payload
+    return None
 
 
 def _capture_ingest_sources_async(route: str, payload: dict) -> None:
@@ -1252,13 +1270,15 @@ class H(cognitive.H):
 
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
         self._maybe_notify_proxy_response(status, content_type, raw)
-        if self.command == "POST" and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
+        if self.command in {"GET", "POST"} and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
             route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
             if _learning_capture_route(route):
                 try:
                     payload = json.loads(raw.decode("utf-8"))
-                    if isinstance(payload, dict):
-                        _capture_ingest_sources_async(route, payload)
+                    capture = _learning_capture_payload(route, payload) if isinstance(payload, dict) else None
+                    if capture is not None:
+                        capture_route, capture_payload = capture
+                        _capture_ingest_sources_async(capture_route, capture_payload)
                 except Exception as exc:
                     print(f"[learning-fabric] ingest response parse failed: {exc}", flush=True)
         return super()._relay(status, content_type, raw)

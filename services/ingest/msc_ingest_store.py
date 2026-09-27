@@ -2222,17 +2222,43 @@ class IngestStore:
             total = int(c.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0])
             rows = c.execute(
                 """
-                SELECT id
+                SELECT id,job_id,status,disposition
                 FROM artifacts
                 ORDER BY id
                 LIMIT ? OFFSET ?
                 """,
                 (limit, offset),
             ).fetchall()
-        artifact_ids = [
-            str(row["id"])
+        artifacts = [
+            {
+                "id": str(row["id"]),
+                "job_id": str(row["job_id"]),
+                "status": str(row["status"] or ""),
+                "disposition": str(row["disposition"] or ""),
+            }
             for row in rows
             if str(row["id"] or "").strip()
+        ]
+        artifact_ids = [item["id"] for item in artifacts]
+        projectable_ids = [
+            item["id"]
+            for item in artifacts
+            if item["status"].upper() == "APPROVED"
+            or (
+                item["status"].upper() == "STAGED"
+                and item["disposition"].upper() == "AUTO_STAGE"
+            )
+        ]
+        review_ids = [
+            item["id"]
+            for item in artifacts
+            if item["status"].upper() == "STAGED"
+            and item["disposition"].upper() == "REVIEW_REQUIRED"
+        ]
+        retired_ids = [
+            item["id"]
+            for item in artifacts
+            if item["status"].upper() in {"REJECTED", "SUPERSEDED"}
         ]
         next_offset = offset + len(artifact_ids)
         return {
@@ -2240,6 +2266,10 @@ class IngestStore:
             "offset": offset,
             "limit": limit,
             "artifact_ids": artifact_ids,
+            "artifacts": artifacts,
+            "projectable_artifact_ids": projectable_ids,
+            "review_artifact_ids": review_ids,
+            "retired_artifact_ids": retired_ids,
             "next_offset": next_offset if next_offset < total else None,
             "complete": next_offset >= total,
         }

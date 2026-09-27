@@ -55,7 +55,8 @@
     native_projection:2,
     learning_candidate:3,
     identity_mention:3,
-    system_candidate:3
+    system_candidate:3,
+    memory_record:4
   }[node.kind] ?? 4);
 
   function ensurePositions(){
@@ -134,6 +135,7 @@
     if(node.kind==='learning_candidate')return'/master/learning';
     if(node.kind==='system_candidate')return'/master/learning';
     if(node.kind==='native_projection')return'/master/ingest';
+    if(node.kind==='memory_record')return'/master/memory';
     return null;
   }
 

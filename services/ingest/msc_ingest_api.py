@@ -8,7 +8,7 @@ from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 import msc_ingest_node as runtime
-from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
+from msc_ingest_delivery import IngestDelivery
 from msc_ingest_people import routing_snapshot
 from msc_ingest_review import IngestReview
 from msc_ingest_upload import (
@@ -34,14 +34,14 @@ def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
 
 
 def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
-    statuses = {x["adapter_id"]: x for x in adapter_status()}
+    statuses = {x["adapter_id"]: x for x in DELIVERY.adapter_status()}
     rows: list[dict[str, Any]] = []
     for envelope in REVIEW.ready_for_promotion(limit=limit):
         if DELIVERY.is_delivered(envelope):
             continue
         row = dict(envelope)
         try:
-            spec = select_adapter(envelope)
+            spec = DELIVERY.select_adapter(envelope)
             configured = bool(statuses.get(spec.adapter_id, {}).get("configured"))
             row["adapter"] = {
                 "adapter_id": spec.adapter_id,
@@ -80,7 +80,7 @@ class Handler(runtime.Handler):
                     "drop_dir": str(runtime.DROP_DIR),
                     "data_dir": str(runtime.DATA_DIR),
                     "queue": runtime.STORE.queue_counts(),
-                    "adapters": adapter_status(),
+                    "adapters": DELIVERY.adapter_status(),
                     "upload_enabled": True,
                     "decryption": {
                         "protocols": runtime.ingest_limits().get("decryption_protocols", []),
@@ -132,7 +132,7 @@ class Handler(runtime.Handler):
                     "ok": True,
                     "mode": "HTTP_HANDOFF_ONLY",
                     "authoritative_writes": False,
-                    "adapters": adapter_status(),
+                    "adapters": DELIVERY.adapter_status(),
                 },
             )
             return
@@ -537,6 +537,39 @@ class Handler(runtime.Handler):
                 return
 
         super().do_POST()
+
+
+    def do_DELETE(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
+        parts = [p for p in path.split("/") if p]
+        if len(parts) == 4 and parts[:3] == ["api", "ingest", "adapters"]:
+            try:
+                item = DELIVERY.disable_adapter(parts[3])
+                self._send(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "adapter": item,
+                        "adapters": DELIVERY.adapter_status(),
+                    },
+                )
+            except KeyError:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "adapter_not_found"},
+                )
+            except ValueError as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "adapter_disable_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
+        super().do_DELETE()
 
 
 def main() -> None:

@@ -101,6 +101,38 @@ class ReceiptSandboxTests(unittest.TestCase):
             sandbox.accept_delivery(item, "growth-engine")
         self.assertEqual(sandbox.list_receipts(), [])
 
+    def test_project_scoped_knowledge_can_handoff_without_fake_primary_person(self):
+        item = payload(
+            adapter="knowledge-fabric",
+            domain="knowledge",
+            route="knowledge/learning-thor/current/raw-screenshots",
+            person=None,
+        )
+        item["promotion"]["artifact"]["metadata"] = {
+            "related_person_refs": ["Thor", "Els"],
+            "package": {
+                "project_scoped": True,
+                "trusted_package_manifest": True,
+            },
+        }
+        result = sandbox.accept_delivery(item, "knowledge-fabric")
+        self.assertTrue(result["ok"])
+        rows = sandbox.list_receipts()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["adapter_id"], "knowledge-fabric")
+        self.assertIsNone(rows[0]["person_ref"])
+
+    def test_unscoped_knowledge_without_person_or_project_provenance_fails_closed(self):
+        item = payload(
+            adapter="knowledge-fabric",
+            domain="knowledge",
+            route="knowledge/unassigned",
+            person=None,
+        )
+        with self.assertRaisesRegex(ValueError, "project-scoped related-person provenance"):
+            sandbox.accept_delivery(item, "knowledge-fabric")
+        self.assertEqual(sandbox.list_receipts(), [])
+
     def test_calibration_destination_stays_candidate_only(self):
         item = payload(
             adapter="calibration-candidate-registry",

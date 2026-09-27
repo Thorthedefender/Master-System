@@ -237,6 +237,7 @@ class LearningFabricStore:
                 }
 
             source = self._source_row(row) or {}
+            previous_status = str(source.get("status") or "")
             metadata = source.get("metadata") if isinstance(source.get("metadata"), dict) else {}
             metadata = dict(metadata)
             metadata["retirement"] = {
@@ -301,6 +302,7 @@ class LearningFabricStore:
 
         item = self._source_row(updated) or {}
         item["observations_outdated"] = len(observation_rows)
+        item["status_changed"] = previous_status != status
         item["found"] = True
         return item
 

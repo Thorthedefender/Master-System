@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Optional
@@ -317,10 +318,34 @@ def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
     return REVIEW.promotion_for_artifact(artifact_id)
 
 
+def _promotion_pages(
+    *,
+    page_size: int = 250,
+    scan_limit: int = 10000,
+):
+    page_size = max(1, min(int(page_size), 500))
+    scan_limit = max(page_size, int(scan_limit))
+    offset = 0
+    scanned = 0
+    while scanned < scan_limit:
+        requested = min(page_size, scan_limit - scanned)
+        batch = REVIEW.ready_for_promotion(limit=requested, offset=offset)
+        if not batch:
+            break
+        for envelope in batch:
+            yield envelope
+        count = len(batch)
+        scanned += count
+        offset += count
+        if count < requested:
+            break
+
+
 def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
+    target = max(1, min(int(limit), 500))
     statuses = {x["adapter_id"]: x for x in DELIVERY.adapter_status()}
     rows: list[dict[str, Any]] = []
-    for envelope in REVIEW.ready_for_promotion(limit=limit):
+    for envelope in _promotion_pages():
         if DELIVERY.is_delivered(envelope):
             continue
         row = dict(envelope)
@@ -340,7 +365,90 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
                 "error": str(exc),
             }
         rows.append(row)
+        if len(rows) >= target:
+            break
     return rows
+
+
+def _retry_ready_handoffs_for_adapter(adapter_id: str) -> dict[str, Any]:
+    adapter_id = str(adapter_id or "").strip().lower()
+    summary: dict[str, Any] = {
+        "adapter_id": adapter_id,
+        "scanned": 0,
+        "eligible": 0,
+        "delivered": 0,
+        "failed": 0,
+        "errors": [],
+    }
+    status = next(
+        (
+            row for row in DELIVERY.adapter_status()
+            if row.get("adapter_id") == adapter_id
+        ),
+        None,
+    )
+    if not status or not status.get("configured"):
+        summary["skipped"] = "adapter_not_configured"
+        return summary
+
+    for envelope in _promotion_pages(page_size=250, scan_limit=10000):
+        summary["scanned"] += 1
+        if DELIVERY.is_delivered(envelope):
+            continue
+        try:
+            spec = DELIVERY.select_adapter(envelope)
+        except ValueError:
+            continue
+        if spec.adapter_id != adapter_id:
+            continue
+
+        summary["eligible"] += 1
+        result = DELIVERY.dispatch(envelope)
+        if result.get("ok"):
+            summary["delivered"] += 1
+        else:
+            summary["failed"] += 1
+            if len(summary["errors"]) < 100:
+                summary["errors"].append({
+                    "artifact_id": envelope.get("artifact_id"),
+                    "error": str(result.get("error") or "delivery_failed"),
+                })
+
+    runtime.STORE.event(
+        job_id=None,
+        event_type="ADAPTER_HANDOFF_RETRY_COMPLETED",
+        detail=summary,
+    )
+    return summary
+
+
+def _schedule_adapter_handoff_retry(item: dict[str, Any]) -> bool:
+    adapter_id = str(item.get("adapter_id") or "").strip().lower()
+    if not adapter_id or not item.get("configured") or not item.get("enabled"):
+        return False
+
+    runtime.STORE.event(
+        job_id=None,
+        event_type="ADAPTER_HANDOFF_RETRY_SCHEDULED",
+        detail={"adapter_id": adapter_id},
+    )
+
+    def worker() -> None:
+        try:
+            _retry_ready_handoffs_for_adapter(adapter_id)
+        except Exception as exc:
+            runtime.STORE.event(
+                job_id=None,
+                event_type="ADAPTER_HANDOFF_RETRY_FAILED",
+                detail={"adapter_id": adapter_id, "error": str(exc)},
+            )
+
+    threading.Thread(
+        target=worker,
+        name=f"msc-adapter-retry-{adapter_id}"[:64],
+        daemon=True,
+    ).start()
+    return True
 
 
 class Handler(runtime.Handler):
@@ -805,12 +913,14 @@ class Handler(runtime.Handler):
             try:
                 body = runtime._json_body(self)
                 item = DELIVERY.upsert_adapter(body)
+                retry_scheduled = _schedule_adapter_handoff_retry(item)
                 self._send(
                     HTTPStatus.CREATED,
                     {
                         "ok": True,
                         "adapter": item,
                         "adapters": DELIVERY.adapter_status(),
+                        "handoff_retry_scheduled": retry_scheduled,
                     },
                 )
             except (TypeError, ValueError) as exc:
@@ -832,12 +942,14 @@ class Handler(runtime.Handler):
                 body = runtime._json_body(self)
                 body["adapter_id"] = parts[3]
                 item = DELIVERY.upsert_adapter(body)
+                retry_scheduled = _schedule_adapter_handoff_retry(item)
                 self._send(
                     HTTPStatus.OK,
                     {
                         "ok": True,
                         "adapter": item,
                         "adapters": DELIVERY.adapter_status(),
+                        "handoff_retry_scheduled": retry_scheduled,
                     },
                 )
             except (TypeError, ValueError) as exc:

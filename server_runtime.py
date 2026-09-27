@@ -1431,10 +1431,11 @@ def _learning_register_job(job: dict) -> int:
             ).strip()
         if str(artifact.get("effective_route") or "").strip():
             artifact["proposed_route"] = str(artifact["effective_route"]).strip()
-        if str(artifact.get("effective_person_ref") or "").strip():
-            artifact["person_ref"] = str(
-                artifact["effective_person_ref"]
-            ).strip()
+        if "effective_person_ref" in artifact:
+            artifact["person_ref"] = (
+                str(artifact.get("effective_person_ref") or "").strip()
+                or None
+            )
         artifact_id = str(artifact.get("id") or "")
         if not artifact_id:
             continue
@@ -1503,7 +1504,14 @@ def _learning_register_job(job: dict) -> int:
                     "source_project": job.get("source_project"),
                 },
             }
-        classifier_person_ref = str(artifact.get("person_ref") or "").strip()
+        classifier_person_ref = str(
+            (
+                artifact.get("classification_person_ref")
+                if "classification_person_ref" in artifact
+                else artifact.get("person_ref")
+            )
+            or ""
+        ).strip()
         source_raw_mentions = sorted({
             *raw_mention_refs,
             *([classifier_person_ref] if classifier_person_ref else []),
@@ -1590,9 +1598,15 @@ def _learning_register_job(job: dict) -> int:
             and str(item.get("relationship_role") or "").lower() == "subject"
             and str(item.get("resolved_person_id") or "").strip()
         })
+        effective_person_override_present = (
+            "effective_person_ref" in artifact
+        )
         effective_reference = str(
-            artifact.get("effective_person_ref")
-            or artifact.get("person_ref")
+            (
+                artifact.get("effective_person_ref")
+                if effective_person_override_present
+                else artifact.get("person_ref")
+            )
             or ""
         ).strip()
         effective_resolution = (
@@ -1603,7 +1617,10 @@ def _learning_register_job(job: dict) -> int:
         canonical_primary_person_id = (
             str(effective_resolution.get("person_id") or "").strip()
             if effective_resolution.get("status") == "resolved"
-            else canonical_subject_ids[0] if len(canonical_subject_ids) == 1
+            else None
+            if effective_person_override_present
+            else canonical_subject_ids[0]
+            if len(canonical_subject_ids) == 1
             else None
         )
         artifact["canonical_person_ids"] = canonical_person_ids

@@ -33,7 +33,7 @@ jobs:
       - name: Compile ingest, sandbox, fabric, connector, and Master integration modules
         run: |
           python -m compileall -q services/ingest services/sandbox services/fabric services/connector services/identity services/learning services/medical services/generation services/migrations services/system services/financial services/calendar
-          python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py ops/maintenance/reset_ingest_state.py
+          python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py ops/maintenance/reset_ingest_state.py ops/maintenance/msc_ingest_acceptance.py
 
       - name: Check Control Center JavaScript syntax
         run: |
@@ -101,6 +101,8 @@ jobs:
           bash -n deploy/unraid/readiness.sh
           bash -n deploy/unraid/backup.sh
           bash -n deploy/unraid/reset-ingest.sh
+          bash -n deploy/unraid/ingest-reset.sh
+          bash -n deploy/unraid/ingest-acceptance.sh
           bash -n deploy/unraid/update-check.sh
           bash -n deploy/unraid/updater-bootstrap.sh
           bash -n deploy/unraid/connector-admin.sh

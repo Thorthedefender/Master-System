@@ -26,7 +26,7 @@
   }
   function renderMetrics(){
     const s=state.identity.summary||{},r=state.routing.summary||{};
-    $('m-people').textContent=s.people??0;$('m-assertions').textContent=s.assertions??0;$('m-pending').textContent=s.pending_review??0;$('m-conflicts').textContent=s.conflicting_unresolved??0;$('m-routing').textContent=r.people_known??0;
+    $('m-people').textContent=s.people??0;$('m-assertions').textContent=s.assertions??0;$('m-pending').textContent=s.pending_review??0;$('m-conflicts').textContent=s.conflicting_unresolved??0;$('m-mentions').textContent=s.unresolved_mentions??0;$('m-routing').textContent=r.people_known??0;
   }
   function renderPeople(){
     const root=$('people-grid'),rows=state.identity.people||[];
@@ -51,6 +51,11 @@
         ? `Acting as <b>${esc(actor)}</b> · ${access.self_access?'SELF AUTHORITY':esc(permissions.join(' · ')||'no profile permissions')}`
         : `<span class="warn">This device is not bound to a Human Identity profile.</span> Bind it in Secure Connector before person-scoped edits.`;
       $('assert-source').value=actor||'unbound device';
+      const aliases=d.aliases||[];
+      $('person-aliases').innerHTML=aliases.length
+        ? aliases.map(a=>`<div class="assertion"><strong>${esc(a.alias)}</strong><small>${esc(a.source)} · normalized ${esc(a.normalized_alias)}</small></div>`).join('')
+        : '<div class="notice">No aliases recorded for this person.</div>';
+      $('add-alias').disabled=!state.selected;
       const canAdd=Boolean(access.self_access)||permissions.includes('add')||permissions.includes('administer');
       $('add-assertion').disabled=!canAdd;
       const firstPerson=$('assert-class').querySelector('option[value="first_person_self_attested"]');
@@ -105,6 +110,27 @@
     }catch(e){$('status').textContent='Add access grant failed: '+e.message}
   }
 
+  function renderMentions(){
+    const root=$('mentions');if(!root)return;
+    const mentions=state.identity.mentions||[];
+    if(!mentions.length){
+      root.innerHTML='<div class="notice">No ingest-discovered person mentions yet.</div>';
+      return;
+    }
+    const people=state.identity.people||[];
+    root.innerHTML=mentions.map(m=>{
+      const resolved=people.find(p=>p.person_id===m.resolved_person_id);
+      const provenance=m.provenance||{};
+      const options=people.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name)} · ${esc(p.person_id)}</option>`).join('');
+      const actions=m.status==='unresolved'
+        ? `<div class="actions"><select data-mention-person="${esc(m.mention_id)}"><option value="">Choose person…</option>${options}</select><button class="btn primary" data-resolve-mention="${esc(m.mention_id)}">Resolve</button><button class="btn" data-reject-mention="${esc(m.mention_id)}">Reject mention</button></div>`
+        : '';
+      return `<div class="assertion ${m.status==='unresolved'?'pending':''}"><strong>${esc(m.raw_text)}</strong><span>${esc(m.relationship_role)} · confidence ${esc(m.confidence)} · ${esc(m.status)}</span><small>${resolved?'resolved to '+esc(resolved.display_name):m.resolution_basis?esc(m.resolution_basis):'awaiting owner resolution'} · source ${esc(m.source_kind)} / ${esc(m.source_ref)}</small><small>${esc(provenance.relative_path||provenance.origin||'')}</small>${actions}</div>`;
+    }).join('');
+    root.querySelectorAll('[data-resolve-mention]').forEach(b=>b.onclick=()=>resolveMention(b.dataset.resolveMention));
+    root.querySelectorAll('[data-reject-mention]').forEach(b=>b.onclick=()=>rejectMention(b.dataset.rejectMention));
+  }
+
   function renderRouting(id){
     const p=routingFor(id),root=$('routing');
     if(!p){root.innerHTML='<div class="notice">No staged ingest artifacts currently reference this authoritative person ID.</div>';return}
@@ -121,7 +147,7 @@
       state.identity=identity;state.routing=routing;
       if(state.selected&&!identity.people.some(x=>x.person_id===state.selected))state.selected=null;
       if(!state.selected&&identity.people.length)state.selected=identity.people[0].person_id;
-      renderMetrics();renderPeople();
+      renderMetrics();renderPeople();renderMentions();
       if(state.selected)await selectPerson(state.selected);else{$('profile').innerHTML='<div class="notice">No person selected.</div>';$('assertions').innerHTML='<div class="notice">No person selected.</div>';$('relationships').innerHTML='<div class="notice">No person selected.</div>';$('routing').innerHTML='<div class="notice">Create or select a person to inspect routing overlays.</div>';populateRelationshipTargets()}
       $('mode').textContent='LIVE · IDENTITY';$('status').textContent=routing.ok===false?'Human Identity live. Ingest routing overlay unavailable: '+routing.error:'Human Identity and ingest routing overlay loaded.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Human Identity unavailable: '+e.message}
@@ -134,6 +160,46 @@
       $('new-name').value='';$('new-id').value='';state.selected=d.person.person_id;await refresh();
     }catch(e){$('status').textContent='Create person failed: '+e.message}
   }
+  async function addAlias(){
+    const p=selectedPerson();if(!p)return;
+    const alias=$('new-alias').value.trim();
+    if(!alias){$('status').textContent='Enter an alias first.';return}
+    try{
+      await req('/api/identity/people/'+encodeURIComponent(p.person_id)+'/aliases',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({alias,source:'owner_declared'})
+      });
+      $('new-alias').value='';
+      await refresh();
+      $('status').textContent='Alias saved. Future exact ingest mentions can resolve to this person.';
+    }catch(e){$('status').textContent='Add alias failed: '+e.message}
+  }
+
+  async function resolveMention(mentionId){
+    const select=document.querySelector('[data-mention-person="'+CSS.escape(mentionId)+'"]');
+    const personId=select?.value||'';
+    if(!personId){$('status').textContent='Choose a person for the mention first.';return}
+    try{
+      await req('/api/identity/mentions/'+encodeURIComponent(mentionId)+'/resolve',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({person_id:personId,actor:'owner-admin',note:'Resolved from People workspace'})
+      });
+      await refresh();
+      $('status').textContent='Mention resolved to canonical Human Identity.';
+    }catch(e){$('status').textContent='Mention resolution failed: '+e.message}
+  }
+
+  async function rejectMention(mentionId){
+    try{
+      await req('/api/identity/mentions/'+encodeURIComponent(mentionId)+'/reject',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({actor:'owner-admin',note:'Rejected from People workspace'})
+      });
+      await refresh();
+      $('status').textContent='Mention rejected; source evidence remains preserved.';
+    }catch(e){$('status').textContent='Mention rejection failed: '+e.message}
+  }
+
   async function addAssertion(){
     const p=selectedPerson();if(!p)return;
     try{
@@ -154,5 +220,5 @@
       await refresh();
     }catch(e){$('status').textContent='Review failed: '+e.message}
   }
-  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;refresh();
+  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-alias').onclick=addAlias;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;refresh();
 })();

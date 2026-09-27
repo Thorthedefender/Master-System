@@ -253,9 +253,11 @@ class IngestStore:
             )
             if (
                 current is not None
-                and str(current["work_state"] or "") == "completed"
+                and str(current["work_state"] or "") in {"completed", "dead_letter"}
                 and str(artifact["status"] or "").upper() == "APPROVED"
             ):
+                # Verified work and safety-stopped work are terminal operational
+                # states until an explicit new delta/retry action reopens them.
                 return dict(current)
             retired_at = now if work_state == "retired" else None
             if current is None:
@@ -484,7 +486,11 @@ class IngestStore:
     ) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
         offset = max(0, int(offset))
-        where = "" if include_history else "WHERE w.work_state NOT IN ('completed','retired')"
+        where = (
+            "WHERE w.work_state IN ('completed','retired')"
+            if include_history
+            else "WHERE w.work_state NOT IN ('completed','retired')"
+        )
         with self.connect() as c:
             total = int(
                 c.execute(

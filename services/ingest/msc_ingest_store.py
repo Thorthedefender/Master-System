@@ -1091,6 +1091,49 @@ class IngestStore:
             ).fetchone()
         return self._row(row)
 
+    def update_job_project(
+        self,
+        job_id: str,
+        source_project: str | None,
+        *,
+        note: str = "",
+    ) -> dict[str, Any]:
+        project = str(source_project or "").strip()[:200] or None
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT source_project FROM jobs WHERE id=?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(job_id)
+            prior = row["source_project"]
+            if (prior or None) == project:
+                result = self.get_job(job_id, include_artifacts=True)
+                if result is None:
+                    raise KeyError(job_id)
+                result["project_changed"] = False
+                return result
+            c.execute(
+                "UPDATE jobs SET source_project=?, updated_at=? WHERE id=?",
+                (project, now, job_id),
+            )
+        self.event(
+            job_id=job_id,
+            event_type="JOB_PROJECT_UPDATED",
+            detail={
+                "prior_source_project": prior,
+                "source_project": project,
+                "note": str(note or "")[:4000],
+            },
+        )
+        self.queue_projection_job(job_id, reason="source project changed")
+        result = self.get_job(job_id, include_artifacts=True)
+        if result is None:
+            raise KeyError(job_id)
+        result["project_changed"] = True
+        return result
+
     def reset_job_for_retry(
         self,
         job_id: str,

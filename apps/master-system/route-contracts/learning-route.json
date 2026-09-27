@@ -18,12 +18,17 @@
     "store": "services/learning/msc_learning_store.py",
     "server": "server_runtime.py",
     "training_review_api": "POST /api/learning/observations/<id>/training-review",
+    "observation_inventory_api": "GET /api/learning/observations?review_state=<state>&training_status=<state>&limit=<n>&offset=<n>",
+    "pending_review_pageable": true,
+    "training_review_pageable": true,
+    "manual_candidate_entry_advanced_only": true,
+    "ingest_sync_is_repair_not_normal_workflow": true,
     "system_registry_api": "/api/systems",
     "system_registry_store": "services/system/msc_system_registry.py"
   },
   "source_flow": [
     "Ingest preserves source bytes and projects factual provenance into native Evidence and provenance Memory",
-    "Master registers each eligible ingest artifact as a Learning source by reference",
+    "Master automatically registers each eligible ingest artifact as a Learning source by reference through the durable ingest projection outbox",
     "bounded deterministic content analysis creates source-linked structural/system candidates",
     "candidate observations stay pending until owner Learning review",
     "only approved Learning observations enter retrieval context",

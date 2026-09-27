@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
@@ -122,7 +123,62 @@ class IngestStore:
 
                     CREATE INDEX IF NOT EXISTS idx_artifact_people_revisions_artifact
                     ON artifact_people_revisions(artifact_id, seq DESC);
+
+                    CREATE TABLE IF NOT EXISTS artifact_workflow (
+                        artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
+                        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+                        stage TEXT NOT NULL,
+                        work_state TEXT NOT NULL,
+                        pass_no INTEGER NOT NULL DEFAULT 1,
+                        recycle_count INTEGER NOT NULL DEFAULT 0,
+                        max_recycles INTEGER NOT NULL DEFAULT 3,
+                        last_delta_hash TEXT,
+                        no_op_count INTEGER NOT NULL DEFAULT 0,
+                        blocked_reason TEXT NOT NULL DEFAULT '',
+                        last_error TEXT NOT NULL DEFAULT '',
+                        completed_at TEXT,
+                        retired_at TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_workflow_state
+                    ON artifact_workflow(work_state, updated_at DESC);
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_workflow_job
+                    ON artifact_workflow(job_id, work_state, updated_at DESC);
                     """
+                )
+                now = utc_now()
+                c.execute(
+                    """
+                    INSERT OR IGNORE INTO artifact_workflow(
+                        artifact_id,job_id,stage,work_state,pass_no,recycle_count,
+                        max_recycles,last_delta_hash,no_op_count,blocked_reason,
+                        last_error,completed_at,retired_at,created_at,updated_at
+                    )
+                    SELECT
+                        a.id,
+                        a.job_id,
+                        CASE
+                            WHEN a.status IN ('REJECTED','SUPERSEDED') THEN 'retired'
+                            WHEN a.status='APPROVED' THEN 'ready_for_projection'
+                            WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'blocked'
+                            WHEN a.status='STAGED' AND a.disposition='REVIEW_REQUIRED' THEN 'owner_review'
+                            ELSE 'staged'
+                        END,
+                        CASE
+                            WHEN a.status IN ('REJECTED','SUPERSEDED') THEN 'retired'
+                            WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'blocked'
+                            WHEN a.status='STAGED' AND a.disposition='REVIEW_REQUIRED' THEN 'review'
+                            ELSE 'active'
+                        END,
+                        1,0,3,NULL,0,'','',NULL,
+                        CASE WHEN a.status IN ('REJECTED','SUPERSEDED') THEN ? ELSE NULL END,
+                        ?,?
+                    FROM artifacts a
+                    """,
+                    (now, now, now),
                 )
 
     @staticmethod
@@ -138,6 +194,365 @@ class IngestStore:
                 except json.JSONDecodeError:
                     result[key.removesuffix("_json")] = {"_raw": raw}
         return result
+
+    @staticmethod
+    def _workflow_from_artifact(status: str, disposition: str) -> tuple[str, str]:
+        status = str(status or "").strip().upper()
+        disposition = str(disposition or "").strip().upper()
+        if status in {"REJECTED", "SUPERSEDED"}:
+            return "retired", "retired"
+        if status == "APPROVED":
+            return "ready_for_projection", "active"
+        if status == "STAGED" and disposition == "QUARANTINE":
+            return "blocked", "blocked"
+        if status == "STAGED" and disposition == "REVIEW_REQUIRED":
+            return "owner_review", "review"
+        return "staged", "active"
+
+    @staticmethod
+    def _delta_hash(value: Any) -> str:
+        encoded = json.dumps(
+            value,
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    def workflow_for_artifact(self, artifact_id: str) -> Optional[dict[str, Any]]:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            return None
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def reconcile_artifact_workflow(self, artifact_id: str) -> Optional[dict[str, Any]]:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            return None
+        now = utc_now()
+        with self.connect() as c:
+            artifact = c.execute(
+                "SELECT id,job_id,status,disposition FROM artifacts WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+            if artifact is None:
+                return None
+            current = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            stage, work_state = self._workflow_from_artifact(
+                artifact["status"],
+                artifact["disposition"],
+            )
+            if (
+                current is not None
+                and str(current["work_state"] or "") == "completed"
+                and str(artifact["status"] or "").upper() == "APPROVED"
+            ):
+                return dict(current)
+            retired_at = now if work_state == "retired" else None
+            if current is None:
+                c.execute(
+                    """
+                    INSERT INTO artifact_workflow(
+                        artifact_id,job_id,stage,work_state,pass_no,recycle_count,
+                        max_recycles,last_delta_hash,no_op_count,blocked_reason,
+                        last_error,completed_at,retired_at,created_at,updated_at
+                    ) VALUES(?,?,?,?,1,0,3,NULL,0,'','',NULL,?,?,?)
+                    """,
+                    (
+                        artifact_id,
+                        artifact["job_id"],
+                        stage,
+                        work_state,
+                        retired_at,
+                        now,
+                        now,
+                    ),
+                )
+            else:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET job_id=?,stage=?,work_state=?,blocked_reason='',
+                        last_error='',completed_at=NULL,retired_at=?,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        artifact["job_id"],
+                        stage,
+                        work_state,
+                        retired_at,
+                        now,
+                        artifact_id,
+                    ),
+                )
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def transition_artifact_workflow(
+        self,
+        artifact_id: str,
+        *,
+        stage: str,
+        work_state: str,
+        reason: str = "",
+        error: str = "",
+        delta_hash: str | None = None,
+    ) -> dict[str, Any]:
+        artifact_id = str(artifact_id or "").strip()
+        stage = str(stage or "").strip().lower()
+        work_state = str(work_state or "").strip().lower()
+        if work_state not in {
+            "active", "review", "blocked", "completed", "retired", "dead_letter"
+        }:
+            raise ValueError("unsupported ingest workflow state")
+        if not artifact_id or not stage:
+            raise ValueError("artifact_id and stage are required")
+        current = self.workflow_for_artifact(artifact_id)
+        if current is None:
+            current = self.reconcile_artifact_workflow(artifact_id)
+        if current is None:
+            raise KeyError(artifact_id)
+        now = utc_now()
+        completed_at = now if work_state == "completed" else None
+        retired_at = now if work_state == "retired" else None
+        with self.connect() as c:
+            c.execute(
+                """
+                UPDATE artifact_workflow
+                SET stage=?,work_state=?,blocked_reason=?,last_error=?,
+                    last_delta_hash=COALESCE(?,last_delta_hash),
+                    completed_at=?,retired_at=?,updated_at=?
+                WHERE artifact_id=?
+                """,
+                (
+                    stage,
+                    work_state,
+                    str(reason or "")[:4000] if work_state in {"blocked", "dead_letter"} else "",
+                    str(error or "")[:4000],
+                    str(delta_hash or "").strip() or None,
+                    completed_at,
+                    retired_at,
+                    now,
+                    artifact_id,
+                ),
+            )
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        self.event(
+            job_id=current.get("job_id"),
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_WORKFLOW_TRANSITION",
+            detail={
+                "stage": stage,
+                "work_state": work_state,
+                "reason": str(reason or "")[:4000],
+                "error": str(error or "")[:4000],
+                "delta_hash": str(delta_hash or "") or None,
+            },
+        )
+        return dict(row)
+
+    def request_artifact_recycle(
+        self,
+        artifact_id: str,
+        *,
+        reason: str,
+        delta_hash: str | None = None,
+        max_recycles: int | None = None,
+    ) -> dict[str, Any]:
+        current = self.workflow_for_artifact(artifact_id)
+        if current is None:
+            current = self.reconcile_artifact_workflow(artifact_id)
+        if current is None:
+            raise KeyError(artifact_id)
+        if str(current.get("work_state") or "") == "retired":
+            raise ValueError("retired artifacts cannot be recycled")
+
+        requested_max = (
+            int(max_recycles)
+            if max_recycles is not None
+            else int(current.get("max_recycles") or 3)
+        )
+        requested_max = max(1, min(requested_max, 20))
+        normalized_delta = str(delta_hash or "").strip() or None
+        prior_delta = str(current.get("last_delta_hash") or "").strip() or None
+        if normalized_delta and prior_delta == normalized_delta:
+            now = utc_now()
+            with self.connect() as c:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET no_op_count=no_op_count+1,max_recycles=?,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (requested_max, now, artifact_id),
+                )
+                row = c.execute(
+                    "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                    (artifact_id,),
+                ).fetchone()
+            self.event(
+                job_id=current.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_RECYCLE_NOOP",
+                detail={
+                    "reason": str(reason or "")[:4000],
+                    "delta_hash": normalized_delta,
+                    "stopped": True,
+                    "looplock_prevented": True,
+                },
+            )
+            result = dict(row)
+            result["recycle_started"] = False
+            result["recycle_reason"] = "no_new_delta"
+            return result
+
+        recycle_count = int(current.get("recycle_count") or 0)
+        if recycle_count >= requested_max:
+            result = self.transition_artifact_workflow(
+                artifact_id,
+                stage="recycle_limit_reached",
+                work_state="dead_letter",
+                reason="recycle safety bound reached",
+                error=str(reason or "")[:4000],
+                delta_hash=normalized_delta,
+            )
+            result["recycle_started"] = False
+            result["recycle_reason"] = "recycle_limit_reached"
+            return result
+
+        now = utc_now()
+        with self.connect() as c:
+            c.execute(
+                """
+                UPDATE artifact_workflow
+                SET stage='recycle_pending',work_state='active',
+                    pass_no=pass_no+1,recycle_count=recycle_count+1,
+                    max_recycles=?,last_delta_hash=?,no_op_count=0,
+                    blocked_reason='',last_error='',completed_at=NULL,
+                    retired_at=NULL,updated_at=?
+                WHERE artifact_id=?
+                """,
+                (
+                    requested_max,
+                    normalized_delta,
+                    now,
+                    artifact_id,
+                ),
+            )
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        self.event(
+            job_id=current.get("job_id"),
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_RECYCLE_STARTED",
+            detail={
+                "reason": str(reason or "")[:4000],
+                "delta_hash": normalized_delta,
+                "recycle_count": int(row["recycle_count"]),
+                "max_recycles": int(row["max_recycles"]),
+                "pass_no": int(row["pass_no"]),
+            },
+        )
+        result = dict(row)
+        result["recycle_started"] = True
+        result["recycle_reason"] = "new_delta"
+        return result
+
+    def workflow_inventory(
+        self,
+        *,
+        include_history: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        where = "" if include_history else "WHERE w.work_state NOT IN ('completed','retired')"
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM artifact_workflow w " + where
+                ).fetchone()[0]
+            )
+            rows = c.execute(
+                """
+                SELECT
+                    w.*,
+                    a.relative_path,a.domain,a.artifact_type,a.status AS artifact_status,
+                    a.disposition,a.person_ref,a.confidence,a.proposed_route,
+                    j.source_name,j.source_project
+                FROM artifact_workflow w
+                JOIN artifacts a ON a.id=w.artifact_id
+                JOIN jobs j ON j.id=w.job_id
+                """
+                + where
+                + """
+                ORDER BY
+                    CASE w.work_state
+                        WHEN 'dead_letter' THEN 0
+                        WHEN 'blocked' THEN 1
+                        WHEN 'review' THEN 2
+                        ELSE 3
+                    END,
+                    w.updated_at DESC,w.artifact_id
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        items = [dict(row) for row in rows]
+        next_offset = offset + len(items)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "items": items,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+            "include_history": bool(include_history),
+        }
+
+    def workflow_counts(self) -> dict[str, int]:
+        with self.connect() as c:
+            rows = c.execute(
+                "SELECT work_state,COUNT(*) AS n FROM artifact_workflow GROUP BY work_state"
+            ).fetchall()
+            active_jobs = int(
+                c.execute(
+                    """
+                    SELECT COUNT(DISTINCT job_id)
+                    FROM artifact_workflow
+                    WHERE work_state NOT IN ('completed','retired')
+                    """
+                ).fetchone()[0]
+            )
+        counts = {str(row["work_state"]): int(row["n"]) for row in rows}
+        active_work = sum(
+            counts.get(state, 0)
+            for state in ("active", "review", "blocked", "dead_letter")
+        )
+        return {
+            "work_total": sum(counts.values()),
+            "work_active_queue": active_work,
+            "jobs_active_work": active_jobs,
+            **{f"work_{state}": count for state, count in counts.items()},
+        }
 
     @staticmethod
     def _normalize_people(people: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -475,6 +890,27 @@ class IngestStore:
                         "ingest", "initial ingest relationship", now, now,
                     ),
                 )
+            stage, work_state = self._workflow_from_artifact(
+                artifact.get("status", "STAGED"),
+                artifact.get("disposition", ""),
+            )
+            c.execute(
+                """
+                INSERT OR REPLACE INTO artifact_workflow(
+                    artifact_id,job_id,stage,work_state,pass_no,recycle_count,
+                    max_recycles,last_delta_hash,no_op_count,blocked_reason,
+                    last_error,completed_at,retired_at,created_at,updated_at
+                ) VALUES(?,?,?,?,1,0,3,NULL,0,'','',NULL,NULL,?,?)
+                """,
+                (
+                    artifact["id"],
+                    artifact["job_id"],
+                    stage,
+                    work_state,
+                    now,
+                    now,
+                ),
+            )
 
     def replace_artifact_metadata(
         self,
@@ -957,6 +1393,7 @@ class IngestStore:
             "jobs_total": sum(int(r["n"]) for r in rows),
             **{f"jobs_{r['status'].lower()}": int(r["n"]) for r in rows},
             **{f"artifacts_{r['disposition'].lower()}": int(r["n"]) for r in arows},
+            **self.workflow_counts(),
         }
 
     def list_events(self, *, job_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:

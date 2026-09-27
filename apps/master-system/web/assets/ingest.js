@@ -143,7 +143,8 @@
       {destination:'relational',label:'Relational review',person_scoped:true,candidate:true},
       {destination:'calibration',label:'Calibration review',person_scoped:false,candidate:true},
       {destination:'growth',label:'Growth / learning',person_scoped:true},
-      {destination:'multimodal',label:'Media analysis',person_scoped:true}
+      {destination:'multimodal',label:'Media analysis',person_scoped:true},
+      {destination:'archive',label:'Project archive',person_scoped:false}
     ];
     state.allJobs = state.jobs;
     state.acceptance = null;

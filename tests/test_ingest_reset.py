@@ -18,6 +18,94 @@ assert spec.loader is not None
 spec.loader.exec_module(reset)
 
 
+def make_memory_db(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    c = sqlite3.connect(path)
+    try:
+        c.executescript(
+            """
+            PRAGMA foreign_keys=ON;
+            CREATE TABLE memories (
+                memory_id TEXT PRIMARY KEY,
+                kind TEXT NOT NULL,
+                subject TEXT NOT NULL,
+                content TEXT NOT NULL,
+                tags_json TEXT NOT NULL,
+                importance REAL NOT NULL,
+                confidence REAL NOT NULL,
+                salience REAL NOT NULL,
+                status TEXT NOT NULL,
+                source_kind TEXT,
+                source_ref TEXT,
+                person_ref TEXT,
+                session_ref TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                last_accessed_at TEXT,
+                access_count INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE memory_links (
+                source_id TEXT NOT NULL,
+                target_id TEXT NOT NULL,
+                relation TEXT NOT NULL,
+                weight REAL NOT NULL,
+                evidence TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(source_id,target_id,relation),
+                FOREIGN KEY(source_id) REFERENCES memories(memory_id),
+                FOREIGN KEY(target_id) REFERENCES memories(memory_id)
+            );
+            CREATE TABLE memory_events (
+                event_id TEXT PRIMARY KEY,
+                event_type TEXT NOT NULL,
+                memory_id TEXT,
+                payload_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+            """
+        )
+        c.executemany(
+            """
+            INSERT INTO memories(
+                memory_id,kind,subject,content,tags_json,importance,confidence,
+                salience,status,source_kind,source_ref,person_ref,session_ref,
+                created_at,updated_at,last_accessed_at,access_count
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            [
+                (
+                    "mem-ingest", "provenance", "Ingest evidence", "{}",
+                    '["ingest","evidence"]', 0.8, 1.0, 0.9, "active",
+                    "ingest_artifact", "art-bad", None, None, "t", "t", None, 0,
+                ),
+                (
+                    "mem-manual", "semantic", "Manual memory", "keep me",
+                    '["manual"]', 0.9, 1.0, 0.9, "active",
+                    "manual", "manual-1", None, None, "t", "t", None, 0,
+                ),
+            ],
+        )
+        c.execute(
+            """
+            INSERT INTO memory_links(
+                source_id,target_id,relation,weight,evidence,created_at,updated_at
+            ) VALUES(?,?,?,?,?,?,?)
+            """,
+            ("mem-ingest", "mem-manual", "supports", 0.8, "old ingest evidence", "t", "t"),
+        )
+        c.executemany(
+            "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+            [
+                ("evt-ingest", "PROVENANCE_ENCODE", "mem-ingest", "{}", "t"),
+                ("evt-manual", "ENCODE", "mem-manual", "{}", "t"),
+            ],
+        )
+        c.commit()
+    finally:
+        c.close()
+
+
 def make_learning_db(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     c = sqlite3.connect(path)
@@ -154,12 +242,17 @@ class IngestResetTests(unittest.TestCase):
 
             learning = data_root / "master" / "learning-fabric.sqlite3"
             make_learning_db(learning)
+            memory = data_root / "master" / "memory-fabric.sqlite3"
+            make_memory_db(memory)
             projection = data_root / "master" / "ingest-projections.sqlite3"
             projection.write_bytes(b"old-native-projection-ledger")
 
             plan = reset.build_plan(data_root, quarantine_root, "20260927T030000Z")
             self.assertEqual(plan["learning"]["ingest_derived"]["sources"], 1)
             self.assertEqual(plan["learning"]["ingest_derived"]["observations"], 1)
+            self.assertEqual(plan["memory"]["ingest_derived"]["memories"], 1)
+            self.assertEqual(plan["memory"]["ingest_derived"]["links"], 1)
+            self.assertEqual(plan["memory"]["ingest_derived"]["events"], 1)
             self.assertTrue(plan["targets"]["ingest_data"]["exists"])
             self.assertFalse(plan["drop_directory_touched"])
 
@@ -174,6 +267,7 @@ class IngestResetTests(unittest.TestCase):
             )
             self.assertFalse(projection.exists())
             self.assertTrue((quarantine / "learning-fabric.pre-reset.sqlite3").is_file())
+            self.assertTrue((quarantine / "memory-fabric.pre-reset.sqlite3").is_file())
             self.assertTrue((quarantine / "reset-manifest.json").is_file())
 
             self.assertTrue((data_root / "ingest" / "data").is_dir())
@@ -207,6 +301,29 @@ class IngestResetTests(unittest.TestCase):
             self.assertEqual(result["learning_purged"]["sources"], 1)
             self.assertEqual(result["learning_purged"]["observations"], 1)
             self.assertEqual(result["learning_purged"]["reviews"], 1)
+
+            c = sqlite3.connect(memory)
+            try:
+                memories = c.execute(
+                    "SELECT memory_id,source_kind,source_ref FROM memories ORDER BY memory_id"
+                ).fetchall()
+                links = c.execute(
+                    "SELECT source_id,target_id FROM memory_links"
+                ).fetchall()
+                events = c.execute(
+                    "SELECT event_id,memory_id FROM memory_events ORDER BY event_id"
+                ).fetchall()
+            finally:
+                c.close()
+            self.assertEqual(
+                memories,
+                [("mem-manual", "manual", "manual-1")],
+            )
+            self.assertEqual(links, [])
+            self.assertEqual(events, [("evt-manual", "mem-manual")])
+            self.assertEqual(result["memory_purged"]["memories"], 1)
+            self.assertEqual(result["memory_purged"]["links"], 1)
+            self.assertEqual(result["memory_purged"]["events"], 1)
 
             manifest = json.loads(
                 (quarantine / "reset-manifest.json").read_text(encoding="utf-8")

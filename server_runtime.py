@@ -581,14 +581,46 @@ def _notify_ingest_job(job: dict, payload: dict | None = None) -> bool:
     return False
 
 
+def _process_ingest_completion(route: str, payload: dict) -> dict[str, int]:
+    stats = {
+        "jobs": 0,
+        "learning_sources_registered": 0,
+        "learning_errors": 0,
+        "notifications_emitted": 0,
+        "notification_errors": 0,
+    }
+    try:
+        jobs = _completed_ingest_jobs(route, payload)
+    except Exception as exc:
+        print(f"[ingest-completion] job resolution failed: {exc}", flush=True)
+        stats["learning_errors"] += 1
+        return stats
+
+    stats["jobs"] = len(jobs)
+    for job in jobs:
+        try:
+            stats["learning_sources_registered"] += _learning_register_job(job)
+        except Exception as exc:
+            stats["learning_errors"] += 1
+            print(
+                f"[ingest-completion] Learning projection failed for {job.get('id')}: {exc}",
+                flush=True,
+            )
+        try:
+            if _notify_ingest_job(job, payload):
+                stats["notifications_emitted"] += 1
+        except Exception as exc:
+            stats["notification_errors"] += 1
+            print(
+                f"[ingest-completion] notification failed for {job.get('id')}: {exc}",
+                flush=True,
+            )
+    return stats
+
+
 def _handle_ingest_completion_async(route: str, payload: dict) -> None:
     def worker() -> None:
-        try:
-            for job in _completed_ingest_jobs(route, payload):
-                _learning_register_job(job)
-                _notify_ingest_job(job, payload)
-        except Exception as exc:
-            print(f"[ingest-completion] projection failed: {exc}", flush=True)
+        _process_ingest_completion(route, payload)
 
     threading.Thread(
         target=worker,

@@ -134,6 +134,13 @@ class FolderPackageBatchTests(unittest.TestCase):
                 assert job["summary"]["quarantine_count"] == 0, job["summary"]
                 assert job["summary"]["approved_count"] == 4, job["summary"]
                 assert job["summary"]["staged_count"] == 0, job["summary"]
+                package_summary = job["summary"]["package"]
+                assert package_summary["kind"] == "learning-thor-full-ingest", package_summary
+                assert package_summary["version"] == "MSC-LT-INGEST-1.0", package_summary
+                assert package_summary["trusted_package_manifest"] is True, package_summary
+                assert package_summary["raw_project_file_count"] == 2, package_summary
+                assert package_summary["raw_screenshot_count"] == 1, package_summary
+                assert package_summary["metadata_only_member_count"] == 1, package_summary
 
                 artifacts = n.STORE.get_job(job["id"], include_artifacts=True)["artifacts"]
                 screenshot_artifact = next(

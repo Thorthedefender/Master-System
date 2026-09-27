@@ -726,6 +726,138 @@ class LearningRuntimeApiTests(unittest.TestCase):
             0,
         )
 
+    def test_rejected_ingest_artifact_is_retired_not_native_complete(self):
+        job = {
+            "id": "ing-rejected-native",
+            "source_name": "rejected.md",
+            "source_sha256": "1" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-rejected-native",
+                "job_id": "ing-rejected-native",
+                "relative_path": "rejected.md",
+                "sha256": "2" * 64,
+                "media_type": "text/markdown",
+                "domain": "knowledge",
+                "artifact_type": "document",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "REJECTED",
+                "disposition": "REJECTED",
+                "proposed_route": "knowledge/learning-thor/rejected",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/markdown",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": [],
+                        },
+                    },
+                },
+            }],
+        }
+
+        self.assertEqual(server_runtime._learning_register_job(job), 1)
+
+        ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-rejected-native"
+        )
+        learning_projection = next(
+            item for item in ledger["projections"]
+            if item["destination"] == "learning"
+        )
+        self.assertEqual(learning_projection["status"], "rejected")
+        self.assertTrue(ledger["retired"])
+        self.assertTrue(ledger["terminal"])
+        self.assertFalse(ledger["core_projection_complete"])
+
+        source = next(
+            item for item in server_runtime.LEARNING_STORE.state()["sources"]
+            if item["source_ref"] == "art-rejected-native"
+        )
+        self.assertEqual(source["status"], "rejected")
+
+    def test_learning_sync_ingest_reports_partial_projection_failure(self):
+        original_get = server_runtime._json_get
+        original_project = server_runtime._learning_register_job_isolated
+
+        def fake_get(url, timeout=4.0):
+            if "/api/ingest/jobs?" in url:
+                return 200, {
+                    "ok": True,
+                    "jobs": [{"id": "ing-partial"}],
+                }
+            if "/api/ingest/jobs/ing-partial" in url:
+                return 200, {
+                    "ok": True,
+                    "job": {
+                        "id": "ing-partial",
+                        "artifacts": [
+                            {"id": "art-good"},
+                            {"id": "art-bad"},
+                        ],
+                    },
+                }
+            return 404, {"ok": False}
+
+        server_runtime._json_get = fake_get
+        server_runtime._learning_register_job_isolated = lambda _job: {
+            "attempted": 2,
+            "registered": 1,
+            "errors": [{
+                "artifact_id": "art-bad",
+                "error": "synthetic projection failure",
+            }],
+        }
+        try:
+            result = server_runtime.learning_sync_ingest(limit=10)
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._learning_register_job_isolated = original_project
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["artifact_projection_attempts"], 2)
+        self.assertEqual(result["artifact_projection_successes"], 1)
+        self.assertEqual(result["artifact_projection_failures"], 1)
+        self.assertEqual(result["errors"][0]["artifact_id"], "art-bad")
+
+    def test_native_reconcile_propagates_projection_failure_status(self):
+        original_sync = server_runtime.learning_sync_ingest
+        original_materialize = server_runtime.materialize_approved_learning
+
+        server_runtime.learning_sync_ingest = lambda _limit=1000: {
+            "ok": False,
+            "jobs_seen": 1,
+            "jobs_inspected": 1,
+            "artifact_projection_attempts": 2,
+            "artifact_projection_successes": 1,
+            "artifact_projection_failures": 1,
+            "sources_registered": 1,
+            "errors": [{
+                "artifact_id": "art-bad",
+                "error": "synthetic projection failure",
+            }],
+        }
+        server_runtime.materialize_approved_learning = lambda limit=10000: {
+            "ok": True,
+            "materialized": 0,
+            "deduplicated": 0,
+            "errors": [],
+        }
+        try:
+            result = server_runtime.native_ingest_reconcile(limit=10)
+        finally:
+            server_runtime.learning_sync_ingest = original_sync
+            server_runtime.materialize_approved_learning = original_materialize
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["artifact_projection_attempts"], 2)
+        self.assertEqual(result["artifact_projection_successes"], 1)
+        self.assertEqual(result["artifact_projection_failures"], 1)
+        self.assertEqual(len(result["errors"]), 1)
+
     def test_isolated_ingest_projection_continues_after_middle_artifact_failure(self):
         job = {
             "id": "ing-isolated-failure",

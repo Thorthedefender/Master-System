@@ -54,11 +54,30 @@ def _source_archive(job: dict[str, Any]) -> Path:
 
 
 def _active_jobs(runtime: Any) -> list[dict[str, Any]]:
+    """Load every active split-package source without a recent-jobs cutoff."""
+    control_names = sorted(_REQUIRED | _OPTIONAL_CONTROLS)
+    placeholders = ",".join("?" for _ in control_names)
+    with runtime.STORE.connect() as c:
+        rows = c.execute(
+            f"""
+            SELECT id
+            FROM jobs
+            WHERE UPPER(COALESCE(status, '')) NOT IN ('FAILED', 'SUPERSEDED')
+              AND (
+                LOWER(source_name) IN ({placeholders})
+                OR LOWER(source_name) LIKE 'raw_project.%.zip'
+              )
+            ORDER BY updated_at DESC, id DESC
+            """,
+            control_names,
+        ).fetchall()
+
     output = []
-    for row in runtime.STORE.list_jobs(limit=500):
-        if str(row.get("status") or "").upper() in {"FAILED", "SUPERSEDED"}:
-            continue
-        detail = runtime.STORE.get_job(str(row["id"]), include_artifacts=True)
+    for row in rows:
+        detail = runtime.STORE.get_job(
+            str(row["id"]),
+            include_artifacts=False,
+        )
         if isinstance(detail, dict):
             output.append(detail)
     return output

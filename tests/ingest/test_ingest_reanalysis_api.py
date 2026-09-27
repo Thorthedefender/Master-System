@@ -129,5 +129,90 @@ class IngestReanalysisApiTests(unittest.TestCase):
             self.assertIn("MSC_REANALYSIS_API_PASS", result.stdout)
 
 
+    def test_unbounded_batch_reanalysis_pages_past_500_jobs(self):
+        with tempfile.TemporaryDirectory(prefix="msc-reanalyze-pages-") as td:
+            root = Path(td)
+            (root / "drop").mkdir()
+            (root / "data").mkdir()
+            env = os.environ.copy()
+            env.update({
+                "PYTHONPATH": str(INGEST_DIR),
+                "MSC_INGEST_DROP_DIR": str(root / "drop"),
+                "MSC_INGEST_DATA_DIR": str(root / "data"),
+                "MSC_INGEST_SETTLE_SECONDS": "0",
+                "MSC_INGEST_SCAN_SECONDS": "999",
+            })
+            script = textwrap.dedent(r"""
+                import msc_ingest_api as api
+
+                class FakeStore:
+                    def list_jobs(self, *args, **kwargs):
+                        raise AssertionError("capped list_jobs must not be used")
+
+                    def job_inventory(self, *, limit, offset):
+                        assert limit == 500
+                        total = 601
+                        end = min(total, offset + limit)
+                        jobs = [{"id": f"job-{i}"} for i in range(offset, end)]
+                        return {
+                            "total": total,
+                            "offset": offset,
+                            "limit": limit,
+                            "jobs": jobs,
+                            "next_offset": end if end < total else None,
+                            "complete": end >= total,
+                        }
+
+                    def get_job(self, job_id, *, include_artifacts):
+                        assert include_artifacts is True
+                        suffix = job_id.split("-", 1)[1]
+                        return {
+                            "id": job_id,
+                            "artifacts": [{
+                                "id": f"artifact-{suffix}",
+                                "job_id": job_id,
+                                "relative_path": f"{suffix}.json",
+                                "status": "STAGED",
+                            }],
+                        }
+
+                api.runtime.STORE = FakeStore()
+
+                def fake_reanalyze(artifact_id):
+                    suffix = artifact_id.split("-", 1)[1]
+                    return {
+                        "id": artifact_id,
+                        "job_id": f"job-{suffix}",
+                        "relative_path": f"{suffix}.json",
+                        "metadata": {
+                            "content_analysis": {
+                                "status": "parsed",
+                                "review_candidate_text_extracted": False,
+                            }
+                        },
+                    }
+
+                api._reanalyze_artifact = fake_reanalyze
+                result = api._reanalyze_batch(limit=0)
+                assert result["ok"] is True, result
+                assert result["unbounded"] is True, result
+                assert result["inventory_complete"] is True, result
+                assert result["jobs_scanned"] == 601, result
+                assert result["attempted"] == 601, result
+                assert result["updated_count"] == 601, result
+                print("MSC_REANALYSIS_PAGING_PASS")
+            """)
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(INGEST_DIR),
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("MSC_REANALYSIS_PAGING_PASS", result.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

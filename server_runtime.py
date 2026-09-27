@@ -653,12 +653,19 @@ def _learning_register_job(job: dict) -> int:
     """
     registered = 0
     job_id = str(job.get("id") or "")
+    artifact_count = 0
+    identity_mention_count = 0
+    unresolved_identity_mentions = 0
+    resolved_identity_ids: set[str] = set()
+    memory_provenance_stored = 0
+    system_candidates_registered = 0
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
         artifact_id = str(artifact.get("id") or "")
         if not artifact_id:
             continue
+        artifact_count += 1
 
         metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
         multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
@@ -767,6 +774,13 @@ def _learning_register_job(job: dict) -> int:
                     }
                 )
         artifact["identity_mentions"] = identity_mentions
+        identity_mention_count += len(identity_mentions)
+        unresolved_identity_mentions += sum(
+            1
+            for item in identity_mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "unresolved"
+        )
 
         canonical_person_ids = sorted({
             str(item.get("resolved_person_id") or "").strip()
@@ -801,6 +815,7 @@ def _learning_register_job(job: dict) -> int:
         )
         artifact["canonical_person_ids"] = canonical_person_ids
         artifact["canonical_primary_person_id"] = canonical_primary_person_id
+        resolved_identity_ids.update(canonical_person_ids)
 
         # Master-owned evidence/projection state never depends on an external
         # adapter being configured.
@@ -862,6 +877,7 @@ def _learning_register_job(job: dict) -> int:
                 importance=0.78,
                 confidence=1.0,
             )
+            memory_provenance_stored += 1
             INGEST_PROJECTION_STORE.record_projection(
                 artifact_id,
                 "memory_provenance",
@@ -1018,6 +1034,7 @@ def _learning_register_job(job: dict) -> int:
                             learning_observation_id=system_candidate_id,
                             content_analysis=content_analysis,
                         )
+                        system_candidates_registered += 1
                         INGEST_PROJECTION_STORE.record_projection(
                             artifact_id,
                             "system_registry",
@@ -1090,6 +1107,57 @@ def _learning_register_job(job: dict) -> int:
                     "superseded_by_artifact_id": artifact_id,
                     "superseded_by_job_id": job_id or artifact.get("job_id"),
                 },
+            )
+    if artifact_count:
+        payload = {
+            "job_id": job_id,
+            "source_name": job.get("source_name"),
+            "source_project": job.get("source_project"),
+            "artifact_count": artifact_count,
+            "learning_registered": registered,
+            "memory_provenance_stored": memory_provenance_stored,
+            "identity_mentions": identity_mention_count,
+            "unresolved_identity_mentions": unresolved_identity_mentions,
+            "resolved_identity_people": len(resolved_identity_ids),
+            "system_candidates": system_candidates_registered,
+        }
+        strength = min(1.0, 0.45 + min(artifact_count, 100) / 200.0)
+        try:
+            cognitive.integrated.FABRIC_STORE.pulse(
+                "ingest",
+                "provenance",
+                strength=strength,
+                kind="native-ingest-job",
+                payload=payload,
+            )
+            if memory_provenance_stored:
+                cognitive.integrated.FABRIC_STORE.pulse(
+                    "provenance",
+                    "retrieval",
+                    strength=min(1.0, 0.5 + memory_provenance_stored / max(2.0, artifact_count * 2.0)),
+                    kind="evidence-indexed",
+                    payload=payload,
+                )
+            if identity_mention_count:
+                cognitive.integrated.FABRIC_STORE.pulse(
+                    "provenance",
+                    "identity",
+                    strength=min(1.0, 0.45 + identity_mention_count / max(2.0, artifact_count * 2.0)),
+                    kind="identity-attribution",
+                    payload=payload,
+                )
+            if registered:
+                cognitive.integrated.FABRIC_STORE.pulse(
+                    "provenance",
+                    "learning",
+                    strength=min(1.0, 0.5 + registered / max(2.0, artifact_count * 2.0)),
+                    kind="learning-source-registration",
+                    payload=payload,
+                )
+        except Exception as exc:
+            print(
+                f"[fabric] ingest lineage pulse failed job={job_id}: {exc}",
+                flush=True,
             )
     return registered
 

@@ -122,6 +122,16 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn('DEPLOY_FAILURE_PHASE="health"', deploy)
         self.assertIn('DEPLOY_FAILURE_PHASE="readiness"', deploy)
         self.assertIn('DEPLOY_FAILURE_PHASE="connector_continuity"', deploy)
+        self.assertIn("failed-target.sha", deploy)
+        self.assertIn("FAILED_TARGET_QUARANTINED", deploy)
+        self.assertIn("--retry-failed-target", deploy)
+        self.assertIn("deploy-failure-diagnostics.log", deploy)
+        self.assertIn("master_runtime_import", deploy)
+        self.assertIn("ingest_runtime_import", deploy)
+        self.assertIn("MSC_MASTER_IMPORT_SMOKE_OK", deploy)
+        self.assertIn("MSC_INGEST_IMPORT_SMOKE_OK", deploy)
+        self.assertIn("FAILED_TARGET_QUARANTINED", checker)
+        self.assertIn("--retry-failed-target", checker)
 
     def test_caddy_public_edge_proxies_only_connector(self):
         text = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")

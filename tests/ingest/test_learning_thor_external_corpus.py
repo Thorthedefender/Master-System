@@ -66,8 +66,12 @@ class LearningThorExternalCorpusTests(unittest.TestCase):
         self.assertEqual(classes["RAW_SCREENSHOT"], 299)
 
         unresolved = []
+        legacy_auto_stage = []
         canonical_screenshots = 0
         for item in artifacts:
+            legacy = classify_artifact(item["path"])
+            if legacy.disposition == "AUTO_STAGE":
+                legacy_auto_stage.append((item["path"], legacy.domain, legacy.reason))
             classification = classify_artifact(item["path"], hints=item)
             if classification.disposition != "AUTO_STAGE":
                 unresolved.append((item["path"], classification.disposition, classification.reason))
@@ -75,6 +79,11 @@ class LearningThorExternalCorpusTests(unittest.TestCase):
                 canonical_screenshots += 1
 
         self.assertEqual(unresolved, [])
+        self.assertEqual(
+            legacy_auto_stage,
+            [],
+            "the real corpus must remain safely recoverable from legacy folder ingest without auto-approved ambiguity",
+        )
         self.assertGreaterEqual(
             canonical_screenshots,
             250,

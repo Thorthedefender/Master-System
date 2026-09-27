@@ -51,7 +51,7 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
         except ValueError as exc:
             row["adapter"] = {
                 "adapter_id": None,
-                "title": "No safe adapter",
+                "title": "No optional external adapter",
                 "configured": False,
                 "error": str(exc),
             }

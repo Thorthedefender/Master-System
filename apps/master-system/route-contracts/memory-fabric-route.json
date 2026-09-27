@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "route": "/master/memory",
   "title": "MSC Memory Fabric v2",
   "status": "implemented_guarded",
@@ -21,7 +21,10 @@
     "relationships": "typed weighted memory-to-memory links",
     "consolidation": "deterministic semantic synthesis with explicit consolidated_from provenance links",
     "decay": "bounded salience reduction only; content and importance are preserved",
-    "archive": "soft archive only; no hard-delete API"
+    "archive": "soft archive only; no hard-delete API",
+    "content_integrity": "SHA-256 stored per memory record; legacy rows are backfilled on schema upgrade",
+    "database_health": "SQLite quick/integrity check + foreign_key_check + optional full content hash verification",
+    "backup": "online SQLite backup into Master-owned backups/memory with quick_check, FK verification, row-count verification and SHA-256 metadata"
   },
   "api": [
     "GET /api/memory/state",
@@ -31,7 +34,9 @@
     "POST /api/memory/relate",
     "POST /api/memory/consolidate",
     "POST /api/memory/decay",
-    "POST /api/memory/archive"
+    "POST /api/memory/archive",
+    "GET /api/memory/health?deep=false|true",
+    "POST /api/memory/backup"
   ],
   "brain_integration": [
     "cognitive cycles recall semantic, episodic, procedural, relational and provenance memory before logic",
@@ -45,7 +50,19 @@
     "no downstream service database is opened",
     "no connector probing or mutation is performed",
     "decay never silently deletes memory content",
-    "archive is reversible at the storage layer and is not a hard delete"
+    "archive is reversible at the storage layer and is not a hard delete",
+    "memory content hashes are independent of salience, access count and archive state",
+    "schema upgrade backfills missing content hashes without rewriting memory content",
+    "database health can deeply verify every stored content hash and foreign-key relationship",
+    "verified backup paths are controlled by Memory Fabric and cannot be supplied by web clients"
   ],
-  "public_facing": false
+  "public_facing": false,
+  "database_durability": {
+    "journal_mode": "WAL",
+    "synchronous": "FULL",
+    "foreign_keys": true,
+    "content_hash_algorithm": "SHA-256",
+    "hard_delete_api": false,
+    "verified_online_backup": true
+  }
 }

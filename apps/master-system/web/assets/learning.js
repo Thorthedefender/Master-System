@@ -15,8 +15,20 @@
     const activeSources=state.sources.filter(x=>(x.status||'registered')==='registered');
     $('obs-source').innerHTML=activeSources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
     $('add-observation').disabled=!activeSources.length;
-    $('observations').innerHTML=state.observations.length?state.observations.map(x=>`<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><span>${esc(typeof x.value==='string'?x.value:JSON.stringify(x.value))}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · ${esc(x.review_state)}</small><small class="mono">${esc(x.source_id)}</small>${x.review_state==='pending'?'<div class="actions"><button class="btn primary" data-review="approved" data-id="'+esc(x.observation_id)+'">Approve</button><button class="btn" data-review="rejected" data-id="'+esc(x.observation_id)+'">Reject</button><button class="btn" data-review="outdated" data-id="'+esc(x.observation_id)+'">Outdated</button></div>':''}</div>`).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
+    $('observations').innerHTML=state.observations.length?state.observations.map(x=>{
+      const learningActions=x.review_state==='pending'
+        ? '<div class="actions"><button class="btn primary" data-review="approved" data-id="'+esc(x.observation_id)+'">Approve learning</button><button class="btn" data-review="rejected" data-id="'+esc(x.observation_id)+'">Reject learning</button><button class="btn" data-review="outdated" data-id="'+esc(x.observation_id)+'">Outdated</button></div>'
+        : '';
+      const training=x.training_status
+        ? '<small>training candidate · '+esc(x.training_status)+' · curation only, no training execution</small>'
+        : '';
+      const trainingActions=x.review_state==='approved' && x.training_status==='pending'
+        ? '<div class="actions"><button class="btn primary" data-training-review="approved" data-id="'+esc(x.observation_id)+'">Approve for training dataset</button><button class="btn" data-training-review="rejected" data-id="'+esc(x.observation_id)+'">Reject for training</button></div>'
+        : '';
+      return `<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><span>${esc(typeof x.value==='string'?x.value:JSON.stringify(x.value))}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · learning ${esc(x.review_state)}</small>${training}<small class="mono">${esc(x.source_id)}</small>${learningActions}${trainingActions}</div>`;
+    }).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
+    document.querySelectorAll('[data-training-review]').forEach(b=>b.onclick=()=>reviewTraining(b.dataset.id,b.dataset.trainingReview));
   }
   async function refresh(){
     $('status').textContent='Refreshing Learning Fabric…';
@@ -49,6 +61,14 @@
       await post('/api/learning/observations/'+encodeURIComponent(id)+'/review',{action,reviewer:'owner-admin',note});
       await refresh();
     }catch(e){$('status').textContent='Review failed: '+e.message}
+  }
+  async function reviewTraining(id,action){
+    try{
+      const note=window.prompt('Optional training curation note','')||'';
+      const x=await post('/api/learning/observations/'+encodeURIComponent(id)+'/training-review',{action,reviewer:'owner-admin',note});
+      $('status').textContent='Training candidate '+action+'. No model training was executed.';
+      await refresh();
+    }catch(e){$('status').textContent='Training candidate review failed: '+e.message}
   }
   async function loadContext(){
     const person=$('context-person').value.trim();

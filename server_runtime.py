@@ -2282,47 +2282,136 @@ def materialize_approved_learning(limit: int = 10000) -> dict:
     }
 
 
-def learning_sync_ingest(limit: int = 200) -> dict:
-    """Backfill Learning Fabric source provenance from existing ingest jobs over HTTP."""
-    limit = max(1, min(int(limit), 1000))
-    base = cognitive.integrated.INGEST_UPSTREAM
-    status, payload = _json_get(base + "/api/ingest/jobs?limit=" + str(limit), timeout=8.0)
-    if status != 200:
-        return {
-            "ok": False,
-            "error": "ingest_inventory_unavailable",
-            "status": status,
-            "detail": payload,
-        }
-    jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+def learning_sync_ingest(limit: int = 0) -> dict:
+    """Backfill native ingest provenance from every paged ingest job over HTTP."""
+    requested_limit = int(limit)
+    max_jobs = None if requested_limit <= 0 else max(1, min(requested_limit, 100000))
+    base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    page_size = min(500, max_jobs or 500)
+    offset = 0
+    expected_total: int | None = None
+    seen_job_ids: set[str] = set()
     attempted = 0
     registered = 0
     inspected = 0
     errors = []
-    for item in jobs:
-        if not isinstance(item, dict):
-            continue
-        job_id = str(item.get("id") or "")
-        if not job_id:
-            continue
-        detail_status, detail = _json_get(
-            base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+    pagination_complete = False
+
+    for _page in range(1000):
+        remaining = (
+            max_jobs - len(seen_job_ids)
+            if max_jobs is not None
+            else page_size
+        )
+        if max_jobs is not None and remaining <= 0:
+            break
+        request_limit = min(page_size, remaining) if max_jobs is not None else page_size
+        status, payload = _json_get(
+            base
+            + "/api/ingest/jobs?limit="
+            + str(request_limit)
+            + "&offset="
+            + str(offset),
             timeout=8.0,
         )
-        if detail_status != 200 or not isinstance(detail.get("job"), dict):
-            errors.append({"job_id": job_id, "status": detail_status})
-            continue
-        inspected += 1
-        outcome = _learning_register_job_isolated(detail["job"])
-        attempted += int(outcome.get("attempted") or 0)
-        registered += int(outcome.get("registered") or 0)
-        for error in outcome.get("errors") or []:
-            errors.append({"job_id": job_id, **error})
+        if status != 200 or not isinstance(payload, dict):
+            return {
+                "ok": False,
+                "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
+                "error": "ingest_inventory_unavailable",
+                "status": status,
+                "detail": payload,
+                "jobs_seen": len(seen_job_ids),
+                "jobs_inspected": inspected,
+                "artifact_projection_attempts": attempted,
+                "artifact_projection_successes": registered,
+                "artifact_projection_failures": len(errors),
+                "sources_registered": registered,
+                "errors": errors,
+                "inventory_complete": False,
+                "authoritative_writes_performed": False,
+            }
+
+        jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+        try:
+            reported_total = int(payload.get("total"))
+        except (TypeError, ValueError):
+            reported_total = None
+        if reported_total is not None:
+            expected_total = (
+                max(0, reported_total)
+                if expected_total is None
+                else max(expected_total, max(0, reported_total))
+            )
+
+        for item in jobs:
+            if not isinstance(item, dict):
+                continue
+            job_id = str(item.get("id") or "").strip()
+            if not job_id or job_id in seen_job_ids:
+                continue
+            seen_job_ids.add(job_id)
+            detail_status, detail = _json_get(
+                base
+                + "/api/ingest/jobs/"
+                + urllib.parse.quote(job_id, safe=""),
+                timeout=8.0,
+            )
+            if detail_status != 200 or not isinstance(detail.get("job"), dict):
+                errors.append({"job_id": job_id, "status": detail_status})
+                continue
+            inspected += 1
+            outcome = _learning_register_job_isolated(detail["job"])
+            attempted += int(outcome.get("attempted") or 0)
+            registered += int(outcome.get("registered") or 0)
+            for error in outcome.get("errors") or []:
+                errors.append({"job_id": job_id, **error})
+
+        next_offset = payload.get("next_offset")
+        if next_offset is None:
+            if expected_total is None:
+                # Compatibility with older ingest nodes: one unpaged response
+                # is complete only when it returned fewer than the requested
+                # page size.
+                pagination_complete = len(jobs) < request_limit
+            else:
+                pagination_complete = len(seen_job_ids) == expected_total
+            break
+        try:
+            next_value = int(next_offset)
+        except (TypeError, ValueError):
+            next_value = -1
+        if next_value <= offset:
+            errors.append({
+                "error": "ingest_job_pagination_stalled",
+                "offset": offset,
+                "next_offset": next_offset,
+            })
+            break
+        offset = next_value
+    else:
+        errors.append({"error": "ingest_job_page_limit_exceeded"})
+
+    if max_jobs is not None and len(seen_job_ids) >= max_jobs:
+        pagination_complete = (
+            expected_total is not None
+            and len(seen_job_ids) >= expected_total
+        )
+
+    if max_jobs is None and expected_total is not None and not pagination_complete:
+        errors.append({
+            "error": "ingest_job_inventory_incomplete",
+            "jobs_seen": len(seen_job_ids),
+            "jobs_expected": expected_total,
+        })
+
     return {
         "ok": not bool(errors),
         "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
-        "jobs_seen": len(jobs),
+        "jobs_seen": len(seen_job_ids),
+        "jobs_available": expected_total,
         "jobs_inspected": inspected,
+        "inventory_complete": pagination_complete,
         "artifact_projection_attempts": attempted,
         "artifact_projection_successes": registered,
         "artifact_projection_failures": len(errors),
@@ -2331,8 +2420,7 @@ def learning_sync_ingest(limit: int = 200) -> dict:
         "authoritative_writes_performed": False,
     }
 
-
-def native_ingest_reconcile(limit: int = 1000) -> dict:
+def native_ingest_reconcile(limit: int = 0) -> dict:
     """Idempotently repair native ingest projections and report residual gaps."""
     before = INGEST_PROJECTION_STORE.state(limit=1)
     result = learning_sync_ingest(limit)
@@ -2349,6 +2437,8 @@ def native_ingest_reconcile(limit: int = 1000) -> dict:
         "schema": "MSC-NATIVE-INGEST-RECONCILE-1.0",
         "jobs_seen": result.get("jobs_seen", 0),
         "jobs_inspected": result.get("jobs_inspected", 0),
+        "jobs_available": result.get("jobs_available"),
+        "inventory_complete": result.get("inventory_complete", False),
         "artifact_projection_attempts": result.get(
             "artifact_projection_attempts",
             result.get("sources_registered", 0),
@@ -4628,7 +4718,7 @@ class H(cognitive.H):
                 body = self._body_json()
                 return self.json(
                     200,
-                    native_ingest_reconcile(int(body.get("limit", 1000))),
+                    native_ingest_reconcile(int(body.get("limit", 0))),
                 )
             except (TypeError, ValueError) as exc:
                 return self.json(

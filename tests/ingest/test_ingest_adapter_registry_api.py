@@ -291,6 +291,45 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                     )
                     assert api.DELIVERY.is_delivered(auto_envelope), approved
 
+                    status, people_revised = request(
+                        "POST",
+                        "/api/ingest/artifacts/adapter-auto-artifact/people",
+                        {
+                            "actor": "owner-test",
+                            "note": "add participant after approval",
+                            "people": [
+                                {
+                                    "person_ref": "alice",
+                                    "relationship_role": "subject",
+                                    "confidence": 1.0,
+                                    "source": "owner_review",
+                                },
+                                {
+                                    "person_ref": "bob",
+                                    "relationship_role": "participant",
+                                    "confidence": 1.0,
+                                    "source": "owner_review",
+                                },
+                            ],
+                        },
+                    )
+                    assert status == 200, (status, people_revised)
+                    assert people_revised["handoff"]["automatic"] is True, people_revised
+                    assert people_revised["handoff"]["ok"] is True, people_revised
+                    assert people_revised["handoff"]["state"] == "DELIVERED", people_revised
+                    revised_auto = api.REVIEW.promotion_for_artifact(
+                        "adapter-auto-artifact"
+                    )
+                    assert api.DELIVERY.is_delivered(revised_auto), people_revised
+                    delivered_revisions = [
+                        item for item in api.DELIVERY.list_attempts(
+                            artifact_id="adapter-auto-artifact",
+                            limit=20,
+                        )
+                        if item["status"] == "DELIVERED"
+                    ]
+                    assert len(delivered_revisions) == 2, delivered_revisions
+
                     print("MSC_ADAPTER_REGISTRY_API_PASS")
                 finally:
                     server.shutdown()

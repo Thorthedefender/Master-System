@@ -30,6 +30,7 @@ from services.migrations.msc_source_discovery import MigrationSourceDiscovery, r
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
+from services.financial.msc_financial_store import FinancialStore
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -42,6 +43,7 @@ LEARNING_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "learnin
 MEDICAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "medical" / "index.html"
 GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "generators" / "index.html"
 MIGRATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "migrations" / "index.html"
+FINANCIAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "financial" / "index.html"
 
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
@@ -88,6 +90,7 @@ CANONICAL_PAGES = {
     "/master/medical": (MEDICAL_PAGE, []),
     "/master/generators": (GENERATORS_PAGE, []),
     "/master/migrations": (MIGRATIONS_PAGE, []),
+    "/master/financial": (FINANCIAL_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
@@ -96,6 +99,7 @@ GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "gene
 MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
 INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
 SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
+FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -109,6 +113,7 @@ def storage_health_state() -> dict:
         "migration": MIGRATION_STORE.db_path,
         "ingest_projections": INGEST_PROJECTION_STORE.db_path,
         "system_registry": SYSTEM_REGISTRY.db_path,
+        "financial": FINANCIAL_STORE.db_path,
         "memory": cognitive.integrated.MEMORY_STORE.db_path,
         "world": cognitive.integrated.WORLD_STORE.db_path,
         "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,
@@ -243,6 +248,7 @@ def data_readiness() -> dict:
     learning_state = LEARNING_STORE.state(limit=1)
     medical_state = MEDICAL_STORE.state()
     generation_state = GENERATION_STORE.state(limit=1)
+    financial_state = FINANCIAL_STORE.state(limit=1)
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -259,6 +265,8 @@ def data_readiness() -> dict:
         "medical_events": int((medical_state.get("summary") or {}).get("events") or 0),
         "medical_people": int((medical_state.get("summary") or {}).get("people") or 0),
         "generation_jobs": int((generation_state.get("summary") or {}).get("jobs") or 0),
+        "financial_accounts": int((financial_state.get("summary") or {}).get("accounts") or 0),
+        "financial_transactions": int((financial_state.get("summary") or {}).get("transactions") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -313,6 +321,13 @@ def data_readiness() -> dict:
             "jobs": counts["generation_jobs"],
             "provider_bundled": False,
             "medical_context_default": "excluded",
+        },
+        "financial": {
+            "schema": financial_state.get("schema"),
+            "accounts": counts["financial_accounts"],
+            "transactions": counts["financial_transactions"],
+            "money_storage": "integer_minor_units",
+            "automatic_bank_actions": False,
         },
         "migration": {
             "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),

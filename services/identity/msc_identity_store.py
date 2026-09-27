@@ -395,6 +395,61 @@ class HumanIdentityStore:
                 (source_kind, source_ref, normalized, role),
             ).fetchone()
             if existing is not None:
+                # Re-evaluate unresolved machine-registered mentions on replay.
+                # Owner-rejected or owner-confirmed resolutions remain sticky.
+                existing_basis = str(existing["resolution_basis"] or "")
+                if (
+                    str(existing["status"] or "") == "unresolved"
+                    and existing_basis not in {"owner_confirmed", "owner_rejected"}
+                    and resolved_person_id
+                ):
+                    c.execute(
+                        """
+                        UPDATE person_mentions
+                        SET status='resolved',resolved_person_id=?,
+                            resolution_basis=?,confidence=?,provenance_json=?,
+                            updated_at=?
+                        WHERE mention_id=?
+                        """,
+                        (
+                            resolved_person_id,
+                            basis or "exact",
+                            confidence,
+                            json.dumps(
+                                provenance or {},
+                                ensure_ascii=False,
+                                sort_keys=True,
+                            ),
+                            ts,
+                            existing["mention_id"],
+                        ),
+                    )
+                    c.execute(
+                        """
+                        INSERT INTO person_mention_events(
+                            event_id,mention_id,event_type,actor,note,payload_json,created_at
+                        ) VALUES(?,?,?,?,?,?,?)
+                        """,
+                        (
+                            f"mention-event-{uuid.uuid4().hex}",
+                            existing["mention_id"],
+                            "AUTO_RESOLVE_REPLAY",
+                            "system",
+                            "",
+                            json.dumps(
+                                {
+                                    "person_id": resolved_person_id,
+                                    "resolution_basis": basis or "exact",
+                                },
+                                sort_keys=True,
+                            ),
+                            ts,
+                        ),
+                    )
+                    existing = c.execute(
+                        "SELECT * FROM person_mentions WHERE mention_id=?",
+                        (existing["mention_id"],),
+                    ).fetchone()
                 item = self._mention_row(existing) or {}
                 return item
             mention_id = f"mention-{uuid.uuid4().hex}"

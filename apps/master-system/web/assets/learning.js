@@ -10,7 +10,7 @@
   function jsonOrText(raw){const text=String(raw||'').trim();if(!text)return '';try{return JSON.parse(text)}catch(_){return text}}
   function render(){
     const s=state.summary||{};
-    $('m-sources').textContent=s.sources??0;$('m-observations').textContent=s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-reviews').textContent=s.reviews??0;
+    $('m-sources').textContent=s.sources_registered??s.sources??0;$('m-observations').textContent=s.observations_active??s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-reviews').textContent=s.reviews??0;
     $('sources').innerHTML=state.sources.length?state.sources.map(x=>`<div class="source"><strong>${esc(x.metadata?.relative_path||x.source_ref)}</strong><span>${esc(x.modality)} · ${esc(x.person_id||'unassigned')} · source ${esc(x.status||'registered')}</span><small>${esc(x.source_kind)} · ${esc(x.authorization_scope)} · extraction ${esc(x.metadata?.extraction_status||'unknown')}</small><small class="mono">${esc(x.source_id)}</small></div>`).join(''):'<div class="notice">No learning sources yet. Ingest an asset through MSC to register its provenance here.</div>';
     const activeSources=state.sources.filter(x=>(x.status||'registered')==='registered');
     $('obs-source').innerHTML=activeSources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');

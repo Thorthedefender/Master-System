@@ -3,14 +3,12 @@ name: Ingest Node Tests
 on:
   push:
     branches:
-      - msc-ingest-node-v01
-      - msc-ui-update-round-v02
-      - msc-next-round-v03
-      - msc-next-round-v04
       - main
+      - "round-*"
   pull_request:
     branches:
       - main
+      - "round-*"
   workflow_dispatch:
 
 permissions:

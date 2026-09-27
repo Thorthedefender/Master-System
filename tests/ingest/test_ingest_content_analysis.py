@@ -72,6 +72,32 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertEqual(people["Thor"]["relationship_role"], "author")
             self.assertFalse(result["document_candidate"]["authoritative"])
 
+    def test_structured_message_redacts_secret_like_lines(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "message.json"
+            path.write_text(
+                json.dumps({
+                    "messages": [{
+                        "content": {
+                            "parts": [
+                                "safe line\napi_token: do-not-store\nstill safe"
+                            ]
+                        }
+                    }]
+                }),
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path="message.json",
+                media_type="application/json",
+            )
+            document = result["document_candidate"]
+            self.assertIn("safe line", document["text"])
+            self.assertIn("still safe", document["text"])
+            self.assertNotIn("do-not-store", document["text"])
+            self.assertEqual(document["secret_like_lines_redacted"], 1)
+
     def test_python_module_extracts_symbols_without_copying_source(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "decoder_engine.py"

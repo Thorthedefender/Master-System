@@ -2108,6 +2108,7 @@ def _learning_register_job_isolated(job: dict) -> dict:
     ]
     registered = 0
     errors = []
+    workflow_sync_errors = []
     for artifact in artifacts:
         artifact_id = str(artifact.get("id") or "").strip()
         single = dict(job)
@@ -2121,7 +2122,7 @@ def _learning_register_job_isolated(job: dict) -> dict:
                     ledger,
                 )
                 if not workflow_sync.get("ok"):
-                    errors.append(
+                    workflow_sync_errors.append(
                         {
                             "artifact_id": artifact_id,
                             "relative_path": artifact.get("relative_path"),
@@ -2164,6 +2165,7 @@ def _learning_register_job_isolated(job: dict) -> dict:
         "attempted": len(artifacts),
         "registered": registered,
         "errors": errors,
+        "workflow_sync_errors": workflow_sync_errors,
     }
 
 

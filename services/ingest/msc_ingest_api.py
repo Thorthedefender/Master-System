@@ -569,7 +569,10 @@ class Handler(runtime.Handler):
                     },
                 )
             return
-        super().do_DELETE()
+        self._send(
+            HTTPStatus.NOT_FOUND,
+            {"ok": False, "error": "route_not_found"},
+        )
 
 
 def main() -> None:

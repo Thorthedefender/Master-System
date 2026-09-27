@@ -5,11 +5,13 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_SHA="${GITHUB_SHA:-}"
 VALIDATE_ONLY=false
 EXERCISE_ROLLBACK=false
+RECOVER_UNHEALTHY="${MSC_UPDATE_RECOVER_UNHEALTHY:-false}"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --target-sha) TARGET_SHA="${2:-}"; shift 2 ;;
     --exercise-rollback) EXERCISE_ROLLBACK=true; shift ;;
+    --recover-unhealthy) RECOVER_UNHEALTHY=true; shift ;;
     --validate-only) VALIDATE_ONLY=true; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -247,23 +249,31 @@ POST_CONNECTOR_SNAPSHOT="$STATE_ROOT/post-update-connector.json"
 ROLLBACK_CONNECTOR_SNAPSHOT="$STATE_ROOT/rollback-test-connector.json"
 BACKUP_RECEIPT="$STATE_ROOT/pre-update-backup.txt"
 
+PRE_STACK_HEALTHY=false
 if health_ok 5; then
+  PRE_STACK_HEALTHY=true
   connector_snapshot "$PRE_CONNECTOR_SNAPSHOT" || {
     echo "Auto-update refused: unable to capture pre-update Connector device state." >&2
     exit 1
   }
+elif [[ "$RECOVER_UNHEALTHY" == "true" ]]; then
+  echo "RECOVERY MODE: current Master/Connector stack is unhealthy; proceeding without a pre-update Connector snapshot." >&2
+  rm -f "$PRE_CONNECTOR_SNAPSHOT"
 else
   echo "Auto-update refused: current Master/Connector stack is not healthy before update." >&2
+  echo "Use --recover-unhealthy (or MSC_UPDATE_RECOVER_UNHEALTHY=true) only for an intentional recovery deployment." >&2
   exit 1
 fi
 
-if [[ "$BACKUP_BEFORE_DEPLOY" == "true" ]]; then
+if [[ "$BACKUP_BEFORE_DEPLOY" == "true" && "$PRE_STACK_HEALTHY" == "true" ]]; then
   echo "Creating consistent pre-update state backup..."
   MSC_ENV_FILE="$ENV_FILE" bash "$ROOT/deploy/unraid/backup.sh" | tee "$BACKUP_RECEIPT"
   health_ok 30 || {
     echo "Auto-update refused: stack did not recover after pre-update backup." >&2
     exit 1
   }
+elif [[ "$BACKUP_BEFORE_DEPLOY" == "true" ]]; then
+  echo "RECOVERY MODE: skipping service-coordinated pre-update backup because the current stack is already unhealthy." >&2
 fi
 
 git_root fetch --prune origin main deploy-approved
@@ -275,6 +285,29 @@ TARGET="${TARGET_SHA:-$APPROVED_SHA}"
 git_root merge-base --is-ancestor "$TARGET" origin/main || { echo "Refusing deploy: approved commit is not contained in origin/main." >&2; exit 1; }
 if $EXERCISE_ROLLBACK && [[ "$TARGET" == "$PREVIOUS_SHA" ]]; then
   echo "Rollback exercise refused: approved target is already the deployed SHA." >&2
+  exit 1
+fi
+
+prebuild_target(){
+  local build_root
+  build_root="$(mktemp -d "$STATE_ROOT/prebuild.XXXXXX")"
+  if ! git_root archive "$TARGET" | tar -x -C "$build_root"; then
+    rm -rf "$build_root"
+    return 1
+  fi
+  local staged_compose="$build_root/deploy/unraid/compose.yml"
+  local staged=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$staged_compose")
+  if ! "${staged[@]}" config >/dev/null || ! "${staged[@]}" build; then
+    rm -rf "$build_root"
+    return 1
+  fi
+  rm -rf "$build_root"
+}
+
+echo "Prebuilding approved target before touching the live deployment checkout..."
+if ! prebuild_target; then
+  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "PREBUILD_FAILED"
+  echo "Deployment refused: approved target failed to build; live checkout and running containers were not changed." >&2
   exit 1
 fi
 
@@ -312,6 +345,11 @@ echo "Compose: $COMPOSE_FILE"
 if deploy_stack && health_ok 45 && readiness_ok; then
   if ! connector_snapshot "$POST_CONNECTOR_SNAPSHOT"; then
     echo "Deployment failed: unable to capture post-update Connector device state." >&2
+  elif [[ "$PRE_STACK_HEALTHY" != "true" ]]; then
+    write_state "$TARGET" "$COMPOSE_FILE" "CURRENT_RECOVERED_UNHEALTHY"
+    echo "MSC recovery deployment complete: $TARGET"
+    echo "Stack is healthy again. Pre-update Connector continuity could not be compared because the prior runtime was unavailable." >&2
+    exit 0
   elif connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$POST_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/connector-continuity.json"; then
     if $EXERCISE_ROLLBACK; then
       write_state "$TARGET" "$COMPOSE_FILE" "ROLLBACK_TEST_TARGET_VALIDATED"

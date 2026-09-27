@@ -13,6 +13,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from services.storage.msc_sqlite import durable_connect
+
 
 EVIDENCE_CLASSES = {
     "observed",
@@ -45,11 +47,7 @@ class HumanIdentityStore:
         self._init()
 
     def connect(self) -> sqlite3.Connection:
-        c = sqlite3.connect(self.db_path)
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
-        c.execute("PRAGMA foreign_keys=ON")
-        return c
+        return durable_connect(self.db_path)
 
     def _init(self) -> None:
         with self.connect() as c:

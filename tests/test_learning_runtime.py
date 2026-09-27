@@ -116,6 +116,28 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(result["sources_registered"], 4)
         self.assertEqual(sync.call_count, 2)
 
+    def test_completed_async_scan_task_becomes_learning_capture_payload(self):
+        route = "/api/ingest/scan-tasks/scan_0123456789abcdef"
+        self.assertTrue(server_runtime._learning_capture_route(route))
+        pending = server_runtime._learning_capture_payload(
+            route,
+            {"task": {"status": "running", "result": None}},
+        )
+        self.assertIsNone(pending)
+
+        result = {
+            "ok": True,
+            "processed": [
+                {"source": "learning-thor.zip", "job_id": "ing-example"},
+            ],
+            "errors": [],
+        }
+        completed = server_runtime._learning_capture_payload(
+            route,
+            {"task": {"status": "completed", "result": result}},
+        )
+        self.assertEqual(completed, ("/api/ingest/scan", result))
+
     def test_folder_batch_finalize_is_captured_into_learning(self):
         self.assertTrue(server_runtime._learning_capture_route("/api/ingest/upload"))
         self.assertTrue(server_runtime._learning_capture_route("/api/ingest/scan"))

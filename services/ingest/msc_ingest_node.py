@@ -824,7 +824,13 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
     return job_disposition, summary
 
 
-def process_source(source: Path, *, assume_settled: bool = False, relative_path: Optional[str] = None) -> dict[str, Any]:
+def process_source(
+    source: Path,
+    *,
+    assume_settled: bool = False,
+    relative_path: Optional[str] = None,
+    source_project: Optional[str] = None,
+) -> dict[str, Any]:
     stat_result = source.stat()
     if not source.is_file():
         raise ValueError("source must be a regular file")
@@ -849,6 +855,7 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
     source_sha = sha256_file(source)
+    requested_project = str(source_project or "").strip()[:200] or None
     _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
@@ -905,7 +912,14 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
         # dead-letter recovery is explicit. Re-queuing or re-running automatic
         # delivery here would reset retry budgets on every scanner pass and can
         # turn an unchanged file left in /drop into an unbounded retry loop.
-        refreshed = STORE.get_job(existing["id"]) or existing
+        if requested_project and requested_project != existing.get("source_project"):
+            refreshed = STORE.update_job_project(
+                existing["id"],
+                requested_project,
+                note="owner supplied project on repeated source intake",
+            )
+        else:
+            refreshed = STORE.get_job(existing["id"]) or existing
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)
         return {"deduplicated": True, "job": refreshed}
@@ -917,6 +931,8 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             DECRYPTION_SECRETS.clear(source.name)
         raise
 
+    effective_project = requested_project or _manifest_source_project(manifest)
+
     if existing:
         job_id = existing["id"]
         job_root = STAGE_DIR / job_id
@@ -924,7 +940,7 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
         STORE.reset_job_for_retry(
             job_id,
             source_path=str(source),
-            source_project=_manifest_source_project(manifest),
+            source_project=effective_project,
             note=f"resume source sha256={source_sha}",
         )
     else:
@@ -937,7 +953,7 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             source_path=str(source),
             source_sha256=source_sha,
             size_bytes=stat_result.st_size,
-            source_project=_manifest_source_project(manifest),
+            source_project=effective_project,
         )
 
     try:

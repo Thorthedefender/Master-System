@@ -366,6 +366,34 @@ prebuild_target(){
     rm -rf "$build_root"
     return 1
   fi
+
+  local master_image ingest_image
+  master_image="$("${staged[@]}" images -q master-system 2>>"$PREBUILD_LOG" | head -n 1)"
+  ingest_image="$("${staged[@]}" images -q msc-ingest-node 2>>"$PREBUILD_LOG" | head -n 1)"
+  if [[ -z "$master_image" ]]; then
+    PREBUILD_FAILURE_PHASE="master_image_resolution"
+    echo "Unable to resolve freshly built master-system image." >>"$PREBUILD_LOG"
+    rm -rf "$build_root"
+    return 1
+  fi
+  if ! docker run --rm       -e MASTER_DATA_DIR=/tmp/msc-master-smoke       -e MASTER_INGEST_URL=http://127.0.0.1:9       "$master_image"       python -c "import server_runtime; print('MSC_MASTER_IMPORT_SMOKE_OK')"       >>"$PREBUILD_LOG" 2>&1; then
+    PREBUILD_FAILURE_PHASE="master_runtime_import"
+    rm -rf "$build_root"
+    return 1
+  fi
+
+  if [[ -z "$ingest_image" ]]; then
+    PREBUILD_FAILURE_PHASE="ingest_image_resolution"
+    echo "Unable to resolve freshly built msc-ingest-node image." >>"$PREBUILD_LOG"
+    rm -rf "$build_root"
+    return 1
+  fi
+  if ! docker run --rm       -e MSC_INGEST_DATA_DIR=/tmp/msc-ingest-smoke/data       -e MSC_INGEST_DROP_DIR=/tmp/msc-ingest-smoke/drop       -e MSC_INGEST_AUTO_SCAN=false       "$ingest_image"       python -c "import msc_ingest_api; print('MSC_INGEST_IMPORT_SMOKE_OK')"       >>"$PREBUILD_LOG" 2>&1; then
+    PREBUILD_FAILURE_PHASE="ingest_runtime_import"
+    rm -rf "$build_root"
+    return 1
+  fi
+
   rm -rf "$build_root"
 }
 

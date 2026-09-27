@@ -1146,6 +1146,92 @@ _NATIVE_DOMAIN_CANDIDATE_STORES = {
 }
 
 
+def _native_candidate_projection_status(candidate_status: str) -> str:
+    return {
+        "pending": "candidate_ready_for_owner_review",
+        "approved": "candidate_approved",
+        "rejected": "candidate_rejected",
+        "outdated": "outdated",
+    }.get(str(candidate_status or "").strip().lower(), "candidate_unknown")
+
+
+def _record_native_candidate_projection(
+    domain: str,
+    candidate: dict,
+    *,
+    fallback_fingerprint: str,
+) -> dict:
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    destination = str(domain or "").strip().lower() + "_candidate"
+    if not artifact_id or destination == "_candidate":
+        raise ValueError("native candidate projection requires domain and artifact_id")
+
+    prior = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+    existing = next(
+        (
+            item for item in (prior.get("projections") or [])
+            if str(item.get("destination") or "") == destination
+        ),
+        None,
+    )
+    fingerprint = (
+        str((existing or {}).get("fingerprint") or "").strip()
+        or str(fallback_fingerprint or "").strip()
+        or (destination + ":" + artifact_id)
+    )
+    candidate_status = str(candidate.get("status") or "").strip().lower()
+    projection_status = _native_candidate_projection_status(candidate_status)
+    return INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        destination,
+        projection_status,
+        fingerprint=fingerprint,
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "candidate_status": candidate_status,
+            "person_id": candidate.get("person_id"),
+            "owner_review_required": candidate_status == "pending",
+            "authoritative_domain_write_performed": False,
+        },
+    )
+
+
+def _review_native_domain_ingest_candidate(
+    domain: str,
+    candidate_id: str,
+    action: str,
+    *,
+    reviewer: str,
+    note: str = "",
+) -> dict:
+    domain = str(domain or "").strip().lower()
+    store = _NATIVE_DOMAIN_CANDIDATE_STORES.get(domain)
+    if store is None:
+        raise ValueError("unsupported native ingest candidate domain")
+    normalized_action = {
+        "approve": "approved",
+        "approved": "approved",
+        "reject": "rejected",
+        "rejected": "rejected",
+        "outdate": "outdated",
+        "outdated": "outdated",
+    }.get(str(action or "").strip().lower())
+    if normalized_action is None:
+        raise ValueError("unsupported ingest candidate review action")
+    candidate = store.review_ingest_candidate(
+        candidate_id,
+        normalized_action,
+        reviewer=reviewer,
+        note=note,
+    )
+    _record_native_candidate_projection(
+        domain,
+        candidate,
+        fallback_fingerprint=domain + "_candidate:" + str(candidate.get("artifact_id") or ""),
+    )
+    return candidate
+
+
 def _project_native_domain_candidate(
     job: dict,
     artifact: dict,
@@ -1276,17 +1362,10 @@ def _project_native_domain_candidate(
         confidence=float(artifact.get("confidence") or 0.5),
         payload=payload,
     )
-    INGEST_PROJECTION_STORE.record_projection(
-        artifact_id,
-        destination,
-        "candidate_ready_for_owner_review",
-        fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
-        detail={
-            "candidate_id": candidate.get("candidate_id"),
-            "person_id": canonical_primary_person_id,
-            "owner_review_required": True,
-            "authoritative_domain_write_performed": False,
-        },
+    _record_native_candidate_projection(
+        domain,
+        candidate,
+        fallback_fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
     )
     return candidate
 
@@ -3399,6 +3478,20 @@ class H(cognitive.H):
             return self._medical_denied()
         try:
             body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            ingest_prefix = "/api/medical/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "medical_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "medical",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
             if route == "/api/medical/events":
                 self._require_identity_person(body.get("person_id"))
                 event = MEDICAL_STORE.add_event(
@@ -3409,7 +3502,7 @@ class H(cognitive.H):
                     event_at=body.get("event_at"),
                     source_kind=body.get("source_kind") or "manual",
                     source_ref=body.get("source_ref"),
-                    provider=provider,
+                    provider=body.get("provider"),
                     confidence=float(body.get("confidence", 1.0)),
                     status=body.get("status") or "active",
                     supersedes_id=body.get("supersedes_id"),
@@ -3481,6 +3574,20 @@ class H(cognitive.H):
         try:
             body = self._body_json()
             actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+
+            ingest_prefix = "/api/relational/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "relational_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "relational",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
 
             if route == "/api/relational/runtime/run":
                 item = RELATIONAL_RUNTIME.cold_start(
@@ -4024,6 +4131,19 @@ class H(cognitive.H):
         try:
             body = self._body_json()
             actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            ingest_prefix = "/api/calendar/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "calendar",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
             if route == "/api/calendar/calendars":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -4144,6 +4264,19 @@ class H(cognitive.H):
         try:
             body = self._body_json()
             actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            ingest_prefix = "/api/financial/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "financial_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "financial",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
             if route == "/api/financial/institutions":
                 item = FINANCIAL_STORE.create_institution(
                     body.get("name"),

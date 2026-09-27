@@ -5008,6 +5008,33 @@ class H(cognitive.H):
                 "device_role": self._device_role() or None,
                 **person,
             })
+        if parsed.path == "/api/identity/mentions":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+                offset = int((query.get("offset") or ["0"])[0])
+                status = str(
+                    (query.get("status") or [""])[0]
+                ).strip() or None
+                source_kind = str(
+                    (query.get("source_kind") or [""])[0]
+                ).strip() or None
+                inventory = IDENTITY_STORE.mention_inventory(
+                    status=status,
+                    source_kind=source_kind,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_identity_mention_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+            return self.json(200, inventory)
         if parsed.path == "/api/identity/access":
             query = urllib.parse.parse_qs(parsed.query)
             target = (query.get("person_id") or [""])[0]

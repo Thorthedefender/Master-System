@@ -583,6 +583,53 @@ class LearningFabricStore:
                 )
         return self.get_observation(observation_id)
 
+    def get_source(self, source_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM sources WHERE source_id=?",
+                (str(source_id or "").strip(),),
+            ).fetchone()
+            if row is None:
+                raise KeyError(source_id)
+            item = self._source_row(row) or {}
+            people = c.execute(
+                "SELECT person_id FROM source_people WHERE source_id=? ORDER BY person_id",
+                (item["source_id"],),
+            ).fetchall()
+        item["related_person_ids"] = [
+            str(person["person_id"]) for person in people
+        ]
+        return item
+
+    def list_observations(
+        self,
+        *,
+        review_state: str | None = None,
+        source_kind: str | None = None,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 10000))
+        clauses = []
+        args: list[Any] = []
+        if review_state:
+            clauses.append("o.review_state=?")
+            args.append(str(review_state).strip().lower())
+        if source_kind:
+            clauses.append("s.source_kind=?")
+            args.append(str(source_kind).strip().lower())
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT o.* FROM observations o
+                JOIN sources s ON s.source_id=o.source_id
+                """
+                + where
+                + " ORDER BY o.updated_at DESC,o.observation_id DESC LIMIT ?",
+                (*args, limit),
+            ).fetchall()
+        return [self._observation_row(row) or {} for row in rows]
+
     def get_observation(self, observation_id: str) -> dict[str, Any]:
         with self.connect() as c:
             row = c.execute("SELECT * FROM observations WHERE observation_id=?", (observation_id,)).fetchone()

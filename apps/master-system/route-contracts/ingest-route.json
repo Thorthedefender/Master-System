@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.3.0",
-  "slice": "msc-ingest-v0.7-mass-ready",
+  "schema_version": "2.4.0",
+  "slice": "msc-ingest-v0.8-reconciled",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
   "status": "implemented",
@@ -18,7 +18,7 @@
     "api_prefix": "/api/ingest",
     "upstream_env": "MASTER_INGEST_URL",
     "default_upstream": "http://msc-ingest-node:8085",
-    "default_browser_upload_limit_bytes": 67108864,
+    "default_browser_upload_limit_bytes": 8589934592,
     "preflight_api": "/api/ingest/preflight",
     "default_drop_auto_scan": false,
     "default_limits": {
@@ -45,7 +45,19 @@
       "interrupted_job_resume": true,
       "source_sha256_deduplication": true,
       "encrypted_zip_decryption": true,
-      "source_stability_gate": true
+      "source_stability_gate": true,
+      "browser_streaming_supported": true,
+      "folder_batching_preserves_package_context": true,
+      "async_scan_completion_projects_learning_provenance": true
+    },
+    "folder_upload": {
+      "start_api": "POST /api/ingest/folder-batches/start",
+      "member_api": "POST /api/ingest/upload?batch_id=<folder-batch-id>",
+      "finalize_api": "POST /api/ingest/folder-batches/<folder-batch-id>/finalize",
+      "abort_api": "POST /api/ingest/folder-batches/<folder-batch-id>/abort",
+      "deterministic_server_side_container": true,
+      "default_stale_batch_ttl_seconds": 86400,
+      "pre_assembly_storage_gate": true
     }
   },
   "interactions": [
@@ -53,6 +65,7 @@
     "explicitly scan watched ingest drop after preflight",
     "drag and drop project export files into ingest",
     "choose multiple local files for ingest upload",
+    "choose a local folder and ingest it as one coherent package-aware transaction",
     "inspect source jobs and artifacts",
     "approve staged handoff",
     "reroute staged artifact",
@@ -67,12 +80,14 @@
     "clear a temporary decryption secret before expiry"
   ],
   "upload_flow": [
-    "browser posts raw bytes to /api/ingest/upload with an explicit filename",
-    "Master proxy enforces a configurable body limit",
-    "ingest writes only to ingest-owned temporary incoming storage",
-    "the existing process_source pipeline performs hashing, dedupe, classification, staging and source archival",
-    "temporary incoming bytes are removed after processing",
-    "UPLOAD_RECEIVED is added to the ingest audit ledger",
+    "standalone browser files stream through Secure Connector and Master into ingest-owned temporary storage",
+    "folder selection starts an ingest-owned batch and streams each relative-path member into that batch",
+    "folder finalization verifies member count and byte count, checks free storage before archive assembly, then creates a deterministic server-side ZIP",
+    "standalone files and finalized folders enter the same process_source pipeline for hashing, dedupe, manifest-aware classification, staging and source archival",
+    "trusted replacement provenance can supersede older unresolved identical-byte artifacts and records supersession lineage",
+    "temporary standalone upload bytes are removed after processing; successful folder batches are removed after source preservation",
+    "abandoned folder batches expire after the configured retry window",
+    "completed ingest jobs project provenance into Learning Fabric without fabricating semantic observations",
     "no upload directly mutates a destination store"
   ],
   "safety_boundary": [
@@ -102,6 +117,13 @@
     "Interrupted PROCESSING/FAILED jobs resume against the same source SHA without duplicating already verified staged artifacts",
     "The source file size, nanosecond mtime, and inode are checked across preflight, hashing, staging, and archival",
     "The preserved source archive is streamed through SHA-256 and must match the original source hash before a job can finish",
-    "A source that changes while processing fails closed and must settle before retry"
+    "A source that changes while processing fails closed and must settle before retry",
+    "Folder batches fail closed before archive assembly when free space cannot safely hold the temporary archive plus downstream staging/source preservation",
+    "Abandoned folder-upload batches are bounded by a configurable stale-batch TTL and unrelated directories are never swept",
+    "Superseded artifacts are terminal and cannot be resurrected through review actions",
+    "Successfully delivered approval decisions are excluded from the pending-ready handoff queue",
+    "Learning Fabric excludes approved observations whose ingest source has been superseded or rejected",
+    "New Learning observations require an active registered source",
+    "Completed asynchronous watched-drop scans automatically project processed job provenance into Learning Fabric"
   ]
 }

@@ -1226,9 +1226,30 @@ class Handler(BaseHTTPRequestHandler):
             status = query.get("status", [None])[0]
             try:
                 limit = int(query.get("limit", ["100"])[0])
-            except ValueError:
-                limit = 100
-            self._send(HTTPStatus.OK, {"ok": True, "jobs": STORE.list_jobs(status=status, limit=limit)})
+                offset = int(query.get("offset", ["0"])[0])
+                inventory = STORE.job_inventory(
+                    status=status,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_job_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-JOB-INVENTORY-1.0",
+                    **inventory,
+                },
+            )
             return
 
         if path.startswith("/api/ingest/jobs/"):

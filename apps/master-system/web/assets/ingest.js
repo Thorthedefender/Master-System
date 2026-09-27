@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
     mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
-    nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null
+    nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null, selectedAdapter: null
   };
 
   function setStatus(text) { $('status').textContent = text; }
@@ -260,13 +260,91 @@
   function renderAdapters() {
     const root = $('adapters');
     if (!state.adapters.length) { root.innerHTML = '<div class="notice">No adapter registry loaded.</div>'; return; }
-    root.innerHTML = state.adapters.map(a => `
-      <a class="adapter" href="/master/node?node=adapter&adapter=${encodeURIComponent(a.adapter_id)}">
-        <strong>${esc(a.title || a.adapter_id)}</strong>
-        <span class="${a.configured?'good':'warn'}">${a.configured?'CONFIGURED':'BLOCKED · NOT CONFIGURED'}</span>
-        <span>${esc(a.adapter_id)}</span>
-        <span class="mono">${esc(a.endpoint || a.env_var || '')}</span>
-      </a>`).join('');
+    root.innerHTML = state.adapters.map(a =>
+      '<button class="adapter" data-adapter-id="'+esc(a.adapter_id)+'">'+
+        '<strong>'+esc(a.title || a.adapter_id)+'</strong>'+
+        '<span class="'+(a.configured?'good':a.enabled===false?'bad':'warn')+'">'+(a.configured?'CONFIGURED':a.enabled===false?'DISABLED':'BLOCKED · NOT CONFIGURED')+'</span>'+
+        '<span>'+esc(a.adapter_id)+(a.builtin?' · built-in':'')+'</span>'+
+        '<span class="mono">'+esc(a.endpoint || a.env_var || 'no endpoint')+'</span>'+
+        '<small>'+esc((a.domains||[]).join(', ') || 'no domain')+' · '+esc((a.route_prefixes||[]).join(', ') || 'no route')+'</small>'+
+      '</button>'
+    ).join('');
+    root.querySelectorAll('[data-adapter-id]').forEach(button=>{
+      button.onclick=()=>openAdapterEditor(button.dataset.adapterId);
+    });
+  }
+
+  function openAdapterEditor(adapterId=null) {
+    const item=adapterId?state.adapters.find(a=>a.adapter_id===adapterId):null;
+    state.selectedAdapter=item||null;
+    $('adapter-editor').hidden=false;
+    $('adapter-editor-title').textContent=item?('Edit '+(item.title||item.adapter_id)):'New adapter';
+    $('adapter-id').value=item?.adapter_id||'';
+    $('adapter-id').disabled=Boolean(item);
+    $('adapter-title').value=item?.title||'';
+    $('adapter-endpoint').value=item?.endpoint||'';
+    $('adapter-domains').value=(item?.domains||[]).join(', ');
+    $('adapter-routes').value=(item?.route_prefixes||[]).join(', ');
+    $('adapter-description').value=item?.description||'';
+    $('adapter-enabled').checked=item?.enabled!==false;
+    $('adapter-disable').hidden=!item || item.adapter_id==='calibration-candidate-registry';
+    $('adapter-editor-status').textContent=item?.endpoint_source==='environment'
+      ? 'This lane currently inherits its endpoint from the environment. Saving an endpoint here creates a persistent registry override.'
+      : 'Registry changes affect future validation/dispatch immediately; prior receipts remain immutable.';
+    $('adapter-editor').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+
+  function closeAdapterEditor() {
+    state.selectedAdapter=null;
+    $('adapter-editor').hidden=true;
+  }
+
+  function csvList(value) {
+    return String(value||'').split(',').map(x=>x.trim()).filter(Boolean);
+  }
+
+  async function saveAdapter() {
+    if(state.mode!=='live'){setStatus('Adapter changes require the live ingest API.');return}
+    const adapterId=String($('adapter-id').value||'').trim().toLowerCase();
+    if(!adapterId){$('adapter-editor-status').textContent='Adapter ID is required.';return}
+    const body={
+      adapter_id:adapterId,
+      title:String($('adapter-title').value||adapterId).trim(),
+      endpoint:String($('adapter-endpoint').value||'').trim(),
+      domains:csvList($('adapter-domains').value),
+      route_prefixes:csvList($('adapter-routes').value),
+      description:String($('adapter-description').value||'').trim(),
+      enabled:Boolean($('adapter-enabled').checked)
+    };
+    try{
+      const url=state.selectedAdapter ? API+'/adapters/'+encodeURIComponent(adapterId) : API+'/adapters';
+      const result=await post(url,body);
+      state.adapters=result.adapters||state.adapters;
+      renderAdapters();
+      const saved=result.adapter||state.adapters.find(a=>a.adapter_id===adapterId);
+      state.selectedAdapter=saved||null;
+      $('adapter-editor-status').textContent='Saved '+adapterId+'. Ready-queue mappings will be recalculated on refresh.';
+      setStatus('Adapter registry updated · '+adapterId+'.');
+      await refresh();
+      openAdapterEditor(adapterId);
+    }catch(e){
+      $('adapter-editor-status').textContent='Adapter save blocked: '+e.message;
+      setStatus('Adapter save blocked: '+e.message);
+    }
+  }
+
+  async function disableAdapter() {
+    const item=state.selectedAdapter;
+    if(!item || state.mode!=='live')return;
+    if(!confirm('Disable adapter '+item.adapter_id+'? Existing receipts remain preserved.'))return;
+    try{
+      const result=await request(API+'/adapters/'+encodeURIComponent(item.adapter_id),{method:'DELETE'});
+      state.adapters=result.adapters||state.adapters;
+      closeAdapterEditor();
+      renderAdapters();
+      setStatus('Adapter disabled · '+item.adapter_id+'.');
+      await refresh();
+    }catch(e){setStatus('Adapter disable blocked: '+e.message)}
   }
 
   function dispositionClass(value) {
@@ -629,6 +707,10 @@
     }
   }
 
+  $('add-adapter').onclick=()=>openAdapterEditor(null);
+  $('adapter-cancel').onclick=()=>closeAdapterEditor();
+  $('adapter-save').onclick=()=>saveAdapter();
+  $('adapter-disable').onclick=()=>disableAdapter();
   $('refresh').onclick=()=>refresh();
   $('preflight').onclick=()=>preflightDrop();
   $('scan').onclick=()=>startAsyncScan(null);

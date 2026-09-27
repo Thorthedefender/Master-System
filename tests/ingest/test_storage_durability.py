@@ -14,6 +14,7 @@ from services.medical.msc_medical_store import MedicalStore  # noqa: E402
 from services.migrations.msc_migration_store import MigrationStore  # noqa: E402
 from services.fabric.msc_memory_fabric import MemoryFabricStore  # noqa: E402
 from services.storage.msc_sqlite import sqlite_health, verify_connection_policy  # noqa: E402
+import server_runtime  # noqa: E402
 
 
 class DurableSqlitePolicyTests(unittest.TestCase):
@@ -49,6 +50,29 @@ class DurableSqlitePolicyTests(unittest.TestCase):
                     self.assertEqual(health["journal_mode"], "wal")
                     self.assertTrue(health["foreign_keys"])
                     self.assertGreater(len(health["tables"]), 0)
+
+    def test_master_storage_health_registry_is_inspectable(self):
+        report = server_runtime.storage_health_state()
+        self.assertEqual(report["schema"], "MSC-STORAGE-HEALTH-1.0")
+        self.assertTrue(report["read_only"])
+        self.assertGreaterEqual(report["summary"]["stores"], 10)
+        self.assertEqual(set(report["stores"]) >= {
+            "identity",
+            "learning",
+            "medical",
+            "generation",
+            "migration",
+            "memory",
+            "world",
+            "cognitive_fabric",
+            "logic",
+            "cycles",
+        }, True)
+        for name, item in report["stores"].items():
+            with self.subTest(store=name):
+                self.assertTrue(item["exists"], item)
+                self.assertEqual(item["quick_check"], ["ok"], item)
+                self.assertEqual(item["journal_mode"], "wal", item)
 
     def test_missing_database_health_fails_closed(self):
         with tempfile.TemporaryDirectory(prefix="msc-sqlite-health-") as td:

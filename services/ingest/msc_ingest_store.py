@@ -1565,10 +1565,16 @@ class IngestStore:
         generation: int,
         ok: bool,
         error: str = "",
+        failed_artifact_ids: Optional[list[str]] = None,
     ) -> dict[str, Any]:
         job_id = str(job_id or "").strip()
         if not job_id:
             raise ValueError("job_id is required")
+        failed_ids = sorted({
+            str(value or "").strip()
+            for value in (failed_artifact_ids or [])
+            if str(value or "").strip()
+        })
         now_dt = datetime.now(timezone.utc)
         now = now_dt.isoformat(timespec="seconds")
         with self.connect() as c:
@@ -1625,24 +1631,50 @@ class IngestStore:
                 ),
             )
             if status == "dead_letter":
-                c.execute(
-                    """
-                    UPDATE artifact_workflow
-                    SET stage='projection_handoff_stopped',
-                        work_state='dead_letter',
-                        blocked_reason=?,
-                        last_error=?,
-                        updated_at=?
-                    WHERE job_id=?
-                      AND work_state NOT IN ('completed','retired')
-                    """,
-                    (
-                        "automatic handoff to Master exhausted its retry budget",
-                        last_error,
-                        now,
-                        job_id,
-                    ),
-                )
+                if failed_ids:
+                    placeholders = ",".join("?" for _ in failed_ids)
+                    c.execute(
+                        f"""
+                        UPDATE artifact_workflow
+                        SET stage='projection_handoff_stopped',
+                            work_state='dead_letter',
+                            blocked_reason=?,
+                            last_error=?,
+                            updated_at=?
+                        WHERE job_id=?
+                          AND artifact_id IN ({placeholders})
+                          AND work_state NOT IN ('completed','retired')
+                        """,
+                        (
+                            "automatic handoff to Master exhausted its retry budget",
+                            last_error,
+                            now,
+                            job_id,
+                            *failed_ids,
+                        ),
+                    )
+                else:
+                    # A transport/job-level failure has no artifact identity.
+                    # Stop only active projection work; review/blocked siblings
+                    # remain owner-actionable and must not be collateral damage.
+                    c.execute(
+                        """
+                        UPDATE artifact_workflow
+                        SET stage='projection_handoff_stopped',
+                            work_state='dead_letter',
+                            blocked_reason=?,
+                            last_error=?,
+                            updated_at=?
+                        WHERE job_id=?
+                          AND work_state='active'
+                        """,
+                        (
+                            "automatic handoff to Master exhausted its retry budget",
+                            last_error,
+                            now,
+                            job_id,
+                        ),
+                    )
             updated = c.execute(
                 "SELECT * FROM projection_outbox WHERE job_id=?",
                 (job_id,),
@@ -1662,6 +1694,7 @@ class IngestStore:
                 "max_attempts": max_attempts,
                 "error": last_error,
                 "next_attempt_at": next_attempt_at,
+                "failed_artifact_ids": failed_ids,
                 "generation": dispatched_generation,
             },
         )

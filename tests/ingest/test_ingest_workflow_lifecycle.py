@@ -49,6 +49,39 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             }
         )
 
+    def test_inventory_distinguishes_review_from_projectable_and_project_is_editable(self):
+        self.add_artifact(
+            artifact_id="artifact-review-inventory",
+            disposition="REVIEW_REQUIRED",
+            status="STAGED",
+        )
+        self.add_artifact(
+            artifact_id="artifact-projectable-inventory",
+            disposition="AUTO_STAGE",
+            status="STAGED",
+        )
+        inventory = self.store.artifact_inventory(limit=20)
+        self.assertIn(
+            "artifact-review-inventory",
+            inventory["review_artifact_ids"],
+        )
+        self.assertNotIn(
+            "artifact-review-inventory",
+            inventory["projectable_artifact_ids"],
+        )
+        self.assertIn(
+            "artifact-projectable-inventory",
+            inventory["projectable_artifact_ids"],
+        )
+
+        updated = self.store.update_job_project(
+            "job-workflow",
+            "Learning Thor",
+            note="owner assigned source project",
+        )
+        self.assertTrue(updated["project_changed"])
+        self.assertEqual(updated["source_project"], "Learning Thor")
+
     def test_active_queue_drains_after_verified_completion_without_deleting_history(self):
         self.add_artifact()
         initial = self.store.workflow_for_artifact("artifact-workflow")

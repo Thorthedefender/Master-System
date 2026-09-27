@@ -16,6 +16,7 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
         auto_stage: bool = False,
         workflow_state: str = "completed",
         workflow_stage: str = "verified",
+        artifact_count: int = 2,
         learning_sources: int = 2,
         memory_sources: int = 2,
         core_complete: int = 2,
@@ -35,9 +36,9 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
         artifact_status = "STAGED" if auto_stage else "APPROVED"
         artifact_disposition = job_disposition
         summary = {
-            "artifact_count": 2,
-            "approved_count": 0 if auto_stage else 2,
-            "auto_stage_count": 2 if auto_stage else 0,
+            "artifact_count": artifact_count,
+            "approved_count": 0 if auto_stage else artifact_count,
+            "auto_stage_count": artifact_count if auto_stage else 0,
             "review_required_count": 0,
             "quarantine_count": 0,
         }
@@ -94,40 +95,27 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                 "INSERT INTO artifacts VALUES(?,?,?,?)",
                 [
                     (
-                        "art-1",
+                        f"art-{idx + 1}",
                         "ing-acceptance",
                         artifact_status,
                         artifact_disposition,
-                    ),
-                    (
-                        "art-2",
-                        "ing-acceptance",
-                        artifact_status,
-                        artifact_disposition,
-                    ),
+                    )
+                    for idx in range(artifact_count)
                 ],
             )
             con.executemany(
                 "INSERT INTO artifact_workflow VALUES(?,?,?,?,?,?,?)",
                 [
                     (
-                        "art-1",
+                        f"art-{idx + 1}",
                         "ing-acceptance",
                         workflow_stage,
                         workflow_state,
                         1,
                         0,
                         3,
-                    ),
-                    (
-                        "art-2",
-                        "ing-acceptance",
-                        workflow_stage,
-                        workflow_state,
-                        1,
-                        0,
-                        3,
-                    ),
+                    )
+                    for idx in range(artifact_count)
                 ],
             )
             for idx in range(external_delivered):
@@ -385,6 +373,38 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                     for item in result["failures"]
                 ),
                 result,
+            )
+
+    def test_large_job_acceptance_chunks_exact_artifact_queries(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-large-"
+        ) as td:
+            root = Path(td)
+            artifact_count = 1105
+            self._seed(
+                root,
+                artifact_count=artifact_count,
+                learning_sources=artifact_count,
+                memory_sources=artifact_count,
+                core_complete=artifact_count,
+            )
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["status"], "COMPLETE")
+            self.assertEqual(
+                result["counts"]["artifacts"],
+                artifact_count,
+            )
+            self.assertEqual(
+                result["counts"]["workflow_completed"],
+                artifact_count,
+            )
+            self.assertEqual(
+                result["counts"]["native_core_complete"],
+                artifact_count,
             )
 
     def test_optional_external_delivery_and_receipts_can_be_required(self):

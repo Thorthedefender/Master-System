@@ -56,6 +56,39 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
         self.assertEqual(first["available_to_engine_at"], "2026-09-12T16:01:00+00:00")
         self.assertEqual(first["source_tier"], "tier1")
 
+    def test_distinct_evidence_units_in_same_source_revision_remain_distinct(self):
+        first = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="artifact-shared",
+            source_revision_id="sha-shared",
+            evidence_unit_id="message-1",
+            episode_id="episode-shared",
+            event_origin="native",
+            source_tier="tier1",
+            modality="conversation_export",
+            event_time="2026-09-12T16:01:00+00:00",
+            available_to_engine_at="2026-09-12T16:01:00+00:00",
+            summary="First message in one source revision.",
+        )
+        second = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="artifact-shared",
+            source_revision_id="sha-shared",
+            evidence_unit_id="message-2",
+            episode_id="episode-shared",
+            event_origin="native",
+            source_tier="tier1",
+            modality="conversation_export",
+            event_time="2026-09-12T16:02:00+00:00",
+            available_to_engine_at="2026-09-12T16:02:00+00:00",
+            summary="Second message in the same source revision.",
+        )
+        self.assertNotEqual(first["event_id"], second["event_id"])
+        self.assertEqual(first["source_ref"], second["source_ref"])
+        self.assertEqual(first["source_revision_id"], second["source_revision_id"])
+
     def test_transaction_uses_prepare_validate_commit_and_idempotency(self):
         event = self.event()
         tx = self.store.start_transaction(

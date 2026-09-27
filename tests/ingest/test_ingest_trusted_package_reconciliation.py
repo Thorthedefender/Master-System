@@ -206,7 +206,9 @@ class TrustedPackageReconciliationTests(unittest.TestCase):
                 if event["event_type"] == "TRUSTED_PACKAGE_RECONCILIATION_COMPLETED"
             )
             assert reconciled["detail"]["superseded"] == 2, reconciled
+            assert reconciled["detail"]["legacy_jobs_reconciled"] == 1, reconciled
             assert reconciled["detail"]["staging_release"]["released"] == 2, reconciled
+            assert reconciled["detail"]["staging_release"]["affected_job_ids"] == [old_job], reconciled
             assert reconciled["detail"]["source_archive_retained"] is True, reconciled
             print("MSC_TRUSTED_PACKAGE_RECONCILE_PASS")
             """

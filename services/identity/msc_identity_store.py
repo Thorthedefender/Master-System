@@ -260,6 +260,7 @@ class HumanIdentityStore:
                 "SELECT * FROM person_aliases WHERE alias_id=?",
                 (alias_id,),
             ).fetchone()
+        self.reconcile_mentions_for_reference(alias, actor="system")
         return dict(row)
 
     def aliases_for(self, person_id: str) -> list[dict[str, Any]]:
@@ -505,6 +506,81 @@ class HumanIdentityStore:
             ).fetchone()
         return self._mention_row(row) or {}
 
+    def reconcile_mentions_for_reference(
+        self,
+        reference: str,
+        *,
+        actor: str = "system",
+    ) -> list[dict[str, Any]]:
+        """Re-evaluate unresolved mentions after a person/alias change.
+
+        Only a unique exact person-id/display-name/alias match can resolve
+        automatically. Ambiguous references remain unresolved for owner review.
+        """
+        raw = str(reference or "").strip()
+        normalized = normalize_identity_reference(raw)
+        if not raw or not normalized:
+            return []
+        resolution = self.resolve_reference(raw)
+        if resolution.get("status") != "resolved" or not resolution.get("person_id"):
+            return []
+
+        person_id = str(resolution["person_id"])
+        ts = now()
+        changed: list[dict[str, Any]] = []
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM person_mentions
+                WHERE normalized_text=? AND status='unresolved'
+                ORDER BY created_at,mention_id
+                """,
+                (normalized,),
+            ).fetchall()
+            for row in rows:
+                basis = str(row["resolution_basis"] or "")
+                if basis in {"owner_confirmed", "owner_rejected"}:
+                    continue
+                c.execute(
+                    """
+                    UPDATE person_mentions
+                    SET status='resolved',resolved_person_id=?,
+                        resolution_basis='auto_reconcile_exact',
+                        updated_at=?
+                    WHERE mention_id=?
+                    """,
+                    (person_id, ts, row["mention_id"]),
+                )
+                c.execute(
+                    """
+                    INSERT INTO person_mention_events(
+                        event_id,mention_id,event_type,actor,note,payload_json,created_at
+                    ) VALUES(?,?,?,?,?,?,?)
+                    """,
+                    (
+                        f"mention-event-{uuid.uuid4().hex}",
+                        row["mention_id"],
+                        "AUTO_RESOLVE_REFERENCE_UPDATE",
+                        str(actor or "system")[:200],
+                        "",
+                        json.dumps(
+                            {
+                                "person_id": person_id,
+                                "reference": raw,
+                            },
+                            sort_keys=True,
+                        ),
+                        ts,
+                    ),
+                )
+                updated = c.execute(
+                    "SELECT * FROM person_mentions WHERE mention_id=?",
+                    (row["mention_id"],),
+                ).fetchone()
+                if updated is not None:
+                    changed.append(self._mention_row(updated) or {})
+        return changed
+
     def resolve_mention(
         self,
         mention_id: str,
@@ -651,6 +727,8 @@ class HumanIdentityStore:
                 "INSERT INTO people(person_id,display_name,relationship_role,authority_mode,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?)",
                 (pid, display_name[:200], relationship_role[:80], authority_mode, "active", ts, ts),
             )
+        self.reconcile_mentions_for_reference(display_name, actor="system")
+        self.reconcile_mentions_for_reference(pid, actor="system")
         return self.get_person(pid)
 
     def set_person_status(self, person_id: str, status: str, actor: str, note: str = "") -> dict[str, Any]:

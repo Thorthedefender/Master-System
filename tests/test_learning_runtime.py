@@ -9,6 +9,8 @@ from pathlib import Path
 import server_runtime
 from services.learning.msc_learning_store import LearningFabricStore
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
+from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
+from services.fabric.msc_memory_fabric import MemoryFabricStore
 
 
 class LearningRuntimeApiTests(unittest.TestCase):
@@ -16,6 +18,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.original_store = server_runtime.LEARNING_STORE
         cls.original_projection_store = server_runtime.INGEST_PROJECTION_STORE
+        cls.original_memory_store = server_runtime.cognitive.integrated.MEMORY_STORE
         cls.temp = tempfile.TemporaryDirectory()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -29,6 +32,13 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.INGEST_PROJECTION_STORE = IngestProjectionStore(
             Path(self.temp.name) / f"{self._testMethodName}-projections.sqlite3"
         )
+        fabric = ExpandedCognitiveFabricStore(
+            Path(self.temp.name) / f"{self._testMethodName}-fabric.sqlite3"
+        )
+        server_runtime.cognitive.integrated.MEMORY_STORE = MemoryFabricStore(
+            Path(self.temp.name) / f"{self._testMethodName}-memory.sqlite3",
+            fabric,
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -37,6 +47,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.thread.join(timeout=3)
         server_runtime.LEARNING_STORE = cls.original_store
         server_runtime.INGEST_PROJECTION_STORE = cls.original_projection_store
+        server_runtime.cognitive.integrated.MEMORY_STORE = cls.original_memory_store
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):

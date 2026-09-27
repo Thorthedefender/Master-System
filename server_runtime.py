@@ -445,8 +445,84 @@ def _learning_register_job(job: dict) -> int:
 
         # Master-owned evidence/projection state never depends on an external
         # adapter being configured.
-        INGEST_PROJECTION_STORE.register_evidence(job, artifact)
+        native_state = INGEST_PROJECTION_STORE.register_evidence(job, artifact)
         INGEST_PROJECTION_STORE.register_context_projections(job, artifact)
+        evidence_row = (
+            native_state.get("evidence")
+            if isinstance(native_state, dict) and isinstance(native_state.get("evidence"), dict)
+            else {}
+        )
+        projection_fingerprint = str(evidence_row.get("fingerprint") or "")
+        content_analysis = (
+            metadata.get("content_analysis")
+            if isinstance(metadata.get("content_analysis"), dict)
+            else {}
+        )
+        try:
+            provenance_content = json.dumps(
+                {
+                    "artifact_id": artifact_id,
+                    "job_id": job_id or artifact.get("job_id"),
+                    "source_project": job.get("source_project"),
+                    "relative_path": artifact.get("relative_path"),
+                    "sha256": artifact.get("sha256"),
+                    "media_type": artifact.get("media_type"),
+                    "domain": artifact.get("domain"),
+                    "artifact_type": artifact.get("artifact_type"),
+                    "people": people_links,
+                    "related_person_refs": related_people_list,
+                    "content_analysis": {
+                        "status": content_analysis.get("status"),
+                        "format": content_analysis.get("format"),
+                        "parser": content_analysis.get("parser"),
+                        "system_signals": content_analysis.get("system_signals") or [],
+                        "system_definition_candidate": bool(
+                            content_analysis.get("system_definition_candidate")
+                        ),
+                    },
+                },
+                sort_keys=True,
+                default=str,
+            )
+            provenance = cognitive.integrated.MEMORY_STORE.upsert_provenance(
+                source_ref=artifact_id,
+                subject=f"Ingest evidence: {artifact.get('relative_path') or artifact_id}",
+                content=provenance_content,
+                tags=[
+                    "ingest",
+                    "evidence",
+                    "provenance",
+                    str(job.get("source_project") or ""),
+                    str(artifact.get("domain") or ""),
+                    str(artifact.get("artifact_type") or ""),
+                    *(content_analysis.get("system_signals") or []),
+                ],
+                person_ref=artifact.get("effective_person_ref") or artifact.get("person_ref"),
+                importance=0.78,
+                confidence=1.0,
+            )
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "memory_provenance",
+                "stored",
+                fingerprint=projection_fingerprint or ("memory:" + artifact_id),
+                detail={
+                    "memory_id": (provenance.get("memory") or {}).get("memory_id"),
+                    "semantic_claims_promoted": False,
+                },
+            )
+        except Exception as exc:
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "memory_provenance",
+                "failed",
+                fingerprint=projection_fingerprint or ("memory:" + artifact_id),
+                detail={"error": str(exc), "semantic_claims_promoted": False},
+            )
+            print(
+                f"[memory-fabric] ingest provenance projection failed artifact={artifact_id}: {exc}",
+                flush=True,
+            )
 
         ingest_status = str(artifact.get("status") or "").upper()
         source_status = (
@@ -489,11 +565,6 @@ def _learning_register_job(job: dict) -> int:
                     "related_person_ids": related_people_list,
                     "package": package,
                 },
-            )
-            content_analysis = (
-                metadata.get("content_analysis")
-                if isinstance(metadata.get("content_analysis"), dict)
-                else {}
             )
             candidate_ids = []
             analysis_status = str(content_analysis.get("status") or "")

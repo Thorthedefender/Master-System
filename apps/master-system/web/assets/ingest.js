@@ -1041,7 +1041,12 @@
     $('route-person').innerHTML='<option value="">Unassigned for now</option>'+people.map(p=>
       '<option value="'+esc(p.person_id)+'">'+esc(p.display_name||p.person_id)+'</option>'
     ).join('');
-    const current=String(a.effective_domain||a.domain||'knowledge');
+    const currentRoute=String(a.effective_route||a.proposed_route||'').replace(/^\/+|\/+$/g,'');
+    const systemCurrent=destinations.find(x=>x.system_adapter&&x.route_prefix&&(
+      currentRoute===String(x.route_prefix).replace(/^\/+|\/+$/g,'')
+      || currentRoute.startsWith(String(x.route_prefix).replace(/^\/+|\/+$/g,'')+'/')
+    ));
+    const current=systemCurrent?.destination||String(a.effective_domain||a.domain||'knowledge');
     if(destinations.some(x=>x.destination===current)) $('route-destination').value=current;
     const person=String(a.effective_person_ref||'');
     if(person && people.some(x=>x.person_id===person)) $('route-person').value=person;

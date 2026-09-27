@@ -34,6 +34,109 @@ class IngestPeopleTests(unittest.TestCase):
             "metadata": {},
         }
 
+    def test_selected_person_filter_uses_single_curated_subject(self):
+        with tempfile.TemporaryDirectory(prefix="msc-people-subject-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            store.create_job(
+                job_id="ing_people_subject",
+                source_name="subject.zip",
+                source_path="/drop/subject.zip",
+                source_sha256="c" * 64,
+                size_bytes=100,
+                source_project="Project-Subject",
+            )
+            store.add_artifact(
+                self._artifact(
+                    "art_people_subject",
+                    "ing_people_subject",
+                    "subject.json",
+                    "knowledge",
+                    None,
+                    "REVIEW_REQUIRED",
+                )
+            )
+            store.replace_artifact_people(
+                "art_people_subject",
+                [{
+                    "person_ref": "carol",
+                    "relationship_role": "subject",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                }],
+                actor="owner",
+                note="curated sole subject",
+            )
+
+            carol = routing_snapshot(
+                store,
+                person_ref="carol",
+                limit=10,
+                offset=0,
+            )
+            self.assertEqual(carol["total"], 1)
+            self.assertEqual(
+                carol["people"][0]["person_ref"],
+                "carol",
+            )
+            route = carol["people"][0]["routes"][0]
+            self.assertIsNone(route["classification_person_ref"])
+            self.assertEqual(route["effective_person_ref"], "carol")
+
+    def test_routing_overlay_reports_effective_destination_after_reroute(self):
+        with tempfile.TemporaryDirectory(prefix="msc-people-route-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            review = IngestReview(store)
+            store.create_job(
+                job_id="ing_people_route",
+                source_name="route.zip",
+                source_path="/drop/route.zip",
+                source_sha256="d" * 64,
+                size_bytes=100,
+                source_project="Project-Route",
+            )
+            store.add_artifact(
+                self._artifact(
+                    "art_people_route",
+                    "ing_people_route",
+                    "finance.json",
+                    "financial",
+                    "alice",
+                    "REVIEW_REQUIRED",
+                )
+            )
+            review.decide(
+                "art_people_route",
+                action="reroute",
+                route="knowledge/alice",
+                person_ref="alice",
+                actor="owner",
+            )
+
+            snapshot = routing_snapshot(
+                store,
+                person_ref="alice",
+                limit=10,
+                offset=0,
+            )
+            self.assertEqual(snapshot["total"], 1)
+            route = snapshot["people"][0]["routes"][0]
+            self.assertEqual(route["classification_domain"], "financial")
+            self.assertEqual(
+                route["classification_artifact_type"],
+                "financial_artifact",
+            )
+            self.assertEqual(route["effective_domain"], "knowledge")
+            self.assertEqual(route["domain"], "knowledge")
+            self.assertEqual(
+                route["effective_artifact_type"],
+                "knowledge_artifact",
+            )
+            self.assertEqual(route["artifact_type"], "knowledge_artifact")
+            self.assertEqual(
+                snapshot["people"][0]["domains"],
+                {"knowledge": 1},
+            )
+
     def test_snapshot_uses_effective_review_person_without_person_db_access(self):
         with tempfile.TemporaryDirectory(prefix="msc-people-") as td:
             store = IngestStore(Path(td) / "ingest.sqlite3")

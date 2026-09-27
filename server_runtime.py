@@ -2044,9 +2044,12 @@ def _learning_register_job(job: dict) -> int:
             }
             if extracted_text:
                 world_state["extracted_text"] = extracted_text[:5000]
+            world_name = str(
+                artifact.get("relative_path") or artifact_id
+            )
             world_result = cognitive.integrated.WORLD_STORE.observe(
                 kind="source_artifact",
-                name=str(artifact.get("relative_path") or artifact_id),
+                name=world_name + " · " + artifact_id[:12],
                 state=world_state,
                 confidence=1.0,
                 salience=0.62,

@@ -645,6 +645,21 @@ def ingest_acceptance_state() -> dict:
     )
     quarantine = int(queue.get("artifacts_quarantine") or 0)
     failed_jobs = int(queue.get("jobs_failed") or 0)
+    workflow_active = int(queue.get("work_active") or 0)
+    workflow_review = int(queue.get("work_review") or 0)
+    workflow_blocked = int(queue.get("work_blocked") or 0)
+    workflow_dead_letter = int(queue.get("work_dead_letter") or 0)
+    workflow_completed = int(queue.get("work_completed") or 0)
+    workflow_retired = int(queue.get("work_retired") or 0)
+    workflow_active_queue = int(
+        queue.get("work_active_queue")
+        or (
+            workflow_active
+            + workflow_review
+            + workflow_blocked
+            + workflow_dead_letter
+        )
+    )
 
     ingest_learning_pending = int(learning_summary.get("ingest_pending") or 0)
     ingest_training_waiting = int(
@@ -694,8 +709,16 @@ def ingest_acceptance_state() -> dict:
         blockers.append("incomplete_native_projection")
     if core_failed:
         blockers.append("failed_core_projection")
+    if workflow_blocked:
+        blockers.append("blocked_ingest_workflow")
+    if workflow_dead_letter:
+        blockers.append("dead_letter_ingest_workflow")
 
     attention = []
+    if workflow_active:
+        attention.append("ingest_workflow_processing")
+    if workflow_review:
+        attention.append("ingest_workflow_review")
     if review_required:
         attention.append("routing_or_classification_review")
     if ingest_learning_pending:
@@ -711,6 +734,8 @@ def ingest_acceptance_state() -> dict:
         status = "BLOCKED"
     elif ingest_artifacts == 0:
         status = "EMPTY_READY"
+    elif workflow_active:
+        status = "PROCESSING"
     elif attention:
         status = "OWNER_REVIEW"
     else:
@@ -753,6 +778,26 @@ def ingest_acceptance_state() -> dict:
                 "inventory_unverified": inventory_unverified,
                 "inventory_truncated": routing_inventory_truncated,
                 "core_projection_failures": core_failed,
+            },
+        },
+        {
+            "name": "workflow_queue",
+            "status": (
+                "fail"
+                if (workflow_blocked or workflow_dead_letter)
+                else "attention"
+                if (workflow_active or workflow_review)
+                else "pass"
+            ),
+            "detail": {
+                "active_queue": workflow_active_queue,
+                "processing": workflow_active,
+                "review": workflow_review,
+                "blocked": workflow_blocked,
+                "dead_letter": workflow_dead_letter,
+                "completed": workflow_completed,
+                "retired": workflow_retired,
+                "drained": workflow_active_queue == 0,
             },
         },
         {
@@ -816,6 +861,13 @@ def ingest_acceptance_state() -> dict:
             "review_required": review_required,
             "quarantine": quarantine,
             "failed_jobs": failed_jobs,
+            "workflow_active_queue": workflow_active_queue,
+            "workflow_processing": workflow_active,
+            "workflow_review": workflow_review,
+            "workflow_blocked": workflow_blocked,
+            "workflow_dead_letter": workflow_dead_letter,
+            "workflow_completed": workflow_completed,
+            "workflow_retired": workflow_retired,
             "learning_pending": ingest_learning_pending,
             "training_waiting": ingest_training_waiting,
             "training_pending": ingest_training_pending,
@@ -832,8 +884,10 @@ def ingest_acceptance_state() -> dict:
         },
         "success_definition": (
             "Every non-retired ingest artifact has completed Evidence, Learning-source, "
-            "and provenance-Memory projection; no core projection silently failed. "
-            "Remaining owner review is explicit and source-linked."
+            "and provenance-Memory projection and has left the active ingest workflow; "
+            "no core projection silently failed or dead-lettered. Remaining owner "
+            "review is explicit, source-linked, and reported as review rather than "
+            "completion."
         ),
     }
 

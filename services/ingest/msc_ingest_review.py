@@ -98,6 +98,26 @@ def route_is_explicitly_unassigned(route: Optional[str]) -> bool:
     return bool(parts) and parts[-1] == "unassigned"
 
 
+def route_is_person_scoped(route: Optional[str]) -> bool:
+    domain = effective_domain_for_route(str(route or ""), "unclassified")
+    return bool(
+        (_ROUTING_DESTINATIONS.get(domain) or {}).get("person_scoped")
+    )
+
+
+def decision_person_is_authoritative(
+    decision: Optional[dict[str, Any]],
+) -> bool:
+    if not decision:
+        return False
+    route = decision.get("route")
+    return (
+        route_is_explicitly_unassigned(route)
+        or not route_is_person_scoped(route)
+        or bool(str(decision.get("person_ref") or "").strip())
+    )
+
+
 def normalize_route(value: str) -> str:
     raw = str(value or "").strip().replace("\\", "/")
     if not raw:
@@ -209,10 +229,11 @@ class IngestReview:
         })
         artifact["classification_domain"] = artifact.get("domain")
         artifact["classification_artifact_type"] = artifact.get("artifact_type")
+        artifact["classification_person_ref"] = artifact.get("person_ref")
         artifact["effective_route"] = (
             latest.get("route") if latest and latest.get("route") else artifact["proposed_route"]
         )
-        if latest and route_is_explicitly_unassigned(latest.get("route")):
+        if decision_person_is_authoritative(latest):
             artifact["effective_person_ref"] = latest.get("person_ref")
         else:
             artifact["effective_person_ref"] = (
@@ -311,7 +332,7 @@ class IngestReview:
                 else artifact["proposed_route"]
             )
             current_people = self.store.artifact_people(artifact_id)
-            if latest and route_is_explicitly_unassigned(latest.get("route")):
+            if decision_person_is_authoritative(latest):
                 current_person = latest.get("person_ref")
             else:
                 current_person = (
@@ -422,7 +443,7 @@ class IngestReview:
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
         metadata["related_person_refs"] = related
         metadata["artifact_people"] = people
-        if route_is_explicitly_unassigned(latest.get("route")):
+        if decision_person_is_authoritative(latest):
             effective_person = latest.get("person_ref")
         else:
             effective_person = (

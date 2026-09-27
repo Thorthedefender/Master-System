@@ -222,6 +222,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
 
         first = self.store.record_projection_outbox_attempt(
             "job-workflow",
+            generation=queued["generation"],
             ok=False,
             error="master unavailable",
         )
@@ -230,6 +231,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
 
         stopped = self.store.record_projection_outbox_attempt(
             "job-workflow",
+            generation=queued["generation"],
             ok=False,
             error="master still unavailable",
         )
@@ -266,10 +268,99 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
 
         delivered = self.store.record_projection_outbox_attempt(
             "job-workflow",
+            generation=retried["generation"],
             ok=True,
         )
         self.assertEqual(delivered["status"], "delivered")
         self.assertIsNotNone(delivered["delivered_at"])
+
+    def test_stale_projection_ack_cannot_deliver_newer_generation(self):
+        self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
+        first = self.store.queue_projection_job(
+            "job-workflow",
+            reason="generation one",
+        )
+        second = self.store.queue_projection_job(
+            "job-workflow",
+            reason="generation two",
+        )
+        self.assertGreater(second["generation"], first["generation"])
+
+        stale = self.store.record_projection_outbox_attempt(
+            "job-workflow",
+            generation=first["generation"],
+            ok=True,
+        )
+        self.assertTrue(stale["acknowledgement_ignored"])
+        self.assertEqual(stale["generation"], second["generation"])
+        self.assertEqual(stale["status"], "pending")
+        self.assertIsNone(stale["delivered_at"])
+
+        delivered = self.store.record_projection_outbox_attempt(
+            "job-workflow",
+            generation=second["generation"],
+            ok=True,
+        )
+        self.assertEqual(delivered["status"], "delivered")
+        self.assertEqual(delivered["generation"], second["generation"])
+        self.assertIsNotNone(delivered["delivered_at"])
+
+    def test_startup_enqueues_preexisting_projectable_work_without_outbox_row(self):
+        self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
+        db_path = self.store.db_path
+        with self.store.connect() as c:
+            c.execute(
+                "DELETE FROM projection_outbox WHERE job_id=?",
+                ("job-workflow",),
+            )
+
+        restarted = IngestStore(db_path)
+        due = restarted.projection_outbox_due(limit=20)
+        item = next(
+            row for row in due
+            if row["job_id"] == "job-workflow"
+        )
+        self.assertEqual(item["status"], "pending")
+        self.assertEqual(item["generation"], 1)
+        self.assertIn("startup migration", item["reason"])
+
+    def test_automatic_people_recycle_uses_same_signature_as_explicit_recycle(self):
+        self.add_artifact(
+            disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+            status="APPROVED",
+        )
+        self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="verified",
+            work_state="completed",
+        )
+        self.store.replace_artifact_people(
+            "artifact-workflow",
+            [{
+                "person_ref": "person-alice",
+                "relationship_role": "subject",
+                "confidence": 1.0,
+                "source": "owner_review",
+            }],
+            actor="owner",
+            note="resolved identity",
+        )
+        workflow = self.store.workflow_for_artifact(
+            "artifact-workflow"
+        )
+        expected = self.store.artifact_recycle_signature(
+            "artifact-workflow"
+        )
+        self.assertEqual(workflow["last_delta_hash"], expected)
+
+        repeated = self.store.request_artifact_recycle(
+            "artifact-workflow",
+            reason="explicit unchanged recycle",
+            delta_hash=expected,
+        )
+        self.assertFalse(repeated["recycle_started"])
+        self.assertEqual(repeated["recycle_reason"], "no_new_delta")
+        self.assertEqual(repeated["recycle_count"], 1)
 
     def test_completed_artifact_reopens_when_people_assignment_changes(self):
         self.add_artifact(status="APPROVED", disposition="APPROVED_FOR_DOWNSTREAM_IMPORT")

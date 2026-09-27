@@ -1,0 +1,409 @@
+"""Versioned calibration registry for MSC Relational Calibration.
+
+Calibration profiles are relation-specific data. The simulator is generic.
+Simulation output is persisted as model output only and never becomes evidence,
+gate state, consent state, or an automatic calibration promotion.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import uuid
+from typing import Any
+
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.relational.msc_relational_simulator import (
+    DEFAULT_S_LATTICE,
+    run_full_simulation,
+)
+
+
+def _now() -> str:
+    from datetime import datetime, timezone
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _decode(raw: str | None, default: Any) -> Any:
+    if raw is None:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+class RelationalCalibrationRegistry:
+    def __init__(self, store: RelationalCalibrationStore):
+        self.store = store
+        self._init_tables()
+
+    def _init_tables(self) -> None:
+        with self.store.connect() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS relational_calibration_profiles (
+                    profile_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    semantic_schema TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    evidence_horizon_sequence INTEGER NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    promoted_at TEXT,
+                    UNIQUE(relation_id,version)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_calibration_profile_current
+                    ON relational_calibration_profiles(relation_id,status,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS relational_simulation_runs (
+                    simulation_run_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    profile_id TEXT NOT NULL,
+                    evidence_horizon_sequence INTEGER NOT NULL,
+                    evidence_fingerprint TEXT NOT NULL,
+                    seed INTEGER NOT NULL,
+                    simulation_count INTEGER NOT NULL,
+                    release_valid INTEGER NOT NULL,
+                    result_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_sim_runs
+                    ON relational_simulation_runs(relation_id,created_at DESC);
+                """
+            )
+
+    @staticmethod
+    def _validate_lattice(items: list[dict[str, Any]], prefix: str) -> None:
+        if not items:
+            raise ValueError(f"{prefix} lattice is required")
+        lows, centers, highs = [], [], []
+        for index, item in enumerate(items, start=1):
+            low = float(item["low"])
+            central = float(item["central"])
+            high = float(item["high"])
+            if not 0 <= low <= central <= high <= 1:
+                raise ValueError(f"{prefix}{index} prior is invalid")
+            lows.append(low)
+            centers.append(central)
+            highs.append(high)
+        for label, values in (("low", lows), ("central", centers), ("high", highs)):
+            if values != sorted(values):
+                raise ValueError(f"{prefix} lattice {label} values must be monotonic")
+
+    def _validate_payload(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValueError("calibration payload must be an object")
+        normalized = dict(payload)
+        s_lattice = normalized.get("s_lattice") or DEFAULT_S_LATTICE
+        if not isinstance(s_lattice, list):
+            raise ValueError("s_lattice must be a list")
+        self._validate_lattice(s_lattice, "S")
+        normalized["s_lattice"] = [dict(item) for item in s_lattice]
+
+        r_lattice = normalized.get("r_lattice")
+        if r_lattice is not None:
+            if not isinstance(r_lattice, list):
+                raise ValueError("r_lattice must be a list")
+            self._validate_lattice(r_lattice, "R")
+            normalized["r_lattice"] = [dict(item) for item in r_lattice]
+
+        for key in ("initiator_alpha", "driver_alpha"):
+            value = normalized.get(key)
+            if value is not None:
+                if not isinstance(value, dict) or not value:
+                    raise ValueError(f"{key} must be a non-empty object")
+                if any(float(v) <= 0 for v in value.values()):
+                    raise ValueError(f"{key} values must be positive")
+
+        normalized.setdefault("historical_frontiers", {})
+        normalized.setdefault("current_frontiers", {})
+        normalized.setdefault("gate_snapshot", {})
+        normalized.setdefault("r_output_beta", [4.0, 4.0])
+        normalized.setdefault("s_output_beta", [2.0, 8.0])
+        normalized.setdefault("t_init_mechanics_beta", {})
+        normalized.setdefault("interpretation", {})
+        normalized["simulation_output_is_evidence"] = False
+        normalized["simulation_can_promote_profile"] = False
+        normalized["consent_is_independent"] = True
+        return normalized
+
+    def create_profile(
+        self,
+        *,
+        relation_id: str,
+        version: str,
+        semantic_schema: str,
+        payload: dict[str, Any],
+        source_kind: str,
+        source_ref: str,
+        source_tier: str,
+        evidence_horizon_sequence: int,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        version = str(version or "").strip()
+        semantic_schema = str(semantic_schema or "").strip()
+        source_kind = str(source_kind or "").strip()
+        source_ref = str(source_ref or "").strip()
+        source_tier = str(source_tier or "").strip().lower()
+        if not all((version, semantic_schema, source_kind, source_ref, source_tier)):
+            raise ValueError("profile identity/provenance fields are required")
+        if source_tier not in {"tier1", "tier2", "tier3"}:
+            raise ValueError("unsupported source_tier")
+        horizon = int(evidence_horizon_sequence)
+        if horizon < 0:
+            raise ValueError("evidence_horizon_sequence must be >= 0")
+        payload = self._validate_payload(payload)
+        profile_id = "rel-profile-" + uuid.uuid4().hex
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_calibration_profiles(
+                    profile_id,relation_id,version,semantic_schema,status,
+                    source_kind,source_ref,source_tier,evidence_horizon_sequence,
+                    payload_json,created_at,promoted_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,NULL)
+                """,
+                (
+                    profile_id, relation_id, version, semantic_schema, "candidate",
+                    source_kind, source_ref, source_tier, horizon, _json(payload), _now(),
+                ),
+            )
+            self.store._audit(
+                c, relation_id, "CALIBRATION_PROFILE_CREATED",
+                "calibration_profile", profile_id, actor=actor,
+                payload={"version": version, "evidence_horizon_sequence": horizon},
+            )
+            row = c.execute(
+                "SELECT * FROM relational_calibration_profiles WHERE profile_id=?",
+                (profile_id,),
+            ).fetchone()
+        return self._profile(row)
+
+    def promote_profile(self, profile_id: str, *, actor: str = "owner") -> dict[str, Any]:
+        with self.store.connect() as c:
+            row = c.execute(
+                "SELECT * FROM relational_calibration_profiles WHERE profile_id=?",
+                (profile_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(profile_id)
+            relation_id = str(row["relation_id"])
+            c.execute(
+                """
+                UPDATE relational_calibration_profiles
+                SET status='superseded'
+                WHERE relation_id=? AND status='promoted' AND profile_id<>?
+                """,
+                (relation_id, profile_id),
+            )
+            c.execute(
+                """
+                UPDATE relational_calibration_profiles
+                SET status='promoted',promoted_at=?
+                WHERE profile_id=?
+                """,
+                (_now(), profile_id),
+            )
+            self.store._audit(
+                c, relation_id, "CALIBRATION_PROFILE_PROMOTED",
+                "calibration_profile", profile_id, actor=actor,
+                payload={"version": row["version"]},
+            )
+            updated = c.execute(
+                "SELECT * FROM relational_calibration_profiles WHERE profile_id=?",
+                (profile_id,),
+            ).fetchone()
+        return self._profile(updated)
+
+    def current_profile(self, relation_id: str) -> dict[str, Any] | None:
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_calibration_profiles
+                WHERE relation_id=? AND status='promoted'
+                ORDER BY promoted_at DESC,created_at DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+        return self._profile(row) if row is not None else None
+
+    @staticmethod
+    def _profile(row) -> dict[str, Any]:
+        item = dict(row)
+        item["payload"] = _decode(item.pop("payload_json"), {})
+        return item
+
+    def evidence_fingerprint(
+        self,
+        relation_id: str,
+        *,
+        through_sequence: int | None = None,
+    ) -> dict[str, Any]:
+        where = "relation_id=?"
+        params: list[Any] = [relation_id]
+        if through_sequence is not None:
+            where += " AND ingest_sequence<=?"
+            params.append(int(through_sequence))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT ingest_sequence,event_id,source_kind,source_ref,
+                       source_revision_id,evidence_unit_id,event_time,
+                       available_to_engine_at,supersedes_event_id
+                FROM evidence_events
+                WHERE {where}
+                ORDER BY ingest_sequence
+                """,
+                tuple(params),
+            ).fetchall()
+        anchors = [
+            {
+                "ingest_sequence": int(row["ingest_sequence"]),
+                "event_id": row["event_id"],
+                "source_kind": row["source_kind"],
+                "source_ref": row["source_ref"],
+                "source_revision_id": row["source_revision_id"],
+                "evidence_unit_id": row["evidence_unit_id"],
+                "event_time": row["event_time"],
+                "available_to_engine_at": row["available_to_engine_at"],
+                "supersedes_event_id": row["supersedes_event_id"],
+            }
+            for row in rows
+        ]
+        raw = _json(anchors).encode("utf-8")
+        return {
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "event_count": len(anchors),
+            "horizon_sequence": (
+                max((item["ingest_sequence"] for item in anchors), default=0)
+            ),
+        }
+
+    def run_simulation(
+        self,
+        relation_id: str,
+        *,
+        profile_id: str | None = None,
+        simulation_count: int = 1_000_000,
+        test_mode: bool = False,
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        if profile_id:
+            with self.store.connect() as c:
+                row = c.execute(
+                    """
+                    SELECT * FROM relational_calibration_profiles
+                    WHERE profile_id=? AND relation_id=?
+                    """,
+                    (profile_id, relation_id),
+                ).fetchone()
+            if row is None:
+                raise KeyError(profile_id)
+            profile = self._profile(row)
+        else:
+            profile = self.current_profile(relation_id)
+            if profile is None:
+                raise ValueError("no promoted calibration profile exists")
+
+        payload = profile["payload"]
+        horizon = int(profile["evidence_horizon_sequence"])
+        fingerprint = self.evidence_fingerprint(
+            relation_id,
+            through_sequence=horizon if horizon > 0 else None,
+        )
+        # Profile identity is included so a semantic/calibration version change
+        # deterministically produces a new seed even when evidence is unchanged.
+        seed_material = (
+            fingerprint["sha256"]
+            + "|"
+            + str(profile["version"])
+            + "|"
+            + str(profile["semantic_schema"])
+        )
+        result = run_full_simulation(
+            evidence_fingerprint=seed_material,
+            s_lattice=payload.get("s_lattice"),
+            r_lattice=payload.get("r_lattice"),
+            initiator_alpha=payload.get("initiator_alpha"),
+            driver_alpha=payload.get("driver_alpha"),
+            t_init_mechanics_beta=payload.get("t_init_mechanics_beta"),
+            s_output_beta=payload.get("s_output_beta") or [2.0, 8.0],
+            r_output_beta=payload.get("r_output_beta") or [4.0, 4.0],
+            historical_frontiers=payload.get("historical_frontiers"),
+            current_frontiers=payload.get("current_frontiers"),
+            gate_state=payload.get("gate_snapshot"),
+            simulation_count=simulation_count,
+            test_mode=test_mode,
+        )
+        simulation_run_id = "rel-sim-" + uuid.uuid4().hex
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_simulation_runs(
+                    simulation_run_id,relation_id,profile_id,
+                    evidence_horizon_sequence,evidence_fingerprint,seed,
+                    simulation_count,release_valid,result_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    simulation_run_id,
+                    relation_id,
+                    profile["profile_id"],
+                    fingerprint["horizon_sequence"],
+                    fingerprint["sha256"],
+                    int(result["seed"]),
+                    int(result["simulation_count_actual"]),
+                    int(bool(result["release_valid"])),
+                    _json(result),
+                    _now(),
+                ),
+            )
+            self.store._audit(
+                c, relation_id, "SIMULATION_RUN_RECORDED",
+                "simulation_run", simulation_run_id, actor="simulator",
+                payload={
+                    "profile_id": profile["profile_id"],
+                    "release_valid": bool(result["release_valid"]),
+                    "simulation_count": int(result["simulation_count_actual"]),
+                    "simulation_output_is_evidence": False,
+                },
+            )
+        return {
+            "ok": True,
+            "simulation_run_id": simulation_run_id,
+            "profile": profile,
+            "evidence": fingerprint,
+            "result": result,
+            "mutations": {
+                "evidence": False,
+                "gates": False,
+                "wall": False,
+                "profile_promoted": False,
+            },
+        }
+
+    def simulation_runs(self, relation_id: str, *, limit: int = 20) -> list[dict[str, Any]]:
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_simulation_runs
+                WHERE relation_id=? ORDER BY created_at DESC LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+        items = []
+        for row in rows:
+            item = dict(row)
+            item["release_valid"] = bool(item["release_valid"])
+            item["result"] = _decode(item.pop("result_json"), {})
+            items.append(item)
+        return items

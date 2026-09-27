@@ -91,6 +91,43 @@ class IngestAutoResolutionTests(unittest.TestCase):
             self.assertEqual(job["summary"]["handoff"]["delivered_count"], 0)
 
 
+    def test_auto_resolution_uses_direct_promotion_lookup_not_ready_queue_scan(self):
+        with tempfile.TemporaryDirectory(prefix="msc-auto-direct-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            store.create_job(
+                job_id="ing_auto_test",
+                source_name="growth.json",
+                source_path="/drop/growth.json",
+                source_sha256="e" * 64,
+                size_bytes=12,
+                source_project="Project-X",
+            )
+            store.add_artifact(
+                self._artifact("art_auto_direct", "AUTO_STAGE")
+            )
+            store.finish_job(
+                "ing_auto_test",
+                status="STAGED",
+                disposition="AUTO_STAGE",
+                summary={"authoritative_write_performed": False},
+            )
+
+            with patch(
+                "msc_ingest_auto.IngestReview.ready_for_promotion",
+                side_effect=AssertionError(
+                    "specific auto-resolution must not scan ready queue"
+                ),
+            ):
+                result = auto_resolve_job(store, "ing_auto_test")
+
+            self.assertEqual(result["approved"], ["art_auto_direct"])
+            self.assertEqual(result["eligible"], ["art_auto_direct"])
+            self.assertTrue(result["blocked"])
+            self.assertNotEqual(
+                result["blocked"][0]["reason"],
+                "promotion_envelope_missing",
+            )
+
     def test_previously_auto_approved_artifact_retries_delivery_without_new_decision(self):
         with tempfile.TemporaryDirectory(prefix="msc-auto-") as td:
             store = IngestStore(Path(td) / "ingest.sqlite3")

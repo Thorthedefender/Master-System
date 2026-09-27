@@ -657,6 +657,11 @@ def _record_staged_artifact(
                 artifact_id,
                 artifact_metadata,
                 note="trusted package supersession lineage",
+                # This artifact is still being assembled inside process_source.
+                # The completed job publishes one projection generation after
+                # all artifacts, lineage, archive verification, and auto-routing
+                # are durable. Publishing here can expose a partial job.
+                queue_projection=False,
             )
     STORE.event(
         job_id=job_id,

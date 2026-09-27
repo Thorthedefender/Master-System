@@ -4,7 +4,7 @@ import hashlib
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -147,6 +147,22 @@ class IngestStore:
 
                     CREATE INDEX IF NOT EXISTS idx_artifact_workflow_job
                     ON artifact_workflow(job_id, work_state, updated_at DESC);
+
+                    CREATE TABLE IF NOT EXISTS projection_outbox (
+                        job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+                        reason TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        max_attempts INTEGER NOT NULL DEFAULT 12,
+                        next_attempt_at TEXT NOT NULL,
+                        last_error TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        delivered_at TEXT
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_projection_outbox_due
+                    ON projection_outbox(status,next_attempt_at,updated_at);
                     """
                 )
                 now = utc_now()
@@ -770,6 +786,10 @@ class IngestStore:
                 reason="artifact people assignment changed after completed projection",
                 delta_hash=self._delta_hash(normalized),
             )
+        self.queue_projection_job(
+            str(job_id),
+            reason="artifact people assignment changed",
+        )
         return self.artifact_people(artifact_id)
 
     def job_by_sha(self, sha256: str) -> Optional[dict[str, Any]]:
@@ -1022,6 +1042,10 @@ class IngestStore:
                 reason="artifact metadata changed after completed projection",
                 delta_hash=self._delta_hash(metadata or {}),
             )
+        self.queue_projection_job(
+            job_id,
+            reason="artifact metadata changed",
+        )
         return result
 
     def supersede_unresolved_by_sha(
@@ -1294,6 +1318,10 @@ class IngestStore:
             changed = cur.rowcount > 0
         if changed:
             self.event(job_id=job_id, event_type="JOB_STATUS_CHANGED", detail={"status": status, "note": note})
+            self.queue_projection_job(
+                job_id,
+                reason="job status changed",
+            )
         return changed
 
     def update_artifact_status(
@@ -1330,7 +1358,187 @@ class IngestStore:
             )
             self.reconcile_artifact_workflow(artifact_id)
             self.reconcile_job(str(job_id))
+            self.queue_projection_job(
+                str(job_id),
+                reason="artifact status changed",
+            )
         return changed
+
+    def queue_projection_job(
+        self,
+        job_id: str,
+        *,
+        reason: str,
+        max_attempts: int = 12,
+    ) -> dict[str, Any]:
+        job_id = str(job_id or "").strip()
+        if not job_id:
+            raise ValueError("job_id is required")
+        max_attempts = max(1, min(int(max_attempts), 100))
+        now = utc_now()
+        with self.connect() as c:
+            exists = c.execute(
+                "SELECT 1 FROM jobs WHERE id=?",
+                (job_id,),
+            ).fetchone()
+            if exists is None:
+                raise KeyError(job_id)
+            c.execute(
+                """
+                INSERT INTO projection_outbox(
+                    job_id,reason,status,attempts,max_attempts,next_attempt_at,
+                    last_error,created_at,updated_at,delivered_at
+                ) VALUES(?,?,'pending',0,?,?,'',?,?,NULL)
+                ON CONFLICT(job_id) DO UPDATE SET
+                    reason=excluded.reason,
+                    status='pending',
+                    attempts=0,
+                    max_attempts=excluded.max_attempts,
+                    next_attempt_at=excluded.next_attempt_at,
+                    last_error='',
+                    updated_at=excluded.updated_at,
+                    delivered_at=NULL
+                """,
+                (
+                    job_id,
+                    str(reason or "")[:500],
+                    max_attempts,
+                    now,
+                    now,
+                    now,
+                ),
+            )
+            row = c.execute(
+                "SELECT * FROM projection_outbox WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+        self.event(
+            job_id=job_id,
+            event_type="MASTER_PROJECTION_QUEUED",
+            detail={"reason": str(reason or "")[:500]},
+        )
+        return dict(row)
+
+    def projection_outbox_due(
+        self,
+        *,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 100))
+        now = utc_now()
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM projection_outbox
+                WHERE status='pending' AND next_attempt_at<=?
+                ORDER BY next_attempt_at,updated_at,job_id
+                LIMIT ?
+                """,
+                (now, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def record_projection_outbox_attempt(
+        self,
+        job_id: str,
+        *,
+        ok: bool,
+        error: str = "",
+    ) -> dict[str, Any]:
+        job_id = str(job_id or "").strip()
+        if not job_id:
+            raise ValueError("job_id is required")
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="seconds")
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM projection_outbox WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(job_id)
+            attempts = int(row["attempts"] or 0) + 1
+            max_attempts = max(1, int(row["max_attempts"] or 12))
+            if ok:
+                status = "delivered"
+                next_attempt_at = now
+                delivered_at = now
+                last_error = ""
+            elif attempts >= max_attempts:
+                status = "dead_letter"
+                next_attempt_at = now
+                delivered_at = None
+                last_error = str(error or "")[:4000]
+            else:
+                status = "pending"
+                # 2s, 4s, 8s ... capped at five minutes.
+                retry_seconds = min(300, 2 ** min(attempts, 8))
+                next_attempt_at = (
+                    now_dt + timedelta(seconds=retry_seconds)
+                ).isoformat(timespec="seconds")
+                delivered_at = None
+                last_error = str(error or "")[:4000]
+            c.execute(
+                """
+                UPDATE projection_outbox
+                SET status=?,attempts=?,next_attempt_at=?,last_error=?,
+                    delivered_at=?,updated_at=?
+                WHERE job_id=?
+                """,
+                (
+                    status,
+                    attempts,
+                    next_attempt_at,
+                    last_error,
+                    delivered_at,
+                    now,
+                    job_id,
+                ),
+            )
+            updated = c.execute(
+                "SELECT * FROM projection_outbox WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+        event_type = (
+            "MASTER_PROJECTION_DELIVERED"
+            if ok
+            else "MASTER_PROJECTION_DEAD_LETTER"
+            if status == "dead_letter"
+            else "MASTER_PROJECTION_RETRY_SCHEDULED"
+        )
+        self.event(
+            job_id=job_id,
+            event_type=event_type,
+            detail={
+                "attempts": attempts,
+                "max_attempts": max_attempts,
+                "error": last_error,
+                "next_attempt_at": next_attempt_at,
+            },
+        )
+        return dict(updated)
+
+    def projection_outbox_retry(self, job_id: str) -> dict[str, Any]:
+        return self.queue_projection_job(
+            job_id,
+            reason="owner requested projection retry",
+        )
+
+    def projection_outbox_counts(self) -> dict[str, int]:
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT status,COUNT(*) AS n
+                FROM projection_outbox
+                GROUP BY status
+                """
+            ).fetchall()
+        counts = {str(row["status"]): int(row["n"]) for row in rows}
+        return {
+            "projection_outbox_pending": counts.get("pending", 0),
+            "projection_outbox_dead_letter": counts.get("dead_letter", 0),
+            "projection_outbox_delivered": counts.get("delivered", 0),
+        }
 
     def event(
         self,
@@ -1476,6 +1684,7 @@ class IngestStore:
             **{f"jobs_{r['status'].lower()}": int(r["n"]) for r in rows},
             **{f"artifacts_{r['disposition'].lower()}": int(r["n"]) for r in arows},
             **self.workflow_counts(),
+            **self.projection_outbox_counts(),
         }
 
     def list_events(self, *, job_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:

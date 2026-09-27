@@ -622,6 +622,43 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(repeated["recycle_reason"], "no_new_delta")
         self.assertEqual(repeated["recycle_count"], 1)
 
+    def test_unchanged_metadata_does_not_recycle_or_queue_projection(self):
+        self.add_artifact(
+            status="APPROVED",
+            disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+        )
+        self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="verified",
+            work_state="completed",
+        )
+        artifact = self.store.get_job(
+            "job-workflow",
+            include_artifacts=True,
+        )["artifacts"][0]
+        original_queue = self.store.queue_projection_job
+        calls = []
+
+        def record_queue(*args, **kwargs):
+            calls.append((args, kwargs))
+            return original_queue(*args, **kwargs)
+
+        self.store.queue_projection_job = record_queue
+        try:
+            unchanged = self.store.replace_artifact_metadata(
+                "artifact-workflow",
+                dict(artifact.get("metadata") or {}),
+                note="deterministic reanalysis produced identical metadata",
+            )
+        finally:
+            self.store.queue_projection_job = original_queue
+
+        self.assertFalse(unchanged["metadata_changed"])
+        self.assertEqual(calls, [])
+        workflow = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(workflow["work_state"], "completed")
+        self.assertEqual(workflow["stage"], "verified")
+
     def test_completed_artifact_reopens_when_people_assignment_changes(self):
         self.add_artifact(status="APPROVED", disposition="APPROVED_FOR_DOWNSTREAM_IMPORT")
         self.store.transition_artifact_workflow(

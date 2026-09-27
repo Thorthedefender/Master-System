@@ -10,10 +10,16 @@ the full pre-reset MSC backup and service stop/readiness sequence.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 from pathlib import Path
 
-import reset_ingest_state as canonical
+_CANONICAL_PATH = Path(__file__).with_name("reset_ingest_state.py")
+_CANONICAL_SPEC = importlib.util.spec_from_file_location("msc_reset_ingest_state_canonical", _CANONICAL_PATH)
+if _CANONICAL_SPEC is None or _CANONICAL_SPEC.loader is None:
+    raise RuntimeError(f"unable to load canonical reset helper: {_CANONICAL_PATH}")
+canonical = importlib.util.module_from_spec(_CANONICAL_SPEC)
+_CANONICAL_SPEC.loader.exec_module(canonical)
 
 
 def parse_args() -> argparse.Namespace:

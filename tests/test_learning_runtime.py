@@ -1481,6 +1481,73 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(len(seen), 2)
 
+    def test_review_required_artifact_is_owner_review_not_projection_blocker(self):
+        def fake_get(url, timeout=4.0):
+            if url.endswith("/api/ingest/summary"):
+                return 200, {
+                    "ok": True,
+                    "queue": {
+                        "jobs_failed": 0,
+                        "artifacts_review_required": 1,
+                        "artifacts_quarantine": 0,
+                        "work_active": 0,
+                        "work_review": 1,
+                        "work_blocked": 0,
+                        "work_dead_letter": 0,
+                        "work_completed": 0,
+                        "work_retired": 0,
+                        "work_active_queue": 1,
+                    },
+                }
+            if "/api/ingest/people?" in url:
+                return 200, {
+                    "ok": True,
+                    "summary": {
+                        "artifacts_total": 1,
+                        "artifacts_returned": 1,
+                        "inventory_truncated": False,
+                        "review_required": 1,
+                    },
+                    "artifact_ids": ["art-owner-review"],
+                }
+            if "/api/ingest/ready?" in url:
+                return 200, {"ok": True, "envelopes": []}
+            if "/api/ingest/inventory?" in url:
+                return 200, {
+                    "ok": True,
+                    "total": 1,
+                    "artifact_ids": ["art-owner-review"],
+                    "artifacts": [{
+                        "id": "art-owner-review",
+                        "job_id": "job-owner-review",
+                        "status": "STAGED",
+                        "disposition": "REVIEW_REQUIRED",
+                    }],
+                    "projectable_artifact_ids": [],
+                    "review_artifact_ids": ["art-owner-review"],
+                    "retired_artifact_ids": [],
+                    "next_offset": None,
+                    "complete": True,
+                }
+            return 404, {"ok": False}
+
+        original = server_runtime._json_get
+        server_runtime._json_get = fake_get
+        try:
+            report = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+
+        self.assertTrue(report["ok"], report)
+        self.assertEqual(report["status"], "OWNER_REVIEW")
+        self.assertEqual(report["counts"]["projectable_artifacts"], 0)
+        self.assertEqual(report["counts"]["owner_review_artifacts"], 1)
+        self.assertEqual(report["counts"]["native_missing"], 0)
+        self.assertNotIn(
+            "artifacts_missing_native_projection",
+            report["blockers"],
+        )
+
     def test_ingest_acceptance_distinguishes_native_completion_from_external_adapter(self):
         job = {
             "id": "ing-acceptance",

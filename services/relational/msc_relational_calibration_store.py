@@ -27,6 +27,45 @@ from services.storage.msc_sqlite import durable_connect
 
 SCHEMA = "MSC-RELATIONAL-CALIBRATION-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
+MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
+MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
+CURRENT_MEASUREMENT_ARCHITECTURE = MEASUREMENT_ARCHITECTURE_R6
+UPPER_BAND_NODES = {"DC", "REL", "GI", "CH"}
+EVIDENCE_HARD_SOURCE_TYPES = {
+    "explicit",
+    "evidence_hard",
+    "formal_close",
+    "migration_frozen",
+}
+MEASUREMENT_ARCHITECTURES = {
+    MEASUREMENT_ARCHITECTURE_LEGACY: {
+        "upper_band": [
+            "traffic",
+            "availability",
+            "openness",
+            "willingness",
+            "selection",
+        ],
+        "behavioral_selection_distinct": False,
+        "formal_selection_evidence_hard": True,
+        "frozen_history_reinterpreted": False,
+    },
+    MEASUREMENT_ARCHITECTURE_R6: {
+        "upper_band": [
+            "traffic",
+            "availability",
+            "openness",
+            "willingness",
+            "behavioral_selection",
+            "formal_selection",
+        ],
+        "behavioral_selection_distinct": True,
+        "formal_selection_evidence_hard": True,
+        "enactment_separate": True,
+        "consent_separate": True,
+        "frozen_history_reinterpreted": False,
+    },
+}
 
 SOURCE_TIERS = {"tier1", "tier2", "tier3"}
 EVENT_ORIGINS = {
@@ -113,6 +152,14 @@ DEFAULT_COORDINATES = {
             "traffic", "availability", "openness", "willingness",
             "behavioral_selection", "formal_selection",
         ],
+    },
+    "E": {
+        "label": "Evidence-hard enactment plane",
+        "scale": "binary/known-state-vector",
+        "coordinates": ["r", "s", "dc", "rel", "ch"],
+        "evidence_hard": True,
+        "separate_from_selection": True,
+        "separate_from_consent": True,
     },
 }
 
@@ -320,6 +367,7 @@ class RelationalCalibrationStore:
                     as_of_time TEXT NOT NULL,
                     model_epoch TEXT NOT NULL,
                     architecture_version TEXT NOT NULL,
+                    measurement_architecture TEXT NOT NULL,
                     parent_snapshot_id TEXT,
                     event_id TEXT,
                     immutable INTEGER NOT NULL,
@@ -461,6 +509,7 @@ class RelationalCalibrationStore:
                     prior_close_id TEXT,
                     source_horizon TEXT NOT NULL,
                     architecture_version TEXT NOT NULL,
+                    measurement_architecture TEXT NOT NULL,
                     summary TEXT NOT NULL,
                     frozen INTEGER NOT NULL,
                     created_at TEXT NOT NULL,
@@ -1094,6 +1143,60 @@ class RelationalCalibrationStore:
         item["active"] = bool(item["active"])
         return item
 
+    @staticmethod
+    def _validate_snapshot_coordinate(
+        *,
+        measurement_architecture: str,
+        node_key: str,
+        coordinate_key: str,
+        raw: dict[str, Any],
+    ) -> None:
+        schema = MEASUREMENT_ARCHITECTURES.get(measurement_architecture)
+        if schema is None:
+            raise ValueError("unsupported measurement architecture")
+        node = node_key.upper()
+        coordinate = coordinate_key.lower()
+        if node in {"C", "F", "I", "CP", "AFF"}:
+            allowed = {"value"}
+        elif node in {"R", "S"}:
+            allowed = {"traffic", "availability", "openness", "willingness", "selection"}
+        elif node == "RC":
+            allowed = {"cost", "reciprocity", "sustain", "initiation", "escalation"}
+        elif node in UPPER_BAND_NODES:
+            allowed = set(schema["upper_band"])
+        elif node == "E":
+            allowed = {"r", "s", "dc", "rel", "ch"}
+        else:
+            raise ValueError(f"unsupported measurement node: {node_key}")
+        if coordinate not in allowed:
+            raise ValueError(
+                f"{coordinate_key} is not valid for {node_key} under "
+                f"{measurement_architecture}"
+            )
+
+        value = raw.get("value")
+        live = raw.get("live_value")
+        nonzero = False
+        for candidate in (value, live):
+            if isinstance(candidate, (int, float)) and float(candidate) != 0.0:
+                nonzero = True
+        evidence_hard = (
+            coordinate == "formal_selection"
+            or node == "E"
+        )
+        if evidence_hard and nonzero:
+            source_type = _clean(raw.get("source_type"), 100).lower()
+            observability = _clean(raw.get("observability"), 40).lower()
+            if source_type not in EVIDENCE_HARD_SOURCE_TYPES:
+                raise ValueError(
+                    f"{node_key}.{coordinate_key} nonzero state requires "
+                    "evidence-hard source_type"
+                )
+            if observability != "known":
+                raise ValueError(
+                    f"{node_key}.{coordinate_key} nonzero state must be known"
+                )
+
     def create_snapshot(
         self,
         *,
@@ -1103,6 +1206,7 @@ class RelationalCalibrationStore:
         coordinates: Iterable[dict[str, Any]],
         model_epoch: str = "epoch-1",
         architecture_version: str = ARCHITECTURE,
+        measurement_architecture: str = CURRENT_MEASUREMENT_ARCHITECTURE,
         parent_snapshot_id: str | None = None,
         event_id: str | None = None,
         immutable: bool = False,
@@ -1112,6 +1216,8 @@ class RelationalCalibrationStore:
         kind = _clean(snapshot_kind, 40).lower()
         if kind not in SNAPSHOT_KINDS:
             raise ValueError("unsupported snapshot_kind")
+        if measurement_architecture not in MEASUREMENT_ARCHITECTURES:
+            raise ValueError("unsupported measurement architecture")
         snapshot_id = "rel-snapshot-" + uuid.uuid4().hex
         ts = now()
         with self.connect() as c:
@@ -1121,12 +1227,13 @@ class RelationalCalibrationStore:
                 raise KeyError(relation_id)
             c.execute(
                 """
-                INSERT INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     snapshot_id, relation_id, kind, _clean(as_of_time, 120),
                     _clean(model_epoch, 200) or "epoch-1",
                     _clean(architecture_version, 200) or ARCHITECTURE,
+                    measurement_architecture,
                     _clean(parent_snapshot_id, 300) or None,
                     _clean(event_id, 300) or None,
                     int(bool(immutable)), _clean(note, 4000), ts,
@@ -1140,6 +1247,12 @@ class RelationalCalibrationStore:
                 coordinate = _clean(raw.get("coordinate_key") or "value", 100)
                 if not node or not coordinate:
                     raise ValueError("node_key and coordinate_key are required")
+                self._validate_snapshot_coordinate(
+                    measurement_architecture=measurement_architecture,
+                    node_key=node,
+                    coordinate_key=coordinate,
+                    raw=raw,
+                )
                 observability = _clean(raw.get("observability") or "observed", 40).lower()
                 if observability not in OBSERVABILITY:
                     raise ValueError("unsupported observability")
@@ -1494,6 +1607,7 @@ class RelationalCalibrationStore:
         source_horizon: str,
         summary: str,
         architecture_version: str = ARCHITECTURE,
+        measurement_architecture: str | None = None,
         actor: str = "owner",
     ) -> dict[str, Any]:
         close_date = _clean(close_date, 20)
@@ -1505,7 +1619,10 @@ class RelationalCalibrationStore:
             if existing is not None:
                 return dict(existing)
             snap = c.execute(
-                "SELECT relation_id,immutable FROM snapshots WHERE snapshot_id=?",
+                """
+                SELECT relation_id,immutable,measurement_architecture
+                FROM snapshots WHERE snapshot_id=?
+                """,
                 (snapshot_id,),
             ).fetchone()
             if snap is None or snap["relation_id"] != relation_id:
@@ -1518,14 +1635,24 @@ class RelationalCalibrationStore:
                 """,
                 (relation_id,),
             ).fetchone()
+            close_measurement_architecture = (
+                _clean(measurement_architecture, 200)
+                if measurement_architecture
+                else str(snap["measurement_architecture"])
+            )
+            if close_measurement_architecture != str(snap["measurement_architecture"]):
+                raise ValueError(
+                    "EOD measurement architecture must match frozen snapshot"
+                )
             close_id = "rel-close-" + uuid.uuid4().hex
             c.execute(
-                "INSERT INTO eod_closes VALUES(?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO eod_closes VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     close_id, relation_id, close_date, snapshot_id,
                     prior["close_id"] if prior else None,
                     _clean(source_horizon, 120),
                     _clean(architecture_version, 200) or ARCHITECTURE,
+                    close_measurement_architecture,
                     _clean(summary, 12000), 1, now(),
                 ),
             )
@@ -1641,6 +1768,8 @@ class RelationalCalibrationStore:
             "ok": True,
             "schema": SCHEMA,
             "architecture": ARCHITECTURE,
+            "measurement_architecture": CURRENT_MEASUREMENT_ARCHITECTURE,
+            "measurement_architectures": MEASUREMENT_ARCHITECTURES,
             "coordinate_schema": DEFAULT_COORDINATES,
             "summary": {key: int(value) for key, value in counts.items()},
             "relations": [self._relation(row) for row in relations],

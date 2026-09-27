@@ -1343,6 +1343,36 @@ def _learning_register_job(job: dict) -> int:
                         },
                     )
                     candidate_ids.append(candidate_id)
+                document_candidate = (
+                    content_analysis.get("document_candidate")
+                    if isinstance(content_analysis.get("document_candidate"), dict)
+                    else None
+                )
+                if document_candidate and str(document_candidate.get("text") or "").strip():
+                    text_candidate = LEARNING_STORE.register_candidate_observation(
+                        candidate_key=(
+                            f"ingest-document:{artifact_id}:{artifact.get('sha256') or ''}:"
+                            f"{content_analysis.get('schema') or 'v1'}"
+                        ),
+                        source_id=source.get("source_id"),
+                        feature_type="artifact.document_text",
+                        value={
+                            "relative_path": artifact.get("relative_path"),
+                            "format": content_analysis.get("format"),
+                            "text": str(document_candidate.get("text") or "")[:24000],
+                            "truncated": bool(document_candidate.get("truncated")),
+                            "secret_like_lines_redacted": int(
+                                document_candidate.get("secret_like_lines_redacted") or 0
+                            ),
+                            "owner_review_required": True,
+                            "authoritative": False,
+                        },
+                        confidence=0.97,
+                        derivation_type="extracted",
+                        extractor="msc-ingest-content-analysis-v1",
+                    )
+                    if text_candidate.get("observation_id"):
+                        candidate_ids.append(text_candidate["observation_id"])
                 if content_analysis.get("system_definition_candidate"):
                     system_candidate = LEARNING_STORE.register_candidate_observation(
                         candidate_key=(
@@ -1731,6 +1761,168 @@ def _capture_completed_scan_task_async(payload: dict) -> None:
     threading.Thread(target=worker, name="msc-learning-scan-task-capture", daemon=True).start()
 
 
+def _learning_memory_kind(feature_type: str) -> str:
+    value = str(feature_type or "").strip().lower()
+    if any(token in value for token in ("procedure", "skill", "workflow")):
+        return "procedural"
+    if any(token in value for token in ("timeline", "temporal", "date", "sequence")):
+        return "temporal"
+    if any(token in value for token in ("relationship", "relational", "social")):
+        return "relational"
+    if any(token in value for token in ("episode", "outcome", "experience", "event")):
+        return "episodic"
+    return "semantic"
+
+
+def materialize_approved_learning_observation(
+    observation: dict,
+) -> dict:
+    """Project an owner-approved Learning observation into native cognition."""
+    if str(observation.get("review_state") or "") != "approved":
+        return {"ok": True, "materialized": False, "reason": "not_approved"}
+
+    observation_id = str(observation.get("observation_id") or "").strip()
+    source_id = str(observation.get("source_id") or "").strip()
+    if not observation_id or not source_id:
+        raise ValueError("approved observation is missing provenance identity")
+    source = LEARNING_STORE.get_source(source_id)
+    feature_type = str(observation.get("feature_type") or "learning.observation")
+    kind = _learning_memory_kind(feature_type)
+
+    existing = cognitive.integrated.MEMORY_STORE.by_source_refs(
+        source_kind="learning_observation",
+        source_refs=[observation_id],
+        kind=kind,
+        limit=5,
+    )
+    memory = existing[0] if existing else None
+    if memory is None:
+        value = observation.get("value")
+        content = json.dumps(
+            {
+                "feature_type": feature_type,
+                "value": value,
+                "learning_source_id": source_id,
+                "learning_source_kind": source.get("source_kind"),
+                "learning_source_ref": source.get("source_ref"),
+                "review_state": "approved",
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            default=str,
+        )
+        if len(content) > 30000:
+            content = content[:29900] + "…"
+        subject_value = (
+            value.get("relative_path")
+            if isinstance(value, dict) and value.get("relative_path")
+            else feature_type
+        )
+        encoded = cognitive.integrated.MEMORY_STORE.encode(
+            kind=kind,
+            subject=f"Approved learning: {subject_value}",
+            content=content,
+            tags=[
+                "learning",
+                "approved",
+                feature_type,
+                str(source.get("source_kind") or ""),
+                str((source.get("metadata") or {}).get("domain") or ""),
+            ],
+            importance=0.72,
+            confidence=float(observation.get("confidence") or 0.7),
+            source_kind="learning_observation",
+            source_ref=observation_id,
+            person_ref=source.get("person_id"),
+        )
+        memory = encoded.get("memory")
+
+    world = None
+    value = observation.get("value")
+    if feature_type == "world.entity" and isinstance(value, dict):
+        name = str(value.get("name") or "").strip()
+        state = value.get("state")
+        if name and isinstance(state, dict):
+            world = cognitive.integrated.WORLD_STORE.observe(
+                kind=value.get("kind") or "entity",
+                name=name,
+                state=state,
+                confidence=float(observation.get("confidence") or 0.7),
+                salience=float(value.get("salience") or 0.5),
+                source_kind="learning_observation",
+                source_ref=observation_id,
+                entity_id=value.get("entity_id"),
+            ).get("entity")
+
+    artifact_id = (
+        str(source.get("source_ref") or "").strip()
+        if source.get("source_kind") == "ingest_artifact"
+        else ""
+    )
+    if artifact_id and memory:
+        ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+        evidence = ledger.get("evidence") if isinstance(ledger, dict) else None
+        fingerprint = (
+            evidence.get("fingerprint")
+            if isinstance(evidence, dict) and evidence.get("fingerprint")
+            else "learning:" + observation_id
+        )
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            "approved_learning_memory",
+            "stored",
+            fingerprint=fingerprint,
+            detail={
+                "observation_id": observation_id,
+                "memory_id": memory.get("memory_id"),
+                "memory_kind": kind,
+                "world_entity_id": world.get("entity_id") if world else None,
+                "owner_reviewed": True,
+            },
+        )
+
+    return {
+        "ok": True,
+        "materialized": True,
+        "deduplicated": bool(existing),
+        "observation_id": observation_id,
+        "memory": memory,
+        "world": world,
+    }
+
+
+def materialize_approved_learning(limit: int = 10000) -> dict:
+    rows = LEARNING_STORE.list_observations(
+        review_state="approved",
+        source_kind="ingest_artifact",
+        limit=limit,
+    )
+    materialized = 0
+    deduplicated = 0
+    errors = []
+    for observation in rows:
+        try:
+            result = materialize_approved_learning_observation(observation)
+            if result.get("materialized"):
+                materialized += 1
+            if result.get("deduplicated"):
+                deduplicated += 1
+        except Exception as exc:
+            errors.append(
+                {
+                    "observation_id": observation.get("observation_id"),
+                    "error": str(exc),
+                }
+            )
+    return {
+        "ok": not bool(errors),
+        "observations_seen": len(rows),
+        "materialized": materialized,
+        "deduplicated": deduplicated,
+        "errors": errors,
+    }
+
+
 def learning_sync_ingest(limit: int = 200) -> dict:
     """Backfill Learning Fabric source provenance from existing ingest jobs over HTTP."""
     limit = max(1, min(int(limit), 1000))
@@ -1780,6 +1972,7 @@ def native_ingest_reconcile(limit: int = 1000) -> dict:
     """Idempotently repair native ingest projections and report residual gaps."""
     before = INGEST_PROJECTION_STORE.state(limit=1)
     result = learning_sync_ingest(limit)
+    approved_materialization = materialize_approved_learning(limit=10000)
     after = INGEST_PROJECTION_STORE.state(limit=1)
     before_summary = (
         before.get("summary") if isinstance(before.get("summary"), dict) else {}
@@ -1793,7 +1986,10 @@ def native_ingest_reconcile(limit: int = 1000) -> dict:
         "jobs_seen": result.get("jobs_seen", 0),
         "jobs_inspected": result.get("jobs_inspected", 0),
         "artifact_projection_attempts": result.get("sources_registered", 0),
-        "errors": result.get("errors") or [],
+        "errors": (result.get("errors") or []) + (
+            approved_materialization.get("errors") or []
+        ),
+        "approved_learning_materialization": approved_materialization,
         "before": before_summary,
         "after": after_summary,
         "repaired_core_complete": max(
@@ -2439,6 +2635,11 @@ class H(cognitive.H):
                     body.get("reviewer"),
                     note=body.get("note") or "",
                 )
+                learning_materialization = None
+                if observation.get("review_state") == "approved":
+                    learning_materialization = materialize_approved_learning_observation(
+                        observation
+                    )
                 registry_item = None
                 if observation.get("feature_type") == "system.definition_candidate":
                     registry_item = SYSTEM_REGISTRY.apply_learning_review(
@@ -2484,6 +2685,7 @@ class H(cognitive.H):
                         "ok": True,
                         "observation": observation,
                         "system_registry": registry_item,
+                        "materialization": learning_materialization,
                     },
                 )
             return self.json(404, {"ok": False, "error": "learning_route_not_found"})

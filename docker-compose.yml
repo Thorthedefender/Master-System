@@ -47,6 +47,10 @@ services:
       MSC_INGEST_GROWTH_URL: '${MSC_INGEST_GROWTH_URL:-http://msc-receipt-sandbox:8090/ingest/growth-engine}'
       MSC_INGEST_KNOWLEDGE_URL: '${MSC_INGEST_KNOWLEDGE_URL:-http://msc-receipt-sandbox:8090/ingest/knowledge-fabric}'
       MSC_INGEST_CALIBRATION_CANDIDATE_URL: '${MSC_INGEST_CALIBRATION_CANDIDATE_URL:-http://msc-receipt-sandbox:8090/ingest/calibration-candidate-registry}'
+      MSC_INGEST_FINANCIAL_CANDIDATE_URL: '${MSC_INGEST_FINANCIAL_CANDIDATE_URL:-http://msc-receipt-sandbox:8090/ingest/financial-candidate-registry}'
+      MSC_INGEST_MEDICAL_CANDIDATE_URL: '${MSC_INGEST_MEDICAL_CANDIDATE_URL:-http://msc-receipt-sandbox:8090/ingest/medical-candidate-registry}'
+      MSC_INGEST_CALENDAR_CANDIDATE_URL: '${MSC_INGEST_CALENDAR_CANDIDATE_URL:-http://msc-receipt-sandbox:8090/ingest/calendar-candidate-registry}'
+      MSC_INGEST_RELATIONAL_CANDIDATE_URL: '${MSC_INGEST_RELATIONAL_CANDIDATE_URL:-http://msc-receipt-sandbox:8090/ingest/relational-candidate-registry}'
       MSC_INGEST_ARCHIVE_URL: '${MSC_INGEST_ARCHIVE_URL:-http://msc-receipt-sandbox:8090/ingest/project-artifact-archive}'
     volumes:
       - '${MSC_INGEST_DROP_HOST:-./runtime/ingest-drop}:/drop:ro'

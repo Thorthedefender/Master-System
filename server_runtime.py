@@ -744,6 +744,8 @@ def ingest_acceptance_state() -> dict:
         blockers.append("ingest_workflow_state_unavailable")
     if routing_inventory_truncated:
         blockers.append("ingest_artifact_inventory_truncated")
+    if inventory_unverified:
+        blockers.append("ingest_artifact_inventory_unverified")
     if failed_jobs:
         blockers.append("failed_ingest_jobs")
     if quarantine:
@@ -809,6 +811,7 @@ def ingest_acceptance_state() -> dict:
             "status": "fail"
             if (
                 routing_inventory_truncated
+                or inventory_unverified
                 or missing_native
                 or native_incomplete
                 or core_failed

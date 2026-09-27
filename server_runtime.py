@@ -35,6 +35,7 @@ from services.calendar.msc_calendar_store import CalendarStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
+from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
 from services.relational.msc_relational_eod import RelationalEODCoordinator
@@ -120,10 +121,12 @@ RELATIONAL_GROWTH = RelationalGrowthEngine(
     homeostasis_store=cognitive.HOMEOSTASIS_STORE,
     learning_store=LEARNING_STORE,
 )
+RELATIONAL_OVERLAY = RelationalCalibrationOverlay(RELATIONAL_STORE)
 RELATIONAL_RUNTIME = RelationalRuntimeController(
     RELATIONAL_STORE,
     historian=RELATIONAL_HISTORIAN,
     growth=RELATIONAL_GROWTH,
+    overlay=RELATIONAL_OVERLAY,
 )
 RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
 RELATIONAL_EOD = RelationalEODCoordinator(
@@ -2710,6 +2713,70 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "process_state": item})
 
+            if route == "/api/relational/calibration-overlay":
+                item = RELATIONAL_OVERLAY.set_overlay(
+                    relation_id=body.get("relation_id"),
+                    node_key=body.get("node_key"),
+                    coordinate_key=body.get("coordinate_key"),
+                    operational_center=body.get("operational_center"),
+                    calibration_center=body.get("calibration_center"),
+                    calibration_tolerance=float(body.get("calibration_tolerance", 0)),
+                    sensor_status=body.get("sensor_status") or "TAPED",
+                    measurement_architecture=body.get("measurement_architecture") or "MSC-MUAC-0.3_R6",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    operational_snapshot_id=body.get("operational_snapshot_id"),
+                    scale_min=body.get("scale_min"),
+                    scale_max=body.get("scale_max"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "overlay": item})
+
+            if route == "/api/relational/calibration-residuals":
+                item = RELATIONAL_OVERLAY.record_residual(
+                    relation_id=body.get("relation_id"),
+                    overlay_id=body.get("overlay_id"),
+                    independence_key=body.get("independence_key"),
+                    anchor_type=body.get("anchor_type"),
+                    informative_anchor=bool(body.get("informative_anchor", False)),
+                    observed_event_class=body.get("observed_event_class") or "",
+                    event_implied_direction=body.get("event_implied_direction") or "",
+                    operational_wall_delta=body.get("operational_wall_delta"),
+                    residual=body.get("residual"),
+                    reason=body.get("reason") or "",
+                    source_event_id=body.get("source_event_id"),
+                    proposed_center=body.get("proposed_center"),
+                    proposed_tolerance=body.get("proposed_tolerance"),
+                    apply_update=bool(body.get("apply_update", False)),
+                    sensor_status=body.get("sensor_status"),
+                    actor=actor,
+                )
+                return self.json(201, item)
+
+            if route == "/api/relational/floor-candidates":
+                item = RELATIONAL_OVERLAY.create_floor_candidate(
+                    relation_id=body.get("relation_id"),
+                    node_key=body.get("node_key"),
+                    coordinate_key=body.get("coordinate_key"),
+                    current_floor=body.get("current_floor"),
+                    proposed_floor=body.get("proposed_floor"),
+                    independence_keys=body.get("independence_keys") if isinstance(body.get("independence_keys"), list) else [],
+                    support_evaluation=body.get("support_evaluation") if isinstance(body.get("support_evaluation"), dict) else {},
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "floor_candidate": item})
+
+            floor_prefix = "/api/relational/floor-candidates/"
+            if route.startswith(floor_prefix) and route.endswith("/promote"):
+                floor_candidate_id = route[len(floor_prefix):-len("/promote")].strip("/")
+                item = RELATIONAL_OVERLAY.promote_floor(
+                    floor_candidate_id,
+                    owner_confirmed=bool(body.get("owner_confirmed", False)),
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "floor_candidate": item})
+
             if route == "/api/relational/relations":
                 person_a = str(body.get("person_a_id") or "").strip()
                 person_b = str(body.get("person_b_id") or "").strip()
@@ -3678,6 +3745,16 @@ class H(cognitive.H):
             try:
                 limit = int((query.get("limit") or ["30"])[0])
                 return self.json(200, RELATIONAL_EOD.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/calibration-overlay":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                return self.json(200, RELATIONAL_OVERLAY.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
         if parsed.path == "/api/relational/replay":

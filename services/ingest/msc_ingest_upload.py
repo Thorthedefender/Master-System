@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -58,6 +59,90 @@ def _write_batch_meta(root: Path, data: dict[str, Any]) -> None:
     os.replace(temp, target)
 
 
+def cleanup_stale_folder_batches(
+    runtime: Any,
+    *,
+    now_epoch: float | None = None,
+    ttl_seconds: int | None = None,
+) -> dict[str, Any]:
+    """Remove abandoned folder-upload batches after a conservative retention window."""
+    root = runtime.DATA_DIR / "incoming-folder-batches"
+    if not root.is_dir():
+        return {
+            "root": str(root),
+            "retention_seconds": int(ttl_seconds or 7 * 24 * 3600),
+            "scanned": 0,
+            "removed": 0,
+            "preserved": 0,
+            "errors": 0,
+        }
+
+    retention = int(
+        ttl_seconds
+        if ttl_seconds is not None
+        else os.getenv("MSC_INGEST_FOLDER_BATCH_TTL_SECONDS", str(7 * 24 * 3600))
+    )
+    retention = max(1, retention)
+    now_value = float(time.time() if now_epoch is None else now_epoch)
+    scanned = 0
+    removed = 0
+    preserved = 0
+    errors = 0
+    removed_ids: list[str] = []
+
+    for candidate in sorted(root.iterdir(), key=lambda path: path.name):
+        if not candidate.is_dir() or not _BATCH_ID_RE.fullmatch(candidate.name):
+            continue
+        scanned += 1
+        meta_path = candidate / _BATCH_META
+        updated_at = float(candidate.stat().st_mtime)
+        state = "UNKNOWN"
+        if meta_path.is_file():
+            try:
+                raw = json.loads(meta_path.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    state = str(raw.get("state") or "UNKNOWN")
+                    updated_at = float(
+                        raw.get("updated_at_epoch")
+                        or raw.get("created_at_epoch")
+                        or meta_path.stat().st_mtime
+                    )
+            except (OSError, TypeError, ValueError, json.JSONDecodeError):
+                updated_at = float(meta_path.stat().st_mtime)
+
+        age = max(0.0, now_value - updated_at)
+        if age < retention:
+            preserved += 1
+            continue
+
+        try:
+            shutil.rmtree(candidate)
+            removed += 1
+            removed_ids.append(candidate.name)
+        except OSError:
+            errors += 1
+
+    detail = {
+        "root": str(root),
+        "retention_seconds": retention,
+        "scanned": scanned,
+        "removed": removed,
+        "preserved": preserved,
+        "errors": errors,
+        "removed_batch_ids": removed_ids,
+        "authoritative_write_performed": False,
+    }
+    if removed and hasattr(runtime, "STORE"):
+        try:
+            runtime.STORE.event(
+                event_type="FOLDER_BATCH_MAINTENANCE_COMPLETED",
+                detail=detail,
+            )
+        except Exception:
+            pass
+    return detail
+
+
 def _read_batch_meta(runtime: Any, batch_id: str) -> tuple[Path, dict[str, Any]]:
     root = _folder_batch_root(runtime, batch_id)
     target = root / _BATCH_META
@@ -96,10 +181,13 @@ def start_folder_batch(
             f"folder bytes exceed unpacked limit: {expected_bytes} > {max_unpacked}"
         )
 
+    cleanup_stale_folder_batches(runtime)
+
     batch_id = "fld_" + uuid.uuid4().hex
     root = _folder_batch_root(runtime, batch_id)
     (root / "files").mkdir(parents=True, exist_ok=False)
     safe_root_name = _safe_filename(root_name or "folder")
+    now_epoch = time.time()
     metadata = {
         "schema": "MSC-INGEST-FOLDER-BATCH-1.0",
         "batch_id": batch_id,
@@ -107,6 +195,11 @@ def start_folder_batch(
         "expected_files": expected_files,
         "expected_bytes": expected_bytes,
         "state": "RECEIVING",
+        "created_at_epoch": now_epoch,
+        "updated_at_epoch": now_epoch,
+        "retention_seconds": int(
+            os.getenv("MSC_INGEST_FOLDER_BATCH_TTL_SECONDS", str(7 * 24 * 3600))
+        ),
     }
     _write_batch_meta(root, metadata)
     return {
@@ -188,6 +281,8 @@ def _receive_folder_batch_file(
         content_length=content_length,
         max_bytes=max_bytes,
     )
+    metadata["updated_at_epoch"] = time.time()
+    _write_batch_meta(root, metadata)
     return {
         "ok": True,
         "batch_id": batch_id,
@@ -247,6 +342,7 @@ def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
         )
 
     metadata["state"] = "FINALIZING"
+    metadata["updated_at_epoch"] = time.time()
     _write_batch_meta(root, metadata)
     archive = _deterministic_folder_archive(
         root,
@@ -272,6 +368,7 @@ def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
         )
     except Exception:
         metadata["state"] = "FAILED_FINALIZE"
+        metadata["updated_at_epoch"] = time.time()
         _write_batch_meta(root, metadata)
         raise
 

@@ -82,6 +82,40 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(counts["work_active_queue"], 0)
         self.assertEqual(counts["work_completed"], 1)
 
+    def test_verified_auto_stage_work_stays_completed_during_parent_reconcile(self):
+        self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
+        self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="verified",
+            work_state="completed",
+        )
+        self.store.reconcile_job("job-workflow")
+        workflow = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(workflow["work_state"], "completed")
+        self.assertEqual(workflow["stage"], "verified")
+        self.assertEqual(self.store.workflow_inventory()["total"], 0)
+
+    def test_dead_letter_is_not_silently_reopened_by_reconcile(self):
+        self.add_artifact(
+            disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+            status="APPROVED",
+        )
+        self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="recycle_limit_reached",
+            work_state="dead_letter",
+            reason="safety bound reached",
+        )
+        self.store.reconcile_job("job-workflow")
+        workflow = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(workflow["work_state"], "dead_letter")
+        self.assertEqual(workflow["stage"], "recycle_limit_reached")
+        self.assertEqual(self.store.workflow_inventory()["total"], 1)
+        self.assertEqual(
+            self.store.workflow_inventory(include_history=True)["total"],
+            0,
+        )
+
     def test_recycle_is_bounded_and_identical_delta_stops_without_looping(self):
         self.add_artifact(disposition="AUTO_STAGE")
         first = self.store.request_artifact_recycle(

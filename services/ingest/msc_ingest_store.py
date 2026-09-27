@@ -866,6 +866,41 @@ class IngestStore:
                 ).fetchall()
         return [self._row(row) for row in rows]
 
+    def artifact_inventory(
+        self,
+        *,
+        limit: int = 5000,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Return a lightweight, pageable inventory for cross-service reconciliation."""
+        limit = max(1, min(int(limit), 10000))
+        offset = max(0, int(offset))
+        with self.connect() as c:
+            total = int(c.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0])
+            rows = c.execute(
+                """
+                SELECT id
+                FROM artifacts
+                ORDER BY id
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        artifact_ids = [
+            str(row["id"])
+            for row in rows
+            if str(row["id"] or "").strip()
+        ]
+        next_offset = offset + len(artifact_ids)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "artifact_ids": artifact_ids,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+        }
+
     def queue_counts(self) -> dict[str, int]:
         with self.connect() as c:
             rows = c.execute(

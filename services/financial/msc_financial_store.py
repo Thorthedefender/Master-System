@@ -830,11 +830,39 @@ class FinancialStore:
                 tx_count = int(c.execute(
                     "SELECT COUNT(*) FROM transactions WHERE status!='superseded'"
                 ).fetchone()[0])
-            obligations = int(c.execute(
-                "SELECT COUNT(*) FROM obligations WHERE status='active'"
-                + (" AND person_id=?" if person_id else ""),
-                ((person_id,) if person_id else ()),
-            ).fetchone()[0])
+            obligation_rows = c.execute(
+                """
+                SELECT * FROM obligations
+                WHERE status='active'
+                """ + (" AND person_id=?" if person_id else "")
+                + " ORDER BY COALESCE(next_due_at,''),payee LIMIT ?",
+                ((person_id, limit) if person_id else (limit,)),
+            ).fetchall()
+            obligation_items = []
+            for row in obligation_rows:
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                obligation_items.append(item)
+            obligations = len(obligation_items)
+
+            institutions = []
+            for row in c.execute(
+                "SELECT * FROM institutions WHERE status='active' ORDER BY name LIMIT ?",
+                (limit,),
+            ).fetchall():
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                institutions.append(item)
+
+            categories = []
+            for row in c.execute(
+                "SELECT * FROM categories WHERE status='active' ORDER BY name LIMIT ?",
+                (limit,),
+            ).fetchall():
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                categories.append(item)
+
             events = [
                 dict(row)
                 for row in c.execute(
@@ -853,11 +881,14 @@ class FinancialStore:
                 "transactions": tx_count,
                 "active_obligations": obligations,
             },
+            "institutions": institutions,
             "accounts": accounts,
             "transactions": self.list_transactions(
                 person_id=person_id,
                 limit=limit,
             ),
+            "obligations": obligation_items,
+            "categories": categories,
             "events": events,
             "policy": {
                 "money_storage": "integer_minor_units",

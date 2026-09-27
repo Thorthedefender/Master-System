@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={identity:{people:[],summary:{}},routing:{summary:{}},selectedRouting:null,selected:null,access:null};
+  let state={identity:{people:[],summary:{},mentions:[]},mentionInventory:null,routing:{summary:{}},selectedRouting:null,selected:null,access:null};
 
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});
@@ -172,13 +172,21 @@
         '<details><summary>Source occurrences</summary><div class="section">'+examples+remainder+'</div></details>'+
       '</div>';
     }).join('');
-    const settledHtml=settled.slice(0,250).map(m=>{
+    const settledHtml=settled.map(m=>{
       const resolved=people.find(p=>p.person_id===m.resolved_person_id);
       const provenance=m.provenance||{};
       return '<div class="assertion"><strong>'+esc(m.raw_text)+'</strong><span>'+esc(m.relationship_role)+' · confidence '+esc(m.confidence)+' · '+esc(m.status)+'</span><small>'+(resolved?'resolved to '+esc(resolved.display_name):m.resolution_basis?esc(m.resolution_basis):esc(m.status))+' · source '+esc(m.source_kind)+' / '+esc(m.source_ref)+'</small><small>'+esc(provenance.relative_path||provenance.origin||'')+'</small></div>';
     }).join('');
+    const inventory=state.mentionInventory;
     root.innerHTML=(unresolvedHtml||'<div class="notice good">No unresolved mentions in the loaded review window.</div>')+
-      (settledHtml?'<details class="section"><summary>Recently resolved / rejected mentions ('+esc(Math.min(settled.length,250))+' shown)</summary><div class="assertions section">'+settledHtml+'</div></details>':'');
+      (settledHtml?'<details class="section"><summary>Resolved / rejected mentions in loaded pages ('+esc(settled.length)+' shown)</summary><div class="assertions section">'+settledHtml+'</div></details>':'');
+    const more=$('mentions-more');
+    if(more){
+      more.hidden=!inventory || inventory.next_offset===null || inventory.next_offset===undefined;
+      more.textContent=more.hidden
+        ? 'All mentions shown'
+        : 'Load more · showing '+mentions.length+' of '+inventory.total;
+    }
     root.querySelectorAll('[data-resolve-mention]').forEach(b=>b.onclick=()=>resolveMention(b.dataset.resolveMention));
     root.querySelectorAll('[data-resolve-exact]').forEach(b=>b.onclick=()=>resolveExactMentions(b.dataset.resolveExact));
     root.querySelectorAll('[data-create-mention-person]').forEach(b=>b.onclick=()=>createPersonFromMention(b.dataset.createMentionPerson,b.dataset.mentionName));
@@ -211,6 +219,29 @@
     }
   }
 
+  async function loadMoreMentions(){
+    const inventory=state.mentionInventory;
+    if(!inventory || inventory.next_offset===null || inventory.next_offset===undefined)return;
+    try{
+      const page=await req(
+        '/api/identity/mentions?limit=100&offset='
+        +encodeURIComponent(inventory.next_offset)
+      );
+      state.identity.mentions=[
+        ...(state.identity.mentions||[]),
+        ...(page.mentions||[])
+      ];
+      state.mentionInventory={
+        ...page,
+        offset:0,
+        mentions:state.identity.mentions
+      };
+      renderMentions();
+    }catch(e){
+      $('status').textContent='Could not load more identity mentions: '+e.message;
+    }
+  }
+
   async function loadMoreRouting(){
     const id=state.selected,p=state.selectedRouting;
     if(!id||!p||p.next_offset===null||p.next_offset===undefined)return;
@@ -231,11 +262,15 @@
   async function refresh(){
     $('status').textContent='Loading Human Identity and routing overlay…';
     try{
-      const [identity,routing]=await Promise.all([
+      const [identity,mentions,routing]=await Promise.all([
         req('/api/identity/state'),
+        req('/api/identity/mentions?limit=100&offset=0')
+          .catch(e=>({ok:false,mentions:[],total:0,next_offset:null,error:e.message})),
         req('/api/ingest/people?limit=1&offset=0').catch(e=>({ok:false,summary:{},error:e.message}))
       ]);
+      identity.mentions=mentions.mentions||[];
       state.identity=identity;
+      state.mentionInventory=mentions;
       state.routing={summary:routing.summary||{}};
       if(state.selected&&!identity.people.some(x=>x.person_id===state.selected))state.selected=null;
       if(!state.selected&&identity.people.length)state.selected=identity.people[0].person_id;
@@ -286,11 +321,9 @@
     const select=document.querySelector('[data-group-person="'+CSS.escape(mentionId)+'"]');
     const personId=select?.value||'';
     if(!personId){$('status').textContent='Choose a canonical person for the exact-match group first.';return}
-    const group=(state.identity.mentions||[]).filter(m=>{
-      const seed=(state.identity.mentions||[]).find(x=>x.mention_id===mentionId);
-      return seed&&m.status==='unresolved'&&String(m.normalized_text||'')===String(seed.normalized_text||'');
-    });
-    if(!window.confirm('Resolve '+group.length+' exact occurrence(s) to '+personId+'? This matches only the same normalized mention text.'))return;
+    const seed=(state.identity.mentions||[]).find(x=>x.mention_id===mentionId);
+    const label=seed?.raw_text||'this exact mention';
+    if(!window.confirm('Resolve all unresolved exact occurrences of "'+label+'" to the selected canonical person? MSC will match only the same normalized mention text across the full Identity store, including occurrences not loaded on this page.'))return;
     try{
       const result=await req('/api/identity/mentions/'+encodeURIComponent(mentionId)+'/resolve-exact',{
         method:'POST',headers:{'Content-Type':'application/json'},
@@ -355,5 +388,5 @@
       await refresh();
     }catch(e){$('status').textContent='Review failed: '+e.message}
   }
-  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-alias').onclick=addAlias;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;$('routing-more').onclick=loadMoreRouting;refresh();
+  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-alias').onclick=addAlias;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;$('routing-more').onclick=loadMoreRouting;$('mentions-more').onclick=loadMoreMentions;refresh();
 })();

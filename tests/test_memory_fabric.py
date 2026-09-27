@@ -1,3 +1,5 @@
+import hashlib
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -62,11 +64,132 @@ class MemoryFabricTests(unittest.TestCase):
         after = self.memory.get(record["memory_id"])
         self.assertTrue(decay["ok"])
         self.assertEqual(after["content"], record["content"])
+        self.assertEqual(after["content_sha256"], record["content_sha256"])
+        self.assertEqual(
+            after["content_sha256"],
+            hashlib.sha256(record["content"].encode("utf-8")).hexdigest(),
+        )
         self.assertLess(after["salience"], record["salience"])
         archived = self.memory.archive(record["memory_id"])
         self.assertEqual(archived["status"], "archived")
         self.assertEqual(self.memory.get(record["memory_id"])["content"], record["content"])
         self.assertEqual(self.memory.recall(query="Stable fact")["count"], 0)
+
+    def test_health_verifies_content_hashes_and_detects_tampering(self):
+        record = self.memory.encode(
+            kind="semantic",
+            subject="Durable fact",
+            content="This exact content is protected by an integrity hash.",
+            source_kind="unit-test",
+            source_ref="fact:1",
+        )["memory"]
+        self.assertEqual(
+            record["content_sha256"],
+            hashlib.sha256(record["content"].encode("utf-8")).hexdigest(),
+        )
+
+        health = self.memory.health(deep=True)
+        self.assertTrue(health["ok"], health)
+        self.assertEqual(health["status"], "healthy")
+        self.assertEqual(health["missing_content_hashes"], 0)
+        self.assertEqual(health["content_hashes_verified"], 1)
+        self.assertEqual(health["content_hash_mismatches"], [])
+
+        with self.memory._connect() as con:
+            con.execute(
+                "UPDATE memories SET content=? WHERE memory_id=?",
+                ("tampered content", record["memory_id"]),
+            )
+
+        tampered = self.memory.health(deep=True)
+        self.assertFalse(tampered["ok"], tampered)
+        self.assertEqual(
+            tampered["content_hash_mismatches"],
+            [record["memory_id"]],
+        )
+
+    def test_verified_backup_preserves_memory_rows_and_integrity(self):
+        record = self.memory.encode(
+            kind="episodic",
+            subject="Backup event",
+            content="The backup must preserve this memory exactly.",
+            importance=0.9,
+            confidence=0.95,
+        )["memory"]
+        result = self.memory.backup(label="round durability")
+        self.assertTrue(result["ok"])
+        backup = result["backup"]
+        self.assertTrue(backup["verified"], backup)
+        self.assertEqual(backup["source_memory_count"], 1)
+        self.assertEqual(backup["backup_memory_count"], 1)
+        self.assertEqual(len(backup["sha256"]), 64)
+
+        backup_path = Path(backup["backup_path"])
+        metadata_path = Path(result["metadata_path"])
+        self.assertTrue(backup_path.is_file())
+        self.assertTrue(metadata_path.is_file())
+        self.assertEqual(
+            hashlib.sha256(backup_path.read_bytes()).hexdigest(),
+            backup["sha256"],
+        )
+        with sqlite3.connect(backup_path) as con:
+            row = con.execute(
+                "SELECT content,content_sha256 FROM memories WHERE memory_id=?",
+                (record["memory_id"],),
+            ).fetchone()
+            self.assertEqual(row[0], record["content"])
+            self.assertEqual(row[1], record["content_sha256"])
+            self.assertEqual(
+                con.execute("PRAGMA quick_check").fetchone()[0],
+                "ok",
+            )
+
+    def test_old_memory_database_is_migrated_and_hashes_backfilled(self):
+        with tempfile.TemporaryDirectory(prefix="msc-memory-old-") as td:
+            root = Path(td)
+            db = root / "memory.sqlite3"
+            with sqlite3.connect(db) as con:
+                con.executescript(
+                    """
+                    CREATE TABLE memories (
+                        memory_id TEXT PRIMARY KEY,
+                        kind TEXT NOT NULL,
+                        subject TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        tags_json TEXT NOT NULL,
+                        importance REAL NOT NULL,
+                        confidence REAL NOT NULL,
+                        salience REAL NOT NULL,
+                        status TEXT NOT NULL,
+                        source_kind TEXT,
+                        source_ref TEXT,
+                        person_ref TEXT,
+                        session_ref TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        last_accessed_at TEXT,
+                        access_count INTEGER NOT NULL DEFAULT 0
+                    );
+                    INSERT INTO memories VALUES(
+                        'legacy-memory','semantic','Legacy fact','Original legacy content',
+                        '[]',0.8,0.9,0.7,'active','legacy','legacy:1',NULL,NULL,
+                        '2026-01-01T00:00:00+00:00','2026-01-01T00:00:00+00:00',NULL,0
+                    );
+                    """
+                )
+
+            migrated = MemoryFabricStore(db)
+            record = migrated.get("legacy-memory")
+            self.assertIsNotNone(record)
+            self.assertEqual(
+                record["content_sha256"],
+                hashlib.sha256(
+                    b"Original legacy content"
+                ).hexdigest(),
+            )
+            health = migrated.health(deep=True)
+            self.assertTrue(health["ok"], health)
+            self.assertEqual(health["content_hashes_verified"], 1)
 
     def test_person_and_session_context_can_scope_recall(self):
         self.memory.encode(kind="working", subject="Person A context", content="Alpha context", person_ref="person-a", session_ref="session-1")

@@ -95,6 +95,12 @@ class IngestReviewApiTests(unittest.TestCase):
                         return json.load(response)
 
                 try:
+                    inventory = get("/api/ingest/inventory?limit=1&offset=0")
+                    assert inventory["ok"], inventory
+                    assert inventory["total"] == 1, inventory
+                    assert inventory["artifact_ids"] == ["art_api_growth"], inventory
+                    assert inventory["complete"] is True, inventory
+
                     reroute = post(
                         "/api/ingest/artifacts/art_api_growth/decision",
                         {

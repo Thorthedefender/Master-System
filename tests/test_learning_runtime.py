@@ -170,6 +170,70 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(incomplete["jobs_captured"], 0)
         self.assertEqual(len(incomplete["errors"]), 1)
 
+    def test_dead_letter_ingest_mutations_and_job_capture_do_not_reproject(self):
+        payload = {
+            "workflow": {
+                "work_state": "dead_letter",
+                "stage": "recycle_limit_reached",
+            },
+            "artifact": {
+                "id": "artifact-dead-letter",
+                "job_id": "job-dead-letter",
+            },
+        }
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            side_effect=AssertionError("dead-letter mutation must not fetch/reproject"),
+        ):
+            self.assertEqual(
+                server_runtime._capture_ingest_artifact_mutation(payload),
+                0,
+            )
+
+        job = {
+            "id": "job-mixed-workflow",
+            "source_name": "mixed.json",
+            "artifacts": [
+                {
+                    "id": "artifact-stopped",
+                    "relative_path": "stopped.json",
+                    "workflow": {
+                        "work_state": "dead_letter",
+                        "stage": "recycle_limit_reached",
+                    },
+                },
+                {
+                    "id": "artifact-active",
+                    "relative_path": "active.json",
+                    "status": "STAGED",
+                    "disposition": "AUTO_STAGE",
+                },
+            ],
+        }
+        with patch.object(
+            server_runtime,
+            "_learning_register_job",
+            return_value=1,
+        ) as register, patch.object(
+            server_runtime,
+            "_sync_ingest_workflow_projection",
+            return_value={"ok": True},
+        ), patch.object(
+            server_runtime.INGEST_PROJECTION_STORE,
+            "artifact_state",
+            return_value={
+                "core_projection_complete": True,
+                "retired": False,
+                "core_projection_status": {},
+            },
+        ):
+            outcome = server_runtime._learning_register_job_isolated(job)
+        self.assertEqual(outcome["registered"], 1)
+        self.assertEqual(register.call_count, 1)
+        projected = register.call_args.args[0]["artifacts"][0]
+        self.assertEqual(projected["id"], "artifact-active")
+
     def test_auto_stage_native_completion_closes_ingest_workflow(self):
         artifact = {
             "id": "artifact-auto-stage",

@@ -88,7 +88,8 @@ class MemoryFabricTests(unittest.TestCase):
             for item in state["events"]
             if item["event_type"] == "SIGNAL"
             and item["target"] == "relational_memory"
-            and item["payload"].get("kind") == "memory-encode"
+            and item["payload"].get("signal_kind") == "memory-encode"
+            and item["payload"].get("kind") == "relational"
         ]
         self.assertTrue(relation_events)
         self.assertGreater(activation["knowledge"], 0.0)

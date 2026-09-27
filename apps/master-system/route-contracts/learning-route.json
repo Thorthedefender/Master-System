@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.0.0",
-  "slice": "msc-multimodal-learning-v0.1",
+  "schema_version": "1.1.0",
+  "slice": "msc-multimodal-learning-v0.2",
   "route": "/master/learning",
   "title": "Learning Fabric Evidence Gateway",
   "status": "implemented",
@@ -16,21 +16,38 @@
     "client": "apps/master-system/web/assets/learning.js",
     "api_prefix": "/api/learning",
     "store": "services/learning/msc_learning_store.py",
-    "server": "server_runtime.py"
+    "server": "server_runtime.py",
+    "source_statuses": [
+      "registered",
+      "superseded",
+      "rejected"
+    ],
+    "context_source_status": "registered",
+    "ingest_capture_routes": [
+      "POST /api/ingest/upload",
+      "POST /api/ingest/scan",
+      "POST /api/ingest/folder-batches/<folder-batch-id>/finalize"
+    ]
   },
   "source_flow": [
     "Ingest preserves source bytes and emits modality/extraction metadata",
-    "Master registers ingest artifacts as Learning Fabric sources by reference",
-    "Extractors or models add candidate observations with provenance and confidence",
+    "Master registers standalone uploads, watched-drop scans, and finalized folder batches as Learning Fabric sources by reference",
+    "Ingest artifact lifecycle projects into Learning source lifecycle as registered, superseded, or rejected",
+    "Trusted package artifacts retire already-registered identical-byte stale ingest sources deterministically",
+    "Extractors or models add candidate observations with provenance and confidence only to active sources",
     "Human review approves, rejects, or retires candidate observations",
-    "Only approved observations are returned by Learning Context retrieval"
+    "Only approved observations whose source remains active are returned by Learning Context retrieval"
   ],
   "safety_boundary": [
     "Raw source bytes are not copied into the Learning Fabric database",
     "Model and extractor output is candidate evidence, not authoritative truth",
     "No automatic promotion into Human Identity, Medical, Memory, or generator state",
     "Approved retrieval context retains source provenance",
-    "Unknown multimodal semantics remain explicitly pending_model"
+    "Unknown multimodal semantics remain explicitly pending_model",
+    "Superseded Learning sources remain stored for provenance history but are excluded from retrieval context",
+    "A trusted same-SHA package winner may retire an older ingest source without deleting its prior observations or reviews",
+    "Re-sync order cannot reactivate a superseded ingest source because source status is projected from current ingest artifact state",
+    "New candidate observations can be created only against active registered sources in the owner UI"
   ],
   "known_gaps": [
     "No image/audio/video semantic model worker is connected yet",

@@ -104,7 +104,7 @@ def capability_registry():
         '/master/handoff-lab','/master/updates','/master/fabrics','/master/brain',
         '/master/memory','/master/world','/master/attention','/master/decision',
         '/master/homeostasis','/master/skills','/master/capabilities','/master/audit',
-        '/master/learning','/master/medical','/master/financial','/master/generators','/master/migrations','/master/remote','/master/notifications','/master/connector',
+        '/master/learning','/master/medical','/master/financial','/master/calendar','/master/generators','/master/migrations','/master/remote','/master/notifications','/master/connector',
     }
     base=WEB/'routes'/'master'
     rows=[]

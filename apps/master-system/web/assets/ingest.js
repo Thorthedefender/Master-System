@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
     mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
-    nativeSummary: {}, selectedJob: null, selectedArtifact: null, nativeProjection: null
+    nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null
   };
 
   function setStatus(text) { $('status').textContent = text; }
@@ -74,14 +74,15 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, adapters, ready, deliveries, identity, native] = await Promise.all([
+    const [summary, jobs, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
       request(`${API}/deliveries?limit=100`),
       request('/api/identity/state').catch(() => ({people:[]})),
-      request('/api/native-ingest/projections?limit=1').catch(() => ({summary:{}}))
+      request('/api/native-ingest/projections?limit=1').catch(() => ({summary:{}})),
+      request('/api/native-ingest/acceptance').catch(() => null)
     ]);
     state.summary = summary.queue || {};
     state.limits = summary.limits || {};
@@ -91,6 +92,7 @@
     state.deliveries = deliveries.deliveries || [];
     state.identityPeople = identity.people || [];
     state.nativeSummary = native.summary || {};
+    state.acceptance = acceptance;
     state.events = [];
     setMode('live');
     setStatus('Live: review, handoff, and node drill-down APIs connected.');
@@ -107,6 +109,7 @@
     state.ready = fixture.ready || [];
     state.identityPeople = [];
     state.nativeSummary = {};
+    state.acceptance = null;
     setMode('fixture');
     setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');
   }
@@ -215,6 +218,43 @@
     if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
     $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
+  }
+
+  function renderAcceptance() {
+    const report=state.acceptance;
+    const title=$('acceptance-title'),summary=$('acceptance-summary'),metrics=$('acceptance-metrics'),checks=$('acceptance-checks');
+    if(!title||!summary||!metrics||!checks)return;
+    if(!report){
+      title.textContent=state.mode==='live'?'Acceptance report unavailable':'Acceptance report requires live MSC';
+      summary.textContent=state.mode==='live'?'The intake reconciliation endpoint did not return a report.':'Fixture mode does not represent native Fabric completion.';
+      metrics.innerHTML='';
+      checks.innerHTML='<div class="notice">No acceptance data loaded.</div>';
+      return;
+    }
+    const status=String(report.status||'UNKNOWN');
+    const cls=status==='COMPLETE'||status==='EMPTY_READY'?'good':status==='OWNER_REVIEW'?'warn':'bad';
+    title.innerHTML=`<span class="${cls}">${esc(status.replaceAll('_',' '))}</span>`;
+    summary.textContent=report.success_definition||'';
+    const c=report.counts||{};
+    const cards=[
+      ['Ingest artifacts',c.ingest_artifacts],
+      ['Native complete',c.native_core_complete],
+      ['Native incomplete',c.native_core_incomplete],
+      ['Missing native',c.native_missing],
+      ['Routing review',c.review_required],
+      ['Learning review',c.learning_pending],
+      ['Identity review',c.identity_mentions_unresolved],
+      ['System review',c.system_definitions_pending]
+    ];
+    metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value??0)}</div></div>`).join('');
+    checks.innerHTML=(report.checks||[]).map(check=>{
+      const checkClass=check.status==='pass'?'good':check.status==='attention'?'warn':'bad';
+      const detail=Object.entries(check.detail||{}).map(([k,v])=>`${k}=${v}`).join(' · ');
+      return `<div class="item"><strong class="${checkClass}">${esc(check.name)} · ${esc(check.status)}</strong><span>${esc(detail)}</span></div>`;
+    }).join('')||'<div class="notice">No acceptance checks were returned.</div>';
+    if((report.counts?.external_handoffs_unconfigured||0)>0){
+      checks.innerHTML+=`<div class="item"><strong>Optional external adapters</strong><span>${esc(report.counts.external_handoffs_unconfigured)} approved external handoff(s) have no configured adapter. This does not block native MSC completion.</span></div>`;
+    }
   }
 
   function renderAdapters() {
@@ -513,7 +553,7 @@
     $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
   }
 
-  function renderAll() { renderCounts(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+  function renderAll() { renderCounts(); renderAcceptance(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
 
   async function pollScanTask(taskId) {
     try{

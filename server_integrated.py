@@ -139,6 +139,9 @@ def _update_status_payload() -> dict:
             "connector_continuity_verified": bool((continuity or {}).get("ok")),
             "active_devices_before": (continuity or {}).get("before_active"),
             "active_devices_after": (continuity or {}).get("after_active"),
+            "deployment_status": (deployment or {}).get("status"),
+            "deployment_failure_phase": (deployment or {}).get("failure_phase"),
+            "deployment_detail": (deployment or {}).get("detail"),
         },
         "safety": {
             "approval_ref": "deploy-approved",

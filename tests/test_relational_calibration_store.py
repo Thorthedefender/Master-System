@@ -580,6 +580,126 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
         self.assertEqual(reread["measurement_architecture"], "MSC-MUAC-0.2")
         self.assertEqual(reread["coordinates"][0]["coordinate_key"], "selection")
 
+    def test_measurement_cutover_is_versioned_and_never_rewrites_frozen_history(self):
+        legacy = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="eod",
+            as_of_time="2026-09-19T23:59:00-05:00",
+            measurement_architecture="MSC-MUAC-0.2",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "migration_frozen",
+                }
+            ],
+        )
+        cutover = self.store.register_measurement_cutover(
+            relation_id=self.relation_id,
+            from_architecture="MSC-MUAC-0.2",
+            to_architecture="MSC-MUAC-0.3_R6",
+            effective_at="2026-09-20T12:38:00-05:00",
+            source_horizon="2026-09-20T12:38:00-05:00",
+            reason="Install BehavioralSelection between willingness and formal selection.",
+            source_kind="migration_artifact",
+            source_ref="learning-thor:muac-r6-cutover",
+        )
+        self.assertFalse(cutover["historical_snapshots_rewritten"])
+        repeated = self.store.register_measurement_cutover(
+            relation_id=self.relation_id,
+            from_architecture="MSC-MUAC-0.2",
+            to_architecture="MSC-MUAC-0.3_R6",
+            effective_at="2026-09-20T12:38:00-05:00",
+            source_horizon="2026-09-20T12:38:00-05:00",
+            reason="Same cutover.",
+            source_kind="migration_artifact",
+            source_ref="learning-thor:muac-r6-cutover",
+        )
+        self.assertEqual(repeated["cutover_id"], cutover["cutover_id"])
+        self.assertTrue(repeated["deduplicated"])
+        reread = self.store.get_snapshot(legacy["snapshot_id"])
+        self.assertEqual(reread["measurement_architecture"], "MSC-MUAC-0.2")
+        self.assertEqual(reread["coordinates"][0]["coordinate_key"], "selection")
+
+    def test_formal_and_actor_resolved_enactment_state_are_evidence_hard(self):
+        with self.assertRaisesRegex(ValueError, "evidence-hard source"):
+            self.store.set_formal_state(
+                relation_id=self.relation_id,
+                domain="REL",
+                state_kind="formal_selection",
+                subject_scope="mutual",
+                state_value="ESTABLISHED",
+                evidence_status="EXPLICIT",
+                confidence=1.0,
+            )
+
+        event = self.event("formal")
+        established = self.store.set_formal_state(
+            relation_id=self.relation_id,
+            domain="R",
+            state_kind="enactment",
+            subject_scope="person-thor",
+            state_value="PRESENT",
+            evidence_status="EXPLICIT_SYMBOLIC_ACTION",
+            confidence=1.0,
+            source_event_id=event["event_id"],
+        )
+        not_established = self.store.set_formal_state(
+            relation_id=self.relation_id,
+            domain="R",
+            state_kind="enactment",
+            subject_scope="mutual",
+            state_value="NOT ESTABLISHED",
+            evidence_status="NOT_ESTABLISHED",
+            confidence=1.0,
+        )
+        self.assertEqual(established["state_value"], "PRESENT")
+        self.assertEqual(not_established["state_value"], "NOT ESTABLISHED")
+
+    def test_process_state_can_advance_without_formal_selection(self):
+        first = self.store.set_process_state(
+            relation_id=self.relation_id,
+            state_key="behavioral_partner_selection",
+            state_value="EMERGING / MATERIAL / C2 FRONTIER ACTIVE",
+            observability="observed",
+            confidence=0.75,
+            note="Observable voluntary partner-shaped agency.",
+        )
+        second = self.store.set_process_state(
+            relation_id=self.relation_id,
+            state_key="behavioral_partner_selection",
+            state_value="C2 ADVANCED / REL_BSEL4_INSTALLED",
+            observability="observed",
+            confidence=0.85,
+            note="Later architecture-compatible process state.",
+        )
+        formal = self.store.set_formal_state(
+            relation_id=self.relation_id,
+            domain="REL",
+            state_kind="formal_selection",
+            subject_scope="mutual",
+            state_value="NOT ESTABLISHED",
+            evidence_status="NOT_ESTABLISHED",
+            confidence=1.0,
+        )
+        self.assertEqual(first["version"], 1)
+        self.assertEqual(second["version"], 2)
+        self.assertEqual(formal["state_value"], "NOT ESTABLISHED")
+
+        state = self.store.state(self.relation_id)
+        active_process = {
+            item["state_key"]: item for item in state["process_states"]
+        }
+        self.assertEqual(
+            active_process["behavioral_partner_selection"]["state_value"],
+            "C2 ADVANCED / REL_BSEL4_INSTALLED",
+        )
+        self.assertEqual(len(state["formal_states"]), 1)
+
     def test_state_exposes_rc7_authority_invariants(self):
         state = self.store.state(self.relation_id)
         self.assertEqual(state["architecture"], ARCHITECTURE)

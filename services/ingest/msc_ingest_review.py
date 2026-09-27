@@ -133,6 +133,7 @@ class IngestReview:
         person_ref: Optional[str] = None,
         actor: str = "operator",
         note: str = "",
+        reconcile_parent: bool = True,
     ) -> dict[str, Any]:
         action = str(action or "").strip().upper()
         if action not in _ALLOWED_ACTIONS:
@@ -235,7 +236,8 @@ class IngestReview:
             event_type="ARTIFACT_REVIEW_DECISION",
             detail=detail,
         )
-        self.store.reconcile_job(artifact["job_id"])
+        if reconcile_parent:
+            self.store.reconcile_job(artifact["job_id"])
         return {
             **detail,
             "artifact_id": artifact_id,

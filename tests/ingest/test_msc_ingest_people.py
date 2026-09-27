@@ -91,6 +91,23 @@ class IngestPeopleTests(unittest.TestCase):
             self.assertTrue(limited["summary"]["inventory_truncated"])
             self.assertEqual(len(limited["artifact_ids"]), 2)
 
+            first_page = store.artifact_inventory(limit=2, offset=0)
+            self.assertEqual(first_page["total"], 3)
+            self.assertEqual(len(first_page["artifact_ids"]), 2)
+            self.assertEqual(first_page["next_offset"], 2)
+            self.assertFalse(first_page["complete"])
+            second_page = store.artifact_inventory(
+                limit=2,
+                offset=first_page["next_offset"],
+            )
+            self.assertEqual(len(second_page["artifact_ids"]), 1)
+            self.assertIsNone(second_page["next_offset"])
+            self.assertTrue(second_page["complete"])
+            self.assertEqual(
+                set(first_page["artifact_ids"] + second_page["artifact_ids"]),
+                {"art_people_a", "art_people_b", "art_people_c"},
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1636,6 +1636,16 @@ class H(cognitive.H):
                 return self.json(200, access)
             except KeyError:
                 return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+        if parsed.path == "/api/native-ingest/projections":
+            query = urllib.parse.parse_qs(parsed.query)
+            artifact_id = str((query.get("artifact_id") or [""])[0]).strip()
+            if artifact_id:
+                return self.json(200, INGEST_PROJECTION_STORE.artifact_state(artifact_id))
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_projection_limit"})
+            return self.json(200, INGEST_PROJECTION_STORE.state(limit=limit))
         if parsed.path == "/api/learning/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:

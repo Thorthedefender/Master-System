@@ -259,6 +259,37 @@ def _json_get(url: str, timeout: float = 4.0) -> tuple[int, dict]:
         return 0, {"ok": False, "error": "unavailable", "detail": str(exc)}
 
 
+def _json_post(
+    url: str,
+    payload: dict,
+    timeout: float = 4.0,
+) -> tuple[int, dict]:
+    data = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method="POST",
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "MSC-Master/ingest-workflow",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return int(response.status), json.loads(
+                response.read().decode("utf-8") or "{}"
+            )
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8") or "{}")
+        except Exception:
+            body = {"ok": False, "error": "http_error", "status": exc.code}
+        return int(exc.code), body
+    except Exception as exc:
+        return 0, {"ok": False, "error": "unavailable", "detail": str(exc)}
+
+
 def data_readiness() -> dict:
     """Describe whether MSC is empty because data is absent or because a service is broken."""
     master = cognitive.integrated.master
@@ -1985,6 +2016,90 @@ def _learning_register_job(job: dict) -> int:
     return registered
 
 
+def _sync_ingest_workflow_projection(
+    artifact: dict,
+    ledger: dict,
+) -> dict:
+    artifact_id = str(artifact.get("id") or "").strip()
+    if not artifact_id:
+        return {"ok": False, "error": "artifact_id_required"}
+
+    ingest_status = str(artifact.get("status") or "").strip().upper()
+    disposition = str(artifact.get("disposition") or "").strip().upper()
+    if ingest_status == "STAGED" and disposition in {
+        "REVIEW_REQUIRED",
+        "QUARANTINE",
+    }:
+        return {"ok": True, "skipped": "owner_review_controls_workflow"}
+
+    evidence = (
+        ledger.get("evidence")
+        if isinstance(ledger.get("evidence"), dict)
+        else {}
+    )
+    delta_hash = str(evidence.get("fingerprint") or "").strip() or None
+    if ingest_status in {"REJECTED", "SUPERSEDED"}:
+        stage = "retired"
+        work_state = "retired"
+        reason = "source artifact is terminal in ingest"
+        error = ""
+    elif ingest_status == "APPROVED":
+        if ledger.get("core_projection_complete"):
+            stage = "verified"
+            work_state = "completed"
+            reason = "native Evidence, Learning, and provenance Memory projections verified"
+            error = ""
+        else:
+            status = (
+                ledger.get("core_projection_status")
+                if isinstance(ledger.get("core_projection_status"), dict)
+                else {}
+            )
+            failed = {
+                destination: detail
+                for destination, detail in status.items()
+                if isinstance(detail, dict) and not detail.get("ok")
+            }
+            if failed:
+                stage = "projection_blocked"
+                work_state = "blocked"
+                reason = "one or more native core projections are incomplete"
+                error = json.dumps(failed, sort_keys=True, default=str)[:4000]
+            else:
+                stage = "native_projection"
+                work_state = "active"
+                reason = "native projection is still in progress"
+                error = ""
+    else:
+        stage = "native_projection"
+        work_state = "active"
+        reason = "native projection registered"
+        error = ""
+
+    base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    status, payload = _json_post(
+        base
+        + "/api/ingest/artifacts/"
+        + urllib.parse.quote(artifact_id, safe="")
+        + "/workflow",
+        {
+            "stage": stage,
+            "work_state": work_state,
+            "reason": reason,
+            "error": error,
+            "delta_hash": delta_hash,
+        },
+        timeout=2.0,
+    )
+    return {
+        "ok": status == 200 and bool(payload.get("ok")),
+        "status": status,
+        "stage": stage,
+        "work_state": work_state,
+        "response": payload,
+    }
+
+
 def _learning_register_job_isolated(job: dict) -> dict:
     """Project every artifact independently so one bad row cannot truncate a job."""
     artifacts = [
@@ -2001,6 +2116,19 @@ def _learning_register_job_isolated(job: dict) -> dict:
             registered += _learning_register_job(single)
             if artifact_id:
                 ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+                workflow_sync = _sync_ingest_workflow_projection(
+                    artifact,
+                    ledger,
+                )
+                if not workflow_sync.get("ok"):
+                    errors.append(
+                        {
+                            "artifact_id": artifact_id,
+                            "relative_path": artifact.get("relative_path"),
+                            "error": "ingest_workflow_sync_failed",
+                            "detail": workflow_sync,
+                        }
+                    )
                 if (
                     not ledger.get("core_projection_complete")
                     and not ledger.get("retired")
@@ -2083,7 +2211,7 @@ def _capture_ingest_artifact_mutation(payload: dict) -> int:
         return 0
     job = dict(detail["job"])
     job["artifacts"] = [artifact]
-    return _learning_register_job(job)
+    return _learning_register_job_isolated(job)["registered"]
 
 
 def _capture_ingest_artifact_mutation_async(payload: dict) -> None:
@@ -2124,7 +2252,7 @@ def _reproject_ingest_artifact(artifact_id: str) -> int:
         return 0
     projected = dict(job)
     projected["artifacts"] = [artifact]
-    return _learning_register_job(projected)
+    return _learning_register_job_isolated(projected)["registered"]
 
 
 def _reproject_ingest_updates(updated: list[dict]) -> dict:

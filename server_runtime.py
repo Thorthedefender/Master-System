@@ -1422,6 +1422,19 @@ def _learning_register_job(job: dict) -> int:
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
+        artifact = dict(artifact)
+        if str(artifact.get("effective_domain") or "").strip():
+            artifact["domain"] = str(artifact["effective_domain"]).strip().lower()
+        if str(artifact.get("effective_artifact_type") or "").strip():
+            artifact["artifact_type"] = str(
+                artifact["effective_artifact_type"]
+            ).strip()
+        if str(artifact.get("effective_route") or "").strip():
+            artifact["proposed_route"] = str(artifact["effective_route"]).strip()
+        if str(artifact.get("effective_person_ref") or "").strip():
+            artifact["person_ref"] = str(
+                artifact["effective_person_ref"]
+            ).strip()
         artifact_id = str(artifact.get("id") or "")
         if not artifact_id:
             continue

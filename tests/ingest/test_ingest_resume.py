@@ -136,6 +136,7 @@ class IngestResumeTests(unittest.TestCase):
                 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
                 import msc_ingest_node as n
+                from msc_ingest_delivery import IngestDelivery
                 from msc_ingest_review import IngestReview
 
                 source = pathlib.Path(n.DROP_DIR) / "person__alice__growth.json"
@@ -193,7 +194,7 @@ class IngestResumeTests(unittest.TestCase):
                 assert len(after_decisions) == 1, after_decisions
                 assert after_decisions[0]["decision_id"] == before_decisions[0]["decision_id"]
 
-                deliveries = n.DELIVERY.list_attempts(artifact_id=artifact_id, limit=20)
+                deliveries = IngestDelivery(n.STORE).list_attempts(artifact_id=artifact_id, limit=20)
                 assert any(item["status"] == "DELIVERED" for item in deliveries), deliveries
                 print("MSC_INGEST_DEDUPE_HANDOFF_RETRY_PASS")
                 '''

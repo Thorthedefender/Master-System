@@ -184,6 +184,7 @@ def _reanalyze_batch(
         raise ValueError("limit must be zero or greater")
     remaining = requested_limit if requested_limit > 0 else None
     updated = []
+    unchanged = []
     skipped = []
     errors = []
     attempted = 0
@@ -215,19 +216,21 @@ def _reanalyze_batch(
                     if isinstance(revised.get("metadata"), dict)
                     else {}
                 )
-                updated.append(
-                    {
-                        "artifact_id": artifact_id,
-                        "job_id": revised.get("job_id"),
-                        "relative_path": revised.get("relative_path"),
-                        "status": analysis.get("status")
-                        if isinstance(analysis, dict) else None,
-                        "review_candidate_text_extracted": bool(
-                            isinstance(analysis, dict)
-                            and analysis.get("review_candidate_text_extracted")
-                        ),
-                    }
-                )
+                item = {
+                    "artifact_id": artifact_id,
+                    "job_id": revised.get("job_id"),
+                    "relative_path": revised.get("relative_path"),
+                    "status": analysis.get("status")
+                    if isinstance(analysis, dict) else None,
+                    "review_candidate_text_extracted": bool(
+                        isinstance(analysis, dict)
+                        and analysis.get("review_candidate_text_extracted")
+                    ),
+                }
+                if revised.get("metadata_changed", True):
+                    updated.append(item)
+                else:
+                    unchanged.append(item)
             except Exception as exc:
                 errors.append(
                     {
@@ -331,6 +334,8 @@ def _reanalyze_batch(
         "attempted": attempted,
         "updated": updated,
         "updated_count": len(updated),
+        "unchanged": unchanged,
+        "unchanged_count": len(unchanged),
         "skipped": skipped,
         "errors": errors,
         "authoritative_semantic_promotion_performed": False,

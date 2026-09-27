@@ -46,6 +46,52 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertTrue(context["policy"]["source_provenance_included"])
         self.assertFalse(context["policy"]["raw_source_bytes_included"])
 
+    def test_superseded_source_is_preserved_but_excluded_from_context(self):
+        stale = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-stale",
+            modality="image",
+            person_id="person-example",
+            content_sha256="d" * 64,
+        )
+        observation = self.store.add_observation(
+            source_id=stale["source_id"],
+            feature_type="image.example",
+            value={"candidate": True},
+            confidence=0.8,
+            derivation_type="extracted",
+            extractor="test-image-model",
+        )
+        self.store.review_observation(
+            observation["observation_id"], "approved", "owner-admin", "accepted before provenance repair"
+        )
+        self.assertEqual(self.store.context(person_id="person-example")["count"], 1)
+
+        winner = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-trusted",
+            modality="image",
+            person_id="person-example",
+            content_sha256="d" * 64,
+        )
+        retired = self.store.supersede_sources_by_sha(
+            "d" * 64,
+            winner_source_ref="art-trusted",
+        )
+        self.assertEqual(retired, ["art-stale"])
+
+        state = self.store.state()
+        by_ref = {source["source_ref"]: source for source in state["sources"]}
+        self.assertEqual(by_ref["art-stale"]["status"], "superseded")
+        self.assertEqual(by_ref["art-trusted"]["status"], "registered")
+        self.assertEqual(state["summary"]["sources_registered"], 1)
+        self.assertEqual(state["summary"]["sources_superseded"], 1)
+        self.assertEqual(self.store.context(person_id="person-example")["count"], 0)
+        self.assertTrue(
+            self.store.context(person_id="person-example")["policy"]["active_sources_only"]
+        )
+        self.assertEqual(winner["status"], "registered")
+
     def test_source_registration_is_idempotent_by_kind_and_reference(self):
         first = self.store.register_source(
             source_kind="ingest_artifact",

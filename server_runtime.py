@@ -436,11 +436,71 @@ def ingest_acceptance_state() -> dict:
     system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
 
     ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
-    native_artifacts = int(native_summary.get("artifacts") or 0)
-    native_complete = int(native_summary.get("core_complete") or 0)
-    native_retired = int(native_summary.get("retired") or 0)
-    native_incomplete = int(native_summary.get("core_incomplete") or 0)
-    missing_native = max(0, ingest_artifacts - native_artifacts)
+    routing_ids = (
+        routing.get("artifact_ids")
+        if people_status == 200 and isinstance(routing.get("artifact_ids"), list)
+        else None
+    )
+    routing_inventory_truncated = bool(
+        routing_summary.get("inventory_truncated")
+    )
+    inventory_unverified = (
+        max(0, ingest_artifacts - len(routing_ids))
+        if routing_ids is not None
+        else 0
+    )
+    if routing_ids is not None:
+        coverage = INGEST_PROJECTION_STORE.coverage(routing_ids)
+        native_artifacts = int(coverage.get("evidence_present") or 0)
+        native_complete = int(coverage.get("core_complete") or 0)
+        native_retired = int(coverage.get("retired") or 0)
+        native_incomplete = int(coverage.get("core_incomplete") or 0)
+        missing_native = int(coverage.get("missing") or 0)
+        failure_counts: dict[tuple[str, str], int] = {}
+        for item in coverage.get("core_failures") or []:
+            if not isinstance(item, dict):
+                continue
+            key = (
+                str(item.get("destination") or ""),
+                str(item.get("status") or ""),
+            )
+            failure_counts[key] = failure_counts.get(key, 0) + 1
+        projection_failures = [
+            {
+                "destination": destination,
+                "status": status,
+                "count": count,
+            }
+            for (destination, status), count in sorted(failure_counts.items())
+        ]
+        core_failed = sum(failure_counts.values())
+    else:
+        # Compatibility fallback for older ingest services that do not yet
+        # expose an explicit artifact inventory.
+        native_artifacts = int(native_summary.get("artifacts") or 0)
+        native_complete = int(native_summary.get("core_complete") or 0)
+        native_retired = int(native_summary.get("retired") or 0)
+        native_incomplete = int(native_summary.get("core_incomplete") or 0)
+        missing_native = max(0, ingest_artifacts - native_artifacts)
+        core_failed = 0
+        projection_failures = []
+        for row in native_summary.get("by_destination") or []:
+            if not isinstance(row, dict):
+                continue
+            destination = str(row.get("destination") or "")
+            status = str(row.get("status") or "")
+            count = int(row.get("count") or 0)
+            if destination in {"evidence", "learning", "memory_provenance"} and status in {
+                "failed", "blocked", "analysis_failed"
+            }:
+                core_failed += count
+                projection_failures.append(
+                    {
+                        "destination": destination,
+                        "status": status,
+                        "count": count,
+                    }
+                )
 
     review_required = int(
         queue.get("artifacts_review_required")
@@ -449,26 +509,6 @@ def ingest_acceptance_state() -> dict:
     )
     quarantine = int(queue.get("artifacts_quarantine") or 0)
     failed_jobs = int(queue.get("jobs_failed") or 0)
-
-    core_failed = 0
-    projection_failures = []
-    for row in native_summary.get("by_destination") or []:
-        if not isinstance(row, dict):
-            continue
-        destination = str(row.get("destination") or "")
-        status = str(row.get("status") or "")
-        count = int(row.get("count") or 0)
-        if destination in {"evidence", "learning", "memory_provenance"} and status in {
-            "failed", "blocked", "analysis_failed"
-        }:
-            core_failed += count
-            projection_failures.append(
-                {
-                    "destination": destination,
-                    "status": status,
-                    "count": count,
-                }
-            )
 
     ingest_learning_pending = int(learning_summary.get("ingest_pending") or 0)
     ingest_training_waiting = int(
@@ -506,6 +546,8 @@ def ingest_acceptance_state() -> dict:
     blockers = []
     if not upstream_ok:
         blockers.append("ingest_service_unavailable")
+    if routing_inventory_truncated:
+        blockers.append("ingest_artifact_inventory_truncated")
     if failed_jobs:
         blockers.append("failed_ingest_jobs")
     if quarantine:
@@ -557,6 +599,9 @@ def ingest_acceptance_state() -> dict:
                 "retired": native_retired,
                 "core_incomplete": native_incomplete,
                 "missing_native": missing_native,
+                "id_reconciliation": routing_ids is not None,
+                "inventory_unverified": inventory_unverified,
+                "inventory_truncated": routing_inventory_truncated,
                 "core_projection_failures": core_failed,
             },
         },
@@ -617,6 +662,7 @@ def ingest_acceptance_state() -> dict:
             "native_retired": native_retired,
             "native_core_incomplete": native_incomplete,
             "native_missing": missing_native,
+            "inventory_unverified": inventory_unverified,
             "review_required": review_required,
             "quarantine": quarantine,
             "failed_jobs": failed_jobs,

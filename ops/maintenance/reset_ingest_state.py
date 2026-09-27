@@ -223,7 +223,6 @@ def apply_reset(plan: dict[str, Any]) -> dict[str, Any]:
     # fresh SQLite databases and runtime subdirectories beneath these.
     for path in (
         data_root / "ingest" / "data",
-        data_root / "ingest" / "staging",
         data_root / "receipt-sandbox",
     ):
         path.mkdir(parents=True, exist_ok=True)

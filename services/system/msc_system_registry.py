@@ -149,7 +149,7 @@ class SystemRegistry:
         )
         item["executable_endpoint"] = endpoint or None
         item["runtime_status"] = (
-            "running"
+            "endpoint_ready"
             if item["activation_status"] == "active" and endpoint
             else "active_definition"
             if item["activation_status"] == "active"

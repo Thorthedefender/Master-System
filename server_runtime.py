@@ -622,33 +622,40 @@ def _notify_ingest_job(job: dict, *, fallback_name: str = "Ingest item") -> bool
     return True
 
 
-def _notify_completed_scan_task_async(payload: dict) -> None:
+def _notify_completed_scan_task(payload: dict) -> int:
     task = payload.get("task") if isinstance(payload, dict) else None
     if not isinstance(task, dict) or str(task.get("status") or "").lower() != "completed":
-        return
+        return 0
     result = task.get("result")
     if not isinstance(result, dict):
-        return
+        return 0
 
+    notified = 0
+    for item in result.get("processed") or []:
+        if not isinstance(item, dict):
+            continue
+        job_id = str(item.get("job_id") or "")
+        if not job_id:
+            continue
+        status, detail = _json_get(
+            cognitive.integrated.INGEST_UPSTREAM
+            + "/api/ingest/jobs/"
+            + urllib.parse.quote(job_id, safe=""),
+            timeout=6.0,
+        )
+        if status == 200 and isinstance(detail.get("job"), dict):
+            if _notify_ingest_job(
+                detail["job"],
+                fallback_name=str(item.get("source") or "Ingest scan"),
+            ):
+                notified += 1
+    return notified
+
+
+def _notify_completed_scan_task_async(payload: dict) -> None:
     def worker() -> None:
         try:
-            for item in result.get("processed") or []:
-                if not isinstance(item, dict):
-                    continue
-                job_id = str(item.get("job_id") or "")
-                if not job_id:
-                    continue
-                status, detail = _json_get(
-                    cognitive.integrated.INGEST_UPSTREAM
-                    + "/api/ingest/jobs/"
-                    + urllib.parse.quote(job_id, safe=""),
-                    timeout=6.0,
-                )
-                if status == 200 and isinstance(detail.get("job"), dict):
-                    _notify_ingest_job(
-                        detail["job"],
-                        fallback_name=str(item.get("source") or "Ingest scan"),
-                    )
+            _notify_completed_scan_task(payload)
         except Exception as exc:
             print(f"[notification-fabric] completed scan notification failed: {exc}", flush=True)
 

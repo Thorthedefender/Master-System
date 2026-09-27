@@ -3313,7 +3313,15 @@ def learning_sync_ingest(
     attempted = 0
     registered = 0
     inspected = 0
-    errors = []
+    errors = [
+        {"stage": "reanalyze", **item}
+        for item in (
+            reanalysis.get("errors") or []
+            if isinstance(reanalysis, dict)
+            else []
+        )
+        if isinstance(item, dict)
+    ]
     pagination_complete = False
 
     for _page in range(1000):

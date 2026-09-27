@@ -26,6 +26,9 @@
     "mention_review_pageable": true,
     "selected_person_routing_pageable": true,
     "exact_global_routing_counts": true,
+    "routing_overlay_uses_effective_person": true,
+    "routing_overlay_uses_effective_destination": true,
+    "classification_provenance_preserved_separately": true,
     "manual_assertion_schema_fields_advanced_only": true
   },
   "interactions": [
@@ -35,7 +38,8 @@
     "resolve or reject ambiguous/unknown ingest mentions without deleting source evidence",
     "record and review identity assertions with append-only correction history",
     "declare person-to-person roles with explicit granular rights",
-    "inspect typed multi-person artifact relationships from ingest"
+    "inspect typed multi-person artifact relationships from ingest",
+    "inspect effective post-review destination/person routing while retaining the original classifier provenance"
   ],
   "data_boundary": [
     "Human Identity database is authoritative for canonical people, aliases, mentions, assertions, and relationship provenance",

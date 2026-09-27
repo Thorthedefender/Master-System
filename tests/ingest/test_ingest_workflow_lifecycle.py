@@ -368,12 +368,17 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         stale = self.store.record_projection_outbox_attempt(
             "job-workflow",
             generation=first["generation"],
-            ok=True,
+            ok=False,
+            error="stale generation must not stop current work",
+            failed_artifact_ids=["artifact-workflow"],
         )
         self.assertTrue(stale["acknowledgement_ignored"])
         self.assertEqual(stale["generation"], second["generation"])
         self.assertEqual(stale["status"], "pending")
         self.assertIsNone(stale["delivered_at"])
+        workflow = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertNotEqual(workflow["work_state"], "dead_letter")
+        self.assertNotEqual(workflow["stage"], "projection_handoff_stopped")
 
         delivered = self.store.record_projection_outbox_attempt(
             "job-workflow",

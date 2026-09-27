@@ -668,7 +668,7 @@ class LearningFabricStore:
         return item
 
     def context(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
-        limit = max(1, min(int(limit), 500))
+        limit = max(1, min(int(limit), 5000))
         sql = """
             SELECT o.*, s.source_kind, s.source_ref, s.person_id, s.modality,
                    s.content_sha256, s.authorization_scope

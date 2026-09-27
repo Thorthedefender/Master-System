@@ -2,31 +2,64 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Master System — Learning Fabric</title>
+<title>Master System — Learning</title>
 <link rel="stylesheet" href="/assets/master.css">
 <style>
-.metrics{grid-template-columns:repeat(7,1fr)}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.source-list,.observation-list,.context-list{display:grid;gap:8px}.source,.observation{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0b1320}.source strong,.source span,.source small,.observation strong,.observation span,.observation small{display:block}.source span,.source small,.observation span,.observation small{color:var(--muted)}.source small,.observation small{font-size:.76rem;margin-top:4px}.observation.pending{border-color:#695526}.observation.approved{border-color:#285c43}.observation.rejected,.observation.outdated{opacity:.65}.field{display:grid;gap:5px;margin-top:9px}.field input,.field textarea,.field select{background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px}.field textarea{min-height:84px}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.good{color:var(--good)}.warn{color:var(--warn)}@media(max-width:900px){.metrics{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}@media(max-width:560px){.metrics{grid-template-columns:1fr}}
+.metrics{grid-template-columns:repeat(4,1fr)}.review-list,.compact-list{display:grid;gap:9px}.review-card,.compact-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0b1320}.review-card.pending{border-color:#695526}.review-card strong,.review-card span,.review-card small,.compact-item strong,.compact-item span,.compact-item small{display:block}.review-card span,.review-card small,.compact-item span,.compact-item small{color:var(--muted)}.review-card span{white-space:pre-wrap;line-height:1.45;margin-top:6px;max-height:15rem;overflow:auto}.review-card small,.compact-item small{font-size:.76rem;margin-top:4px}.field{display:grid;gap:5px;margin-top:9px}.field input,.field textarea,.field select{background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px}.field textarea{min-height:96px}.fold{margin-top:14px;border:1px solid var(--line);border-radius:14px;background:#09121e}.fold>summary{cursor:pointer;padding:13px 14px;font-weight:700}.fold-body{padding:0 14px 14px}.good{color:var(--good)}.warn{color:var(--warn)}.queue-head{display:flex;justify-content:space-between;gap:12px;align-items:end}.queue-head p{margin:0;color:var(--muted)}@media(max-width:850px){.metrics{grid-template-columns:repeat(2,1fr)}.queue-head{display:block}}@media(max-width:520px){.metrics{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
-<main class="shell" data-route="/master/learning" data-role="provenance-first-learning-evidence-gateway">
-<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Learning Fabric · provenance-first evidence gateway</small></a><div class="pill" id="mode">CONNECTING</div></header>
-<nav class="mainnav"><a href="/master/dashboard">Dashboard</a><a href="/master/brain">Brain</a><a href="/master/memory">Memory</a><a href="/master/world">World</a><a href="/master/fabrics">Cognitive Fabrics</a><a class="active" href="/master/learning">Learning</a><a href="/master/ingest">Ingest</a><a href="/master/people">People</a><a href="/master/audit">Audit</a></nav>
-<section class="hero"><span class="label">Derived evidence before authority</span><h1>Learn from files without<br>pretending inference is truth.</h1><p>Ingest registers sources and creates candidate observations automatically. Your normal job here is to review meaning that actually needs human judgment—not manually type feature payloads.</p><div class="actions"><button class="btn primary" id="refresh">Refresh</button><button class="btn" id="sync-ingest">Repair ingest sync</button><a class="btn" href="/master/ingest">Ingest assets</a><a class="btn" href="/master/fabrics">Cognitive fabrics</a></div></section>
-<section class="grid metrics"><div class="card"><div class="label">Sources</div><div class="value" id="m-sources">—</div></div><div class="card"><div class="label">Observations</div><div class="value" id="m-observations">—</div></div><div class="card"><div class="label">Pending learning</div><div class="value warn" id="m-pending">—</div></div><div class="card"><div class="label">Approved learning</div><div class="value good" id="m-approved">—</div></div><div class="card"><div class="label">Training review</div><div class="value warn" id="m-training">—</div></div><div class="card"><div class="label">Confirmed systems</div><div class="value good" id="m-systems">—</div></div><div class="card"><div class="label">Reviews</div><div class="value" id="m-reviews">—</div></div></section>
-<section class="section two">
-<div class="card"><div class="label">Source registry</div><h2>Preserved ingest lineage</h2><p style="color:var(--muted)">Only provenance and extraction-status metadata is copied here. Raw source bytes remain in ingest storage.</p><div class="source-list" id="sources"></div></div>
-<div class="card"><div class="label">Automatic intake</div><h2>Ingest creates Learning candidates</h2><p style="color:var(--muted)">Source registration, deterministic extraction, and provenance happen automatically. Use the review queue below for normal work.</p><div class="notice good">No feature keys, JSON payloads, or source IDs are required for routine ingest learning.</div><details class="section"><summary>Advanced · add a manual candidate</summary><div class="field"><label>Source</label><select id="obs-source"></select></div><div class="field"><label>Feature type</label><input id="obs-feature" placeholder="voice.prosody.cadence"></div><div class="field"><label>Value · developer/debug input</label><textarea id="obs-value" placeholder="Plain text or structured JSON"></textarea></div><div class="field"><label>Derivation type</label><select id="obs-derivation"><option value="extracted">extracted</option><option value="observed">observed</option><option value="inferred">inferred</option><option value="documented">documented</option><option value="self_supplied">self supplied</option></select></div><div class="field"><label>Extractor / model</label><input id="obs-extractor" placeholder="manual-review or model-version"></div><div class="field"><label>Confidence 0–1</label><input id="obs-confidence" value="0.7"></div><div class="actions section"><button class="btn" id="add-observation" disabled>Add pending candidate</button></div></details></div>
+<main class="shell" data-route="/master/learning" data-role="owner-learning-review">
+<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Learning · review what matters</small></a><div class="pill" id="mode">CONNECTING</div></header>
+<nav class="mainnav"><a href="/master/dashboard">Dashboard</a><a href="/master/brain">Brain</a><a href="/master/memory">Memory</a><a href="/master/world">World</a><a class="active" href="/master/learning">Learning</a><a href="/master/ingest">Ingest</a><a href="/master/people">People</a><a href="/master/audit">Audit</a></nav>
+
+<section class="hero">
+<span class="label">Learning review</span>
+<h1>Review meaning.<br>Skip the plumbing.</h1>
+<p>Ingest extracts content and creates Learning candidates automatically. This page now prioritizes only decisions that need you; source lineage and training controls stay collapsed until you ask for them.</p>
+<div class="actions"><button class="btn primary" id="refresh">Refresh</button><button class="btn" id="sync-ingest">Repair ingest sync</button><a class="btn" href="/master/ingest">Open ingest</a></div>
 </section>
-<section class="section card"><div class="label">Review queue</div><h2>Meaning that needs your decision</h2><p style="color:var(--muted)" id="review-window">Loading pending candidates…</p><div class="observation-list" id="observations"></div><div class="actions section"><button class="btn" id="learning-more" hidden>Load more pending candidates</button></div></section>
-<section class="section card"><div class="label">Training curation</div><h2>Approved meaning awaiting dataset review</h2><p style="color:var(--muted)">These observations already passed Learning review. This second gate only decides whether they may enter a curated training dataset; it never starts model training.</p><p style="color:var(--muted)" id="training-window">Loading training candidates…</p><div class="observation-list" id="training-observations"></div><div class="actions section"><button class="btn" id="training-more" hidden>Load more training candidates</button></div></section>
-<section class="section card"><div class="label">System / Engine Registry</div><h2>Durable definitions discovered from ingest</h2><p style="color:var(--muted)">Parsed engine, generator, pipeline, runtime, build, and configuration artifacts enter as candidates. Approving the matching <code>system.definition_candidate</code> above confirms the registry entry; rejecting or marking it outdated updates the registry too. Source SHA/path/project and safe parsed structure remain attached.</p><div class="source-list" id="systems"><div class="notice">No system candidates loaded yet.</div></div></section>
-<section class="section two">
-<div class="card"><div class="label">Approved context</div><h2>What generators and assistants may retrieve</h2><div class="field"><label>Person · optional</label><select id="context-person"><option value="">All approved context</option></select></div><div class="actions section"><button class="btn" id="load-context">Load approved context</button></div><div class="context-list section" id="context"></div></div>
-<div class="card"><div class="label">Boundary</div><h2>Learning is not silent promotion</h2><div class="list"><div class="item"><strong>Source bytes</strong><span>Remain in ingest-owned storage; Learning Fabric stores references and metadata only.</span></div><div class="item"><strong>Model output</strong><span>Starts as a candidate observation, not an authoritative person fact or memory.</span></div><div class="item"><strong>Retrieval</strong><span>Only approved observations appear in Learning Context.</span></div><div class="item"><strong>Provenance Memory</strong><span>Factual ingest provenance is available to Brain retrieval without approving inferred meaning.</span></div><div class="item"><strong>Training</strong><span>Training examples have a second owner gate. Approval curates a dataset candidate only; it does not execute model training.</span></div><div class="item"><strong>System Registry</strong><span>Confirmed system definitions preserve parsed structure and source lineage; no code is executed from ingest.</span></div><div class="item"><strong>Specialist state</strong><span>Medical and other specialist authoritative stores remain isolated; ingest never opens their SQLite files directly.</span></div></div></div>
+
+<section class="grid metrics">
+<div class="card"><div class="label">Needs review</div><div class="value warn" id="m-pending">—</div></div>
+<div class="card"><div class="label">Approved</div><div class="value good" id="m-approved">—</div></div>
+<div class="card"><div class="label">Training review</div><div class="value" id="m-training">—</div></div>
+<div class="card"><div class="label">Sources</div><div class="value" id="m-sources">—</div></div>
 </section>
-<section class="section"><div class="notice" id="status">Loading Learning Fabric…</div></section>
-<footer>Source provenance preserved · candidate before authority · approved context only</footer>
+
+<section class="section card">
+<div class="queue-head"><div><div class="label">Needs your decision</div><h2>Learning review queue</h2></div><p id="review-window">Loading…</p></div>
+<div class="review-list section" id="observations"></div>
+<div class="actions section"><button class="btn" id="learning-more" hidden>Load more</button></div>
+</section>
+
+<details class="fold">
+<summary>Training curation <span class="warn" id="training-summary"></span></summary>
+<div class="fold-body"><p style="color:var(--muted)">This is dataset curation only. It does not start model training.</p><div class="review-list" id="training-observations"></div><div class="actions section"><button class="btn" id="training-more" hidden>Load more</button></div><p id="training-window" style="color:var(--muted)"></p></div>
+</details>
+
+<details class="fold">
+<summary>Approved context</summary>
+<div class="fold-body"><div class="field"><label>Person · optional</label><select id="context-person"><option value="">All approved context</option></select></div><div class="actions section"><button class="btn" id="load-context">Load approved context</button></div><div class="compact-list section" id="context"><div class="notice">Choose a scope and load context.</div></div></div>
+</details>
+
+<details class="fold">
+<summary>Source lineage</summary>
+<div class="fold-body"><p style="color:var(--muted)">Showing a compact recent window. Raw source bytes remain in ingest storage.</p><div class="compact-list" id="sources"></div></div>
+</details>
+
+<details class="fold">
+<summary>Detected systems</summary>
+<div class="fold-body"><div class="compact-list" id="systems"><div class="notice">No detected systems loaded.</div></div></div>
+</details>
+
+<details class="fold">
+<summary>Add a manual Learning note</summary>
+<div class="fold-body"><p style="color:var(--muted)">Normal manual entry is plain language. No feature keys or JSON are required.</p><div class="field"><label>Source</label><select id="obs-source"></select></div><div class="field"><label>What kind of note?</label><select id="obs-feature"><option value="artifact.document_text">Document knowledge</option><option value="procedure.note">Procedure / workflow</option><option value="relationship.note">Relationship context</option><option value="event.note">Event / outcome</option><option value="learning.note">General learning note</option></select></div><div class="field"><label>What should MSC learn?</label><textarea id="obs-value" placeholder="Write the information in plain language."></textarea></div><div class="field"><label>Confidence</label><input id="obs-confidence" type="number" min="0" max="1" step="0.05" value="0.8"></div><div class="actions section"><button class="btn" id="add-observation" disabled>Add review candidate</button></div></div>
+</details>
+
+<section class="section"><div class="notice" id="status">Loading Learning…</div></section>
+<footer>Source preserved · extraction automatic · semantic promotion reviewed · no JSON required for normal use</footer>
 </main>
 <script src="/assets/learning.js"></script>
 </body></html>

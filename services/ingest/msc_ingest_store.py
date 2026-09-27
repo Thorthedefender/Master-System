@@ -258,6 +258,41 @@ class IngestStore:
                 ),
             )
 
+    def replace_artifact_metadata(
+        self,
+        artifact_id: str,
+        metadata: dict[str, Any],
+        *,
+        note: str = "",
+    ) -> dict[str, Any]:
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT job_id FROM artifacts WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            c.execute(
+                "UPDATE artifacts SET metadata_json=?, updated_at=? WHERE id=?",
+                (json.dumps(metadata or {}, sort_keys=True), now, artifact_id),
+            )
+            job_id = str(row["job_id"])
+            updated = c.execute(
+                "SELECT * FROM artifacts WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+        self.event(
+            job_id=job_id,
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_METADATA_UPDATED",
+            detail={"note": note},
+        )
+        result = self._row(updated)
+        if result is None:
+            raise KeyError(artifact_id)
+        return result
+
     def supersede_unresolved_by_sha(
         self,
         sha256: str,

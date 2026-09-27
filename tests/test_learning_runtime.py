@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -110,6 +111,55 @@ class LearningRuntimeApiTests(unittest.TestCase):
         payload = json.loads(response.read().decode("utf-8") or "{}")
         conn.close()
         return response.status, payload
+
+    def test_auto_stage_native_completion_closes_ingest_workflow(self):
+        artifact = {
+            "id": "artifact-auto-stage",
+            "status": "STAGED",
+            "disposition": "AUTO_STAGE",
+        }
+        ledger = {
+            "evidence": {"fingerprint": "evidence-fingerprint"},
+            "core_projection_complete": True,
+            "core_projection_status": {},
+        }
+        with patch.object(
+            server_runtime,
+            "_json_post",
+            return_value=(200, {"ok": True}),
+        ) as post:
+            result = server_runtime._sync_ingest_workflow_projection(
+                artifact,
+                ledger,
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["stage"], "verified")
+        self.assertEqual(result["work_state"], "completed")
+        payload = post.call_args.args[1]
+        self.assertEqual(payload["stage"], "verified")
+        self.assertEqual(payload["work_state"], "completed")
+        self.assertIsNone(payload["delta_hash"])
+
+    def test_review_required_artifact_does_not_auto_close_workflow(self):
+        artifact = {
+            "id": "artifact-review",
+            "status": "STAGED",
+            "disposition": "REVIEW_REQUIRED",
+        }
+        with patch.object(server_runtime, "_json_post") as post:
+            result = server_runtime._sync_ingest_workflow_projection(
+                artifact,
+                {
+                    "evidence": {"fingerprint": "evidence-fingerprint"},
+                    "core_projection_complete": True,
+                },
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(
+            result["skipped"],
+            "owner_review_controls_workflow",
+        )
+        post.assert_not_called()
 
     def test_learning_candidate_review_and_context_api(self):
         status, source = self.request("POST", "/api/learning/sources", {

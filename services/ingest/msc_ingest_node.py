@@ -832,7 +832,20 @@ def process_source(
     source_project: Optional[str] = None,
 ) -> dict[str, Any]:
     stat_result = source.stat()
-    requested_project = str(source_project or "").strip()[:200] or None
+    explicit_project = str(source_project or "").strip()[:200] or None
+    logical_path = str(relative_path or "").replace("\\", "/").strip("/")
+    if "/" in logical_path:
+        inferred_project = logical_path.split("/", 1)[0].strip()[:200] or None
+    else:
+        source_label = source.name
+        for suffix in (".folder.zip", ".tar.gz", ".tar.bz2", ".tar.xz", ".zip"):
+            if source_label.lower().endswith(suffix):
+                source_label = source_label[:-len(suffix)]
+                break
+        else:
+            source_label = Path(source_label).stem
+        inferred_project = source_label.strip()[:200] or None
+    requested_project = explicit_project or inferred_project
     if not source.is_file():
         raise ValueError("source must be a regular file")
     source_signature = _source_signature(source)

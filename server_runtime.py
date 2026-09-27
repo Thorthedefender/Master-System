@@ -565,6 +565,49 @@ def _is_scan_task_route(route: str) -> bool:
     )
 
 
+def _is_ingest_artifact_mutation_route(route: str) -> bool:
+    parts = [part for part in str(route or "").strip("/").split("/") if part]
+    return (
+        len(parts) == 5
+        and parts[:3] == ["api", "ingest", "artifacts"]
+        and parts[4] in {"people", "approve", "reroute", "reject", "decision"}
+    )
+
+
+def _capture_ingest_artifact_mutation(payload: dict) -> int:
+    artifact = payload.get("artifact") if isinstance(payload, dict) else None
+    if not isinstance(artifact, dict):
+        return 0
+    job_id = str(artifact.get("job_id") or "").strip()
+    if not job_id:
+        return 0
+    status, detail = _json_get(
+        cognitive.integrated.INGEST_UPSTREAM
+        + "/api/ingest/jobs/"
+        + urllib.parse.quote(job_id, safe=""),
+        timeout=6.0,
+    )
+    if status != 200 or not isinstance(detail.get("job"), dict):
+        return 0
+    job = dict(detail["job"])
+    job["artifacts"] = [artifact]
+    return _learning_register_job(job)
+
+
+def _capture_ingest_artifact_mutation_async(payload: dict) -> None:
+    def worker() -> None:
+        try:
+            _capture_ingest_artifact_mutation(payload)
+        except Exception as exc:
+            print(f"[ingest-projection] artifact mutation capture failed: {exc}", flush=True)
+
+    threading.Thread(
+        target=worker,
+        name="msc-ingest-artifact-projection",
+        daemon=True,
+    ).start()
+
+
 def _capture_ingest_sources(route: str, payload: dict) -> int:
     """Project completed ingest jobs into Learning Fabric provenance."""
     registered = 0
@@ -1472,6 +1515,8 @@ class H(cognitive.H):
                         )
                     ):
                         _capture_ingest_sources_async(route, payload)
+                    elif self.command == "POST" and _is_ingest_artifact_mutation_route(route):
+                        _capture_ingest_artifact_mutation_async(payload)
                     elif self.command == "GET" and _is_scan_task_route(route):
                         _capture_completed_scan_task_async(payload)
             except Exception as exc:

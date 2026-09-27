@@ -858,6 +858,61 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(result["artifact_projection_failures"], 1)
         self.assertEqual(len(result["errors"]), 1)
 
+    def test_batch_reanalysis_reprojection_fetches_each_job_once(self):
+        original_get = server_runtime._json_get
+        original_project = server_runtime._learning_register_job_isolated
+        fetched = []
+        projected = []
+
+        def fake_get(url, timeout=4.0):
+            fetched.append(url)
+            return 200, {
+                "ok": True,
+                "job": {
+                    "id": "ing-reanalysis-batch",
+                    "artifacts": [
+                        {"id": "art-a", "job_id": "ing-reanalysis-batch"},
+                        {"id": "art-b", "job_id": "ing-reanalysis-batch"},
+                        {"id": "art-untouched", "job_id": "ing-reanalysis-batch"},
+                    ],
+                },
+            }
+
+        def fake_project(job):
+            projected.append([
+                artifact["id"]
+                for artifact in job.get("artifacts") or []
+            ])
+            return {
+                "attempted": len(job.get("artifacts") or []),
+                "registered": len(job.get("artifacts") or []),
+                "errors": [],
+            }
+
+        server_runtime._json_get = fake_get
+        server_runtime._learning_register_job_isolated = fake_project
+        try:
+            result = server_runtime._reproject_ingest_updates([
+                {
+                    "artifact_id": "art-a",
+                    "job_id": "ing-reanalysis-batch",
+                },
+                {
+                    "artifact_id": "art-b",
+                    "job_id": "ing-reanalysis-batch",
+                },
+            ])
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._learning_register_job_isolated = original_project
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["attempted"], 2)
+        self.assertEqual(result["projected"], 2)
+        self.assertEqual(result["jobs_fetched"], 1)
+        self.assertEqual(len(fetched), 1)
+        self.assertEqual(projected, [["art-a", "art-b"]])
+
     def test_isolated_ingest_projection_continues_after_middle_artifact_failure(self):
         job = {
             "id": "ing-isolated-failure",

@@ -635,15 +635,45 @@ class Handler(runtime.Handler):
             return
 
         if path == "/api/ingest/routing-options":
+            destinations = list(routing_options())
+            for adapter in DELIVERY.adapter_status():
+                if not isinstance(adapter, dict) or not adapter.get("enabled"):
+                    continue
+                prefixes = adapter.get("route_prefixes")
+                if not isinstance(prefixes, list):
+                    continue
+                system_prefix = next(
+                    (
+                        str(prefix or "").strip().strip("/")
+                        for prefix in prefixes
+                        if str(prefix or "").strip().strip("/").startswith("system/")
+                    ),
+                    "",
+                )
+                if not system_prefix:
+                    continue
+                destinations.append(
+                    {
+                        "destination": "system:" + str(adapter.get("adapter_id") or ""),
+                        "label": "System · " + str(
+                            adapter.get("title") or adapter.get("adapter_id") or "engine"
+                        ),
+                        "person_scoped": False,
+                        "system_adapter": True,
+                        "route_prefix": system_prefix,
+                        "configured": bool(adapter.get("configured")),
+                    }
+                )
             self._send(
                 HTTPStatus.OK,
                 {
                     "ok": True,
-                    "schema": "MSC-INGEST-ROUTING-OPTIONS-1.0",
-                    "destinations": routing_options(),
+                    "schema": "MSC-INGEST-ROUTING-OPTIONS-1.1",
+                    "destinations": destinations,
                     "policy": {
                         "owner_selects_destination_not_route_string": True,
                         "original_classification_preserved": True,
+                        "activated_system_routes_are_explicit": True,
                     },
                 },
             )
@@ -968,13 +998,45 @@ class Handler(runtime.Handler):
             destination = str(body.get("destination") or "").strip().lower()
             person_ref = body.get("person_ref")
             if destination:
-                REVIEW.decide_destination(
-                    artifact_id,
-                    destination=destination,
-                    person_ref=person_ref,
-                    actor=actor,
-                    note=note,
-                )
+                if destination.startswith("system:"):
+                    adapter_id = destination.split(":", 1)[1].strip()
+                    adapter = next(
+                        (
+                            item
+                            for item in DELIVERY.adapter_status()
+                            if str(item.get("adapter_id") or "") == adapter_id
+                            and bool(item.get("enabled"))
+                        ),
+                        None,
+                    )
+                    if not adapter:
+                        raise ValueError("selected system adapter is unavailable")
+                    route = next(
+                        (
+                            str(prefix or "").strip().strip("/")
+                            for prefix in (adapter.get("route_prefixes") or [])
+                            if str(prefix or "").strip().strip("/").startswith("system/")
+                        ),
+                        "",
+                    )
+                    if not route:
+                        raise ValueError("selected system adapter has no explicit system route")
+                    REVIEW.decide(
+                        artifact_id,
+                        action="REROUTE",
+                        route=route,
+                        person_ref=None,
+                        actor=actor,
+                        note=note,
+                    )
+                else:
+                    REVIEW.decide_destination(
+                        artifact_id,
+                        destination=destination,
+                        person_ref=person_ref,
+                        actor=actor,
+                        note=note,
+                    )
 
             artifact_type = str(body.get("artifact_type") or "").strip()
             if artifact_type:

@@ -12,6 +12,7 @@
     "api": [
       "GET /api/financial/state",
       "GET /api/financial/transactions",
+      "POST /api/financial/ingest-candidates/<id>/review",
       "POST /api/financial/institutions",
       "POST /api/financial/accounts",
       "POST /api/financial/transactions",

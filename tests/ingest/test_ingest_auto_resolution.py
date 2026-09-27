@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -72,7 +73,9 @@ class IngestAutoResolutionTests(unittest.TestCase):
                 summary={"authoritative_write_performed": False},
             )
 
-            result = auto_resolve_job(store, "ing_auto_test")
+            with patch.object(store, "reconcile_job", wraps=store.reconcile_job) as reconcile:
+                result = auto_resolve_job(store, "ing_auto_test")
+            self.assertEqual(reconcile.call_count, 1)
             self.assertEqual(result["approved"], ["art_auto_a"])
             self.assertEqual(result["delivered"], [])
             self.assertTrue(result["blocked"])

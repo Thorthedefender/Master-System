@@ -564,6 +564,26 @@ def ingest_acceptance_state() -> dict:
     identity_summary = identity.get("summary") if isinstance(identity.get("summary"), dict) else {}
     systems = SYSTEM_REGISTRY.state(limit=1)
     system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
+    native_candidate_states = {
+        "financial": FINANCIAL_STORE.state(),
+        "medical": MEDICAL_STORE.state(),
+        "calendar": CALENDAR_STORE.state(),
+        "relational": RELATIONAL_STORE.state(),
+    }
+    native_candidate_pending_by_domain = {
+        domain: int(
+            (
+                state.get("summary")
+                if isinstance(state.get("summary"), dict)
+                else {}
+            ).get("pending_ingest_candidates")
+            or 0
+        )
+        for domain, state in native_candidate_states.items()
+    }
+    native_candidate_pending = sum(
+        native_candidate_pending_by_domain.values()
+    )
 
     fallback_routing_ids = (
         routing.get("artifact_ids")
@@ -729,6 +749,8 @@ def ingest_acceptance_state() -> dict:
         attention.append("identity_mentions_unresolved")
     if system_pending:
         attention.append("system_definitions_pending_owner_review")
+    if native_candidate_pending:
+        attention.append("native_domain_candidates_pending_owner_review")
 
     if blockers:
         status = "BLOCKED"
@@ -843,6 +865,21 @@ def ingest_acceptance_state() -> dict:
                 "confirmed": int(system_summary.get("confirmed") or 0),
             },
         },
+        {
+            "name": "native_domain_review",
+            "status": "attention"
+            if native_candidate_pending
+            else "pass",
+            "detail": {
+                "pending_total": native_candidate_pending,
+                **{
+                    domain + "_pending": count
+                    for domain, count
+                    in native_candidate_pending_by_domain.items()
+                },
+                "authoritative_write_performed": False,
+            },
+        },
     ]
 
     return {
@@ -873,6 +910,10 @@ def ingest_acceptance_state() -> dict:
             "training_pending": ingest_training_pending,
             "identity_mentions_unresolved": unresolved_mentions,
             "system_definitions_pending": system_pending,
+            "native_domain_candidates_pending": native_candidate_pending,
+            "native_domain_candidates_pending_by_domain": (
+                native_candidate_pending_by_domain
+            ),
             "external_handoffs_ready": external_ready,
             "external_handoffs_unconfigured": external_unconfigured,
         },
@@ -886,8 +927,8 @@ def ingest_acceptance_state() -> dict:
             "Every non-retired ingest artifact has completed Evidence, Learning-source, "
             "and provenance-Memory projection and has left the active ingest workflow; "
             "no core projection silently failed or dead-lettered. Remaining owner "
-            "review is explicit, source-linked, and reported as review rather than "
-            "completion."
+            "review, including native domain candidates, is explicit, source-linked, "
+            "and reported as review rather than completion."
         ),
     }
 

@@ -120,9 +120,20 @@
       '<div class="compact-item"><strong>'+esc(sourceLabel(x))+'</strong><span>'+esc(words(x.modality))+' · '+esc(x.status||'registered')+'</span><small>'+esc(x.person_id||'unassigned')+'</small></div>'
     ).join('')||'<div class="notice">No Learning sources yet.</div>';
 
-    $('systems').innerHTML=state.systems.slice(0,12).map(x=>
-      '<div class="compact-item"><strong>'+esc(x.title||'Detected system')+'</strong><span>'+esc(words(x.system_kind))+' · '+esc(x.status||'candidate')+'</span><small>'+esc(x.relative_path||'')+'</small></div>'
-    ).join('')||'<div class="notice">No detected systems.</div>';
+    $('systems').innerHTML=state.systems.slice(0,25).map(x=>{
+      const review=x.status==='pending_owner_review'
+        ? '<div class="actions"><button class="btn primary" data-system-review="approve" data-system-id="'+esc(x.system_id)+'">Confirm</button><button class="btn" data-system-review="reject" data-system-id="'+esc(x.system_id)+'">Reject</button></div>'
+        : '';
+      const activation=x.status==='confirmed'
+        ? '<div class="actions"><button class="btn '+(x.activation_status==='active'?'':'primary')+'" data-system-activate="'+(x.activation_status==='active'?'off':'on')+'" data-system-id="'+esc(x.system_id)+'">'+(x.activation_status==='active'?'Deactivate':'Activate')+'</button><button class="btn" data-system-detail="'+esc(x.system_id)+'">View definition</button></div>'
+        : '<div class="actions"><button class="btn" data-system-detail="'+esc(x.system_id)+'">View definition</button></div>';
+      const runtime=x.runtime_status==='running'
+        ? 'running'
+        : x.activation_status==='active'
+        ? 'active definition · no executable endpoint'
+        : 'inactive';
+      return '<div class="compact-item"><strong>'+esc(x.title||'Detected system')+'</strong><span>'+esc(words(x.system_kind))+' · '+esc(x.status||'candidate')+' · '+esc(runtime)+'</span><small>'+esc(x.relative_path||'')+'</small>'+review+activation+'<div class="notice" data-system-detail-box="'+esc(x.system_id)+'" hidden></div></div>';
+    }).join('')||'<div class="notice">No detected systems.</div>';
 
     const activeSources=state.sources.filter(x=>(x.status||'registered')==='registered');
     $('obs-source').innerHTML=activeSources.slice(0,100).map(x=>
@@ -132,6 +143,9 @@
 
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
     document.querySelectorAll('[data-training-review]').forEach(b=>b.onclick=()=>reviewTraining(b.dataset.id,b.dataset.trainingReview));
+    document.querySelectorAll('[data-system-review]').forEach(b=>b.onclick=()=>reviewSystem(b.dataset.systemId,b.dataset.systemReview));
+    document.querySelectorAll('[data-system-activate]').forEach(b=>b.onclick=()=>activateSystem(b.dataset.systemId,b.dataset.systemActivate==='on'));
+    document.querySelectorAll('[data-system-detail]').forEach(b=>b.onclick=()=>showSystemDetail(b.dataset.systemDetail));
   }
 
   async function refresh(){
@@ -163,6 +177,45 @@
       $('mode').textContent='ERROR';
       $('status').textContent='Learning unavailable: '+e.message;
     }
+  }
+
+  async function reviewSystem(id,action){
+    try{
+      await post('/api/systems/'+encodeURIComponent(id)+'/review',{
+        action,
+        reviewer:'owner-admin',
+        note:'Owner decision from detected systems review'
+      });
+      $('status').textContent='System '+(action==='approve'?'confirmed':'rejected')+'.';
+      await refresh();
+    }catch(e){$('status').textContent='System review failed: '+e.message}
+  }
+  async function activateSystem(id,active){
+    try{
+      const result=await post('/api/systems/'+encodeURIComponent(id)+'/activation',{
+        active,
+        targets:active?['ingest','cognitive_fabrics']:[],
+        actor:'owner-admin',
+        note:active?'Owner activated detected system':'Owner deactivated detected system'
+      });
+      const ingest=(result.integrations||[]).find(x=>x.target==='ingest');
+      $('status').textContent=active
+        ? 'System activated · '+(ingest?.status||'registered with MSC')+'.'
+        : 'System deactivated.';
+      await refresh();
+    }catch(e){$('status').textContent='System activation failed: '+e.message}
+  }
+  async function showSystemDetail(id){
+    const box=document.querySelector('[data-system-detail-box="'+CSS.escape(id)+'"]');
+    if(!box)return;
+    try{
+      const result=await req('/api/systems/'+encodeURIComponent(id));
+      const x=result.system||{};
+      const def=x.definition||{};
+      const values=def.safe_scalar_values||{};
+      box.hidden=false;
+      box.innerHTML='<strong>Definition</strong><span>Runtime: '+esc(x.runtime_status||'inactive')+' · targets: '+esc((x.activation_targets||[]).join(', ')||'none')+'</span><span>Signals: '+esc((def.system_signals||[]).join(', ')||'—')+'</span><span>Dependencies: '+esc((def.dependencies||[]).join(', ')||'—')+'</span><span>Endpoint: '+esc(x.executable_endpoint||'none discovered')+'</span><small>'+esc(Object.entries(values).slice(0,12).map(([k,v])=>words(k)+': '+String(v)).join(' · '))+'</small>';
+    }catch(e){box.hidden=false;box.textContent='Could not load definition: '+e.message}
   }
 
   async function syncIngest(){

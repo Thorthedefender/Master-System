@@ -8,12 +8,14 @@ from pathlib import Path
 
 import server_runtime
 from services.learning.msc_learning_store import LearningFabricStore
+from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 
 
 class LearningRuntimeApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.original_store = server_runtime.LEARNING_STORE
+        cls.original_projection_store = server_runtime.INGEST_PROJECTION_STORE
         cls.temp = tempfile.TemporaryDirectory()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -24,6 +26,9 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.LEARNING_STORE = LearningFabricStore(
             Path(self.temp.name) / f"{self._testMethodName}.sqlite3"
         )
+        server_runtime.INGEST_PROJECTION_STORE = IngestProjectionStore(
+            Path(self.temp.name) / f"{self._testMethodName}-projections.sqlite3"
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -31,6 +36,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=3)
         server_runtime.LEARNING_STORE = cls.original_store
+        server_runtime.INGEST_PROJECTION_STORE = cls.original_projection_store
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):
@@ -88,6 +94,66 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["schema"], "MSC-LEARNING-FABRIC-1.0")
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
+
+    def test_ingest_projection_endpoint_reports_native_destinations(self):
+        job = {
+            "id": "ing-native-runtime",
+            "source_name": "engine-config.json",
+            "source_sha256": "e" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-native-runtime",
+                "job_id": "ing-native-runtime",
+                "relative_path": "engines/dialogue-engine/config.json",
+                "sha256": "f" * 64,
+                "media_type": "application/json",
+                "domain": "knowledge",
+                "artifact_type": "engine_configuration",
+                "person_ref": None,
+                "people": [{
+                    "person_ref": "thor",
+                    "relationship_role": "author",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                }],
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/engine-config",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "application/json",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                    }
+                },
+            }],
+        }
+        registered = server_runtime._learning_register_job(job)
+        self.assertEqual(registered, 1)
+
+        status, ledger = self.request(
+            "GET",
+            "/api/native-ingest/projections?artifact_id=art-native-runtime",
+        )
+        self.assertEqual(status, 200)
+        destinations = {
+            item["destination"]: item["status"]
+            for item in ledger["projections"]
+        }
+        self.assertEqual(destinations["evidence"], "stored")
+        self.assertEqual(destinations["learning"], "source_registered")
+        self.assertEqual(destinations["project_context"], "linked")
+        self.assertEqual(destinations["identity_context"], "linked")
+        self.assertEqual(
+            destinations["system_registry"],
+            "pending_content_analysis",
+        )
+        self.assertTrue(ledger["core_projection_complete"])
 
     def test_completed_async_scan_task_notifies_review_outcomes(self):
         review_job = {

@@ -2370,6 +2370,109 @@ class H(cognitive.H):
             return True
         return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
 
+    def _financial_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _financial_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_financial_mutation"})
+
+    def _financial_post(self, route: str) -> None:
+        if not self._financial_mutation_allowed():
+            return self._financial_denied()
+        try:
+            body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            if route == "/api/financial/institutions":
+                item = FINANCIAL_STORE.create_institution(
+                    body.get("name"),
+                    body.get("institution_type") or "financial_institution",
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "institution": item})
+            if route == "/api/financial/accounts":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = FINANCIAL_STORE.create_account(
+                    person_id=person_id,
+                    name=body.get("name"),
+                    account_type=body.get("account_type"),
+                    currency=body.get("currency"),
+                    institution_id=body.get("institution_id"),
+                    external_ref=body.get("external_ref"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "account": item})
+            if route == "/api/financial/transactions":
+                account_id = str(body.get("account_id") or "").strip()
+                account = FINANCIAL_STORE.get_account(account_id)
+                self._require_identity_person(account["person_id"])
+                item = FINANCIAL_STORE.add_transaction(
+                    account_id=account_id,
+                    occurred_at=body.get("occurred_at"),
+                    posted_at=body.get("posted_at"),
+                    amount_minor=body.get("amount_minor"),
+                    currency=body.get("currency"),
+                    description=body.get("description"),
+                    merchant_id=body.get("merchant_id"),
+                    category_id=body.get("category_id"),
+                    transaction_type=body.get("transaction_type") or "other",
+                    status=body.get("status") or "posted",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    confidence=float(body.get("confidence", 1.0)),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    supersedes_id=body.get("supersedes_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "transaction": item})
+            if route == "/api/financial/balances":
+                account_id = str(body.get("account_id") or "").strip()
+                account = FINANCIAL_STORE.get_account(account_id)
+                self._require_identity_person(account["person_id"])
+                item = FINANCIAL_STORE.add_balance_snapshot(
+                    account_id=account_id,
+                    balance_minor=body.get("balance_minor"),
+                    available_minor=body.get("available_minor"),
+                    currency=body.get("currency"),
+                    observed_at=body.get("observed_at"),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "balance": item})
+            if route == "/api/financial/obligations":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = FINANCIAL_STORE.add_obligation(
+                    person_id=person_id,
+                    account_id=body.get("account_id"),
+                    payee=body.get("payee"),
+                    obligation_type=body.get("obligation_type") or "other",
+                    amount_minor=body.get("amount_minor"),
+                    currency=body.get("currency"),
+                    cadence=body.get("cadence"),
+                    next_due_at=body.get("next_due_at"),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "obligation": item})
+            return self.json(404, {"ok": False, "error": "financial_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "financial_identity_or_entity_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_financial_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "financial_runtime_error", "detail": str(exc)})
+
     def _generation_denied(self) -> None:
         self.json(403, {"ok": False, "error": "owner_admin_device_required_for_generation_mutation"})
 
@@ -2760,6 +2863,38 @@ class H(cognitive.H):
             return self.json(200, LEARNING_STORE.context(person_id=person_id, limit=limit))
         if parsed.path == "/api/medical/state":
             return self.json(200, MEDICAL_STORE.state())
+        if parsed.path == "/api/financial/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip() or None
+            if person_id:
+                try:
+                    self._require_identity_person(person_id)
+                except KeyError:
+                    return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_financial_limit"})
+            return self.json(200, FINANCIAL_STORE.state(person_id=person_id, limit=limit))
+        if parsed.path == "/api/financial/transactions":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip() or None
+            account_id = str((query.get("account_id") or [""])[0]).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_financial_limit"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "transactions": FINANCIAL_STORE.list_transactions(
+                        person_id=person_id,
+                        account_id=account_id,
+                        limit=limit,
+                    ),
+                },
+            )
         if parsed.path == "/api/generation/providers":
             return self.json(200, generation_provider_registry().state())
         if parsed.path == "/api/generation/state":
@@ -2839,6 +2974,8 @@ class H(cognitive.H):
             return self._learning_post(route)
         if route.startswith("/api/medical/"):
             return self._medical_post(route)
+        if route.startswith("/api/financial/"):
+            return self._financial_post(route)
         if route.startswith("/api/generation/"):
             return self._generation_post(route)
         if route.startswith("/api/migrations/"):

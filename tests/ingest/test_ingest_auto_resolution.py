@@ -76,6 +76,8 @@ class IngestAutoResolutionTests(unittest.TestCase):
             self.assertEqual(result["approved"], ["art_auto_a"])
             self.assertEqual(result["delivered"], [])
             self.assertTrue(result["blocked"])
+            self.assertEqual(result["handoff"]["status"], "BLOCKED")
+            self.assertEqual(result["handoff"]["blocked_count"], 1)
 
             artifact = IngestReview(store, reconcile_existing=False).get_artifact("art_auto_a")
             self.assertEqual(artifact["status"], "APPROVED")
@@ -84,6 +86,8 @@ class IngestAutoResolutionTests(unittest.TestCase):
             job = store.get_job("ing_auto_test")
             self.assertEqual(job["status"], "APPROVED")
             self.assertEqual(job["disposition"], "APPROVED_FOR_DOWNSTREAM_IMPORT")
+            self.assertEqual(job["summary"]["handoff"]["status"], "BLOCKED")
+            self.assertEqual(job["summary"]["handoff"]["delivered_count"], 0)
 
     def test_review_required_is_left_for_owner(self):
         with tempfile.TemporaryDirectory(prefix="msc-auto-") as td:

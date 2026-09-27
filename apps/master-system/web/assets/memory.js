@@ -16,6 +16,7 @@
     provenance:'Source, lineage, origin and confidence context.'
   };
   let state=null;
+  let identityPeople=[];
   let selected=new Set();
   let drawerMemory=null;
 
@@ -57,6 +58,26 @@
     $('links').innerHTML=(links||[]).length?(links||[]).slice(0,20).map(link=>`<div class="link"><strong>${esc(link.relation)}</strong><span>${esc(link.source_id.slice(0,8))} → ${esc(link.target_id.slice(0,8))}</span><b>${Number(link.weight||0).toFixed(2)}</b></div>`).join(''):'<div class="notice">No explicit memory relationships yet.</div>';
   }
 
+  function populateMemoryPeople(){
+    const select=$('encode-person');if(!select)return;
+    const current=select.value;
+    select.innerHTML='<option value="">Unassigned / general</option>'
+      +identityPeople.map(person=>
+        '<option value="'+esc(person.person_id)+'">'
+        +esc(person.display_name||person.person_id)
+        +'</option>'
+      ).join('');
+    if(current&&identityPeople.some(person=>person.person_id===current)){
+      select.value=current;
+    }
+  }
+
+  function selectedRecallKinds(){
+    return Array.from(document.querySelectorAll('[data-recall-kind]:checked'))
+      .map(input=>input.dataset.recallKind)
+      .filter(Boolean);
+  }
+
   function renderState(data){
     state=data;
     const s=data.summary||{}, by=s.by_kind||{};
@@ -74,7 +95,13 @@
   async function refresh({quiet=false}={}){
     if(!quiet)$('message').textContent='Refreshing Memory Fabric…';
     try{
-      renderState(await req('/api/memory/state?limit=60'));
+      const [memory,identity]=await Promise.all([
+        req('/api/memory/state?limit=60'),
+        req('/api/identity/state').catch(()=>({people:[]}))
+      ]);
+      identityPeople=identity.people||[];
+      renderState(memory);
+      populateMemoryPeople();
       try{renderHealth(await req('/api/memory/health'));}catch(_){renderHealth({ok:false,status:'failed'});}
       if(!quiet)$('message').textContent=`Memory Fabric online · ${state.summary.active} active records · content is hash-protected and never deleted by decay.`;
     }catch(error){
@@ -136,7 +163,25 @@
   $('recall-submit').onclick=async()=>{
     const query=$('recall-query').value.trim(); if(!query){$('recall-result').innerHTML='<div class="notice">Enter a recall query.</div>';return;}
     $('recall-result').innerHTML='<div class="notice">Searching differentiated memory…</div>';
-    try{const result=await post('/api/memory/recall',{query,kinds:$('recall-kinds').value,limit:Number($('recall-limit').value)||10});$('recall-result').innerHTML=result.items.length?result.items.map(item=>memoryCard(item,{score:true})).join(''):`<div class="notice">No active memories matched. Retrieval confidence ${pct(result.retrieval_confidence)}.</div>`;bindMemoryCards($('recall-result'));await refresh({quiet:true});}catch(error){$('recall-result').innerHTML=`<div class="notice">Recall failed: ${esc(error.message)}</div>`;}
+    try{
+      const kinds=selectedRecallKinds();
+      if(!kinds.length){
+        $('recall-result').innerHTML='<div class="notice">Choose at least one memory category.</div>';
+        return;
+      }
+      const result=await post('/api/memory/recall',{
+        query,
+        kinds,
+        limit:Number($('recall-limit').value)||10
+      });
+      $('recall-result').innerHTML=result.items.length
+        ?result.items.map(item=>memoryCard(item,{score:true})).join('')
+        :`<div class="notice">No active memories matched. Retrieval confidence ${pct(result.retrieval_confidence)}.</div>`;
+      bindMemoryCards($('recall-result'));
+      await refresh({quiet:true});
+    }catch(error){
+      $('recall-result').innerHTML=`<div class="notice">Recall failed: ${esc(error.message)}</div>`;
+    }
   };
   $('consolidate').onclick=async()=>{
     if(selected.size<2){$('message').textContent='Select at least two active memories to consolidate.';return;}

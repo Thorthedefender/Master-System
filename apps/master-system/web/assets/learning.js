@@ -74,7 +74,9 @@
       const trainingActions=trainingOnly && x.review_state==='approved' && x.training_status==='pending'
         ? '<div class="actions"><button class="btn primary" data-training-review="approved" data-id="'+esc(x.observation_id)+'">Approve for training dataset</button><button class="btn" data-training-review="rejected" data-id="'+esc(x.observation_id)+'">Reject for training</button></div>'
         : '';
-      return `<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><small class="${esc(presentation.tone)}">${esc(presentation.badge)}</small><span>${esc(presentation.preview)}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · learning ${esc(x.review_state)}</small>${training}<small class="mono">${esc(x.source_id)}</small>${learningActions}${trainingActions}</div>`;
+      const source=(state.sources||[]).find(item=>item.source_id===x.source_id);
+      const sourceLabel=source?.source_name||source?.source_ref||'ingest source';
+      return `<div class="observation ${esc(x.review_state)}"><strong>${esc(String(x.feature_type||'learning candidate').replaceAll('.',' · ').replaceAll('_',' '))}</strong><small class="${esc(presentation.tone)}">${esc(presentation.badge)}</small><span>${esc(presentation.preview)}</span><small>${esc(String(x.derivation_type||'derived').replaceAll('_',' '))} · confidence ${esc(x.confidence)} · ${esc(String(x.review_state||'').replaceAll('_',' '))}</small>${training}<small>source · ${esc(sourceLabel)}</small>${learningActions}${trainingActions}</div>`;
     };
     $('observations').innerHTML=state.observations.length
       ? state.observations.map(x=>renderObservation(x)).join('')

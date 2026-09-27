@@ -3419,6 +3419,30 @@ def _system_registry_activation(
                 else payload,
             }
         )
+        world = cognitive.integrated.WORLD_STORE.observe(
+            kind="system",
+            name=str(item.get("title") or item.get("system_id")),
+            state={
+                "system_id": item.get("system_id"),
+                "system_kind": item.get("system_kind"),
+                "activation_status": "inactive",
+                "activation_targets": [],
+                "source_project": item.get("source_project"),
+                "relative_path": item.get("relative_path"),
+                "runtime_status": "inactive",
+            },
+            confidence=1.0,
+            salience=0.72,
+            source_kind="system_registry",
+            source_ref=str(item.get("system_id") or ""),
+            entity_id="system-registry:" + str(item.get("system_id") or ""),
+        )
+        integrations.append({
+            "target": "cognitive_fabrics",
+            "status": "deactivated",
+            "entity_id": (world.get("entity") or {}).get("entity_id")
+            if isinstance(world, dict) else None,
+        })
     if active and "cognitive_fabrics" in item.get("activation_targets", []):
         cognitive.integrated.FABRIC_STORE.pulse(
             "system-registry",

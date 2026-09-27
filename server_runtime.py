@@ -982,6 +982,22 @@ def _learning_register_job(job: dict) -> int:
                     "source_project": job.get("source_project"),
                 },
             }
+        classifier_person_ref = str(artifact.get("person_ref") or "").strip()
+        if classifier_person_ref:
+            classifier_key = (classifier_person_ref, "subject")
+            if classifier_key not in mention_inputs:
+                mention_inputs[classifier_key] = {
+                    "raw_text": classifier_person_ref,
+                    "relationship_role": "subject",
+                    "confidence": float(artifact.get("confidence") or 0.5),
+                    "provenance": {
+                        "origin": "classifier_person_ref",
+                        "artifact_id": artifact_id,
+                        "relative_path": artifact.get("relative_path"),
+                        "source_project": job.get("source_project"),
+                    },
+                }
+
         for item in people_links:
             if not isinstance(item, dict):
                 continue

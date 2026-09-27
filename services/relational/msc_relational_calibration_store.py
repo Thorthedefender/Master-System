@@ -748,7 +748,7 @@ class RelationalCalibrationStore:
             c.execute(
                 """
                 INSERT INTO runtime_transactions VALUES(
-                    ?,?,?,?,?,?,'prepare',?,?,NULL,NULL,NULL,?,?
+                    ?,?,?,?,?,?,?,'prepare',?,?,NULL,NULL,NULL,?,?
                 )
                 """,
                 (
@@ -756,16 +756,12 @@ class RelationalCalibrationStore:
                     _clean(runtime_snapshot_id, 500),
                     _clean(model_epoch, 200) or "epoch-1",
                     _clean(architecture_version, 200) or ARCHITECTURE,
-                    key, _clean(pre_snapshot_id, 300) or None, ts, ts,
+                    mode, key, _clean(pre_snapshot_id, 300) or None, ts, ts,
                 ),
             )
             self._audit(
                 c, relation_id, "TRANSACTION_PREPARED", "transaction", tx_id,
                 actor=actor, payload={"mode": mode, "event_id": event_id},
-            )
-            c.execute(
-                "UPDATE runtime_transactions SET mode=? WHERE transaction_id=?",
-                (mode, tx_id),
             )
             row = c.execute(
                 "SELECT * FROM runtime_transactions WHERE transaction_id=?", (tx_id,)
@@ -974,7 +970,7 @@ class RelationalCalibrationStore:
             c.execute(
                 """
                 INSERT INTO action_observations VALUES(
-                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
                 )
                 """,
                 (
@@ -1242,7 +1238,7 @@ class RelationalCalibrationStore:
             c.execute(
                 """
                 INSERT INTO calibration_decisions VALUES(
-                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
                 )
                 """,
                 (
@@ -1387,7 +1383,7 @@ class RelationalCalibrationStore:
             c.execute(
                 """
                 INSERT INTO forecasts VALUES(
-                    ?,?,?,?,?,?,?,?,?,?,'open',1,NULL,NULL,NULL,?
+                    ?,?,?,?,?,?,?,?,?,'open',1,NULL,NULL,NULL,?
                 )
                 """,
                 (
@@ -1466,7 +1462,7 @@ class RelationalCalibrationStore:
         exposure_id = "rel-exposure-" + uuid.uuid4().hex
         with self.connect() as c:
             c.execute(
-                "INSERT INTO exposure_log VALUES(?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO exposure_log VALUES(?,?,?,?,?,?,?,?,?,?)",
                 (
                     exposure_id, relation_id, _clean(output_kind, 120),
                     _clean(output_ref, 1000), _clean(state, 80).lower(),

@@ -2047,11 +2047,12 @@ class H(cognitive.H):
                 if (
                     not sep
                     or not mention_id
-                    or action not in {"resolve", "reject"}
+                    or action not in {"resolve", "reject", "create"}
                 ):
                     return self.json(404, {"ok": False, "error": "identity_route_not_found"})
                 if self._person_auth_required() and device_role != "owner_admin":
                     return self._identity_denied("owner_admin_device_required_for_mention_resolution")
+                created_person = None
                 if action == "resolve":
                     mention = IDENTITY_STORE.resolve_mention(
                         mention_id,
@@ -2059,6 +2060,28 @@ class H(cognitive.H):
                         actor=actor or body.get("actor") or "owner-admin",
                         note=body.get("note") or "",
                     )
+                elif action == "create":
+                    created = IDENTITY_STORE.create_person_from_mention(
+                        mention_id,
+                        actor=actor or body.get("actor") or "owner-admin",
+                        display_name=body.get("display_name"),
+                        relationship_role=body.get("relationship_role") or "household_member",
+                        authority_mode=body.get("authority_mode") or "self_controlled",
+                        person_id=body.get("person_id"),
+                        note=body.get("note") or "",
+                    )
+                    mention = created.get("mention") or {}
+                    created_person = created.get("person")
+                    created_id = str(
+                        ((created_person or {}).get("person") or {}).get("person_id") or ""
+                    )
+                    created_name = str(
+                        ((created_person or {}).get("person") or {}).get("display_name") or ""
+                    )
+                    if created_name:
+                        _reproject_identity_reference_async(created_name)
+                    if created_id:
+                        _reproject_identity_reference_async(created_id)
                 else:
                     mention = IDENTITY_STORE.reject_mention(
                         mention_id,
@@ -2081,6 +2104,7 @@ class H(cognitive.H):
                     {
                         "ok": True,
                         "mention": mention,
+                        "person": created_person,
                         "ingest_reprojection_scheduled": bool(source_ref),
                     },
                 )

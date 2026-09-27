@@ -417,17 +417,23 @@ def _learning_register_job(job: dict) -> int:
     return registered
 
 
-def _learning_capture_route(route: str) -> bool:
+def _ingest_job_response_route(route: str) -> bool:
     route = str(route or "").rstrip("/") or "/"
-    if route in {"/api/ingest/upload", "/api/ingest/scan"}:
+    if route == "/api/ingest/upload":
         return True
     parts = [part for part in route.split("/") if part]
-    if (
+    return (
         len(parts) == 5
         and parts[:3] == ["api", "ingest", "folder-batches"]
         and parts[4] == "finalize"
-    ):
+    )
+
+
+def _learning_capture_route(route: str) -> bool:
+    route = str(route or "").rstrip("/") or "/"
+    if route == "/api/ingest/scan" or _ingest_job_response_route(route):
         return True
+    parts = [part for part in route.split("/") if part]
     return len(parts) == 4 and parts[:3] == ["api", "ingest", "scan-tasks"]
 
 
@@ -1226,7 +1232,7 @@ class H(cognitive.H):
         if self.command != "POST" or not (200 <= int(status) < 300):
             return
         route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-        if route != "/api/ingest/upload" or "json" not in str(content_type or "application/json").lower():
+        if not _ingest_job_response_route(route) or "json" not in str(content_type or "application/json").lower():
             return
         try:
             payload = json.loads(raw.decode("utf-8"))

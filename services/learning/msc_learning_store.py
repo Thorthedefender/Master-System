@@ -256,6 +256,19 @@ class LearningFabricStore:
             ).fetchall()
         return [self._observation_row(row) or {} for row in rows]
 
+    def approved_observation_ids(self) -> list[str]:
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT o.observation_id
+                FROM observations o
+                JOIN sources s ON s.source_id=o.source_id
+                WHERE o.review_state='approved' AND s.status='registered'
+                ORDER BY o.observation_id ASC
+                """
+            ).fetchall()
+        return [str(row["observation_id"]) for row in rows]
+
     def set_source_status(
         self,
         source_kind: str,

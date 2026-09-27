@@ -185,6 +185,8 @@ class LearningRuntimeApiTests(unittest.TestCase):
 
         learning = server_runtime.LEARNING_STORE.state()
         self.assertEqual(learning["summary"]["pending"], 2)
+        self.assertEqual(learning["summary"]["training_candidates"], 2)
+        self.assertEqual(learning["summary"]["training_waiting"], 2)
         feature_types = {
             item["feature_type"]
             for item in learning["observations"]
@@ -193,6 +195,35 @@ class LearningRuntimeApiTests(unittest.TestCase):
             feature_types,
             {"artifact.content_structure", "system.definition_candidate"},
         )
+
+        target = next(
+            item for item in learning["observations"]
+            if item["feature_type"] == "system.definition_candidate"
+        )
+        status, reviewed = self.request(
+            "POST",
+            f"/api/learning/observations/{target['observation_id']}/review",
+            {
+                "action": "approved",
+                "reviewer": "owner-admin",
+                "note": "system candidate verified",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(reviewed["observation"]["review_state"], "approved")
+
+        status, training = self.request(
+            "POST",
+            f"/api/learning/observations/{target['observation_id']}/training-review",
+            {
+                "action": "approved",
+                "reviewer": "owner-admin",
+                "note": "curate as future training example",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(training["training_candidate"]["status"], "approved")
+        self.assertFalse(training["training_execution_performed"])
 
         recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
             query="engine config Learning Thor",

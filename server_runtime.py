@@ -1552,6 +1552,8 @@ def _learning_register_job(job: dict) -> int:
     unresolved_identity_mentions = 0
     resolved_identity_ids: set[str] = set()
     memory_provenance_stored = 0
+    memory_extracted_content_stored = 0
+    world_entities_stored = 0
     system_candidates_registered = 0
     native_domain_candidates_registered = 0
     for artifact in job.get("artifacts") or []:
@@ -1581,6 +1583,16 @@ def _learning_register_job(job: dict) -> int:
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
         package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+        content_analysis = (
+            metadata.get("content_analysis")
+            if isinstance(metadata.get("content_analysis"), dict)
+            else {}
+        )
+        extracted_person_candidates = (
+            content_analysis.get("person_candidates")
+            if isinstance(content_analysis.get("person_candidates"), list)
+            else []
+        )
 
         people_are_curated = isinstance(artifact.get("people"), list)
         people_links = artifact.get("people") if people_are_curated else []
@@ -1606,6 +1618,11 @@ def _learning_register_job(job: dict) -> int:
             str(value or "").strip()
             for value in metadata_related
             if str(value or "").strip()
+        })
+        extracted_mention_refs = sorted({
+            str(item.get("raw_text") or "").strip()
+            for item in extracted_person_candidates
+            if isinstance(item, dict) and str(item.get("raw_text") or "").strip()
         })
 
         # Once the owner has edited the first-class people relationship list,
@@ -1639,6 +1656,34 @@ def _learning_register_job(job: dict) -> int:
                     "source_project": job.get("source_project"),
                 },
             }
+        for item in extracted_person_candidates:
+            if not isinstance(item, dict):
+                continue
+            value = str(item.get("raw_text") or "").strip()
+            if not value:
+                continue
+            role = str(item.get("relationship_role") or "mentioned").strip().lower()
+            if role not in {
+                "subject", "participant", "sender", "recipient", "mentioned",
+                "depicted", "author", "related", "uploader", "role_reference",
+            }:
+                role = "mentioned"
+            mention_inputs[(value, role)] = {
+                "raw_text": value,
+                "relationship_role": role,
+                "confidence": max(
+                    0.0,
+                    min(1.0, float(item.get("confidence", 0.72))),
+                ),
+                "provenance": {
+                    "origin": "structured_content_extraction",
+                    "artifact_id": artifact_id,
+                    "relative_path": artifact.get("relative_path"),
+                    "source_project": job.get("source_project"),
+                    "source_path": str(item.get("source_path") or "")[:500],
+                },
+            }
+
         classifier_person_ref = str(
             (
                 artifact.get("classification_person_ref")
@@ -1649,6 +1694,7 @@ def _learning_register_job(job: dict) -> int:
         ).strip()
         source_raw_mentions = sorted({
             *raw_mention_refs,
+            *extracted_mention_refs,
             *([classifier_person_ref] if classifier_person_ref else []),
         })
         if classifier_person_ref:
@@ -1772,11 +1818,6 @@ def _learning_register_job(job: dict) -> int:
             else {}
         )
         projection_fingerprint = str(evidence_row.get("fingerprint") or "")
-        content_analysis = (
-            metadata.get("content_analysis")
-            if isinstance(metadata.get("content_analysis"), dict)
-            else {}
-        )
         try:
             domain_candidate = _project_native_domain_candidate(
                 job,
@@ -1886,6 +1927,222 @@ def _learning_register_job(job: dict) -> int:
             else "rejected" if ingest_status == "REJECTED"
             else "registered"
         )
+
+        document_candidate = (
+            content_analysis.get("document_candidate")
+            if isinstance(content_analysis.get("document_candidate"), dict)
+            else {}
+        )
+        extracted_text = str(document_candidate.get("text") or "").strip()
+        if source_status == "registered" and extracted_text:
+            try:
+                existing_content = cognitive.integrated.MEMORY_STORE.by_source_refs(
+                    source_kind="ingest_artifact_content",
+                    source_refs=[artifact_id],
+                    include_archived=False,
+                    limit=20,
+                )
+                exact = next(
+                    (
+                        row for row in existing_content
+                        if str(row.get("content") or "") == extracted_text
+                    ),
+                    None,
+                )
+                if exact is None:
+                    for row in existing_content:
+                        memory_id = str(row.get("memory_id") or "").strip()
+                        if memory_id:
+                            cognitive.integrated.MEMORY_STORE.archive(memory_id)
+                    encoded = cognitive.integrated.MEMORY_STORE.encode(
+                        kind="semantic",
+                        subject=(
+                            "Extracted source: "
+                            + str(artifact.get("relative_path") or artifact_id)
+                        ),
+                        content=extracted_text,
+                        tags=[
+                            "ingest",
+                            "extracted",
+                            "source-content",
+                            "non-authoritative",
+                            str(job.get("source_project") or ""),
+                            str(artifact.get("domain") or ""),
+                            str(artifact.get("artifact_type") or ""),
+                        ],
+                        importance=0.68,
+                        confidence=0.99,
+                        source_kind="ingest_artifact_content",
+                        source_ref=artifact_id,
+                        person_ref=canonical_primary_person_id,
+                    )
+                    exact = encoded.get("memory")
+                if isinstance(exact, dict):
+                    memory_extracted_content_stored += 1
+                    INGEST_PROJECTION_STORE.record_projection(
+                        artifact_id,
+                        "memory_extracted_content",
+                        "stored",
+                        fingerprint=(
+                            projection_fingerprint
+                            or ("memory-content:" + artifact_id)
+                        ),
+                        detail={
+                            "memory_id": exact.get("memory_id"),
+                            "source_text_extracted": True,
+                            "semantic_claims_promoted": False,
+                            "owner_review_required_for_semantic_promotion": True,
+                        },
+                    )
+            except Exception as exc:
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    "memory_extracted_content",
+                    "failed",
+                    fingerprint=(
+                        projection_fingerprint
+                        or ("memory-content:" + artifact_id)
+                    ),
+                    detail={
+                        "error": str(exc),
+                        "semantic_claims_promoted": False,
+                    },
+                )
+                print(
+                    f"[memory-fabric] extracted ingest content failed "
+                    f"artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
+        try:
+            world_state = {
+                "artifact_id": artifact_id,
+                "job_id": job_id or artifact.get("job_id"),
+                "source_project": job.get("source_project"),
+                "relative_path": artifact.get("relative_path"),
+                "sha256": artifact.get("sha256"),
+                "media_type": artifact.get("media_type"),
+                "domain": artifact.get("domain"),
+                "artifact_type": artifact.get("artifact_type"),
+                "ingest_status": ingest_status or None,
+                "disposition": artifact.get("disposition"),
+                "canonical_person_ids": canonical_person_ids,
+                "unresolved_person_mentions": [
+                    str(item.get("raw_text") or "")
+                    for item in identity_mentions
+                    if isinstance(item, dict)
+                    and str(item.get("status") or "") == "unresolved"
+                    and str(item.get("raw_text") or "")
+                ][:100],
+                "extraction": {
+                    "status": content_analysis.get("status"),
+                    "format": content_analysis.get("format"),
+                    "parser": content_analysis.get("parser"),
+                    "text_available": bool(extracted_text),
+                    "text_truncated": bool(document_candidate.get("truncated")),
+                },
+            }
+            if extracted_text:
+                world_state["extracted_text"] = extracted_text[:5000]
+            world_result = cognitive.integrated.WORLD_STORE.observe(
+                kind="source_artifact",
+                name=str(artifact.get("relative_path") or artifact_id),
+                state=world_state,
+                confidence=1.0,
+                salience=0.62,
+                source_kind="ingest_artifact",
+                source_ref=artifact_id,
+                entity_id="ingest-artifact:" + artifact_id,
+            )
+            world_entity = (
+                world_result.get("entity")
+                if isinstance(world_result, dict)
+                and isinstance(world_result.get("entity"), dict)
+                else {}
+            )
+            world_entity_id = str(world_entity.get("entity_id") or "")
+            linked_people = 0
+            if world_entity_id:
+                for person_id in canonical_person_ids:
+                    try:
+                        person_detail = IDENTITY_STORE.get_person(person_id)
+                        person_row = (
+                            person_detail.get("person")
+                            if isinstance(person_detail, dict)
+                            and isinstance(person_detail.get("person"), dict)
+                            else {}
+                        )
+                        display_name = str(
+                            person_row.get("display_name") or person_id
+                        )
+                        person_world = cognitive.integrated.WORLD_STORE.observe(
+                            kind="person",
+                            name=display_name,
+                            state={
+                                "person_id": person_id,
+                                "identity_status": person_row.get("status") or "active",
+                            },
+                            confidence=1.0,
+                            salience=0.72,
+                            source_kind="human_identity",
+                            source_ref=person_id,
+                            entity_id="identity-person:" + person_id,
+                        )
+                        person_entity = (
+                            person_world.get("entity")
+                            if isinstance(person_world, dict)
+                            and isinstance(person_world.get("entity"), dict)
+                            else {}
+                        )
+                        person_entity_id = str(person_entity.get("entity_id") or "")
+                        if person_entity_id:
+                            cognitive.integrated.WORLD_STORE.relate(
+                                source_id=world_entity_id,
+                                predicate="references_person",
+                                target_id=person_entity_id,
+                                confidence=1.0,
+                                evidence=(
+                                    "Resolved Human Identity reference from ingest artifact "
+                                    + artifact_id
+                                ),
+                            )
+                            linked_people += 1
+                    except Exception as exc:
+                        print(
+                            f"[world-model] person link failed artifact={artifact_id} "
+                            f"person={person_id}: {exc}",
+                            flush=True,
+                        )
+            world_entities_stored += 1
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "world_observation",
+                "stored",
+                fingerprint=projection_fingerprint or ("world:" + artifact_id),
+                detail={
+                    "entity_id": world_entity_id,
+                    "kind": "source_artifact",
+                    "resolved_people_linked": linked_people,
+                    "source_text_embedded": bool(extracted_text),
+                    "semantic_claims_promoted": False,
+                },
+            )
+        except Exception as exc:
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "world_observation",
+                "failed",
+                fingerprint=projection_fingerprint or ("world:" + artifact_id),
+                detail={
+                    "error": str(exc),
+                    "semantic_claims_promoted": False,
+                },
+            )
+            print(
+                f"[world-model] ingest observation failed artifact={artifact_id}: {exc}",
+                flush=True,
+            )
+
         try:
             source = LEARNING_STORE.register_source(
                 source_kind="ingest_artifact",
@@ -2134,6 +2391,8 @@ def _learning_register_job(job: dict) -> int:
             "artifact_count": artifact_count,
             "learning_registered": registered,
             "memory_provenance_stored": memory_provenance_stored,
+            "memory_extracted_content_stored": memory_extracted_content_stored,
+            "world_entities_stored": world_entities_stored,
             "identity_mentions": identity_mention_count,
             "unresolved_identity_mentions": unresolved_identity_mentions,
             "resolved_identity_people": len(resolved_identity_ids),

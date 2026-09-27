@@ -20,6 +20,7 @@ _ROUTING_DESTINATIONS = {
     "calibration": {"label": "Calibration review", "person_scoped": False, "candidate": True},
     "growth": {"label": "Growth / learning", "person_scoped": True},
     "multimodal": {"label": "Media analysis", "person_scoped": True},
+    "archive": {"label": "Project archive", "person_scoped": False},
     "unclassified": {"label": "Needs classification", "person_scoped": False},
 }
 
@@ -43,6 +44,8 @@ def route_for_destination(
         return "review/unclassified"
     if destination == "calibration":
         return "calibration/candidates"
+    if destination == "archive":
+        return "archive/project"
     suffix = person_ref or "unassigned"
     if _ROUTING_DESTINATIONS[destination].get("candidate"):
         return f"{destination}/candidates/{suffix}"

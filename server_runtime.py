@@ -359,6 +359,192 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
         return 502, {"ok": False, "error": "connector_admin_unavailable", "detail": str(exc)}
 
 
+def _project_learning_observation_to_memory(observation: dict) -> dict:
+    """Project reviewed Learning evidence into durable provenance memory exactly once."""
+    observation_id = str(observation.get("observation_id") or "").strip()
+    if not observation_id:
+        return {"ok": False, "error": "learning_observation_id_missing"}
+    try:
+        source = LEARNING_STORE.get_source(str(observation.get("source_id") or ""))
+        if str(observation.get("review_state") or "").lower() != "approved":
+            return _retire_learning_observation_memory(
+                observation_id,
+                reason=f"Learning review state is {observation.get('review_state')}",
+            )
+        if str(source.get("status") or "").lower() != "registered":
+            return _retire_learning_observation_memory(
+                observation_id,
+                reason=f"Learning source state is {source.get('status')}",
+            )
+
+        raw_value = json.dumps(
+            observation.get("value"),
+            ensure_ascii=False,
+            sort_keys=True,
+            default=str,
+        )
+        value_truncated = len(raw_value) > 18000
+        value_snapshot = raw_value[:18000]
+        payload = {
+            "learning_observation_id": observation_id,
+            "learning_source_id": source.get("source_id"),
+            "feature_type": observation.get("feature_type"),
+            "value_snapshot": value_snapshot,
+            "value_truncated": value_truncated,
+            "derivation_type": observation.get("derivation_type"),
+            "extractor": observation.get("extractor"),
+            "confidence": observation.get("confidence"),
+            "source": {
+                "source_kind": source.get("source_kind"),
+                "source_ref": source.get("source_ref"),
+                "modality": source.get("modality"),
+                "content_sha256": source.get("content_sha256"),
+                "person_id": source.get("person_id"),
+                "related_person_ids": source.get("related_person_ids") or [],
+                "authorization_scope": source.get("authorization_scope"),
+            },
+            "policy": {
+                "authoritative_identity_fact": False,
+                "approved_learning_evidence": True,
+                "raw_source_bytes_copied": False,
+            },
+        }
+        confidence = max(0.0, min(1.0, float(observation.get("confidence") or 0.0)))
+        tags = [
+            "learning",
+            "approved-evidence",
+            str(observation.get("feature_type") or ""),
+            str(observation.get("derivation_type") or ""),
+            str(source.get("modality") or ""),
+        ]
+        result = cognitive.integrated.MEMORY_STORE.encode_source_once(
+            source_kind="learning_observation",
+            source_ref=observation_id,
+            kind="provenance",
+            subject=f"Approved learning evidence · {observation.get('feature_type') or observation_id}",
+            content=json.dumps(payload, ensure_ascii=False, sort_keys=True),
+            tags=tags,
+            importance=max(0.45, min(0.90, 0.45 + confidence * 0.35)),
+            confidence=confidence,
+            person_ref=source.get("person_id"),
+        )
+        return {
+            "ok": True,
+            "action": "created" if result.get("created") else "already_present",
+            "memory_id": (result.get("memory") or {}).get("memory_id"),
+            "observation_id": observation_id,
+        }
+    except Exception as exc:
+        print(
+            f"[memory-fabric] Learning observation projection failed for {observation_id}: {exc}",
+            flush=True,
+        )
+        return {
+            "ok": False,
+            "error": "learning_memory_projection_failed",
+            "detail": str(exc),
+            "observation_id": observation_id,
+        }
+
+
+def _retire_learning_observation_memory(observation_id: str, *, reason: str) -> dict:
+    observation_id = str(observation_id or "").strip()
+    if not observation_id:
+        return {"ok": False, "error": "learning_observation_id_missing"}
+    try:
+        result = cognitive.integrated.MEMORY_STORE.archive_by_source(
+            "learning_observation",
+            observation_id,
+            reason=reason,
+        )
+        return {
+            "ok": True,
+            "action": "retired",
+            "observation_id": observation_id,
+            "archived_count": result.get("archived_count", 0),
+        }
+    except Exception as exc:
+        print(
+            f"[memory-fabric] Learning observation retirement failed for {observation_id}: {exc}",
+            flush=True,
+        )
+        return {
+            "ok": False,
+            "error": "learning_memory_retirement_failed",
+            "detail": str(exc),
+            "observation_id": observation_id,
+        }
+
+
+def _retire_learning_source_memories(source_id: str, *, reason: str) -> dict:
+    observation_ids = LEARNING_STORE.observation_ids_for_source(source_id)
+    results = [
+        _retire_learning_observation_memory(observation_id, reason=reason)
+        for observation_id in observation_ids
+    ]
+    return {
+        "ok": all(item.get("ok") for item in results),
+        "source_id": source_id,
+        "observations_seen": len(observation_ids),
+        "archived_count": sum(int(item.get("archived_count") or 0) for item in results),
+        "results": results,
+    }
+
+
+def learning_sync_memory(limit: int = 5000) -> dict:
+    """Reconcile active approved Learning evidence into durable Memory provenance."""
+    limit = max(1, min(int(limit), 10000))
+    approved_ids = set(LEARNING_STORE.approved_observation_ids())
+    observations = LEARNING_STORE.approved_observations(limit=limit)
+    projected = 0
+    already_present = 0
+    errors: list[dict] = []
+    for observation in observations:
+        result = _project_learning_observation_to_memory(observation)
+        if result.get("ok") and result.get("action") == "created":
+            projected += 1
+        elif result.get("ok"):
+            already_present += 1
+        else:
+            errors.append(result)
+
+    retired = 0
+    active_memory_refs = set(
+        cognitive.integrated.MEMORY_STORE.source_refs(
+            "learning_observation",
+            status="active",
+        )
+    )
+    for stale_ref in sorted(active_memory_refs - approved_ids):
+        result = _retire_learning_observation_memory(
+            stale_ref,
+            reason="Learning-to-Memory reconciliation found evidence no longer active/approved",
+        )
+        if result.get("ok"):
+            retired += int(result.get("archived_count") or 0)
+        else:
+            errors.append(result)
+
+    remaining = max(0, len(approved_ids) - len(observations))
+    return {
+        "ok": not errors and remaining == 0,
+        "schema": "MSC-LEARNING-MEMORY-SYNC-1.0",
+        "approved_evidence_total": len(approved_ids),
+        "approved_evidence_inspected": len(observations),
+        "created": projected,
+        "already_present": already_present,
+        "retired": retired,
+        "remaining_not_inspected": remaining,
+        "errors": errors,
+        "policy": {
+            "memory_kind": "provenance",
+            "automatic_identity_promotion": False,
+            "source_history_preserved": True,
+            "retirement_is_soft_archive": True,
+        },
+    }
+
+
 def _learning_register_job(job: dict) -> int:
     """Register ingest artifact metadata as Learning Fabric sources.
 
@@ -423,7 +609,7 @@ def _learning_register_job(job: dict) -> int:
             old_ref = str(superseded_id or "").strip()
             if not old_ref:
                 continue
-            LEARNING_STORE.set_source_status(
+            old_source = LEARNING_STORE.set_source_status(
                 "ingest_artifact",
                 old_ref,
                 "superseded",
@@ -434,6 +620,11 @@ def _learning_register_job(job: dict) -> int:
                     "superseded_by_job_id": job_id or artifact.get("job_id"),
                 },
             )
+            if isinstance(old_source, dict) and old_source.get("source_id"):
+                _retire_learning_source_memories(
+                    str(old_source["source_id"]),
+                    reason=f"Learning source superseded by trusted ingest artifact {artifact_id}",
+                )
         registered += 1
     return registered
 
@@ -1033,6 +1224,9 @@ class H(cognitive.H):
             body = self._body_json()
             if route == "/api/learning/sync-ingest":
                 return self.json(200, learning_sync_ingest(int(body.get("limit", 200))))
+            if route == "/api/learning/sync-memory":
+                result = learning_sync_memory(int(body.get("limit", 5000)))
+                return self.json(200 if result.get("ok") else 207, result)
             if route == "/api/learning/sources":
                 source = LEARNING_STORE.register_source(
                     source_kind=body.get("source_kind"),
@@ -1055,7 +1249,15 @@ class H(cognitive.H):
                     extractor=body.get("extractor"),
                     review_state=body.get("review_state") or "pending",
                 )
-                return self.json(201, {"ok": True, "observation": observation})
+                projection = (
+                    _project_learning_observation_to_memory(observation)
+                    if observation.get("review_state") == "approved"
+                    else None
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "observation": observation, "memory_projection": projection},
+                )
             prefix = "/api/learning/observations/"
             if route.startswith(prefix) and route.endswith("/review"):
                 observation_id = route[len(prefix):-len("/review")].strip("/")
@@ -1067,7 +1269,17 @@ class H(cognitive.H):
                     body.get("reviewer"),
                     note=body.get("note") or "",
                 )
-                return self.json(200, {"ok": True, "observation": observation})
+                if observation.get("review_state") == "approved":
+                    projection = _project_learning_observation_to_memory(observation)
+                else:
+                    projection = _retire_learning_observation_memory(
+                        observation_id,
+                        reason=f"Learning observation reviewed as {observation.get('review_state')}",
+                    )
+                return self.json(
+                    200,
+                    {"ok": True, "observation": observation, "memory_projection": projection},
+                )
             return self.json(404, {"ok": False, "error": "learning_route_not_found"})
         except KeyError as exc:
             return self.json(404, {"ok": False, "error": "learning_item_not_found", "detail": str(exc)})

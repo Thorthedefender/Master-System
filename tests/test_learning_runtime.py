@@ -524,11 +524,12 @@ class LearningRuntimeApiTests(unittest.TestCase):
         }
 
         self.assertEqual(server_runtime._learning_register_job(job), 1)
-        mentions = server_runtime.IDENTITY_STORE.list_mentions(
-            source_kind="ingest_artifact",
-            source_ref=artifact_id,
-            limit=20,
-        )
+        mentions = [
+            item
+            for item in server_runtime.IDENTITY_STORE.list_mentions(limit=200)
+            if item.get("source_kind") == "ingest_artifact"
+            and item.get("source_ref") == artifact_id
+        ]
         self.assertEqual(
             {item["raw_text"] for item in mentions},
             {"Thor", "Els"},

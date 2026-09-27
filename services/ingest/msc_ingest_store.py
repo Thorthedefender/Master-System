@@ -406,6 +406,36 @@ class IngestStore:
             detail={"status": status, "disposition": disposition, "error": error},
         )
 
+    def merge_job_summary(self, job_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT summary_json FROM jobs WHERE id=?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(job_id)
+            try:
+                summary = json.loads(row["summary_json"] or "{}")
+            except json.JSONDecodeError:
+                summary = {}
+            if not isinstance(summary, dict):
+                summary = {}
+            summary.update(dict(patch or {}))
+            c.execute(
+                "UPDATE jobs SET summary_json=?, updated_at=? WHERE id=?",
+                (json.dumps(summary, sort_keys=True), now, job_id),
+            )
+        self.event(
+            job_id=job_id,
+            event_type="JOB_SUMMARY_UPDATED",
+            detail={"keys": sorted(str(key) for key in (patch or {}).keys())},
+        )
+        result = self.get_job(job_id, include_artifacts=False)
+        if result is None:
+            raise KeyError(job_id)
+        return result
+
     def reconcile_job(self, job_id: str) -> dict[str, Any]:
         """Recompute parent job state from current artifact review state.
 

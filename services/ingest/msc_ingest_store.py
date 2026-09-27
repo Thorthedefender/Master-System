@@ -765,6 +765,119 @@ class IngestStore:
             "include_history": bool(include_history),
         }
 
+    def workflow_job_inventory(
+        self,
+        *,
+        include_history: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Return workflow work aggregated by job instead of artifact page."""
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        where = (
+            "WHERE w.work_state IN ('completed','retired')"
+            if include_history
+            else "WHERE w.work_state NOT IN ('completed','retired')"
+        )
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    "SELECT COUNT(DISTINCT w.job_id) FROM artifact_workflow w "
+                    + where
+                ).fetchone()[0]
+            )
+            rows = c.execute(
+                """
+                SELECT
+                    w.job_id AS id,
+                    j.source_name,
+                    j.source_project,
+                    j.status AS job_status,
+                    j.disposition AS job_disposition,
+                    COUNT(*) AS artifact_count,
+                    SUM(CASE WHEN w.work_state='active' THEN 1 ELSE 0 END)
+                        AS workflow_active,
+                    SUM(CASE WHEN w.work_state='review' THEN 1 ELSE 0 END)
+                        AS workflow_review,
+                    SUM(CASE WHEN w.work_state='blocked' THEN 1 ELSE 0 END)
+                        AS workflow_blocked,
+                    SUM(CASE WHEN w.work_state='dead_letter' THEN 1 ELSE 0 END)
+                        AS workflow_dead_letter,
+                    SUM(CASE WHEN w.work_state='completed' THEN 1 ELSE 0 END)
+                        AS workflow_completed,
+                    SUM(CASE WHEN w.work_state='retired' THEN 1 ELSE 0 END)
+                        AS workflow_retired,
+                    MAX(w.updated_at) AS workflow_updated_at,
+                    MAX(
+                        CASE w.work_state
+                            WHEN 'dead_letter' THEN 4
+                            WHEN 'blocked' THEN 3
+                            WHEN 'review' THEN 2
+                            WHEN 'active' THEN 1
+                            ELSE 0
+                        END
+                    ) AS workflow_priority
+                FROM artifact_workflow w
+                JOIN jobs j ON j.id=w.job_id
+                """
+                + where
+                + """
+                GROUP BY
+                    w.job_id,j.source_name,j.source_project,
+                    j.status,j.disposition
+                ORDER BY workflow_priority DESC,workflow_updated_at DESC,w.job_id
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        jobs = []
+        for row in rows:
+            raw = dict(row)
+            states = {
+                state: int(raw.get("workflow_" + state) or 0)
+                for state in (
+                    "active", "review", "blocked", "dead_letter",
+                    "completed", "retired",
+                )
+                if int(raw.get("workflow_" + state) or 0) > 0
+            }
+            jobs.append(
+                {
+                    "id": raw["id"],
+                    "source_name": raw["source_name"],
+                    "source_project": raw["source_project"],
+                    "status": (
+                        str(raw["job_status"] or "")
+                        if include_history
+                        else "WORKING"
+                    ),
+                    "disposition": (
+                        str(raw["job_disposition"] or "")
+                        if include_history
+                        else "ACTIVE_WORK"
+                    ),
+                    "job_status": raw["job_status"],
+                    "job_disposition": raw["job_disposition"],
+                    "artifact_count": int(raw["artifact_count"] or 0),
+                    "workflow_updated_at": raw["workflow_updated_at"],
+                    "summary": {
+                        "artifact_count": int(raw["artifact_count"] or 0),
+                        "workflow_states": states,
+                    },
+                }
+            )
+        next_offset = offset + len(jobs)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "jobs": jobs,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+            "include_history": bool(include_history),
+        }
+
     def workflow_counts(self) -> dict[str, int]:
         with self.connect() as c:
             rows = c.execute(

@@ -399,10 +399,12 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
 
 
 def _learning_register_job(job: dict) -> int:
-    """Register ingest artifact metadata as Learning Fabric sources.
+    """Project ingest provenance into native MSC stores.
 
-    This copies only provenance and extraction-status metadata. Source bytes
-    remain owned by ingest; no semantic observation is fabricated here.
+    Evidence/provenance is always registered first. Learning registration is a
+    separate projection with its own status so failures remain visible instead
+    of making an ingest artifact look complete when Learning never received it.
+    Raw source bytes remain owned by ingest.
     """
     registered = 0
     job_id = str(job.get("id") or "")
@@ -412,52 +414,105 @@ def _learning_register_job(job: dict) -> int:
         artifact_id = str(artifact.get("id") or "")
         if not artifact_id:
             continue
+
         metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
         multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
         package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
-        related_people = metadata.get("related_person_refs")
-        if not isinstance(related_people, list):
-            related_people = package.get("related_person_refs") if isinstance(package.get("related_person_refs"), list) else []
+
+        people_links = artifact.get("people") if isinstance(artifact.get("people"), list) else []
+        related_people = set()
+        for item in people_links:
+            if isinstance(item, dict):
+                value = str(item.get("person_ref") or "").strip()
+                if value:
+                    related_people.add(value)
+        metadata_related = metadata.get("related_person_refs")
+        if not isinstance(metadata_related, list):
+            metadata_related = (
+                package.get("related_person_refs")
+                if isinstance(package.get("related_person_refs"), list)
+                else []
+            )
+        related_people.update(
+            str(value or "").strip()
+            for value in metadata_related
+            if str(value or "").strip()
+        )
+        related_people_list = sorted(related_people)
+        artifact["related_person_refs"] = related_people_list
+
+        # Master-owned evidence/projection state never depends on an external
+        # adapter being configured.
+        INGEST_PROJECTION_STORE.register_evidence(job, artifact)
+        INGEST_PROJECTION_STORE.register_context_projections(job, artifact)
+
         ingest_status = str(artifact.get("status") or "").upper()
         source_status = (
             "superseded" if ingest_status == "SUPERSEDED"
             else "rejected" if ingest_status == "REJECTED"
             else "registered"
         )
-        LEARNING_STORE.register_source(
-            source_kind="ingest_artifact",
-            source_ref=artifact_id,
-            modality=modality,
-            person_id=artifact.get("person_ref"),
-            related_person_ids=related_people,
-            content_sha256=artifact.get("sha256"),
-            authorization_scope="owner",
-            status=source_status,
-            metadata={
-                "job_id": job_id or artifact.get("job_id"),
-                "ingest_status": ingest_status or None,
-                "relative_path": artifact.get("relative_path"),
-                "domain": artifact.get("domain"),
-                "artifact_type": artifact.get("artifact_type"),
-                "media_type": multimodal.get("media_type") or artifact.get("media_type"),
-                "classification_confidence": artifact.get("confidence"),
-                "disposition": artifact.get("disposition"),
-                "proposed_route": artifact.get("proposed_route"),
-                "extraction_status": extraction.get("status"),
-                "model_required": extraction.get("model_required"),
-                "planned_features": extraction.get("planned_features") or [],
-                "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
-                "identity_link_status": (
-                    "unverified" if artifact.get("person_ref")
-                    else "multi_person" if related_people
-                    else "unassigned"
-                ),
-                "related_person_ids": related_people,
-                "package": package,
-            },
-        )
+        try:
+            source = LEARNING_STORE.register_source(
+                source_kind="ingest_artifact",
+                source_ref=artifact_id,
+                modality=modality,
+                person_id=artifact.get("effective_person_ref") or artifact.get("person_ref"),
+                related_person_ids=related_people_list,
+                content_sha256=artifact.get("sha256"),
+                authorization_scope="owner",
+                status=source_status,
+                metadata={
+                    "job_id": job_id or artifact.get("job_id"),
+                    "ingest_status": ingest_status or None,
+                    "relative_path": artifact.get("relative_path"),
+                    "domain": artifact.get("domain"),
+                    "artifact_type": artifact.get("artifact_type"),
+                    "media_type": multimodal.get("media_type") or artifact.get("media_type"),
+                    "classification_confidence": artifact.get("confidence"),
+                    "disposition": artifact.get("disposition"),
+                    "proposed_route": artifact.get("proposed_route"),
+                    "effective_route": artifact.get("effective_route"),
+                    "extraction_status": extraction.get("status"),
+                    "model_required": extraction.get("model_required"),
+                    "planned_features": extraction.get("planned_features") or [],
+                    "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
+                    "identity_link_status": (
+                        "verified_or_owner_linked" if people_links
+                        else "unverified" if artifact.get("person_ref")
+                        else "multi_person" if related_people_list
+                        else "unassigned"
+                    ),
+                    "artifact_people": people_links,
+                    "related_person_ids": related_people_list,
+                    "package": package,
+                },
+            )
+            INGEST_PROJECTION_STORE.mark_learning(
+                job,
+                artifact,
+                status="source_registered",
+                detail={
+                    "source_id": source.get("source_id"),
+                    "source_status": source_status,
+                    "candidate_observations": "review_gated",
+                },
+            )
+            registered += 1
+        except Exception as exc:
+            INGEST_PROJECTION_STORE.mark_learning(
+                job,
+                artifact,
+                status="failed",
+                detail={"error": str(exc)},
+            )
+            print(
+                f"[learning-fabric] artifact projection failed artifact={artifact_id}: {exc}",
+                flush=True,
+            )
+
         for superseded_id in metadata.get("superseded_prior_artifact_ids") or []:
             old_ref = str(superseded_id or "").strip()
             if not old_ref:
@@ -473,7 +528,17 @@ def _learning_register_job(job: dict) -> int:
                     "superseded_by_job_id": job_id or artifact.get("job_id"),
                 },
             )
-        registered += 1
+            INGEST_PROJECTION_STORE.record_projection(
+                old_ref,
+                "learning",
+                "superseded",
+                fingerprint=INGEST_PROJECTION_STORE.artifact_state(old_ref).get("evidence", {}).get("fingerprint", "")
+                or ("superseded:" + artifact_id),
+                detail={
+                    "superseded_by_artifact_id": artifact_id,
+                    "superseded_by_job_id": job_id or artifact.get("job_id"),
+                },
+            )
     return registered
 
 

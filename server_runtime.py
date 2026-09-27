@@ -1625,7 +1625,7 @@ def _is_ingest_artifact_mutation_route(route: str) -> bool:
     return (
         len(parts) == 5
         and parts[:3] == ["api", "ingest", "artifacts"]
-        and parts[4] in {"people", "approve", "reroute", "reject", "decision"}
+        and parts[4] in {"people", "approve", "reroute", "reject", "decision", "reanalyze"}
     )
 
 
@@ -3827,6 +3827,14 @@ class H(cognitive.H):
                         _capture_ingest_sources_async(route, payload)
                     elif self.command == "POST" and _is_ingest_artifact_mutation_route(route):
                         _capture_ingest_artifact_mutation_async(payload)
+                    elif self.command == "POST" and route == "/api/ingest/reanalyze":
+                        artifact_ids = [
+                            str(item.get("artifact_id") or "")
+                            for item in (payload.get("updated") or [])
+                            if isinstance(item, dict)
+                            and str(item.get("artifact_id") or "").strip()
+                        ]
+                        _reproject_ingest_artifacts_async(artifact_ids)
                     elif self.command == "GET" and _is_scan_task_route(route):
                         _capture_completed_scan_task_async(payload)
             except Exception as exc:

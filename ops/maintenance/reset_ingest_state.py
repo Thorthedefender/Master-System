@@ -99,6 +99,102 @@ def learning_ingest_counts(db_path: Path) -> dict[str, int]:
     finally:
         c.close()
 
+def memory_ingest_counts(db_path: Path) -> dict[str, int]:
+    counts = {"memories": 0, "links": 0, "events": 0}
+    if not db_path.is_file():
+        return counts
+    c = sqlite3.connect(db_path)
+    try:
+        c.row_factory = sqlite3.Row
+        if not table_exists(c, "memories"):
+            return counts
+        counts["memories"] = int(
+            c.execute(
+                """
+                SELECT COUNT(*) FROM memories
+                WHERE source_kind='ingest_artifact'
+                """
+            ).fetchone()[0]
+        )
+        if not counts["memories"]:
+            return counts
+        if table_exists(c, "memory_links"):
+            counts["links"] = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM memory_links
+                    WHERE source_id IN (
+                        SELECT memory_id FROM memories
+                        WHERE source_kind='ingest_artifact'
+                    )
+                    OR target_id IN (
+                        SELECT memory_id FROM memories
+                        WHERE source_kind='ingest_artifact'
+                    )
+                    """
+                ).fetchone()[0]
+            )
+        if table_exists(c, "memory_events"):
+            counts["events"] = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM memory_events
+                    WHERE memory_id IN (
+                        SELECT memory_id FROM memories
+                        WHERE source_kind='ingest_artifact'
+                    )
+                    """
+                ).fetchone()[0]
+            )
+        return counts
+    finally:
+        c.close()
+
+
+def purge_memory_ingest_provenance(db_path: Path) -> dict[str, int]:
+    before = memory_ingest_counts(db_path)
+    if not db_path.is_file() or before["memories"] == 0:
+        return before
+
+    c = sqlite3.connect(db_path)
+    try:
+        c.execute("PRAGMA foreign_keys=ON")
+        c.execute("BEGIN IMMEDIATE")
+        if table_exists(c, "memory_events"):
+            c.execute(
+                """
+                DELETE FROM memory_events
+                WHERE memory_id IN (
+                    SELECT memory_id FROM memories
+                    WHERE source_kind='ingest_artifact'
+                )
+                """
+            )
+        if table_exists(c, "memory_links"):
+            c.execute(
+                """
+                DELETE FROM memory_links
+                WHERE source_id IN (
+                    SELECT memory_id FROM memories
+                    WHERE source_kind='ingest_artifact'
+                )
+                OR target_id IN (
+                    SELECT memory_id FROM memories
+                    WHERE source_kind='ingest_artifact'
+                )
+                """
+            )
+        c.execute(
+            "DELETE FROM memories WHERE source_kind='ingest_artifact'"
+        )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+    return before
+
 
 def backup_sqlite(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -166,6 +262,7 @@ def purge_learning_ingest_sources(db_path: Path) -> dict[str, int]:
 
 def build_plan(data_root: Path, quarantine_root: Path, stamp: str) -> dict[str, Any]:
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
+    memory_db = data_root / "master" / "memory-fabric.sqlite3"
     projection_db = data_root / "master" / "ingest-projections.sqlite3"
     targets = {
         "ingest_data": data_root / "ingest" / "data",
@@ -193,6 +290,11 @@ def build_plan(data_root: Path, quarantine_root: Path, stamp: str) -> dict[str, 
             "database": str(learning_db),
             "exists": learning_db.is_file(),
             "ingest_derived": learning_ingest_counts(learning_db),
+        },
+        "memory": {
+            "database": str(memory_db),
+            "exists": memory_db.is_file(),
+            "ingest_derived": memory_ingest_counts(memory_db),
         },
         "preserved": [
             str(data_root / "master" / "human-identity.sqlite3"),
@@ -239,6 +341,14 @@ def apply_reset(plan: dict[str, Any]) -> dict[str, Any]:
         backup_sqlite(learning_db, learning_backup)
         purged = purge_learning_ingest_sources(learning_db)
 
+    memory_db = Path(plan["memory"]["database"])
+    memory_backup = None
+    memory_purged = {"memories": 0, "links": 0, "events": 0}
+    if memory_db.is_file():
+        memory_backup = quarantine / "memory-fabric.pre-reset.sqlite3"
+        backup_sqlite(memory_db, memory_backup)
+        memory_purged = purge_memory_ingest_provenance(memory_db)
+
     result = {
         **plan,
         "schema": "MSC-INGEST-RESET-RESULT-1.0",
@@ -246,6 +356,8 @@ def apply_reset(plan: dict[str, Any]) -> dict[str, Any]:
         "moved": moved,
         "learning_backup": str(learning_backup) if learning_backup else None,
         "learning_purged": purged,
+        "memory_backup": str(memory_backup) if memory_backup else None,
+        "memory_purged": memory_purged,
         "finished_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
     manifest = quarantine / "reset-manifest.json"

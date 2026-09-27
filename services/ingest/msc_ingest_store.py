@@ -93,6 +93,35 @@ class IngestStore:
 
                     CREATE INDEX IF NOT EXISTS idx_artifacts_disposition
                     ON artifacts(disposition, status, created_at);
+
+                    CREATE TABLE IF NOT EXISTS artifact_people (
+                        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+                        person_ref TEXT NOT NULL,
+                        relationship_role TEXT NOT NULL,
+                        confidence REAL NOT NULL,
+                        source TEXT NOT NULL,
+                        actor TEXT NOT NULL,
+                        note TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY(artifact_id, person_ref, relationship_role)
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_people_person
+                    ON artifact_people(person_ref, artifact_id);
+
+                    CREATE TABLE IF NOT EXISTS artifact_people_revisions (
+                        seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                        revision_id TEXT NOT NULL UNIQUE,
+                        artifact_id TEXT NOT NULL REFERENCES artifacts(id) ON DELETE CASCADE,
+                        people_json TEXT NOT NULL,
+                        actor TEXT NOT NULL,
+                        note TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_people_revisions_artifact
+                    ON artifact_people_revisions(artifact_id, seq DESC);
                     """
                 )
 
@@ -109,6 +138,154 @@ class IngestStore:
                 except json.JSONDecodeError:
                     result[key.removesuffix("_json")] = {"_raw": raw}
         return result
+
+    @staticmethod
+    def _normalize_people(people: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        allowed_roles = {
+            "subject", "participant", "sender", "recipient", "mentioned",
+            "depicted", "author", "related", "uploader",
+        }
+        normalized: list[dict[str, Any]] = []
+        seen: set[tuple[str, str]] = set()
+        for raw in people:
+            if not isinstance(raw, dict):
+                raise ValueError("each artifact person relationship must be an object")
+            person_ref = str(raw.get("person_ref") or "").strip()
+            role = str(raw.get("relationship_role") or raw.get("role") or "related").strip().lower()
+            if not person_ref or len(person_ref) > 128 or any(ch in person_ref for ch in ("/", "\\", "\x00")):
+                raise ValueError("invalid person_ref")
+            if role not in allowed_roles:
+                raise ValueError(f"unsupported artifact person role: {role}")
+            confidence = float(raw.get("confidence", 1.0))
+            if confidence < 0 or confidence > 1:
+                raise ValueError("artifact person confidence must be between 0 and 1")
+            source = str(raw.get("source") or "owner_review").strip()[:128] or "owner_review"
+            key = (person_ref, role)
+            if key in seen:
+                continue
+            seen.add(key)
+            normalized.append({
+                "person_ref": person_ref,
+                "relationship_role": role,
+                "confidence": confidence,
+                "source": source,
+            })
+        normalized.sort(key=lambda item: (item["person_ref"].lower(), item["relationship_role"]))
+        return normalized
+
+    def artifact_people(self, artifact_id: str) -> list[dict[str, Any]]:
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT person_ref,relationship_role,confidence,source,actor,note,
+                       created_at,updated_at
+                FROM artifact_people
+                WHERE artifact_id=?
+                ORDER BY person_ref COLLATE NOCASE, relationship_role
+                """,
+                (artifact_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def artifact_people_revisions(self, artifact_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 500))
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT revision_id,artifact_id,people_json,actor,note,created_at
+                FROM artifact_people_revisions
+                WHERE artifact_id=?
+                ORDER BY seq DESC LIMIT ?
+                """,
+                (artifact_id, limit),
+            ).fetchall()
+        output = []
+        for row in rows:
+            item = dict(row)
+            item["people"] = json.loads(item.pop("people_json") or "[]")
+            output.append(item)
+        return output
+
+    def replace_artifact_people(
+        self,
+        artifact_id: str,
+        people: list[dict[str, Any]],
+        *,
+        actor: str = "operator",
+        note: str = "",
+    ) -> list[dict[str, Any]]:
+        normalized = self._normalize_people(people)
+        actor = str(actor or "operator").strip()[:128] or "operator"
+        note = str(note or "")[:4000]
+        now = utc_now()
+        with self.connect() as c:
+            artifact = c.execute(
+                "SELECT job_id,status FROM artifacts WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+            if artifact is None:
+                raise KeyError(artifact_id)
+            if str(artifact["status"] or "") == "SUPERSEDED":
+                raise ValueError("superseded artifacts are immutable; edit the replacement artifact")
+            c.execute("DELETE FROM artifact_people WHERE artifact_id=?", (artifact_id,))
+            for item in normalized:
+                c.execute(
+                    """
+                    INSERT INTO artifact_people(
+                        artifact_id,person_ref,relationship_role,confidence,
+                        source,actor,note,created_at,updated_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        artifact_id,
+                        item["person_ref"],
+                        item["relationship_role"],
+                        item["confidence"],
+                        item["source"],
+                        actor,
+                        note,
+                        now,
+                        now,
+                    ),
+                )
+            revision_id = "people_" + __import__("uuid").uuid4().hex
+            c.execute(
+                """
+                INSERT INTO artifact_people_revisions(
+                    revision_id,artifact_id,people_json,actor,note,created_at
+                ) VALUES(?,?,?,?,?,?)
+                """,
+                (
+                    revision_id,
+                    artifact_id,
+                    json.dumps(normalized, sort_keys=True),
+                    actor,
+                    note,
+                    now,
+                ),
+            )
+            c.execute(
+                "UPDATE artifacts SET updated_at=? WHERE id=?",
+                (now, artifact_id),
+            )
+            c.execute(
+                "UPDATE jobs SET updated_at=? WHERE id=?",
+                (now, artifact["job_id"]),
+            )
+            job_id = str(artifact["job_id"])
+        self.event(
+            job_id=job_id,
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_PEOPLE_UPDATED",
+            detail={
+                "revision_id": revision_id,
+                "people": normalized,
+                "actor": actor,
+                "note": note,
+            },
+        )
+        self.reconcile_job(job_id)
+        return self.artifact_people(artifact_id)
 
     def job_by_sha(self, sha256: str) -> Optional[dict[str, Any]]:
         with self.connect() as c:
@@ -257,6 +434,47 @@ class IngestStore:
                     now,
                 ),
             )
+            initial_people: list[tuple[str, str, float, str]] = []
+            if artifact.get("person_ref"):
+                initial_people.append((
+                    str(artifact["person_ref"]),
+                    "subject",
+                    float(artifact.get("confidence", 0.5)),
+                    "classifier",
+                ))
+            metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
+            package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+            related = metadata.get("related_person_refs")
+            if not isinstance(related, list):
+                related = package.get("related_person_refs") if isinstance(package.get("related_person_refs"), list) else []
+            trusted = bool(package.get("trusted_package_manifest"))
+            for value in related:
+                person_ref = str(value or "").strip()
+                if person_ref:
+                    initial_people.append((
+                        person_ref,
+                        "participant",
+                        0.99 if trusted else float(artifact.get("confidence", 0.5)),
+                        "trusted_package_manifest" if trusted else "classifier_metadata",
+                    ))
+            seen: set[tuple[str, str]] = set()
+            for person_ref, role, confidence, source in initial_people:
+                key = (person_ref, role)
+                if key in seen:
+                    continue
+                seen.add(key)
+                c.execute(
+                    """
+                    INSERT OR IGNORE INTO artifact_people(
+                        artifact_id,person_ref,relationship_role,confidence,
+                        source,actor,note,created_at,updated_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        artifact["id"], person_ref, role, confidence, source,
+                        "ingest", "initial ingest relationship", now, now,
+                    ),
+                )
 
     def replace_artifact_metadata(
         self,

@@ -241,6 +241,103 @@
     if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
     $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
+    if($('work-active-total')) $('work-active-total').textContent = n('work_active_queue');
+    if($('work-completed-total')) $('work-completed-total').textContent = n('work_completed');
+  }
+
+  function workflowLabel(stage) {
+    return {
+      staged:'Staged for processing',
+      owner_review:'Needs your review',
+      blocked:'Blocked before routing',
+      ready_for_projection:'Approved · projecting into MSC',
+      native_projection:'Projecting into MSC',
+      projection_blocked:'Native projection blocked',
+      verified:'Verified · complete',
+      recycle_pending:'Reprocessing with new information',
+      recycle_limit_reached:'Stopped safely · recycle limit reached',
+      retired:'Retired from active work'
+    }[String(stage||'')] || String(stage||'working').replaceAll('_',' ');
+  }
+
+  function workflowClass(workState) {
+    const value=String(workState||'active');
+    if(value==='completed')return 'good';
+    if(value==='review')return 'warn';
+    if(['blocked','dead_letter'].includes(value))return 'bad';
+    if(value==='retired')return 'good';
+    return '';
+  }
+
+  async function loadWorkflowView(includeHistory=false) {
+    if(state.mode!=='live')return;
+    try{
+      state.workflow=await request(`${API}/workflow?limit=100&include_history=${includeHistory?'1':'0'}`);
+      state.workflowHistory=Boolean(includeHistory);
+      renderWorkflow();
+    }catch(e){setStatus(`Workflow view failed: ${e.message}`)}
+  }
+
+  async function recycleWorkflowArtifact(artifactId) {
+    if(state.mode!=='live')return;
+    if(!confirm('Run this artifact through one more bounded ingest pass? MSC will stop automatically if nothing changed or the recycle limit is reached.'))return;
+    try{
+      const result=await post(`${API}/artifacts/${encodeURIComponent(artifactId)}/recycle`,{
+        reason:'Owner requested another bounded ingest pass from Control Center'
+      });
+      const wf=result.workflow||{};
+      if(wf.recycle_started===false){
+        setStatus(wf.recycle_reason==='no_new_delta'?'Recycle stopped: no new delta to process.':'Recycle stopped safely: recycle limit reached.');
+      }else{
+        setStatus(`Recycle pass ${wf.pass_no||'—'} started · ${wf.recycle_count||0}/${wf.max_recycles||0} recycle(s).`);
+      }
+      await refresh();
+    }catch(e){setStatus(`Recycle blocked: ${e.message}`)}
+  }
+
+  function renderWorkflow() {
+    const root=$('workflow-list'),metrics=$('workflow-metrics');
+    if(!root||!metrics)return;
+    const wf=state.workflow;
+    $('workflow-active')?.classList.toggle('active',!state.workflowHistory);
+    $('workflow-history')?.classList.toggle('active',state.workflowHistory);
+    if(!wf){
+      metrics.innerHTML='';
+      root.innerHTML='<div class="notice">Live workflow state is unavailable.</div>';
+      return;
+    }
+    const summary=wf.summary||state.summary||{};
+    const cards=[
+      ['Active',summary.work_active||0],
+      ['Needs review',summary.work_review||0],
+      ['Blocked',summary.work_blocked||0],
+      ['Stopped safely',summary.work_dead_letter||0],
+      ['Completed',summary.work_completed||0],
+      ['Retired',summary.work_retired||0]
+    ];
+    metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('');
+    const items=wf.items||[];
+    if(!items.length){
+      root.innerHTML=`<div class="notice good">${state.workflowHistory?'No workflow history yet.':'Active ingest queue is clear.'}</div>`;
+      return;
+    }
+    root.innerHTML=items.map(item=>{
+      const stateClass=workflowClass(item.work_state);
+      const pass=`pass ${item.pass_no||1} · recycle ${item.recycle_count||0}/${item.max_recycles||3}`;
+      const reason=item.blocked_reason||item.last_error||'';
+      const recycle=['completed','blocked','dead_letter'].includes(String(item.work_state||''));
+      return `<div class="workflow-row ${esc(item.work_state||'active')}">
+        <div><strong>${esc(item.relative_path||item.artifact_id)}</strong><span>${esc(item.source_name||item.job_id)} · ${esc(item.domain||'unclassified')} · ${esc(item.artifact_type||'artifact')}</span><small>${esc(item.person_ref||'person unresolved')} · ${esc(item.proposed_route||'route pending')}</small></div>
+        <div><span class="workflow-stage ${stateClass}">${esc(workflowLabel(item.stage))}</span><small>${esc(pass)}${reason?' · '+esc(reason):''}</small></div>
+        <div class="actions"><button class="btn" data-work-open="${esc(item.job_id)}" data-work-artifact="${esc(item.artifact_id)}">Open</button>${recycle?`<button class="btn" data-work-recycle="${esc(item.artifact_id)}">Recycle</button>`:''}</div>
+      </div>`;
+    }).join('');
+    root.querySelectorAll('[data-work-open]').forEach(button=>{
+      button.onclick=()=>selectJob(button.dataset.workOpen,button.dataset.workArtifact);
+    });
+    root.querySelectorAll('[data-work-recycle]').forEach(button=>{
+      button.onclick=()=>recycleWorkflowArtifact(button.dataset.workRecycle);
+    });
   }
 
   function renderAcceptance() {
@@ -397,7 +494,7 @@
   }
 
   async function selectJob(jobId, artifactId = null) {
-    let job = state.jobs.find(j => j.id === jobId); if (!job) return;
+    let job = state.jobs.find(j => j.id === jobId) || state.allJobs.find(j => j.id === jobId) || {id:jobId,source_name:jobId};
     if (state.mode === 'live') {
       try { job = (await request(`${API}/jobs/${encodeURIComponent(jobId)}`)).job || job; }
       catch (e) { setStatus(`Job detail failed: ${e.message}`); }
@@ -661,7 +758,7 @@
     $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
   }
 
-  function renderAll() { renderCounts(); renderAcceptance(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+  function renderAll() { renderCounts(); renderWorkflow(); renderAcceptance(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
 
   async function pollScanTask(taskId) {
     try{
@@ -794,6 +891,8 @@
   $('adapter-save').onclick=()=>saveAdapter();
   $('adapter-disable').onclick=()=>disableAdapter();
   $('refresh').onclick=()=>refresh();
+  $('workflow-active').onclick=()=>loadWorkflowView(false);
+  $('workflow-history').onclick=()=>loadWorkflowView(true);
   $('reconcile-native').onclick=()=>reconcileNative();
   $('reanalyze-staged').onclick=()=>reanalyzeStaged();
   $('repair-learning-thor').onclick=()=>repairLearningThorPackage();

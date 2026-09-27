@@ -131,6 +131,8 @@ class TrustedPackageReconciliationTests(unittest.TestCase):
                 assert corrected_job["summary"]["review_required_count"] == 0, corrected_job["summary"]
                 assert corrected_job["summary"]["quarantine_count"] == 0, corrected_job["summary"]
                 assert corrected_job["summary"]["superseded_prior_artifact_count"] == 1, corrected_job["summary"]
+                assert corrected_job["summary"]["trusted_manifest_verified_count"] == 2, corrected_job["summary"]
+                assert corrected_job["summary"]["canonical_reference_artifact_count"] == 1, corrected_job["summary"]
                 trusted = corrected_job["summary"]["trusted_package"]
                 assert trusted["kind"] == "learning-thor-full-ingest", trusted
                 assert trusted["version"] == "MSC-LT-INGEST-1.0", trusted

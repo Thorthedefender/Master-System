@@ -427,6 +427,10 @@ class IngestReview:
             detail=detail,
         )
         self.store.reconcile_job(artifact["job_id"])
+        self.store.queue_projection_job(
+            artifact["job_id"],
+            reason="owner ingest review decision",
+        )
         return {
             **detail,
             "artifact_id": artifact_id,

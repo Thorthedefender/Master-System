@@ -130,8 +130,9 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
     if not version.startswith(LT_PACKAGE_PREFIX):
         return None
 
+    manifest_bytes = zf.read(manifest_member)
     rows: list[dict[str, Any]] = []
-    for line in zf.read(manifest_member).decode("utf-8-sig").splitlines():
+    for line in manifest_bytes.decode("utf-8-sig").splitlines():
         if not line.strip():
             continue
         item = json.loads(line)
@@ -242,6 +243,14 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
             "historical_raw_screenshot_pixels_present": bool(
                 summary.get("historical_raw_screenshot_pixels_present")
             ),
+            "metadata_only_members": [
+                {
+                    "path": manifest_member,
+                    "role": "trusted_package_manifest",
+                    "sha256": hashlib.sha256(manifest_bytes).hexdigest(),
+                    "size_bytes": len(manifest_bytes),
+                }
+            ],
         },
     }
 

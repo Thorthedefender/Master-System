@@ -16,7 +16,6 @@ class IdentityRuntimeApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.original_store = server_runtime.IDENTITY_STORE
         cls.temp = tempfile.TemporaryDirectory()
-        server_runtime.IDENTITY_STORE = HumanIdentityStore(Path(cls.temp.name) / "identity.sqlite3")
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -29,6 +28,11 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         cls.thread.join(timeout=3)
         server_runtime.IDENTITY_STORE = cls.original_store
         cls.temp.cleanup()
+
+    def setUp(self):
+        server_runtime.IDENTITY_STORE = HumanIdentityStore(
+            Path(self.temp.name) / f"{self._testMethodName}.sqlite3"
+        )
 
     def request(self, method, path, body=None, headers=None):
         conn = http.client.HTTPConnection(self.host, self.port, timeout=5)

@@ -138,6 +138,50 @@ class IngestReviewApiTests(unittest.TestCase):
                     assert after_delivery["ok"], after_delivery
                     assert after_delivery["envelopes"] == [], after_delivery
                     assert api.DELIVERY.is_delivered(envelope) is True
+
+                    # Approval/delivery must not freeze identity metadata. Add a
+                    # second participant after delivery and verify the exact
+                    # promotion envelope becomes pending again as a new revision.
+                    people_update = post(
+                        "/api/ingest/artifacts/art_api_growth/people",
+                        {
+                            "actor": "control-center-test",
+                            "note": "identified Bob after approval",
+                            "people": [
+                                {
+                                    "person_ref": "alice",
+                                    "relationship_role": "subject",
+                                    "confidence": 1.0,
+                                    "source": "owner_review",
+                                },
+                                {
+                                    "person_ref": "bob",
+                                    "relationship_role": "participant",
+                                    "confidence": 1.0,
+                                    "source": "owner_review",
+                                },
+                            ],
+                        },
+                    )
+                    assert people_update["ok"], people_update
+                    assert people_update["artifact"]["status"] == "APPROVED", people_update
+                    assert {
+                        p["person_ref"]
+                        for p in people_update["artifact"]["people"]
+                    } == {"alice", "bob"}, people_update
+
+                    revised_ready = get("/api/ingest/ready")
+                    assert revised_ready["ok"], revised_ready
+                    assert len(revised_ready["envelopes"]) == 1, revised_ready
+                    revised = revised_ready["envelopes"][0]
+                    assert {
+                        p["person_ref"]
+                        for p in revised["artifact"]["people"]
+                    } == {"alice", "bob"}, revised
+                    assert set(
+                        revised["artifact"]["metadata"]["related_person_refs"]
+                    ) == {"alice", "bob"}, revised
+                    assert api.DELIVERY.is_delivered(revised) is False
                     print("MSC_INGEST_REVIEW_API_PASS")
                 finally:
                     server.shutdown()

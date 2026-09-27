@@ -348,20 +348,68 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
         return 502, {"ok": False, "error": "connector_admin_unavailable", "detail": str(exc)}
 
 
-def _learning_register_job(job: dict) -> int:
-    """Register ingest artifact metadata as Learning Fabric sources.
+def _learning_register_job(job: dict, *, stats: dict[str, int] | None = None) -> int:
+    """Project ingest provenance into Learning while honoring ingest lifecycle.
 
-    This copies only provenance and extraction-status metadata. Source bytes
-    remain owned by ingest; no semantic observation is fabricated here.
+    Source bytes remain owned by ingest; no semantic observation is fabricated.
+    Superseded/rejected ingest artifacts retire matching Learning sources rather
+    than being re-registered as active evidence.
     """
     registered = 0
     job_id = str(job.get("id") or "")
+
+    def record_retirement(result: dict) -> None:
+        if not isinstance(stats, dict):
+            return
+        if not result.get("found"):
+            stats["sources_retirement_missing"] = int(stats.get("sources_retirement_missing") or 0) + 1
+            return
+        if result.get("status_changed") or int(result.get("observations_outdated") or 0):
+            stats["sources_retired"] = int(stats.get("sources_retired") or 0) + 1
+            stats["observations_outdated"] = (
+                int(stats.get("observations_outdated") or 0)
+                + int(result.get("observations_outdated") or 0)
+            )
+
+    summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+    reconciliation = (
+        summary.get("trusted_package_reconciliation")
+        if isinstance(summary.get("trusted_package_reconciliation"), dict)
+        else {}
+    )
+    superseded_refs = reconciliation.get("superseded_artifact_ids")
+    if isinstance(superseded_refs, list):
+        for artifact_ref in sorted(set(str(value).strip() for value in superseded_refs if str(value).strip())):
+            result = LEARNING_STORE.retire_source(
+                source_kind="ingest_artifact",
+                source_ref=artifact_ref,
+                status="superseded",
+                reason=f"superseded by trusted ingest job {job_id}",
+                replacement_ref=job_id or None,
+                actor="msc-ingest-sync",
+            )
+            record_retirement(result)
+
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
         artifact_id = str(artifact.get("id") or "")
         if not artifact_id:
             continue
+
+        artifact_status = str(artifact.get("status") or "").strip().upper()
+        if artifact_status in {"SUPERSEDED", "REJECTED"}:
+            result = LEARNING_STORE.retire_source(
+                source_kind="ingest_artifact",
+                source_ref=artifact_id,
+                status="superseded" if artifact_status == "SUPERSEDED" else "rejected",
+                reason=str(artifact.get("reason") or f"ingest artifact {artifact_status.lower()}"),
+                replacement_ref=job_id or None,
+                actor="msc-ingest-sync",
+            )
+            record_retirement(result)
+            continue
+
         metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
         multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
@@ -385,6 +433,7 @@ def _learning_register_job(job: dict) -> int:
                 "artifact_type": artifact.get("artifact_type"),
                 "media_type": multimodal.get("media_type") or artifact.get("media_type"),
                 "classification_confidence": artifact.get("confidence"),
+                "ingest_status": artifact_status or None,
                 "disposition": artifact.get("disposition"),
                 "proposed_route": artifact.get("proposed_route"),
                 "extraction_status": extraction.get("status"),
@@ -402,7 +451,6 @@ def _learning_register_job(job: dict) -> int:
         )
         registered += 1
     return registered
-
 
 def _capture_ingest_sources_async(route: str, payload: dict) -> None:
     def worker() -> None:
@@ -447,6 +495,11 @@ def learning_sync_ingest(limit: int = 200) -> dict:
     registered = 0
     inspected = 0
     errors = []
+    sync_stats = {
+        "sources_retired": 0,
+        "sources_retirement_missing": 0,
+        "observations_outdated": 0,
+    }
     for item in jobs:
         if not isinstance(item, dict):
             continue
@@ -461,13 +514,16 @@ def learning_sync_ingest(limit: int = 200) -> dict:
             errors.append({"job_id": job_id, "status": detail_status})
             continue
         inspected += 1
-        registered += _learning_register_job(detail["job"])
+        registered += _learning_register_job(detail["job"], stats=sync_stats)
     return {
         "ok": True,
         "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
         "jobs_seen": len(jobs),
         "jobs_inspected": inspected,
         "sources_registered": registered,
+        "sources_retired": sync_stats["sources_retired"],
+        "sources_retirement_missing": sync_stats["sources_retirement_missing"],
+        "observations_outdated": sync_stats["observations_outdated"],
         "errors": errors,
         "authoritative_writes_performed": False,
     }

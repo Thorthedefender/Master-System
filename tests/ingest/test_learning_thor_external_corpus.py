@@ -12,6 +12,7 @@ INGEST_DIR = REPO_ROOT / "services" / "ingest"
 sys.path.insert(0, str(INGEST_DIR))
 
 from msc_ingest_classifier import classify_artifact
+from msc_ingest_delivery import select_adapter, validate_envelope
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 
 
@@ -57,11 +58,13 @@ class LearningThorExternalCorpusTests(unittest.TestCase):
         self.assertEqual(package["raw_project_file_count"], 452)
         self.assertEqual(package["raw_screenshot_count"], 299)
 
+        all_artifacts = list(manifest["artifacts"])
         artifacts = [
-            item for item in manifest["artifacts"]
+            item for item in all_artifacts
             if item.get("artifact_class") != "PACKAGE_CONTROL"
         ]
         self.assertEqual(len(artifacts), 452)
+        self.assertEqual(len(all_artifacts), 460)
         classes = Counter(item.get("artifact_class") for item in artifacts)
         self.assertEqual(classes["RAW_SCREENSHOT"], 299)
 
@@ -88,6 +91,72 @@ class LearningThorExternalCorpusTests(unittest.TestCase):
             canonical_screenshots,
             250,
             "real corpus should recover the large majority of historical screenshot decode references",
+        )
+
+        adapter_counts = Counter()
+        domain_counts = Counter()
+        for index, item in enumerate(all_artifacts):
+            classification = classify_artifact(item["path"], hints=item)
+            domain_counts[classification.domain] += 1
+            envelope = {
+                "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
+                "mode": "HANDOFF_ONLY",
+                "job_id": "ing-real-corpus-contract",
+                "artifact_id": f"art-real-{index:04d}",
+                "source": {
+                    "name": path.name,
+                    "sha256": "f" * 64,
+                    "project": "Learning Thor",
+                },
+                "artifact": {
+                    "relative_path": item["path"],
+                    "sha256": item.get("expected_sha256") or ("e" * 64),
+                    "size_bytes": int(item.get("manifest_size_bytes") or 1),
+                    "staged_path": f"/data/staged/real/{index:04d}",
+                    "domain": classification.domain,
+                    "artifact_type": classification.artifact_type,
+                    "classification_person_ref": classification.person_ref,
+                    "classification_route": classification.proposed_route,
+                    "confidence": classification.confidence,
+                    "metadata": {
+                        "related_person_refs": list(item.get("related_person_refs") or []),
+                        "package": {
+                            "trusted_package_manifest": bool(item.get("trusted_package_manifest")),
+                            "project_scoped": bool(item.get("project_scoped")),
+                            "artifact_class": item.get("artifact_class"),
+                        },
+                    },
+                },
+                "approval": {
+                    "decision_id": f"dec-real-{index:04d}",
+                    "actor": "msc-auto-router",
+                    "approved_at": "2026-09-27T00:00:00+00:00",
+                    "effective_route": classification.proposed_route,
+                    "effective_person_ref": classification.person_ref,
+                },
+                "authoritative_write_performed": False,
+            }
+            adapter, problems = validate_envelope(envelope)
+            self.assertEqual(problems, [], (item["path"], adapter.adapter_id, problems))
+            self.assertEqual(select_adapter(envelope).adapter_id, adapter.adapter_id)
+            adapter_counts[adapter.adapter_id] += 1
+
+        self.assertEqual(
+            domain_counts,
+            Counter({
+                "knowledge": 325,
+                "timeline": 11,
+                "growth": 67,
+                "archive": 57,
+            }),
+        )
+        self.assertEqual(
+            adapter_counts,
+            Counter({
+                "knowledge-fabric": 336,
+                "growth-engine": 67,
+                "project-artifact-archive": 57,
+            }),
         )
 
 

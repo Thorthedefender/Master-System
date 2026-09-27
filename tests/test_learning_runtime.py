@@ -293,6 +293,132 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 self.assertEqual(payload["stage"], expected_stage)
                 self.assertEqual(payload["work_state"], expected_state)
 
+    def test_generic_ingest_text_drives_learning_memory_and_verified_workflow(self):
+        artifact_id = "art-generic-end-to-end"
+        text_value = (
+            "Generic ingest knowledge should visibly move through MSC "
+            "and become semantic Memory after owner approval."
+        )
+        job = {
+            "id": "job-generic-end-to-end",
+            "source_name": "generic-note.txt",
+            "source_sha256": "1" * 64,
+            "source_project": "Generic Import",
+            "artifacts": [{
+                "id": artifact_id,
+                "job_id": "job-generic-end-to-end",
+                "relative_path": "notes/generic-note.txt",
+                "sha256": "2" * 64,
+                "size_bytes": len(text_value),
+                "media_type": "text/plain",
+                "domain": "knowledge",
+                "artifact_type": "knowledge_artifact",
+                "person_ref": None,
+                "confidence": 0.98,
+                "status": "STAGED",
+                "disposition": "AUTO_STAGE",
+                "proposed_route": "knowledge/unassigned",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/plain",
+                        "extraction": {
+                            "status": "text_extracted",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                        "layers": {},
+                    },
+                    "content_analysis": {
+                        "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+                        "status": "parsed",
+                        "format": "text",
+                        "parser": "text",
+                        "structure": {},
+                        "symbols": {},
+                        "system_signals": [],
+                        "document_candidate": {
+                            "text": text_value,
+                            "truncated": False,
+                            "secret_like_lines_redacted": 0,
+                        },
+                    },
+                },
+            }],
+        }
+
+        with patch.object(
+            server_runtime,
+            "_json_post",
+            return_value=(200, {"ok": True}),
+        ) as workflow_post:
+            outcome = server_runtime._learning_register_job_isolated(job)
+
+        self.assertEqual(outcome["registered"], 1, outcome)
+        self.assertEqual(outcome["errors"], [], outcome)
+        self.assertEqual(outcome["workflow_sync_errors"], [], outcome)
+
+        source = next(
+            item
+            for item in server_runtime.LEARNING_STORE.list_sources(limit=20)
+            if item["source_ref"] == artifact_id
+        )
+        observations = server_runtime.LEARNING_STORE.list_observations(
+            source_id=source["source_id"],
+            limit=20,
+        )
+        document = next(
+            item
+            for item in observations
+            if item["feature_type"] == "artifact.document_text"
+        )
+        self.assertEqual(document["review_state"], "pending")
+        self.assertEqual(document["value"]["text"], text_value)
+
+        provenance = (
+            server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+                source_kind="ingest_artifact",
+                source_refs=[artifact_id],
+                kind="provenance",
+                include_archived=False,
+                limit=10,
+            )
+        )
+        self.assertEqual(len(provenance), 1)
+        self.assertIn(artifact_id, provenance[0]["content"])
+
+        projection = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            artifact_id
+        )
+        self.assertTrue(projection["core_projection_complete"], projection)
+        callback = workflow_post.call_args.args[1]
+        self.assertEqual(callback["stage"], "verified")
+        self.assertEqual(callback["work_state"], "completed")
+
+        status, reviewed = self.request(
+            "POST",
+            f"/api/learning/observations/{document['observation_id']}/review",
+            {
+                "action": "approved",
+                "reviewer": "owner-admin",
+                "note": "generic end-to-end meaning verified",
+            },
+        )
+        self.assertEqual(status, 200, reviewed)
+        self.assertTrue(reviewed["materialization"]["materialized"])
+
+        semantic = (
+            server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+                source_kind="learning_observation",
+                source_refs=[document["observation_id"]],
+                kind="semantic",
+                include_archived=False,
+                limit=10,
+            )
+        )
+        self.assertEqual(len(semantic), 1)
+        self.assertIn(text_value, semantic[0]["content"])
+
     def test_learning_candidate_review_and_context_api(self):
         status, source = self.request("POST", "/api/learning/sources", {
             "source_kind": "ingest_artifact",

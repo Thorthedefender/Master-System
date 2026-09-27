@@ -95,7 +95,7 @@ python3 "$HELPER" \
   --confirm RESET-INGEST
 
 # Runtime containers use fixed non-root UIDs.
-chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/data" "$MSC_DATA_ROOT/ingest/staging"
+chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/data"
 chown -R 10002:10002 "$MSC_DATA_ROOT/receipt-sandbox"
 
 restart_core

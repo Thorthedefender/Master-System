@@ -436,6 +436,15 @@ def _is_folder_batch_finalize_route(route: str) -> bool:
     )
 
 
+def _is_scan_task_route(route: str) -> bool:
+    parts = [part for part in str(route or "").strip("/").split("/") if part]
+    return (
+        len(parts) == 4
+        and parts[:3] == ["api", "ingest", "scan-tasks"]
+        and bool(parts[3])
+    )
+
+
 def _capture_ingest_sources(route: str, payload: dict) -> int:
     """Project completed ingest jobs into Learning Fabric provenance."""
     registered = 0
@@ -468,6 +477,26 @@ def _capture_ingest_sources_async(route: str, payload: dict) -> None:
             print(f"[learning-fabric] ingest source capture failed: {exc}", flush=True)
 
     threading.Thread(target=worker, name="msc-learning-ingest-capture", daemon=True).start()
+
+
+def _capture_completed_scan_task(payload: dict) -> int:
+    task = payload.get("task") if isinstance(payload, dict) else None
+    if not isinstance(task, dict) or str(task.get("status") or "").lower() != "completed":
+        return 0
+    result = task.get("result")
+    if not isinstance(result, dict):
+        return 0
+    return _capture_ingest_sources("/api/ingest/scan", result)
+
+
+def _capture_completed_scan_task_async(payload: dict) -> None:
+    def worker() -> None:
+        try:
+            _capture_completed_scan_task(payload)
+        except Exception as exc:
+            print(f"[learning-fabric] completed scan capture failed: {exc}", flush=True)
+
+    threading.Thread(target=worker, name="msc-learning-scan-task-capture", daemon=True).start()
 
 
 def learning_sync_ingest(limit: int = 200) -> dict:
@@ -1227,15 +1256,23 @@ class H(cognitive.H):
 
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
         self._maybe_notify_proxy_response(status, content_type, raw)
-        if self.command == "POST" and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
+        if 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
             route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-            if route in {"/api/ingest/upload", "/api/ingest/scan"} or _is_folder_batch_finalize_route(route):
-                try:
-                    payload = json.loads(raw.decode("utf-8"))
-                    if isinstance(payload, dict):
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+                if isinstance(payload, dict):
+                    if (
+                        self.command == "POST"
+                        and (
+                            route in {"/api/ingest/upload", "/api/ingest/scan"}
+                            or _is_folder_batch_finalize_route(route)
+                        )
+                    ):
                         _capture_ingest_sources_async(route, payload)
-                except Exception as exc:
-                    print(f"[learning-fabric] ingest response parse failed: {exc}", flush=True)
+                    elif self.command == "GET" and _is_scan_task_route(route):
+                        _capture_completed_scan_task_async(payload)
+            except Exception as exc:
+                print(f"[learning-fabric] ingest response parse failed: {exc}", flush=True)
         return super()._relay(status, content_type, raw)
 
     def do_GET(self) -> None:

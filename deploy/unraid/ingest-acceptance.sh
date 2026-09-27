@@ -1,10 +1,50 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
-PROJECT="${1:-Learning Thor}"
+PROJECT="Learning Thor"
+EXTRA_ARGS=()
 
-docker compose run --rm --no-deps   -v "$DATA_ROOT:/msc-data:ro"   master-system   python /app/ops/maintenance/msc_ingest_acceptance.py     --data-root /msc-data     --project "$PROJECT"
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --project)
+      PROJECT="${2:-}"
+      shift 2
+      ;;
+    --require-external|--require-receipts|--no-learning|--no-receipts)
+      EXTRA_ARGS+=("$1")
+      shift
+      ;;
+    --help|-h)
+      cat <<'EOF'
+Usage:
+  ./ingest-acceptance.sh
+  ./ingest-acceptance.sh "Learning Thor"
+  ./ingest-acceptance.sh --project "Learning Thor" [--require-external] [--require-receipts]
+
+Native Evidence + Learning + provenance Memory are always the primary acceptance gate.
+External adapters are optional unless --require-external is supplied.
+EOF
+      exit 0
+      ;;
+    --*)
+      echo "Unknown argument: $1" >&2
+      exit 2
+      ;;
+    *)
+      PROJECT="$1"
+      shift
+      ;;
+  esac
+done
+
+docker compose run --rm --no-deps \
+  -v "$DATA_ROOT:/msc-data:ro" \
+  master-system \
+  python /app/ops/maintenance/msc_ingest_acceptance.py \
+    --data-root /msc-data \
+    --project "$PROJECT" \
+    "${EXTRA_ARGS[@]}"

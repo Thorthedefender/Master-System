@@ -166,6 +166,56 @@ def _projection_state(
     }
 
 
+def _workflow_state(
+    con: sqlite3.Connection,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not _table_exists(con, "artifact_workflow"):
+        return None
+    if not artifact_ids:
+        return {
+            "by_artifact": {},
+            "completed_ids": set(),
+            "unfinished_ids": set(),
+            "dead_letter_ids": set(),
+        }
+    placeholders = ",".join("?" for _ in artifact_ids)
+    rows = con.execute(
+        f"""
+        SELECT artifact_id,stage,work_state,pass_no,recycle_count,max_recycles
+        FROM artifact_workflow
+        WHERE artifact_id IN ({placeholders})
+        """,
+        tuple(sorted(artifact_ids)),
+    ).fetchall()
+    by_artifact = {
+        str(row["artifact_id"]): {
+            "stage": str(row["stage"] or ""),
+            "work_state": str(row["work_state"] or ""),
+            "pass_no": int(row["pass_no"] or 1),
+            "recycle_count": int(row["recycle_count"] or 0),
+            "max_recycles": int(row["max_recycles"] or 0),
+        }
+        for row in rows
+    }
+    completed_ids = {
+        artifact_id
+        for artifact_id, item in by_artifact.items()
+        if item["work_state"] == "completed"
+    }
+    dead_letter_ids = {
+        artifact_id
+        for artifact_id, item in by_artifact.items()
+        if item["work_state"] == "dead_letter"
+    }
+    return {
+        "by_artifact": by_artifact,
+        "completed_ids": completed_ids,
+        "unfinished_ids": set(artifact_ids) - completed_ids,
+        "dead_letter_ids": dead_letter_ids,
+    }
+
+
 def _external_state(
     con: sqlite3.Connection,
     job_id: str,
@@ -232,6 +282,7 @@ def inspect_latest_project(
     require_learning: bool = True,
     require_receipts: bool = False,
     require_external: bool = False,
+    allow_auto_stage: bool = False,
 ) -> dict[str, Any]:
     ingest_db = data_root / "ingest" / "data" / "ingest.sqlite3"
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
@@ -303,6 +354,16 @@ def inspect_latest_project(
         superseded = sum(
             1 for item in artifact_rows if item["status"] == "SUPERSEDED"
         )
+        rejected = sum(
+            1 for item in artifact_rows if item["status"] == "REJECTED"
+        )
+        auto_stage = sum(
+            1
+            for item in artifact_rows
+            if item["status"] == "STAGED"
+            and item["disposition"] == "AUTO_STAGE"
+        )
+        workflow = _workflow_state(con, artifact_ids)
         external = _external_state(con, job_id)
 
     learning = _learning_source_state(learning_db, job_id, artifact_ids)
@@ -310,13 +371,30 @@ def inspect_latest_project(
     native = _projection_state(projection_db, artifact_ids)
     receipt_count = _receipt_count(sandbox_db, job_id)
 
-    if job.get("status") != "APPROVED":
-        failures.append(f"job status is {job.get('status')!r}, expected 'APPROVED'")
-    if job.get("disposition") != "APPROVED_FOR_DOWNSTREAM_IMPORT":
-        failures.append(
-            "job disposition is "
-            f"{job.get('disposition')!r}, expected 'APPROVED_FOR_DOWNSTREAM_IMPORT'"
-        )
+    if allow_auto_stage:
+        if job.get("status") not in {"APPROVED", "STAGED"}:
+            failures.append(
+                f"job status is {job.get('status')!r}, expected APPROVED or STAGED"
+            )
+        if (
+            job.get("status") == "STAGED"
+            and job.get("disposition") != "AUTO_STAGE"
+        ):
+            failures.append(
+                "operational auto-stage acceptance requires STAGED jobs to have "
+                f"AUTO_STAGE disposition, got {job.get('disposition')!r}"
+            )
+    else:
+        if job.get("status") != "APPROVED":
+            failures.append(
+                f"job status is {job.get('status')!r}, expected 'APPROVED'"
+            )
+        if job.get("disposition") != "APPROVED_FOR_DOWNSTREAM_IMPORT":
+            failures.append(
+                "job disposition is "
+                f"{job.get('disposition')!r}, expected "
+                "'APPROVED_FOR_DOWNSTREAM_IMPORT'"
+            )
     if artifact_count <= 0:
         failures.append("job has no artifacts")
     if review_required:
@@ -327,10 +405,46 @@ def inspect_latest_project(
         failures.append(
             f"{superseded} artifact(s) inside the clean winning job are superseded"
         )
-    if approved != artifact_count:
+    if rejected:
+        failures.append(
+            f"{rejected} artifact(s) inside the clean winning job are rejected"
+        )
+    if allow_auto_stage:
+        if approved + auto_stage != artifact_count:
+            failures.append(
+                "approved + deterministic AUTO_STAGE artifact count "
+                f"{approved + auto_stage} does not match total {artifact_count}"
+            )
+    elif approved != artifact_count:
         failures.append(
             f"approved artifact count {approved} does not match total {artifact_count}"
         )
+
+    workflow_completed_ids: set[str] = set()
+    workflow_dead_letter_ids: set[str] = set()
+    if workflow is None:
+        failures.append(
+            "ingest artifact workflow table is missing; queue-drain state cannot be verified"
+        )
+    else:
+        workflow_completed_ids = workflow["completed_ids"]
+        workflow_dead_letter_ids = workflow["dead_letter_ids"]
+        missing_workflow = sorted(
+            artifact_ids - set(workflow["by_artifact"])
+        )
+        if missing_workflow:
+            failures.append(
+                f"{len(missing_workflow)} artifact(s) are missing workflow state"
+            )
+        unfinished = sorted(workflow["unfinished_ids"])
+        if unfinished:
+            failures.append(
+                f"{len(unfinished)} artifact(s) remain in the active ingest workflow"
+            )
+        if workflow_dead_letter_ids:
+            failures.append(
+                f"{len(workflow_dead_letter_ids)} artifact(s) are dead-lettered"
+            )
 
     native_complete_ids: set[str] = set()
     native_evidence_ids: set[str] = set()
@@ -428,9 +542,13 @@ def inspect_latest_project(
         "counts": {
             "artifacts": artifact_count,
             "approved": approved,
+            "auto_stage": auto_stage,
             "review_required": review_required,
             "quarantine": quarantine,
+            "rejected": rejected,
             "superseded": superseded,
+            "workflow_completed": len(workflow_completed_ids),
+            "workflow_dead_letter": len(workflow_dead_letter_ids),
             "native_evidence": len(native_evidence_ids),
             "native_core_complete": len(native_complete_ids),
             "learning_sources": learning_total,
@@ -450,11 +568,28 @@ def inspect_latest_project(
             "required_by_this_check": bool(require_external),
             "receipt_sandbox_required": bool(require_receipts),
         },
+        "workflow_policy": {
+            "allow_auto_stage": bool(allow_auto_stage),
+            "active_queue_must_drain": True,
+            "dead_letter_allowed": False,
+        },
         "success_definition": (
-            "Every artifact in the latest clean project job is approved and has "
-            "actual native Evidence, registered Learning provenance, and active "
-            "provenance Memory. Optional external adapters do not gate native "
-            "completion; any external delivery that does occur must be receipt-driven."
+            (
+                "Every artifact in the latest project job is either explicitly "
+                "approved or safely AUTO_STAGE, has completed its ingest workflow, "
+                "and has actual native Evidence, registered Learning provenance, "
+                "and active provenance Memory."
+            )
+            if allow_auto_stage
+            else (
+                "Every artifact in the latest clean project job is approved, has "
+                "completed its ingest workflow, and has actual native Evidence, "
+                "registered Learning provenance, and active provenance Memory."
+            )
+        )
+        + (
+            " Optional external adapters do not gate native completion; any "
+            "external delivery that does occur must be receipt-driven."
         ),
         "attention": attention,
         "failures": failures,
@@ -466,6 +601,14 @@ def main() -> int:
     parser.add_argument("--data-root", default="/msc-data")
     parser.add_argument("--project", default="Learning Thor")
     parser.add_argument("--no-learning", action="store_true")
+    parser.add_argument(
+        "--allow-auto-stage",
+        action="store_true",
+        help=(
+            "Accept deterministic STAGED/AUTO_STAGE artifacts when their workflow "
+            "is verified complete; strict all-approved behavior remains the default."
+        ),
+    )
     parser.add_argument(
         "--require-external",
         action="store_true",
@@ -489,6 +632,7 @@ def main() -> int:
         require_learning=not args.no_learning,
         require_receipts=bool(args.require_receipts and not args.no_receipts),
         require_external=bool(args.require_external),
+        allow_auto_stage=bool(args.allow_auto_stage),
     )
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["ok"] else 1

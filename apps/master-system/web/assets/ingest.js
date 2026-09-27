@@ -163,7 +163,11 @@
           : `<div class="notice warn">Encrypted ZIP · enter its passphrase to authorize this source only. MSC does not persist the passphrase.<div class="actions"><input type="password" autocomplete="off" data-decrypt-pass="${esc(src.name)}" placeholder="Temporary archive passphrase"><button class="btn primary" data-load-decrypt="${esc(src.name)}">Load temporary secret</button></div></div>`
         : '';
       const manifestState=item.manifest?.present?(item.manifest?.parseable===true?'present + valid':item.manifest?.parseable===false?'present + invalid':'present · locked until decryption'):'not found';
-      return `<div class="preflight-source ${ready?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${manifestState} · settled ${src.settled?'yes':'no'} · <b class="${ready?'good':'bad'}">${ready?'READY TO SCAN':item.accepted?'WAITING TO SETTLE':'BLOCKED'}</b></small>${blockers}${warnings}${decryptControls}${ready?'<div class="actions"><button class="btn primary" data-scan-source="'+esc(src.name)+'">Scan this source</button></div>':''}</div>`;
+      const pkg=item.package||{};
+      const packageLine=pkg.kind
+        ? `<small class="good"><b>TRUSTED PACKAGE</b> · ${esc(pkg.source_project||'project unknown')} · ${esc(pkg.version||'version unknown')} · ${esc(pkg.raw_project_file_count??'—')} declared file(s) · ${esc(pkg.raw_screenshot_count??'—')} screenshot(s)</small>`
+        : '';
+      return `<div class="preflight-source ${ready?'ready':'blocked'}"><strong>${esc(src.name)}</strong>${archive}<span>${esc(mods)} · storage need ${fmtBytes(storage.estimated_required_with_margin_bytes)} / free ${fmtBytes(storage.data_free_bytes)}</span><small>manifest ${manifestState} · settled ${src.settled?'yes':'no'} · <b class="${ready?'good':'bad'}">${ready?'READY TO SCAN':item.accepted?'WAITING TO SETTLE':'BLOCKED'}</b></small>${packageLine}${blockers}${warnings}${decryptControls}${ready?'<div class="actions"><button class="btn primary" data-scan-source="'+esc(src.name)+'">Scan this source</button></div>':''}</div>`;
     }).join(''):'<div class="notice">No eligible top-level files are currently in the watched drop directory.</div>';
     document.querySelectorAll('[data-scan-source]').forEach(b=>b.onclick=()=>startAsyncScan(b.dataset.scanSource));
     document.querySelectorAll('[data-load-decrypt]').forEach(b=>b.onclick=()=>loadDecryptSecret(b.dataset.loadDecrypt));

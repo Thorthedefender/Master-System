@@ -268,6 +268,9 @@ class IngestReview:
             artifact["effective_domain"],
             str(artifact.get("artifact_type") or "unknown_artifact"),
         )
+        artifact["workflow"] = self.store.workflow_for_artifact(
+            artifact_id
+        )
         artifact["authoritative_write_performed"] = False
         return artifact
 

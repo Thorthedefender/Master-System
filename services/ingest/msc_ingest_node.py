@@ -1286,10 +1286,26 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/ingest/jobs":
             status = query.get("status", [None])[0]
             try:
-                limit = int(query.get("limit", ["100"])[0])
+                limit = max(1, min(int(query.get("limit", ["100"])[0]), 500))
+                offset = max(0, int(query.get("offset", ["0"])[0]))
             except ValueError:
-                limit = 100
-            self._send(HTTPStatus.OK, {"ok": True, "jobs": STORE.list_jobs(status=status, limit=limit)})
+                self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_jobs_pagination"})
+                return
+            jobs = STORE.list_jobs(status=status, limit=limit, offset=offset)
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "jobs": jobs,
+                    "pagination": {
+                        "limit": limit,
+                        "offset": offset,
+                        "count": len(jobs),
+                        "has_more": len(jobs) == limit,
+                        "next_offset": offset + len(jobs),
+                    },
+                },
+            )
             return
 
         if path.startswith("/api/ingest/jobs/"):

@@ -163,6 +163,45 @@ class UpdateCenterTests(unittest.TestCase):
             payload["runtime"]["prebuild_log_tail"],
         )
 
+    def test_reports_failed_target_rollback_and_redacted_runtime_diagnostics(self) -> None:
+        (server_integrated.UPDATE_STATE_DIR / "update-status.json").write_text(
+            json.dumps(
+                {
+                    "status": "FAILED_TARGET_QUARANTINED",
+                    "local_sha": "a3f8e",
+                    "approved_sha": "broken123",
+                    "detail": "automatic retry suppressed",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (server_integrated.UPDATE_STATE_DIR / "deploy-state.json").write_text(
+            json.dumps(
+                {
+                    "deployed_sha": "a3f8e",
+                    "status": "ROLLED_BACK",
+                    "failure_phase": "health",
+                    "detail": "Master or Secure Connector health check failed",
+                    "attempted_sha": "broken123",
+                    "rollback_sha": "a3f8e",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (server_integrated.UPDATE_STATE_DIR / "deploy-failure-diagnostics.log").write_text(
+            "attempted_sha=broken123\n"
+            "MSC_CONNECTOR_INTERNAL_TOKEN: secret-value\n"
+            "master-system exited with code 1\n",
+            encoding="utf-8",
+        )
+        payload = server_integrated._update_status_payload()
+        runtime = payload["runtime"]
+        self.assertEqual(runtime["deployment_attempted_sha"], "broken123")
+        self.assertEqual(runtime["deployment_rollback_sha"], "a3f8e")
+        self.assertIn("master-system exited with code 1", runtime["deploy_failure_log_tail"])
+        self.assertNotIn("secret-value", runtime["deploy_failure_log_tail"])
+        self.assertIn("[REDACTED]", runtime["deploy_failure_log_tail"])
+
     def test_reports_connector_continuity_and_backup_safety_gates(self) -> None:
         (server_integrated.UPDATE_STATE_DIR / "connector-continuity.json").write_text(
             json.dumps(

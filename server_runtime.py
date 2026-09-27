@@ -36,6 +36,7 @@ from services.relational.msc_relational_calibration_store import RelationalCalib
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.relational.msc_relational_historian import RelationalHistorian
+from services.relational.msc_relational_growth import RelationalGrowthEngine
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -112,7 +113,17 @@ FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financ
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
-RELATIONAL_RUNTIME = RelationalRuntimeController(RELATIONAL_STORE, historian=RELATIONAL_HISTORIAN)
+RELATIONAL_GROWTH = RelationalGrowthEngine(
+    RELATIONAL_STORE,
+    skill_store=cognitive.SKILL_STORE,
+    homeostasis_store=cognitive.HOMEOSTASIS_STORE,
+    learning_store=LEARNING_STORE,
+)
+RELATIONAL_RUNTIME = RelationalRuntimeController(
+    RELATIONAL_STORE,
+    historian=RELATIONAL_HISTORIAN,
+    growth=RELATIONAL_GROWTH,
+)
 RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
@@ -2581,6 +2592,74 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "annotation": item})
 
+            if route == "/api/relational/growth/opportunities":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = RELATIONAL_GROWTH.upsert_opportunity(
+                    relation_id=body.get("relation_id"),
+                    person_id=person_id,
+                    code=body.get("code"),
+                    title=body.get("title"),
+                    description=body.get("description") or "",
+                    status=body.get("status") or "WATCH",
+                    current_telemetry_observed=bool(body.get("current_telemetry_observed", False)),
+                    telemetry_refs=body.get("telemetry_refs") if isinstance(body.get("telemetry_refs"), list) else [],
+                    evidence=body.get("evidence") if isinstance(body.get("evidence"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "opportunity": item})
+
+            if route == "/api/relational/growth/candidates":
+                item = RELATIONAL_GROWTH.create_candidate(
+                    relation_id=body.get("relation_id"),
+                    opportunity_id=body.get("opportunity_id"),
+                    title=body.get("title"),
+                    description=body.get("description") or "",
+                    current_relevance=float(body.get("current_relevance", 0)),
+                    independent_actor_value=float(body.get("independent_actor_value", 0)),
+                    evidence_strength=float(body.get("evidence_strength", 0)),
+                    actionability=float(body.get("actionability", 0)),
+                    relationship_probing_risk=float(body.get("relationship_probing_risk", 0)),
+                    safety=body.get("safety") if isinstance(body.get("safety"), dict) else {},
+                    facts=body.get("facts") if isinstance(body.get("facts"), dict) else {},
+                    expected_outcome=body.get("expected_outcome") if isinstance(body.get("expected_outcome"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "candidate": item})
+
+            if route == "/api/relational/growth/generate":
+                item = RELATIONAL_GROWTH.generate_from_opportunities(
+                    body.get("relation_id"),
+                    actor=actor,
+                )
+                return self.json(200, item)
+
+            if route == "/api/relational/growth/compete":
+                item = RELATIONAL_GROWTH.compete(
+                    body.get("relation_id"),
+                    candidate_ids=body.get("candidate_ids") if isinstance(body.get("candidate_ids"), list) else None,
+                    actor=actor,
+                )
+                return self.json(200, item)
+
+            if route == "/api/relational/growth/feedback":
+                person_id = str(body.get("actor_person_id") or "").strip() or None
+                if person_id:
+                    self._require_identity_person(person_id)
+                item = RELATIONAL_GROWTH.record_feedback(
+                    relation_id=body.get("relation_id"),
+                    candidate_id=body.get("candidate_id"),
+                    outcome_score=float(body.get("outcome_score", 0)),
+                    expected_score=(
+                        None if body.get("expected_score") is None
+                        else float(body.get("expected_score"))
+                    ),
+                    notes=body.get("notes") or "",
+                    actor_person_id=person_id,
+                    actor=actor,
+                )
+                return self.json(201, item)
+
             if route == "/api/relational/relations":
                 person_a = str(body.get("person_a_id") or "").strip()
                 person_b = str(body.get("person_b_id") or "").strip()
@@ -3522,6 +3601,16 @@ class H(cognitive.H):
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
             except ValueError:
                 return self.json(400, {"ok": False, "error": "invalid_relational_historian_query"})
+        if parsed.path == "/api/relational/growth":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+                return self.json(200, RELATIONAL_GROWTH.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
         if parsed.path == "/api/relational/replay":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

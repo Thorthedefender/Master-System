@@ -40,6 +40,18 @@
       '<div class="rel-item '+esc(g.state)+'"><strong>'+esc(g.gate_key)+' · '+esc(g.state)+'</strong><span>'+esc(g.note||'No note')+'</span><small>'+esc(g.gate_type)+' · '+esc(g.direction)+' · consent required '+(g.consent_required?'yes':'no')+' · v'+esc(g.version)+'</small></div>'
     ).join(''):'<div class="notice">No active gates in this scope.</div>';
 
+    $('process-states').innerHTML=(d.process_states||[]).length?(d.process_states||[]).map(p=>
+      '<div class="rel-item"><strong>'+esc(p.state_key)+' · '+esc(p.state_value)+'</strong><span>'+esc(p.note||'')+'</span><small>'+esc(p.observability)+' · confidence '+esc(p.confidence)+' · v'+esc(p.version)+'</small></div>'
+    ).join(''):'<div class="notice">No active process-state classifications in this scope.</div>';
+
+    $('formal-states').innerHTML=(d.formal_states||[]).length?(d.formal_states||[]).map(f=>
+      '<div class="rel-item"><strong>'+esc(f.domain)+' · '+esc(f.state_kind)+' · '+esc(f.state_value)+'</strong><span>'+esc(f.subject_scope)+'</span><small>'+esc(f.evidence_status)+' · confidence '+esc(f.confidence)+' · v'+esc(f.version)+'</small></div>'
+    ).join(''):'<div class="notice">No formal/enactment state recorded in this scope.</div>';
+
+    $('cutovers').innerHTML=(d.measurement_cutovers||[]).length?(d.measurement_cutovers||[]).map(x=>
+      '<div class="rel-item"><strong>'+esc(x.from_architecture)+' → '+esc(x.to_architecture)+'</strong><span>'+esc(x.reason||'')+'</span><small>effective '+esc(x.effective_at)+' · source horizon '+esc(x.source_horizon)+' · frozen history rewritten '+(x.historical_snapshots_rewritten?'yes':'no')+'</small></div>'
+    ).join(''):'<div class="notice">No measurement-architecture cutovers recorded in this scope.</div>';
+
     $('snapshots').innerHTML=(d.snapshots||[]).length?(d.snapshots||[]).map(x=>
       '<div class="rel-item"><strong>'+esc(x.snapshot_kind)+' · '+esc(x.as_of_time)+'</strong><span>'+esc(x.note||'')+'</span><small>'+esc(x.snapshot_id)+' · '+(x.immutable?'immutable':'mutable working snapshot')+'</small></div>'
     ).join(''):'<div class="notice">No state snapshots yet.</div>';
@@ -63,7 +75,7 @@
       if(!state.relationId) renderRelations(data);
       state.data=data; render();
       setMode('LIVE','good');
-      $('message').textContent='RC7 relational state live. Source, interpretation, calibration, gates and forecasts remain separately attributable.';
+      $('message').textContent='RC7/V2.2 + MUAC R6 relational state live. Process, formal selection, enactment, consent, calibration, and evidence remain separately attributable.';
     }catch(e){setMode('ERROR','bad');$('message').textContent='Relational node unavailable: '+e.message}
   }
 

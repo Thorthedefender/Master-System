@@ -117,6 +117,43 @@ class UpdateCenterTests(unittest.TestCase):
             payload["runtime"]["deployment_detail"].lower(),
         )
 
+    def test_reports_prebuild_error_tail(self) -> None:
+        (server_integrated.UPDATE_STATE_DIR / "update-status.json").write_text(
+            json.dumps(
+                {
+                    "status": "ERROR",
+                    "local_sha": "old123",
+                    "approved_sha": "new456",
+                    "detail": "deployment failed",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (server_integrated.UPDATE_STATE_DIR / "deploy-state.json").write_text(
+            json.dumps(
+                {
+                    "deployed_sha": "old123",
+                    "status": "PREBUILD_FAILED",
+                    "failure_phase": "image_build",
+                    "detail": "approved target failed during image_build",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (server_integrated.UPDATE_STATE_DIR / "prebuild.log").write_text(
+            "step one\nstep two\nERROR: python import failed\n",
+            encoding="utf-8",
+        )
+        payload = server_integrated._update_status_payload()
+        self.assertEqual(
+            payload["runtime"]["deployment_failure_phase"],
+            "image_build",
+        )
+        self.assertIn(
+            "ERROR: python import failed",
+            payload["runtime"]["prebuild_log_tail"],
+        )
+
     def test_reports_connector_continuity_and_backup_safety_gates(self) -> None:
         (server_integrated.UPDATE_STATE_DIR / "connector-continuity.json").write_text(
             json.dumps(

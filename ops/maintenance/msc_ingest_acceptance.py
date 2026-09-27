@@ -18,23 +18,34 @@ def _load_json(raw: str | None) -> dict[str, Any]:
     return value if isinstance(value, dict) else {}
 
 
-def _count_learning_sources(learning_db: Path, job_id: str) -> int | None:
+def _learning_source_counts(
+    learning_db: Path,
+    job_id: str,
+) -> tuple[int, int] | None:
     if not learning_db.is_file():
         return None
-    count = 0
+    total = 0
+    active = 0
     with sqlite3.connect(learning_db) as con:
         con.row_factory = sqlite3.Row
         try:
             rows = con.execute(
-                "SELECT metadata_json FROM sources WHERE source_kind='ingest_artifact'"
+                """
+                SELECT status, metadata_json
+                FROM sources
+                WHERE source_kind='ingest_artifact'
+                """
             ).fetchall()
         except sqlite3.Error:
             return None
     for row in rows:
         metadata = _load_json(row["metadata_json"])
-        if str(metadata.get("job_id") or "") == job_id:
-            count += 1
-    return count
+        if str(metadata.get("job_id") or "") != job_id:
+            continue
+        total += 1
+        if str(row["status"] or "") == "registered":
+            active += 1
+    return total, active
 
 
 def inspect_latest_project(
@@ -140,7 +151,9 @@ def inspect_latest_project(
             except sqlite3.Error:
                 receipt_count = None
 
-    learning_count = _count_learning_sources(learning_db, job_id)
+    learning_counts = _learning_source_counts(learning_db, job_id)
+    learning_count = learning_counts[0] if learning_counts is not None else None
+    learning_active = learning_counts[1] if learning_counts is not None else None
     handoff = summary.get("handoff")
     handoff = handoff if isinstance(handoff, dict) else {}
 
@@ -185,12 +198,17 @@ def inspect_latest_project(
             )
 
     if require_learning:
-        if learning_count is None:
+        if learning_count is None or learning_active is None:
             failures.append("Learning Fabric database is missing or unreadable")
-        elif learning_count != artifact_count:
-            failures.append(
-                f"Learning provenance count {learning_count} does not match artifacts {artifact_count}"
-            )
+        else:
+            if learning_count != artifact_count:
+                failures.append(
+                    f"Learning provenance count {learning_count} does not match artifacts {artifact_count}"
+                )
+            if learning_active != artifact_count:
+                failures.append(
+                    f"active Learning provenance count {learning_active} does not match artifacts {artifact_count}"
+                )
 
     return {
         "ok": not failures,
@@ -212,6 +230,7 @@ def inspect_latest_project(
             "delivery_failures": delivery_failures,
             "receipts": receipt_count,
             "learning_sources": learning_count,
+            "learning_active_sources": learning_active,
         },
         "handoff": handoff,
         "failures": failures,

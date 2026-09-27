@@ -851,20 +851,64 @@ class IngestStore:
                 job["artifacts"] = [self._row(row) for row in rows]
         return job
 
-    def list_jobs(self, *, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+    def job_inventory(
+        self,
+        *,
+        status: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
         with self.connect() as c:
             if status:
+                total = int(
+                    c.execute(
+                        "SELECT COUNT(*) FROM jobs WHERE status=?",
+                        (status,),
+                    ).fetchone()[0]
+                )
                 rows = c.execute(
-                    "SELECT * FROM jobs WHERE status=? ORDER BY updated_at DESC LIMIT ?",
-                    (status, limit),
+                    """
+                    SELECT * FROM jobs
+                    WHERE status=?
+                    ORDER BY updated_at DESC, id DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    (status, limit, offset),
                 ).fetchall()
             else:
+                total = int(c.execute("SELECT COUNT(*) FROM jobs").fetchone()[0])
                 rows = c.execute(
-                    "SELECT * FROM jobs ORDER BY updated_at DESC LIMIT ?",
-                    (limit,),
+                    """
+                    SELECT * FROM jobs
+                    ORDER BY updated_at DESC, id DESC
+                    LIMIT ? OFFSET ?
+                    """,
+                    (limit, offset),
                 ).fetchall()
-        return [self._row(row) for row in rows]
+        jobs = [self._row(row) for row in rows]
+        next_offset = offset + len(jobs)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "jobs": jobs,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+        }
+
+    def list_jobs(
+        self,
+        *,
+        status: Optional[str] = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        return self.job_inventory(
+            status=status,
+            limit=limit,
+            offset=0,
+        )["jobs"]
 
     def artifact_inventory(
         self,

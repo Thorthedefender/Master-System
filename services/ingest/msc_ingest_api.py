@@ -713,6 +713,7 @@ class Handler(runtime.Handler):
                 "people": updated,
                 "artifact": REVIEW.get_artifact(artifact_id),
                 "promotion": _promotion_envelope(artifact_id),
+                "workflow": runtime.STORE.workflow_for_artifact(artifact_id),
             },
         )
 
@@ -1032,7 +1033,13 @@ class Handler(runtime.Handler):
                     artifact = _reanalyze_artifact(parts[3])
                     self._send(
                         HTTPStatus.OK,
-                        {"ok": True, "artifact": artifact},
+                        {
+                            "ok": True,
+                            "artifact": artifact,
+                            "workflow": runtime.STORE.workflow_for_artifact(
+                                parts[3]
+                            ),
+                        },
                     )
                 except KeyError:
                     self._send(

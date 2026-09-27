@@ -1435,7 +1435,11 @@ def _learning_register_job(job: dict) -> int:
             INGEST_PROJECTION_STORE.mark_learning(
                 job,
                 artifact,
-                status="source_registered",
+                status=(
+                    "source_registered"
+                    if source_status == "registered"
+                    else source_status
+                ),
                 detail={
                     "source_id": source.get("source_id"),
                     "source_status": source_status,
@@ -2021,6 +2025,7 @@ def learning_sync_ingest(limit: int = 200) -> dict:
             "detail": payload,
         }
     jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+    attempted = 0
     registered = 0
     inspected = 0
     errors = []
@@ -2039,14 +2044,18 @@ def learning_sync_ingest(limit: int = 200) -> dict:
             continue
         inspected += 1
         outcome = _learning_register_job_isolated(detail["job"])
+        attempted += int(outcome.get("attempted") or 0)
         registered += int(outcome.get("registered") or 0)
         for error in outcome.get("errors") or []:
             errors.append({"job_id": job_id, **error})
     return {
-        "ok": True,
+        "ok": not bool(errors),
         "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
         "jobs_seen": len(jobs),
         "jobs_inspected": inspected,
+        "artifact_projection_attempts": attempted,
+        "artifact_projection_successes": registered,
+        "artifact_projection_failures": len(errors),
         "sources_registered": registered,
         "errors": errors,
         "authoritative_writes_performed": False,
@@ -2070,7 +2079,18 @@ def native_ingest_reconcile(limit: int = 1000) -> dict:
         "schema": "MSC-NATIVE-INGEST-RECONCILE-1.0",
         "jobs_seen": result.get("jobs_seen", 0),
         "jobs_inspected": result.get("jobs_inspected", 0),
-        "artifact_projection_attempts": result.get("sources_registered", 0),
+        "artifact_projection_attempts": result.get(
+            "artifact_projection_attempts",
+            result.get("sources_registered", 0),
+        ),
+        "artifact_projection_successes": result.get(
+            "artifact_projection_successes",
+            result.get("sources_registered", 0),
+        ),
+        "artifact_projection_failures": result.get(
+            "artifact_projection_failures",
+            len(result.get("errors") or []),
+        ),
         "errors": (result.get("errors") or []) + (
             approved_materialization.get("errors") or []
         ),

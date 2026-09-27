@@ -195,15 +195,22 @@
   }
   async function review(id,action){
     try{
-      const note=window.prompt('Optional review note','')||'';
-      await post('/api/learning/observations/'+encodeURIComponent(id)+'/review',{action,reviewer:'owner-admin',note});
+      await post('/api/learning/observations/'+encodeURIComponent(id)+'/review',{
+        action,
+        reviewer:'owner-admin',
+        note:'Owner decision from Learning review queue'
+      });
+      $('status').textContent='Learning candidate '+action+'.';
       await refresh();
     }catch(e){$('status').textContent='Review failed: '+e.message}
   }
   async function reviewTraining(id,action){
     try{
-      const note=window.prompt('Optional training curation note','')||'';
-      const x=await post('/api/learning/observations/'+encodeURIComponent(id)+'/training-review',{action,reviewer:'owner-admin',note});
+      await post('/api/learning/observations/'+encodeURIComponent(id)+'/training-review',{
+        action,
+        reviewer:'owner-admin',
+        note:'Owner decision from training curation queue'
+      });
       $('status').textContent='Training candidate '+action+'. No model training was executed.';
       await refresh();
     }catch(e){$('status').textContent='Training candidate review failed: '+e.message}

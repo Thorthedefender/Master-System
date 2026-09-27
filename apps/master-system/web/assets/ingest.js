@@ -427,6 +427,8 @@
     const c=report.counts||{};
     const cards=[
       ['Total data items',c.ingest_artifacts],
+      ['Projectable now',c.projectable_artifacts],
+      ['Needs owner review',c.owner_review_artifacts],
       ['Active work',c.workflow_active_queue],
       ['Processing',c.workflow_processing],
       ['Needs review',c.workflow_review],
@@ -469,7 +471,26 @@
       unresolved_ingest_mentions:'unresolved mentions',
       pending_owner_review:'waiting for owner review'
     };
-    checks.innerHTML=(report.checks||[]).map(check=>{
+    const blockerHelp={
+      ingest_service_unavailable:['Ingest service unavailable','Check/recover the ingest container before retrying.'],
+      ingest_workflow_state_unavailable:['Workflow state unavailable','Refresh after the ingest node update is running.'],
+      ingest_artifact_inventory_truncated:['Artifact inventory incomplete','Refresh/reconcile after the ingest node finishes paging its inventory.'],
+      ingest_artifact_inventory_unverified:['Artifact inventory could not be fully verified','Refresh/reconcile; do not treat a partial inventory as complete.'],
+      failed_ingest_jobs:['One or more ingest jobs failed','Open the live work queue and inspect the failed source.'],
+      quarantined_artifacts:['Artifacts are quarantined','Open the review queue, correct route/type/project, re-extract, then approve or reject.'],
+      artifacts_missing_native_projection:['Projectable artifacts are missing native projection','Run Reconcile native.'],
+      incomplete_native_projection:['Projectable artifacts have incomplete native projection','Run Reconcile native, then inspect blocked work if it remains.'],
+      failed_core_projection:['A required native projection failed','Open blocked work for the exact artifact and retry after correcting its metadata.'],
+      blocked_ingest_workflow:['Ingest workflow has blocked artifacts','Open blocked work and correct the artifact in the reviewer.'],
+      dead_letter_ingest_workflow:['Master handoff stopped after bounded retries','Use Retry Master handoff on the stopped work item.']
+    };
+    const blockers=(report.blockers||[]);
+    const blockerHtml=blockers.length
+      ? '<div class="notice bad"><strong>What is blocking end-to-end completion</strong>'
+        +blockers.map(code=>{const item=blockerHelp[code]||[String(code).replaceAll('_',' '),'Open the work queue for details.'];return '<span><b>'+esc(item[0])+'</b> · '+esc(item[1])+'</span>';}).join('')
+        +'<div class="actions"><button class="btn primary" data-acceptance-reconcile>Reconcile native</button><button class="btn" data-acceptance-work>Open blocked work</button></div></div>'
+      : '';
+    checks.innerHTML=blockerHtml+((report.checks||[]).map(check=>{
       const checkClass=check.status==='pass'?'good':check.status==='attention'?'warn':'bad';
       const checkStatus=check.status==='pass'?'OK':check.status==='attention'?'Needs attention':'Blocked';
       const detail=Object.entries(check.detail||{})
@@ -477,7 +498,12 @@
         .map(([key,value])=>`${detailLabels[key]}: ${value}`)
         .join(' · ');
       return `<div class="item"><strong class="${checkClass}">${esc(checkLabels[check.name]||check.name.replaceAll('_',' '))} · ${esc(checkStatus)}</strong><span>${esc(detail||'No action needed.')}</span></div>`;
-    }).join('')||'<div class="notice">No acceptance checks were returned.</div>';
+    }).join('')||'<div class="notice">No acceptance checks were returned.</div>');
+    checks.querySelector('[data-acceptance-reconcile]')?.addEventListener('click',()=>reconcileNative());
+    checks.querySelector('[data-acceptance-work]')?.addEventListener('click',()=>{
+      $('workflow-active')?.click();
+      $('workflow-list')?.scrollIntoView({behavior:'smooth',block:'start'});
+    });
     if((report.counts?.external_handoffs_unconfigured||0)>0){
       checks.innerHTML+=`<div class="item"><strong>Optional external adapters</strong><span>${esc(report.counts.external_handoffs_unconfigured)} approved external handoff(s) have no configured adapter. This does not block native MSC completion.</span></div>`;
     }

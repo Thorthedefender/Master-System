@@ -644,8 +644,8 @@
         ['Planned features',esc(features)],['Data layers',esc(layerText)],
         ['Person',esc(a.effective_person_ref ?? a.person_ref ?? 'unassigned')],['Confidence',esc(a.confidence)],
         ['Status',esc(a.status)],['Disposition',esc(a.disposition)],
-        ['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],
-        ['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],
+        ['Destination',esc(a.effective_domain || a.domain || 'unclassified')],
+        ['Original classification',esc(a.classification_domain || a.domain || 'unclassified')],
         ['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
       ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
 
@@ -691,8 +691,9 @@
     }
     const terminal = !a || ['REJECTED','SUPERSEDED'].includes(a.status);
     $('approve').disabled = terminal || a.status === 'APPROVED';
-    $('reroute').disabled = terminal || a.status === 'APPROVED';
+    $('reroute').disabled = terminal;
     $('reject').disabled = terminal;
+    if(!a) $('routing-editor').hidden=true;
   }
 
   function currentPromotion() {
@@ -811,24 +812,90 @@
     }catch(e){setStatus(`Scan not started: ${e.message}`)}
   }
 
+  function routingDestinationLabel(value) {
+    const item=(state.routingOptions||[]).find(x=>x.destination===value);
+    return item?.label || String(value||'Unclassified');
+  }
+
+  function updateRoutingPreview() {
+    const destination=$('route-destination')?.value||'unclassified';
+    const option=(state.routingOptions||[]).find(x=>x.destination===destination)||{};
+    const personSelect=$('route-person');
+    if(personSelect) personSelect.disabled=option.person_scoped===false;
+    const personId=option.person_scoped===false?'':(personSelect?.value||'');
+    const person=(state.identityPeople||[]).find(x=>x.person_id===personId);
+    const personText=option.person_scoped===false
+      ? 'not person-scoped'
+      : personId ? (person?.display_name || personId) : 'unassigned for now';
+    $('route-preview').innerHTML='<strong>'+esc(routingDestinationLabel(destination))+'</strong> · '+esc(personText)+'. MSC will build and validate the internal route automatically.';
+  }
+
+  function openRoutingEditor() {
+    const a=state.selectedArtifact;if(!a)return;
+    const destinations=(state.routingOptions||[]).filter(x=>x.destination!=='unclassified');
+    $('route-destination').innerHTML=destinations.map(item=>
+      '<option value="'+esc(item.destination)+'">'+esc(item.label||item.destination)+'</option>'
+    ).join('');
+    const people=(state.identityPeople||[]);
+    $('route-person').innerHTML='<option value="">Unassigned for now</option>'+people.map(p=>
+      '<option value="'+esc(p.person_id)+'">'+esc(p.display_name||p.person_id)+'</option>'
+    ).join('');
+    const current=String(a.effective_domain||a.domain||'knowledge');
+    if(destinations.some(x=>x.destination===current)) $('route-destination').value=current;
+    const person=String(a.effective_person_ref||'');
+    if(person && people.some(x=>x.person_id===person)) $('route-person').value=person;
+    $('routing-editor').hidden=false;
+    updateRoutingPreview();
+    $('routing-editor').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+
+  function closeRoutingEditor() {
+    $('routing-editor').hidden=true;
+  }
+
+  async function saveGuidedRouting() {
+    const a=state.selectedArtifact;if(!a)return;
+    const destination=$('route-destination').value;
+    const option=(state.routingOptions||[]).find(x=>x.destination===destination)||{};
+    const personRef=option.person_scoped===false?'':$('route-person').value;
+    if(state.mode==='fixture'){
+      a.effective_domain=destination;
+      a.effective_person_ref=personRef||null;
+      a.status='STAGED';
+      a.disposition='REVIEW_REQUIRED';
+      closeRoutingEditor();
+      renderArtifact();
+      setStatus('Fixture simulation: destination changed locally.');
+      return;
+    }
+    try{
+      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/reroute`,{
+        actor:'control-center',
+        destination,
+        person_ref:personRef,
+        note:'Owner changed destination using guided routing'
+      });
+      closeRoutingEditor();
+      setStatus('Destination updated. MSC is re-evaluating the artifact with the corrected routing.');
+      const jobId=state.selectedJob?.id||a.job_id;
+      await refresh();
+      await selectJob(jobId,a.id);
+    }catch(e){setStatus(`Destination change blocked: ${e.message}`)}
+  }
+
   async function review(action) {
     const a=state.selectedArtifact; if (!a) return;
+    if(action==='reroute'){
+      openRoutingEditor();
+      return;
+    }
     if (state.mode==='fixture') {
-      if (action==='reroute') {
-        const route=prompt('Effective route',a.effective_route || a.proposed_route); if (!route) return;
-        const person=prompt('Person ref (blank = unchanged)',a.effective_person_ref ?? a.person_ref ?? '') ?? '';
-        a.effective_route=route; if(person.trim())a.effective_person_ref=person.trim(); a.disposition='REVIEW_REQUIRED'; a.status='STAGED';
-      } else if (action==='approve') {
-        a.status='APPROVED'; a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT'; a.latest_decision={decision_id:'fixture-'+Date.now(),action:'APPROVE',route:a.effective_route || a.proposed_route,person_ref:a.effective_person_ref ?? a.person_ref};
+      if (action==='approve') {
+        a.status='APPROVED'; a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT'; a.latest_decision={decision_id:'fixture-'+Date.now(),action:'APPROVE',person_ref:a.effective_person_ref ?? a.person_ref};
       } else { a.status='REJECTED'; a.disposition='REJECTED'; }
       renderAll(); setStatus(`Fixture simulation: ${action} applied locally only.`); return;
     }
     const body={actor:'control-center'};
-    if (action==='reroute') {
-      const route=prompt('Effective route',a.effective_route || a.proposed_route); if (!route) return;
-      const person=prompt('Person ref (blank = unchanged)',a.effective_person_ref ?? a.person_ref ?? '');
-      body.route=route; if(person!==null && person.trim())body.person_ref=person.trim();
-    }
     try { await post(`${API}/artifacts/${encodeURIComponent(a.id)}/${action}`,body); setStatus(`${action} recorded.`); await refresh(); await selectJob(state.selectedJob?.id || a.job_id,a.id); }
     catch(e){setStatus(`${action} blocked: ${e.message}`);}
   }
@@ -913,6 +980,10 @@
   $('preflight').onclick=()=>preflightDrop();
   $('scan').onclick=()=>startAsyncScan(null);
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');
+  $('route-destination').onchange=()=>updateRoutingPreview();
+  $('route-person').onchange=()=>updateRoutingPreview();
+  $('route-save').onclick=()=>saveGuidedRouting();
+  $('route-cancel').onclick=()=>closeRoutingEditor();
   $('validate').onclick=()=>handoff('validate'); $('dispatch').onclick=()=>handoff('dispatch');
 
   refresh();

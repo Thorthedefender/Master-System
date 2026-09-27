@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0.0",
+  "schema_version": "2.1.0",
   "slice": "msc-learning-training-system-review-v1",
   "route": "/master/learning",
   "title": "Learning Fabric Evidence Gateway",
@@ -9,7 +9,7 @@
   "platform": "MSC Owner Platform",
   "parent_route": "/master/dashboard",
   "classification": "MY_EYES_ONLY",
-  "page_role": "provenance-first owner review gateway for Learning observations, training-dataset curation, and parsed System Registry candidates",
+  "page_role": "compact owner review workspace for extracted Learning content, training curation, source lineage, and detected System Registry candidates",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/learning/index.html",
@@ -26,26 +26,32 @@
     "raw_person_id_entry_required_for_normal_use": false,
     "ingest_sync_is_repair_not_normal_workflow": true,
     "system_registry_api": "/api/systems",
-    "system_registry_store": "services/system/msc_system_registry.py"
+    "system_registry_store": "services/system/msc_system_registry.py",
+    "normal_manual_entry_format": "plain-language form; no raw feature-key or JSON entry required",
+    "initial_pending_page_size": 25,
+    "initial_training_page_size": 20,
+    "source_registry_default_collapsed": true,
+    "training_registry_default_collapsed": true,
+    "ingest_sync_refreshes_content_analysis_when_owner_requests_repair": true
   },
   "source_flow": [
-    "Ingest preserves source bytes and projects factual provenance into native Evidence and provenance Memory",
-    "Master automatically registers each eligible ingest artifact as a Learning source by reference through the durable ingest projection outbox",
-    "bounded deterministic content analysis creates source-linked structural/system candidates",
-    "candidate observations stay pending until owner Learning review",
-    "only approved Learning observations enter retrieval context",
-    "eligible observations have a separate training-candidate state",
-    "training dataset approval is a second owner decision and never executes model training",
-    "approved system.definition_candidate observations confirm the corresponding durable System Registry entry"
+    "Ingest preserves immutable source bytes and deterministically extracts bounded human-readable content from text and structured JSON/JSONL sources",
+    "Master projects source provenance plus exact extracted source content into Memory without treating the extracted text as an authoritative semantic claim",
+    "Master records each ingested artifact as a source-backed World observation and links resolved Human Identity people when available",
+    "structured person-name candidates become Human Identity mentions for owner resolution; ingest does not silently create canonical people",
+    "Master registers each eligible ingest artifact as a Learning source through the durable ingest projection outbox",
+    "candidate observations remain review-gated before authoritative semantic use",
+    "eligible approved observations have a separate training-candidate state; training curation never starts model training",
+    "the owner repair action re-runs deterministic extraction before reprojection so already-ingested corpora can be repaired without re-upload"
   ],
   "safety_boundary": [
-    "Raw source bytes are not copied into Learning or System Registry databases",
-    "Secret-like configuration values are redacted before structural metadata is persisted",
+    "Raw source bytes remain owned by ingest; bounded extracted text may be copied into Memory/World as explicitly non-authoritative source evidence",
+    "Secret-like configuration keys and lines are excluded from extracted candidates",
+    "Extracted source content is distinguishable from owner-approved Learning materialization",
+    "Person candidates become reviewable mentions and never silently create canonical Human Identity records",
     "Model/extractor/parser output is candidate evidence, not authoritative truth",
-    "Approved retrieval context retains source provenance",
     "Superseded/rejected sources cannot contribute approved Learning context",
-    "Training curation cannot be approved before Learning approval",
-    "Training curation never starts model training or fine-tuning",
+    "Training curation cannot be approved before Learning approval and never starts training",
     "System Registry confirmation requires the owner-reviewed Learning candidate",
     "Medical and other specialist authoritative stores remain isolated"
   ],

@@ -80,6 +80,15 @@ class LearningFabricStoreTests(unittest.TestCase):
             "art-trusted",
         )
         self.assertEqual(self.store.context(person_id="person-example")["count"], 0)
+        with self.assertRaisesRegex(ValueError, "active registered source"):
+            self.store.add_observation(
+                source_id=source["source_id"],
+                feature_type="image.visual_characteristics",
+                value={"candidate": "should-not-be-added"},
+                confidence=0.4,
+                derivation_type="inferred",
+                extractor="test-model-v2",
+            )
 
         state = self.store.state()
         self.assertEqual(state["summary"]["sources"], 1)

@@ -22,6 +22,7 @@ DEFAULT_MAX_BYTES = 4 * 1024 * 1024
 MAX_PATHS = 500
 MAX_VALUES = 200
 MAX_SYMBOLS = 250
+MAX_DOCUMENT_CANDIDATE_CHARS = 24000
 
 _TEXT_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".json", ".jsonl", ".yaml", ".yml", ".toml",
@@ -224,6 +225,44 @@ def _text_profile(text: str) -> dict[str, Any]:
     }
 
 
+def _document_candidate(text: str, suffix: str) -> dict[str, Any] | None:
+    """Return bounded review-candidate text, never an authoritative semantic claim."""
+    if suffix not in {".txt", ".md", ".markdown"}:
+        return None
+    kept: list[str] = []
+    redacted = 0
+    used = 0
+    for raw_line in text.splitlines():
+        line = raw_line.rstrip()
+        lowered = line.lower()
+        secretish = any(
+            token in lowered
+            and any(mark in line for mark in ("=", ":", "=>"))
+            for token in _SECRET_TOKENS
+        )
+        if secretish:
+            redacted += 1
+            continue
+        normalized = line[:2000]
+        addition = len(normalized) + 1
+        if used + addition > MAX_DOCUMENT_CANDIDATE_CHARS:
+            break
+        kept.append(normalized)
+        used += addition
+    candidate = "\n".join(kept).strip()
+    if not candidate:
+        return None
+    return {
+        "text": candidate,
+        "characters": len(candidate),
+        "source_characters": len(text),
+        "truncated": len(candidate) < len(text),
+        "secret_like_lines_redacted": redacted,
+        "review_state": "candidate_only",
+        "authoritative": False,
+    }
+
+
 def _system_signals(relative_path: str, structure: dict[str, Any], symbols: dict[str, Any], text: str) -> list[str]:
     haystack_parts = [relative_path]
     haystack_parts.extend(structure.get("top_level_keys") or [])
@@ -334,6 +373,7 @@ def analyze_content(
         structure = _text_profile(text)
 
     signals = _system_signals(relative_path, structure, symbols, text)
+    document_candidate = _document_candidate(text, suffix)
     result = {
         **base,
         "status": status,
@@ -343,6 +383,8 @@ def analyze_content(
         "symbols": symbols,
         "system_signals": signals,
         "system_definition_candidate": bool(signals),
+        "document_candidate": document_candidate,
+        "review_candidate_text_extracted": bool(document_candidate),
     }
     if error:
         result["parse_error"] = error[:1000]

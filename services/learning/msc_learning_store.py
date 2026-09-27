@@ -17,6 +17,7 @@ from typing import Any
 
 DERIVATION_TYPES = {"observed", "extracted", "inferred", "self_supplied", "documented"}
 REVIEW_STATES = {"pending", "approved", "rejected", "outdated"}
+SOURCE_STATUSES = {"registered", "superseded", "rejected"}
 
 
 def now() -> str:
@@ -128,15 +129,19 @@ class LearningFabricStore:
         authorization_scope: str = "owner",
         metadata: dict[str, Any] | None = None,
         related_person_ids: list[str] | None = None,
+        status: str = "registered",
     ) -> dict[str, Any]:
         source_kind = str(source_kind or "").strip().lower()
         source_ref = str(source_ref or "").strip()
         modality = str(modality or "").strip().lower()
         authorization_scope = str(authorization_scope or "").strip().lower()
+        status = str(status or "").strip().lower()
         if not source_kind or not source_ref or not modality:
             raise ValueError("source_kind, source_ref, and modality are required")
         if not authorization_scope:
             raise ValueError("authorization_scope is required")
+        if status not in SOURCE_STATUSES:
+            raise ValueError("unsupported source status")
         related_people = sorted(set(
             str(value).strip()
             for value in (related_person_ids or [])
@@ -155,11 +160,11 @@ class LearningFabricStore:
                 c.execute(
                     """
                     UPDATE sources SET person_id=?, modality=?, content_sha256=?,
-                        authorization_scope=?, metadata_json=?, updated_at=?
+                        authorization_scope=?, status=?, metadata_json=?, updated_at=?
                     WHERE source_id=?
                     """,
                     (
-                        person_id, modality, content_sha256, authorization_scope,
+                        person_id, modality, content_sha256, authorization_scope, status,
                         json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
                         ts, existing["source_id"],
                     ),
@@ -185,7 +190,7 @@ class LearningFabricStore:
                 """,
                 (
                     source_id, source_kind, source_ref, person_id, modality,
-                    content_sha256, authorization_scope, "registered",
+                    content_sha256, authorization_scope, status,
                     json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
                     ts, ts,
                 ),
@@ -199,6 +204,37 @@ class LearningFabricStore:
         item = self._source_row(row) or {}
         item["related_person_ids"] = related_people
         return item
+
+    def supersede_sources_by_sha(
+        self,
+        content_sha256: str,
+        *,
+        winner_source_ref: str,
+        source_kind: str = "ingest_artifact",
+    ) -> list[str]:
+        content_sha256 = str(content_sha256 or "").strip().lower()
+        winner_source_ref = str(winner_source_ref or "").strip()
+        source_kind = str(source_kind or "").strip().lower()
+        if not content_sha256 or not winner_source_ref or not source_kind:
+            return []
+        ts = now()
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT source_id, source_ref
+                FROM sources
+                WHERE source_kind=? AND content_sha256=?
+                  AND source_ref<>? AND status='registered'
+                """,
+                (source_kind, content_sha256, winner_source_ref),
+            ).fetchall()
+            source_ids = [str(row["source_id"]) for row in rows]
+            if source_ids:
+                c.executemany(
+                    "UPDATE sources SET status='superseded',updated_at=? WHERE source_id=?",
+                    [(ts, source_id) for source_id in source_ids],
+                )
+        return [str(row["source_ref"]) for row in rows]
 
     def add_observation(
         self,
@@ -290,7 +326,7 @@ class LearningFabricStore:
                    s.content_sha256, s.authorization_scope
             FROM observations o
             JOIN sources s ON s.source_id=o.source_id
-            WHERE o.review_state='approved'
+            WHERE o.review_state='approved' AND s.status='registered'
         """
         args: list[Any] = []
         if person_id:
@@ -326,6 +362,7 @@ class LearningFabricStore:
             "count": len(items),
             "policy": {
                 "approved_only": True,
+                "active_sources_only": True,
                 "source_provenance_included": True,
                 "raw_source_bytes_included": False,
             },
@@ -350,6 +387,9 @@ class LearningFabricStore:
             ).fetchall()]
             summary = {
                 "sources": int(c.execute("SELECT COUNT(*) FROM sources").fetchone()[0]),
+                "sources_registered": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='registered'").fetchone()[0]),
+                "sources_superseded": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='superseded'").fetchone()[0]),
+                "sources_rejected": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='rejected'").fetchone()[0]),
                 "observations": int(c.execute("SELECT COUNT(*) FROM observations").fetchone()[0]),
                 "pending": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='pending'").fetchone()[0]),
                 "approved": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='approved'").fetchone()[0]),
@@ -371,5 +411,6 @@ class LearningFabricStore:
                 "automatic_authoritative_promotion": False,
                 "provenance_required": True,
                 "multi_person_sources": True,
+                "superseded_sources_excluded_from_context": True,
             },
         }

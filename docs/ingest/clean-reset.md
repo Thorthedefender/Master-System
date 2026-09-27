@@ -2,7 +2,7 @@
 
 Use this workflow only when the ingest runtime state is no longer trustworthy enough to repair in place.
 
-The reset is intentionally scoped to ingest-owned state and ingest-derived Learning Fabric provenance. It does **not** wipe Human Identity, Medical, Generator, Migration, Connector/device identity, update state, or the watched ingest drop.
+The reset is intentionally scoped to ingest-owned state, ingest-derived Learning Fabric provenance, and ingest-derived provenance Memory. It does **not** wipe Human Identity, Medical, Generator, Migration, Connector/device identity, update state, or the watched ingest drop.
 
 ## Dry run
 
@@ -18,6 +18,7 @@ The default invocation is read-only. It prints:
 - current byte counts;
 - receipt-sandbox state that would be reset;
 - the count of Learning Fabric sources, observations, reviews, and person links derived from `source_kind='ingest_artifact'`;
+- the count of provenance memories, links, and memory events derived from ingest artifacts;
 - authoritative state that is explicitly preserved.
 
 No database or filesystem state is changed.
@@ -39,9 +40,11 @@ The wrapper performs these steps:
 5. Moves the non-authoritative receipt sandbox state into quarantine.
 6. Creates a SQLite backup of `learning-fabric.sqlite3`.
 7. Deletes only Learning rows whose source is `source_kind='ingest_artifact'`, including their dependent observations, reviews, and source-person links.
-8. Recreates empty ingest and receipt-sandbox runtime roots with the service UIDs expected by Unraid.
-9. Restarts the core stack.
-10. Runs the Unraid readiness check.
+8. Creates a SQLite backup of `memory-fabric.sqlite3` and deletes only provenance memories whose `source_kind='ingest_artifact'`, plus their direct links/events.
+9. Quarantines the native ingest projection ledger so a clean re-ingest cannot inherit stale destination states.
+10. Recreates empty ingest and receipt-sandbox runtime roots with the service UIDs expected by Unraid.
+11. Restarts the core stack.
+12. Runs the Unraid readiness check.
 
 The watched drop is never modified.
 
@@ -68,10 +71,11 @@ For the Learning Thor acceptance corpus verify all of the following:
 3. Manifest file count, size, and SHA-256 checks reconcile.
 4. Only genuinely ambiguous artifacts enter review.
 5. Trusted artifacts automatically resolve as expected.
-6. Learning Fabric receives ingest provenance automatically.
-7. Superseded/retired sources cannot contribute retrieval context.
-8. Approved handoffs appear in the ready queue once.
-9. Successful delivery produces receipts and removes items from pending-ready.
-10. Job/artifact/delivery totals reconcile end to end.
+6. Evidence, Learning source registration, and provenance Memory all complete natively without requiring an external adapter.
+7. Parsed structural/system candidates appear as pending owner review rather than silently becoming learned truth.
+8. Superseded/retired sources cannot contribute Learning or Memory retrieval context.
+9. Approved handoffs appear in the external-ready queue only when external delivery is relevant.
+10. Successful delivery produces receipts and removes the exact delivered envelope from pending-ready.
+11. Job/artifact/native-projection/delivery totals reconcile end to end.
 
 The reset is a recovery operation, not a substitute for fixing an ingest defect. If the clean corpus still stalls, the pipeline must be repaired before proceeding with downstream feature work.

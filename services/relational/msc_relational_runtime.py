@@ -193,10 +193,12 @@ class RelationalRuntimeController:
         *,
         historian: Any | None = None,
         growth: Any | None = None,
+        overlay: Any | None = None,
     ):
         self.store = store
         self.historian = historian
         self.growth = growth
+        self.overlay = overlay
         self._init_tables()
 
     def _init_tables(self) -> None:
@@ -427,9 +429,24 @@ class RelationalRuntimeController:
                 {"latest_snapshot": heads.get("latest_snapshot")},
             )
         if feature_key == "LIVE_CALIBRATION_OVERLAY":
+            if self.overlay is None:
+                return ("UNKNOWN", {"reason": "calibration overlay unavailable"})
+            overlay_state = self.overlay.state(
+                relation_state.get("relations", [{}])[0].get("relation_id")
+                if relation_state.get("relations")
+                else ""
+            )
+            count = len(overlay_state.get("overlays") or [])
             return (
-                "PASS" if int(summary.get("snapshots") or 0) > 1 else "NO_OP",
-                {"snapshot_count": int(summary.get("snapshots") or 0)},
+                "PASS" if count else "NO_OP",
+                {
+                    "overlay_count": count,
+                    "residual_count": len(overlay_state.get("residuals") or []),
+                    "floor_candidate_count": len(
+                        overlay_state.get("floor_candidates") or []
+                    ),
+                    "operational_wall_mutated": False,
+                },
             )
         if feature_key in {"AFF_LOCAL_ESCALATION", "CONVERSATION_INVITATION"}:
             return (

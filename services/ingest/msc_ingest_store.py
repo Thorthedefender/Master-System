@@ -297,6 +297,7 @@ class IngestStore:
         winner_ref: str,
         winner_artifact_id: Optional[str],
         winner_kind: str,
+        reconcile_affected: bool = True,
     ) -> list[str]:
         """Retire older unresolved copies after stronger trusted provenance succeeds."""
         now = utc_now()
@@ -348,8 +349,9 @@ class IngestStore:
                     "reason": "trusted package supplied stronger provenance for identical bytes",
                 },
             )
-        for job_id in affected_jobs:
-            self.reconcile_job(job_id)
+        if reconcile_affected:
+            for job_id in affected_jobs:
+                self.reconcile_job(job_id)
         return superseded
 
     def supersede_unresolved_by_sha(
@@ -358,6 +360,7 @@ class IngestStore:
         *,
         winner_artifact_id: str,
         winner_job_id: str,
+        reconcile_affected: bool = True,
     ) -> list[str]:
         """Retire unresolved byte-identical artifacts after a trusted artifact succeeds."""
         return self._supersede_unresolved_by_sha(
@@ -366,6 +369,7 @@ class IngestStore:
             winner_ref=winner_artifact_id,
             winner_artifact_id=winner_artifact_id,
             winner_kind="artifact",
+            reconcile_affected=reconcile_affected,
         )
 
     def supersede_unresolved_by_trusted_control(
@@ -374,6 +378,7 @@ class IngestStore:
         *,
         winner_job_id: str,
         control_path: str,
+        reconcile_affected: bool = True,
     ) -> list[str]:
         """Retire stale standalone copies of package metadata-only control files."""
         return self._supersede_unresolved_by_sha(
@@ -382,6 +387,7 @@ class IngestStore:
             winner_ref=str(control_path),
             winner_artifact_id=None,
             winner_kind="control",
+            reconcile_affected=reconcile_affected,
         )
 
     def finish_job(

@@ -845,7 +845,7 @@ def process_source(
         else:
             source_label = Path(source_label).stem
         inferred_project = source_label.strip()[:200] or None
-    requested_project = explicit_project or inferred_project
+    requested_project = explicit_project
     if not source.is_file():
         raise ValueError("source must be a regular file")
     source_signature = _source_signature(source)
@@ -860,11 +860,19 @@ def process_source(
         source_sha = sha256_file(source)
         existing = STORE.job_by_sha(source_sha)
         if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
-            if requested_project and requested_project != existing.get("source_project"):
+            existing_project = str(existing.get("source_project") or "").strip()
+            dedupe_project = requested_project or (
+                inferred_project if not existing_project else None
+            )
+            if dedupe_project and dedupe_project != existing_project:
                 existing = STORE.update_job_project(
                     existing["id"],
-                    requested_project,
-                    note="owner supplied project on repeated encrypted source intake",
+                    dedupe_project,
+                    note=(
+                        "owner supplied project on repeated encrypted source intake"
+                        if requested_project
+                        else "filled missing project from immutable source identity"
+                    ),
                 )
             return {"deduplicated": True, "job": existing}
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
@@ -877,17 +885,21 @@ def process_source(
     source_sha = sha256_file(source)
     _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
-    if (
-        existing
-        and existing.get("status") not in {"FAILED", "PROCESSING"}
-        and requested_project
-        and requested_project != existing.get("source_project")
-    ):
-        existing = STORE.update_job_project(
-            existing["id"],
-            requested_project,
-            note="owner supplied project on repeated source intake",
+    if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
+        existing_project = str(existing.get("source_project") or "").strip()
+        dedupe_project = requested_project or (
+            inferred_project if not existing_project else None
         )
+        if dedupe_project and dedupe_project != existing_project:
+            existing = STORE.update_job_project(
+                existing["id"],
+                dedupe_project,
+                note=(
+                    "owner supplied project on repeated source intake"
+                    if requested_project
+                    else "filled missing project from immutable source identity"
+                ),
+            )
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         # Folder uploads may contain byte-identical files at different logical
         # paths. Preserve that path context as a distinct artifact while still
@@ -954,7 +966,11 @@ def process_source(
             DECRYPTION_SECRETS.clear(source.name)
         raise
 
-    effective_project = requested_project or _manifest_source_project(manifest)
+    effective_project = (
+        requested_project
+        or _manifest_source_project(manifest)
+        or inferred_project
+    )
 
     if existing:
         job_id = existing["id"]

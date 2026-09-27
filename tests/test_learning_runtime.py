@@ -374,6 +374,116 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertIn("els", recalled["items"][0]["content"])
         self.assertIn("thor", recalled["items"][0]["content"])
 
+    def test_ingest_acceptance_distinguishes_native_completion_from_external_adapter(self):
+        job = {
+            "id": "ing-acceptance",
+            "source_name": "evidence.png",
+            "source_sha256": "3" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-acceptance",
+                "job_id": "ing-acceptance",
+                "relative_path": "evidence.png",
+                "sha256": "4" * 64,
+                "media_type": "image/png",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/png",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                    }
+                },
+            }],
+        }
+        self.assertEqual(server_runtime._learning_register_job(job), 1)
+
+        def fake_get(url, timeout=4.0):
+            if url.endswith("/api/ingest/summary"):
+                return 200, {
+                    "ok": True,
+                    "queue": {
+                        "jobs_failed": 0,
+                        "artifacts_review_required": 0,
+                        "artifacts_quarantine": 0,
+                    },
+                }
+            if "/api/ingest/people?" in url:
+                return 200, {
+                    "ok": True,
+                    "summary": {
+                        "artifacts_total": 1,
+                        "review_required": 0,
+                    },
+                }
+            if "/api/ingest/ready?" in url:
+                return 200, {
+                    "ok": True,
+                    "envelopes": [{
+                        "artifact_id": "art-acceptance",
+                        "adapter": {
+                            "adapter_id": "knowledge-fabric",
+                            "configured": False,
+                        },
+                    }],
+                }
+            return 404, {"ok": False}
+
+        original = server_runtime._json_get
+        server_runtime._json_get = fake_get
+        try:
+            report = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["status"], "COMPLETE")
+        self.assertEqual(report["counts"]["ingest_artifacts"], 1)
+        self.assertEqual(report["counts"]["native_core_complete"], 1)
+        self.assertEqual(report["counts"]["native_missing"], 0)
+        self.assertEqual(report["counts"]["external_handoffs_unconfigured"], 1)
+        self.assertFalse(
+            report["external_adapter_policy"]["required_for_native_completion"]
+        )
+
+        # If Ingest says a second artifact exists but Master has no native
+        # projection for it, acceptance must fail rather than silently claiming
+        # success.
+        def fake_missing(url, timeout=4.0):
+            status, payload = fake_get(url, timeout)
+            if "/api/ingest/people?" in url:
+                payload = {
+                    "ok": True,
+                    "summary": {
+                        "artifacts_total": 2,
+                        "review_required": 0,
+                    },
+                }
+            return status, payload
+
+        server_runtime._json_get = fake_missing
+        try:
+            blocked = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertEqual(blocked["counts"]["native_missing"], 1)
+        self.assertIn(
+            "artifacts_missing_native_projection",
+            blocked["blockers"],
+        )
+
     def test_completed_async_scan_task_notifies_review_outcomes(self):
         review_job = {
             "id": "ing-review-scan",

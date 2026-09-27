@@ -41,6 +41,37 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertNotIn("do-not-copy-this", str(result))
             self.assertNotIn("also-secret", str(result))
 
+
+    def test_json_conversation_extracts_text_and_people_without_promoting_identity(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "conversation.json"
+            path.write_text(
+                """{
+  "title": "Planning chat",
+  "messages": [
+    {"author": {"name": "Thor"}, "content": {"parts": ["Ship the ingest fix first."]}},
+    {"author": {"name": "Els"}, "content": {"parts": ["Then verify Memory and World."]}}
+  ],
+  "api_token": "do-not-copy-this"
+}""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path="raw_project/conversation.json",
+                media_type="application/json",
+            )
+            self.assertEqual(result["status"], "parsed")
+            self.assertTrue(result["review_candidate_text_extracted"])
+            self.assertIn("Ship the ingest fix first.", result["document_candidate"]["text"])
+            self.assertIn("Then verify Memory and World.", result["document_candidate"]["text"])
+            self.assertNotIn("do-not-copy-this", str(result))
+            people = {item["raw_text"]: item for item in result["person_candidates"]}
+            self.assertIn("Thor", people)
+            self.assertIn("Els", people)
+            self.assertEqual(people["Thor"]["relationship_role"], "author")
+            self.assertFalse(result["document_candidate"]["authoritative"])
+
     def test_python_module_extracts_symbols_without_copying_source(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "decoder_engine.py"

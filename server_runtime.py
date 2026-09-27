@@ -2284,6 +2284,13 @@ def _is_ingest_artifact_mutation_route(route: str) -> bool:
 
 
 def _capture_ingest_artifact_mutation(payload: dict) -> int:
+    if isinstance(payload, dict):
+        workflow = payload.get("workflow")
+        if (
+            isinstance(workflow, dict)
+            and workflow.get("recycle_started") is False
+        ):
+            return 0
     artifact = payload.get("artifact") if isinstance(payload, dict) else None
     if not isinstance(artifact, dict):
         return 0

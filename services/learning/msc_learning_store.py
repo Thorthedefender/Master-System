@@ -608,8 +608,10 @@ class LearningFabricStore:
         source_kind: str | None = None,
         source_id: str | None = None,
         limit: int = 1000,
+        offset: int = 0,
     ) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 10000))
+        offset = max(0, int(offset))
         clauses = []
         args: list[Any] = []
         if review_state:
@@ -629,8 +631,8 @@ class LearningFabricStore:
                 JOIN sources s ON s.source_id=o.source_id
                 """
                 + where
-                + " ORDER BY o.updated_at DESC,o.observation_id DESC LIMIT ?",
-                (*args, limit),
+                + " ORDER BY o.updated_at DESC,o.observation_id DESC LIMIT ? OFFSET ?",
+                (*args, limit, offset),
             ).fetchall()
         return [self._observation_row(row) or {} for row in rows]
 

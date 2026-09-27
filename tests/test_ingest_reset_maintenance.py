@@ -129,6 +129,22 @@ class IngestResetMaintenanceTests(unittest.TestCase):
             self.assertTrue((backup / "receipts.sqlite3").is_file())
             self.assertTrue((backup / "before.json").is_file())
             self.assertTrue((backup / "reset-result.json").is_file())
+            self.assertTrue((backup / "notification-fabric.json").is_file())
+            self.assertTrue((backup / "backup-manifest.json").is_file())
+            manifest = json.loads(
+                (backup / "backup-manifest.json").read_text(encoding="utf-8")
+            )
+            manifest_paths = {
+                item["relative_path"] for item in manifest["files"]
+            }
+            self.assertIn("ingest.sqlite3", manifest_paths)
+            self.assertIn("learning-fabric.sqlite3", manifest_paths)
+            self.assertIn("receipts.sqlite3", manifest_paths)
+            self.assertIn("notification-fabric.json", manifest_paths)
+            self.assertIn("reset-result.json", manifest_paths)
+            self.assertTrue(
+                all(len(item["sha256"]) == 64 for item in manifest["files"])
+            )
 
             for name in ("staged", "source-archive", "incoming", "incoming-folder-batches"):
                 folder = root / "ingest" / "data" / name

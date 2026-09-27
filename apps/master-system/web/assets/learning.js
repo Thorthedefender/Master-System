@@ -127,11 +127,14 @@
       const activation=x.status==='confirmed'
         ? '<div class="actions"><button class="btn '+(x.activation_status==='active'?'':'primary')+'" data-system-activate="'+(x.activation_status==='active'?'off':'on')+'" data-system-id="'+esc(x.system_id)+'">'+(x.activation_status==='active'?'Deactivate':'Activate')+'</button><button class="btn" data-system-detail="'+esc(x.system_id)+'">View definition</button></div>'
         : '<div class="actions"><button class="btn" data-system-detail="'+esc(x.system_id)+'">View definition</button></div>';
-      const runtime=x.runtime_status==='running'
-        ? 'running'
-        : x.activation_status==='active'
-        ? 'active definition · no executable endpoint'
-        : 'inactive';
+      const runtime={
+        running:'running · ingest adapter verified',
+        active_definition:'active in MSC fabrics',
+        active_definition_no_endpoint:'active definition · no executable endpoint',
+        endpoint_ready:'endpoint discovered · runtime verification pending',
+        ingest_adapter_unconfigured:'ingest adapter registered but not configured',
+        ingest_registration_failed:'ingest activation failed'
+      }[x.runtime_status]||(x.activation_status==='active'?'active definition':'inactive');
       return '<div class="compact-item"><strong>'+esc(x.title||'Detected system')+'</strong><span>'+esc(words(x.system_kind))+' · '+esc(x.status||'candidate')+' · '+esc(runtime)+'</span><small>'+esc(x.relative_path||'')+'</small>'+review+activation+'<div class="notice" data-system-detail-box="'+esc(x.system_id)+'" hidden></div></div>';
     }).join('')||'<div class="notice">No detected systems.</div>';
 

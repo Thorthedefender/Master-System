@@ -1195,6 +1195,58 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/ingest/workflow":
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                include_history = str(
+                    query.get("include_history", ["0"])[0]
+                ).strip().lower() in {"1", "true", "yes", "on"}
+                inventory = STORE.workflow_inventory(
+                    include_history=include_history,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_workflow_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-WORKFLOW-1.0",
+                    "summary": STORE.workflow_counts(),
+                    **inventory,
+                },
+            )
+            return
+
+        if path.startswith("/api/ingest/workflow/artifacts/"):
+            artifact_id = path.rsplit("/", 1)[-1]
+            workflow = STORE.workflow_for_artifact(artifact_id)
+            if workflow is None:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "workflow_artifact_not_found"},
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-WORKFLOW-1.0",
+                    "workflow": workflow,
+                },
+            )
+            return
+
         if path == "/api/ingest/preflight":
             source_name = query.get("source", [None])[0]
             try:
@@ -1318,6 +1370,75 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             artifact_id = parts[3]
             action = parts[4]
+            if action == "workflow":
+                try:
+                    item = STORE.transition_artifact_workflow(
+                        artifact_id,
+                        stage=str(body.get("stage") or "").strip(),
+                        work_state=str(body.get("work_state") or "").strip(),
+                        reason=str(body.get("reason") or ""),
+                        error=str(body.get("error") or ""),
+                        delta_hash=str(body.get("delta_hash") or "").strip() or None,
+                    )
+                    self._send(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "schema": "MSC-INGEST-WORKFLOW-1.0",
+                            "workflow": item,
+                        },
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send(
+                        HTTPStatus.BAD_REQUEST,
+                        {
+                            "ok": False,
+                            "error": "workflow_transition_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                return
+            if action == "recycle":
+                try:
+                    max_recycles = body.get("max_recycles")
+                    item = STORE.request_artifact_recycle(
+                        artifact_id,
+                        reason=str(body.get("reason") or "owner-requested recycle"),
+                        delta_hash=str(body.get("delta_hash") or "").strip() or None,
+                        max_recycles=(
+                            int(max_recycles)
+                            if max_recycles is not None
+                            else None
+                        ),
+                    )
+                    self._send(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "schema": "MSC-INGEST-WORKFLOW-1.0",
+                            "workflow": item,
+                        },
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send(
+                        HTTPStatus.CONFLICT,
+                        {
+                            "ok": False,
+                            "error": "artifact_recycle_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                return
             if action == "approve":
                 changed = STORE.update_artifact_status(
                     artifact_id,

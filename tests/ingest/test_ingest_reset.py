@@ -7,11 +7,30 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "ops" / "ingest" / "reset_ingest_state.py"
-SPEC = importlib.util.spec_from_file_location("reset_ingest_state", SCRIPT)
+SCRIPT = REPO_ROOT / "ops" / "maintenance" / "msc_ingest_reset.py"
+SPEC = importlib.util.spec_from_file_location("msc_ingest_reset", SCRIPT)
 reset = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(reset)
+
+
+def create_ingest_db(path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with sqlite3.connect(path) as con:
+        con.executescript(
+            """
+            CREATE TABLE jobs(id TEXT PRIMARY KEY);
+            CREATE TABLE artifacts(id TEXT PRIMARY KEY);
+            CREATE TABLE audit_events(seq INTEGER PRIMARY KEY);
+            CREATE TABLE review_decisions(id TEXT PRIMARY KEY);
+            CREATE TABLE delivery_attempts(seq INTEGER PRIMARY KEY);
+            """
+        )
+        con.execute("INSERT INTO jobs VALUES('job-old')")
+        con.execute("INSERT INTO artifacts VALUES('art-old')")
+        con.execute("INSERT INTO audit_events VALUES(1)")
+        con.execute("INSERT INTO review_decisions VALUES('dec-old')")
+        con.execute("INSERT INTO delivery_attempts VALUES(1)")
 
 
 def create_learning_db(path: Path) -> None:
@@ -24,205 +43,158 @@ def create_learning_db(path: Path) -> None:
                 source_id TEXT PRIMARY KEY,
                 source_kind TEXT NOT NULL,
                 source_ref TEXT NOT NULL,
-                person_id TEXT,
-                modality TEXT NOT NULL,
-                content_sha256 TEXT,
-                authorization_scope TEXT NOT NULL,
-                status TEXT NOT NULL,
-                metadata_json TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                UNIQUE(source_kind, source_ref)
+                metadata_json TEXT NOT NULL
             );
             CREATE TABLE source_people (
                 source_id TEXT NOT NULL,
                 person_id TEXT NOT NULL,
-                relationship_kind TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                PRIMARY KEY(source_id, person_id),
-                FOREIGN KEY(source_id) REFERENCES sources(source_id) ON DELETE CASCADE
+                PRIMARY KEY(source_id, person_id)
             );
             CREATE TABLE observations (
                 observation_id TEXT PRIMARY KEY,
-                source_id TEXT NOT NULL,
-                feature_type TEXT NOT NULL,
-                value_json TEXT NOT NULL,
-                confidence REAL NOT NULL,
-                derivation_type TEXT NOT NULL,
-                extractor TEXT NOT NULL,
-                review_state TEXT NOT NULL,
-                created_at TEXT NOT NULL,
-                updated_at TEXT NOT NULL,
-                FOREIGN KEY(source_id) REFERENCES sources(source_id)
+                source_id TEXT NOT NULL
             );
             CREATE TABLE observation_reviews (
                 review_id TEXT PRIMARY KEY,
-                observation_id TEXT NOT NULL,
-                action TEXT NOT NULL,
-                reviewer TEXT NOT NULL,
-                note TEXT,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY(observation_id) REFERENCES observations(observation_id)
+                observation_id TEXT NOT NULL
             );
             """
         )
-        rows = [
-            (
-                "src-ingest",
-                "ingest_artifact",
-                "art-old",
-                None,
-                "image",
-                "a" * 64,
-                "owner",
-                "registered",
-                json.dumps({"relative_path": "old.jpg"}),
-                "now",
-                "now",
-            ),
-            (
-                "src-manual",
-                "manual_note",
-                "manual-1",
-                None,
-                "text",
-                None,
-                "owner",
-                "registered",
-                json.dumps({"title": "keep me"}),
-                "now",
-                "now",
-            ),
-        ]
-        con.executemany(
-            """
-            INSERT INTO sources(
-                source_id,source_kind,source_ref,person_id,modality,
-                content_sha256,authorization_scope,status,metadata_json,
-                created_at,updated_at
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
-            """,
-            rows,
+        con.execute(
+            "INSERT INTO sources VALUES(?,?,?,?)",
+            ("src-ingest", "ingest_artifact", "art-old", json.dumps({"job_id": "job-old"})),
         )
         con.execute(
-            "INSERT INTO source_people VALUES(?,?,?,?)",
-            ("src-ingest", "Thor", "related", "now"),
+            "INSERT INTO sources VALUES(?,?,?,?)",
+            ("src-manual", "manual_note", "note-1", json.dumps({"title": "preserve"})),
         )
-        con.execute(
-            "INSERT INTO observations VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (
-                "obs-ingest",
-                "src-ingest",
-                "image.visual",
-                "{}",
-                0.5,
-                "inferred",
-                "legacy",
-                "approved",
-                "now",
-                "now",
-            ),
-        )
-        con.execute(
-            "INSERT INTO observation_reviews VALUES(?,?,?,?,?,?)",
-            ("rev-ingest", "obs-ingest", "approved", "owner", "", "now"),
-        )
-        con.execute(
-            "INSERT INTO observations VALUES(?,?,?,?,?,?,?,?,?,?)",
-            (
-                "obs-manual",
-                "src-manual",
-                "note.fact",
-                '"keep"',
-                1.0,
-                "observed",
-                "owner",
-                "approved",
-                "now",
-                "now",
-            ),
-        )
+        con.execute("INSERT INTO source_people VALUES(?,?)", ("src-ingest", "Thor"))
+        con.execute("INSERT INTO observations VALUES(?,?)", ("obs-ingest", "src-ingest"))
+        con.execute("INSERT INTO observation_reviews VALUES(?,?)", ("rev-ingest", "obs-ingest"))
+        con.execute("INSERT INTO observations VALUES(?,?)", ("obs-manual", "src-manual"))
 
 
-def create_ingest_db(path: Path) -> None:
+def create_receipt_db(path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as con:
-        con.execute("CREATE TABLE jobs(id TEXT PRIMARY KEY)")
-        con.execute("CREATE TABLE artifacts(id TEXT PRIMARY KEY)")
-        con.execute("CREATE TABLE events(seq INTEGER PRIMARY KEY)")
-        con.execute("INSERT INTO jobs VALUES('job-old')")
-        con.execute("INSERT INTO artifacts VALUES('art-old')")
-        con.execute("INSERT INTO events VALUES(1)")
+        con.execute(
+            """
+            CREATE TABLE receipts(
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                receipt_id TEXT NOT NULL UNIQUE
+            )
+            """
+        )
+        con.execute("INSERT INTO receipts(receipt_id) VALUES('rcpt-old')")
 
 
 class IngestResetTests(unittest.TestCase):
-    def test_plan_is_non_destructive_and_scoped(self):
+    def test_snapshot_is_non_destructive_and_reports_scope(self):
         with tempfile.TemporaryDirectory(prefix="msc-reset-") as td:
             root = Path(td) / "msc"
             ingest_data = root / "ingest" / "data"
-            ingest_staging = root / "ingest" / "staging"
-            ingest_staging.mkdir(parents=True)
-            (ingest_staging / "stale.bin").write_bytes(b"stale")
+            (ingest_data / "staged").mkdir(parents=True)
+            (ingest_data / "source-archive").mkdir(parents=True)
+            (ingest_data / "incoming").mkdir(parents=True)
+            (ingest_data / "incoming-folder-batches").mkdir(parents=True)
+            (root / "ingest" / "staging").mkdir(parents=True)
+            (ingest_data / "staged" / "stale.bin").write_bytes(b"stale")
             create_ingest_db(ingest_data / "ingest.sqlite3")
             create_learning_db(root / "master" / "learning-fabric.sqlite3")
+            create_receipt_db(root / "receipt-sandbox" / "receipts.sqlite3")
 
-            plan = reset.build_plan(root)
-            self.assertEqual(plan["mode"], "dry-run")
-            self.assertEqual(plan["before"]["ingest_tables"]["jobs"], 1)
-            self.assertEqual(plan["before"]["learning_ingest"]["ingest_sources"], 1)
+            state = reset.snapshot_state(root)
+            self.assertEqual(state["ingest"]["counts"]["jobs"], 1)
+            self.assertEqual(state["learning"]["ingest_artifact_sources"], 1)
+            self.assertEqual(state["receipt_sandbox"]["counts"]["receipts"], 1)
             self.assertTrue((ingest_data / "ingest.sqlite3").is_file())
-            self.assertTrue((ingest_staging / "stale.bin").is_file())
+            self.assertTrue((ingest_data / "staged" / "stale.bin").is_file())
 
-    def test_apply_moves_ingest_state_backs_up_learning_and_preserves_non_ingest_learning(self):
+    def test_apply_reset_preserves_unrelated_state_and_backs_up_reset_inputs(self):
         with tempfile.TemporaryDirectory(prefix="msc-reset-") as td:
             root = Path(td) / "msc"
             ingest_data = root / "ingest" / "data"
-            ingest_staging = root / "ingest" / "staging"
-            ingest_staging.mkdir(parents=True)
-            (ingest_staging / "stale.bin").write_bytes(b"stale")
+            for name in ("staged", "source-archive", "incoming", "incoming-folder-batches"):
+                (ingest_data / name).mkdir(parents=True, exist_ok=True)
+                (ingest_data / name / f"{name}.bin").write_bytes(name.encode())
+            legacy_staging = root / "ingest" / "staging"
+            legacy_staging.mkdir(parents=True)
+            (legacy_staging / "legacy.bin").write_bytes(b"legacy")
+
             create_ingest_db(ingest_data / "ingest.sqlite3")
             learning_db = root / "master" / "learning-fabric.sqlite3"
             create_learning_db(learning_db)
+            receipt_db = root / "receipt-sandbox" / "receipts.sqlite3"
+            create_receipt_db(receipt_db)
 
+            master_root = root / "master"
+            notification = master_root / "notification-fabric.json"
+            notification.write_text(
+                json.dumps(
+                    {
+                        "schema": "MSC-NOTIFICATION-FABRIC-1.0",
+                        "dedupe": {
+                            "ingest.job.job-old": "REVIEW_REQUIRED",
+                            "runtime.update.problem": "CURRENT",
+                        },
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            backup = root / "round-backups" / "ingest-reset-test"
             result = reset.apply_reset(
                 root,
-                confirm=reset.CONFIRM_TOKEN,
-                stamp="20260927T000000Z",
+                backup_root=backup,
+                backup_payload=False,
+                reset_receipt_sandbox=True,
             )
-            backup_dir = Path(result["backup_dir"])
-            self.assertTrue((backup_dir / "ingest" / "data" / "ingest.sqlite3").is_file())
-            self.assertTrue((backup_dir / "ingest" / "staging" / "stale.bin").is_file())
-            self.assertTrue((backup_dir / "master" / "learning-fabric.sqlite3").is_file())
-            self.assertTrue((backup_dir / "reset-manifest.json").is_file())
+            self.assertTrue(result["ok"])
+            self.assertEqual(Path(result["backup"]), backup)
 
-            self.assertTrue(ingest_data.is_dir())
-            self.assertTrue(ingest_staging.is_dir())
-            self.assertEqual(list(ingest_data.iterdir()), [])
-            self.assertEqual(list(ingest_staging.iterdir()), [])
+            self.assertFalse((ingest_data / "ingest.sqlite3").exists())
+            for name in ("staged", "source-archive", "incoming", "incoming-folder-batches"):
+                self.assertTrue((ingest_data / name).is_dir())
+                self.assertEqual(list((ingest_data / name).iterdir()), [])
+            self.assertTrue(legacy_staging.is_dir())
+            self.assertEqual(list(legacy_staging.iterdir()), [])
 
             with sqlite3.connect(learning_db) as con:
-                kinds = {
-                    row[0]
-                    for row in con.execute("SELECT source_kind FROM sources").fetchall()
-                }
+                kinds = {row[0] for row in con.execute("SELECT source_kind FROM sources")}
                 self.assertEqual(kinds, {"manual_note"})
-                observations = {
-                    row[0]
-                    for row in con.execute("SELECT observation_id FROM observations").fetchall()
-                }
-                self.assertEqual(observations, {"obs-manual"})
+                obs = {row[0] for row in con.execute("SELECT observation_id FROM observations")}
+                self.assertEqual(obs, {"obs-manual"})
 
-            backup_counts = reset.learning_ingest_counts(
-                backup_dir / "master" / "learning-fabric.sqlite3"
-            )
-            self.assertEqual(backup_counts["ingest_sources"], 1)
-            live_counts = reset.learning_ingest_counts(learning_db)
-            self.assertEqual(live_counts["ingest_sources"], 0)
+            with sqlite3.connect(receipt_db) as con:
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 0)
 
-    def test_apply_requires_explicit_confirmation(self):
+            notification_state = json.loads(notification.read_text(encoding="utf-8"))
+            self.assertNotIn("ingest.job.job-old", notification_state["dedupe"])
+            self.assertEqual(notification_state["dedupe"]["runtime.update.problem"], "CURRENT")
+
+            self.assertTrue((backup / "ingest.sqlite3").is_file())
+            self.assertTrue((backup / "learning-fabric.sqlite3").is_file())
+            self.assertTrue((backup / "receipts.sqlite3").is_file())
+            self.assertTrue((backup / "before.json").is_file())
+            self.assertTrue((backup / "backup-manifest.json").is_file())
+            self.assertTrue((backup / "reset-result.json").is_file())
+            self.assertTrue((backup / "staged-inventory.json").is_file())
+            self.assertTrue((backup / "source-archive-inventory.json").is_file())
+            self.assertTrue((backup / "folder-batches-inventory.json").is_file())
+
+    def test_receipt_history_can_be_preserved_explicitly(self):
         with tempfile.TemporaryDirectory(prefix="msc-reset-") as td:
-            with self.assertRaisesRegex(ValueError, "RESET-INGEST"):
-                reset.apply_reset(Path(td), confirm="nope")
+            root = Path(td) / "msc"
+            (root / "ingest" / "data").mkdir(parents=True)
+            create_receipt_db(root / "receipt-sandbox" / "receipts.sqlite3")
+            result = reset.apply_reset(
+                root,
+                backup_root=root / "round-backups" / "keep-receipts",
+                reset_receipt_sandbox=False,
+            )
+            self.assertFalse(result["receipt_sandbox_reset"])
+            with sqlite3.connect(root / "receipt-sandbox" / "receipts.sqlite3") as con:
+                self.assertEqual(con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0], 1)
 
 
 if __name__ == "__main__":

@@ -435,6 +435,7 @@
       ['Routing review',c.review_required],
       ['Learning review',c.learning_pending],
       ['Identity review',c.identity_mentions_unresolved],
+      ['Native domain review',c.native_domain_candidates_pending],
       ['System review',c.system_definitions_pending]
     ];
     metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value??0)}</div></div>`).join('');

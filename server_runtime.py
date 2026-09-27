@@ -565,6 +565,228 @@ def ingest_acceptance_state() -> dict:
     }
 
 
+def fabric_ingest_lineage_state(limit: int = 25) -> dict:
+    """Build a bounded cross-Fabric lineage graph without opening ingest SQLite."""
+    limit = max(1, min(int(limit), 100))
+    ingest_base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    status, payload = _json_get(
+        ingest_base + "/api/ingest/jobs?limit=" + str(limit),
+        timeout=8.0,
+    )
+    if status != 200:
+        return {
+            "ok": False,
+            "schema": "MSC-FABRIC-VISUALIZER-1.0",
+            "mode": "ingest_lineage",
+            "error": "ingest_inventory_unavailable",
+            "upstream_status": status,
+            "nodes": [],
+            "edges": [],
+            "summary": {"jobs": 0, "artifacts": 0, "nodes": 0, "edges": 0},
+        }
+
+    jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    artifact_ids: set[str] = set()
+    job_ids: set[str] = set()
+
+    def add_node(node_id: str, kind: str, title: str, status_value: str = "", **detail) -> None:
+        nodes.append({
+            "id": node_id,
+            "kind": kind,
+            "title": str(title or node_id),
+            "status": str(status_value or ""),
+            "detail": detail,
+        })
+
+    def add_edge(source: str, target: str, kind: str, **detail) -> None:
+        edges.append({
+            "id": f"{source}->{target}:{kind}",
+            "source": source,
+            "target": target,
+            "kind": kind,
+            "detail": detail,
+        })
+
+    for job_row in jobs[:limit]:
+        if not isinstance(job_row, dict):
+            continue
+        job_id = str(job_row.get("id") or job_row.get("job_id") or "").strip()
+        if not job_id or job_id in job_ids:
+            continue
+        detail_status, detail_payload = _json_get(
+            ingest_base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+            timeout=8.0,
+        )
+        job = (
+            detail_payload.get("job")
+            if detail_status == 200 and isinstance(detail_payload.get("job"), dict)
+            else job_row
+        )
+        job_ids.add(job_id)
+        job_node = "job:" + job_id
+        add_node(
+            job_node,
+            "ingest_job",
+            job.get("source_name") or job_id,
+            job.get("status") or job.get("disposition") or "",
+            job_id=job_id,
+            source_project=job.get("source_project"),
+            disposition=job.get("disposition"),
+            source_sha256=job.get("source_sha256"),
+        )
+
+        for artifact in job.get("artifacts") or []:
+            if not isinstance(artifact, dict):
+                continue
+            artifact_id = str(artifact.get("id") or "").strip()
+            if not artifact_id:
+                continue
+            artifact_ids.add(artifact_id)
+            artifact_node = "artifact:" + artifact_id
+            add_node(
+                artifact_node,
+                "artifact",
+                artifact.get("relative_path") or artifact_id,
+                artifact.get("status") or artifact.get("disposition") or "",
+                artifact_id=artifact_id,
+                domain=artifact.get("domain"),
+                artifact_type=artifact.get("artifact_type"),
+                disposition=artifact.get("disposition"),
+                sha256=artifact.get("sha256"),
+            )
+            add_edge(job_node, artifact_node, "contains")
+
+            native = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+            for projection in native.get("projections") or []:
+                if not isinstance(projection, dict):
+                    continue
+                destination = str(projection.get("destination") or "").strip()
+                if not destination:
+                    continue
+                projection_node = f"projection:{artifact_id}:{destination}"
+                add_node(
+                    projection_node,
+                    "native_projection",
+                    destination.replace("_", " ").title(),
+                    projection.get("status") or "",
+                    artifact_id=artifact_id,
+                    destination=destination,
+                    projection_detail=projection.get("detail") or {},
+                )
+                add_edge(artifact_node, projection_node, "projects_to")
+
+    if artifact_ids:
+        learning = LEARNING_STORE.state(limit=500)
+        source_by_id = {}
+        for source in learning.get("sources") or []:
+            if not isinstance(source, dict):
+                continue
+            source_ref = str(source.get("source_ref") or "")
+            if source_ref in artifact_ids:
+                source_by_id[str(source.get("source_id") or "")] = source_ref
+
+        for observation in learning.get("observations") or []:
+            if not isinstance(observation, dict):
+                continue
+            source_ref = source_by_id.get(str(observation.get("source_id") or ""))
+            observation_id = str(observation.get("observation_id") or "")
+            if not source_ref or not observation_id:
+                continue
+            node_id = "learning:" + observation_id
+            add_node(
+                node_id,
+                "learning_candidate",
+                observation.get("feature_type") or observation_id,
+                observation.get("review_state") or "",
+                observation_id=observation_id,
+                artifact_id=source_ref,
+                training_status=observation.get("training_status"),
+                confidence=observation.get("confidence"),
+                derivation_type=observation.get("derivation_type"),
+                extractor=observation.get("extractor"),
+            )
+            add_edge("artifact:" + source_ref, node_id, "learning_candidate")
+
+        for mention in IDENTITY_STORE.list_mentions(limit=2000):
+            if not isinstance(mention, dict):
+                continue
+            source_ref = str(mention.get("source_ref") or "")
+            if (
+                str(mention.get("source_kind") or "") != "ingest_artifact"
+                or source_ref not in artifact_ids
+            ):
+                continue
+            mention_id = str(mention.get("mention_id") or "")
+            if not mention_id:
+                continue
+            node_id = "mention:" + mention_id
+            add_node(
+                node_id,
+                "identity_mention",
+                mention.get("raw_text") or mention_id,
+                mention.get("status") or "",
+                mention_id=mention_id,
+                artifact_id=source_ref,
+                relationship_role=mention.get("relationship_role"),
+                resolved_person_id=mention.get("resolved_person_id"),
+                resolution_basis=mention.get("resolution_basis"),
+            )
+            add_edge("artifact:" + source_ref, node_id, "identity_mention")
+
+        systems = SYSTEM_REGISTRY.state(limit=1000)
+        for system in systems.get("systems") or []:
+            if not isinstance(system, dict):
+                continue
+            artifact_id = str(system.get("source_artifact_id") or "")
+            system_id = str(system.get("system_id") or "")
+            if artifact_id not in artifact_ids or not system_id:
+                continue
+            node_id = "system:" + system_id
+            add_node(
+                node_id,
+                "system_candidate",
+                system.get("title") or system_id,
+                system.get("status") or "",
+                system_id=system_id,
+                artifact_id=artifact_id,
+                system_kind=system.get("system_kind"),
+                relative_path=system.get("relative_path"),
+                learning_observation_id=system.get("learning_observation_id"),
+            )
+            add_edge("artifact:" + artifact_id, node_id, "system_candidate")
+
+    kinds: dict[str, int] = {}
+    statuses: dict[str, int] = {}
+    for node in nodes:
+        kinds[node["kind"]] = kinds.get(node["kind"], 0) + 1
+        status_value = str(node.get("status") or "unknown")
+        statuses[status_value] = statuses.get(status_value, 0) + 1
+
+    return {
+        "ok": True,
+        "schema": "MSC-FABRIC-VISUALIZER-1.0",
+        "mode": "ingest_lineage",
+        "nodes": nodes,
+        "edges": edges,
+        "summary": {
+            "jobs": len(job_ids),
+            "artifacts": len(artifact_ids),
+            "nodes": len(nodes),
+            "edges": len(edges),
+            "by_kind": kinds,
+            "by_status": statuses,
+        },
+        "policy": {
+            "ingest_access": "http_api_only",
+            "master_owned_projection_stores": True,
+            "raw_source_bytes_embedded": False,
+            "external_adapters_required": False,
+        },
+    }
+
+
 def generation_provider_registry() -> GenerationProviderRegistry:
     return GenerationProviderRegistry.from_env()
 
@@ -2456,6 +2678,24 @@ class H(cognitive.H):
                 return self.json(200, access)
             except KeyError:
                 return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+        if parsed.path == "/api/fabric/visualizer":
+            query = urllib.parse.parse_qs(parsed.query)
+            mode = str((query.get("mode") or ["fabric"])[0]).strip().lower()
+            if mode != "ingest":
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "unsupported_visualizer_mode",
+                        "supported_modes": ["ingest"],
+                    },
+                )
+            try:
+                limit = int((query.get("limit") or ["25"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_visualizer_limit"})
+            report = fabric_ingest_lineage_state(limit=limit)
+            return self.json(200 if report.get("ok") else 503, report)
         if parsed.path == "/api/native-ingest/acceptance":
             return self.json(200, ingest_acceptance_state())
         if parsed.path == "/api/native-ingest/projections":

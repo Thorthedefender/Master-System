@@ -1,3 +1,4 @@
+import hashlib
 import os
 import sys
 import unittest
@@ -11,7 +12,7 @@ INGEST_DIR = REPO_ROOT / "services" / "ingest"
 sys.path.insert(0, str(INGEST_DIR))
 
 from msc_ingest_classifier import classify_artifact
-from msc_ingest_package import parse_learning_thor_package
+from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 
 
 class LearningThorExternalCorpusTests(unittest.TestCase):
@@ -24,6 +25,31 @@ class LearningThorExternalCorpusTests(unittest.TestCase):
         self.assertTrue(path.is_file(), path)
         with zipfile.ZipFile(path, "r") as zf:
             manifest = parse_learning_thor_package(zf)
+            self.assertIsNotNone(manifest)
+            package = manifest["package"]
+
+            metadata_only = package.get("metadata_only_members") or []
+            self.assertEqual(len(metadata_only), 1)
+            control = metadata_only[0]
+            control_bytes = zf.read(control["path"])
+            self.assertEqual(len(control_bytes), control["size_bytes"])
+            self.assertEqual(hashlib.sha256(control_bytes).hexdigest(), control["sha256"])
+
+            declared = [
+                item for item in manifest["artifacts"]
+                if item.get("artifact_class") != "PACKAGE_CONTROL"
+            ]
+            for item in declared:
+                info = zf.getinfo(item["path"])
+                digest = hashlib.sha256()
+                with zf.open(info, "r") as source:
+                    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                        digest.update(chunk)
+                verify_manifest_artifact(
+                    item,
+                    sha256=digest.hexdigest(),
+                    size_bytes=int(info.file_size),
+                )
 
         self.assertIsNotNone(manifest)
         package = manifest["package"]

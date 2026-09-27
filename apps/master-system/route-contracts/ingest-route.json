@@ -100,6 +100,24 @@
       "memory": "owner-approved Learning observations materialize idempotently into differentiated Memory",
       "world": "only explicitly typed world.entity observations may materialize World entities",
       "automatic_unreviewed_semantic_promotion": false
+    },
+    "package_repair": {
+      "inspect_api": "GET /api/ingest/package-repairs/learning-thor",
+      "repair_api": "POST /api/ingest/package-repairs/learning-thor",
+      "scope": "verified split Learning Thor package recovery",
+      "required_controls": [
+        "01_FILE_MANIFEST.jsonl",
+        "04_PACKAGE_SUMMARY.json"
+      ],
+      "readme_required": false,
+      "verifies": [
+        "manifest row count",
+        "relative path set",
+        "per-file SHA-256",
+        "per-file size"
+      ],
+      "reuses_trusted_package_pipeline": true,
+      "arbitrary_job_merging": false
     }
   },
   "interactions": [
@@ -124,7 +142,9 @@
     "add a new external adapter lane without rebuilding the ingest container",
     "edit endpoint, domains, and route-prefix mappings for existing adapters",
     "disable non-reserved adapters while preserving prior delivery receipts",
-    "reconcile missing or stale native projections without re-uploading preserved sources"
+    "reconcile missing or stale native projections without re-uploading preserved sources",
+    "inspect whether preserved split Learning Thor sources can be safely reassembled",
+    "repair a verified split Learning Thor package and then reconcile its native projections"
   ],
   "upload_flow": [
     "source bytes are preserved with SHA-256, project/path provenance, and audit lineage",
@@ -169,6 +189,8 @@
     "Dynamic adapter remaps preserve domain-level person/knowledge provenance rules and calibration candidate isolation",
     "The exact calibration candidate root route calibration/candidates is valid and remains reserved to the calibration candidate registry",
     "One malformed artifact cannot truncate native projection of later artifacts in the same ingest job",
-    "Approved Learning materialization is idempotent and preserves source observation provenance"
+    "Approved Learning materialization is idempotent and preserves source observation provenance",
+    "Split-package repair requires manifest/summary/path/hash/size verification before rebuilding a trusted package",
+    "Learning Thor package README is descriptive rather than authoritative; manifest + summary + artifact hashes remain the trust boundary"
   ]
 }

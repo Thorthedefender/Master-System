@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={sources:[],observations:[],observationInventory:null,trainingObservations:[],trainingInventory:null,summary:{},systems:[],systemSummary:{}};
+  let state={sources:[],observations:[],observationInventory:null,trainingObservations:[],trainingInventory:null,identityPeople:[],summary:{},systems:[],systemSummary:{}};
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
     if(!r.ok)throw new Error(p.detail||p.error||('HTTP '+r.status));return p;
@@ -115,18 +115,33 @@
   async function refresh(){
     $('status').textContent='Refreshing Learning Fabric…';
     try{
-      const [x,pending,training,systems]=await Promise.all([
+      const [x,pending,training,systems,identity]=await Promise.all([
         req('/api/learning/state?limit=500'),
         req('/api/learning/observations?review_state=pending&limit=100&offset=0'),
         req('/api/learning/observations?review_state=approved&training_status=pending&limit=100&offset=0'),
-        req('/api/systems/state?limit=500').catch(()=>({systems:[],summary:{}}))
+        req('/api/systems/state?limit=500').catch(()=>({systems:[],summary:{}})),
+        req('/api/identity/state').catch(()=>({people:[]}))
       ]);
       state.sources=x.sources||[];
       state.observations=pending.observations||[];
       state.observationInventory=pending;
       state.trainingObservations=training.observations||[];
       state.trainingInventory=training;
+      state.identityPeople=identity.people||[];
       state.summary=x.summary||{};
+      const contextSelect=$('context-person');
+      if(contextSelect){
+        const current=contextSelect.value;
+        contextSelect.innerHTML='<option value="">All approved context</option>'
+          +state.identityPeople.map(person=>
+            '<option value="'+esc(person.person_id)+'">'
+            +esc(person.display_name||person.person_id)
+            +'</option>'
+          ).join('');
+        if(current&&state.identityPeople.some(person=>person.person_id===current)){
+          contextSelect.value=current;
+        }
+      }
       state.systems=systems.systems||[];state.systemSummary=systems.summary||{};
       render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live · loaded '+state.observations.length+' of '+(state.summary.observations??state.observations.length)+' observations. Document/content candidates may materialize Memory after approval; structural candidates stay out of long-term Memory.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Learning Fabric unavailable: '+e.message}

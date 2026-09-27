@@ -5,6 +5,7 @@ SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_SHA="${GITHUB_SHA:-}"
 VALIDATE_ONLY=false
 EXERCISE_ROLLBACK=false
+RETRY_FAILED_TARGET=false
 RECOVER_UNHEALTHY="${MSC_UPDATE_RECOVER_UNHEALTHY:-false}"
 # The pull checker from an older deployed runtime exports MSC_UPDATE_LOCK_HELD=1
 # before loading this deployment engine from the newly approved commit. Treat
@@ -19,6 +20,7 @@ while [[ $# -gt 0 ]]; do
     --target-sha) TARGET_SHA="${2:-}"; shift 2 ;;
     --exercise-rollback) EXERCISE_ROLLBACK=true; shift ;;
     --recover-unhealthy) RECOVER_UNHEALTHY=true; shift ;;
+    --retry-failed-target) RETRY_FAILED_TARGET=true; shift ;;
     --validate-only) VALIDATE_ONLY=true; shift ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
   esac
@@ -53,6 +55,8 @@ configure_git_ssh(){
   fi
 }
 STATE_ROOT="${MSC_UPDATE_STATE_DIR:-${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state}"
+FAILED_TARGET_FILE="$STATE_ROOT/failed-target.sha"
+FAILURE_DIAGNOSTICS="$STATE_ROOT/deploy-failure-diagnostics.log"
 COMPOSE_FILE="${MSC_DEPLOY_COMPOSE_FILE:-$ROOT/deploy/unraid/compose.yml}"
 ENV_FILE="${MSC_DEPLOY_ENV_FILE:-$ROOT/deploy/unraid/.env}"
 PROJECT="${MSC_DEPLOY_PROJECT:-msc}"
@@ -115,6 +119,7 @@ configure_git_ssh
 write_state(){
   local sha="$1" compose_file="$2" status="$3"
   local failure_phase="${4:-}" detail="${5:-}"
+  local attempted_sha="${6:-}" rollback_sha="${7:-}"
   cat >"$STATE_ROOT/deploy-state.json" <<EOF
 {
   "deployed_sha": "$sha",
@@ -125,7 +130,9 @@ write_state(){
   "host_adapter": "linux-unraid",
   "status": "$status",
   "failure_phase": "$failure_phase",
-  "detail": "$detail"
+  "detail": "$detail",
+  "attempted_sha": "$attempted_sha",
+  "rollback_sha": "$rollback_sha"
 }
 EOF
 }
@@ -248,6 +255,30 @@ readiness_ok(){
   MSC_ENV_FILE="$ENV_FILE" bash "$ROOT/deploy/unraid/readiness.sh" >/dev/null
 }
 
+capture_failure_diagnostics(){
+  local phase="${1:-unknown}" detail="${2:-deployment failure}"
+  {
+    echo "MSC deployment failure diagnostics"
+    echo "captured_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "attempted_sha=${TARGET:-unknown}"
+    echo "rollback_sha=${PREVIOUS_SHA:-unknown}"
+    echo "failure_phase=$phase"
+    echo "detail=$detail"
+    echo
+    echo "== docker compose ps -a =="
+    "${compose[@]}" ps -a || true
+    echo
+    echo "== readiness =="
+    MSC_ENV_FILE="$ENV_FILE" bash "$ROOT/deploy/unraid/readiness.sh" || true
+    echo
+    for service in master-system msc-ingest-node msc-secure-connector msc-receipt-sandbox; do
+      echo "== logs: $service =="
+      "${compose[@]}" logs --no-color --tail 250 "$service" 2>&1 || true
+      echo
+    done
+  } >"$FAILURE_DIAGNOSTICS" 2>&1
+}
+
 cd "$ROOT"
 if [[ -n "$(git_root status --porcelain)" ]]; then
   echo "Auto-update refused: deployment checkout has uncommitted changes." >&2
@@ -294,6 +325,18 @@ TARGET="${TARGET_SHA:-$APPROVED_SHA}"
 
 [[ "$TARGET" == "$APPROVED_SHA" ]] || { echo "Refusing deploy: target $TARGET is not current CI-approved commit $APPROVED_SHA." >&2; exit 1; }
 git_root merge-base --is-ancestor "$TARGET" origin/main || { echo "Refusing deploy: approved commit is not contained in origin/main." >&2; exit 1; }
+
+FAILED_TARGET="$(cat "$FAILED_TARGET_FILE" 2>/dev/null || true)"
+if [[ -n "$FAILED_TARGET" && "$FAILED_TARGET" != "$TARGET" ]]; then
+  rm -f "$FAILED_TARGET_FILE"
+  FAILED_TARGET=""
+fi
+if [[ "$FAILED_TARGET" == "$TARGET" && "$RETRY_FAILED_TARGET" != "true" ]]; then
+  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "FAILED_TARGET_QUARANTINED"     "retry_guard"     "Approved target already failed deployment once; automatic retry suppressed until deploy-approved changes or an explicit retry is requested."     "$TARGET" "$PREVIOUS_SHA"
+  echo "Deployment suppressed: approved target $TARGET already failed and is quarantined from automatic retry." >&2
+  echo "Use --retry-failed-target only after inspecting $FAILURE_DIAGNOSTICS." >&2
+  exit 6
+fi
 if $EXERCISE_ROLLBACK && [[ "$TARGET" == "$PREVIOUS_SHA" ]]; then
   echo "Rollback exercise refused: approved target is already the deployed SHA." >&2
   exit 1
@@ -390,7 +433,8 @@ if $DEPLOY_READY; then
     DEPLOY_FAILURE_DETAIL="unable to capture post-update Connector device state"
     echo "Deployment failed: $DEPLOY_FAILURE_DETAIL." >&2
   elif [[ "$PRE_STACK_HEALTHY" != "true" ]]; then
-    write_state "$TARGET" "$COMPOSE_FILE" "CURRENT_RECOVERED_UNHEALTHY"
+    rm -f "$FAILED_TARGET_FILE" "$FAILURE_DIAGNOSTICS"
+    write_state "$TARGET" "$COMPOSE_FILE" "CURRENT_RECOVERED_UNHEALTHY" "" "" "$TARGET" ""
     echo "MSC recovery deployment complete: $TARGET"
     echo "Stack is healthy again. Pre-update Connector continuity could not be compared because the prior runtime was unavailable." >&2
     exit 0
@@ -430,8 +474,11 @@ if $DEPLOY_READY; then
 fi
 
 DEPLOY_ERROR="${DEPLOY_FAILURE_DETAIL:-deployment or health check failed}"
-write_state "$TARGET" "$COMPOSE_FILE" "DEPLOY_FAILED" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR"
+capture_failure_diagnostics "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR"
+printf '%s\n' "$TARGET" >"$FAILED_TARGET_FILE"
+write_state "$TARGET" "$COMPOSE_FILE" "DEPLOY_FAILED" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR" "$TARGET" "$PREVIOUS_SHA"
 echo "Deployment failed during ${DEPLOY_FAILURE_PHASE:-unknown}; rolling back to $PREVIOUS_SHA" >&2
+echo "Failure diagnostics captured at $FAILURE_DIAGNOSTICS" >&2
 git_root reset --hard "$PREVIOUS_SHA"
 "${compose[@]}" config >/dev/null
 
@@ -440,7 +487,7 @@ if deploy_stack && health_ok 45; then
   if [[ -f "$POST_CONNECTOR_SNAPSHOT" ]]; then
     connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$POST_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/connector-continuity.json" || true
   fi
-  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLED_BACK" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR"
+  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLED_BACK" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR" "$TARGET" "$PREVIOUS_SHA"
   echo "Deployment failed; previous version restored successfully: $PREVIOUS_SHA" >&2
   if [[ -f "$BACKUP_RECEIPT" ]]; then
     echo "Pre-update backup receipt: $BACKUP_RECEIPT" >&2
@@ -448,6 +495,6 @@ if deploy_stack && health_ok 45; then
   exit 1
 fi
 
-write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_UNHEALTHY" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR; rollback did not restore health"
+write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_UNHEALTHY" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR; rollback did not restore health" "$TARGET" "$PREVIOUS_SHA"
 echo "CRITICAL: $DEPLOY_ERROR and rollback did not restore health." >&2
 exit 2

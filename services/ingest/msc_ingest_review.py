@@ -93,6 +93,16 @@ class IngestReview:
         ).fetchone()
         return self._row(row)
 
+    @staticmethod
+    def _primary_person(people: list[dict[str, Any]]) -> Optional[str]:
+        subjects = sorted({
+            str(item.get("person_ref") or "").strip()
+            for item in people
+            if str(item.get("relationship_role") or "").lower() == "subject"
+            and str(item.get("person_ref") or "").strip()
+        })
+        return subjects[0] if len(subjects) == 1 else None
+
     def get_artifact(self, artifact_id: str) -> Optional[dict[str, Any]]:
         with self.store.connect() as c:
             row = c.execute("SELECT * FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
@@ -100,12 +110,22 @@ class IngestReview:
                 return None
             artifact = self.store._row(row)
             latest = self._latest_decision(c, artifact_id)
+        people = self.store.artifact_people(artifact_id)
         artifact["latest_decision"] = latest
+        artifact["people"] = people
+        artifact["people_revisions"] = self.store.artifact_people_revisions(artifact_id, limit=25)
+        artifact["related_person_refs"] = sorted({
+            str(item.get("person_ref") or "").strip()
+            for item in people
+            if str(item.get("person_ref") or "").strip()
+        })
         artifact["effective_route"] = (
             latest.get("route") if latest and latest.get("route") else artifact["proposed_route"]
         )
         artifact["effective_person_ref"] = (
-            latest.get("person_ref") if latest else artifact.get("person_ref")
+            (latest.get("person_ref") if latest else None)
+            or artifact.get("person_ref")
+            or self._primary_person(people)
         )
         artifact["authoritative_write_performed"] = False
         return artifact
@@ -159,8 +179,11 @@ class IngestReview:
                 if latest and latest.get("route")
                 else artifact["proposed_route"]
             )
+            current_people = self.store.artifact_people(artifact_id)
             current_person = (
-                latest.get("person_ref") if latest else artifact.get("person_ref")
+                (latest.get("person_ref") if latest else None)
+                or artifact.get("person_ref")
+                or self._primary_person(current_people)
             )
 
             if artifact["status"] == "REJECTED":
@@ -275,6 +298,21 @@ class IngestReview:
                 latest = self._latest_decision(c, raw["id"])
                 if not latest or latest.get("action") != "APPROVE":
                     continue
+                people = self.store.artifact_people(raw["id"])
+                metadata = self.store._row(row).get("metadata", {})
+                related = sorted({
+                    str(item.get("person_ref") or "").strip()
+                    for item in people
+                    if str(item.get("person_ref") or "").strip()
+                })
+                metadata = dict(metadata) if isinstance(metadata, dict) else {}
+                metadata["related_person_refs"] = related
+                metadata["artifact_people"] = people
+                effective_person = (
+                    latest.get("person_ref")
+                    or raw.get("person_ref")
+                    or self._primary_person(people)
+                )
                 envelopes.append(
                     {
                         "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
@@ -296,14 +334,15 @@ class IngestReview:
                             "classification_person_ref": raw["person_ref"],
                             "classification_route": raw["proposed_route"],
                             "confidence": raw["confidence"],
-                            "metadata": self.store._row(row).get("metadata", {}),
+                            "people": people,
+                            "metadata": metadata,
                         },
                         "approval": {
                             "decision_id": latest["decision_id"],
                             "actor": latest["actor"],
                             "approved_at": latest["created_at"],
                             "effective_route": latest["route"],
-                            "effective_person_ref": latest["person_ref"],
+                            "effective_person_ref": effective_person,
                         },
                         "authoritative_write_performed": False,
                     }

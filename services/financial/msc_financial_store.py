@@ -14,6 +14,13 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.storage.msc_ingest_candidates import (
+    ensure_ingest_candidate_schema,
+    ingest_candidate_counts,
+    list_ingest_candidates,
+    register_ingest_candidate as register_native_ingest_candidate,
+    review_ingest_candidate as review_native_ingest_candidate,
+)
 
 
 SCHEMA = "MSC-FINANCIAL-NODE-1.0"
@@ -62,6 +69,7 @@ class FinancialStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
+        ensure_ingest_candidate_schema(self.connect)
 
     def connect(self):
         return durable_connect(self.db_path)
@@ -786,6 +794,49 @@ class FinancialStore:
             items.append(item)
         return items
 
+    def register_ingest_candidate(
+        self,
+        *,
+        artifact_id: str,
+        job_id: str | None,
+        source_name: str | None,
+        source_project: str | None,
+        relative_path: str,
+        artifact_sha256: str,
+        person_id: str | None,
+        confidence: float,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return register_native_ingest_candidate(
+            self.connect,
+            prefix="fin-ingest",
+            artifact_id=artifact_id,
+            job_id=job_id,
+            source_name=source_name,
+            source_project=source_project,
+            relative_path=relative_path,
+            artifact_sha256=artifact_sha256,
+            person_id=person_id,
+            confidence=confidence,
+            payload=payload,
+        )
+
+    def review_ingest_candidate(
+        self,
+        candidate_id: str,
+        action: str,
+        *,
+        reviewer: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        return review_native_ingest_candidate(
+            self.connect,
+            candidate_id,
+            action,
+            reviewer=reviewer,
+            note=note,
+        )
+
     def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 500))
         with self.connect() as c:
@@ -882,6 +933,9 @@ class FinancialStore:
                 "accounts": len(accounts),
                 "transactions": tx_count,
                 "active_obligations": obligations,
+                "pending_ingest_candidates": ingest_candidate_counts(
+                    self.connect
+                )["pending"],
             },
             "institutions": institutions,
             "accounts": accounts,
@@ -892,6 +946,11 @@ class FinancialStore:
             "obligations": obligation_items,
             "categories": categories,
             "events": events,
+            "ingest_candidates": list_ingest_candidates(
+                self.connect,
+                status="pending",
+                limit=limit,
+            ),
             "policy": {
                 "money_storage": "integer_minor_units",
                 "provenance_required": True,
@@ -899,5 +958,7 @@ class FinancialStore:
                 "silent_overwrite": False,
                 "automatic_bank_actions": False,
                 "automatic_payment_actions": False,
+                "ingest_candidates_owner_review_required": True,
+                "ingest_candidate_approval_creates_financial_fact": False,
             },
         }

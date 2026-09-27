@@ -3100,6 +3100,177 @@ NON_MEMORY_LEARNING_FEATURES = {
 }
 
 
+
+def _system_registry_review(
+    system_id: str,
+    action: str,
+    *,
+    actor: str,
+    note: str = "",
+) -> dict:
+    item = SYSTEM_REGISTRY.get(system_id)
+    observation_id = str(item.get("learning_observation_id") or "").strip()
+    if not observation_id:
+        raise ValueError("system candidate is missing its Learning observation")
+    normalized = str(action or "").strip().lower()
+    mapping = {
+        "approve": "approved",
+        "approved": "approved",
+        "confirm": "approved",
+        "reject": "rejected",
+        "rejected": "rejected",
+        "outdated": "outdated",
+    }
+    review_state = mapping.get(normalized)
+    if review_state is None:
+        raise ValueError("action must be approve, reject, or outdated")
+    observation = LEARNING_STORE.review_observation(
+        observation_id,
+        review_state,
+        actor,
+        note=note,
+    )
+    materialization = None
+    if review_state == "approved":
+        materialization = materialize_approved_learning_observation(observation)
+    registry_item = SYSTEM_REGISTRY.apply_learning_review(
+        observation_id,
+        review_state,
+        actor=actor,
+        note=note,
+    )
+    artifact_id = str((registry_item or item).get("source_artifact_id") or "")
+    if artifact_id:
+        ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+        evidence = ledger.get("evidence") if isinstance(ledger, dict) else None
+        fingerprint = (
+            evidence.get("fingerprint")
+            if isinstance(evidence, dict) and evidence.get("fingerprint")
+            else "system:" + artifact_id
+        )
+        status = {
+            "confirmed": "confirmed",
+            "rejected": "rejected",
+            "outdated": "outdated",
+        }.get(str((registry_item or {}).get("status") or ""), "pending_owner_review")
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            "system_registry",
+            status,
+            fingerprint=fingerprint,
+            detail={
+                "system_id": (registry_item or item).get("system_id"),
+                "system_kind": (registry_item or item).get("system_kind"),
+                "title": (registry_item or item).get("title"),
+                "learning_observation_id": observation_id,
+                "owner_review_required": status == "pending_owner_review",
+                "raw_source_embedded": False,
+                "secret_values_embedded": False,
+            },
+        )
+    return {
+        "ok": True,
+        "system": registry_item or SYSTEM_REGISTRY.get(system_id),
+        "observation": observation,
+        "materialization": materialization,
+    }
+
+
+def _system_registry_activation(
+    system_id: str,
+    *,
+    active: bool,
+    targets: list[str],
+    actor: str,
+    note: str = "",
+) -> dict:
+    item = SYSTEM_REGISTRY.set_activation(
+        system_id,
+        active=active,
+        targets=targets,
+        actor=actor,
+        note=note,
+    )
+    integrations: list[dict] = []
+    if active and "cognitive_fabrics" in item.get("activation_targets", []):
+        cognitive.integrated.FABRIC_STORE.pulse(
+            "system-registry",
+            "cognitive",
+            strength=0.75,
+            kind="owner-activated-system",
+            payload={
+                "system_id": item.get("system_id"),
+                "system_kind": item.get("system_kind"),
+                "title": item.get("title"),
+            },
+        )
+        world = cognitive.integrated.WORLD_STORE.observe(
+            kind="system",
+            name=str(item.get("title") or item.get("system_id")),
+            state={
+                "system_id": item.get("system_id"),
+                "system_kind": item.get("system_kind"),
+                "activation_status": item.get("activation_status"),
+                "activation_targets": item.get("activation_targets"),
+                "source_project": item.get("source_project"),
+                "relative_path": item.get("relative_path"),
+                "runtime_status": item.get("runtime_status"),
+            },
+            confidence=1.0,
+            salience=0.78,
+            source_kind="system_registry",
+            source_ref=str(item.get("system_id") or ""),
+            entity_id="system-registry:" + str(item.get("system_id") or ""),
+        )
+        integrations.append({
+            "target": "cognitive_fabrics",
+            "status": "registered",
+            "entity_id": (world.get("entity") or {}).get("entity_id")
+            if isinstance(world, dict) else None,
+        })
+    if active and "ingest" in item.get("activation_targets", []):
+        endpoint = str(item.get("executable_endpoint") or "").strip()
+        if endpoint:
+            adapter_id = "system-" + re.sub(
+                r"[^a-z0-9]+",
+                "-",
+                str(item.get("system_id") or "").lower(),
+            ).strip("-")[:80]
+            status, payload = _json_post(
+                cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
+                {
+                    "adapter_id": adapter_id,
+                    "title": str(item.get("title") or item.get("system_id")),
+                    "endpoint": endpoint,
+                    "domains": ["knowledge"],
+                    "route_prefixes": ["knowledge/"],
+                    "description": (
+                        "Owner-activated System Registry endpoint for "
+                        + str(item.get("system_kind") or "system")
+                    ),
+                    "enabled": True,
+                },
+                timeout=8.0,
+            )
+            integrations.append({
+                "target": "ingest",
+                "status": "running" if status in {200, 201} and payload.get("ok") else "registration_failed",
+                "http_status": status,
+                "adapter": payload.get("adapter") if isinstance(payload, dict) else None,
+                "error": None if status in {200, 201} else payload,
+            })
+        else:
+            integrations.append({
+                "target": "ingest",
+                "status": "registered_no_executable_endpoint",
+                "detail": (
+                    "Definition is activated and visible to MSC, but no HTTP endpoint "
+                    "was discovered. Historical source code is not auto-executed."
+                ),
+            })
+    return {"ok": True, "system": SYSTEM_REGISTRY.get(system_id), "integrations": integrations}
+
+
 def materialize_approved_learning_observation(
     observation: dict,
 ) -> dict:
@@ -5874,6 +6045,60 @@ class H(cognitive.H):
         route = parsed.path.rstrip("/") or "/"
         if route.startswith("/api/connector-admin/"):
             return self._connector_admin_post(route)
+        system_prefix = "/api/systems/"
+        if route.startswith(system_prefix):
+            tail = route[len(system_prefix):].strip("/")
+            system_id, sep, action = tail.partition("/")
+            if system_id and sep and action in {"review", "activation"}:
+                if not self._learning_mutation_allowed():
+                    return self._learning_denied()
+                try:
+                    body = self._body_json()
+                    actor = (
+                        self._actor_person_id()
+                        or body.get("actor")
+                        or body.get("reviewer")
+                        or "owner-admin"
+                    )
+                    system_id = urllib.parse.unquote(system_id)
+                    if action == "review":
+                        result = _system_registry_review(
+                            system_id,
+                            body.get("action"),
+                            actor=str(actor),
+                            note=str(body.get("note") or ""),
+                        )
+                    else:
+                        result = _system_registry_activation(
+                            system_id,
+                            active=bool(body.get("active", True)),
+                            targets=body.get("targets")
+                            if isinstance(body.get("targets"), list)
+                            else [],
+                            actor=str(actor),
+                            note=str(body.get("note") or ""),
+                        )
+                    return self.json(200, result)
+                except KeyError:
+                    return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+                except (TypeError, ValueError) as exc:
+                    return self.json(
+                        409,
+                        {
+                            "ok": False,
+                            "error": "system_registry_action_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                except Exception as exc:
+                    return self.json(
+                        500,
+                        {
+                            "ok": False,
+                            "error": "system_registry_action_failed",
+                            "detail": str(exc),
+                        },
+                    )
         if route.startswith("/api/identity/"):
             return self._identity_post(route)
         if route == "/api/native-ingest/capture":

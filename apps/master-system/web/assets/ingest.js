@@ -1054,7 +1054,21 @@
       renderAll(); setStatus(`Fixture simulation: ${action} applied locally only.`); return;
     }
     const body={actor:'control-center'};
-    try { await post(`${API}/artifacts/${encodeURIComponent(a.id)}/${action}`,body); setStatus(`${action} recorded.`); await refresh(); await selectJob(state.selectedJob?.id || a.job_id,a.id); }
+    try {
+      const result=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/${action}`,body);
+      if(action==='approve'){
+        const handoff=result.handoff||{};
+        if(handoff.state==='DELIVERED')setStatus('Approval recorded · configured handoff delivered automatically.');
+        else if(handoff.state==='IN_PROGRESS')setStatus('Approval recorded · configured handoff is already in progress.');
+        else if(handoff.state==='WAITING_FOR_ADAPTER')setStatus('Approval recorded · waiting for adapter configuration; MSC will resume it automatically when configured.');
+        else if(handoff.state==='FAILED')setStatus('Approval recorded · automatic handoff needs attention; the approval remains queued for retry.');
+        else setStatus('Approval recorded · native projection is continuing automatically.');
+      }else{
+        setStatus(`${action} recorded.`);
+      }
+      await refresh();
+      await selectJob(state.selectedJob?.id || a.job_id,a.id);
+    }
     catch(e){setStatus(`${action} blocked: ${e.message}`);}
   }
 

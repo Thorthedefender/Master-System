@@ -760,6 +760,62 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(len(result["errors"]), 1)
         self.assertEqual(result["errors"][0]["artifact_id"], "art-bad")
 
+    def test_rejected_approved_learning_archives_materialized_memory(self):
+        source = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-learning-retract",
+            modality="text",
+            content_sha256="9" * 64,
+            metadata={"relative_path": "retract.md", "domain": "knowledge"},
+        )
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=source["source_id"],
+            feature_type="artifact.document_text",
+            value={"relative_path": "retract.md", "text": "temporary accepted knowledge"},
+            confidence=0.9,
+            derivation_type="extracted",
+            extractor="test",
+        )
+        observation_id = observation["observation_id"]
+
+        status, approved = self.request(
+            "POST",
+            f"/api/learning/observations/{observation_id}/review",
+            {"action": "approved", "reviewer": "owner-admin"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(approved["materialization"]["materialized"])
+        active = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation_id],
+            include_archived=False,
+            limit=10,
+        )
+        self.assertEqual(len(active), 1)
+
+        status, rejected = self.request(
+            "POST",
+            f"/api/learning/observations/{observation_id}/review",
+            {"action": "rejected", "reviewer": "owner-admin"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(rejected["materialization"]["archived"], 1)
+        active = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation_id],
+            include_archived=False,
+            limit=10,
+        )
+        archived = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation_id],
+            include_archived=True,
+            limit=10,
+        )
+        self.assertEqual(active, [])
+        self.assertEqual(len(archived), 1)
+        self.assertEqual(archived[0]["status"], "archived")
+
     def test_approved_ingest_learning_backfill_is_idempotent(self):
         source = server_runtime.LEARNING_STORE.register_source(
             source_kind="ingest_artifact",
@@ -916,6 +972,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
             review_state="approved",
         )
         self.assertEqual(prior_observation["review_state"], "approved")
+        materialized_prior = server_runtime.materialize_approved_learning_observation(
+            prior_observation
+        )
+        self.assertTrue(materialized_prior["materialized"])
+        prior_memory_id = materialized_prior["memory"]["memory_id"]
 
         job = {
             "id": "ing-folder-package",
@@ -994,6 +1055,10 @@ class LearningRuntimeApiTests(unittest.TestCase):
             0,
             "approved observations from superseded ingest sources must leave retrieval context",
         )
+        prior_memory = server_runtime.cognitive.integrated.MEMORY_STORE.get(
+            prior_memory_id
+        )
+        self.assertEqual(prior_memory["status"], "archived")
 
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {

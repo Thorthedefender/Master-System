@@ -9,6 +9,7 @@ from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 import msc_ingest_node as runtime
+from msc_ingest_auto import AUTO_ACTOR, auto_resolve_job
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_delivery import IngestDelivery
 from msc_ingest_people import routing_snapshot
@@ -398,7 +399,10 @@ def _retry_ready_handoffs_for_adapter(adapter_id: str) -> dict[str, Any]:
         summary["skipped"] = "adapter_not_configured"
         return summary
 
-    for envelope in _promotion_pages(page_size=250, scan_limit=10000):
+    touched_auto_jobs: set[str] = set()
+    # A configuration change is a one-shot bounded wake-up, not a scanner loop.
+    # Cover large historical ingests while retaining a hard upper bound.
+    for envelope in _promotion_pages(page_size=500, scan_limit=100000):
         summary["scanned"] += 1
         if DELIVERY.is_delivered(envelope):
             continue
@@ -413,6 +417,11 @@ def _retry_ready_handoffs_for_adapter(adapter_id: str) -> dict[str, Any]:
         result = DELIVERY.dispatch(envelope)
         if result.get("ok"):
             summary["delivered"] += 1
+            approval = envelope.get("approval") or {}
+            if str(approval.get("actor") or "") == AUTO_ACTOR:
+                job_id = str(envelope.get("job_id") or "").strip()
+                if job_id:
+                    touched_auto_jobs.add(job_id)
         else:
             summary["failed"] += 1
             if len(summary["errors"]) < 100:
@@ -420,6 +429,19 @@ def _retry_ready_handoffs_for_adapter(adapter_id: str) -> dict[str, Any]:
                     "artifact_id": envelope.get("artifact_id"),
                     "error": str(result.get("error") or "delivery_failed"),
                 })
+
+    refreshed = 0
+    for job_id in sorted(touched_auto_jobs):
+        try:
+            auto_resolve_job(runtime.STORE, job_id)
+            refreshed += 1
+        except Exception as exc:
+            if len(summary["errors"]) < 100:
+                summary["errors"].append({
+                    "job_id": job_id,
+                    "error": f"handoff_summary_refresh_failed:{exc}",
+                })
+    summary["handoff_summaries_refreshed"] = refreshed
 
     runtime.STORE.event(
         job_id=None,

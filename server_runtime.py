@@ -2050,7 +2050,7 @@ def _sync_ingest_workflow_projection(
         if isinstance(ledger.get("evidence"), dict)
         else {}
     )
-    delta_hash = str(evidence.get("fingerprint") or "").strip() or None
+    projection_fingerprint = str(evidence.get("fingerprint") or "").strip() or None
     if ingest_status in {"REJECTED", "SUPERSEDED"}:
         stage = "retired"
         work_state = "retired"
@@ -2100,7 +2100,10 @@ def _sync_ingest_workflow_projection(
             "work_state": work_state,
             "reason": reason,
             "error": error,
-            "delta_hash": delta_hash,
+            # last_delta_hash belongs to the input that triggered a recycle
+            # pass. Projection verification must not overwrite it.
+            "delta_hash": None,
+            "projection_fingerprint": projection_fingerprint,
         },
         timeout=2.0,
     )

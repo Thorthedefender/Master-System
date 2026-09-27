@@ -40,7 +40,7 @@ _KIND_FABRIC = {
     "episodic": "episodic_memory",
     "procedural": "procedural_memory",
     "working": "working_memory",
-    "relational": "knowledge",
+    "relational": "relational_memory",
     "temporal": "timeline",
     "provenance": "provenance",
 }

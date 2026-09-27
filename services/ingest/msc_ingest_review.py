@@ -577,6 +577,13 @@ class IngestReview:
                 FROM artifacts a
                 JOIN jobs j ON j.id = a.job_id
                 WHERE a.status='APPROVED'
+                  AND (
+                      SELECT d.action
+                      FROM artifact_decisions d
+                      WHERE d.artifact_id=a.id
+                      ORDER BY d.seq DESC
+                      LIMIT 1
+                  )='APPROVE'
                 ORDER BY a.updated_at, a.id
                 LIMIT ? OFFSET ?
                 """,

@@ -273,6 +273,7 @@ class IngestStore:
         """
         now = utc_now()
         superseded: list[str] = []
+        superseded_rows: list[tuple[str, str]] = []
         affected_jobs: set[str] = set()
         with self.connect() as c:
             rows = c.execute(
@@ -303,11 +304,15 @@ class IngestStore:
                     """,
                     (winner_artifact_id, now, row["id"]),
                 )
-                superseded.append(str(row["id"]))
-                affected_jobs.add(str(row["job_id"]))
+                artifact_id = str(row["id"])
+                prior_job_id = str(row["job_id"])
+                superseded.append(artifact_id)
+                superseded_rows.append((artifact_id, prior_job_id))
+                affected_jobs.add(prior_job_id)
 
-        for artifact_id in superseded:
+        for artifact_id, prior_job_id in superseded_rows:
             self.event(
+                job_id=prior_job_id,
                 artifact_id=artifact_id,
                 event_type="ARTIFACT_SUPERSEDED",
                 detail={

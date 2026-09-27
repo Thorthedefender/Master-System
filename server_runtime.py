@@ -983,6 +983,10 @@ def _learning_register_job(job: dict) -> int:
                 },
             }
         classifier_person_ref = str(artifact.get("person_ref") or "").strip()
+        source_raw_mentions = sorted({
+            *raw_mention_refs,
+            *([classifier_person_ref] if classifier_person_ref else []),
+        })
         if classifier_person_ref:
             classifier_key = (classifier_person_ref, "subject")
             if classifier_key not in mention_inputs:
@@ -1113,7 +1117,7 @@ def _learning_register_job(job: dict) -> int:
                     "artifact_type": artifact.get("artifact_type"),
                     "people": people_links,
                     "related_person_refs": related_people_list,
-                    "raw_person_mentions": raw_mention_refs,
+                    "raw_person_mentions": source_raw_mentions,
                     "identity_mentions": identity_mentions,
                     "content_analysis": {
                         "status": content_analysis.get("status"),
@@ -1209,7 +1213,7 @@ def _learning_register_job(job: dict) -> int:
                     "artifact_people": people_links,
                     "related_person_ids": canonical_person_ids,
                     "raw_related_person_refs": related_people_list,
-                    "raw_person_mentions": raw_mention_refs,
+                    "raw_person_mentions": source_raw_mentions,
                     "identity_mentions": identity_mentions,
                     "package": package,
                 },

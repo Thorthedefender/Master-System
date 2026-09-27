@@ -101,12 +101,19 @@
     const subject=selectedPerson();if(!subject)return;
     const grantee=$('rel-target').value;if(!grantee)return;
     try{
-      const permissions=$('rel-perms').value.split(',').map(x=>x.trim()).filter(Boolean);
+      const permissions=Array.from(document.querySelectorAll('[data-rel-permission]:checked'))
+        .map(input=>input.dataset.relPermission)
+        .filter(Boolean);
+      if(!permissions.length){
+        $('status').textContent='Choose at least one access right.';
+        return;
+      }
       await req('/api/identity/relationships',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         source_person_id:grantee,target_person_id:subject.person_id,role:$('rel-role').value,
         permissions,provenance:$('rel-provenance').value
       })});
       await refresh();
+      $('status').textContent='Profile access grant saved.';
     }catch(e){$('status').textContent='Add access grant failed: '+e.message}
   }
 
@@ -168,9 +175,13 @@
 
   function renderRouting(id){
     const p=routingFor(id),root=$('routing');
-    if(!p){root.innerHTML='<div class="notice">No staged ingest artifacts currently reference this authoritative person ID.</div>';return}
+    if(!p){root.innerHTML='<div class="notice">No ingest artifacts currently reference this authoritative person.</div>';return}
     const rows=p.routes||[];
-    root.innerHTML=rows.length?rows.map(x=>`<div class="route-row"><div><strong>${esc(x.relative_path)}</strong><small>${esc(x.source_project||x.source_name||x.job_id)}</small></div><div><span class="mono">${esc(x.effective_route)}</span><small>${esc(x.domain)} · confidence ${esc(x.confidence)}</small></div><b class="${x.needs_review?'warn':'good'}">${x.needs_review?'REVIEW':esc(x.status)}</b></div>`).join(''):'<div class="notice">Routing identity exists but has no listed artifacts.</div>';
+    root.innerHTML=rows.length?rows.map(x=>{
+      const destination=String(x.effective_domain||x.domain||'unclassified').replaceAll('_',' ');
+      const stateLabel=x.needs_review?'NEEDS REVIEW':String(x.status||'working').replaceAll('_',' ');
+      return `<div class="route-row"><div><strong>${esc(x.relative_path)}</strong><small>${esc(x.source_project||x.source_name||x.job_id)}</small></div><div><strong>${esc(destination)}</strong><small>confidence ${esc(x.confidence)} · ${esc(x.artifact_type||'artifact')}</small></div><b class="${x.needs_review?'warn':'good'}">${esc(stateLabel)}</b></div>`;
+    }).join(''):'<div class="notice">This person currently has no ingest-linked artifacts.</div>';
   }
   async function refresh(){
     $('status').textContent='Loading Human Identity and routing overlay…';
@@ -289,8 +300,9 @@
     try{
       const body={action,reviewer:state.identity.session_actor?.person_id||'local-dev',note:''};
       if(action==='corrected'){
-        const raw=window.prompt('Corrected value (JSON or plain text)');
-        if(raw===null)return;body.corrected_value=jsonOrText(raw);
+        const raw=window.prompt('What should this say instead?');
+        if(raw===null)return;
+        body.corrected_value=raw.trim();
       }
       if(action==='partial')body.note=window.prompt('Optional context for what is partially true','')||'';
       await req('/api/identity/assertions/'+encodeURIComponent(id)+'/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});

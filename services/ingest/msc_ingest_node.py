@@ -20,6 +20,7 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
+from msc_ingest_content_analysis import analyze_content
 from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
@@ -579,6 +580,21 @@ def _record_staged_artifact(
     )
     artifact_metadata = dict(metadata or {})
     artifact_metadata["multimodal"] = multimodal
+    try:
+        artifact_metadata["content_analysis"] = analyze_content(
+            target,
+            relative_path=relative_path,
+            media_type=classification.media_type,
+        )
+    except Exception as exc:
+        artifact_metadata["content_analysis"] = {
+            "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+            "status": "analysis_failed",
+            "error": f"{type(exc).__name__}: {exc}"[:1000],
+            "raw_text_copied_to_metadata": False,
+            "semantic_status": "candidate_only",
+            "owner_review_required_for_learning": True,
+        }
     if hints:
         package_keys = (
             "trusted_package_manifest", "package_version", "project_relative_path",
@@ -638,6 +654,10 @@ def _record_staged_artifact(
             "disposition": classification.disposition,
             "modality": multimodal["modality"],
             "extraction_status": multimodal["extraction"]["status"],
+            "content_analysis_status": artifact_metadata["content_analysis"].get("status"),
+            "system_definition_candidate": bool(
+                artifact_metadata["content_analysis"].get("system_definition_candidate")
+            ),
             "trusted_package_manifest": bool(hints.get("trusted_package_manifest")),
             "artifact_class": hints.get("artifact_class"),
             "related_person_refs": list(hints.get("related_person_refs") or []),

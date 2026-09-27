@@ -11,7 +11,13 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 INGEST_DIR = REPO_ROOT / "services" / "ingest"
 sys.path.insert(0, str(INGEST_DIR))
 
-from msc_ingest_upload import UploadError, UploadTooLarge, receive_upload  # noqa: E402
+from msc_ingest_upload import (  # noqa: E402
+    UploadError,
+    UploadTooLarge,
+    cleanup_stale_folder_batches,
+    receive_upload,
+    start_folder_batch,
+)
 
 
 class _Store:
@@ -103,6 +109,48 @@ class IngestUploadTests(unittest.TestCase):
                     filename="x.jpg",
                     relative_path="../../people/alice/x.jpg",
                 )
+
+    def test_stale_folder_batch_cleanup_preserves_fresh_and_removes_expired(self):
+        with tempfile.TemporaryDirectory(prefix="msc-upload-batch-cleanup-") as td:
+            runtime = _Runtime(Path(td))
+            batch = start_folder_batch(
+                runtime,
+                root_name="Learning Thor",
+                expected_files=1,
+                expected_bytes=4,
+            )
+            batch_root = (
+                runtime.DATA_DIR
+                / "incoming-folder-batches"
+                / batch["batch_id"]
+            )
+            metadata_path = batch_root / "batch.json"
+            metadata = __import__("json").loads(metadata_path.read_text(encoding="utf-8"))
+            updated = float(metadata["updated_at_epoch"])
+
+            fresh = cleanup_stale_folder_batches(
+                runtime,
+                now_epoch=updated + 9,
+                ttl_seconds=10,
+            )
+            self.assertEqual(fresh["scanned"], 1)
+            self.assertEqual(fresh["removed"], 0)
+            self.assertEqual(fresh["preserved"], 1)
+            self.assertTrue(batch_root.is_dir())
+
+            expired = cleanup_stale_folder_batches(
+                runtime,
+                now_epoch=updated + 11,
+                ttl_seconds=10,
+            )
+            self.assertEqual(expired["scanned"], 1)
+            self.assertEqual(expired["removed"], 1)
+            self.assertEqual(expired["errors"], 0)
+            self.assertFalse(batch_root.exists())
+            self.assertEqual(
+                runtime.STORE.events[-1]["event_type"],
+                "FOLDER_BATCH_MAINTENANCE_COMPLETED",
+            )
 
     def test_empty_or_incomplete_upload_fails_closed(self):
         with tempfile.TemporaryDirectory(prefix="msc-upload-") as td:

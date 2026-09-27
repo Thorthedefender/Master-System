@@ -341,6 +341,60 @@ def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
     return REVIEW.promotion_for_artifact(artifact_id)
 
 
+def _automatic_handoff_after_approval(
+    envelope: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Attempt an already-authorized external handoff without blocking approval."""
+    if not isinstance(envelope, dict):
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "NOT_READY",
+            "ok": False,
+        }
+    try:
+        spec = DELIVERY.select_adapter(envelope)
+    except ValueError as exc:
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "NO_ADAPTER",
+            "ok": False,
+            "error": str(exc),
+        }
+
+    status = next(
+        (
+            item for item in DELIVERY.adapter_status()
+            if item.get("adapter_id") == spec.adapter_id
+        ),
+        None,
+    )
+    if not status or not status.get("configured"):
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "WAITING_FOR_ADAPTER",
+            "ok": False,
+            "adapter_id": spec.adapter_id,
+        }
+
+    result = DELIVERY.dispatch(envelope)
+    if result.get("ok"):
+        state = "DELIVERED"
+    elif result.get("deferred"):
+        state = "IN_PROGRESS"
+    else:
+        state = "FAILED"
+    return {
+        "automatic": True,
+        "attempted": True,
+        "state": state,
+        "adapter_id": spec.adapter_id,
+        **result,
+    }
+
+
 def _promotion_pages(
     *,
     page_size: int = 250,
@@ -861,13 +915,20 @@ class Handler(runtime.Handler):
             )
             return
 
+        promotion = _promotion_envelope(artifact_id)
+        handoff = (
+            _automatic_handoff_after_approval(promotion)
+            if action == "approve"
+            else None
+        )
         self._send(
             HTTPStatus.OK,
             {
                 "ok": True,
                 "decision": decision,
                 "artifact": REVIEW.get_artifact(artifact_id),
-                "promotion": _promotion_envelope(artifact_id),
+                "promotion": promotion,
+                "handoff": handoff,
             },
         )
 

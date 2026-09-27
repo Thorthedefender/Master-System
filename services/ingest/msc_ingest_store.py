@@ -463,34 +463,76 @@ class IngestStore:
             current = self.reconcile_artifact_workflow(artifact_id)
         if current is None:
             raise KeyError(artifact_id)
+
         now = utc_now()
         completed_at = now if work_state == "completed" else None
         retired_at = now if work_state == "retired" else None
+        ignored = False
         with self.connect() as c:
-            c.execute(
-                """
-                UPDATE artifact_workflow
-                SET stage=?,work_state=?,blocked_reason=?,last_error=?,
-                    last_delta_hash=COALESCE(?,last_delta_hash),
-                    completed_at=?,retired_at=?,updated_at=?
-                WHERE artifact_id=?
-                """,
-                (
-                    stage,
-                    work_state,
-                    str(reason or "")[:4000] if work_state in {"blocked", "dead_letter"} else "",
-                    str(error or "")[:4000],
-                    str(delta_hash or "").strip() or None,
-                    completed_at,
-                    retired_at,
-                    now,
-                    artifact_id,
-                ),
-            )
+            # Serialize the terminal-state check with the transition itself.
+            # A stale Master callback must never reopen work after ingest has
+            # safety-stopped or retired the artifact.
+            c.execute("BEGIN IMMEDIATE")
             row = c.execute(
                 "SELECT * FROM artifact_workflow WHERE artifact_id=?",
                 (artifact_id,),
             ).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            current = dict(row)
+            current_state = str(current.get("work_state") or "")
+            if (
+                current_state in {"dead_letter", "retired"}
+                and work_state != current_state
+            ):
+                result = dict(current)
+                result["transition_ignored"] = True
+                result["ignored_reason"] = "terminal_workflow_state"
+                ignored = True
+            else:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage=?,work_state=?,blocked_reason=?,last_error=?,
+                        last_delta_hash=COALESCE(?,last_delta_hash),
+                        completed_at=?,retired_at=?,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        stage,
+                        work_state,
+                        str(reason or "")[:4000]
+                        if work_state in {"blocked", "dead_letter"}
+                        else "",
+                        str(error or "")[:4000],
+                        str(delta_hash or "").strip() or None,
+                        completed_at,
+                        retired_at,
+                        now,
+                        artifact_id,
+                    ),
+                )
+                row = c.execute(
+                    "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                    (artifact_id,),
+                ).fetchone()
+                result = dict(row)
+
+        if ignored:
+            self.event(
+                job_id=current.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_WORKFLOW_TRANSITION_IGNORED",
+                detail={
+                    "requested_stage": stage,
+                    "requested_work_state": work_state,
+                    "current_stage": current.get("stage"),
+                    "current_work_state": current.get("work_state"),
+                    "reason": "terminal workflow state requires an explicit recovery path",
+                },
+            )
+            return result
+
         self.event(
             job_id=current.get("job_id"),
             artifact_id=artifact_id,
@@ -503,7 +545,7 @@ class IngestStore:
                 "delta_hash": str(delta_hash or "") or None,
             },
         )
-        return dict(row)
+        return result
 
     def request_artifact_recycle(
         self,

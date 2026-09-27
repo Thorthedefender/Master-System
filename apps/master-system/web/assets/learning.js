@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={sources:[],observations:[],summary:{},systems:[],systemSummary:{}};
+  let state={sources:[],observations:[],observationInventory:null,summary:{},systems:[],systemSummary:{}};
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
     if(!r.ok)throw new Error(p.detail||p.error||('HTTP '+r.status));return p;
@@ -78,6 +78,16 @@
     }).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
     document.querySelectorAll('[data-training-review]').forEach(b=>b.onclick=()=>reviewTraining(b.dataset.id,b.dataset.trainingReview));
+    const inventory=state.observationInventory;
+    if($('review-window')) $('review-window').textContent=inventory
+      ? 'Showing '+state.observations.length+' of '+inventory.total+' pending candidate(s).'
+      : 'Pending candidate inventory unavailable.';
+    if($('learning-more')){
+      $('learning-more').hidden=!inventory || inventory.next_offset===null || inventory.next_offset===undefined;
+      $('learning-more').textContent=$('learning-more').hidden
+        ? 'All pending candidates shown'
+        : 'Load more · showing '+state.observations.length+' of '+inventory.total;
+    }
     $('systems').innerHTML=state.systems.length?state.systems.map(x=>{
       const d=x.definition||{},p=x.provenance||{};
       const deps=Array.isArray(d.dependencies)?d.dependencies:[];
@@ -87,11 +97,15 @@
   async function refresh(){
     $('status').textContent='Refreshing Learning Fabric…';
     try{
-      const [x,systems]=await Promise.all([
-        req('/api/learning/state?limit=2000'),
+      const [x,pending,systems]=await Promise.all([
+        req('/api/learning/state?limit=500'),
+        req('/api/learning/observations?review_state=pending&limit=100&offset=0'),
         req('/api/systems/state?limit=500').catch(()=>({systems:[],summary:{}}))
       ]);
-      state.sources=x.sources||[];state.observations=x.observations||[];state.summary=x.summary||{};
+      state.sources=x.sources||[];
+      state.observations=pending.observations||[];
+      state.observationInventory=pending;
+      state.summary=x.summary||{};
       state.systems=systems.systems||[];state.systemSummary=systems.summary||{};
       render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live · loaded '+state.observations.length+' of '+(state.summary.observations??state.observations.length)+' observations. Document/content candidates may materialize Memory after approval; structural candidates stay out of long-term Memory.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Learning Fabric unavailable: '+e.message}
@@ -99,11 +113,25 @@
   async function syncIngest(){
     $('status').textContent='Syncing existing ingest provenance into Learning Fabric…';
     try{
-      const x=await post('/api/learning/sync-ingest',{limit:500});
+      const x=await post('/api/learning/sync-ingest',{limit:0});
       $('status').textContent=`Sync complete · ${x.jobs_inspected||0} jobs inspected · ${x.sources_registered||0} artifact source registrations · ${(x.errors||[]).length} errors.`;
       await refresh();
     }catch(e){$('status').textContent='Ingest provenance sync failed: '+e.message}
   }
+  async function loadMoreLearning(){
+    const inventory=state.observationInventory;
+    if(!inventory || inventory.next_offset===null || inventory.next_offset===undefined)return;
+    try{
+      const page=await req(
+        '/api/learning/observations?review_state=pending&limit=100&offset='
+        +encodeURIComponent(inventory.next_offset)
+      );
+      state.observations=[...state.observations,...(page.observations||[])];
+      state.observationInventory={...page,offset:0};
+      render();
+    }catch(e){$('status').textContent='Could not load more pending Learning candidates: '+e.message}
+  }
+
   async function addObservation(){
     try{
       await post('/api/learning/observations',{
@@ -138,5 +166,5 @@
       $('context').innerHTML=(x.items||[]).length?(x.items||[]).map(item=>`<div class="observation approved"><strong>${esc(item.feature_type)}</strong><span>${esc(typeof item.value==='string'?item.value:JSON.stringify(item.value))}</span><small>${esc(item.person_id||'unscoped')} · source ${esc(item.source_ref)} · ${esc(item.extractor)}</small></div>`).join(''):'<div class="notice">No approved context matches this scope.</div>';
     }catch(e){$('context').innerHTML='<div class="notice">'+esc(e.message)+'</div>'}
   }
-  $('refresh').onclick=refresh;$('sync-ingest').onclick=syncIngest;$('add-observation').onclick=addObservation;$('load-context').onclick=loadContext;refresh();
+  $('refresh').onclick=refresh;$('sync-ingest').onclick=syncIngest;$('add-observation').onclick=addObservation;$('load-context').onclick=loadContext;$('learning-more').onclick=loadMoreLearning;refresh();
 })();

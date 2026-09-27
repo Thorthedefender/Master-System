@@ -28,6 +28,7 @@ from services.generation.msc_generation_provider import GenerationProviderRegist
 from services.migrations.msc_migration_store import MigrationStore
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
+from services.storage.msc_sqlite import sqlite_health
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -92,6 +93,52 @@ MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-no
 GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "generation-jobs.sqlite3")
 MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
+
+
+def storage_health_state() -> dict:
+    """Read-only health view of Master-owned durable SQLite stores."""
+    stores = {
+        "identity": IDENTITY_STORE.db_path,
+        "learning": LEARNING_STORE.db_path,
+        "medical": MEDICAL_STORE.db_path,
+        "generation": GENERATION_STORE.db_path,
+        "migration": MIGRATION_STORE.db_path,
+        "memory": cognitive.integrated.MEMORY_STORE.db_path,
+        "world": cognitive.integrated.WORLD_STORE.db_path,
+        "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,
+        "logic": cognitive.integrated.LOGIC_STORE.db_path,
+        "cycles": cognitive.integrated.CYCLE_ENGINE.db_path,
+    }
+    reports = {name: sqlite_health(path) for name, path in stores.items()}
+    unhealthy = [
+        name
+        for name, report in reports.items()
+        if not bool(report.get("ok"))
+    ]
+    policy_drift = [
+        name
+        for name, report in reports.items()
+        if report.get("exists")
+        and (
+            report.get("journal_mode") != "wal"
+            or report.get("synchronous") != 2
+            or report.get("foreign_keys") is not True
+        )
+    ]
+    return {
+        "ok": not unhealthy and not policy_drift,
+        "schema": "MSC-STORAGE-HEALTH-1.0",
+        "summary": {
+            "stores": len(reports),
+            "healthy": len(reports) - len(unhealthy),
+            "unhealthy": len(unhealthy),
+            "policy_drift": len(policy_drift),
+        },
+        "unhealthy": unhealthy,
+        "policy_drift": policy_drift,
+        "stores": reports,
+        "read_only": True,
+    }
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
@@ -1384,6 +1431,9 @@ class H(cognitive.H):
             return self._send_augmented_page(CONNECTOR_PAGE, GLOBAL_PAGE_SCRIPTS)
         if parsed.path == "/api/remote/status":
             return self.json(200, remote_status())
+        if parsed.path == "/api/storage/health":
+            report = storage_health_state()
+            return self.json(200 if report.get("ok") else 503, report)
         if parsed.path == "/api/migrations/state":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()

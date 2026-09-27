@@ -536,6 +536,93 @@ class RelationalRuntimeController:
             "timing_overrides_gates": False,
         }
 
+    def verify_consistency(
+        self,
+        relation_id: str,
+        *,
+        run_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Re-read persisted control-plane state and enforce receipt/output coherence."""
+        with self.store.connect() as c:
+            heads = c.execute(
+                "SELECT * FROM relational_runtime_heads WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone()
+            if heads is None:
+                raise KeyError(relation_id)
+            target_run = run_id or str(heads["latest_run_id"] or "")
+            if not target_run:
+                raise RuntimeError("MSC-RC-RUNTIME-HEAD-001: latest run is missing")
+            run = c.execute(
+                "SELECT * FROM relational_runtime_runs WHERE run_id=? AND relation_id=?",
+                (target_run, relation_id),
+            ).fetchone()
+            if run is None:
+                raise RuntimeError("MSC-RC-RUNTIME-HEAD-001: run head does not resolve")
+            feature_count = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM relational_feature_results WHERE run_id=?",
+                    (target_run,),
+                ).fetchone()[0]
+            )
+            dashboard_count = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM relational_dashboard_audit WHERE run_id=?",
+                    (target_run,),
+                ).fetchone()[0]
+            )
+            stage_rows = c.execute(
+                "SELECT phase,stage,status FROM relational_stage_results WHERE run_id=?",
+                (target_run,),
+            ).fetchall()
+
+        errors: list[str] = []
+        if str(heads["latest_boot_receipt_id"] or "") != str(run["boot_receipt_id"] or ""):
+            errors.append("MSC-RC-RECEIPT-COHERENCE-001")
+        if str(heads["latest_writeback_receipt_id"] or "") != str(run["writeback_receipt_id"] or ""):
+            errors.append("MSC-RC-RECEIPT-COHERENCE-001")
+        if str(heads["latest_run_id"] or "") != str(run["run_id"] or ""):
+            errors.append("MSC-RC-RUNTIME-HEAD-001")
+        if str(heads["local_date"] or "") != str(run["local_date"] or ""):
+            errors.append("MSC-RC-DAY-ROLLOVER-001")
+        if feature_count != len(FEATURE_REGISTRY):
+            errors.append("MSC-RC-FEATURE-OMISSION-001")
+        if dashboard_count != len(DASHBOARD_SECTIONS):
+            errors.append("MSC-RC-DASH-CONTRACT-015")
+
+        expected_stages = {
+            ("pre_analytic", stage) for stage in PRE_ANALYTIC_STAGES
+        } | {
+            ("analytic", stage) for stage in ANALYTIC_STAGES
+        } | {
+            ("post_commit", stage) for stage in POST_COMMIT_STAGES
+        }
+        actual_stages = {(str(row["phase"]), str(row["stage"])) for row in stage_rows}
+        if actual_stages != expected_stages:
+            errors.append("MSC-RC-STAGE-OMISSION-001")
+        if any(str(row["status"]) not in ALLOWED_STAGE_STATUSES for row in stage_rows):
+            errors.append("MSC-RC-STAGE-STATUS-001")
+
+        return {
+            "ok": not errors,
+            "schema": "MSC-RELATIONAL-RUNTIME-VERIFY-1.0",
+            "relation_id": relation_id,
+            "run_id": target_run,
+            "errors": sorted(set(errors)),
+            "checks": {
+                "runtime_date": run["local_date"],
+                "heads_date": heads["local_date"],
+                "feature_count": feature_count,
+                "expected_feature_count": len(FEATURE_REGISTRY),
+                "dashboard_section_count": dashboard_count,
+                "expected_dashboard_section_count": len(DASHBOARD_SECTIONS),
+                "stage_count": len(actual_stages),
+                "expected_stage_count": len(expected_stages),
+                "boot_receipt_match": str(heads["latest_boot_receipt_id"] or "") == str(run["boot_receipt_id"] or ""),
+                "writeback_receipt_match": str(heads["latest_writeback_receipt_id"] or "") == str(run["writeback_receipt_id"] or ""),
+            },
+        }
+
     def cold_start(
         self,
         relation_id: str,
@@ -546,6 +633,15 @@ class RelationalRuntimeController:
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         local_date = local_date or datetime.date.today().isoformat()
+        with self.store.connect() as c:
+            persisted_head = c.execute(
+                "SELECT local_date FROM relational_runtime_heads WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone()
+        if persisted_head and str(local_date) < str(persisted_head["local_date"]):
+            raise ValueError(
+                "MSC-RC-DAY-ROLLOVER-001: requested date precedes persisted runtime head"
+            )
         run_id = "rel-run-" + uuid.uuid4().hex
         started = utcnow()
         heads = self._latest_heads(relation_id, local_date)
@@ -885,26 +981,25 @@ class RelationalRuntimeController:
                 """,
                 (run_id,),
             ).fetchone()
-        coherent = (
-            heads_row is not None
-            and run_row is not None
-            and heads_row["latest_boot_receipt_id"] == run_row["boot_receipt_id"]
-            and heads_row["latest_writeback_receipt_id"] == run_row["writeback_receipt_id"]
-            and heads_row["latest_run_id"] == run_id
-        )
-        if not coherent:
+        verification = self.verify_consistency(relation_id, run_id=run_id)
+        if not verification["ok"]:
             with self.store.connect() as c:
                 c.execute(
                     """
                     UPDATE relational_runtime_runs
-                    SET status='FAIL',error_code='MSC-RC-RECEIPT-COHERENCE-001'
+                    SET status='FAIL',error_code=?
                     WHERE run_id=?
                     """,
-                    (run_id,),
+                    (verification["errors"][0], run_id),
                 )
-            raise RuntimeError("runtime/writeback receipt coherence failure")
+            raise RuntimeError(
+                "relational runtime consistency failure: "
+                + ",".join(verification["errors"])
+            )
 
-        return self.run_state(run_id)
+        result = self.run_state(run_id)
+        result["verification"] = verification
+        return result
 
     def run_state(self, run_id: str) -> dict[str, Any]:
         with self.store.connect() as c:

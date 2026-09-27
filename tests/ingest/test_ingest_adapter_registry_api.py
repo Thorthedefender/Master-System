@@ -169,6 +169,8 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                     )
                     assert delivered["adapter_id"] == "growth-specialist", delivered
 
+                    deadline = time.time() + 3
+                    handoff = {}
                     while time.time() < deadline:
                         handoff = (
                             runtime.STORE.get_job("adapter-retry-job") or {}

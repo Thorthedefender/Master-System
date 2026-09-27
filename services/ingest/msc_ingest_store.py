@@ -1715,7 +1715,7 @@ class IngestStore:
         # skip those artifacts, acknowledge the generation as delivered, and
         # leave the subsequently reopened workflows stranded with no handoff.
         now = utc_now()
-        reopened_ids: list[str] = []
+        reopened: list[tuple[str, str, str]] = []
         with self.connect() as c:
             rows = c.execute(
                 """
@@ -1741,7 +1741,7 @@ class IngestStore:
                     """,
                     (stage, work_state, now, row["id"]),
                 )
-                reopened_ids.append(str(row["id"]))
+                reopened.append((str(row["id"]), stage, work_state))
         try:
             queued = self.queue_projection_job(
                 job_id,
@@ -1749,35 +1749,46 @@ class IngestStore:
             )
         except Exception as exc:
             # Do not strand reopened work if the outbox mutation itself fails.
-            # Restore only the artifacts this retry attempt reopened.
-            if reopened_ids:
+            # Compare-and-set each workflow back only if it still has the exact
+            # stage/state written by this retry. A concurrent owner/native
+            # transition must win instead of being clobbered by rollback.
+            restored_ids: list[str] = []
+            if reopened:
                 rollback_now = utc_now()
-                placeholders = ",".join("?" for _ in reopened_ids)
                 with self.connect() as c:
-                    c.execute(
-                        f"""
-                        UPDATE artifact_workflow
-                        SET stage='projection_handoff_stopped',
-                            work_state='dead_letter',
-                            blocked_reason='projection retry could not be queued',
-                            last_error=?,completed_at=NULL,retired_at=NULL,
-                            updated_at=?
-                        WHERE job_id=?
-                          AND artifact_id IN ({placeholders})
-                        """,
-                        (
-                            str(exc)[:4000],
-                            rollback_now,
-                            job_id,
-                            *reopened_ids,
-                        ),
-                    )
+                    for artifact_id, reopened_stage, reopened_state in reopened:
+                        cur = c.execute(
+                            """
+                            UPDATE artifact_workflow
+                            SET stage='projection_handoff_stopped',
+                                work_state='dead_letter',
+                                blocked_reason='projection retry could not be queued',
+                                last_error=?,completed_at=NULL,retired_at=NULL,
+                                updated_at=?
+                            WHERE job_id=? AND artifact_id=?
+                              AND stage=? AND work_state=?
+                              AND blocked_reason='' AND last_error=''
+                            """,
+                            (
+                                str(exc)[:4000],
+                                rollback_now,
+                                job_id,
+                                artifact_id,
+                                reopened_stage,
+                                reopened_state,
+                            ),
+                        )
+                        if cur.rowcount:
+                            restored_ids.append(artifact_id)
             self.event(
                 job_id=job_id,
                 event_type="MASTER_PROJECTION_RETRY_QUEUE_FAILED",
                 detail={
                     "error": str(exc)[:4000],
-                    "reopened_artifact_ids": reopened_ids,
+                    "reopened_artifact_ids": [
+                        artifact_id for artifact_id, _stage, _state in reopened
+                    ],
+                    "restored_artifact_ids": restored_ids,
                 },
             )
             raise

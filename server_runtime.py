@@ -1369,6 +1369,24 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "observation": observation})
             prefix = "/api/learning/observations/"
+            if route.startswith(prefix) and route.endswith("/training-review"):
+                observation_id = route[len(prefix):-len("/training-review")].strip("/")
+                if not observation_id:
+                    return self.json(404, {"ok": False, "error": "learning_route_not_found"})
+                training = LEARNING_STORE.review_training_candidate(
+                    observation_id,
+                    body.get("action"),
+                    body.get("reviewer"),
+                    note=body.get("note") or "",
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "training_candidate": training,
+                        "training_execution_performed": False,
+                    },
+                )
             if route.startswith(prefix) and route.endswith("/review"):
                 observation_id = route[len(prefix):-len("/review")].strip("/")
                 if not observation_id:

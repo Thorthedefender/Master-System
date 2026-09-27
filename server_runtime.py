@@ -739,6 +739,38 @@ def fabric_ingest_lineage_state(limit: int = 25) -> dict:
             )
             add_edge("artifact:" + source_ref, node_id, "learning_candidate")
 
+        for memory in cognitive.integrated.MEMORY_STORE.by_source_refs(
+            "ingest_artifact",
+            artifact_ids,
+            kind="provenance",
+            include_archived=True,
+            limit=max(100, min(800, len(artifact_ids) * 3)),
+        ):
+            if not isinstance(memory, dict):
+                continue
+            artifact_id = str(memory.get("source_ref") or "")
+            memory_id = str(memory.get("memory_id") or "")
+            if artifact_id not in artifact_ids or not memory_id:
+                continue
+            node_id = "memory:" + memory_id
+            add_node(
+                node_id,
+                "memory_record",
+                memory.get("subject") or memory_id,
+                memory.get("status") or "",
+                memory_id=memory_id,
+                artifact_id=artifact_id,
+                memory_kind=memory.get("kind"),
+                person_ref=memory.get("person_ref"),
+                source_kind=memory.get("source_kind"),
+                source_ref=memory.get("source_ref"),
+            )
+            projection_node = f"projection:{artifact_id}:memory_provenance"
+            if any(node.get("id") == projection_node for node in nodes):
+                add_edge(projection_node, node_id, "materialized_as")
+            else:
+                add_edge("artifact:" + artifact_id, node_id, "provenance_memory")
+
         for mention in IDENTITY_STORE.list_mentions(limit=2000):
             if not isinstance(mention, dict):
                 continue

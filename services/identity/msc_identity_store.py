@@ -819,7 +819,7 @@ class HumanIdentityStore:
         status: str | None = None,
         limit: int = 200,
     ) -> list[dict[str, Any]]:
-        limit = max(1, min(int(limit), 2000))
+        limit = max(1, min(int(limit), 10000))
         sql = "SELECT * FROM person_mentions"
         args: list[Any] = []
         if status:
@@ -1262,7 +1262,7 @@ class HumanIdentityStore:
                 "ingest_unresolved_mentions": ingest_unresolved_mentions,
             },
             "people": people,
-            "mentions": self.list_mentions(limit=200),
+            "mentions": self.list_mentions(limit=5000),
             "evidence_classes": sorted(EVIDENCE_CLASSES),
             "review_states": sorted(REVIEW_STATES),
             "relationship_roles": sorted(RELATIONSHIP_ROLES),

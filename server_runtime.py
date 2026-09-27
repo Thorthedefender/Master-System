@@ -490,6 +490,70 @@ def _learning_register_job(job: dict) -> int:
                     "package": package,
                 },
             )
+            content_analysis = (
+                metadata.get("content_analysis")
+                if isinstance(metadata.get("content_analysis"), dict)
+                else {}
+            )
+            candidate_ids = []
+            analysis_status = str(content_analysis.get("status") or "")
+            if (
+                source_status == "registered"
+                and analysis_status in {
+                    "parsed", "parsed_sample", "structure_profiled",
+                    "profiled", "parse_failed_profiled",
+                }
+            ):
+                candidate = LEARNING_STORE.register_candidate_observation(
+                    candidate_key=(
+                        f"ingest-content:{artifact_id}:{artifact.get('sha256') or ''}:"
+                        f"{content_analysis.get('schema') or 'v1'}"
+                    ),
+                    source_id=source.get("source_id"),
+                    feature_type="artifact.content_structure",
+                    value={
+                        "relative_path": artifact.get("relative_path"),
+                        "format": content_analysis.get("format"),
+                        "parser": content_analysis.get("parser"),
+                        "analysis_status": analysis_status,
+                        "structure": content_analysis.get("structure") or {},
+                        "symbols": content_analysis.get("symbols") or {},
+                        "system_signals": content_analysis.get("system_signals") or [],
+                        "system_definition_candidate": bool(
+                            content_analysis.get("system_definition_candidate")
+                        ),
+                        "training_candidate_eligible": True,
+                        "owner_review_required": True,
+                    },
+                    confidence=0.99 if analysis_status == "parsed" else 0.90,
+                    derivation_type="extracted",
+                    extractor="msc-ingest-content-analysis-v1",
+                )
+                candidate_ids.append(candidate.get("observation_id"))
+                if content_analysis.get("system_definition_candidate"):
+                    system_candidate = LEARNING_STORE.register_candidate_observation(
+                        candidate_key=(
+                            f"ingest-system:{artifact_id}:{artifact.get('sha256') or ''}:"
+                            f"{content_analysis.get('schema') or 'v1'}"
+                        ),
+                        source_id=source.get("source_id"),
+                        feature_type="system.definition_candidate",
+                        value={
+                            "relative_path": artifact.get("relative_path"),
+                            "source_project": job.get("source_project"),
+                            "artifact_type": artifact.get("artifact_type"),
+                            "domain": artifact.get("domain"),
+                            "system_signals": content_analysis.get("system_signals") or [],
+                            "structure": content_analysis.get("structure") or {},
+                            "symbols": content_analysis.get("symbols") or {},
+                            "owner_review_required": True,
+                            "training_candidate_eligible": True,
+                        },
+                        confidence=0.95,
+                        derivation_type="extracted",
+                        extractor="msc-ingest-content-analysis-v1",
+                    )
+                    candidate_ids.append(system_candidate.get("observation_id"))
             INGEST_PROJECTION_STORE.mark_learning(
                 job,
                 artifact,
@@ -498,6 +562,9 @@ def _learning_register_job(job: dict) -> int:
                     "source_id": source.get("source_id"),
                     "source_status": source_status,
                     "candidate_observations": "review_gated",
+                    "candidate_observation_ids": [
+                        value for value in candidate_ids if value
+                    ],
                 },
             )
             registered += 1

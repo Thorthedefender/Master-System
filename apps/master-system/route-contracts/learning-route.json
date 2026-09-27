@@ -38,7 +38,14 @@
       "default_delay_seconds": 2,
       "limit_jobs": 500,
       "behavior": "retry until ingest inventory is reachable, then project current ingest source lifecycle into Learning provenance",
-      "automatic_authoritative_promotion": false
+      "automatic_authoritative_promotion": false,
+      "job_limit_env": "MSC_LEARNING_BOOTSTRAP_SYNC_JOB_LIMIT",
+      "default_job_limit": 5000,
+      "maximum_job_limit": 50000,
+      "pagination": {
+        "page_size_max": 500,
+        "api": "GET /api/ingest/jobs?limit=<page>&offset=<offset>"
+      }
     },
     "async_scan_capture": {
       "accepted_task_response_registers_sources": false,

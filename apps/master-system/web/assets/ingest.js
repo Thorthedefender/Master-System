@@ -707,7 +707,7 @@
       const repaired=await post(API+'/package-repairs/learning-thor',{});
       const job=repaired.job||{};
       setStatus('Trusted Learning Thor package rebuilt as '+(job.source_name||job.id||'verified package')+'. Reconciling native projections…');
-      const native=await post('/api/native-ingest/reconcile',{limit:1000});
+      const native=await post('/api/native-ingest/reconcile',{limit:0});
       const repairedCount=Number(native.repaired_core_complete||0);
       const remaining=Number(native.remaining_core_incomplete||0);
       setStatus('Split-package repair complete · trusted job '+(job.id||'created')+' · native repaired '+repairedCount+' · remaining incomplete '+remaining+'.');
@@ -738,7 +738,7 @@
     if(state.mode!=='live'){setStatus('Native reconciliation requires the live Master runtime.');return}
     setStatus('Reconciling every ingest artifact into native Evidence, Learning, Identity, Memory, and registry state…');
     try{
-      const result=await post('/api/native-ingest/reconcile',{limit:1000});
+      const result=await post('/api/native-ingest/reconcile',{limit:0});
       const repaired=Number(result.repaired_core_complete||0);
       const remaining=Number(result.remaining_core_incomplete||0);
       const errors=(result.errors||[]).length;

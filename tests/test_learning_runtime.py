@@ -108,6 +108,89 @@ class LearningRuntimeApiTests(unittest.TestCase):
             )
         )
 
+    def test_trusted_ingest_retires_same_sha_learning_source(self):
+        stale_job = {
+            "id": "ing-stale",
+            "artifacts": [{
+                "id": "art-stale",
+                "relative_path": "15621.jpg",
+                "sha256": "d" * 64,
+                "media_type": "image/jpeg",
+                "domain": "multimodal",
+                "artifact_type": "image_media",
+                "person_ref": None,
+                "confidence": 0.95,
+                "status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+                "proposed_route": "multimodal/unassigned",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/jpeg",
+                        "extraction": {"status": "metadata_only", "model_required": True},
+                        "layers": {},
+                    }
+                },
+            }],
+        }
+        server_runtime._learning_register_job(stale_job)
+        stale_source = next(
+            source for source in server_runtime.LEARNING_STORE.state()["sources"]
+            if source["source_ref"] == "art-stale"
+        )
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=stale_source["source_id"],
+            feature_type="image.example",
+            value={"candidate": True},
+            confidence=0.8,
+            derivation_type="extracted",
+            extractor="test-image-model",
+        )
+        server_runtime.LEARNING_STORE.review_observation(
+            observation["observation_id"], "approved", "owner-admin"
+        )
+        self.assertEqual(server_runtime.LEARNING_STORE.context()["count"], 1)
+
+        trusted_job = {
+            "id": "ing-trusted",
+            "artifacts": [{
+                "id": "art-trusted",
+                "relative_path": "MSC_Learning_Thor_Ingest/raw_project/Source Screenshots/2026-09-15 Live/15621.jpg",
+                "sha256": "d" * 64,
+                "media_type": "image/jpeg",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/jpeg",
+                        "extraction": {"status": "metadata_only", "model_required": True},
+                        "layers": {},
+                    },
+                    "related_person_refs": ["Thor", "Els"],
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "package_version": "MSC-LT-INGEST-1.0",
+                        "artifact_class": "RAW_SCREENSHOT",
+                        "related_person_refs": ["Thor", "Els"],
+                    },
+                },
+            }],
+        }
+        server_runtime._learning_register_job(trusted_job)
+        state = server_runtime.LEARNING_STORE.state()
+        by_ref = {source["source_ref"]: source for source in state["sources"]}
+        self.assertEqual(by_ref["art-stale"]["status"], "superseded")
+        self.assertEqual(by_ref["art-trusted"]["status"], "registered")
+        self.assertEqual(state["summary"]["sources_registered"], 1)
+        self.assertEqual(state["summary"]["sources_superseded"], 1)
+        self.assertEqual(server_runtime.LEARNING_STORE.context()["count"], 0)
+
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {
             "id": "ing-example",

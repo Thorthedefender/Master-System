@@ -23,3 +23,26 @@ def test_apps_are_discovered_from_files():
 def test_decision_validation():
     status, body = server.api_payload("/api/master/decisions","POST",{"action":"invalid"})
     assert status == 400
+
+def test_saved_proposal_can_be_approved_by_owner_decision():
+    status, created = server.api_payload(
+        "/api/master/proposals",
+        "POST",
+        {
+            "title": "Hotfix decision regression",
+            "summary": "Owner must be able to approve a saved proposal.",
+            "risk": "low",
+            "target": "test:decision",
+        },
+    )
+    assert status == 201
+    proposal_id = created["item"]["id"]
+    status, decided = server.api_payload(
+        f"/api/master/proposals/{proposal_id}/decision",
+        "POST",
+        {"action": "approve", "note": "owner approved"},
+    )
+    assert status == 200
+    assert decided["item"]["status"] == "approved"
+    assert decided["decision"]["action"] == "approve"
+    assert decided["execution_performed"] is False

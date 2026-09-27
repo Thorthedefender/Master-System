@@ -114,6 +114,7 @@ configure_git_ssh
 
 write_state(){
   local sha="$1" compose_file="$2" status="$3"
+  local failure_phase="${4:-}" detail="${5:-}"
   cat >"$STATE_ROOT/deploy-state.json" <<EOF
 {
   "deployed_sha": "$sha",
@@ -122,7 +123,9 @@ write_state(){
   "health_url": "container://master-system/api/health",
   "auto_update_channel": "deploy-approved",
   "host_adapter": "linux-unraid",
-  "status": "$status"
+  "status": "$status",
+  "failure_phase": "$failure_phase",
+  "detail": "$detail"
 }
 EOF
 }
@@ -314,7 +317,7 @@ prebuild_target(){
 
 echo "Prebuilding approved target before touching the live deployment checkout..."
 if ! prebuild_target; then
-  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "PREBUILD_FAILED"
+  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "PREBUILD_FAILED" "prebuild" "approved target failed compose validation or image build before live checkout changed"
   echo "Deployment refused: approved target failed to build; live checkout and running containers were not changed." >&2
   exit 1
 fi
@@ -350,9 +353,28 @@ echo "Deploying CI-approved MSC commit $TARGET"
 echo "origin/main: $REMOTE_MAIN_SHA"
 echo "Compose: $COMPOSE_FILE"
 
-if deploy_stack && health_ok 45 && readiness_ok; then
+DEPLOY_READY=false
+DEPLOY_FAILURE_PHASE="compose_up"
+DEPLOY_FAILURE_DETAIL="docker compose up/build failed"
+if deploy_stack; then
+  DEPLOY_FAILURE_PHASE="health"
+  DEPLOY_FAILURE_DETAIL="Master or Secure Connector health check failed"
+  if health_ok 45; then
+    DEPLOY_FAILURE_PHASE="readiness"
+    DEPLOY_FAILURE_DETAIL="Unraid post-deploy readiness check failed"
+    if readiness_ok; then
+      DEPLOY_READY=true
+      DEPLOY_FAILURE_PHASE=""
+      DEPLOY_FAILURE_DETAIL=""
+    fi
+  fi
+fi
+
+if $DEPLOY_READY; then
   if ! connector_snapshot "$POST_CONNECTOR_SNAPSHOT"; then
-    echo "Deployment failed: unable to capture post-update Connector device state." >&2
+    DEPLOY_FAILURE_PHASE="connector_snapshot"
+    DEPLOY_FAILURE_DETAIL="unable to capture post-update Connector device state"
+    echo "Deployment failed: $DEPLOY_FAILURE_DETAIL." >&2
   elif [[ "$PRE_STACK_HEALTHY" != "true" ]]; then
     write_state "$TARGET" "$COMPOSE_FILE" "CURRENT_RECOVERED_UNHEALTHY"
     echo "MSC recovery deployment complete: $TARGET"
@@ -387,12 +409,15 @@ if deploy_stack && health_ok 45 && readiness_ok; then
     echo "Connector enrollment continuity verified."
     exit 0
   else
-    echo "Deployment failed: Connector enrollment continuity check failed." >&2
+    DEPLOY_FAILURE_PHASE="connector_continuity"
+    DEPLOY_FAILURE_DETAIL="Connector enrollment continuity check failed"
+    echo "Deployment failed: $DEPLOY_FAILURE_DETAIL." >&2
   fi
 fi
 
-DEPLOY_ERROR="deployment or health check failed"
-echo "Deployment failed; rolling back to $PREVIOUS_SHA" >&2
+DEPLOY_ERROR="${DEPLOY_FAILURE_DETAIL:-deployment or health check failed}"
+write_state "$TARGET" "$COMPOSE_FILE" "DEPLOY_FAILED" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR"
+echo "Deployment failed during ${DEPLOY_FAILURE_PHASE:-unknown}; rolling back to $PREVIOUS_SHA" >&2
 git_root reset --hard "$PREVIOUS_SHA"
 "${compose[@]}" config >/dev/null
 
@@ -401,7 +426,7 @@ if deploy_stack && health_ok 45; then
   if [[ -f "$POST_CONNECTOR_SNAPSHOT" ]]; then
     connector_continuity_ok "$PRE_CONNECTOR_SNAPSHOT" "$POST_CONNECTOR_SNAPSHOT" >"$STATE_ROOT/connector-continuity.json" || true
   fi
-  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLED_BACK"
+  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLED_BACK" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR"
   echo "Deployment failed; previous version restored successfully: $PREVIOUS_SHA" >&2
   if [[ -f "$BACKUP_RECEIPT" ]]; then
     echo "Pre-update backup receipt: $BACKUP_RECEIPT" >&2
@@ -409,6 +434,6 @@ if deploy_stack && health_ok 45; then
   exit 1
 fi
 
-write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_UNHEALTHY"
+write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "ROLLBACK_UNHEALTHY" "${DEPLOY_FAILURE_PHASE:-unknown}" "$DEPLOY_ERROR; rollback did not restore health"
 echo "CRITICAL: $DEPLOY_ERROR and rollback did not restore health." >&2
 exit 2

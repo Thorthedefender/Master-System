@@ -636,6 +636,62 @@ class LearningFabricStore:
             ).fetchall()
         return [self._observation_row(row) or {} for row in rows]
 
+    def observation_inventory(
+        self,
+        *,
+        review_state: str | None = None,
+        source_kind: str | None = None,
+        source_id: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        clauses = []
+        args: list[Any] = []
+        if review_state:
+            value = str(review_state).strip().lower()
+            if value not in REVIEW_STATES:
+                raise ValueError("unsupported learning review state")
+            clauses.append("o.review_state=?")
+            args.append(value)
+        if source_kind:
+            clauses.append("s.source_kind=?")
+            args.append(str(source_kind).strip().lower())
+        if source_id:
+            clauses.append("o.source_id=?")
+            args.append(str(source_id).strip())
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM observations o
+                    JOIN sources s ON s.source_id=o.source_id
+                    """
+                    + where,
+                    tuple(args),
+                ).fetchone()[0]
+            )
+        items = self.list_observations(
+            review_state=review_state,
+            source_kind=source_kind,
+            source_id=source_id,
+            limit=limit,
+            offset=offset,
+        )
+        next_offset = offset + len(items)
+        return {
+            "ok": True,
+            "schema": "MSC-LEARNING-OBSERVATION-INVENTORY-1.0",
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "observations": items,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+        }
+
     def get_observation(self, observation_id: str) -> dict[str, Any]:
         with self.connect() as c:
             row = c.execute("SELECT * FROM observations WHERE observation_id=?", (observation_id,)).fetchone()

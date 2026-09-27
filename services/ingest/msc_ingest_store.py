@@ -594,18 +594,25 @@ class IngestStore:
                 job["artifacts"] = [self._row(row) for row in rows]
         return job
 
-    def list_jobs(self, *, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_jobs(
+        self,
+        *,
+        status: Optional[str] = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
         with self.connect() as c:
             if status:
                 rows = c.execute(
-                    "SELECT * FROM jobs WHERE status=? ORDER BY updated_at DESC LIMIT ?",
-                    (status, limit),
+                    "SELECT * FROM jobs WHERE status=? ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+                    (status, limit, offset),
                 ).fetchall()
             else:
                 rows = c.execute(
-                    "SELECT * FROM jobs ORDER BY updated_at DESC LIMIT ?",
-                    (limit,),
+                    "SELECT * FROM jobs ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?",
+                    (limit, offset),
                 ).fetchall()
         return [self._row(row) for row in rows]
 

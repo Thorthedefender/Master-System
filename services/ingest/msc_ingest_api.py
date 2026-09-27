@@ -352,6 +352,23 @@ def _automatic_handoff_after_approval(
             "state": "NOT_READY",
             "ok": False,
         }
+    artifact_id = str(envelope.get("artifact_id") or "").strip()
+    workflow = (
+        runtime.STORE.workflow_for_artifact(artifact_id)
+        if artifact_id
+        else None
+    )
+    if workflow and str(workflow.get("work_state") or "") not in {
+        "active", "completed"
+    }:
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "WORKFLOW_STOPPED",
+            "ok": False,
+            "workflow_stage": workflow.get("stage"),
+            "workflow_state": workflow.get("work_state"),
+        }
     try:
         spec = DELIVERY.select_adapter(envelope)
     except ValueError as exc:

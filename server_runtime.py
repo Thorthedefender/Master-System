@@ -2438,6 +2438,8 @@ def _capture_ingest_artifact_mutation(payload: dict) -> int:
     artifact = payload.get("artifact") if isinstance(payload, dict) else None
     if not isinstance(artifact, dict):
         return 0
+    if artifact.get("metadata_changed") is False:
+        return 0
     job_id = str(artifact.get("job_id") or "").strip()
     if not job_id:
         return 0

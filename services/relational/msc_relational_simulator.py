@@ -31,7 +31,7 @@ NT_LEVELS = [f"NT{i}" for i in range(8)]
 def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
     raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
     digest = hashlib.sha256(raw).digest()
-    return int.from_bytes(digest[:8], "big", signed=False)
+    return int.from_bytes(digest[:8], "big", signed=False) & ((1 << 63) - 1)
 
 
 def _piecewise_quantile(prior: dict[str, Any], u: float) -> float:

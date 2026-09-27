@@ -611,8 +611,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
                     "ok": True,
                     "summary": {
                         "artifacts_total": 1,
+                        "artifacts_returned": 1,
+                        "inventory_truncated": False,
                         "review_required": 0,
                     },
+                    "artifact_ids": ["art-acceptance"],
                 }
             if "/api/ingest/ready?" in url:
                 return 200, {
@@ -644,6 +647,19 @@ class LearningRuntimeApiTests(unittest.TestCase):
             report["external_adapter_policy"]["required_for_native_completion"]
         )
 
+        # A stale native artifact must not be allowed to mask a missing
+        # projection from the current ingest inventory.
+        stale_job = dict(job)
+        stale_job["id"] = "ing-acceptance-stale"
+        stale_job["source_name"] = "stale-evidence.png"
+        stale_artifact = dict(job["artifacts"][0])
+        stale_artifact["id"] = "art-stale-native"
+        stale_artifact["job_id"] = "ing-acceptance-stale"
+        stale_artifact["relative_path"] = "stale-evidence.png"
+        stale_artifact["sha256"] = "5" * 64
+        stale_job["artifacts"] = [stale_artifact]
+        self.assertEqual(server_runtime._learning_register_job(stale_job), 1)
+
         # If Ingest says a second artifact exists but Master has no native
         # projection for it, acceptance must fail rather than silently claiming
         # success.
@@ -654,8 +670,14 @@ class LearningRuntimeApiTests(unittest.TestCase):
                     "ok": True,
                     "summary": {
                         "artifacts_total": 2,
+                        "artifacts_returned": 2,
+                        "inventory_truncated": False,
                         "review_required": 0,
                     },
+                    "artifact_ids": [
+                        "art-acceptance",
+                        "art-current-missing",
+                    ],
                 }
             return status, payload
 

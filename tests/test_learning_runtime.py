@@ -112,6 +112,64 @@ class LearningRuntimeApiTests(unittest.TestCase):
         conn.close()
         return response.status, payload
 
+    def test_automatic_ingest_capture_acknowledges_only_complete_projection(self):
+        job = {
+            "id": "job-callback",
+            "source_name": "callback.json",
+            "artifacts": [],
+        }
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            return_value=(200, {"job": job}),
+        ), patch.object(
+            server_runtime,
+            "_learning_register_job_isolated",
+            return_value={
+                "registered": 2,
+                "errors": [],
+                "workflow_sync_errors": [],
+            },
+        ), patch.object(
+            server_runtime,
+            "_notify_ingest_job",
+        ):
+            result = server_runtime.capture_ingest_jobs(
+                ["job-callback"]
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["jobs_captured"], 1)
+        self.assertEqual(
+            result["artifact_projection_successes"],
+            2,
+        )
+
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            return_value=(200, {"job": job}),
+        ), patch.object(
+            server_runtime,
+            "_learning_register_job_isolated",
+            return_value={
+                "registered": 2,
+                "errors": [],
+                "workflow_sync_errors": [{
+                    "artifact_id": "artifact-callback",
+                    "error": "workflow sync unavailable",
+                }],
+            },
+        ), patch.object(
+            server_runtime,
+            "_notify_ingest_job",
+        ):
+            incomplete = server_runtime.capture_ingest_jobs(
+                ["job-callback"]
+            )
+        self.assertFalse(incomplete["ok"])
+        self.assertEqual(incomplete["jobs_captured"], 0)
+        self.assertEqual(len(incomplete["errors"]), 1)
+
     def test_auto_stage_native_completion_closes_ingest_workflow(self):
         artifact = {
             "id": "artifact-auto-stage",

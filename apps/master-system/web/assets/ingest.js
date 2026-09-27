@@ -442,15 +442,42 @@
   function renderHandoff() {
     const promotion=currentPromotion();
     const box=$('handoff-state'), inspector=$('handoff-inspector');
+    const native=state.nativeProjection;
+    const projections=native?.projections || [];
+    const nativeRows=projections.length?projections.map(p=>{
+      const status=String(p.status||'unknown');
+      const cls=['failed','blocked'].includes(status)?'bad':(status.startsWith('pending')||status==='unassigned'?'warn':'good');
+      const detail=p.detail?.project || (p.detail?.person_refs||[]).join(', ') || p.detail?.reason || '';
+      return `<div class="item"><strong class="${cls}">${esc(p.destination)} · ${esc(status)}</strong><span>${esc(detail)}</span></div>`;
+    }).join(''):'<div class="notice">Native projection state has not been recorded yet.</div>';
+
     if (!promotion) {
-      box.className='notice'; box.textContent='Artifact is not approved for downstream handoff.'; inspector.innerHTML='';
-      $('validate').disabled=true; $('dispatch').disabled=true; return;
+      box.className=`notice ${native?.core_projection_complete?'good':'warn'}`;
+      box.innerHTML=native?.core_projection_complete
+        ? '<b>Native MSC intake is stored.</b> This artifact is not yet approved for optional external handoff.'
+        : '<b>Native MSC projection is incomplete or pending.</b> Review the destination ledger below.';
+      inspector.innerHTML=`<dt>Native destinations</dt><dd>${nativeRows}</dd>`;
+      $('validate').disabled=true;
+      $('dispatch').disabled=true;
+      return;
     }
-    const a=promotion.adapter || {}; const configured=Boolean(a.configured);
-    box.className=`notice ${configured?'good':'warn'}`;
-    box.textContent = configured ? 'Approved and adapter configured. Validate before dispatch.' : 'Approved, but destination adapter is not configured.';
-    inspector.innerHTML=[['Adapter',a.title || a.adapter_id || 'No safe adapter'],['Adapter ID',a.adapter_id],['Configured',configured],['Decision',promotion.approval?.decision_id],['Effective person',promotion.approval?.effective_person_ref],['Effective route',`<span class="mono">${esc(promotion.approval?.effective_route)}</span>`]].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
-    $('validate').disabled = state.mode!=='live';
+
+    const a=promotion.adapter || {};
+    const configured=Boolean(a.configured);
+    box.className=`notice ${native?.core_projection_complete?'good':'warn'}`;
+    box.innerHTML=native?.core_projection_complete
+      ? '<b>Native MSC projection complete.</b> External adapter delivery is optional.'
+      : '<b>Native MSC projection is incomplete or pending.</b> External adapter state does not determine internal storage.';
+    const externalState=configured?'configured':(a.adapter_id?'not configured':'no matching external adapter');
+    inspector.innerHTML=[
+      ['Native destinations',nativeRows],
+      ['External adapter',a.title || a.adapter_id || 'None required for native MSC'],
+      ['External state',externalState],
+      ['Decision',promotion.approval?.decision_id],
+      ['Effective person',promotion.approval?.effective_person_ref],
+      ['Effective route',`<span class="mono">${esc(promotion.approval?.effective_route)}</span>`]
+    ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+    $('validate').disabled = state.mode!=='live' || !a.adapter_id;
     $('dispatch').disabled = state.mode!=='live' || !configured;
   }
 

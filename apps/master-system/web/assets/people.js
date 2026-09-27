@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={identity:{people:[],summary:{}},routing:{people:[],summary:{}},selected:null,access:null};
+  let state={identity:{people:[],summary:{}},routing:{summary:{}},selectedRouting:null,selected:null,access:null};
 
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});
@@ -15,7 +15,10 @@
     try{return JSON.parse(t)}catch(_){return t}
   }
   function selectedPerson(){return state.identity.people.find(x=>x.person_id===state.selected)||null}
-  function routingFor(personId){return (state.routing.people||[]).find(x=>x.person_ref===personId)||null}
+  function routingFor(personId){
+    const item=state.selectedRouting;
+    return item&&item.person_ref===personId?item:null;
+  }
   function populateRelationshipTargets(){
     const root=$('rel-target');if(!root)return;
     const rows=(state.identity.people||[]).filter(x=>x.person_id!==state.selected);
@@ -37,12 +40,21 @@
   async function selectPerson(id){
     state.selected=id;renderPeople();
     try{
-      const [d,projection,access]=await Promise.all([
+      const [d,projection,access,routing]=await Promise.all([
         req('/api/identity/people/'+encodeURIComponent(id)),
         req('/api/identity/profile?person_id='+encodeURIComponent(id)),
-        req('/api/identity/access?person_id='+encodeURIComponent(id))
+        req('/api/identity/access?person_id='+encodeURIComponent(id)),
+        req('/api/ingest/people?person_ref='+encodeURIComponent(id)+'&limit=100&offset=0')
+          .catch(e=>({ok:false,people:[],summary:{},error:e.message,total:0,next_offset:null}))
       ]);
       state.access=access;
+      const routeGroup=(routing.people||[]).find(x=>x.person_ref===id)||{
+        person_ref:id,routes:[],artifact_count:0
+      };
+      routeGroup.total=routing.total||0;
+      routeGroup.next_offset=routing.next_offset;
+      routeGroup.routing_error=routing.ok===false?routing.error:null;
+      state.selectedRouting=routeGroup;
       const p=d.person||{};$('person-title').textContent=p.display_name||id;
       $('person-meta').innerHTML=`<b>${esc(p.relationship_role)}</b> · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))} · <span class="mono">${esc(p.person_id)}</span> · status ${esc(p.status)}`;
       const actor=access.actor_person_id||state.identity.session_actor?.person_id||null;
@@ -174,28 +186,62 @@
   }
 
   function renderRouting(id){
-    const p=routingFor(id),root=$('routing');
-    if(!p){root.innerHTML='<div class="notice">No ingest artifacts currently reference this authoritative person.</div>';return}
+    const p=routingFor(id),root=$('routing'),more=$('routing-more');
+    if(!p){
+      root.innerHTML='<div class="notice">No ingest routing data is loaded for this person.</div>';
+      if(more)more.hidden=true;
+      return;
+    }
+    if(p.routing_error){
+      root.innerHTML='<div class="notice">Ingest routing overlay unavailable: '+esc(p.routing_error)+'</div>';
+      if(more)more.hidden=true;
+      return;
+    }
     const rows=p.routes||[];
     root.innerHTML=rows.length?rows.map(x=>{
       const destination=String(x.effective_domain||x.domain||'unclassified').replaceAll('_',' ');
       const stateLabel=x.needs_review?'NEEDS REVIEW':String(x.status||'working').replaceAll('_',' ');
       return `<div class="route-row"><div><strong>${esc(x.relative_path)}</strong><small>${esc(x.source_project||x.source_name||x.job_id)}</small></div><div><strong>${esc(destination)}</strong><small>confidence ${esc(x.confidence)} · ${esc(x.artifact_type||'artifact')}</small></div><b class="${x.needs_review?'warn':'good'}">${esc(stateLabel)}</b></div>`;
     }).join(''):'<div class="notice">This person currently has no ingest-linked artifacts.</div>';
+    if(more){
+      more.hidden=p.next_offset===null||p.next_offset===undefined;
+      more.textContent=more.hidden
+        ? 'All linked artifacts shown'
+        : 'Load more · showing '+rows.length+' of '+(p.total??rows.length);
+    }
   }
+
+  async function loadMoreRouting(){
+    const id=state.selected,p=state.selectedRouting;
+    if(!id||!p||p.next_offset===null||p.next_offset===undefined)return;
+    try{
+      const page=await req('/api/ingest/people?person_ref='+encodeURIComponent(id)
+        +'&limit=100&offset='+encodeURIComponent(p.next_offset));
+      const group=(page.people||[]).find(x=>x.person_ref===id)||{routes:[]};
+      state.selectedRouting={
+        ...p,
+        routes:[...(p.routes||[]),...(group.routes||[])],
+        total:page.total??p.total,
+        next_offset:page.next_offset
+      };
+      renderRouting(id);
+    }catch(e){$('status').textContent='Could not load more ingest-linked artifacts: '+e.message}
+  }
+
   async function refresh(){
     $('status').textContent='Loading Human Identity and routing overlay…';
     try{
       const [identity,routing]=await Promise.all([
         req('/api/identity/state'),
-        req('/api/ingest/people?limit=5000').catch(e=>({ok:false,people:[],summary:{},error:e.message}))
+        req('/api/ingest/people?limit=1&offset=0').catch(e=>({ok:false,summary:{},error:e.message}))
       ]);
-      state.identity=identity;state.routing=routing;
+      state.identity=identity;
+      state.routing={summary:routing.summary||{}};
       if(state.selected&&!identity.people.some(x=>x.person_id===state.selected))state.selected=null;
       if(!state.selected&&identity.people.length)state.selected=identity.people[0].person_id;
       renderMetrics();renderPeople();renderMentions();
       if(state.selected)await selectPerson(state.selected);else{$('profile').innerHTML='<div class="notice">No person selected.</div>';$('assertions').innerHTML='<div class="notice">No person selected.</div>';$('relationships').innerHTML='<div class="notice">No person selected.</div>';$('routing').innerHTML='<div class="notice">Create or select a person to inspect routing overlays.</div>';populateRelationshipTargets()}
-      $('mode').textContent='LIVE · IDENTITY';$('status').textContent=routing.ok===false?'Human Identity live. Ingest routing overlay unavailable: '+routing.error:'Human Identity and ingest routing overlay loaded.';
+      $('mode').textContent='LIVE · IDENTITY';$('status').textContent=routing.ok===false?'Human Identity live. Ingest routing counts unavailable: '+routing.error:'Human Identity loaded · ingest routing counts are exact and selected-person artifacts load on demand.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Human Identity unavailable: '+e.message}
   }
   async function createPerson(){
@@ -309,5 +355,5 @@
       await refresh();
     }catch(e){$('status').textContent='Review failed: '+e.message}
   }
-  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-alias').onclick=addAlias;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;refresh();
+  $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-alias').onclick=addAlias;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;$('routing-more').onclick=loadMoreRouting;refresh();
 })();

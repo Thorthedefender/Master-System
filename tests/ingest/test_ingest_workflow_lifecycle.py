@@ -134,6 +134,8 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         by_id = {item["id"]: item for item in combined["jobs"]}
         self.assertEqual(by_id["job-workflow"]["artifact_count"], 2)
         self.assertEqual(by_id["job-workflow"]["active_artifact_count"], 2)
+        self.assertEqual(by_id["job-workflow"]["status"], "WORKING + REVIEW")
+        self.assertEqual(by_id["job-workflow"]["disposition"], "REVIEW_REQUIRED")
         self.assertEqual(
             by_id["job-workflow"]["summary"]["workflow_states"],
             {"active": 1, "review": 1},

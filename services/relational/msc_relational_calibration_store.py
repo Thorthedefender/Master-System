@@ -519,6 +519,60 @@ class RelationalCalibrationStore:
                     UNIQUE(relation_id,close_date)
                 );
 
+                CREATE TABLE IF NOT EXISTS measurement_architecture_cutovers (
+                    cutover_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    from_architecture TEXT NOT NULL,
+                    to_architecture TEXT NOT NULL,
+                    effective_at TEXT NOT NULL,
+                    source_horizon TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    historical_snapshots_rewritten INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,to_architecture,effective_at)
+                );
+
+                CREATE TABLE IF NOT EXISTS formal_state_records (
+                    formal_state_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    domain TEXT NOT NULL,
+                    state_kind TEXT NOT NULL,
+                    subject_scope TEXT NOT NULL,
+                    state_value TEXT NOT NULL,
+                    evidence_status TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    source_event_id TEXT,
+                    source_decision_id TEXT,
+                    active INTEGER NOT NULL,
+                    version INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,domain,state_kind,subject_scope,version)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_formal_state_active
+                    ON formal_state_records(
+                        relation_id,active,domain,state_kind,subject_scope
+                    );
+
+                CREATE TABLE IF NOT EXISTS process_state_records (
+                    process_state_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    state_key TEXT NOT NULL,
+                    state_value TEXT NOT NULL,
+                    observability TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    source_event_id TEXT,
+                    source_decision_id TEXT,
+                    note TEXT NOT NULL,
+                    active INTEGER NOT NULL,
+                    version INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,state_key,version)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_process_state_active
+                    ON process_state_records(relation_id,active,state_key);
+
                 CREATE TABLE IF NOT EXISTS audit_log (
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
                     audit_id TEXT NOT NULL UNIQUE,
@@ -1716,6 +1770,290 @@ class RelationalCalibrationStore:
             ],
         }
 
+    def register_measurement_cutover(
+        self,
+        *,
+        relation_id: str,
+        from_architecture: str,
+        to_architecture: str,
+        effective_at: str,
+        source_horizon: str,
+        reason: str,
+        source_kind: str,
+        source_ref: str,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        self.get_relation(relation_id)
+        if from_architecture not in MEASUREMENT_ARCHITECTURES:
+            raise ValueError("unsupported from_architecture")
+        if to_architecture not in MEASUREMENT_ARCHITECTURES:
+            raise ValueError("unsupported to_architecture")
+        if from_architecture == to_architecture:
+            raise ValueError("measurement cutover must change architecture")
+        cutover_id = "rel-cutover-" + uuid.uuid4().hex
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM measurement_architecture_cutovers
+                WHERE relation_id=? AND to_architecture=? AND effective_at=?
+                """,
+                (relation_id, to_architecture, _clean(effective_at, 120)),
+            ).fetchone()
+            if existing is not None:
+                item = dict(existing)
+                item["historical_snapshots_rewritten"] = bool(
+                    item["historical_snapshots_rewritten"]
+                )
+                item["deduplicated"] = True
+                return item
+            c.execute(
+                """
+                INSERT INTO measurement_architecture_cutovers VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    cutover_id,
+                    relation_id,
+                    from_architecture,
+                    to_architecture,
+                    _clean(effective_at, 120),
+                    _clean(source_horizon, 120),
+                    _clean(reason, 8000),
+                    _clean(source_kind, 120),
+                    _clean(source_ref, 1600),
+                    0,
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "MEASUREMENT_ARCHITECTURE_CUTOVER",
+                "measurement_cutover",
+                cutover_id,
+                actor=actor,
+                payload={
+                    "from": from_architecture,
+                    "to": to_architecture,
+                    "historical_snapshots_rewritten": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM measurement_architecture_cutovers
+                WHERE cutover_id=?
+                """,
+                (cutover_id,),
+            ).fetchone()
+        item = dict(row)
+        item["historical_snapshots_rewritten"] = bool(
+            item["historical_snapshots_rewritten"]
+        )
+        item["deduplicated"] = False
+        return item
+
+    def set_formal_state(
+        self,
+        *,
+        relation_id: str,
+        domain: str,
+        state_kind: str,
+        subject_scope: str,
+        state_value: str,
+        evidence_status: str,
+        confidence: float,
+        source_event_id: str | None = None,
+        source_decision_id: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        self.get_relation(relation_id)
+        domain = _clean(domain, 40).upper()
+        state_kind = _clean(state_kind, 80).lower()
+        subject_scope = _clean(subject_scope, 300)
+        state_value = _clean(state_value, 500)
+        evidence_status = _clean(evidence_status, 120).upper()
+        if domain not in {"R", "S", "DC", "REL", "GI", "CH"}:
+            raise ValueError("unsupported formal-state domain")
+        if state_kind not in {"formal_selection", "enactment", "formal_status"}:
+            raise ValueError("unsupported formal-state kind")
+        if not subject_scope or not state_value or not evidence_status:
+            raise ValueError("formal-state identity fields are required")
+        confidence = _clamp01(confidence)
+        positive = state_value.upper() not in {
+            "0",
+            "OFF",
+            "NO",
+            "NONE",
+            "NOT ESTABLISHED",
+            "UNKNOWN",
+        }
+        if positive and not (source_event_id or source_decision_id):
+            raise ValueError(
+                "positive formal/enactment state requires evidence-hard source"
+            )
+        with self.connect() as c:
+            if source_event_id and c.execute(
+                """
+                SELECT 1 FROM evidence_events
+                WHERE event_id=? AND relation_id=?
+                """,
+                (source_event_id, relation_id),
+            ).fetchone() is None:
+                raise KeyError(source_event_id)
+            if source_decision_id and c.execute(
+                """
+                SELECT 1 FROM derived_decisions
+                WHERE decision_id=? AND relation_id=?
+                """,
+                (source_decision_id, relation_id),
+            ).fetchone() is None:
+                raise KeyError(source_decision_id)
+            current = c.execute(
+                """
+                SELECT MAX(version) AS version
+                FROM formal_state_records
+                WHERE relation_id=? AND domain=? AND state_kind=? AND subject_scope=?
+                """,
+                (relation_id, domain, state_kind, subject_scope),
+            ).fetchone()
+            version = int(current["version"] or 0) + 1
+            c.execute(
+                """
+                UPDATE formal_state_records SET active=0
+                WHERE relation_id=? AND domain=? AND state_kind=?
+                  AND subject_scope=? AND active=1
+                """,
+                (relation_id, domain, state_kind, subject_scope),
+            )
+            formal_state_id = "rel-formal-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO formal_state_records VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    formal_state_id,
+                    relation_id,
+                    domain,
+                    state_kind,
+                    subject_scope,
+                    state_value,
+                    evidence_status,
+                    confidence,
+                    _clean(source_event_id, 300) or None,
+                    _clean(source_decision_id, 300) or None,
+                    1,
+                    version,
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "FORMAL_STATE_VERSIONED",
+                "formal_state",
+                formal_state_id,
+                actor=actor,
+                payload={
+                    "domain": domain,
+                    "state_kind": state_kind,
+                    "subject_scope": subject_scope,
+                    "state_value": state_value,
+                    "version": version,
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM formal_state_records WHERE formal_state_id=?",
+                (formal_state_id,),
+            ).fetchone()
+        item = dict(row)
+        item["active"] = bool(item["active"])
+        return item
+
+    def set_process_state(
+        self,
+        *,
+        relation_id: str,
+        state_key: str,
+        state_value: str,
+        observability: str,
+        confidence: float,
+        source_event_id: str | None = None,
+        source_decision_id: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        self.get_relation(relation_id)
+        key = _clean(state_key, 200).lower()
+        value = _clean(state_value, 1000)
+        obs = _clean(observability, 40).lower()
+        if obs not in OBSERVABILITY:
+            raise ValueError("unsupported observability")
+        if not key or not value:
+            raise ValueError("state_key and state_value are required")
+        with self.connect() as c:
+            current = c.execute(
+                """
+                SELECT MAX(version) AS version
+                FROM process_state_records
+                WHERE relation_id=? AND state_key=?
+                """,
+                (relation_id, key),
+            ).fetchone()
+            version = int(current["version"] or 0) + 1
+            c.execute(
+                """
+                UPDATE process_state_records SET active=0
+                WHERE relation_id=? AND state_key=? AND active=1
+                """,
+                (relation_id, key),
+            )
+            state_id = "rel-process-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO process_state_records VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    state_id,
+                    relation_id,
+                    key,
+                    value,
+                    obs,
+                    _clamp01(confidence),
+                    _clean(source_event_id, 300) or None,
+                    _clean(source_decision_id, 300) or None,
+                    _clean(note, 8000),
+                    1,
+                    version,
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "PROCESS_STATE_VERSIONED",
+                "process_state",
+                state_id,
+                actor=actor,
+                payload={
+                    "state_key": key,
+                    "state_value": value,
+                    "observability": obs,
+                    "version": version,
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM process_state_records WHERE process_state_id=?",
+                (state_id,),
+            ).fetchone()
+        item = dict(row)
+        item["active"] = bool(item["active"])
+        return item
+
     def state(self, relation_id: str | None = None, *, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(500, int(limit)))
         with self.connect() as c:
@@ -1750,6 +2088,18 @@ class RelationalCalibrationStore:
                 f"SELECT * FROM eod_closes {where} ORDER BY close_date DESC LIMIT ?",
                 (*params, limit),
             ).fetchall()
+            formal_states = c.execute(
+                f"SELECT * FROM formal_state_records {where + (' AND ' if where else 'WHERE ')} active=1 ORDER BY created_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            process_states = c.execute(
+                f"SELECT * FROM process_state_records {where + (' AND ' if where else 'WHERE ')} active=1 ORDER BY created_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            cutovers = c.execute(
+                f"SELECT * FROM measurement_architecture_cutovers {where} ORDER BY effective_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
             audit = c.execute(
                 f"SELECT * FROM audit_log {where} ORDER BY seq DESC LIMIT ?",
                 (*params, limit),
@@ -1775,6 +2125,23 @@ class RelationalCalibrationStore:
             "relations": [self._relation(row) for row in relations],
             "events": [self._event(row) for row in events],
             "active_gates": [self._gate(row) for row in gates],
+            "formal_states": [
+                {**dict(row), "active": bool(row["active"])}
+                for row in formal_states
+            ],
+            "process_states": [
+                {**dict(row), "active": bool(row["active"])}
+                for row in process_states
+            ],
+            "measurement_cutovers": [
+                {
+                    **dict(row),
+                    "historical_snapshots_rewritten": bool(
+                        row["historical_snapshots_rewritten"]
+                    ),
+                }
+                for row in cutovers
+            ],
             "snapshots": [dict(row) for row in snapshots],
             "forecasts": [self._forecast(row) for row in forecasts],
             "eod_closes": [{**dict(row), "frozen": bool(row["frozen"])} for row in closes],

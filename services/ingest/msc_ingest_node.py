@@ -1459,7 +1459,28 @@ class Handler(BaseHTTPRequestHandler):
                 limit = int(query.get("limit", ["100"])[0])
             except ValueError:
                 limit = 100
-            self._send(HTTPStatus.OK, {"ok": True, "jobs": STORE.list_jobs(status=status, limit=limit)})
+            try:
+                offset = int(query.get("offset", ["0"])[0])
+            except ValueError:
+                offset = 0
+            page_limit = max(1, min(limit, 500))
+            offset = max(0, offset)
+            jobs = STORE.list_jobs(status=status, limit=page_limit, offset=offset)
+            has_more = len(jobs) == page_limit
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "jobs": jobs,
+                    "page": {
+                        "limit": page_limit,
+                        "offset": offset,
+                        "returned": len(jobs),
+                        "has_more": has_more,
+                        "next_offset": offset + len(jobs) if has_more else None,
+                    },
+                },
+            )
             return
 
         if path.startswith("/api/ingest/jobs/"):

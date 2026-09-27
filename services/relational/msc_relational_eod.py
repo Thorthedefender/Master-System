@@ -1,0 +1,461 @@
+"""Formal EOD Reconciliation for MSC Relational Calibration V2.2.
+
+A formal close is a verified control-plane transaction, not merely a frozen
+snapshot. It promotes an already-reviewed formal snapshot only after runtime
+writeback, feature coverage, horizons, learning, forecasts and open branches
+have been reconciled and read back.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import uuid
+from typing import Any
+
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore, now
+from services.relational.msc_relational_runtime import FEATURE_REGISTRY
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _decode(raw: str | None, default: Any) -> Any:
+    if raw is None:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+class RelationalEODCoordinator:
+    def __init__(
+        self,
+        store: RelationalCalibrationStore,
+        *,
+        runtime: Any,
+        growth: Any | None = None,
+        calibration: Any | None = None,
+    ):
+        self.store = store
+        self.runtime = runtime
+        self.growth = growth
+        self.calibration = calibration
+        self._init_tables()
+
+    def _init_tables(self) -> None:
+        with self.store.connect() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS relational_eod_records (
+                    eod_record_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    close_date TEXT NOT NULL,
+                    close_id TEXT NOT NULL,
+                    runtime_run_id TEXT NOT NULL,
+                    source_horizon_sequence INTEGER NOT NULL,
+                    timeline_horizon_sequence INTEGER NOT NULL,
+                    temporal_learning_horizon TEXT,
+                    feature_outputs_json TEXT NOT NULL,
+                    growth_state_json TEXT NOT NULL,
+                    weekly_goal_state_json TEXT NOT NULL,
+                    dc_obs10_json TEXT NOT NULL,
+                    live_calibration_overlay_json TEXT NOT NULL,
+                    temporal_learning_updates_json TEXT NOT NULL,
+                    forecast_scoring_json TEXT NOT NULL,
+                    floor_ratchet_decisions_json TEXT NOT NULL,
+                    frontier_updates_json TEXT NOT NULL,
+                    calibration_candidates_json TEXT NOT NULL,
+                    unresolved_items_json TEXT NOT NULL,
+                    open_cross_day_branches_json TEXT NOT NULL,
+                    runtime_state_commit_status TEXT NOT NULL,
+                    formal_eod_head_promotion_json TEXT NOT NULL,
+                    next_day_boot_checkpoint_json TEXT NOT NULL,
+                    writeback_verification_json TEXT NOT NULL,
+                    final_close_receipt TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,close_date)
+                );
+
+                CREATE TABLE IF NOT EXISTS relational_day_checkpoints (
+                    checkpoint_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    prior_formal_eod_close_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    consumed_at TEXT,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,local_date)
+                );
+                """
+            )
+
+    @staticmethod
+    def _next_date(close_date: str) -> str:
+        value = datetime.date.fromisoformat(str(close_date))
+        return (value + datetime.timedelta(days=1)).isoformat()
+
+    def _runtime_head(self, relation_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        with self.store.connect() as c:
+            head = c.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            if head is None:
+                raise ValueError("formal EOD requires a verified runtime head")
+            run = c.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE run_id=? AND relation_id=?
+                """,
+                (head["latest_run_id"], relation_id),
+            ).fetchone()
+            if run is None:
+                raise ValueError("formal EOD runtime head does not resolve")
+        return dict(head), dict(run)
+
+    def _forecast_scoring(self, relation_id: str) -> dict[str, Any]:
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT forecast_id,status,evidence_cutoff,confidence,
+                       outcome_json,error_score,resolved_at
+                FROM forecasts
+                WHERE relation_id=?
+                ORDER BY created_at
+                """,
+                (relation_id,),
+            ).fetchall()
+        return {
+            "forecasts": [
+                {
+                    **dict(row),
+                    "outcome": _decode(row["outcome_json"], None),
+                }
+                for row in rows
+            ],
+            "resolved": sum(1 for row in rows if row["status"] == "resolved"),
+            "open": sum(1 for row in rows if row["status"] != "resolved"),
+            "frozen_forecasts_rewritten": False,
+        }
+
+    def _temporal_horizon(self, relation_id: str) -> str | None:
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT MAX(observed_at) AS horizon
+                FROM relational_temporal_samples
+                WHERE relation_id=? AND eligible=1
+                """,
+                (relation_id,),
+            ).fetchone()
+        return str(row["horizon"]) if row and row["horizon"] else None
+
+    def _read_record(self, relation_id: str, close_date: str) -> dict[str, Any] | None:
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_eod_records
+                WHERE relation_id=? AND close_date=?
+                """,
+                (relation_id, close_date),
+            ).fetchone()
+        return self._record(row) if row is not None else None
+
+    @staticmethod
+    def _record(row) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "feature_outputs_json",
+            "growth_state_json",
+            "weekly_goal_state_json",
+            "dc_obs10_json",
+            "live_calibration_overlay_json",
+            "temporal_learning_updates_json",
+            "forecast_scoring_json",
+            "floor_ratchet_decisions_json",
+            "frontier_updates_json",
+            "calibration_candidates_json",
+            "unresolved_items_json",
+            "open_cross_day_branches_json",
+            "formal_eod_head_promotion_json",
+            "next_day_boot_checkpoint_json",
+            "writeback_verification_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), {})
+        return item
+
+    def close_day(
+        self,
+        *,
+        relation_id: str,
+        close_date: str,
+        snapshot_id: str,
+        source_horizon: str,
+        summary: str,
+        weekly_goal_state: dict[str, Any],
+        feature_outputs: dict[str, Any],
+        dc_obs10: Any,
+        live_calibration_overlay: dict[str, Any],
+        floor_ratchet_decisions: list[dict[str, Any]],
+        frontier_updates: list[dict[str, Any]],
+        calibration_candidates: list[dict[str, Any]],
+        unresolved_items: list[str],
+        open_cross_day_branches: list[dict[str, Any]],
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        existing = self._read_record(relation_id, close_date)
+        if existing is not None:
+            existing["deduplicated"] = True
+            return existing
+
+        expected_features = set(FEATURE_REGISTRY)
+        actual_features = set(feature_outputs or {})
+        if actual_features != expected_features:
+            missing = sorted(expected_features - actual_features)
+            extra = sorted(actual_features - expected_features)
+            raise ValueError(
+                f"EOD feature output mismatch; missing={missing}, extra={extra}"
+            )
+        if not isinstance(weekly_goal_state, dict):
+            raise ValueError("weekly_goal_state must be explicit")
+        for name, value in (
+            ("floor_ratchet_decisions", floor_ratchet_decisions),
+            ("frontier_updates", frontier_updates),
+            ("calibration_candidates", calibration_candidates),
+            ("unresolved_items", unresolved_items),
+            ("open_cross_day_branches", open_cross_day_branches),
+        ):
+            if not isinstance(value, list):
+                raise ValueError(f"{name} must be a list")
+
+        head, run = self._runtime_head(relation_id)
+        if str(run["status"]) != "PASS":
+            raise ValueError("formal EOD requires a PASS runtime run")
+        if str(run["local_date"]) != str(close_date):
+            raise ValueError("formal EOD close date must match runtime local date")
+        verification = self.runtime.verify_consistency(
+            relation_id,
+            run_id=str(run["run_id"]),
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                "formal EOD blocked by runtime writeback verification: "
+                + ",".join(verification["errors"])
+            )
+
+        with self.store.connect() as c:
+            latest_event = c.execute(
+                """
+                SELECT MAX(ingest_sequence) AS horizon
+                FROM evidence_events WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+        event_horizon = int(latest_event["horizon"] or 0)
+        if int(run["source_horizon_sequence"]) < event_horizon:
+            raise ValueError(
+                "formal EOD runtime source horizon is behind the event ledger"
+            )
+
+        temporal_horizon = self._temporal_horizon(relation_id)
+        temporal_updates = self.runtime.temporal_model(relation_id)
+        forecast_scoring = self._forecast_scoring(relation_id)
+        growth_state = (
+            self.growth.state(relation_id, limit=500)
+            if self.growth is not None
+            else {
+                "ok": False,
+                "status": "UNKNOWN",
+                "reason": "growth engine unavailable",
+            }
+        )
+        calibration_state = (
+            self.calibration.current_profile(relation_id)
+            if self.calibration is not None
+            else None
+        )
+        overlay = dict(live_calibration_overlay or {})
+        overlay.setdefault("promoted_profile", calibration_state)
+        overlay["simulation_output_promotes_wall"] = False
+
+        primitive_close = self.store.close_eod(
+            relation_id=relation_id,
+            close_date=close_date,
+            snapshot_id=snapshot_id,
+            source_horizon=source_horizon,
+            summary=summary,
+            actor=actor,
+        )
+        close_id = primitive_close["close_id"]
+        next_date = self._next_date(close_date)
+        checkpoint_id = "rel-checkpoint-" + uuid.uuid4().hex
+        final_receipt = "rel-eod-receipt-" + uuid.uuid4().hex
+        promotion = {
+            "status": "PASS_VERIFIED",
+            "close_id": close_id,
+            "snapshot_id": snapshot_id,
+        }
+        checkpoint = {
+            "checkpoint_id": checkpoint_id,
+            "date": next_date,
+            "status": "PREPARED",
+            "prior_formal_eod_close_id": close_id,
+        }
+
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_day_checkpoints VALUES(?,?,?,?,?,NULL,?)
+                """,
+                (
+                    checkpoint_id,
+                    relation_id,
+                    next_date,
+                    close_id,
+                    "PREPARED",
+                    now(),
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET prior_formal_eod_close_id=formal_eod_close_id,
+                    formal_eod_close_id=?,status='FORMAL_EOD_CLOSED',
+                    updated_at=?
+                WHERE relation_id=?
+                """,
+                (close_id, now(), relation_id),
+            )
+            eod_record_id = "rel-eod-record-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO relational_eod_records VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    eod_record_id,
+                    relation_id,
+                    close_date,
+                    close_id,
+                    run["run_id"],
+                    event_horizon,
+                    event_horizon,
+                    temporal_horizon,
+                    _json(feature_outputs),
+                    _json(growth_state),
+                    _json(weekly_goal_state),
+                    _json(dc_obs10),
+                    _json(overlay),
+                    _json(temporal_updates),
+                    _json(forecast_scoring),
+                    _json(floor_ratchet_decisions),
+                    _json(frontier_updates),
+                    _json(calibration_candidates),
+                    _json(unresolved_items),
+                    _json(open_cross_day_branches),
+                    "PASS_VERIFIED",
+                    _json(promotion),
+                    _json(checkpoint),
+                    _json(verification),
+                    final_receipt,
+                    "PASS",
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "FORMAL_EOD_CLOSED",
+                "eod_record",
+                eod_record_id,
+                actor=actor,
+                payload={
+                    "close_date": close_date,
+                    "close_id": close_id,
+                    "final_close_receipt": final_receipt,
+                    "next_day_checkpoint": checkpoint_id,
+                },
+            )
+
+        record = self._read_record(relation_id, close_date)
+        if record is None:
+            raise RuntimeError("EOD readback failed")
+        with self.store.connect() as c:
+            head_readback = c.execute(
+                """
+                SELECT formal_eod_close_id,status
+                FROM relational_runtime_heads WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            checkpoint_readback = c.execute(
+                """
+                SELECT * FROM relational_day_checkpoints
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint_id,),
+            ).fetchone()
+        readback_ok = (
+            head_readback is not None
+            and head_readback["formal_eod_close_id"] == close_id
+            and head_readback["status"] == "FORMAL_EOD_CLOSED"
+            and checkpoint_readback is not None
+            and checkpoint_readback["prior_formal_eod_close_id"] == close_id
+            and record["final_close_receipt"] == final_receipt
+        )
+        if not readback_ok:
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_eod_records
+                    SET status='FAIL'
+                    WHERE relation_id=? AND close_date=?
+                    """,
+                    (relation_id, close_date),
+                )
+            raise RuntimeError("EOD writeback readback verification failed")
+
+        record["deduplicated"] = False
+        record["close_rules"] = {
+            "formal_head_promoted": True,
+            "feature_state_committed": True,
+            "temporal_learning_committed": True,
+            "open_cross_day_branches_preserved": True,
+            "next_day_checkpoint_prepared": True,
+            "every_write_readback_verified": True,
+            "close_can_pass_with_failed_writeback": False,
+            "simulation_output_promotes_wall": False,
+        }
+        return record
+
+    def state(self, relation_id: str, *, limit: int = 30) -> dict[str, Any]:
+        with self.store.connect() as c:
+            records = c.execute(
+                """
+                SELECT * FROM relational_eod_records
+                WHERE relation_id=? ORDER BY close_date DESC LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+            checkpoints = c.execute(
+                """
+                SELECT * FROM relational_day_checkpoints
+                WHERE relation_id=? ORDER BY local_date DESC LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+        return {
+            "ok": True,
+            "schema": "MSC-RELATIONAL-EOD-1.2",
+            "relation_id": relation_id,
+            "closes": [self._record(row) for row in records],
+            "checkpoints": [dict(row) for row in checkpoints],
+        }

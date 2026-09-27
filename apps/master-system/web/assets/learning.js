@@ -168,8 +168,9 @@
   async function syncIngest(){
     $('status').textContent='Repairing ingest → Learning projection…';
     try{
-      const x=await post('/api/learning/sync-ingest',{limit:0});
-      $('status').textContent='Sync complete · '+(x.jobs_inspected||0)+' jobs inspected · '+(x.sources_registered||0)+' sources registered · '+((x.errors||[]).length)+' errors.';
+      const x=await post('/api/learning/sync-ingest',{limit:0,refresh_analysis:true});
+      const re=x.reanalysis||{};
+      $('status').textContent='Repair complete · '+(re.attempted||0)+' artifacts reanalyzed · '+(x.jobs_inspected||0)+' jobs reprojected · '+(x.sources_registered||0)+' Learning sources · '+((x.errors||[]).length)+' errors.';
       await refresh();
     }catch(e){$('status').textContent='Sync failed: '+e.message}
   }

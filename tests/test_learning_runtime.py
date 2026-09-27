@@ -360,7 +360,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
 
         source = next(
             item
-            for item in server_runtime.LEARNING_STORE.list_sources(limit=20)
+            for item in server_runtime.LEARNING_STORE.state(limit=20)["sources"]
             if item["source_ref"] == artifact_id
         )
         observations = server_runtime.LEARNING_STORE.list_observations(
@@ -524,7 +524,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
 
         registered = server_runtime._learning_register_job(job)
         self.assertEqual(registered, 1)
-        sources = server_runtime.LEARNING_STORE.list_sources(limit=20)
+        sources = server_runtime.LEARNING_STORE.state(limit=20)["sources"]
         source = next(
             item
             for item in sources

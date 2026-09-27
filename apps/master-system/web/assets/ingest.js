@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
-    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], allJobs: [], workflow: null, workflowHistory: false, events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
+    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], allJobs: [], workflow: null, workflowHistory: false, routingOptions: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
     nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null, selectedAdapter: null
   };
 
@@ -74,10 +74,11 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, workflow, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
+    const [summary, jobs, workflow, routing, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
       request(`${API}/workflow?limit=100`),
+      request(`${API}/routing-options`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
       request(`${API}/deliveries?limit=100`),
@@ -90,6 +91,7 @@
     state.allJobs = jobs.jobs || [];
     state.workflow = workflow;
     state.workflowHistory = false;
+    state.routingOptions = routing.destinations || [];
     const activeByJob = new Map();
     for(const item of workflow.items || []){
       const id=String(item.job_id||'').trim(); if(!id)continue;
@@ -131,6 +133,18 @@
     state.nativeSummary = {};
     state.workflow = null;
     state.workflowHistory = false;
+    state.routingOptions = [
+      {destination:'knowledge',label:'Knowledge',person_scoped:true},
+      {destination:'timeline',label:'Timeline / events',person_scoped:true},
+      {destination:'person',label:'People / identity',person_scoped:true},
+      {destination:'financial',label:'Financial review',person_scoped:true,candidate:true},
+      {destination:'medical',label:'Medical review',person_scoped:true,candidate:true},
+      {destination:'calendar',label:'Calendar review',person_scoped:true,candidate:true},
+      {destination:'relational',label:'Relational review',person_scoped:true,candidate:true},
+      {destination:'calibration',label:'Calibration review',person_scoped:false,candidate:true},
+      {destination:'growth',label:'Growth / learning',person_scoped:true},
+      {destination:'multimodal',label:'Media analysis',person_scoped:true}
+    ];
     state.allJobs = state.jobs;
     state.acceptance = null;
     setMode('fixture');

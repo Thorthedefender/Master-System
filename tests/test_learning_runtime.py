@@ -140,26 +140,36 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(payload["work_state"], "completed")
         self.assertIsNone(payload["delta_hash"])
 
-    def test_review_required_artifact_does_not_auto_close_workflow(self):
-        artifact = {
-            "id": "artifact-review",
-            "status": "STAGED",
-            "disposition": "REVIEW_REQUIRED",
-        }
-        with patch.object(server_runtime, "_json_post") as post:
-            result = server_runtime._sync_ingest_workflow_projection(
-                artifact,
-                {
-                    "evidence": {"fingerprint": "evidence-fingerprint"},
-                    "core_projection_complete": True,
-                },
-            )
-        self.assertTrue(result["ok"])
-        self.assertEqual(
-            result["skipped"],
-            "owner_review_controls_workflow",
-        )
-        post.assert_not_called()
+    def test_review_required_and_quarantined_artifacts_settle_to_owner_states(self):
+        cases = [
+            ("REVIEW_REQUIRED", "owner_review", "review"),
+            ("QUARANTINE", "blocked", "blocked"),
+        ]
+        for disposition, expected_stage, expected_state in cases:
+            with self.subTest(disposition=disposition):
+                artifact = {
+                    "id": "artifact-" + disposition.lower(),
+                    "status": "STAGED",
+                    "disposition": disposition,
+                }
+                with patch.object(
+                    server_runtime,
+                    "_json_post",
+                    return_value=(200, {"ok": True}),
+                ) as post:
+                    result = server_runtime._sync_ingest_workflow_projection(
+                        artifact,
+                        {
+                            "evidence": {"fingerprint": "evidence-fingerprint"},
+                            "core_projection_complete": True,
+                        },
+                    )
+                self.assertTrue(result["ok"])
+                self.assertEqual(result["stage"], expected_stage)
+                self.assertEqual(result["work_state"], expected_state)
+                payload = post.call_args.args[1]
+                self.assertEqual(payload["stage"], expected_stage)
+                self.assertEqual(payload["work_state"], expected_state)
 
     def test_learning_candidate_review_and_context_api(self):
         status, source = self.request("POST", "/api/learning/sources", {
@@ -225,6 +235,62 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["schema"], "MSC-LEARNING-FABRIC-1.0")
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
+
+    def test_explicit_person_unassignment_does_not_fall_back_to_classifier_subject(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Alice Example",
+            "friend",
+            person_id="person-alice",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-alice",
+            "alice",
+            source="test",
+        )
+        job = {
+            "id": "job-explicit-unassigned",
+            "source_name": "medical-import.json",
+            "source_sha256": "a" * 64,
+            "source_project": "Generic Import",
+            "artifacts": [{
+                "id": "art-explicit-unassigned",
+                "job_id": "job-explicit-unassigned",
+                "relative_path": "medical/import.json",
+                "sha256": "b" * 64,
+                "media_type": "application/json",
+                "domain": "medical",
+                "effective_domain": "medical",
+                "artifact_type": "medical_candidate",
+                "effective_artifact_type": "medical_candidate",
+                "person_ref": "alice",
+                "classification_person_ref": "alice",
+                "effective_person_ref": None,
+                "confidence": 0.91,
+                "status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+                "proposed_route": "medical/candidates/alice",
+                "effective_route": "medical/candidates/unassigned",
+                "metadata": {},
+            }],
+        }
+
+        registered = server_runtime._learning_register_job(job)
+        self.assertEqual(registered, 1)
+        sources = server_runtime.LEARNING_STORE.list_sources(limit=20)
+        source = next(
+            item
+            for item in sources
+            if item["source_ref"] == "art-explicit-unassigned"
+        )
+        self.assertIsNone(source["person_id"])
+
+        node_state = server_runtime.MEDICAL_STORE.state()
+        candidate = next(
+            item
+            for item in node_state["ingest_candidates"]
+            if item["artifact_id"] == "art-explicit-unassigned"
+        )
+        self.assertIsNone(candidate["person_id"])
 
     def test_native_domain_artifacts_create_review_candidates_not_domain_facts(self):
         stores = {

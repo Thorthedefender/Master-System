@@ -8,6 +8,7 @@ from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 import msc_ingest_node as runtime
+from msc_ingest_content_analysis import analyze_content
 from msc_ingest_delivery import IngestDelivery
 from msc_ingest_people import routing_snapshot
 from msc_ingest_package_repair import (
@@ -28,6 +29,148 @@ from msc_ingest_upload import (
 
 REVIEW = IngestReview(runtime.STORE)
 DELIVERY = IngestDelivery(runtime.STORE)
+
+
+def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
+    artifact = REVIEW.get_artifact(str(artifact_id or "").strip())
+    if not artifact:
+        raise KeyError(artifact_id)
+    if str(artifact.get("status") or "").upper() == "SUPERSEDED":
+        raise ValueError("superseded artifacts are immutable")
+    staged_raw = str(artifact.get("staged_path") or "").strip()
+    if not staged_raw:
+        raise ValueError("staged artifact is unavailable")
+    try:
+        stage_root = runtime.STAGE_DIR.resolve()
+        staged_path = Path(staged_raw).resolve()
+        staged_path.relative_to(stage_root)
+    except (OSError, ValueError):
+        raise ValueError("unsafe staged artifact path")
+    if not staged_path.is_file():
+        raise ValueError("staged artifact is unavailable")
+    actual_sha = runtime.sha256_file(staged_path)
+    expected_sha = str(artifact.get("sha256") or "").strip().lower()
+    if actual_sha.lower() != expected_sha:
+        raise ValueError("staged artifact SHA-256 no longer matches ingest evidence")
+
+    metadata = (
+        dict(artifact.get("metadata"))
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    prior = (
+        metadata.get("content_analysis")
+        if isinstance(metadata.get("content_analysis"), dict)
+        else {}
+    )
+    analysis = analyze_content(
+        staged_path,
+        relative_path=str(artifact.get("relative_path") or staged_path.name),
+        media_type=str(artifact.get("media_type") or "application/octet-stream"),
+    )
+    metadata["content_analysis"] = analysis
+    updated = runtime.STORE.replace_artifact_metadata(
+        artifact["id"],
+        metadata,
+        note="owner-requested deterministic staged-artifact reanalysis",
+    )
+    runtime.STORE.event(
+        job_id=artifact.get("job_id"),
+        artifact_id=artifact.get("id"),
+        event_type="ARTIFACT_CONTENT_REANALYZED",
+        detail={
+            "prior_status": prior.get("status"),
+            "status": analysis.get("status"),
+            "parser": analysis.get("parser"),
+            "review_candidate_text_extracted": bool(
+                analysis.get("review_candidate_text_extracted")
+            ),
+            "sha256_verified": True,
+        },
+    )
+    return updated
+
+
+def _reanalyze_batch(
+    *,
+    job_id: str | None = None,
+    limit: int = 1000,
+) -> dict[str, Any]:
+    limit = max(1, min(int(limit), 5000))
+    artifacts: list[dict[str, Any]] = []
+    if job_id:
+        job = runtime.STORE.get_job(str(job_id).strip(), include_artifacts=True)
+        if not job:
+            raise KeyError(job_id)
+        artifacts = [
+            item for item in (job.get("artifacts") or [])
+            if isinstance(item, dict)
+        ]
+    else:
+        for row in runtime.STORE.list_jobs(limit=500):
+            detail = runtime.STORE.get_job(
+                str(row.get("id") or ""),
+                include_artifacts=True,
+            )
+            if not isinstance(detail, dict):
+                continue
+            artifacts.extend(
+                item for item in (detail.get("artifacts") or [])
+                if isinstance(item, dict)
+            )
+            if len(artifacts) >= limit:
+                break
+    artifacts = artifacts[:limit]
+    updated = []
+    skipped = []
+    errors = []
+    for artifact in artifacts:
+        artifact_id = str(artifact.get("id") or "").strip()
+        if not artifact_id:
+            continue
+        if str(artifact.get("status") or "").upper() == "SUPERSEDED":
+            skipped.append(
+                {"artifact_id": artifact_id, "reason": "superseded"}
+            )
+            continue
+        try:
+            revised = _reanalyze_artifact(artifact_id)
+            analysis = (
+                (revised.get("metadata") or {}).get("content_analysis")
+                if isinstance(revised.get("metadata"), dict)
+                else {}
+            )
+            updated.append(
+                {
+                    "artifact_id": artifact_id,
+                    "relative_path": revised.get("relative_path"),
+                    "status": analysis.get("status")
+                    if isinstance(analysis, dict) else None,
+                    "review_candidate_text_extracted": bool(
+                        isinstance(analysis, dict)
+                        and analysis.get("review_candidate_text_extracted")
+                    ),
+                }
+            )
+        except Exception as exc:
+            errors.append(
+                {
+                    "artifact_id": artifact_id,
+                    "relative_path": artifact.get("relative_path"),
+                    "error": str(exc),
+                }
+            )
+    return {
+        "ok": not bool(errors),
+        "schema": "MSC-INGEST-REANALYZE-1.0",
+        "job_id": str(job_id).strip() if job_id else None,
+        "attempted": len(artifacts),
+        "updated": updated,
+        "updated_count": len(updated),
+        "skipped": skipped,
+        "errors": errors,
+        "authoritative_semantic_promotion_performed": False,
+    }
 
 
 def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
@@ -127,6 +270,33 @@ class Handler(runtime.Handler):
             except ValueError:
                 limit = 5000
             self._send(HTTPStatus.OK, routing_snapshot(runtime.STORE, limit=limit))
+            return
+
+        if path == "/api/ingest/reanalyze":
+            try:
+                body = runtime._json_body(self)
+                result = _reanalyze_batch(
+                    job_id=str(body.get("job_id") or "").strip() or None,
+                    limit=int(body.get("limit", 1000)),
+                )
+                self._send(
+                    HTTPStatus.OK if result.get("ok") else HTTPStatus.CONFLICT,
+                    result,
+                )
+            except KeyError:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "job_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "reanalyze_request_rejected",
+                        "detail": str(exc),
+                    },
+                )
             return
 
         if path == "/api/ingest/adapters":
@@ -603,6 +773,29 @@ class Handler(runtime.Handler):
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             action = parts[4].lower()
+            if action == "reanalyze":
+                try:
+                    runtime._json_body(self)
+                    artifact = _reanalyze_artifact(parts[3])
+                    self._send(
+                        HTTPStatus.OK,
+                        {"ok": True, "artifact": artifact},
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except ValueError as exc:
+                    self._send(
+                        HTTPStatus.CONFLICT,
+                        {
+                            "ok": False,
+                            "error": "artifact_reanalysis_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                return
             if action == "people":
                 try:
                     body = runtime._json_body(self)

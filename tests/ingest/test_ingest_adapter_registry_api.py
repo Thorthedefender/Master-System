@@ -239,6 +239,58 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                     assert len(ready) == 1, ready
                     assert ready[0]["artifact_id"] == "adapter-ready-artifact", ready
 
+                    raw3 = b'{"growth": true, "person": "alice", "auto": true}'
+                    staged3 = runtime.STAGE_DIR / "adapter-auto-growth.json"
+                    staged3.write_bytes(raw3)
+                    digest3 = hashlib.sha256(raw3).hexdigest()
+                    runtime.STORE.create_job(
+                        job_id="adapter-auto-job",
+                        source_name="adapter-auto.json",
+                        source_path="/drop/adapter-auto.json",
+                        source_sha256="c" * 64,
+                        size_bytes=len(raw3),
+                        source_project="Adapter Retry",
+                    )
+                    runtime.STORE.add_artifact({
+                        "id": "adapter-auto-artifact",
+                        "job_id": "adapter-auto-job",
+                        "relative_path": "people/alice/growth-auto.json",
+                        "sha256": digest3,
+                        "size_bytes": len(raw3),
+                        "media_type": "application/json",
+                        "artifact_type": "growth_data",
+                        "domain": "growth",
+                        "person_ref": "alice",
+                        "confidence": 0.99,
+                        "proposed_route": "growth/alice/auto",
+                        "disposition": "REVIEW_REQUIRED",
+                        "status": "STAGED",
+                        "staged_path": str(staged3),
+                        "reason": "automatic approved handoff regression",
+                        "metadata": {},
+                    })
+                    runtime.STORE.finish_job(
+                        "adapter-auto-job",
+                        status="STAGED",
+                        disposition="REVIEW_REQUIRED",
+                        summary={"authoritative_write_performed": False},
+                    )
+                    status, approved = request(
+                        "POST",
+                        "/api/ingest/artifacts/adapter-auto-artifact/approve",
+                        {"actor": "owner-test", "note": "approved for configured lane"},
+                    )
+                    assert status == 200, (status, approved)
+                    assert approved["ok"] is True, approved
+                    assert approved["handoff"]["automatic"] is True, approved
+                    assert approved["handoff"]["attempted"] is True, approved
+                    assert approved["handoff"]["ok"] is True, approved
+                    assert approved["handoff"]["state"] == "DELIVERED", approved
+                    auto_envelope = api.REVIEW.promotion_for_artifact(
+                        "adapter-auto-artifact"
+                    )
+                    assert api.DELIVERY.is_delivered(auto_envelope), approved
+
                     print("MSC_ADAPTER_REGISTRY_API_PASS")
                 finally:
                     server.shutdown()

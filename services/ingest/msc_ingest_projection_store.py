@@ -484,6 +484,103 @@ class IngestProjectionStore:
             "terminal": complete or retired,
         }
 
+    def coverage(self, artifact_ids: list[str]) -> dict[str, Any]:
+        """Return native core coverage for an explicit ingest artifact inventory."""
+        refs = sorted({
+            str(value or "").strip()
+            for value in artifact_ids
+            if str(value or "").strip()
+        })
+        states = {
+            artifact_id: {
+                "evidence": False,
+                "projections": {},
+            }
+            for artifact_id in refs
+        }
+        if refs:
+            with self.connect() as c:
+                for offset in range(0, len(refs), 400):
+                    chunk = refs[offset:offset + 400]
+                    placeholders = ",".join("?" for _ in chunk)
+                    evidence_rows = c.execute(
+                        f"""
+                        SELECT artifact_id
+                        FROM ingest_evidence
+                        WHERE artifact_id IN ({placeholders})
+                        """,
+                        chunk,
+                    ).fetchall()
+                    for row in evidence_rows:
+                        states[str(row["artifact_id"])]["evidence"] = True
+                    projection_rows = c.execute(
+                        f"""
+                        SELECT artifact_id,destination,status
+                        FROM ingest_projections
+                        WHERE artifact_id IN ({placeholders})
+                        """,
+                        chunk,
+                    ).fetchall()
+                    for row in projection_rows:
+                        artifact_id = str(row["artifact_id"])
+                        states[artifact_id]["projections"][
+                            str(row["destination"])
+                        ] = str(row["status"])
+
+        complete_ids: list[str] = []
+        retired_ids: list[str] = []
+        incomplete_ids: list[str] = []
+        missing_ids: list[str] = []
+        core_failures: list[dict[str, str]] = []
+        expected = {
+            "evidence": "stored",
+            "learning": "source_registered",
+            "memory_provenance": "stored",
+        }
+        failure_statuses = {"failed", "blocked", "analysis_failed"}
+        for artifact_id in refs:
+            state = states[artifact_id]
+            projections = state["projections"]
+            if not state["evidence"]:
+                missing_ids.append(artifact_id)
+                continue
+            learning_status = str(projections.get("learning") or "")
+            if learning_status in {"superseded", "rejected"}:
+                retired_ids.append(artifact_id)
+                continue
+            if all(
+                str(projections.get(destination) or "") == status
+                for destination, status in expected.items()
+            ):
+                complete_ids.append(artifact_id)
+            else:
+                incomplete_ids.append(artifact_id)
+            for destination in expected:
+                status = str(projections.get(destination) or "")
+                if status in failure_statuses:
+                    core_failures.append({
+                        "artifact_id": artifact_id,
+                        "destination": destination,
+                        "status": status,
+                    })
+
+        return {
+            "ok": not missing_ids and not incomplete_ids and not core_failures,
+            "schema": SCHEMA,
+            "artifacts_requested": len(refs),
+            "evidence_present": len(refs) - len(missing_ids),
+            "core_complete": len(complete_ids),
+            "retired": len(retired_ids),
+            "core_incomplete": len(incomplete_ids),
+            "missing": len(missing_ids),
+            "complete_ids": complete_ids,
+            "retired_ids": retired_ids,
+            "incomplete_ids": incomplete_ids,
+            "missing_ids": missing_ids,
+            "core_failures": core_failures,
+        }
+
+
     def state(self, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(int(limit), 1000))
         with self.connect() as c:

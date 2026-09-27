@@ -196,7 +196,7 @@ class RelationalCalibrationStore:
                     supersedes_event_id TEXT,
                     FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
                     FOREIGN KEY(supersedes_event_id) REFERENCES evidence_events(event_id),
-                    UNIQUE(source_kind, source_ref, source_revision_id)
+                    UNIQUE(source_kind, source_ref, source_revision_id, evidence_unit_id)
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_event_relation_time
                     ON evidence_events(relation_id,event_time,ingest_sequence);
@@ -638,8 +638,9 @@ class RelationalCalibrationStore:
                 """
                 SELECT * FROM evidence_events
                 WHERE source_kind=? AND source_ref=? AND source_revision_id=?
+                  AND evidence_unit_id=?
                 """,
-                (source_kind, source_ref, source_revision_id),
+                (source_kind, source_ref, source_revision_id, evidence_unit_id),
             ).fetchone()
             if existing is not None:
                 return self._event(existing, deduplicated=True)

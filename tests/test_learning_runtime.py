@@ -89,6 +89,120 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
 
+    def test_ingest_supersession_retires_learning_source_and_outdates_observation(self):
+        legacy_job = {
+            "id": "ing-legacy",
+            "artifacts": [{
+                "id": "art-legacy",
+                "relative_path": "legacy.jpg",
+                "sha256": "d" * 64,
+                "media_type": "image/jpeg",
+                "domain": "multimodal",
+                "artifact_type": "image_media",
+                "person_ref": "person-runtime",
+                "confidence": 0.95,
+                "status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+                "proposed_route": "multimodal/person-runtime",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/jpeg",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                        "layers": {},
+                    }
+                },
+            }],
+        }
+        self.assertEqual(server_runtime._learning_register_job(legacy_job), 1)
+        state = server_runtime.LEARNING_STORE.state()
+        legacy_source = next(x for x in state["sources"] if x["source_ref"] == "art-legacy")
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=legacy_source["source_id"],
+            feature_type="image.scene",
+            value={"scene": "legacy"},
+            confidence=0.91,
+            derivation_type="extracted",
+            extractor="test-model",
+            review_state="approved",
+        )
+        self.assertEqual(
+            server_runtime.LEARNING_STORE.context(person_id="person-runtime")["count"],
+            1,
+        )
+
+        stats = {
+            "sources_retired": 0,
+            "sources_retirement_missing": 0,
+            "observations_outdated": 0,
+        }
+        replacement_job = {
+            "id": "ing-replacement",
+            "summary": {
+                "trusted_package_reconciliation": {
+                    "trusted_package": True,
+                    "superseded_artifact_ids": ["art-legacy"],
+                }
+            },
+            "artifacts": [{
+                "id": "art-replacement",
+                "relative_path": "trusted.jpg",
+                "sha256": "e" * 64,
+                "media_type": "image/jpeg",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "related_person_refs": ["Thor", "Els"],
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "project_scoped": True,
+                        "related_person_refs": ["Thor", "Els"],
+                    },
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/jpeg",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                        "layers": {},
+                    },
+                },
+            }],
+        }
+        self.assertEqual(
+            server_runtime._learning_register_job(replacement_job, stats=stats),
+            1,
+        )
+        self.assertEqual(stats["sources_retired"], 1)
+        self.assertEqual(stats["observations_outdated"], 1)
+
+        state = server_runtime.LEARNING_STORE.state()
+        legacy_source = next(x for x in state["sources"] if x["source_ref"] == "art-legacy")
+        replacement_source = next(x for x in state["sources"] if x["source_ref"] == "art-replacement")
+        self.assertEqual(legacy_source["status"], "superseded")
+        self.assertEqual(replacement_source["status"], "registered")
+        self.assertEqual(state["summary"]["sources_superseded"], 1)
+        self.assertEqual(state["summary"]["outdated"], 1)
+
+        updated = server_runtime.LEARNING_STORE.get_observation(observation["observation_id"])
+        self.assertEqual(updated["review_state"], "outdated")
+        self.assertEqual(updated["reviews"][0]["action"], "outdated")
+        self.assertEqual(
+            server_runtime.LEARNING_STORE.context(person_id="person-runtime")["count"],
+            0,
+        )
+
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {
             "id": "ing-example",

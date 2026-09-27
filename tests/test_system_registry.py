@@ -77,6 +77,42 @@ class SystemRegistryTests(unittest.TestCase):
         self.assertEqual(detail["provenance"]["source_project"], "Learning Thor")
         self.assertEqual(detail["events"][0]["event_type"], "LEARNING_REVIEW_APPLIED")
 
+    def test_confirmed_system_can_be_activated_for_msc_targets(self):
+        candidate = self.store.register_candidate(
+            source_project="Learning Thor",
+            source_artifact_id="art-active-system",
+            source_sha256="e" * 64,
+            relative_path="engines/decoder/runtime.json",
+            learning_observation_id="learn-obs-active-system",
+            content_analysis=self.analysis(),
+        )
+        with self.assertRaisesRegex(ValueError, "confirmed"):
+            self.store.set_activation(
+                candidate["system_id"],
+                active=True,
+                targets=["ingest"],
+                actor="owner-admin",
+            )
+
+        self.store.apply_learning_review(
+            "learn-obs-active-system",
+            "approved",
+            actor="owner-admin",
+        )
+        active = self.store.set_activation(
+            candidate["system_id"],
+            active=True,
+            targets=["ingest", "cognitive_fabrics"],
+            actor="owner-admin",
+            note="activate reviewed decoder",
+        )
+        self.assertEqual(active["activation_status"], "active")
+        self.assertEqual(
+            active["activation_targets"],
+            ["cognitive_fabrics", "ingest"],
+        )
+        self.assertEqual(self.store.state()["summary"]["active"], 1)
+
     def test_registration_is_idempotent_for_same_artifact_revision(self):
         first = self.store.register_candidate(
             source_project="Learning Thor",

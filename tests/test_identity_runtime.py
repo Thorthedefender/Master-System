@@ -116,6 +116,96 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         self.assertEqual(final_state["summary"]["unresolved_mentions"], 0)
         self.assertEqual(final_state["summary"]["people"], 2)
 
+    def test_identity_resolution_schedules_exact_ingest_reprojection(self):
+        status, _created = self.request("POST", "/api/identity/people", {
+            "person_id": "person-identity-refresh",
+            "display_name": "Identity Refresh",
+            "relationship_role": "household_member",
+        })
+        self.assertEqual(status, 201)
+
+        mention = server_runtime.IDENTITY_STORE.register_mention(
+            "Unresolved Participant",
+            source_kind="ingest_artifact",
+            source_ref="art-identity-refresh",
+            relationship_role="participant",
+            confidence=0.8,
+        )
+        self.assertEqual(mention["status"], "unresolved")
+
+        scheduled = []
+        original = server_runtime._reproject_ingest_artifacts_async
+        server_runtime._reproject_ingest_artifacts_async = (
+            lambda artifact_ids: scheduled.append(list(artifact_ids))
+        )
+        try:
+            status, resolved = self.request(
+                "POST",
+                f"/api/identity/mentions/{mention['mention_id']}/resolve",
+                {
+                    "person_id": "person-identity-refresh",
+                    "actor": "owner-admin",
+                    "note": "resolved from historical screenshot",
+                },
+            )
+        finally:
+            server_runtime._reproject_ingest_artifacts_async = original
+
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            resolved["mention"]["resolved_person_id"],
+            "person-identity-refresh",
+        )
+        self.assertTrue(resolved["ingest_reprojection_scheduled"])
+        self.assertEqual(scheduled, [["art-identity-refresh"]])
+
+    def test_alias_api_schedules_ingest_reference_reprojection(self):
+        status, _created = self.request("POST", "/api/identity/people", {
+            "person_id": "person-alias-refresh",
+            "display_name": "Elizabeth Alias",
+            "relationship_role": "household_member",
+        })
+        self.assertEqual(status, 201)
+
+        mention = server_runtime.IDENTITY_STORE.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-alias-refresh",
+            relationship_role="participant",
+            confidence=0.9,
+        )
+        self.assertEqual(mention["status"], "unresolved")
+
+        scheduled = []
+        original = server_runtime._reproject_identity_reference_async
+        server_runtime._reproject_identity_reference_async = (
+            lambda reference: scheduled.append(str(reference))
+        )
+        try:
+            status, alias = self.request(
+                "POST",
+                "/api/identity/people/person-alias-refresh/aliases",
+                {"alias": "Els", "source": "owner_declared"},
+            )
+        finally:
+            server_runtime._reproject_identity_reference_async = original
+
+        self.assertEqual(status, 201)
+        self.assertEqual(alias["alias"]["alias"], "Els")
+        self.assertTrue(alias["ingest_reprojection_scheduled"])
+        self.assertEqual(scheduled, ["Els"])
+
+        refreshed = next(
+            item
+            for item in server_runtime.IDENTITY_STORE.list_mentions(limit=20)
+            if item["mention_id"] == mention["mention_id"]
+        )
+        self.assertEqual(refreshed["status"], "resolved")
+        self.assertEqual(
+            refreshed["resolved_person_id"],
+            "person-alias-refresh",
+        )
+
     def test_identity_http_lifecycle(self):
         status, created = self.request("POST", "/api/identity/people", {
             "person_id": "person-api-example",

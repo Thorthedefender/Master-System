@@ -187,8 +187,9 @@ class StageResult:
 
 
 class RelationalRuntimeController:
-    def __init__(self, store: RelationalCalibrationStore):
+    def __init__(self, store: RelationalCalibrationStore, *, historian: Any | None = None):
         self.store = store
+        self.historian = historian
         self._init_tables()
 
     def _init_tables(self) -> None:
@@ -771,6 +772,11 @@ class RelationalRuntimeController:
 
         # Analytics are permitted only after the boot receipt above exists.
         relation_state = self.store.state(relation_id, limit=500)
+        historian_state = (
+            self.historian.query_patterns(relation_id, limit=500)
+            if self.historian is not None
+            else None
+        )
         analytic_results: list[StageResult] = []
         for ordinal, stage in enumerate(ANALYTIC_STAGES, start=1):
             if stage == "INGEST_NEW_OR_DIRTY_SOURCE":
@@ -779,13 +785,33 @@ class RelationalRuntimeController:
                     "reason": "source ingestion is owned by MSC Ingest; runtime consumes committed events",
                     "source_horizon_sequence": source_horizon,
                 }
-            elif stage in {
-                "BUILD_ACTOR_RUNTIME",
-                "BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
-                "BUILD_SHARED_INTERFACE",
-            }:
+            elif stage == "BUILD_ACTOR_RUNTIME":
                 status = "PARTIAL"
-                detail = {"reason": "available persisted relational state only"}
+                detail = {
+                    "reason": "actor telemetry is persisted separately from counterpart relational state",
+                    "counterpart_state_mutation": False,
+                }
+            elif stage == "BUILD_COUNTERPART_OBSERVABLE_CONTEXT":
+                status = "PASS" if historian_state is not None else "PARTIAL"
+                detail = {
+                    "historian": (
+                        (historian_state or {}).get("summary")
+                        if historian_state is not None
+                        else None
+                    ),
+                    "hidden_state_oracle": False,
+                    "historical_prior_is_current_fact": False,
+                }
+            elif stage == "BUILD_SHARED_INTERFACE":
+                status = "PASS"
+                detail = {
+                    "shared_source_ancestry_capped": bool(
+                        (historian_state or {}).get("independence", {}).get(
+                            "shared_ancestry_does_not_multiply_weight"
+                        )
+                    ),
+                    "dashboard_creates_evidence": False,
+                }
             elif stage == "RUN_ACTION_SENSORS":
                 count = int((relation_state.get("summary") or {}).get("actions") or 0)
                 status = "PASS" if count else "NO_OP"

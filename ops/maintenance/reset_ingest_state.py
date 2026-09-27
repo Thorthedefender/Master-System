@@ -140,6 +140,76 @@ def learning_ingest_counts(db_path: Path) -> dict[str, int]:
     finally:
         c.close()
 
+def identity_ingest_counts(db_path: Path) -> dict[str, int]:
+    counts = {"mentions": 0, "mention_events": 0}
+    if not db_path.is_file():
+        return counts
+    c = sqlite3.connect(db_path)
+    try:
+        c.row_factory = sqlite3.Row
+        if not table_exists(c, "person_mentions"):
+            return counts
+        counts["mentions"] = int(
+            c.execute(
+                """
+                SELECT COUNT(*) FROM person_mentions
+                WHERE source_kind='ingest_artifact'
+                """
+            ).fetchone()[0]
+        )
+        if (
+            counts["mentions"]
+            and table_exists(c, "person_mention_events")
+        ):
+            counts["mention_events"] = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM person_mention_events
+                    WHERE mention_id IN (
+                        SELECT mention_id FROM person_mentions
+                        WHERE source_kind='ingest_artifact'
+                    )
+                    """
+                ).fetchone()[0]
+            )
+        return counts
+    finally:
+        c.close()
+
+
+def purge_identity_ingest_mentions(db_path: Path) -> dict[str, int]:
+    before = identity_ingest_counts(db_path)
+    if not db_path.is_file() or before["mentions"] == 0:
+        return before
+    c = sqlite3.connect(db_path)
+    try:
+        c.execute("PRAGMA foreign_keys=ON")
+        c.execute("BEGIN IMMEDIATE")
+        if table_exists(c, "person_mention_events"):
+            c.execute(
+                """
+                DELETE FROM person_mention_events
+                WHERE mention_id IN (
+                    SELECT mention_id FROM person_mentions
+                    WHERE source_kind='ingest_artifact'
+                )
+                """
+            )
+        c.execute(
+            """
+            DELETE FROM person_mentions
+            WHERE source_kind='ingest_artifact'
+            """
+        )
+        c.commit()
+    except Exception:
+        c.rollback()
+        raise
+    finally:
+        c.close()
+    return before
+
+
 def memory_ingest_counts(db_path: Path) -> dict[str, int]:
     counts = {"memories": 0, "links": 0, "events": 0}
     if not db_path.is_file():
@@ -304,6 +374,8 @@ def purge_learning_ingest_sources(db_path: Path) -> dict[str, int]:
 def build_plan(data_root: Path, quarantine_root: Path, stamp: str) -> dict[str, Any]:
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
     memory_db = data_root / "master" / "memory-fabric.sqlite3"
+    identity_db = data_root / "master" / "human-identity.sqlite3"
+    system_db = data_root / "master" / "system-registry.sqlite3"
     projection_db = data_root / "master" / "ingest-projections.sqlite3"
     targets = {
         "ingest_data": data_root / "ingest" / "data",
@@ -312,6 +384,9 @@ def build_plan(data_root: Path, quarantine_root: Path, stamp: str) -> dict[str, 
         "ingest_projection_db": projection_db,
         "ingest_projection_wal": Path(str(projection_db) + "-wal"),
         "ingest_projection_shm": Path(str(projection_db) + "-shm"),
+        "system_registry_db": system_db,
+        "system_registry_wal": Path(str(system_db) + "-wal"),
+        "system_registry_shm": Path(str(system_db) + "-shm"),
     }
     quarantine = quarantine_root / stamp
     return {
@@ -336,6 +411,11 @@ def build_plan(data_root: Path, quarantine_root: Path, stamp: str) -> dict[str, 
             "database": str(memory_db),
             "exists": memory_db.is_file(),
             "ingest_derived": memory_ingest_counts(memory_db),
+        },
+        "identity": {
+            "database": str(identity_db),
+            "exists": identity_db.is_file(),
+            "ingest_derived": identity_ingest_counts(identity_db),
         },
         "preserved": [
             str(data_root / "master" / "human-identity.sqlite3"),
@@ -397,6 +477,14 @@ def apply_reset(plan: dict[str, Any]) -> dict[str, Any]:
         backup_sqlite(memory_db, memory_backup)
         memory_purged = purge_memory_ingest_provenance(memory_db)
 
+    identity_db = Path(plan["identity"]["database"])
+    identity_backup = None
+    identity_purged = {"mentions": 0, "mention_events": 0}
+    if identity_db.is_file():
+        identity_backup = quarantine / "human-identity.pre-reset.sqlite3"
+        backup_sqlite(identity_db, identity_backup)
+        identity_purged = purge_identity_ingest_mentions(identity_db)
+
     result = {
         **plan,
         "schema": "MSC-INGEST-RESET-RESULT-1.0",
@@ -406,6 +494,8 @@ def apply_reset(plan: dict[str, Any]) -> dict[str, Any]:
         "learning_purged": purged,
         "memory_backup": str(memory_backup) if memory_backup else None,
         "memory_purged": memory_purged,
+        "identity_backup": str(identity_backup) if identity_backup else None,
+        "identity_purged": identity_purged,
         "finished_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
     }
     manifest = quarantine / "reset-manifest.json"

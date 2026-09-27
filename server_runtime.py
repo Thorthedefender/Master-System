@@ -591,7 +591,14 @@ def ingest_acceptance_state() -> dict:
         },
         {
             "name": "native_projection",
-            "status": "fail" if (missing_native or native_incomplete or core_failed) else "pass",
+            "status": "fail"
+            if (
+                routing_inventory_truncated
+                or missing_native
+                or native_incomplete
+                or core_failed
+            )
+            else "pass",
             "detail": {
                 "ingest_artifacts": ingest_artifacts,
                 "native_artifacts": native_artifacts,

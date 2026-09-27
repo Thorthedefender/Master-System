@@ -385,6 +385,7 @@ def _retry_ready_handoffs_for_adapter(adapter_id: str) -> dict[str, Any]:
         "scanned": 0,
         "eligible": 0,
         "delivered": 0,
+        "deferred": 0,
         "failed": 0,
         "errors": [],
     }
@@ -422,6 +423,8 @@ def _retry_ready_handoffs_for_adapter(adapter_id: str) -> dict[str, Any]:
                 job_id = str(envelope.get("job_id") or "").strip()
                 if job_id:
                     touched_auto_jobs.add(job_id)
+        elif result.get("deferred"):
+            summary["deferred"] += 1
         else:
             summary["failed"] += 1
             if len(summary["errors"]) < 100:
@@ -897,6 +900,23 @@ class Handler(runtime.Handler):
             return
 
         result = DELIVERY.validate(envelope) if action == "validate" else DELIVERY.dispatch(envelope)
+        if (
+            action != "validate"
+            and result.get("ok")
+            and str((envelope.get("approval") or {}).get("actor") or "") == AUTO_ACTOR
+        ):
+            try:
+                result["job_auto_resolution"] = auto_resolve_job(
+                    runtime.STORE,
+                    str(envelope.get("job_id") or ""),
+                )
+            except Exception as exc:
+                runtime.STORE.event(
+                    job_id=envelope.get("job_id"),
+                    artifact_id=envelope.get("artifact_id"),
+                    event_type="JOB_AUTO_RESOLUTION_REFRESH_FAILED",
+                    detail={"error": str(exc)},
+                )
         status = HTTPStatus.OK if result.get("ok") else HTTPStatus.CONFLICT
         self._send(status, result)
 

@@ -8,6 +8,54 @@
   }
   const post=(url,body)=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   function jsonOrText(raw){const text=String(raw||'').trim();if(!text)return '';try{return JSON.parse(text)}catch(_){return text}}
+  function candidatePresentation(x){
+    const feature=String(x.feature_type||'');
+    const value=x.value;
+    if(feature==='artifact.document_text'){
+      const text=String(value?.text||'');
+      const preview=text.length>1400?text.slice(0,1400)+'…':text;
+      return {
+        badge:'DOCUMENT CONTENT · MEMORY ELIGIBLE AFTER APPROVAL',
+        tone:'good',
+        approve:'Approve document knowledge',
+        preview:preview||JSON.stringify(value||{}),
+      };
+    }
+    if(feature==='artifact.content_structure'){
+      const structure=value?.structure||{};
+      const keys=(structure.top_level_keys||[]).slice(0,20).join(', ');
+      const signals=(value?.system_signals||[]).slice(0,20).join(', ');
+      return {
+        badge:'STRUCTURE ONLY · STAYS OUT OF LONG-TERM MEMORY',
+        tone:'warn',
+        approve:'Approve structure metadata',
+        preview:[
+          value?.relative_path||'',
+          value?.parser?'parser '+value.parser:'',
+          keys?'keys '+keys:'',
+          signals?'signals '+signals:'',
+        ].filter(Boolean).join(' · ')||JSON.stringify(value||{}),
+      };
+    }
+    if(feature==='system.definition_candidate'){
+      return {
+        badge:'SYSTEM DEFINITION · CONFIRMS REGISTRY, NOT MEMORY',
+        tone:'warn',
+        approve:'Confirm system definition',
+        preview:[
+          value?.relative_path||'',
+          (value?.system_signals||[]).length?'signals '+value.system_signals.join(', '):'',
+        ].filter(Boolean).join(' · ')||JSON.stringify(value||{}),
+      };
+    }
+    const raw=typeof value==='string'?value:JSON.stringify(value);
+    return {
+      badge:'LEARNING CONTENT · MEMORY ELIGIBLE AFTER APPROVAL',
+      tone:'good',
+      approve:'Approve learning',
+      preview:raw.length>1400?raw.slice(0,1400)+'…':raw,
+    };
+  }
   function render(){
     const s=state.summary||{};
     $('m-sources').textContent=s.sources??0;$('m-observations').textContent=s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-training').textContent=s.training_pending??0;$('m-systems').textContent=state.systemSummary.confirmed??0;$('m-reviews').textContent=s.reviews??0;
@@ -16,8 +64,9 @@
     $('obs-source').innerHTML=activeSources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
     $('add-observation').disabled=!activeSources.length;
     $('observations').innerHTML=state.observations.length?state.observations.map(x=>{
+      const presentation=candidatePresentation(x);
       const learningActions=x.review_state==='pending'
-        ? '<div class="actions"><button class="btn primary" data-review="approved" data-id="'+esc(x.observation_id)+'">Approve learning</button><button class="btn" data-review="rejected" data-id="'+esc(x.observation_id)+'">Reject learning</button><button class="btn" data-review="outdated" data-id="'+esc(x.observation_id)+'">Outdated</button></div>'
+        ? '<div class="actions"><button class="btn primary" data-review="approved" data-id="'+esc(x.observation_id)+'">'+esc(presentation.approve)+'</button><button class="btn" data-review="rejected" data-id="'+esc(x.observation_id)+'">Reject learning</button><button class="btn" data-review="outdated" data-id="'+esc(x.observation_id)+'">Outdated</button></div>'
         : '';
       const training=x.training_status
         ? '<small>training candidate · '+esc(x.training_status)+' · curation only, no training execution</small>'
@@ -25,7 +74,7 @@
       const trainingActions=x.review_state==='approved' && x.training_status==='pending'
         ? '<div class="actions"><button class="btn primary" data-training-review="approved" data-id="'+esc(x.observation_id)+'">Approve for training dataset</button><button class="btn" data-training-review="rejected" data-id="'+esc(x.observation_id)+'">Reject for training</button></div>'
         : '';
-      return `<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><span>${esc(typeof x.value==='string'?x.value:JSON.stringify(x.value))}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · learning ${esc(x.review_state)}</small>${training}<small class="mono">${esc(x.source_id)}</small>${learningActions}${trainingActions}</div>`;
+      return `<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><small class="${esc(presentation.tone)}">${esc(presentation.badge)}</small><span>${esc(presentation.preview)}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · learning ${esc(x.review_state)}</small>${training}<small class="mono">${esc(x.source_id)}</small>${learningActions}${trainingActions}</div>`;
     }).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
     document.querySelectorAll('[data-training-review]').forEach(b=>b.onclick=()=>reviewTraining(b.dataset.id,b.dataset.trainingReview));
@@ -39,12 +88,12 @@
     $('status').textContent='Refreshing Learning Fabric…';
     try{
       const [x,systems]=await Promise.all([
-        req('/api/learning/state?limit=200'),
-        req('/api/systems/state?limit=200').catch(()=>({systems:[],summary:{}}))
+        req('/api/learning/state?limit=2000'),
+        req('/api/systems/state?limit=500').catch(()=>({systems:[],summary:{}}))
       ]);
       state.sources=x.sources||[];state.observations=x.observations||[];state.summary=x.summary||{};
       state.systems=systems.systems||[];state.systemSummary=systems.summary||{};
-      render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live. Learning, training curation, and System Registry confirmation are owner-gated.';
+      render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live · loaded '+state.observations.length+' of '+(state.summary.observations??state.observations.length)+' observations. Document/content candidates may materialize Memory after approval; structural candidates stay out of long-term Memory.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Learning Fabric unavailable: '+e.message}
   }
   async function syncIngest(){

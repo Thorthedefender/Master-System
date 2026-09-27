@@ -722,7 +722,7 @@
     const jobId=state.selectedJob?.id||null;
     setStatus('Reanalyzing '+(jobId?'selected job '+jobId:'staged corpus')+' with current deterministic decoders…');
     try{
-      const result=await post(API+'/reanalyze',{job_id:jobId,limit:5000});
+      const result=await post(API+'/reanalyze',{job_id:jobId,limit:0});
       const updated=Number(result.updated_count||0);
       const errors=(result.errors||[]).length;
       const candidates=(result.updated||[]).filter(x=>x.review_candidate_text_extracted).length;

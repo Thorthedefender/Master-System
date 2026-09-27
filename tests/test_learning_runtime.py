@@ -562,6 +562,48 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertIn("els", recalled["items"][0]["content"])
         self.assertIn("thor", recalled["items"][0]["content"])
 
+    def test_ingest_artifact_inventory_pages_until_exact_total(self):
+        original_get = server_runtime._json_get
+        seen = []
+
+        def fake_get(url, timeout=4.0):
+            seen.append(url)
+            if "offset=0" in url:
+                return 200, {
+                    "ok": True,
+                    "total": 3,
+                    "artifact_ids": ["art-a", "art-b"],
+                    "next_offset": 2,
+                    "complete": False,
+                }
+            if "offset=2" in url:
+                return 200, {
+                    "ok": True,
+                    "total": 3,
+                    "artifact_ids": ["art-c"],
+                    "next_offset": None,
+                    "complete": True,
+                }
+            return 404, {"ok": False}
+
+        server_runtime._json_get = fake_get
+        try:
+            result = server_runtime._ingest_artifact_inventory(
+                "http://ingest.invalid",
+                page_size=2,
+            )
+        finally:
+            server_runtime._json_get = original_get
+
+        self.assertTrue(result["available"])
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["total"], 3)
+        self.assertEqual(
+            result["artifact_ids"],
+            ["art-a", "art-b", "art-c"],
+        )
+        self.assertEqual(len(seen), 2)
+
     def test_ingest_acceptance_distinguishes_native_completion_from_external_adapter(self):
         job = {
             "id": "ing-acceptance",

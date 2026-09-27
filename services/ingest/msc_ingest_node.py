@@ -612,13 +612,6 @@ def _record_staged_artifact(
         "metadata": artifact_metadata,
     }
     STORE.add_artifact(artifact)
-    superseded = []
-    if hints.get("trusted_package_manifest"):
-        superseded = STORE.supersede_unresolved_by_sha(
-            sha256,
-            winner_artifact_id=artifact_id,
-            winner_job_id=job_id,
-        )
     STORE.event(
         job_id=job_id,
         artifact_id=artifact_id,
@@ -635,7 +628,7 @@ def _record_staged_artifact(
             "artifact_class": hints.get("artifact_class"),
             "related_person_refs": list(hints.get("related_person_refs") or []),
             "canonical_decode_available": bool(hints.get("canonical_decode_available")),
-            "superseded_prior_artifacts": superseded,
+            "supersession_deferred_until_source_preserved": bool(hints.get("trusted_package_manifest")),
         },
     )
     return artifact
@@ -742,6 +735,156 @@ def _process_zip(
                 )
             )
     return results
+
+
+def _release_superseded_staging(artifact_ids: list[str], *, winner_job_id: str) -> dict[str, int]:
+    stage_root = STAGE_DIR.resolve()
+    released = 0
+    missing = 0
+    unsafe = 0
+    errors = 0
+
+    for artifact_id in artifact_ids:
+        artifact = STORE.get_artifact(artifact_id)
+        if not artifact:
+            missing += 1
+            continue
+        staged_value = artifact.get("staged_path")
+        if not staged_value:
+            missing += 1
+            continue
+
+        try:
+            staged = Path(str(staged_value)).resolve()
+            staged.relative_to(stage_root)
+        except (OSError, ValueError):
+            unsafe += 1
+            STORE.event(
+                job_id=artifact.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="SUPERSEDED_STAGING_RELEASE_SKIPPED",
+                detail={
+                    "winner_job_id": winner_job_id,
+                    "staged_path": str(staged_value),
+                    "reason": "staged path is outside ingest staging root",
+                },
+            )
+            continue
+
+        try:
+            staged.unlink(missing_ok=True)
+            STORE.clear_artifact_staged_path(
+                artifact_id,
+                note=f"superseded by trusted package job {winner_job_id}; source archive retained",
+            )
+            released += 1
+            parent = staged.parent
+            while parent != stage_root and stage_root in parent.parents:
+                try:
+                    parent.rmdir()
+                except OSError:
+                    break
+                parent = parent.parent
+        except OSError as exc:
+            errors += 1
+            STORE.event(
+                job_id=artifact.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="SUPERSEDED_STAGING_RELEASE_FAILED",
+                detail={
+                    "winner_job_id": winner_job_id,
+                    "staged_path": str(staged_value),
+                    "error": str(exc),
+                },
+            )
+
+    return {
+        "released": released,
+        "missing": missing,
+        "unsafe": unsafe,
+        "errors": errors,
+    }
+
+
+def _reconcile_trusted_package_supersession(
+    manifest: Optional[dict[str, Any]],
+    artifacts: list[dict[str, Any]],
+    *,
+    winner_job_id: str,
+) -> dict[str, Any]:
+    if not manifest:
+        return {"trusted_package": False, "superseded": 0, "released": 0}
+
+    package = manifest.get("package")
+    defaults = manifest.get("defaults")
+    trusted = bool(
+        isinstance(defaults, dict)
+        and defaults.get("trusted_package_manifest")
+        and isinstance(package, dict)
+    )
+    if not trusted:
+        return {"trusted_package": False, "superseded": 0, "released": 0}
+
+    superseded: list[str] = []
+    artifact_winners = 0
+    for artifact in artifacts:
+        hints = _manifest_hints(manifest, str(artifact.get("relative_path") or ""))
+        if not hints.get("trusted_package_manifest"):
+            continue
+        retired = STORE.supersede_unresolved_by_sha(
+            str(artifact["sha256"]),
+            winner_artifact_id=str(artifact["id"]),
+            winner_job_id=winner_job_id,
+        )
+        if retired:
+            artifact_winners += 1
+            superseded.extend(retired)
+
+    control_winners = 0
+    metadata_only = package.get("metadata_only_members")
+    if isinstance(metadata_only, list):
+        for item in metadata_only:
+            if not isinstance(item, dict):
+                continue
+            digest = str(item.get("sha256") or "").strip().lower()
+            control_path = str(item.get("path") or "").strip()
+            if len(digest) != 64 or not control_path:
+                continue
+            retired = STORE.supersede_unresolved_by_trusted_control(
+                digest,
+                winner_job_id=winner_job_id,
+                control_path=control_path,
+            )
+            if retired:
+                control_winners += 1
+                superseded.extend(retired)
+
+    unique_superseded = sorted(set(superseded))
+    release = _release_superseded_staging(
+        unique_superseded,
+        winner_job_id=winner_job_id,
+    )
+    detail = {
+        "trusted_package": True,
+        "winner_job_id": winner_job_id,
+        "artifact_winners": artifact_winners,
+        "metadata_control_winners": control_winners,
+        "superseded": len(unique_superseded),
+        "staging_release": release,
+        "source_archive_retained": True,
+        "authoritative_write_performed": False,
+    }
+    STORE.event(
+        job_id=winner_job_id,
+        event_type="TRUSTED_PACKAGE_RECONCILIATION_COMPLETED",
+        detail=detail,
+    )
+    return {
+        "trusted_package": True,
+        "superseded": len(unique_superseded),
+        "released": int(release.get("released") or 0),
+        "release_errors": int(release.get("errors") or 0),
+    }
 
 
 def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str, Any]]:
@@ -930,6 +1073,23 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 },
             },
         )
+        try:
+            _reconcile_trusted_package_supersession(
+                manifest,
+                artifacts,
+                winner_job_id=job_id,
+            )
+        except Exception as exc:
+            STORE.event(
+                job_id=job_id,
+                event_type="TRUSTED_PACKAGE_RECONCILIATION_FAILED",
+                detail={
+                    "error": str(exc),
+                    "source_archive": str(archive_target),
+                    "job_remains_valid": True,
+                    "authoritative_write_performed": False,
+                },
+            )
         auto_resolve_job(STORE, job_id)
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:

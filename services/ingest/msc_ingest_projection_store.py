@@ -448,13 +448,28 @@ class IngestProjectionStore:
             item["destination"]: item["status"]
             for item in projection_rows
         }
-        required = {"evidence", "learning", "memory_provenance"}
+        expected_core = {
+            "evidence": "stored",
+            "learning": "source_registered",
+            "memory_provenance": "stored",
+        }
+        required = set(expected_core)
         retired = by_destination.get("learning") in {"superseded", "rejected"}
-        complete = required.issubset(by_destination) and all(
-            by_destination[destination]
-            not in {"failed", "blocked", "pending_content_analysis"}
-            for destination in required
-        ) and not retired
+        complete = (
+            not retired
+            and all(
+                by_destination.get(destination) == expected_status
+                for destination, expected_status in expected_core.items()
+            )
+        )
+        core_status = {
+            destination: {
+                "expected": expected_status,
+                "actual": by_destination.get(destination),
+                "ok": by_destination.get(destination) == expected_status,
+            }
+            for destination, expected_status in expected_core.items()
+        }
         return {
             "ok": True,
             "schema": SCHEMA,
@@ -463,6 +478,7 @@ class IngestProjectionStore:
             "projections": projection_rows,
             "system_candidate": system_item,
             "required_core_destinations": sorted(required),
+            "core_projection_status": core_status,
             "core_projection_complete": complete,
             "retired": retired,
             "terminal": complete or retired,

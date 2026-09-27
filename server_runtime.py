@@ -2497,6 +2497,29 @@ class H(cognitive.H):
             body = self._body_json()
             actor = self._actor_person_id() or body.get("actor") or "owner-admin"
 
+            if route == "/api/relational/runtime/run":
+                item = RELATIONAL_RUNTIME.cold_start(
+                    body.get("relation_id"),
+                    local_date=body.get("local_date"),
+                    mode=body.get("mode") or "cold_start",
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                )
+                return self.json(201, item)
+
+            if route == "/api/relational/temporal-samples":
+                item = RELATIONAL_RUNTIME.record_temporal_sample(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    channel=body.get("channel"),
+                    context_regime=body.get("context_regime") or "unknown",
+                    sample_kind=body.get("sample_kind") or "post_view_latency",
+                    sample_seconds=body.get("sample_seconds"),
+                    eligible=bool(body.get("eligible", True)),
+                    exclusion_reason=body.get("exclusion_reason") or "",
+                    observed_at=body.get("observed_at"),
+                )
+                return self.json(201, {"ok": True, "sample": item})
+
             if route == "/api/relational/relations":
                 person_a = str(body.get("person_a_id") or "").strip()
                 person_b = str(body.get("person_b_id") or "").strip()
@@ -3368,6 +3391,30 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/runtime/temporal-model":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "model": RELATIONAL_RUNTIME.temporal_model(
+                        relation_id,
+                        channel=str((query.get("channel") or [""])[0]).strip() or None,
+                        context_regime=str((query.get("context_regime") or [""])[0]).strip() or None,
+                        sample_kind=str((query.get("sample_kind") or ["post_view_latency"])[0]),
+                    ),
+                },
+            )
+        run_prefix = "/api/relational/runtime/runs/"
+        if parsed.path.startswith(run_prefix):
+            run_id = urllib.parse.unquote(parsed.path[len(run_prefix):]).strip("/")
+            try:
+                return self.json(200, RELATIONAL_RUNTIME.run_state(run_id))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_runtime_run_not_found"})
         if parsed.path == "/api/relational/replay":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

@@ -46,6 +46,52 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertTrue(context["policy"]["source_provenance_included"])
         self.assertFalse(context["policy"]["raw_source_bytes_included"])
 
+    def test_superseded_source_is_removed_from_context_and_observations_become_outdated(self):
+        source = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-stale",
+            modality="image",
+            person_id="person-example",
+            content_sha256="f" * 64,
+            metadata={"relative_path": "legacy.jpg"},
+        )
+        observation = self.store.add_observation(
+            source_id=source["source_id"],
+            feature_type="image.scene",
+            value={"scene": "legacy"},
+            confidence=0.9,
+            derivation_type="extracted",
+            extractor="test-model",
+            review_state="approved",
+        )
+        self.assertEqual(self.store.context(person_id="person-example")["count"], 1)
+
+        retired = self.store.retire_source(
+            source_kind="ingest_artifact",
+            source_ref="art-stale",
+            status="superseded",
+            reason="trusted replacement arrived",
+            replacement_ref="ing-replacement",
+        )
+        self.assertTrue(retired["found"])
+        self.assertTrue(retired["status_changed"])
+        self.assertEqual(retired["status"], "superseded")
+        self.assertEqual(retired["observations_outdated"], 1)
+        self.assertEqual(self.store.context(person_id="person-example")["count"], 0)
+
+        updated = self.store.get_observation(observation["observation_id"])
+        self.assertEqual(updated["review_state"], "outdated")
+        self.assertEqual(updated["reviews"][0]["action"], "outdated")
+        self.assertEqual(updated["reviews"][0]["reviewer"], "msc-ingest-sync")
+
+        state = self.store.state()
+        self.assertEqual(state["summary"]["sources_superseded"], 1)
+        self.assertEqual(state["summary"]["sources_registered"], 0)
+        self.assertEqual(state["summary"]["outdated"], 1)
+        stale = next(item for item in state["sources"] if item["source_ref"] == "art-stale")
+        self.assertEqual(stale["metadata"]["retirement"]["replacement_ref"], "ing-replacement")
+        self.assertTrue(state["policy"]["superseded_sources_excluded_from_context"])
+
     def test_source_registration_is_idempotent_by_kind_and_reference(self):
         first = self.store.register_source(
             source_kind="ingest_artifact",

@@ -89,6 +89,77 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
 
+    def test_completed_async_scan_task_projects_processed_jobs(self):
+        job = {
+            "id": "ing-async-scan",
+            "artifacts": [{
+                "id": "art-async-scan",
+                "relative_path": "notes.txt",
+                "sha256": "e" * 64,
+                "media_type": "text/plain",
+                "domain": "knowledge",
+                "artifact_type": "knowledge_artifact",
+                "person_ref": "person-example",
+                "confidence": 0.98,
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "status": "APPROVED",
+                "proposed_route": "knowledge/person-example",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/plain",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                        "layers": {},
+                    }
+                },
+            }],
+        }
+        payload = {
+            "task": {
+                "task_id": "scan-test",
+                "status": "completed",
+                "result": {
+                    "processed": [{"job_id": "ing-async-scan"}],
+                    "errors": [],
+                    "skipped": [],
+                },
+            }
+        }
+        self.assertTrue(
+            server_runtime._is_scan_task_route(
+                "/api/ingest/scan-tasks/scan-test"
+            )
+        )
+        original = server_runtime._json_get
+        server_runtime._json_get = lambda *_args, **_kwargs: (
+            200,
+            {"ok": True, "job": job},
+        )
+        try:
+            registered = server_runtime._capture_completed_scan_task(payload)
+        finally:
+            server_runtime._json_get = original
+
+        self.assertEqual(registered, 1)
+        state = server_runtime.LEARNING_STORE.state()
+        captured = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-async-scan"
+        )
+        self.assertEqual(captured["metadata"]["job_id"], "ing-async-scan")
+        self.assertEqual(captured["status"], "registered")
+
+        self.assertEqual(
+            server_runtime._capture_completed_scan_task(
+                {"task": {"status": "running"}}
+            ),
+            0,
+        )
+
     def test_folder_batch_finalize_capture_registers_learning_provenance(self):
         prior = server_runtime.LEARNING_STORE.register_source(
             source_kind="ingest_artifact",

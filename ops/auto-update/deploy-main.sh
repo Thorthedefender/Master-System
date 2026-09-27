@@ -95,7 +95,7 @@ acquire_update_lock(){
         exit 6
       }
     fi
-    printf '%s\n' "$" >"$UPDATE_LOCK_DIR/pid"
+    printf '%s\n' "$$" >"$UPDATE_LOCK_DIR/pid"
     UPDATE_LOCK_FALLBACK=true
     trap release_update_lock EXIT
   fi

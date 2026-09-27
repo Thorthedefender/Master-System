@@ -1548,7 +1548,53 @@ class H(cognitive.H):
                     body.get("reviewer"),
                     note=body.get("note") or "",
                 )
-                return self.json(200, {"ok": True, "observation": observation})
+                registry_item = None
+                if observation.get("feature_type") == "system.definition_candidate":
+                    registry_item = SYSTEM_REGISTRY.apply_learning_review(
+                        observation_id,
+                        observation.get("review_state"),
+                        actor=body.get("reviewer") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                    if registry_item:
+                        artifact_id = str(registry_item.get("source_artifact_id") or "")
+                        ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+                        evidence = ledger.get("evidence") if isinstance(ledger, dict) else None
+                        fingerprint = (
+                            evidence.get("fingerprint")
+                            if isinstance(evidence, dict) and evidence.get("fingerprint")
+                            else "system:" + artifact_id
+                        )
+                        projection_status = {
+                            "confirmed": "confirmed",
+                            "rejected": "rejected",
+                            "outdated": "outdated",
+                        }.get(str(registry_item.get("status") or ""), "pending_owner_review")
+                        INGEST_PROJECTION_STORE.record_projection(
+                            artifact_id,
+                            "system_registry",
+                            projection_status,
+                            fingerprint=fingerprint,
+                            detail={
+                                "system_id": registry_item.get("system_id"),
+                                "system_kind": registry_item.get("system_kind"),
+                                "title": registry_item.get("title"),
+                                "learning_observation_id": observation_id,
+                                "owner_review_required": (
+                                    projection_status == "pending_owner_review"
+                                ),
+                                "raw_source_embedded": False,
+                                "secret_values_embedded": False,
+                            },
+                        )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "observation": observation,
+                        "system_registry": registry_item,
+                    },
+                )
             return self.json(404, {"ok": False, "error": "learning_route_not_found"})
         except KeyError as exc:
             return self.json(404, {"ok": False, "error": "learning_item_not_found", "detail": str(exc)})

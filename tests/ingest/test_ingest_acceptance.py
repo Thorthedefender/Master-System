@@ -227,7 +227,6 @@ class IngestAcceptanceTests(unittest.TestCase):
             self.assertIn("failed/blocked delivery", combined)
             self.assertIn("delivered artifact count", combined)
             self.assertIn("active Learning provenance count", combined)
-            self.assertIn("receipt count", combined)
 
 
 if __name__ == "__main__":

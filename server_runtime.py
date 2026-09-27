@@ -443,6 +443,9 @@ def _ingest_artifact_inventory(
     page_size = max(1, min(int(page_size), 10000))
     max_pages = max(1, min(int(max_pages), 1000))
     artifact_ids: set[str] = set()
+    projectable_ids: set[str] = set()
+    review_ids: set[str] = set()
+    retired_ids: set[str] = set()
     offset = 0
     total: int | None = None
     last_status = 0
@@ -463,6 +466,10 @@ def _ingest_artifact_inventory(
                 "http_status": last_status,
                 "total": total,
                 "artifact_ids": sorted(artifact_ids),
+                "projectable_artifact_ids": sorted(projectable_ids),
+                "review_artifact_ids": sorted(review_ids),
+                "retired_artifact_ids": sorted(retired_ids),
+                "state_aware": False,
                 "error": "inventory_endpoint_unavailable",
             }
 
@@ -475,6 +482,10 @@ def _ingest_artifact_inventory(
                 "http_status": last_status,
                 "total": total,
                 "artifact_ids": sorted(artifact_ids),
+                "projectable_artifact_ids": sorted(projectable_ids),
+                "review_artifact_ids": sorted(review_ids),
+                "retired_artifact_ids": sorted(retired_ids),
+                "state_aware": False,
                 "error": "invalid_inventory_total",
             }
         total = reported_total if total is None else max(total, reported_total)
@@ -487,12 +498,36 @@ def _ingest_artifact_inventory(
                 "http_status": last_status,
                 "total": total,
                 "artifact_ids": sorted(artifact_ids),
+                "projectable_artifact_ids": sorted(projectable_ids),
+                "review_artifact_ids": sorted(review_ids),
+                "retired_artifact_ids": sorted(retired_ids),
+                "state_aware": False,
                 "error": "invalid_inventory_page",
             }
         for value in page_ids:
             artifact_id = str(value or "").strip()
             if artifact_id:
                 artifact_ids.add(artifact_id)
+
+        page_artifacts = payload.get("artifacts")
+        state_aware_page = isinstance(page_artifacts, list)
+        if state_aware_page:
+            for item in page_artifacts:
+                if not isinstance(item, dict):
+                    continue
+                artifact_id = str(item.get("id") or "").strip()
+                if not artifact_id:
+                    continue
+                status = str(item.get("status") or "").strip().upper()
+                disposition = str(item.get("disposition") or "").strip().upper()
+                if status == "APPROVED" or (
+                    status == "STAGED" and disposition == "AUTO_STAGE"
+                ):
+                    projectable_ids.add(artifact_id)
+                if status == "STAGED" and disposition == "REVIEW_REQUIRED":
+                    review_ids.add(artifact_id)
+                if status in {"REJECTED", "SUPERSEDED"}:
+                    retired_ids.add(artifact_id)
 
         next_offset = payload.get("next_offset")
         if next_offset is None:
@@ -503,6 +538,11 @@ def _ingest_artifact_inventory(
                 "http_status": last_status,
                 "total": int(total or 0),
                 "artifact_ids": sorted(artifact_ids),
+                "projectable_artifact_ids": sorted(projectable_ids),
+                "review_artifact_ids": sorted(review_ids),
+                "retired_artifact_ids": sorted(retired_ids),
+                "state_aware": len(projectable_ids | review_ids | retired_ids) > 0
+                    or int(total or 0) == 0,
                 "error": None if complete else "inventory_count_mismatch",
             }
         try:
@@ -526,6 +566,11 @@ def _ingest_artifact_inventory(
         "http_status": last_status,
         "total": int(total or 0),
         "artifact_ids": sorted(artifact_ids),
+        "projectable_artifact_ids": sorted(projectable_ids),
+        "review_artifact_ids": sorted(review_ids),
+        "retired_artifact_ids": sorted(retired_ids),
+        "state_aware": len(projectable_ids | review_ids | retired_ids) > 0
+            or int(total or 0) == 0,
         "error": "inventory_page_limit_exceeded",
     }
 
@@ -574,12 +619,23 @@ def ingest_acceptance_state() -> dict:
         routing_ids = list(inventory.get("artifact_ids") or [])
         ingest_artifacts = int(inventory.get("total") or 0)
         routing_inventory_truncated = not bool(inventory.get("complete"))
+        projectable_ids = (
+            list(inventory.get("projectable_artifact_ids") or [])
+            if inventory.get("state_aware")
+            else list(routing_ids)
+        )
+        review_inventory_ids = list(inventory.get("review_artifact_ids") or [])
+        retired_inventory_ids = list(inventory.get("retired_artifact_ids") or [])
     else:
         routing_ids = fallback_routing_ids
         ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
         routing_inventory_truncated = bool(
             routing_summary.get("inventory_truncated")
         )
+        # Older ingest nodes do not expose artifact lifecycle metadata.
+        projectable_ids = list(routing_ids or [])
+        review_inventory_ids = []
+        retired_inventory_ids = []
     inventory_unverified = (
         max(0, ingest_artifacts - len(routing_ids))
         if routing_ids is not None
@@ -617,7 +673,7 @@ def ingest_acceptance_state() -> dict:
         native_candidate_pending_by_domain.values()
     )
     if routing_ids is not None:
-        coverage = INGEST_PROJECTION_STORE.coverage(routing_ids)
+        coverage = INGEST_PROJECTION_STORE.coverage(projectable_ids)
         native_artifacts = int(coverage.get("evidence_present") or 0)
         native_complete = int(coverage.get("core_complete") or 0)
         native_retired = int(coverage.get("retired") or 0)
@@ -648,7 +704,7 @@ def ingest_acceptance_state() -> dict:
         native_complete = int(native_summary.get("core_complete") or 0)
         native_retired = int(native_summary.get("retired") or 0)
         native_incomplete = int(native_summary.get("core_incomplete") or 0)
-        missing_native = max(0, ingest_artifacts - native_artifacts)
+        missing_native = max(0, len(projectable_ids) - native_artifacts)
         core_failed = 0
         projection_failures = []
         for row in native_summary.get("by_destination") or []:
@@ -804,6 +860,10 @@ def ingest_acceptance_state() -> dict:
                 "inventory_complete": bool(inventory.get("complete"))
                 if inventory.get("available")
                 else not routing_inventory_truncated,
+                "artifacts_total": ingest_artifacts,
+                "artifacts_projectable": len(projectable_ids),
+                "artifacts_owner_review": len(review_inventory_ids),
+                "artifacts_retired": len(retired_inventory_ids),
             },
         },
         {

@@ -1,0 +1,174 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from services.ingest.msc_ingest_store import IngestStore
+
+
+class IngestWorkflowLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = IngestStore(Path(self.temp.name) / "ingest.sqlite3")
+        self.store.create_job(
+            job_id="job-workflow",
+            source_name="source.json",
+            source_path="/incoming/source.json",
+            source_sha256="a" * 64,
+            size_bytes=100,
+            source_project="Generic",
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def add_artifact(
+        self,
+        artifact_id="artifact-workflow",
+        *,
+        disposition="REVIEW_REQUIRED",
+        status="STAGED",
+    ):
+        self.store.add_artifact(
+            {
+                "id": artifact_id,
+                "job_id": "job-workflow",
+                "relative_path": artifact_id + ".json",
+                "sha256": "b" * 64,
+                "size_bytes": 50,
+                "media_type": "application/json",
+                "artifact_type": "document",
+                "domain": "knowledge",
+                "person_ref": None,
+                "confidence": 0.8,
+                "proposed_route": "knowledge/candidates",
+                "disposition": disposition,
+                "status": status,
+                "reason": "test",
+                "metadata": {},
+            }
+        )
+
+    def test_active_queue_drains_after_verified_completion_without_deleting_history(self):
+        self.add_artifact()
+        initial = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(initial["stage"], "owner_review")
+        self.assertEqual(initial["work_state"], "review")
+        self.assertEqual(self.store.workflow_counts()["work_active_queue"], 1)
+
+        self.store.update_artifact_status(
+            "artifact-workflow",
+            status="APPROVED",
+            disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+        )
+        approved = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(approved["stage"], "ready_for_projection")
+        self.assertEqual(approved["work_state"], "active")
+
+        completed = self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="verified",
+            work_state="completed",
+            delta_hash="projection-v1",
+        )
+        self.assertEqual(completed["work_state"], "completed")
+        self.assertIsNotNone(completed["completed_at"])
+
+        active = self.store.workflow_inventory()
+        self.assertEqual(active["total"], 0)
+        history = self.store.workflow_inventory(include_history=True)
+        self.assertEqual(history["total"], 1)
+        self.assertEqual(history["items"][0]["artifact_id"], "artifact-workflow")
+        counts = self.store.workflow_counts()
+        self.assertEqual(counts["work_active_queue"], 0)
+        self.assertEqual(counts["work_completed"], 1)
+
+    def test_recycle_is_bounded_and_identical_delta_stops_without_looping(self):
+        self.add_artifact(disposition="AUTO_STAGE")
+        first = self.store.request_artifact_recycle(
+            "artifact-workflow",
+            reason="new extraction",
+            delta_hash="delta-1",
+            max_recycles=2,
+        )
+        self.assertTrue(first["recycle_started"])
+        self.assertEqual(first["recycle_count"], 1)
+        self.assertEqual(first["pass_no"], 2)
+
+        noop = self.store.request_artifact_recycle(
+            "artifact-workflow",
+            reason="unchanged extraction",
+            delta_hash="delta-1",
+            max_recycles=2,
+        )
+        self.assertFalse(noop["recycle_started"])
+        self.assertEqual(noop["recycle_reason"], "no_new_delta")
+        self.assertEqual(noop["recycle_count"], 1)
+        self.assertEqual(noop["no_op_count"], 1)
+
+        second = self.store.request_artifact_recycle(
+            "artifact-workflow",
+            reason="new learned routing",
+            delta_hash="delta-2",
+            max_recycles=2,
+        )
+        self.assertTrue(second["recycle_started"])
+        self.assertEqual(second["recycle_count"], 2)
+
+        stopped = self.store.request_artifact_recycle(
+            "artifact-workflow",
+            reason="third distinct pass",
+            delta_hash="delta-3",
+            max_recycles=2,
+        )
+        self.assertFalse(stopped["recycle_started"])
+        self.assertEqual(stopped["recycle_reason"], "recycle_limit_reached")
+        self.assertEqual(stopped["work_state"], "dead_letter")
+        self.assertEqual(stopped["stage"], "recycle_limit_reached")
+
+    def test_completed_artifact_reopens_when_people_assignment_changes(self):
+        self.add_artifact(status="APPROVED", disposition="APPROVED_FOR_DOWNSTREAM_IMPORT")
+        self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="verified",
+            work_state="completed",
+            delta_hash="projection-v1",
+        )
+
+        self.store.replace_artifact_people(
+            "artifact-workflow",
+            [
+                {
+                    "person_ref": "person-alice",
+                    "relationship_role": "subject",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                }
+            ],
+            actor="owner",
+            note="resolved identity",
+        )
+        workflow = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(workflow["work_state"], "active")
+        self.assertEqual(workflow["stage"], "recycle_pending")
+        self.assertEqual(workflow["recycle_count"], 1)
+        self.assertEqual(workflow["pass_no"], 2)
+
+    def test_rejected_artifact_retires_from_active_queue(self):
+        self.add_artifact()
+        self.store.update_artifact_status(
+            "artifact-workflow",
+            status="REJECTED",
+            disposition="REJECTED",
+        )
+        workflow = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(workflow["work_state"], "retired")
+        self.assertEqual(workflow["stage"], "retired")
+        self.assertEqual(self.store.workflow_inventory()["total"], 0)
+        self.assertEqual(
+            self.store.workflow_inventory(include_history=True)["total"],
+            1,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

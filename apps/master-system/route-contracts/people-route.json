@@ -20,7 +20,13 @@
     "profile_api": "/api/identity/profile?person_id=<id>",
     "alias_api": "POST /api/identity/people/<person_id>/aliases",
     "mention_resolve_api": "POST /api/identity/mentions/<mention_id>/resolve",
-    "mention_reject_api": "POST /api/identity/mentions/<mention_id>/reject"
+    "mention_reject_api": "POST /api/identity/mentions/<mention_id>/reject",
+    "mention_inventory_api": "GET /api/identity/mentions?status=<state>&source_kind=<kind>&limit=<n>&offset=<n>",
+    "routing_overlay_api": "GET /api/ingest/people?person_ref=<id>&limit=<n>&offset=<n>",
+    "mention_review_pageable": true,
+    "selected_person_routing_pageable": true,
+    "exact_global_routing_counts": true,
+    "manual_assertion_schema_fields_advanced_only": true
   },
   "interactions": [
     "create authoritative person identity records",

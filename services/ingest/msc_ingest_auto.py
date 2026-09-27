@@ -45,6 +45,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
             action="approve",
             actor=AUTO_ACTOR,
             note="Automatic approval: deterministic classifier produced AUTO_STAGE.",
+            reconcile_parent=False,
         )
         approved.append(artifact_id)
 

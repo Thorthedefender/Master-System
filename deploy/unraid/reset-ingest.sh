@@ -20,13 +20,17 @@ Usage:
 
 Without --apply, prints a read-only reset plan.
 
+The reset helper runs with the Master container's Python. Host Python is not
+required; Tower only needs Docker + Docker Compose.
+
 Apply mode:
   1. Runs the normal full MSC backup first.
   2. Stops Master, Connector, Ingest, and receipt sandbox.
-  3. Quarantines ingest-owned runtime state.
-  4. Purges only ingest_artifact-derived Learning Fabric rows.
-  5. Recreates empty runtime directories with expected ownership.
-  6. Restarts the core stack.
+  3. Runs the scoped reset helper in a one-shot Master container.
+  4. Quarantines ingest-owned runtime state.
+  5. Purges only ingest-derived Learning/Memory/Identity/System state.
+  6. Recreates empty runtime directories with expected ownership.
+  7. Restarts the core stack and runs readiness.
 
 The ingest drop directory and unrelated authoritative MSC databases are preserved.
 EOF
@@ -37,7 +41,8 @@ EOF
 done
 
 [[ -f "$ENV_FILE" ]] || { echo "Missing $ENV_FILE" >&2; exit 1; }
-command -v python3 >/dev/null 2>&1 || { echo "python3 is required" >&2; exit 1; }
+command -v docker >/dev/null 2>&1 || { echo "docker is required" >&2; exit 1; }
+docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is required" >&2; exit 1; }
 
 set -a
 # shellcheck disable=SC1090
@@ -51,12 +56,60 @@ STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 HELPER="$ROOT/ops/maintenance/reset_ingest_state.py"
 
 [[ -f "$HELPER" ]] || { echo "Missing reset helper: $HELPER" >&2; exit 1; }
+[[ -d "$MSC_DATA_ROOT" ]] || { echo "MSC data root does not exist: $MSC_DATA_ROOT" >&2; exit 1; }
+
+PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
+compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
+
+container_quarantine=""
+extra_reset_mount=()
+case "$RESET_QUARANTINE_ROOT" in
+  "$MSC_DATA_ROOT")
+    container_quarantine="/msc-data"
+    ;;
+  "$MSC_DATA_ROOT"/*)
+    relative_quarantine="${RESET_QUARANTINE_ROOT#"$MSC_DATA_ROOT"/}"
+    container_quarantine="/msc-data/$relative_quarantine"
+    ;;
+  *)
+    if [[ ! -d "$RESET_QUARANTINE_ROOT" ]]; then
+      if $APPLY; then
+        mkdir -p "$RESET_QUARANTINE_ROOT"
+      else
+        echo "Custom quarantine root must already exist for dry-run: $RESET_QUARANTINE_ROOT" >&2
+        echo "Default quarantine under MSC_DATA_ROOT does not require this." >&2
+        exit 1
+      fi
+    fi
+    container_quarantine="/msc-reset-quarantine"
+    extra_reset_mount=(-v "$RESET_QUARANTINE_ROOT:/msc-reset-quarantine")
+    ;;
+esac
+
+run_reset_helper() {
+  local args=(
+    run --rm --no-deps
+    -e PYTHONPATH=/msc-code
+    -v "$ROOT:/msc-code:ro"
+    -v "$MSC_DATA_ROOT:/msc-data"
+  )
+  if [[ ${#extra_reset_mount[@]} -gt 0 ]]; then
+    args+=("${extra_reset_mount[@]}")
+  fi
+  args+=(
+    master-system
+    python /msc-code/ops/maintenance/reset_ingest_state.py
+    --data-root /msc-data
+    --quarantine-root "$container_quarantine"
+    --stamp "$STAMP"
+  )
+  "${compose[@]}" "${args[@]}" "$@"
+}
 
 if ! $APPLY; then
-  exec python3 "$HELPER" \
-    --data-root "$MSC_DATA_ROOT" \
-    --quarantine-root "$RESET_QUARANTINE_ROOT" \
-    --stamp "$STAMP"
+  exec 3>&1
+  run_reset_helper >&3
+  exit $?
 fi
 
 if [[ "$CONFIRM" != "RESET-INGEST" ]]; then
@@ -64,12 +117,6 @@ if [[ "$CONFIRM" != "RESET-INGEST" ]]; then
   echo "Re-run with: ./reset-ingest.sh --apply --confirm RESET-INGEST" >&2
   exit 2
 fi
-
-command -v docker >/dev/null 2>&1 || { echo "docker is required for apply mode" >&2; exit 1; }
-docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is required" >&2; exit 1; }
-
-PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
-compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
 
 echo "== MSC ingest reset: pre-reset full backup =="
 MSC_ENV_FILE="$ENV_FILE" "$SCRIPT_DIR/backup.sh"
@@ -87,12 +134,7 @@ trap restart_core EXIT
 
 echo
 echo "== Applying scoped ingest reset =="
-python3 "$HELPER" \
-  --data-root "$MSC_DATA_ROOT" \
-  --quarantine-root "$RESET_QUARANTINE_ROOT" \
-  --stamp "$STAMP" \
-  --apply \
-  --confirm RESET-INGEST
+run_reset_helper --apply --confirm RESET-INGEST
 
 # Runtime containers use fixed non-root UIDs.
 chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/data"

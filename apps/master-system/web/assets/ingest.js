@@ -694,6 +694,24 @@
     catch(e){setStatus(`${action} blocked: ${e.message}`);}
   }
 
+  async function repairLearningThorPackage() {
+    if(state.mode!=='live'){setStatus('Package repair requires the live ingest API.');return}
+    if(!confirm('Verify and rebuild the split Learning Thor package from preserved ingest sources? No package state changes are made unless manifest count/path/hash/size verification passes.'))return;
+    setStatus('Verifying preserved Learning Thor manifest, package summary, and raw_project archive…');
+    try{
+      const repaired=await post(API+'/package-repairs/learning-thor',{});
+      const job=repaired.job||{};
+      setStatus('Trusted Learning Thor package rebuilt as '+(job.source_name||job.id||'verified package')+'. Reconciling native projections…');
+      const native=await post('/api/native-ingest/reconcile',{limit:1000});
+      const repairedCount=Number(native.repaired_core_complete||0);
+      const remaining=Number(native.remaining_core_incomplete||0);
+      setStatus('Split-package repair complete · trusted job '+(job.id||'created')+' · native repaired '+repairedCount+' · remaining incomplete '+remaining+'.');
+      await refresh();
+    }catch(e){
+      setStatus('Split-package repair blocked: '+e.message);
+    }
+  }
+
   async function reconcileNative() {
     if(state.mode!=='live'){setStatus('Native reconciliation requires the live Master runtime.');return}
     setStatus('Reconciling every ingest artifact into native Evidence, Learning, Identity, Memory, and registry state…');
@@ -728,6 +746,7 @@
   $('adapter-disable').onclick=()=>disableAdapter();
   $('refresh').onclick=()=>refresh();
   $('reconcile-native').onclick=()=>reconcileNative();
+  $('repair-learning-thor').onclick=()=>repairLearningThorPackage();
   $('preflight').onclick=()=>preflightDrop();
   $('scan').onclick=()=>startAsyncScan(null);
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');

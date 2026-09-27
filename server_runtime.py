@@ -507,52 +507,89 @@ def _capture_ingest_sources_async(route: str, payload: dict) -> None:
 
 
 def learning_sync_ingest(limit: int = 200) -> dict:
-    """Backfill Learning Fabric source provenance from existing ingest jobs over HTTP."""
-    limit = max(1, min(int(limit), 1000))
+    """Backfill Learning Fabric source provenance from paginated ingest inventory."""
+    max_jobs = max(1, min(int(limit), 50000))
     base = cognitive.integrated.INGEST_UPSTREAM
-    status, payload = _json_get(base + "/api/ingest/jobs?limit=" + str(limit), timeout=8.0)
-    if status != 200:
-        return {
-            "ok": False,
-            "error": "ingest_inventory_unavailable",
-            "status": status,
-            "detail": payload,
-        }
-    jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+    page_size = min(500, max_jobs)
+    offset = 0
+    jobs_seen = 0
     registered = 0
     inspected = 0
     errors = []
-    for item in jobs:
-        if not isinstance(item, dict):
-            continue
-        job_id = str(item.get("id") or "")
-        if not job_id:
-            continue
-        detail_status, detail = _json_get(
-            base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+    pages = 0
+    truncated = False
+
+    while jobs_seen < max_jobs:
+        requested = min(page_size, max_jobs - jobs_seen)
+        status, payload = _json_get(
+            base + f"/api/ingest/jobs?limit={requested}&offset={offset}",
             timeout=8.0,
         )
-        if detail_status != 200 or not isinstance(detail.get("job"), dict):
-            errors.append({"job_id": job_id, "status": detail_status})
-            continue
-        inspected += 1
-        registered += _learning_register_job(detail["job"])
+        if status != 200:
+            return {
+                "ok": False,
+                "error": "ingest_inventory_unavailable",
+                "status": status,
+                "detail": payload,
+                "pages_completed": pages,
+                "jobs_seen": jobs_seen,
+                "jobs_inspected": inspected,
+                "sources_registered": registered,
+                "errors": errors,
+            }
+
+        jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+        pagination = payload.get("pagination") if isinstance(payload.get("pagination"), dict) else {}
+        pages += 1
+        if not jobs:
+            break
+
+        for item in jobs:
+            if jobs_seen >= max_jobs:
+                break
+            jobs_seen += 1
+            if not isinstance(item, dict):
+                continue
+            job_id = str(item.get("id") or "")
+            if not job_id:
+                continue
+            detail_status, detail = _json_get(
+                base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+                timeout=8.0,
+            )
+            if detail_status != 200 or not isinstance(detail.get("job"), dict):
+                errors.append({"job_id": job_id, "status": detail_status})
+                continue
+            inspected += 1
+            registered += _learning_register_job(detail["job"])
+
+        offset += len(jobs)
+        has_more = bool(pagination.get("has_more", len(jobs) == requested))
+        if not has_more or len(jobs) < requested:
+            break
+        if jobs_seen >= max_jobs:
+            truncated = True
+            break
+
     return {
         "ok": True,
-        "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
-        "jobs_seen": len(jobs),
+        "schema": "MSC-LEARNING-INGEST-SYNC-1.1",
+        "pages": pages,
+        "jobs_seen": jobs_seen,
         "jobs_inspected": inspected,
         "sources_registered": registered,
+        "truncated_at_job_limit": truncated,
+        "job_limit": max_jobs,
         "errors": errors,
         "authoritative_writes_performed": False,
     }
-
 
 def _learning_bootstrap_sync(
     stop: threading.Event,
     *,
     attempts: int | None = None,
     delay_seconds: float | None = None,
+    job_limit: int | None = None,
 ) -> dict:
     """Reconcile existing ingest provenance into Learning once services are available."""
     enabled = os.environ.get("MSC_LEARNING_BOOTSTRAP_SYNC", "true").strip().lower() in {"1", "true", "yes", "on"}
@@ -563,12 +600,19 @@ def _learning_bootstrap_sync(
         0.01,
         float(delay_seconds if delay_seconds is not None else os.environ.get("MSC_LEARNING_BOOTSTRAP_SYNC_DELAY_SECONDS", "2")),
     )
+    job_limit = max(
+        1,
+        min(
+            int(job_limit if job_limit is not None else os.environ.get("MSC_LEARNING_BOOTSTRAP_SYNC_JOB_LIMIT", "5000")),
+            50000,
+        ),
+    )
     last: dict = {"ok": False, "error": "not_started"}
     for attempt in range(1, attempts + 1):
         if stop.is_set():
             return {"ok": False, "stopped": True, "attempt": attempt - 1, "last": last}
         try:
-            last = learning_sync_ingest(limit=500)
+            last = learning_sync_ingest(limit=job_limit)
         except Exception as exc:
             last = {"ok": False, "error": "bootstrap_sync_exception", "detail": str(exc)}
         if last.get("ok"):

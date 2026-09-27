@@ -12,6 +12,7 @@ on:
   pull_request:
     branches:
       - main
+      - "round-*"
   workflow_dispatch:
 
 permissions:

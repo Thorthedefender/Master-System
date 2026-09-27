@@ -48,14 +48,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         )
         approved.append(artifact_id)
 
-        envelope = next(
-            (
-                item
-                for item in review.ready_for_promotion(limit=500)
-                if item.get("artifact_id") == artifact_id
-            ),
-            None,
-        )
+        envelope = review.promotion_envelope(artifact_id)
         if not envelope:
             blocked.append({"artifact_id": artifact_id, "reason": "promotion_envelope_missing"})
             continue

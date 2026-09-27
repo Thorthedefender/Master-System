@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Master System — Financial Node</title>
+<link rel="stylesheet" href="/assets/master.css">
+<style>
+.fin-hero{display:flex;justify-content:space-between;gap:20px;align-items:flex-end}.fin-hero p{max-width:820px}.fin-metrics{grid-template-columns:repeat(4,1fr)}.fin-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.fin-list{display:grid;gap:8px}.fin-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0a1320}.fin-item strong,.fin-item span,.fin-item small{display:block}.fin-item span,.fin-item small{color:var(--muted)}.fin-money{font-variant-numeric:tabular-nums;font-size:1.2rem}.field{display:grid;gap:5px;margin-top:9px}.field-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}.field input,.field select,.field textarea{width:100%;box-sizing:border-box;background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px}.field label{color:var(--muted);font-size:.78rem}.source{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.75rem}.positive{color:var(--good)}.negative{color:var(--bad)}
+@media(max-width:850px){.fin-hero{display:block}.fin-grid,.field-row{grid-template-columns:1fr}.fin-metrics{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<main class="shell" data-route="/master/financial">
+<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Financial Node · sourced facts · no automatic money movement</small></a><div class="pill" id="status-pill">CONNECTING</div></header>
+<nav class="mainnav"></nav>
+<section class="hero"><div class="fin-hero"><div><span class="label">Owner financial memory</span><h1>Accounts, transactions,<br>balances and obligations.</h1><p>The Financial Node stores money as integer minor units, keeps imported facts linked to source evidence, and preserves corrections through supersession. It does not initiate payments, trades, transfers, or bank actions.</p></div><div class="actions"><button class="btn primary" id="refresh">Refresh</button><a class="btn" href="/master/ingest">Ingest evidence</a></div></div></section>
+
+<section class="section card"><div class="section-head"><div><div class="label">Scope</div><h2>Person financial context</h2></div><select id="person-filter"></select></div><p class="micro">Accounts and obligations are scoped to canonical Human Identity people. Select a person to narrow the view.</p></section>
+
+<section class="grid fin-metrics">
+<div class="card"><div class="label">Accounts</div><div class="value" id="m-accounts">—</div></div>
+<div class="card"><div class="label">Transactions</div><div class="value" id="m-transactions">—</div></div>
+<div class="card"><div class="label">Active obligations</div><div class="value" id="m-obligations">—</div></div>
+<div class="card"><div class="label">Latest balances</div><div class="value" id="m-balances">—</div></div>
+</section>
+
+<section class="section fin-grid">
+<div class="card"><div class="label">Accounts</div><h2>Current account state</h2><div class="fin-list" id="accounts"></div></div>
+<div class="card"><div class="label">Upcoming / recurring</div><h2>Bills & subscriptions</h2><div class="fin-list" id="obligations"></div></div>
+</section>
+
+<section class="section card"><div class="label">Transaction ledger</div><h2>Sourced financial facts</h2><div class="fin-list" id="transactions"></div></section>
+
+<section class="section fin-grid">
+<div class="card"><div class="label">Manual account</div><h2>Add an account</h2><div class="field"><label>Person</label><select id="account-person"></select></div><div class="field-row"><div class="field"><label>Name</label><input id="account-name" placeholder="Primary Checking"></div><div class="field"><label>Type</label><select id="account-type"><option>checking</option><option>savings</option><option>cash</option><option>credit_card</option><option>loan</option><option>investment</option><option>retirement</option><option>asset</option><option>liability</option><option>other</option></select></div></div><div class="field"><label>Currency</label><input id="account-currency" value="USD" maxlength="3"></div><div class="actions section"><button class="btn primary" id="account-add">Create account</button></div><div class="notice" id="account-result">Ready.</div></div>
+<div class="card"><div class="label">Manual transaction</div><h2>Record a sourced transaction</h2><div class="field"><label>Account</label><select id="txn-account"></select></div><div class="field-row"><div class="field"><label>Amount · minor units</label><input id="txn-amount" type="number" step="1" placeholder="-4287"></div><div class="field"><label>Type</label><select id="txn-type"><option>purchase</option><option>income</option><option>transfer</option><option>fee</option><option>interest</option><option>refund</option><option>payment</option><option>withdrawal</option><option>deposit</option><option>adjustment</option><option>other</option></select></div></div><div class="field"><label>Description</label><input id="txn-description" placeholder="What happened?"></div><div class="field-row"><div class="field"><label>Occurred at</label><input id="txn-date" type="datetime-local"></div><div class="field"><label>Currency</label><input id="txn-currency" value="USD" maxlength="3"></div></div><div class="actions section"><button class="btn primary" id="txn-add">Record transaction</button></div><div class="notice" id="txn-result">Manual entries still receive explicit provenance.</div></div>
+</section>
+
+<section class="section"><div class="notice"><b>Financial safety boundary:</b> this node records and reconciles sourced financial facts. Automatic payments, transfers, trades, account linking, credential storage, and financial-provider actions are not enabled by this surface.</div></section>
+<footer><span id="message">Loading Financial Node…</span> · integer minor units · source-linked · corrections preserve history</footer>
+</main>
+<script src="/assets/financial.js"></script>
+</body>
+</html>

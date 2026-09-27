@@ -943,6 +943,66 @@ class HumanIdentityStore:
             if str(row["source_ref"] or "").strip()
         ]
 
+    def mention_inventory(
+        self,
+        *,
+        status: str | None = None,
+        source_kind: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        clauses: list[str] = []
+        args: list[Any] = []
+        if status:
+            value = str(status).strip().lower()
+            if value not in MENTION_STATUSES:
+                raise ValueError("unsupported person mention status")
+            clauses.append("status=?")
+            args.append(value)
+        if source_kind:
+            value = str(source_kind).strip().lower()
+            if not value:
+                raise ValueError("source_kind is required when supplied")
+            clauses.append("source_kind=?")
+            args.append(value)
+        where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM person_mentions" + where,
+                    tuple(args),
+                ).fetchone()[0]
+            )
+            rows = c.execute(
+                """
+                SELECT * FROM person_mentions
+                """
+                + where
+                + """
+                ORDER BY
+                    CASE status WHEN 'unresolved' THEN 0 ELSE 1 END,
+                    updated_at DESC,mention_id DESC
+                LIMIT ? OFFSET ?
+                """,
+                (*args, limit, offset),
+            ).fetchall()
+        items = [self._mention_row(row) or {} for row in rows]
+        next_offset = offset + len(items)
+        return {
+            "ok": True,
+            "schema": "MSC-HUMAN-IDENTITY-MENTION-INVENTORY-1.0",
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "mentions": items,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+            "status": str(status or "").strip().lower() or None,
+            "source_kind": str(source_kind or "").strip().lower() or None,
+        }
+
     def list_mentions(
         self,
         *,
@@ -1392,7 +1452,13 @@ class HumanIdentityStore:
                 "ingest_unresolved_mentions": ingest_unresolved_mentions,
             },
             "people": people,
-            "mentions": self.list_mentions(limit=5000),
+            "mentions": self.list_mentions(limit=100),
+            "mentions_window": {
+                "returned": min(100, mentions),
+                "total": mentions,
+                "complete": mentions <= 100,
+                "inventory_api": "/api/identity/mentions",
+            },
             "evidence_classes": sorted(EVIDENCE_CLASSES),
             "review_states": sorted(REVIEW_STATES),
             "relationship_roles": sorted(RELATIONSHIP_ROLES),

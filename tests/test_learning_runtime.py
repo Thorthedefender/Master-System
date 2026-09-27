@@ -89,6 +89,25 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
 
+    def test_folder_batch_finalize_is_captured_into_learning(self):
+        self.assertTrue(server_runtime._learning_capture_route("/api/ingest/upload"))
+        self.assertTrue(server_runtime._learning_capture_route("/api/ingest/scan"))
+        self.assertTrue(
+            server_runtime._learning_capture_route(
+                "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/finalize"
+            )
+        )
+        self.assertFalse(
+            server_runtime._learning_capture_route(
+                "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/start"
+            )
+        )
+        self.assertFalse(
+            server_runtime._learning_capture_route(
+                "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/abort"
+            )
+        )
+
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {
             "id": "ing-example",

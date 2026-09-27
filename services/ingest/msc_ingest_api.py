@@ -272,30 +272,6 @@ class Handler(runtime.Handler):
             self._send(HTTPStatus.OK, routing_snapshot(runtime.STORE, limit=limit))
             return
 
-        if path == "/api/ingest/reanalyze":
-            try:
-                body = runtime._json_body(self)
-                result = _reanalyze_batch(
-                    job_id=str(body.get("job_id") or "").strip() or None,
-                    limit=int(body.get("limit", 1000)),
-                )
-                self._send(HTTPStatus.OK, result)
-            except KeyError:
-                self._send(
-                    HTTPStatus.NOT_FOUND,
-                    {"ok": False, "error": "job_not_found"},
-                )
-            except (TypeError, ValueError) as exc:
-                self._send(
-                    HTTPStatus.BAD_REQUEST,
-                    {
-                        "ok": False,
-                        "error": "reanalyze_request_rejected",
-                        "detail": str(exc),
-                    },
-                )
-            return
-
         if path == "/api/ingest/adapters":
             self._send(
                 HTTPStatus.OK,
@@ -574,6 +550,30 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path == "/api/ingest/reanalyze":
+            try:
+                body = runtime._json_body(self)
+                result = _reanalyze_batch(
+                    job_id=str(body.get("job_id") or "").strip() or None,
+                    limit=int(body.get("limit", 1000)),
+                )
+                self._send(HTTPStatus.OK, result)
+            except KeyError:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "job_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "reanalyze_request_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
 
         if path == "/api/ingest/adapters":
             try:

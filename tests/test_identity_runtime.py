@@ -42,6 +42,76 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         conn.close()
         return response.status, payload
 
+    def test_alias_and_ingest_mention_resolution_api(self):
+        status, created = self.request("POST", "/api/identity/people", {
+            "person_id": "person-els-api",
+            "display_name": "Elizabeth API",
+            "relationship_role": "household_member",
+        })
+        self.assertEqual(status, 201)
+
+        status, alias = self.request(
+            "POST",
+            "/api/identity/people/person-els-api/aliases",
+            {"alias": "Els", "source": "owner_declared"},
+        )
+        self.assertEqual(status, 201)
+        self.assertEqual(alias["alias"]["alias"], "Els")
+
+        resolved = server_runtime.IDENTITY_STORE.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-api-conversation",
+            relationship_role="participant",
+            confidence=0.99,
+            provenance={"relative_path": "conversation.png"},
+        )
+        self.assertEqual(resolved["status"], "resolved")
+        self.assertEqual(resolved["resolved_person_id"], "person-els-api")
+
+        unknown = server_runtime.IDENTITY_STORE.register_mention(
+            "Unknown Historical Person",
+            source_kind="ingest_artifact",
+            source_ref="art-api-conversation",
+            relationship_role="mentioned",
+            confidence=0.7,
+        )
+        self.assertEqual(unknown["status"], "unresolved")
+
+        status, state = self.request("GET", "/api/identity/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(state["summary"]["people"], 1)
+        self.assertEqual(state["summary"]["mentions"], 2)
+        self.assertEqual(state["summary"]["unresolved_mentions"], 1)
+
+        status, second = self.request("POST", "/api/identity/people", {
+            "person_id": "person-history-api",
+            "display_name": "Historical Person",
+            "relationship_role": "household_member",
+        })
+        self.assertEqual(status, 201)
+
+        status, mention = self.request(
+            "POST",
+            f"/api/identity/mentions/{unknown['mention_id']}/resolve",
+            {
+                "person_id": "person-history-api",
+                "actor": "owner-admin",
+                "note": "owner resolved from source context",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(mention["mention"]["status"], "resolved")
+        self.assertEqual(
+            mention["mention"]["resolved_person_id"],
+            "person-history-api",
+        )
+
+        status, final_state = self.request("GET", "/api/identity/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(final_state["summary"]["unresolved_mentions"], 0)
+        self.assertEqual(final_state["summary"]["people"], 2)
+
     def test_identity_http_lifecycle(self):
         status, created = self.request("POST", "/api/identity/people", {
             "person_id": "person-api-example",

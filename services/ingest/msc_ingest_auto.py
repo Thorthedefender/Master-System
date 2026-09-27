@@ -83,6 +83,30 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
             blocked.append({"artifact_id": artifact_id, "reason": str(result.get("error") or "delivery_failed")})
 
     store.reconcile_job(job_id)
+    if approved:
+        if blocked and delivered:
+            handoff_status = "PARTIAL"
+        elif blocked:
+            handoff_status = "BLOCKED"
+        elif len(delivered) == len(approved):
+            handoff_status = "DELIVERED"
+        else:
+            handoff_status = "APPROVED_NOT_DELIVERED"
+    else:
+        handoff_status = "NO_AUTO_STAGE"
+
+    handoff = {
+        "status": handoff_status,
+        "auto_approved_count": len(approved),
+        "delivered_count": len(delivered),
+        "blocked_count": len(blocked),
+        "skipped_count": len(skipped),
+        "blocked_examples": blocked[:100],
+    }
+    store.patch_job_summary(
+        job_id,
+        {"handoff": handoff},
+    )
     store.event(
         job_id=job_id,
         event_type="JOB_AUTO_RESOLUTION_COMPLETED",
@@ -91,6 +115,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
             "delivered": delivered,
             "blocked": blocked,
             "skipped": skipped,
+            "handoff": handoff,
             "policy": "AUTO_STAGE only; REVIEW_REQUIRED and QUARANTINE remain owner-gated",
         },
     )
@@ -100,4 +125,5 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         "delivered": delivered,
         "blocked": blocked,
         "skipped": skipped,
+        "handoff": handoff,
     }

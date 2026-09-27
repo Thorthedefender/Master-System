@@ -16,6 +16,7 @@
       "POST /api/calendar/events",
       "POST /api/calendar/candidates",
       "POST /api/calendar/candidates/<id>/review",
+      "POST /api/calendar/ingest-candidates/<id>/review",
       "POST /api/calendar/events/<id>/reminders",
       "POST /api/calendar/events/<id>/dependencies"
     ]

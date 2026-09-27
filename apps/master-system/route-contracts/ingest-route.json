@@ -80,6 +80,13 @@
     },
     "native_projection_api": "/api/native-ingest/projections",
     "acceptance_api": "/api/native-ingest/acceptance",
+    "native_domain_candidate_review_apis": {
+      "financial": "POST /api/financial/ingest-candidates/<id>/review",
+      "medical": "POST /api/medical/ingest-candidates/<id>/review",
+      "calendar": "POST /api/calendar/ingest-candidates/<id>/review",
+      "relational": "POST /api/relational/ingest-candidates/<id>/review"
+    },
+    "approved_learning_reconcile_paging": true,
     "native_projection_store": "services/ingest/msc_ingest_projection_store.py",
     "content_analysis": "services/ingest/msc_ingest_content_analysis.py",
     "system_registry": "services/system/msc_system_registry.py",

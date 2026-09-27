@@ -1146,6 +1146,91 @@ _NATIVE_DOMAIN_CANDIDATE_STORES = {
 }
 
 
+def _native_candidate_projection_status(candidate_status: str) -> str:
+    return {
+        "pending": "candidate_ready_for_owner_review",
+        "approved": "candidate_approved",
+        "rejected": "candidate_rejected",
+        "outdated": "outdated",
+    }.get(str(candidate_status or "").strip().lower(), "candidate_unknown")
+
+
+def _record_native_candidate_projection(
+    domain: str,
+    candidate: dict,
+    *,
+    current_fingerprint: str | None = None,
+) -> dict:
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    destination = str(domain or "").strip().lower() + "_candidate"
+    if not artifact_id or destination == "_candidate":
+        raise ValueError("native candidate projection requires domain and artifact_id")
+
+    prior = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+    existing = next(
+        (
+            item for item in (prior.get("projections") or [])
+            if str(item.get("destination") or "") == destination
+        ),
+        None,
+    )
+    fingerprint = (
+        str(current_fingerprint or "").strip()
+        or str((existing or {}).get("fingerprint") or "").strip()
+        or (destination + ":" + artifact_id)
+    )
+    candidate_status = str(candidate.get("status") or "").strip().lower()
+    projection_status = _native_candidate_projection_status(candidate_status)
+    return INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        destination,
+        projection_status,
+        fingerprint=fingerprint,
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "candidate_status": candidate_status,
+            "person_id": candidate.get("person_id"),
+            "owner_review_required": candidate_status == "pending",
+            "authoritative_domain_write_performed": False,
+        },
+    )
+
+
+def _review_native_domain_ingest_candidate(
+    domain: str,
+    candidate_id: str,
+    action: str,
+    *,
+    reviewer: str,
+    note: str = "",
+) -> dict:
+    domain = str(domain or "").strip().lower()
+    store = _NATIVE_DOMAIN_CANDIDATE_STORES.get(domain)
+    if store is None:
+        raise ValueError("unsupported native ingest candidate domain")
+    normalized_action = {
+        "approve": "approved",
+        "approved": "approved",
+        "reject": "rejected",
+        "rejected": "rejected",
+        "outdate": "outdated",
+        "outdated": "outdated",
+    }.get(str(action or "").strip().lower())
+    if normalized_action is None:
+        raise ValueError("unsupported ingest candidate review action")
+    candidate = store.review_ingest_candidate(
+        candidate_id,
+        normalized_action,
+        reviewer=reviewer,
+        note=note,
+    )
+    _record_native_candidate_projection(
+        domain,
+        candidate,
+    )
+    return candidate
+
+
 def _project_native_domain_candidate(
     job: dict,
     artifact: dict,
@@ -1167,12 +1252,14 @@ def _project_native_domain_candidate(
     for candidate_domain, candidate_store in _NATIVE_DOMAIN_CANDIDATE_STORES.items():
         if candidate_domain == domain and ingest_status not in {"REJECTED", "SUPERSEDED"}:
             continue
-        retired = candidate_store.set_ingest_candidate_status(
+        retired = candidate_store.retire_ingest_candidate(
             artifact_id,
             (
                 "rejected"
                 if ingest_status == "REJECTED"
-                else "outdated"
+                else "superseded"
+                if ingest_status == "SUPERSEDED"
+                else "rerouted"
             ),
             reviewer="ingest",
             note=(
@@ -1211,9 +1298,9 @@ def _project_native_domain_candidate(
 
     destination = domain + "_candidate"
     if ingest_status in {"REJECTED", "SUPERSEDED"}:
-        candidate = store.set_ingest_candidate_status(
+        candidate = store.retire_ingest_candidate(
             artifact_id,
-            "rejected" if ingest_status == "REJECTED" else "outdated",
+            "rejected" if ingest_status == "REJECTED" else "superseded",
             reviewer="ingest",
             note=(
                 "source artifact rejected"
@@ -1276,17 +1363,10 @@ def _project_native_domain_candidate(
         confidence=float(artifact.get("confidence") or 0.5),
         payload=payload,
     )
-    INGEST_PROJECTION_STORE.record_projection(
-        artifact_id,
-        destination,
-        "candidate_ready_for_owner_review",
-        fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
-        detail={
-            "candidate_id": candidate.get("candidate_id"),
-            "person_id": canonical_primary_person_id,
-            "owner_review_required": True,
-            "authoritative_domain_write_performed": False,
-        },
+    _record_native_candidate_projection(
+        domain,
+        candidate,
+        current_fingerprint=projection_fingerprint or None,
     )
     return candidate
 
@@ -2299,21 +2379,30 @@ def archive_materialized_learning_source(
     source_id = str(source_id or "").strip()
     if not source_id:
         return {"ok": True, "observations_seen": 0, "archived": 0}
-    rows = LEARNING_STORE.list_observations(
-        source_id=source_id,
-        limit=10000,
-    )
+    offset = 0
+    page_size = 1000
     archived = 0
-    for observation in rows:
-        result = archive_materialized_learning_observation(
-            observation.get("observation_id"),
-            reason=reason,
+    while True:
+        rows = LEARNING_STORE.list_observations(
+            source_id=source_id,
+            limit=page_size,
+            offset=offset,
         )
-        archived += int(result.get("archived") or 0)
+        if not rows:
+            break
+        for observation in rows:
+            result = archive_materialized_learning_observation(
+                observation.get("observation_id"),
+                reason=reason,
+            )
+            archived += int(result.get("archived") or 0)
+        offset += len(rows)
+        if len(rows) < page_size:
+            break
     return {
         "ok": True,
         "source_id": source_id,
-        "observations_seen": len(rows),
+        "observations_seen": offset,
         "archived": archived,
         "reason": str(reason or "")[:300],
     }
@@ -2439,32 +2528,60 @@ def materialize_approved_learning_observation(
     }
 
 
-def materialize_approved_learning(limit: int = 10000) -> dict:
-    rows = LEARNING_STORE.list_observations(
-        review_state="approved",
-        source_kind="ingest_artifact",
-        limit=limit,
-    )
+def materialize_approved_learning(limit: int = 0) -> dict:
+    requested_limit = int(limit)
+    if requested_limit < 0:
+        raise ValueError("limit must be zero or greater")
+    remaining = requested_limit if requested_limit > 0 else None
+    page_size = 1000
+    offset = 0
     materialized = 0
     deduplicated = 0
     errors = []
-    for observation in rows:
-        try:
-            result = materialize_approved_learning_observation(observation)
-            if result.get("materialized"):
-                materialized += 1
-            if result.get("deduplicated"):
-                deduplicated += 1
-        except Exception as exc:
-            errors.append(
-                {
-                    "observation_id": observation.get("observation_id"),
-                    "error": str(exc),
-                }
-            )
+    inventory_complete = False
+
+    while remaining is None or remaining > 0:
+        request_limit = (
+            page_size
+            if remaining is None
+            else min(page_size, remaining)
+        )
+        rows = LEARNING_STORE.list_observations(
+            review_state="approved",
+            source_kind="ingest_artifact",
+            limit=request_limit,
+            offset=offset,
+        )
+        if not rows:
+            inventory_complete = True
+            break
+        for observation in rows:
+            try:
+                result = materialize_approved_learning_observation(observation)
+                if result.get("materialized"):
+                    materialized += 1
+                if result.get("deduplicated"):
+                    deduplicated += 1
+            except Exception as exc:
+                errors.append(
+                    {
+                        "observation_id": observation.get("observation_id"),
+                        "error": str(exc),
+                    }
+                )
+        offset += len(rows)
+        if remaining is not None:
+            remaining -= len(rows)
+        if len(rows) < request_limit:
+            inventory_complete = True
+            break
+
     return {
         "ok": not bool(errors),
-        "observations_seen": len(rows),
+        "requested_limit": requested_limit,
+        "unbounded": requested_limit == 0,
+        "inventory_complete": inventory_complete,
+        "observations_seen": offset,
         "materialized": materialized,
         "deduplicated": deduplicated,
         "errors": errors,
@@ -2613,7 +2730,7 @@ def native_ingest_reconcile(limit: int = 0) -> dict:
     """Idempotently repair native ingest projections and report residual gaps."""
     before = INGEST_PROJECTION_STORE.state(limit=1)
     result = learning_sync_ingest(limit)
-    approved_materialization = materialize_approved_learning(limit=10000)
+    approved_materialization = materialize_approved_learning(limit=0)
     after = INGEST_PROJECTION_STORE.state(limit=1)
     before_summary = (
         before.get("summary") if isinstance(before.get("summary"), dict) else {}
@@ -3399,6 +3516,20 @@ class H(cognitive.H):
             return self._medical_denied()
         try:
             body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            ingest_prefix = "/api/medical/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "medical_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "medical",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
             if route == "/api/medical/events":
                 self._require_identity_person(body.get("person_id"))
                 event = MEDICAL_STORE.add_event(
@@ -3409,7 +3540,7 @@ class H(cognitive.H):
                     event_at=body.get("event_at"),
                     source_kind=body.get("source_kind") or "manual",
                     source_ref=body.get("source_ref"),
-                    provider=provider,
+                    provider=body.get("provider"),
                     confidence=float(body.get("confidence", 1.0)),
                     status=body.get("status") or "active",
                     supersedes_id=body.get("supersedes_id"),
@@ -3481,6 +3612,20 @@ class H(cognitive.H):
         try:
             body = self._body_json()
             actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+
+            ingest_prefix = "/api/relational/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "relational_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "relational",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
 
             if route == "/api/relational/runtime/run":
                 item = RELATIONAL_RUNTIME.cold_start(
@@ -4024,6 +4169,19 @@ class H(cognitive.H):
         try:
             body = self._body_json()
             actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            ingest_prefix = "/api/calendar/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "calendar",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
             if route == "/api/calendar/calendars":
                 person_id = str(body.get("person_id") or "").strip()
                 self._require_identity_person(person_id)
@@ -4144,6 +4302,19 @@ class H(cognitive.H):
         try:
             body = self._body_json()
             actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            ingest_prefix = "/api/financial/ingest-candidates/"
+            if route.startswith(ingest_prefix) and route.endswith("/review"):
+                candidate_id = route[len(ingest_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "financial_route_not_found"})
+                item = _review_native_domain_ingest_candidate(
+                    "financial",
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
             if route == "/api/financial/institutions":
                 item = FINANCIAL_STORE.create_institution(
                     body.get("name"),

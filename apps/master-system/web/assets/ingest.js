@@ -282,7 +282,11 @@
     $('adapter-id').value=item?.adapter_id||'';
     $('adapter-id').disabled=Boolean(item);
     $('adapter-title').value=item?.title||'';
-    $('adapter-endpoint').value=item?.endpoint||'';
+    const inheritedEndpoint=item?.endpoint_source==='environment';
+    $('adapter-endpoint').value=inheritedEndpoint?'':(item?.endpoint||'');
+    $('adapter-endpoint').placeholder=inheritedEndpoint&&item?.endpoint
+      ? 'Inherited from environment · '+item.endpoint
+      : 'https://destination.example/api/import';
     $('adapter-domains').value=(item?.domains||[]).join(', ');
     $('adapter-routes').value=(item?.route_prefixes||[]).join(', ');
     $('adapter-description').value=item?.description||'';

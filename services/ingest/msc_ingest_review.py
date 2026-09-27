@@ -86,6 +86,15 @@ def artifact_type_for_domain(domain: str, fallback: str) -> str:
     return str(fallback or "unknown_artifact")
 
 
+def route_is_explicitly_unassigned(route: Optional[str]) -> bool:
+    parts = [
+        part.strip().lower()
+        for part in str(route or "").replace("\\", "/").split("/")
+        if part.strip()
+    ]
+    return bool(parts) and parts[-1] == "unassigned"
+
+
 def normalize_route(value: str) -> str:
     raw = str(value or "").strip().replace("\\", "/")
     if not raw:
@@ -200,11 +209,14 @@ class IngestReview:
         artifact["effective_route"] = (
             latest.get("route") if latest and latest.get("route") else artifact["proposed_route"]
         )
-        artifact["effective_person_ref"] = (
-            (latest.get("person_ref") if latest else None)
-            or artifact.get("person_ref")
-            or self._primary_person(people)
-        )
+        if latest and route_is_explicitly_unassigned(latest.get("route")):
+            artifact["effective_person_ref"] = latest.get("person_ref")
+        else:
+            artifact["effective_person_ref"] = (
+                (latest.get("person_ref") if latest else None)
+                or artifact.get("person_ref")
+                or self._primary_person(people)
+            )
         artifact["effective_domain"] = effective_domain_for_route(
             artifact["effective_route"],
             str(artifact.get("domain") or "unclassified"),
@@ -296,11 +308,14 @@ class IngestReview:
                 else artifact["proposed_route"]
             )
             current_people = self.store.artifact_people(artifact_id)
-            current_person = (
-                (latest.get("person_ref") if latest else None)
-                or artifact.get("person_ref")
-                or self._primary_person(current_people)
-            )
+            if latest and route_is_explicitly_unassigned(latest.get("route")):
+                current_person = latest.get("person_ref")
+            else:
+                current_person = (
+                    (latest.get("person_ref") if latest else None)
+                    or artifact.get("person_ref")
+                    or self._primary_person(current_people)
+                )
 
             if artifact["status"] == "REJECTED":
                 raise ValueError("rejected artifacts are terminal; re-ingest to reconsider")

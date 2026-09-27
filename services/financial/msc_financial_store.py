@@ -51,7 +51,9 @@ def _minor(value: Any, name: str = "amount_minor") -> int:
     except (TypeError, ValueError):
         raise ValueError(f"{name} must be an integer minor-unit amount")
     if isinstance(value, float) and value != amount:
-        raise ValueError(f"{name} must not use floating point fractions")
+        raise ValueError(
+            f"{name} must be an integer minor-unit amount; floating point fractions are not allowed"
+        )
     return amount
 
 

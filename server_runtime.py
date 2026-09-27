@@ -474,32 +474,70 @@ def _learning_register_job(job: dict, *, stats: dict[str, int] | None = None) ->
         registered += 1
     return registered
 
+def _capture_ingest_sources(route: str, payload: dict) -> int:
+    """Project completed ingest responses into Learning source provenance."""
+    registered = 0
+    route = str(route or "").rstrip("/") or "/"
+
+    if route == "/api/ingest/upload" or (
+        route.startswith("/api/ingest/folder-batches/")
+        and route.endswith("/finalize")
+    ):
+        job = payload.get("job")
+        if isinstance(job, dict):
+            registered += _learning_register_job(job)
+        return registered
+
+    processed = None
+    if route == "/api/ingest/scan":
+        processed = payload.get("processed")
+    elif route.startswith("/api/ingest/scan-tasks/"):
+        task = payload.get("task") if isinstance(payload.get("task"), dict) else {}
+        if str(task.get("status") or "").lower() != "completed":
+            return registered
+        result = task.get("result") if isinstance(task.get("result"), dict) else {}
+        processed = result.get("processed")
+
+    if isinstance(processed, list):
+        for item in processed:
+            if not isinstance(item, dict):
+                continue
+            job_id = str(item.get("job_id") or "")
+            if not job_id:
+                continue
+            status, detail = _json_get(
+                cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+                timeout=6.0,
+            )
+            if status == 200 and isinstance(detail.get("job"), dict):
+                registered += _learning_register_job(detail["job"])
+    return registered
+
+
 def _capture_ingest_sources_async(route: str, payload: dict) -> None:
     def worker() -> None:
         try:
-            if route == "/api/ingest/upload":
-                job = payload.get("job")
-                if isinstance(job, dict):
-                    _learning_register_job(job)
-                return
-            if route == "/api/ingest/scan":
-                for item in payload.get("processed") or []:
-                    if not isinstance(item, dict):
-                        continue
-                    job_id = str(item.get("job_id") or "")
-                    if not job_id:
-                        continue
-                    status, detail = _json_get(
-                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
-                        timeout=6.0,
-                    )
-                    if status == 200 and isinstance(detail.get("job"), dict):
-                        _learning_register_job(detail["job"])
+            _capture_ingest_sources(route, payload)
         except Exception as exc:
             print(f"[learning-fabric] ingest source capture failed: {exc}", flush=True)
 
     threading.Thread(target=worker, name="msc-learning-ingest-capture", daemon=True).start()
 
+
+def _ingest_response_may_complete_sources(method: str, route: str) -> bool:
+    route = str(route or "").rstrip("/") or "/"
+    method = str(method or "").upper()
+    if method == "POST":
+        return (
+            route in {"/api/ingest/upload", "/api/ingest/scan"}
+            or (
+                route.startswith("/api/ingest/folder-batches/")
+                and route.endswith("/finalize")
+            )
+        )
+    if method == "GET":
+        return route.startswith("/api/ingest/scan-tasks/")
+    return False
 
 def learning_sync_ingest(limit: int = 200) -> dict:
     """Backfill Learning Fabric source provenance from existing ingest jobs over HTTP."""
@@ -1265,9 +1303,9 @@ class H(cognitive.H):
 
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
         self._maybe_notify_proxy_response(status, content_type, raw)
-        if self.command == "POST" and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
+        if 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
             route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-            if route in {"/api/ingest/upload", "/api/ingest/scan"}:
+            if _ingest_response_may_complete_sources(self.command, route):
                 try:
                     payload = json.loads(raw.decode("utf-8"))
                     if isinstance(payload, dict):

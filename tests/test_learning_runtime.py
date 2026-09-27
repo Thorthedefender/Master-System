@@ -109,6 +109,25 @@ class LearningRuntimeApiTests(unittest.TestCase):
         })
         self.assertEqual(status, 200)
         self.assertEqual(reviewed["observation"]["review_state"], "approved")
+        self.assertTrue(reviewed["materialization"]["materialized"])
+        self.assertEqual(
+            reviewed["materialization"]["memory"]["kind"],
+            "semantic",
+        )
+        recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
+            query="continuity candidate",
+            kinds=["semantic"],
+            touch=False,
+        )
+        self.assertEqual(recalled["count"], 1)
+        self.assertEqual(
+            recalled["items"][0]["source_kind"],
+            "learning_observation",
+        )
+        self.assertEqual(
+            recalled["items"][0]["source_ref"],
+            observation_id,
+        )
 
         status, context = self.request("GET", "/api/learning/context?person_id=person-runtime")
         self.assertEqual(status, 200)
@@ -705,6 +724,82 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 {"task": {"status": "running"}}
             ),
             0,
+        )
+
+    def test_isolated_ingest_projection_continues_after_middle_artifact_failure(self):
+        job = {
+            "id": "ing-isolated-failure",
+            "artifacts": [
+                {"id": "art-first", "relative_path": "first.md"},
+                {"id": "art-bad", "relative_path": "bad.md"},
+                {"id": "art-last", "relative_path": "last.md"},
+            ],
+        }
+        original = server_runtime._learning_register_job
+        attempted = []
+
+        def fake_register(single_job):
+            artifact = single_job["artifacts"][0]
+            attempted.append(artifact["id"])
+            if artifact["id"] == "art-bad":
+                raise ValueError("synthetic projection failure")
+            return 1
+
+        server_runtime._learning_register_job = fake_register
+        try:
+            result = server_runtime._learning_register_job_isolated(job)
+        finally:
+            server_runtime._learning_register_job = original
+
+        self.assertEqual(
+            attempted,
+            ["art-first", "art-bad", "art-last"],
+        )
+        self.assertEqual(result["attempted"], 3)
+        self.assertEqual(result["registered"], 2)
+        self.assertEqual(len(result["errors"]), 1)
+        self.assertEqual(result["errors"][0]["artifact_id"], "art-bad")
+
+    def test_approved_ingest_learning_backfill_is_idempotent(self):
+        source = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-approved-backfill",
+            modality="text",
+            content_sha256="a" * 64,
+            metadata={
+                "relative_path": "raw_project/approved.md",
+                "domain": "knowledge",
+            },
+        )
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=source["source_id"],
+            feature_type="artifact.document_text",
+            value={
+                "relative_path": "raw_project/approved.md",
+                "text": "Approved knowledge should become semantic Memory.",
+            },
+            confidence=0.98,
+            derivation_type="extracted",
+            extractor="test",
+            review_state="approved",
+        )
+
+        first = server_runtime.materialize_approved_learning(limit=100)
+        second = server_runtime.materialize_approved_learning(limit=100)
+        self.assertEqual(first["materialized"], 1)
+        self.assertEqual(second["materialized"], 1)
+        self.assertEqual(second["deduplicated"], 1)
+
+        rows = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation["observation_id"]],
+            kind="semantic",
+            limit=10,
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertIn(
+            "Approved knowledge should become semantic Memory.",
+            rows[0]["content"],
         )
 
     def test_completed_async_scan_task_projects_processed_jobs(self):

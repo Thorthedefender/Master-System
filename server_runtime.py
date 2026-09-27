@@ -446,6 +446,7 @@ def _ingest_artifact_inventory(
     projectable_ids: set[str] = set()
     review_ids: set[str] = set()
     retired_ids: set[str] = set()
+    state_aware = False
     offset = 0
     total: int | None = None
     last_status = 0
@@ -512,6 +513,7 @@ def _ingest_artifact_inventory(
         page_artifacts = payload.get("artifacts")
         state_aware_page = isinstance(page_artifacts, list)
         if state_aware_page:
+            state_aware = True
             for item in page_artifacts:
                 if not isinstance(item, dict):
                     continue
@@ -541,8 +543,7 @@ def _ingest_artifact_inventory(
                 "projectable_artifact_ids": sorted(projectable_ids),
                 "review_artifact_ids": sorted(review_ids),
                 "retired_artifact_ids": sorted(retired_ids),
-                "state_aware": len(projectable_ids | review_ids | retired_ids) > 0
-                    or int(total or 0) == 0,
+                "state_aware": state_aware,
                 "error": None if complete else "inventory_count_mismatch",
             }
         try:
@@ -569,8 +570,7 @@ def _ingest_artifact_inventory(
         "projectable_artifact_ids": sorted(projectable_ids),
         "review_artifact_ids": sorted(review_ids),
         "retired_artifact_ids": sorted(retired_ids),
-        "state_aware": len(projectable_ids | review_ids | retired_ids) > 0
-            or int(total or 0) == 0,
+        "state_aware": state_aware,
         "error": "inventory_page_limit_exceeded",
     }
 
@@ -2678,8 +2678,17 @@ def _learning_register_job_isolated(job: dict) -> dict:
                             "detail": workflow_sync,
                         }
                     )
+                projectable = (
+                    str(artifact.get("status") or "").strip().upper() == "APPROVED"
+                    or (
+                        str(artifact.get("status") or "").strip().upper() == "STAGED"
+                        and str(artifact.get("disposition") or "").strip().upper()
+                        == "AUTO_STAGE"
+                    )
+                )
                 if (
-                    not ledger.get("core_projection_complete")
+                    projectable
+                    and not ledger.get("core_projection_complete")
                     and not ledger.get("retired")
                 ):
                     status = ledger.get("core_projection_status") or {}

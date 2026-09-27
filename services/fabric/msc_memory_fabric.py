@@ -12,6 +12,7 @@ signals through the supplied cognitive fabric store.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import re
@@ -43,6 +44,22 @@ _KIND_FABRIC = {
     "provenance": "provenance",
 }
 _TOKEN_RE = re.compile(r"[a-z0-9][a-z0-9_-]{1,63}", re.I)
+_BACKUP_LABEL_RE = re.compile(r"[^a-z0-9._-]+", re.I)
+
+
+def _content_sha256(content: str) -> str:
+    return hashlib.sha256(str(content).encode("utf-8")).hexdigest()
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _now() -> str:
@@ -88,6 +105,7 @@ class MemoryFabricStore:
                     kind TEXT NOT NULL,
                     subject TEXT NOT NULL,
                     content TEXT NOT NULL,
+                    content_sha256 TEXT,
                     tags_json TEXT NOT NULL,
                     importance REAL NOT NULL,
                     confidence REAL NOT NULL,
@@ -138,6 +156,24 @@ class MemoryFabricStore:
                 );
                 """
             )
+            columns = {
+                str(row["name"])
+                for row in con.execute("PRAGMA table_info(memories)").fetchall()
+            }
+            if "content_sha256" not in columns:
+                con.execute("ALTER TABLE memories ADD COLUMN content_sha256 TEXT")
+            rows = con.execute(
+                """
+                SELECT memory_id,content
+                FROM memories
+                WHERE content_sha256 IS NULL OR length(content_sha256)<>64
+                """
+            ).fetchall()
+            for row in rows:
+                con.execute(
+                    "UPDATE memories SET content_sha256=? WHERE memory_id=?",
+                    (_content_sha256(row["content"]), row["memory_id"]),
+                )
 
     def _emit(self, event_type: str, memory_id: str | None, payload: dict[str, Any] | None = None) -> str:
         event_id = str(uuid.uuid4())
@@ -165,6 +201,7 @@ class MemoryFabricStore:
             "kind": row["kind"],
             "subject": row["subject"],
             "content": row["content"],
+            "content_sha256": row["content_sha256"],
             "tags": json.loads(row["tags_json"] or "[]"),
             "importance": float(row["importance"]),
             "confidence": float(row["confidence"]),
@@ -211,15 +248,16 @@ class MemoryFabricStore:
         confidence = _clamp(confidence)
         salience = _clamp(salience if salience is not None else max(0.25, (importance + confidence) / 2.0))
         memory_id = str(uuid.uuid4())
+        content_sha256 = _content_sha256(content)
         now = _now()
         with self._lock, self._connect() as con:
             con.execute(
                 """INSERT INTO memories(
-                       memory_id,kind,subject,content,tags_json,importance,confidence,salience,status,
+                       memory_id,kind,subject,content,content_sha256,tags_json,importance,confidence,salience,status,
                        source_kind,source_ref,person_ref,session_ref,created_at,updated_at,last_accessed_at,access_count
-                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
                 (
-                    memory_id, kind, subject, content, json.dumps(tags), importance, confidence, salience, "active",
+                    memory_id, kind, subject, content, content_sha256, json.dumps(tags), importance, confidence, salience, "active",
                     str(source_kind)[:80] if source_kind else None,
                     str(source_ref)[:300] if source_ref else None,
                     str(person_ref)[:200] if person_ref else None,
@@ -442,6 +480,129 @@ class MemoryFabricStore:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def health(self, *, deep: bool = False) -> dict[str, Any]:
+        """Verify SQLite structure and immutable memory-content integrity."""
+        check_pragma = "integrity_check" if deep else "quick_check"
+        with self._lock, self._connect() as con:
+            check_rows = [
+                str(row[0])
+                for row in con.execute(f"PRAGMA {check_pragma}").fetchall()
+            ]
+            fk_rows = [
+                {
+                    "table": str(row[0]),
+                    "rowid": row[1],
+                    "parent": str(row[2]),
+                    "fkid": row[3],
+                }
+                for row in con.execute("PRAGMA foreign_key_check").fetchall()
+            ]
+            counts = {
+                "memories": int(con.execute("SELECT COUNT(*) FROM memories").fetchone()[0]),
+                "links": int(con.execute("SELECT COUNT(*) FROM memory_links").fetchone()[0]),
+                "events": int(con.execute("SELECT COUNT(*) FROM memory_events").fetchone()[0]),
+                "consolidations": int(con.execute("SELECT COUNT(*) FROM consolidation_runs").fetchone()[0]),
+            }
+            missing_hashes = int(
+                con.execute(
+                    """
+                    SELECT COUNT(*) FROM memories
+                    WHERE content_sha256 IS NULL OR length(content_sha256)<>64
+                    """
+                ).fetchone()[0]
+            )
+            mismatches: list[str] = []
+            verified = 0
+            if deep:
+                for row in con.execute(
+                    "SELECT memory_id,content,content_sha256 FROM memories"
+                ).fetchall():
+                    verified += 1
+                    if str(row["content_sha256"] or "") != _content_sha256(row["content"]):
+                        mismatches.append(str(row["memory_id"]))
+
+        quick_ok = check_rows == ["ok"]
+        healthy = quick_ok and not fk_rows and missing_hashes == 0 and not mismatches
+        wal_path = Path(str(self.db_path) + "-wal")
+        return {
+            "ok": healthy,
+            "schema": "MSC-MEMORY-DATABASE-HEALTH-1.0",
+            "status": "healthy" if healthy else "failed",
+            "check": check_pragma,
+            "check_result": check_rows,
+            "foreign_key_violations": fk_rows,
+            "missing_content_hashes": missing_hashes,
+            "content_hashes_verified": verified,
+            "content_hash_mismatches": mismatches,
+            "deep": bool(deep),
+            "counts": counts,
+            "storage": {
+                "db_path": str(self.db_path),
+                "db_size_bytes": int(self.db_path.stat().st_size) if self.db_path.is_file() else 0,
+                "wal_size_bytes": int(wal_path.stat().st_size) if wal_path.is_file() else 0,
+            },
+            "invariants": {
+                "content_hash_algorithm": "sha256",
+                "decay_mutates_content": False,
+                "archive_hard_deletes": False,
+                "foreign_keys_enabled": True,
+            },
+        }
+
+    def backup(self, *, label: str = "") -> dict[str, Any]:
+        """Create and verify an online SQLite backup inside Master-owned storage."""
+        clean_label = _BACKUP_LABEL_RE.sub("-", str(label or "").strip()).strip("-._")[:80]
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
+        suffix = f"-{clean_label}" if clean_label else ""
+        backup_dir = self.db_path.parent / "backups" / "memory"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+        backup_path = backup_dir / f"memory-fabric-{stamp}{suffix}-{uuid.uuid4().hex[:8]}.sqlite3"
+        metadata_path = backup_path.with_suffix(".json")
+
+        with self._lock:
+            with self._connect() as source, sqlite3.connect(backup_path) as destination:
+                source.backup(destination)
+                source_count = int(source.execute("SELECT COUNT(*) FROM memories").fetchone()[0])
+                destination_count = int(destination.execute("SELECT COUNT(*) FROM memories").fetchone()[0])
+                check = [str(row[0]) for row in destination.execute("PRAGMA quick_check").fetchall()]
+                foreign_keys = list(destination.execute("PRAGMA foreign_key_check").fetchall())
+
+        verified = (
+            check == ["ok"]
+            and not foreign_keys
+            and source_count == destination_count
+        )
+        sha256 = _file_sha256(backup_path)
+        metadata = {
+            "schema": "MSC-MEMORY-BACKUP-1.0",
+            "created_at": _now(),
+            "source_db": str(self.db_path),
+            "backup_path": str(backup_path),
+            "size_bytes": int(backup_path.stat().st_size),
+            "sha256": sha256,
+            "source_memory_count": source_count,
+            "backup_memory_count": destination_count,
+            "quick_check": check,
+            "foreign_key_violation_count": len(foreign_keys),
+            "verified": verified,
+        }
+        metadata_path.write_text(
+            json.dumps(metadata, indent=2, sort_keys=True),
+            encoding="utf-8",
+        )
+        if not verified:
+            raise RuntimeError("memory backup verification failed")
+        self._emit(
+            "BACKUP_VERIFIED",
+            None,
+            {
+                "backup_path": str(backup_path),
+                "sha256": sha256,
+                "memory_count": destination_count,
+            },
+        )
+        return {"ok": True, "backup": metadata, "metadata_path": str(metadata_path)}
+
     def state(self, *, limit: int = 40) -> dict[str, Any]:
         limit = max(1, min(200, int(limit)))
         with self._lock, self._connect() as con:
@@ -477,5 +638,7 @@ class MemoryFabricStore:
                 "downstream_database_access": False,
                 "hard_delete_exposed": False,
                 "decay_changes_salience_not_content": True,
+                "content_integrity_hashes": True,
+                "verified_sqlite_backup": True,
             },
         }

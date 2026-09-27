@@ -255,10 +255,7 @@ def _reanalyze_batch(
 
 
 def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
-    for envelope in REVIEW.ready_for_promotion(limit=500):
-        if envelope.get("artifact_id") == artifact_id:
-            return envelope
-    return None
+    return REVIEW.promotion_for_artifact(artifact_id)
 
 
 def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:

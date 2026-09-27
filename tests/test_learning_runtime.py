@@ -1781,6 +1781,69 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(len(fetched), 1)
         self.assertEqual(projected, [["art-a", "art-b"]])
 
+    def test_isolated_ingest_projection_skips_dead_letter_but_projects_siblings(self):
+        job = {
+            "id": "ing-dead-letter-isolation",
+            "artifacts": [
+                {
+                    "id": "art-stopped",
+                    "relative_path": "stopped.md",
+                    "workflow": {
+                        "stage": "recycle_limit_reached",
+                        "work_state": "dead_letter",
+                    },
+                },
+                {
+                    "id": "art-healthy",
+                    "relative_path": "healthy.md",
+                    "workflow": {
+                        "stage": "native_projection",
+                        "work_state": "active",
+                    },
+                },
+            ],
+        }
+        original = server_runtime._learning_register_job
+        original_state = (
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state
+        )
+        original_sync = server_runtime._sync_ingest_workflow_projection
+        attempted = []
+
+        def fake_register(single_job):
+            attempted.append(
+                single_job["artifacts"][0]["id"]
+            )
+            return 1
+
+        server_runtime._learning_register_job = fake_register
+        server_runtime.INGEST_PROJECTION_STORE.artifact_state = (
+            lambda _artifact_id: {
+                "core_projection_complete": True,
+                "retired": False,
+                "core_projection_status": {},
+            }
+        )
+        server_runtime._sync_ingest_workflow_projection = (
+            lambda _artifact, _ledger: {"ok": True}
+        )
+        try:
+            result = server_runtime._learning_register_job_isolated(
+                job
+            )
+        finally:
+            server_runtime._learning_register_job = original
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state = (
+                original_state
+            )
+            server_runtime._sync_ingest_workflow_projection = (
+                original_sync
+            )
+
+        self.assertEqual(attempted, ["art-healthy"])
+        self.assertEqual(result["registered"], 1)
+        self.assertEqual(result["errors"], [])
+
     def test_isolated_ingest_projection_continues_after_middle_artifact_failure(self):
         job = {
             "id": "ing-isolated-failure",

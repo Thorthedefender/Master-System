@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={sources:[],observations:[],observationInventory:null,summary:{},systems:[],systemSummary:{}};
+  let state={sources:[],observations:[],observationInventory:null,trainingObservations:[],trainingInventory:null,summary:{},systems:[],systemSummary:{}};
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
     if(!r.ok)throw new Error(p.detail||p.error||('HTTP '+r.status));return p;
@@ -63,21 +63,28 @@
     const activeSources=state.sources.filter(x=>(x.status||'registered')==='registered');
     $('obs-source').innerHTML=activeSources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
     $('add-observation').disabled=!activeSources.length;
-    $('observations').innerHTML=state.observations.length?state.observations.map(x=>{
+    const renderObservation=(x,{trainingOnly=false}={})=>{
       const presentation=candidatePresentation(x);
-      const learningActions=x.review_state==='pending'
+      const learningActions=!trainingOnly && x.review_state==='pending'
         ? '<div class="actions"><button class="btn primary" data-review="approved" data-id="'+esc(x.observation_id)+'">'+esc(presentation.approve)+'</button><button class="btn" data-review="rejected" data-id="'+esc(x.observation_id)+'">Reject learning</button><button class="btn" data-review="outdated" data-id="'+esc(x.observation_id)+'">Outdated</button></div>'
         : '';
       const training=x.training_status
         ? '<small>training candidate · '+esc(x.training_status)+' · curation only, no training execution</small>'
         : '';
-      const trainingActions=x.review_state==='approved' && x.training_status==='pending'
+      const trainingActions=trainingOnly && x.review_state==='approved' && x.training_status==='pending'
         ? '<div class="actions"><button class="btn primary" data-training-review="approved" data-id="'+esc(x.observation_id)+'">Approve for training dataset</button><button class="btn" data-training-review="rejected" data-id="'+esc(x.observation_id)+'">Reject for training</button></div>'
         : '';
       return `<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><small class="${esc(presentation.tone)}">${esc(presentation.badge)}</small><span>${esc(presentation.preview)}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · learning ${esc(x.review_state)}</small>${training}<small class="mono">${esc(x.source_id)}</small>${learningActions}${trainingActions}</div>`;
-    }).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
+    };
+    $('observations').innerHTML=state.observations.length
+      ? state.observations.map(x=>renderObservation(x)).join('')
+      : '<div class="notice">No pending Learning candidates. Sources may exist without semantic claims; that is intentional.</div>';
+    $('training-observations').innerHTML=state.trainingObservations.length
+      ? state.trainingObservations.map(x=>renderObservation(x,{trainingOnly:true})).join('')
+      : '<div class="notice">No approved observations are waiting for training curation.</div>';
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
     document.querySelectorAll('[data-training-review]').forEach(b=>b.onclick=()=>reviewTraining(b.dataset.id,b.dataset.trainingReview));
+
     const inventory=state.observationInventory;
     if($('review-window')) $('review-window').textContent=inventory
       ? 'Showing '+state.observations.length+' of '+inventory.total+' pending candidate(s).'
@@ -88,6 +95,17 @@
         ? 'All pending candidates shown'
         : 'Load more · showing '+state.observations.length+' of '+inventory.total;
     }
+
+    const trainingInventory=state.trainingInventory;
+    if($('training-window')) $('training-window').textContent=trainingInventory
+      ? 'Showing '+state.trainingObservations.length+' of '+trainingInventory.total+' approved observation(s) awaiting training review.'
+      : 'Training candidate inventory unavailable.';
+    if($('training-more')){
+      $('training-more').hidden=!trainingInventory || trainingInventory.next_offset===null || trainingInventory.next_offset===undefined;
+      $('training-more').textContent=$('training-more').hidden
+        ? 'All training candidates shown'
+        : 'Load more · showing '+state.trainingObservations.length+' of '+trainingInventory.total;
+    }
     $('systems').innerHTML=state.systems.length?state.systems.map(x=>{
       const d=x.definition||{},p=x.provenance||{};
       const deps=Array.isArray(d.dependencies)?d.dependencies:[];
@@ -97,14 +115,17 @@
   async function refresh(){
     $('status').textContent='Refreshing Learning Fabric…';
     try{
-      const [x,pending,systems]=await Promise.all([
+      const [x,pending,training,systems]=await Promise.all([
         req('/api/learning/state?limit=500'),
         req('/api/learning/observations?review_state=pending&limit=100&offset=0'),
+        req('/api/learning/observations?review_state=approved&training_status=pending&limit=100&offset=0'),
         req('/api/systems/state?limit=500').catch(()=>({systems:[],summary:{}}))
       ]);
       state.sources=x.sources||[];
       state.observations=pending.observations||[];
       state.observationInventory=pending;
+      state.trainingObservations=training.observations||[];
+      state.trainingInventory=training;
       state.summary=x.summary||{};
       state.systems=systems.systems||[];state.systemSummary=systems.summary||{};
       render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live · loaded '+state.observations.length+' of '+(state.summary.observations??state.observations.length)+' observations. Document/content candidates may materialize Memory after approval; structural candidates stay out of long-term Memory.';
@@ -130,6 +151,20 @@
       state.observationInventory={...page,offset:0};
       render();
     }catch(e){$('status').textContent='Could not load more pending Learning candidates: '+e.message}
+  }
+
+  async function loadMoreTraining(){
+    const inventory=state.trainingInventory;
+    if(!inventory || inventory.next_offset===null || inventory.next_offset===undefined)return;
+    try{
+      const page=await req(
+        '/api/learning/observations?review_state=approved&training_status=pending&limit=100&offset='
+        +encodeURIComponent(inventory.next_offset)
+      );
+      state.trainingObservations=[...state.trainingObservations,...(page.observations||[])];
+      state.trainingInventory={...page,offset:0};
+      render();
+    }catch(e){$('status').textContent='Could not load more training candidates: '+e.message}
   }
 
   async function addObservation(){
@@ -166,5 +201,5 @@
       $('context').innerHTML=(x.items||[]).length?(x.items||[]).map(item=>`<div class="observation approved"><strong>${esc(item.feature_type)}</strong><span>${esc(typeof item.value==='string'?item.value:JSON.stringify(item.value))}</span><small>${esc(item.person_id||'unscoped')} · source ${esc(item.source_ref)} · ${esc(item.extractor)}</small></div>`).join(''):'<div class="notice">No approved context matches this scope.</div>';
     }catch(e){$('context').innerHTML='<div class="notice">'+esc(e.message)+'</div>'}
   }
-  $('refresh').onclick=refresh;$('sync-ingest').onclick=syncIngest;$('add-observation').onclick=addObservation;$('load-context').onclick=loadContext;$('learning-more').onclick=loadMoreLearning;refresh();
+  $('refresh').onclick=refresh;$('sync-ingest').onclick=syncIngest;$('add-observation').onclick=addObservation;$('load-context').onclick=loadContext;$('learning-more').onclick=loadMoreLearning;$('training-more').onclick=loadMoreTraining;refresh();
 })();

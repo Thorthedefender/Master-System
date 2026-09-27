@@ -1223,6 +1223,73 @@ def _capture_ingest_artifact_mutation_async(payload: dict) -> None:
     ).start()
 
 
+def _reproject_ingest_artifact(artifact_id: str) -> int:
+    artifact_id = str(artifact_id or "").strip()
+    if not artifact_id:
+        return 0
+    base = cognitive.integrated.INGEST_UPSTREAM
+    status, detail = _json_get(
+        base + "/api/ingest/artifacts/" + urllib.parse.quote(artifact_id, safe=""),
+        timeout=6.0,
+    )
+    artifact = detail.get("artifact") if isinstance(detail, dict) else None
+    if status != 200 or not isinstance(artifact, dict):
+        return 0
+    job_id = str(artifact.get("job_id") or "").strip()
+    if not job_id:
+        return 0
+    job_status, job_detail = _json_get(
+        base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+        timeout=6.0,
+    )
+    job = job_detail.get("job") if isinstance(job_detail, dict) else None
+    if job_status != 200 or not isinstance(job, dict):
+        return 0
+    projected = dict(job)
+    projected["artifacts"] = [artifact]
+    return _learning_register_job(projected)
+
+
+def _reproject_ingest_artifacts_async(artifact_ids: list[str]) -> None:
+    refs = sorted({
+        str(value or "").strip()
+        for value in artifact_ids
+        if str(value or "").strip()
+    })
+    if not refs:
+        return
+
+    def worker() -> None:
+        for artifact_id in refs:
+            try:
+                _reproject_ingest_artifact(artifact_id)
+            except Exception as exc:
+                print(
+                    f"[identity-fabric] ingest re-projection failed artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
+    threading.Thread(
+        target=worker,
+        name="msc-identity-ingest-reprojection",
+        daemon=True,
+    ).start()
+
+
+def _reproject_identity_reference_async(reference: str) -> None:
+    resolution = IDENTITY_STORE.resolve_reference(reference)
+    normalized = str(resolution.get("normalized") or "")
+    if not normalized:
+        return
+    artifact_ids = [
+        str(item.get("source_ref") or "")
+        for item in IDENTITY_STORE.list_mentions(limit=2000)
+        if str(item.get("source_kind") or "") == "ingest_artifact"
+        and str(item.get("normalized_text") or "") == normalized
+    ]
+    _reproject_ingest_artifacts_async(artifact_ids)
+
+
 def _capture_ingest_sources(route: str, payload: dict) -> int:
     """Project completed ingest jobs into Learning Fabric provenance."""
     registered = 0

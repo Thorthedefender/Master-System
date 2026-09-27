@@ -28,15 +28,19 @@
     try{localStorage.setItem(GRAPH_LAYOUT_KEY,JSON.stringify(Object.fromEntries(graphPositions)))}catch(_){}
   }
   function defaultGraphPosition(node,index,nodes){
-    const categories=[...new Set(nodes.map(x=>x.category))];
-    const ci=Math.max(0,categories.indexOf(node.category));
-    const same=nodes.filter(x=>x.category===node.category);
-    const ri=Math.max(0,same.findIndex(x=>x.fabric_id===node.fabric_id));
-    const bandWidth=(GRAPH_WIDTH-120)/Math.max(1,categories.length);
-    const x=60+ci*bandWidth+Math.max(0,(bandWidth-NODE_WIDTH)/2);
-    const gap=Math.max(84,(GRAPH_HEIGHT-110)/Math.max(1,same.length));
-    const y=55+ri*gap;
-    return {x:Math.min(GRAPH_WIDTH-NODE_WIDTH-30,x),y:Math.min(GRAPH_HEIGHT-NODE_HEIGHT-30,y)};
+    const ordered=[...nodes].sort((a,b)=>
+      String(a.category).localeCompare(String(b.category)) ||
+      String(a.title).localeCompare(String(b.title))
+    );
+    const i=Math.max(0,ordered.findIndex(x=>x.fabric_id===node.fabric_id));
+    const cols=Math.max(4,Math.min(7,Math.ceil(Math.sqrt(Math.max(1,ordered.length)*1.35))));
+    const rows=Math.max(1,Math.ceil(ordered.length/cols));
+    const gapX=(GRAPH_WIDTH-120-NODE_WIDTH)/Math.max(1,cols-1);
+    const gapY=(GRAPH_HEIGHT-110-NODE_HEIGHT)/Math.max(1,rows-1);
+    return {
+      x:60+(i%cols)*gapX,
+      y:55+Math.floor(i/cols)*gapY
+    };
   }
   function ensureGraphPositions(nodes){
     nodes.forEach((node,index)=>{
@@ -205,9 +209,18 @@
   function renderEvents(){
     const events=state?.events||[];
     $('events').innerHTML=events.length?events.slice(0,24).map(event=>{
+      const kind=event.payload?.kind||'';
       const detail=event.event_type==='LEARN'?(event.payload?.subject||'memory encoded'):
         event.event_type==='REASON'?(event.payload?.goal||'reasoning pass'):
-        event.event_type==='SIGNAL'?`${event.source||'—'} → ${event.target||'—'} · ${event.payload?.kind||'signal'}`:
+        event.event_type==='SIGNAL'&&kind==='native-ingest-job'
+          ? `Ingested ${event.payload?.artifact_count||0} artifact(s) · ${event.payload?.source_project||event.payload?.source_name||'unscoped source'}`:
+        event.event_type==='SIGNAL'&&kind==='identity-attribution'
+          ? `Identity attribution · ${event.payload?.resolved_identity_people||0} resolved · ${event.payload?.unresolved_identity_mentions||0} unresolved`:
+        event.event_type==='SIGNAL'&&kind==='learning-source-registration'
+          ? `Learning projection · ${event.payload?.learning_registered||0} source(s) registered`:
+        event.event_type==='SIGNAL'&&kind==='evidence-indexed'
+          ? `Evidence indexed · ${event.payload?.memory_provenance_stored||0} provenance memories`:
+        event.event_type==='SIGNAL'?`${event.source||'—'} → ${event.target||'—'} · ${kind||'signal'}`:
         `${event.source||'—'} → ${event.target||'—'}`;
       return `<div class="event"><i></i><div><strong>${esc(detail)}</strong><span>strength ${Number(event.strength||0).toFixed(2)}</span><small>${esc(stamp(event.created_at))}</small></div><em>${esc(event.event_type)}</em></div>`;
     }).join(''):'<div class="notice">No fabric events yet. Teach, reason, or fire a signal to create one.</div>';

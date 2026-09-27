@@ -287,7 +287,7 @@ class IngestDeliveryTests(unittest.TestCase):
     def test_registry_persists_across_delivery_instances(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
             root = Path(td)
-            store, _review, _envelope, _staged = self._ready_growth(root)
+            store, _review, envelope, _staged = self._ready_growth(root)
             first = IngestDelivery(store)
             first.upsert_adapter({
                 "adapter_id": "relationship-engine",
@@ -298,6 +298,25 @@ class IngestDeliveryTests(unittest.TestCase):
                 "description": "Specialist relationship handoff.",
                 "enabled": True,
             })
+            first.upsert_adapter({
+                "adapter_id": "growth-engine",
+                "title": "Growth Engine",
+                "endpoint": "",
+                "domains": [],
+                "route_prefixes": ["legacy-growth"],
+                "description": "Built-in lane remapped away from growth.",
+                "enabled": True,
+            })
+            first.upsert_adapter({
+                "adapter_id": "growth-v2",
+                "title": "Growth Engine v2",
+                "endpoint": "http://growth-v2.internal/import",
+                "domains": ["growth"],
+                "route_prefixes": ["growth"],
+                "description": "Persisted replacement growth lane.",
+                "enabled": True,
+            })
+
             second = IngestDelivery(store)
             rows = {
                 row["adapter_id"]: row
@@ -307,6 +326,14 @@ class IngestDeliveryTests(unittest.TestCase):
             self.assertEqual(
                 rows["relationship-engine"]["endpoint"],
                 "http://relationship.internal/ingest",
+            )
+            self.assertEqual(
+                second.select_adapter(envelope).adapter_id,
+                "growth-v2",
+            )
+            self.assertEqual(
+                rows["growth-engine"]["route_prefixes"],
+                ["legacy-growth"],
             )
 
     def test_calibration_exact_candidate_root_route_is_valid(self):

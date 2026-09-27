@@ -27,8 +27,20 @@ _OPTIONAL_CONTROLS = {
 }
 
 
-def _sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
+def _zip_member_digest(
+    archive: zipfile.ZipFile,
+    info: zipfile.ZipInfo,
+) -> tuple[int, str]:
+    digest = hashlib.sha256()
+    size = 0
+    with archive.open(info, "r") as source:
+        while True:
+            chunk = source.read(1024 * 1024)
+            if not chunk:
+                break
+            size += len(chunk)
+            digest.update(chunk)
+    return size, digest.hexdigest()
 
 
 def _source_archive(job: dict[str, Any]) -> Path:
@@ -135,11 +147,11 @@ def inspect_learning_thor_split(runtime: Any) -> dict[str, Any]:
             rel = _raw_relative(info.filename)
             if rel in members:
                 raise ValueError(f"duplicate raw_project member path: {rel}")
-            data = zf.read(info)
+            size_bytes, digest = _zip_member_digest(zf, info)
             members[rel] = {
                 "source_member": info.filename,
-                "size_bytes": len(data),
-                "sha256": _sha256_bytes(data),
+                "size_bytes": size_bytes,
+                "sha256": digest,
             }
 
     expected: dict[str, dict[str, Any]] = {}
@@ -223,7 +235,13 @@ def repair_learning_thor_split(runtime: Any) -> dict[str, Any]:
                 info.compress_type = zipfile.ZIP_STORED
                 info.create_system = 3
                 info.external_attr = 0o100644 << 16
-                out.writestr(info, source.read_bytes())
+                with source.open("rb") as source_handle:
+                    with out.open(info, "w", force_zip64=True) as target:
+                        shutil.copyfileobj(
+                            source_handle,
+                            target,
+                            length=1024 * 1024,
+                        )
 
             with zipfile.ZipFile(raw_archive, "r") as raw:
                 for member in sorted(
@@ -238,7 +256,13 @@ def repair_learning_thor_split(runtime: Any) -> dict[str, Any]:
                     info.compress_type = zipfile.ZIP_STORED
                     info.create_system = 3
                     info.external_attr = 0o100644 << 16
-                    out.writestr(info, raw.read(member))
+                    with raw.open(member, "r") as source_handle:
+                        with out.open(info, "w", force_zip64=True) as target:
+                            shutil.copyfileobj(
+                                source_handle,
+                                target,
+                                length=1024 * 1024,
+                            )
 
         # The normal package parser performs the authoritative manifest checks
         # again and the normal ingest path handles trusted supersession.

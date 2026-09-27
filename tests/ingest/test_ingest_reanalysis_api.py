@@ -263,6 +263,81 @@ class IngestReanalysisApiTests(unittest.TestCase):
             )
             self.assertIn("MSC_RECYCLE_API_PASS", result.stdout)
 
+    def test_recycle_publishes_projection_only_after_final_recycle_state(self):
+        with tempfile.TemporaryDirectory(prefix="msc-recycle-order-") as td:
+            root = Path(td)
+            (root / "drop").mkdir()
+            (root / "data").mkdir()
+            env = os.environ.copy()
+            env.update({
+                "PYTHONPATH": str(INGEST_DIR),
+                "MSC_INGEST_DROP_DIR": str(root / "drop"),
+                "MSC_INGEST_DATA_DIR": str(root / "data"),
+                "MSC_INGEST_STAGE_DIR": str(root / "data" / "staged"),
+                "MSC_INGEST_SOURCE_ARCHIVE_DIR": str(root / "data" / "source-archive"),
+            })
+            script = textwrap.dedent("""
+                from pathlib import Path
+                import msc_ingest_api as api
+
+                runtime = api.runtime
+                runtime.DROP_DIR.mkdir(parents=True, exist_ok=True)
+                runtime.STAGE_DIR.mkdir(parents=True, exist_ok=True)
+                runtime.SOURCE_ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+
+                source = runtime.DROP_DIR / "recycle-order.md"
+                source.write_text("# Recycle order\\nStable content.\\n", encoding="utf-8")
+                result = runtime.process_source(source, assume_settled=True)
+                job = runtime.STORE.get_job(result["job"]["id"], include_artifacts=True)
+                artifact = job["artifacts"][0]
+                runtime.STORE.transition_artifact_workflow(
+                    artifact["id"],
+                    stage="verified",
+                    work_state="completed",
+                )
+
+                original_queue = runtime.STORE.queue_projection_job
+                observed = {}
+
+                def immediate_master(job_id, **kwargs):
+                    observed["before_queue"] = runtime.STORE.workflow_for_artifact(
+                        artifact["id"]
+                    )["stage"]
+                    queued = original_queue(job_id, **kwargs)
+                    runtime.STORE.transition_artifact_workflow(
+                        artifact["id"],
+                        stage="verified",
+                        work_state="completed",
+                    )
+                    return queued
+
+                runtime.STORE.queue_projection_job = immediate_master
+                try:
+                    recycled = api._recycle_artifact(
+                        artifact["id"],
+                        reason="exercise projection ordering",
+                    )
+                finally:
+                    runtime.STORE.queue_projection_job = original_queue
+
+                final = runtime.STORE.workflow_for_artifact(artifact["id"])
+                assert observed["before_queue"] == "recycle_pending", observed
+                assert recycled["reanalyzed"] is True, recycled
+                assert final["work_state"] == "completed", final
+                assert final["stage"] == "verified", final
+                print("MSC_RECYCLE_ORDER_PASS")
+            """)
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(INGEST_DIR),
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("MSC_RECYCLE_ORDER_PASS", result.stdout)
+
     def test_unbounded_batch_reanalysis_pages_past_500_jobs(self):
         with tempfile.TemporaryDirectory(prefix="msc-reanalyze-pages-") as td:
             root = Path(td)

@@ -813,7 +813,12 @@ def _reconcile_trusted_package_supersession(
     winner_job_id: str,
 ) -> dict[str, Any]:
     if not manifest:
-        return {"trusted_package": False, "superseded": 0, "released": 0}
+        return {
+            "trusted_package": False,
+            "superseded": 0,
+            "released": 0,
+            "superseded_artifact_ids": [],
+        }
 
     package = manifest.get("package")
     defaults = manifest.get("defaults")
@@ -884,6 +889,8 @@ def _reconcile_trusted_package_supersession(
         "superseded": len(unique_superseded),
         "released": int(release.get("released") or 0),
         "release_errors": int(release.get("errors") or 0),
+        "superseded_artifact_ids": unique_superseded,
+        "source_archive_retained": True,
     }
 
 
@@ -1074,11 +1081,16 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             },
         )
         try:
-            _reconcile_trusted_package_supersession(
+            reconciliation = _reconcile_trusted_package_supersession(
                 manifest,
                 artifacts,
                 winner_job_id=job_id,
             )
+            if reconciliation.get("trusted_package"):
+                STORE.merge_job_summary(
+                    job_id,
+                    {"trusted_package_reconciliation": reconciliation},
+                )
         except Exception as exc:
             STORE.event(
                 job_id=job_id,

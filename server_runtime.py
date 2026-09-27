@@ -676,6 +676,18 @@ def ingest_acceptance_state() -> dict:
     )
     quarantine = int(queue.get("artifacts_quarantine") or 0)
     failed_jobs = int(queue.get("jobs_failed") or 0)
+    workflow_reporting_available = any(
+        key in queue
+        for key in (
+            "work_active",
+            "work_review",
+            "work_blocked",
+            "work_dead_letter",
+            "work_completed",
+            "work_retired",
+            "work_active_queue",
+        )
+    )
     workflow_active = int(queue.get("work_active") or 0)
     workflow_review = int(queue.get("work_review") or 0)
     workflow_blocked = int(queue.get("work_blocked") or 0)
@@ -728,6 +740,8 @@ def ingest_acceptance_state() -> dict:
     blockers = []
     if not upstream_ok:
         blockers.append("ingest_service_unavailable")
+    if ingest_artifacts and not workflow_reporting_available:
+        blockers.append("ingest_workflow_state_unavailable")
     if routing_inventory_truncated:
         blockers.append("ingest_artifact_inventory_truncated")
     if failed_jobs:
@@ -817,7 +831,11 @@ def ingest_acceptance_state() -> dict:
             "name": "workflow_queue",
             "status": (
                 "fail"
-                if (workflow_blocked or workflow_dead_letter)
+                if (
+                    not workflow_reporting_available
+                    or workflow_blocked
+                    or workflow_dead_letter
+                )
                 else "attention"
                 if (workflow_active or workflow_review)
                 else "pass"
@@ -830,7 +848,11 @@ def ingest_acceptance_state() -> dict:
                 "dead_letter": workflow_dead_letter,
                 "completed": workflow_completed,
                 "retired": workflow_retired,
-                "drained": workflow_active_queue == 0,
+                "reporting_available": workflow_reporting_available,
+                "drained": (
+                    workflow_reporting_available
+                    and workflow_active_queue == 0
+                ),
             },
         },
         {

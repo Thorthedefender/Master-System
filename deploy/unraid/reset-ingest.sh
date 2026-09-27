@@ -60,9 +60,6 @@ HELPER="$ROOT/ops/maintenance/reset_ingest_state.py"
 
 PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
 compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
-RESET_DATA_MODE="ro"
-$APPLY && RESET_DATA_MODE="rw"
-
 container_quarantine=""
 extra_reset_mount=()
 case "$RESET_QUARANTINE_ROOT" in
@@ -84,7 +81,7 @@ case "$RESET_QUARANTINE_ROOT" in
       fi
     fi
     container_quarantine="/msc-reset-quarantine"
-    extra_reset_mount=(-v "$RESET_QUARANTINE_ROOT:/msc-reset-quarantine:$RESET_DATA_MODE")
+    extra_reset_mount=(-v "$RESET_QUARANTINE_ROOT:/msc-reset-quarantine")
     ;;
 esac
 
@@ -93,8 +90,8 @@ run_reset_helper() {
     run --rm --no-deps
     -e PYTHONPATH=/msc-code
     -v "$ROOT:/msc-code:ro"
-    -v "$MSC_DATA_ROOT:/msc-data:$RESET_DATA_MODE"
-    -v "$MSC_DATA_ROOT/master:/data:$RESET_DATA_MODE"
+    -v "$MSC_DATA_ROOT:/msc-data"
+    -v "$MSC_DATA_ROOT/master:/data"
   )
   if [[ ${#extra_reset_mount[@]} -gt 0 ]]; then
     args+=("${extra_reset_mount[@]}")

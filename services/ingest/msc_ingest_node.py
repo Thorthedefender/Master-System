@@ -20,7 +20,11 @@ from urllib.parse import parse_qs, urlparse
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
-from msc_ingest_package import parse_learning_thor_package, verify_manifest_artifact
+from msc_ingest_package import (
+    inspect_learning_thor_package,
+    parse_learning_thor_package,
+    verify_manifest_artifact,
+)
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
@@ -124,6 +128,7 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
         "parseable": None,
     }
     archive: dict[str, Any] | None = None
+    package: dict[str, Any] | None = None
     modality_counts: dict[str, int] = {}
     extension_counts: dict[str, int] = {}
 
@@ -186,6 +191,26 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
                 extension_counts[suffix] = extension_counts.get(suffix, 0) + 1
                 modality = modality_for("", rel)
                 modality_counts[modality] = modality_counts.get(modality, 0) + 1
+
+            if not manifest["present"]:
+                try:
+                    package = inspect_learning_thor_package(zf)
+                except (ValueError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+                    blockers.append(f"curated package manifest is invalid: {exc}")
+                except (RuntimeError, pyzipper.BadZipFile):
+                    package = None
+                if package:
+                    manifest_info = zf.getinfo(str(package["manifest_member"]))
+                    manifest.update({
+                        "present": True,
+                        "location": package["manifest_member"],
+                        "size_bytes": int(manifest_info.file_size),
+                        "parseable": True,
+                        "kind": "curated-package",
+                        "source_project": package.get("source_project"),
+                        "package_kind": package.get("kind"),
+                        "package_version": package.get("version"),
+                    })
 
             if len(infos) > MAX_ARCHIVE_MEMBERS:
                 blockers.append(f"archive member count {len(infos)} exceeds limit {MAX_ARCHIVE_MEMBERS}")
@@ -292,6 +317,7 @@ def preflight_source(source: Path, *, assume_settled: bool = False) -> dict[str,
         "storage": storage,
         "manifest": manifest,
         "archive": archive,
+        "package": package,
         "decryption": decryption,
         "extension_counts": dict(sorted(extension_counts.items())),
         "modality_counts": dict(sorted(modality_counts.items())),

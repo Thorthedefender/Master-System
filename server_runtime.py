@@ -3365,7 +3365,10 @@ class H(cognitive.H):
         return self.headers.get("X-MSC-Person-ID", "").strip()
 
     def _ingest_callback_allowed(self) -> bool:
-        expected = os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")
+        expected = (
+            os.environ.get("MSC_INGEST_MASTER_CALLBACK_TOKEN", "").strip()
+            or os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "").strip()
+        )
         supplied = self.headers.get("X-MSC-Internal-Token", "")
         return bool(expected) and bool(supplied) and hmac.compare_digest(
             expected,

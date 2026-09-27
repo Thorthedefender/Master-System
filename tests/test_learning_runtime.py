@@ -13,6 +13,10 @@ from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.system.msc_system_registry import SystemRegistry
+from services.financial.msc_financial_store import FinancialStore
+from services.medical.msc_medical_store import MedicalStore
+from services.calendar.msc_calendar_store import CalendarStore
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 
 
 class LearningRuntimeApiTests(unittest.TestCase):
@@ -24,6 +28,10 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.original_fabric_store = server_runtime.cognitive.integrated.FABRIC_STORE
         cls.original_identity_store = server_runtime.IDENTITY_STORE
         cls.original_system_registry = server_runtime.SYSTEM_REGISTRY
+        cls.original_financial_store = server_runtime.FINANCIAL_STORE
+        cls.original_medical_store = server_runtime.MEDICAL_STORE
+        cls.original_calendar_store = server_runtime.CALENDAR_STORE
+        cls.original_relational_store = server_runtime.RELATIONAL_STORE
         cls.temp = tempfile.TemporaryDirectory()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -51,6 +59,24 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.SYSTEM_REGISTRY = SystemRegistry(
             Path(self.temp.name) / f"{self._testMethodName}-systems.sqlite3"
         )
+        server_runtime.FINANCIAL_STORE = FinancialStore(
+            Path(self.temp.name) / f"{self._testMethodName}-financial.sqlite3"
+        )
+        server_runtime.MEDICAL_STORE = MedicalStore(
+            Path(self.temp.name) / f"{self._testMethodName}-medical.sqlite3"
+        )
+        server_runtime.CALENDAR_STORE = CalendarStore(
+            Path(self.temp.name) / f"{self._testMethodName}-calendar.sqlite3"
+        )
+        server_runtime.RELATIONAL_STORE = RelationalCalibrationStore(
+            Path(self.temp.name) / f"{self._testMethodName}-relational.sqlite3"
+        )
+        server_runtime._NATIVE_DOMAIN_CANDIDATE_STORES = {
+            "financial": server_runtime.FINANCIAL_STORE,
+            "medical": server_runtime.MEDICAL_STORE,
+            "calendar": server_runtime.CALENDAR_STORE,
+            "relational": server_runtime.RELATIONAL_STORE,
+        }
 
     @classmethod
     def tearDownClass(cls):
@@ -63,6 +89,16 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.cognitive.integrated.FABRIC_STORE = cls.original_fabric_store
         server_runtime.IDENTITY_STORE = cls.original_identity_store
         server_runtime.SYSTEM_REGISTRY = cls.original_system_registry
+        server_runtime.FINANCIAL_STORE = cls.original_financial_store
+        server_runtime.MEDICAL_STORE = cls.original_medical_store
+        server_runtime.CALENDAR_STORE = cls.original_calendar_store
+        server_runtime.RELATIONAL_STORE = cls.original_relational_store
+        server_runtime._NATIVE_DOMAIN_CANDIDATE_STORES = {
+            "financial": server_runtime.FINANCIAL_STORE,
+            "medical": server_runtime.MEDICAL_STORE,
+            "calendar": server_runtime.CALENDAR_STORE,
+            "relational": server_runtime.RELATIONAL_STORE,
+        }
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):
@@ -139,6 +175,98 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["schema"], "MSC-LEARNING-FABRIC-1.0")
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
+
+    def test_native_domain_artifacts_create_review_candidates_not_domain_facts(self):
+        stores = {
+            "financial": server_runtime.FINANCIAL_STORE,
+            "medical": server_runtime.MEDICAL_STORE,
+            "calendar": server_runtime.CALENDAR_STORE,
+            "relational": server_runtime.RELATIONAL_STORE,
+        }
+        server_runtime.IDENTITY_STORE.create_person(
+            "Alice Example",
+            "friend",
+            person_id="person-alice",
+            aliases=["alice"],
+        )
+        for domain, store in stores.items():
+            with self.subTest(domain=domain):
+                artifact_id = f"art-{domain}-candidate"
+                job = {
+                    "id": f"job-{domain}-candidate",
+                    "source_name": f"{domain}-import.json",
+                    "source_sha256": "a" * 64,
+                    "source_project": "Generic Import",
+                    "artifacts": [{
+                        "id": artifact_id,
+                        "job_id": f"job-{domain}-candidate",
+                        "relative_path": f"people/alice/{domain}/import.json",
+                        "sha256": "b" * 64,
+                        "media_type": "application/json",
+                        "domain": domain,
+                        "artifact_type": f"{domain}_candidate",
+                        "person_ref": "alice",
+                        "confidence": 0.91,
+                        "status": "STAGED",
+                        "disposition": "REVIEW_REQUIRED",
+                        "proposed_route": f"{domain}/candidates/alice",
+                        "metadata": {
+                            "content_analysis": {
+                                "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+                                "status": "parsed",
+                                "format": "json",
+                                "parser": "json",
+                                "structure": {
+                                    "top_level_keys": ["example"],
+                                    "key_paths": ["example"],
+                                },
+                            },
+                        },
+                    }],
+                }
+                registered = server_runtime._learning_register_job(job)
+                self.assertEqual(registered, 1)
+
+                state = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+                    artifact_id
+                )
+                projections = {
+                    item["destination"]: item
+                    for item in state["projections"]
+                }
+                destination = domain + "_candidate"
+                self.assertEqual(
+                    projections[destination]["status"],
+                    "candidate_ready_for_owner_review",
+                )
+                self.assertFalse(
+                    projections[destination]["detail"][
+                        "authoritative_domain_write_performed"
+                    ]
+                )
+
+                node_state = store.state()
+                self.assertEqual(
+                    node_state["summary"]["pending_ingest_candidates"],
+                    1,
+                )
+
+        self.assertEqual(
+            server_runtime.FINANCIAL_STORE.state()["summary"]["transactions"],
+            0,
+        )
+        self.assertEqual(
+            server_runtime.MEDICAL_STORE.state()["summary"]["events"],
+            0,
+        )
+        self.assertEqual(
+            server_runtime.CALENDAR_STORE.state()["summary"]["events"],
+            0,
+        )
+        self.assertEqual(
+            server_runtime.RELATIONAL_STORE.state()["summary"]["events"],
+            0,
+        )
 
     def test_ingest_projection_endpoint_reports_native_destinations(self):
         job = {

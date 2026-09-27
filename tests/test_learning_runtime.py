@@ -5,6 +5,7 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 import server_runtime
 from services.learning.msc_learning_store import LearningFabricStore
@@ -88,6 +89,32 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["schema"], "MSC-LEARNING-FABRIC-1.0")
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
+
+    def test_learning_bootstrap_sync_retries_until_ingest_is_available(self):
+        stop = threading.Event()
+        with patch.object(
+            server_runtime,
+            "learning_sync_ingest",
+            side_effect=[
+                {"ok": False, "error": "ingest_inventory_unavailable"},
+                {
+                    "ok": True,
+                    "jobs_seen": 2,
+                    "jobs_inspected": 2,
+                    "sources_registered": 4,
+                    "errors": [],
+                },
+            ],
+        ) as sync:
+            result = server_runtime._learning_bootstrap_sync(
+                stop,
+                attempts=3,
+                delay_seconds=0.01,
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["attempt"], 2)
+        self.assertEqual(result["sources_registered"], 4)
+        self.assertEqual(sync.call_count, 2)
 
     def test_folder_batch_finalize_is_captured_into_learning(self):
         self.assertTrue(server_runtime._learning_capture_route("/api/ingest/upload"))

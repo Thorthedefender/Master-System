@@ -34,6 +34,8 @@ set -a
 source "$ENV_FILE"
 set +a
 
+MSC_DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
+[[ -d "$MSC_DATA_ROOT/master" ]] || { echo "Master state root does not exist: $MSC_DATA_ROOT/master" >&2; exit 1; }
 PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
 compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
 

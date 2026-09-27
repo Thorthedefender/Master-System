@@ -1019,6 +1019,9 @@
     if(destinations.some(x=>x.destination===current)) $('route-destination').value=current;
     const person=String(a.effective_person_ref||'');
     if(person && people.some(x=>x.person_id===person)) $('route-person').value=person;
+    $('route-type').value=String(a.effective_artifact_type||a.artifact_type||'');
+    $('route-project').value=String(state.selectedJob?.source_project||'');
+    $('route-reanalyze').checked=true;
     $('routing-editor').hidden=false;
     updateRoutingPreview();
     $('routing-editor').scrollIntoView({behavior:'smooth',block:'nearest'});
@@ -1028,34 +1031,49 @@
     $('routing-editor').hidden=true;
   }
 
-  async function saveGuidedRouting() {
+  async function saveGuidedRouting(approve=false) {
     const a=state.selectedArtifact;if(!a)return;
     const destination=$('route-destination').value;
     const option=(state.routingOptions||[]).find(x=>x.destination===destination)||{};
     const personRef=option.person_scoped===false?'':$('route-person').value;
+    const artifactType=String($('route-type').value||'').trim();
+    const sourceProject=String($('route-project').value||'').trim();
+    const reanalyze=Boolean($('route-reanalyze').checked);
     if(state.mode==='fixture'){
       a.effective_domain=destination;
       a.effective_person_ref=personRef||null;
-      a.status='STAGED';
-      a.disposition='REVIEW_REQUIRED';
+      a.effective_artifact_type=artifactType||a.artifact_type;
+      state.selectedJob.source_project=sourceProject||null;
+      if(approve){a.status='APPROVED';a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT'}
+      else {a.status='STAGED';a.disposition='REVIEW_REQUIRED'}
       closeRoutingEditor();
       renderArtifact();
-      setStatus('Fixture simulation: destination changed locally.');
+      setStatus('Fixture simulation: reviewer correction applied locally.');
       return;
     }
     try{
-      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/reroute`,{
+      const result=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/review-update`,{
         actor:'control-center',
         destination,
         person_ref:personRef,
-        note:'Owner changed destination using guided routing'
+        artifact_type:artifactType,
+        source_project:sourceProject,
+        reanalyze,
+        approve,
+        note:'Owner corrected destination/type/project in ingest reviewer'
       });
       closeRoutingEditor();
-      setStatus('Destination updated. MSC is re-evaluating the artifact with the corrected routing.');
-      const jobId=state.selectedJob?.id||a.job_id;
+      const handoff=result.handoff||{};
+      const suffix=approve
+        ? (handoff.state==='DELIVERED'?' · external handoff delivered'
+          : handoff.state==='WAITING_FOR_ADAPTER'?' · native approved; optional adapter not configured'
+          : ' · approved and queued for native verification')
+        : ' · queued for reprojection';
+      setStatus('Reviewer correction saved'+(reanalyze?' · source re-extracted':'')+suffix+'.');
+      const jobId=result.job?.id||state.selectedJob?.id||a.job_id;
       await refresh();
       await selectJob(jobId,a.id);
-    }catch(e){setStatus(`Destination change blocked: ${e.message}`)}
+    }catch(e){setStatus(`Reviewer correction blocked: ${e.message}`)}
   }
 
   async function review(action) {
@@ -1174,7 +1192,8 @@
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');
   $('route-destination').onchange=()=>updateRoutingPreview();
   $('route-person').onchange=()=>updateRoutingPreview();
-  $('route-save').onclick=()=>saveGuidedRouting();
+  $('route-save').onclick=()=>saveGuidedRouting(false);
+  $('route-save-approve').onclick=()=>saveGuidedRouting(true);
   $('route-cancel').onclick=()=>closeRoutingEditor();
   $('validate').onclick=()=>handoff('validate'); $('dispatch').onclick=()=>handoff('dispatch');
 

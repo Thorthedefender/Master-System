@@ -89,12 +89,19 @@ def register_ingest_candidate(
             (artifact_id,),
         ).fetchone()
         if existing is not None:
-            if str(existing["status"]) == "pending":
+            existing_status = str(existing["status"] or "").strip().lower()
+            existing_reviewer = str(existing["reviewed_by"] or "").strip().lower()
+            reopen_automated_outdated = (
+                existing_status == "outdated"
+                and existing_reviewer == "ingest"
+            )
+            if existing_status == "pending" or reopen_automated_outdated:
                 c.execute(
                     """
                     UPDATE ingest_artifact_candidates
                     SET job_id=?,source_name=?,source_project=?,relative_path=?,
                         artifact_sha256=?,person_id=?,confidence=?,payload_json=?,
+                        status='pending',reviewed_by=NULL,review_note=NULL,
                         updated_at=?
                     WHERE artifact_id=?
                     """,

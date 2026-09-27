@@ -600,7 +600,18 @@ def _learning_register_job(job: dict) -> int:
                     derivation_type="extracted",
                     extractor="msc-ingest-content-analysis-v1",
                 )
-                candidate_ids.append(candidate.get("observation_id"))
+                candidate_id = candidate.get("observation_id")
+                if candidate_id:
+                    LEARNING_STORE.register_training_candidate(
+                        candidate_id,
+                        reason="ingest content structure candidate",
+                        metadata={
+                            "source": "msc-ingest-content-analysis-v1",
+                            "artifact_id": artifact_id,
+                            "training_execution_performed": False,
+                        },
+                    )
+                    candidate_ids.append(candidate_id)
                 if content_analysis.get("system_definition_candidate"):
                     system_candidate = LEARNING_STORE.register_candidate_observation(
                         candidate_key=(
@@ -624,7 +635,18 @@ def _learning_register_job(job: dict) -> int:
                         derivation_type="extracted",
                         extractor="msc-ingest-content-analysis-v1",
                     )
-                    candidate_ids.append(system_candidate.get("observation_id"))
+                    system_candidate_id = system_candidate.get("observation_id")
+                    if system_candidate_id:
+                        LEARNING_STORE.register_training_candidate(
+                            system_candidate_id,
+                            reason="ingest system definition candidate",
+                            metadata={
+                                "source": "msc-ingest-content-analysis-v1",
+                                "artifact_id": artifact_id,
+                                "training_execution_performed": False,
+                            },
+                        )
+                        candidate_ids.append(system_candidate_id)
             INGEST_PROJECTION_STORE.mark_learning(
                 job,
                 artifact,

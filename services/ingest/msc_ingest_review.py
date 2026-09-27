@@ -400,6 +400,101 @@ class IngestReview:
             "created_at": now,
         }
 
+    def _promotion_envelope_from_row(
+        self,
+        c: Any,
+        row: Any,
+    ) -> Optional[dict[str, Any]]:
+        raw = dict(row)
+        latest = self._latest_decision(c, raw["id"])
+        if not latest or latest.get("action") != "APPROVE":
+            return None
+        people = self.store.artifact_people(raw["id"])
+        metadata = self.store._row(row).get("metadata", {})
+        related = sorted({
+            str(item.get("person_ref") or "").strip()
+            for item in people
+            if str(item.get("person_ref") or "").strip()
+        })
+        metadata = dict(metadata) if isinstance(metadata, dict) else {}
+        metadata["related_person_refs"] = related
+        metadata["artifact_people"] = people
+        if route_is_explicitly_unassigned(latest.get("route")):
+            effective_person = latest.get("person_ref")
+        else:
+            effective_person = (
+                latest.get("person_ref")
+                or raw.get("person_ref")
+                or self._primary_person(people)
+            )
+        effective_domain = effective_domain_for_route(
+            latest.get("route"),
+            str(raw.get("domain") or "unclassified"),
+        )
+        effective_artifact_type = artifact_type_for_domain(
+            effective_domain,
+            str(raw.get("artifact_type") or "unknown_artifact"),
+        )
+        return {
+            "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
+            "mode": "HANDOFF_ONLY",
+            "job_id": raw["job_id"],
+            "artifact_id": raw["id"],
+            "source": {
+                "name": raw["source_name"],
+                "sha256": raw["source_sha256"],
+                "project": raw["source_project"],
+            },
+            "artifact": {
+                "relative_path": raw["relative_path"],
+                "sha256": raw["sha256"],
+                "size_bytes": raw["size_bytes"],
+                "staged_path": raw["staged_path"],
+                "domain": effective_domain,
+                "artifact_type": effective_artifact_type,
+                "classification_domain": raw["domain"],
+                "classification_artifact_type": raw["artifact_type"],
+                "classification_person_ref": raw["person_ref"],
+                "classification_route": raw["proposed_route"],
+                "confidence": raw["confidence"],
+                "people": people,
+                "metadata": metadata,
+            },
+            "approval": {
+                "decision_id": latest["decision_id"],
+                "actor": latest["actor"],
+                "approved_at": latest["created_at"],
+                "effective_route": latest["route"],
+                "effective_person_ref": effective_person,
+            },
+            "authoritative_write_performed": False,
+        }
+
+    def promotion_for_artifact(
+        self,
+        artifact_id: str,
+    ) -> Optional[dict[str, Any]]:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            return None
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT
+                    a.*,
+                    j.source_name,
+                    j.source_sha256,
+                    j.source_project
+                FROM artifacts a
+                JOIN jobs j ON j.id = a.job_id
+                WHERE a.id=? AND a.status='APPROVED'
+                """,
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            return self._promotion_envelope_from_row(c, row)
+
     def ready_for_promotion(self, *, limit: int = 100) -> list[dict[str, Any]]:
         """Return immutable handoff envelopes; this method performs no import."""
         limit = max(1, min(int(limit), 500))
@@ -419,60 +514,10 @@ class IngestReview:
                 """,
                 (limit,),
             ).fetchall()
-
-            envelopes: list[dict[str, Any]] = []
-            for row in rows:
-                raw = dict(row)
-                latest = self._latest_decision(c, raw["id"])
-                if not latest or latest.get("action") != "APPROVE":
-                    continue
-                people = self.store.artifact_people(raw["id"])
-                metadata = self.store._row(row).get("metadata", {})
-                related = sorted({
-                    str(item.get("person_ref") or "").strip()
-                    for item in people
-                    if str(item.get("person_ref") or "").strip()
-                })
-                metadata = dict(metadata) if isinstance(metadata, dict) else {}
-                metadata["related_person_refs"] = related
-                metadata["artifact_people"] = people
-                effective_person = (
-                    latest.get("person_ref")
-                    or raw.get("person_ref")
-                    or self._primary_person(people)
-                )
-                envelopes.append(
-                    {
-                        "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
-                        "mode": "HANDOFF_ONLY",
-                        "job_id": raw["job_id"],
-                        "artifact_id": raw["id"],
-                        "source": {
-                            "name": raw["source_name"],
-                            "sha256": raw["source_sha256"],
-                            "project": raw["source_project"],
-                        },
-                        "artifact": {
-                            "relative_path": raw["relative_path"],
-                            "sha256": raw["sha256"],
-                            "size_bytes": raw["size_bytes"],
-                            "staged_path": raw["staged_path"],
-                            "domain": raw["domain"],
-                            "artifact_type": raw["artifact_type"],
-                            "classification_person_ref": raw["person_ref"],
-                            "classification_route": raw["proposed_route"],
-                            "confidence": raw["confidence"],
-                            "people": people,
-                            "metadata": metadata,
-                        },
-                        "approval": {
-                            "decision_id": latest["decision_id"],
-                            "actor": latest["actor"],
-                            "approved_at": latest["created_at"],
-                            "effective_route": latest["route"],
-                            "effective_person_ref": effective_person,
-                        },
-                        "authoritative_write_performed": False,
-                    }
-                )
+            envelopes = [
+                envelope
+                for row in rows
+                if (envelope := self._promotion_envelope_from_row(c, row))
+                is not None
+            ]
         return envelopes

@@ -11,6 +11,16 @@ on:
       - 'ops/auto-update/stage-client-artifact.ps1'
       - 'ops/auto-update/stage-client-artifact.sh'
       - '.github/workflows/android-apk.yml'
+  pull_request:
+    branches:
+      - main
+      - "round-*"
+    paths:
+      - 'android/**'
+      - 'config/msc-update-manifest.json'
+      - 'ops/auto-update/stage-client-artifact.ps1'
+      - 'ops/auto-update/stage-client-artifact.sh'
+      - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
 permissions:

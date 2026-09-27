@@ -323,6 +323,248 @@ def data_readiness() -> dict:
     }
 
 
+def ingest_acceptance_state() -> dict:
+    """Reconcile ingest intake against native MSC projections and review queues."""
+    ingest_base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    summary_status, ingest_summary = _json_get(
+        ingest_base + "/api/ingest/summary",
+        timeout=6.0,
+    )
+    people_status, routing = _json_get(
+        ingest_base + "/api/ingest/people?limit=10000",
+        timeout=6.0,
+    )
+    ready_status, ready_payload = _json_get(
+        ingest_base + "/api/ingest/ready?limit=10000",
+        timeout=6.0,
+    )
+
+    queue = (
+        ingest_summary.get("queue")
+        if summary_status == 200 and isinstance(ingest_summary.get("queue"), dict)
+        else {}
+    )
+    routing_summary = (
+        routing.get("summary")
+        if people_status == 200 and isinstance(routing.get("summary"), dict)
+        else {}
+    )
+    native = INGEST_PROJECTION_STORE.state(limit=1)
+    native_summary = native.get("summary") if isinstance(native.get("summary"), dict) else {}
+    learning = LEARNING_STORE.state(limit=1)
+    learning_summary = learning.get("summary") if isinstance(learning.get("summary"), dict) else {}
+    identity = IDENTITY_STORE.state()
+    identity_summary = identity.get("summary") if isinstance(identity.get("summary"), dict) else {}
+    systems = SYSTEM_REGISTRY.state(limit=1)
+    system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
+
+    ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
+    native_artifacts = int(native_summary.get("artifacts") or 0)
+    native_complete = int(native_summary.get("core_complete") or 0)
+    native_retired = int(native_summary.get("retired") or 0)
+    native_incomplete = int(native_summary.get("core_incomplete") or 0)
+    missing_native = max(0, ingest_artifacts - native_artifacts)
+
+    review_required = int(
+        queue.get("artifacts_review_required")
+        or routing_summary.get("review_required")
+        or 0
+    )
+    quarantine = int(queue.get("artifacts_quarantine") or 0)
+    failed_jobs = int(queue.get("jobs_failed") or 0)
+
+    core_failed = 0
+    projection_failures = []
+    for row in native_summary.get("by_destination") or []:
+        if not isinstance(row, dict):
+            continue
+        destination = str(row.get("destination") or "")
+        status = str(row.get("status") or "")
+        count = int(row.get("count") or 0)
+        if destination in {"evidence", "learning", "memory_provenance"} and status in {
+            "failed", "blocked", "analysis_failed"
+        }:
+            core_failed += count
+            projection_failures.append(
+                {
+                    "destination": destination,
+                    "status": status,
+                    "count": count,
+                }
+            )
+
+    ingest_learning_pending = int(learning_summary.get("ingest_pending") or 0)
+    ingest_training_waiting = int(
+        learning_summary.get("ingest_training_waiting") or 0
+    )
+    ingest_training_pending = int(
+        learning_summary.get("ingest_training_pending") or 0
+    )
+    unresolved_mentions = int(
+        identity_summary.get("ingest_unresolved_mentions") or 0
+    )
+    system_pending = int(system_summary.get("pending_owner_review") or 0)
+
+    ready_rows = (
+        ready_payload.get("envelopes")
+        if ready_status == 200 and isinstance(ready_payload.get("envelopes"), list)
+        else []
+    )
+    external_ready = sum(
+        1 for row in ready_rows
+        if isinstance(row, dict)
+        and isinstance(row.get("adapter"), dict)
+        and bool(row["adapter"].get("configured"))
+    )
+    external_unconfigured = sum(
+        1 for row in ready_rows
+        if isinstance(row, dict)
+        and (
+            not isinstance(row.get("adapter"), dict)
+            or not bool(row["adapter"].get("configured"))
+        )
+    )
+
+    upstream_ok = summary_status == 200 and people_status == 200
+    blockers = []
+    if not upstream_ok:
+        blockers.append("ingest_service_unavailable")
+    if failed_jobs:
+        blockers.append("failed_ingest_jobs")
+    if quarantine:
+        blockers.append("quarantined_artifacts")
+    if missing_native:
+        blockers.append("artifacts_missing_native_projection")
+    if native_incomplete:
+        blockers.append("incomplete_native_projection")
+    if core_failed:
+        blockers.append("failed_core_projection")
+
+    attention = []
+    if review_required:
+        attention.append("routing_or_classification_review")
+    if ingest_learning_pending:
+        attention.append("learning_candidates_pending")
+    if ingest_training_waiting or ingest_training_pending:
+        attention.append("training_curation_pending")
+    if unresolved_mentions:
+        attention.append("identity_mentions_unresolved")
+    if system_pending:
+        attention.append("system_definitions_pending_owner_review")
+
+    if blockers:
+        status = "BLOCKED"
+    elif ingest_artifacts == 0:
+        status = "EMPTY_READY"
+    elif attention:
+        status = "OWNER_REVIEW"
+    else:
+        status = "COMPLETE"
+
+    checks = [
+        {
+            "name": "ingest_service",
+            "status": "pass" if upstream_ok else "fail",
+            "detail": {
+                "summary_http_status": summary_status,
+                "routing_http_status": people_status,
+            },
+        },
+        {
+            "name": "native_projection",
+            "status": "fail" if (missing_native or native_incomplete or core_failed) else "pass",
+            "detail": {
+                "ingest_artifacts": ingest_artifacts,
+                "native_artifacts": native_artifacts,
+                "core_complete": native_complete,
+                "retired": native_retired,
+                "core_incomplete": native_incomplete,
+                "missing_native": missing_native,
+                "core_projection_failures": core_failed,
+            },
+        },
+        {
+            "name": "routing_review",
+            "status": "attention" if review_required else "pass",
+            "detail": {
+                "review_required": review_required,
+                "quarantine": quarantine,
+                "failed_jobs": failed_jobs,
+            },
+        },
+        {
+            "name": "learning_review",
+            "status": "attention" if ingest_learning_pending else "pass",
+            "detail": {
+                "pending": ingest_learning_pending,
+                "approved": int(learning_summary.get("ingest_approved") or 0),
+            },
+        },
+        {
+            "name": "training_curation",
+            "status": "attention"
+            if (ingest_training_waiting or ingest_training_pending)
+            else "pass",
+            "detail": {
+                "waiting_for_learning_review": ingest_training_waiting,
+                "pending_owner_curation": ingest_training_pending,
+                "training_execution_performed": False,
+            },
+        },
+        {
+            "name": "identity_resolution",
+            "status": "attention" if unresolved_mentions else "pass",
+            "detail": {
+                "unresolved_ingest_mentions": unresolved_mentions,
+            },
+        },
+        {
+            "name": "system_registry",
+            "status": "attention" if system_pending else "pass",
+            "detail": {
+                "pending_owner_review": system_pending,
+                "confirmed": int(system_summary.get("confirmed") or 0),
+            },
+        },
+    ]
+
+    return {
+        "ok": not bool(blockers),
+        "schema": "MSC-INGEST-ACCEPTANCE-1.0",
+        "status": status,
+        "blockers": blockers,
+        "attention": attention,
+        "counts": {
+            "ingest_artifacts": ingest_artifacts,
+            "native_core_complete": native_complete,
+            "native_retired": native_retired,
+            "native_core_incomplete": native_incomplete,
+            "native_missing": missing_native,
+            "review_required": review_required,
+            "quarantine": quarantine,
+            "failed_jobs": failed_jobs,
+            "learning_pending": ingest_learning_pending,
+            "training_waiting": ingest_training_waiting,
+            "training_pending": ingest_training_pending,
+            "identity_mentions_unresolved": unresolved_mentions,
+            "system_definitions_pending": system_pending,
+            "external_handoffs_ready": external_ready,
+            "external_handoffs_unconfigured": external_unconfigured,
+        },
+        "projection_failures": projection_failures,
+        "checks": checks,
+        "external_adapter_policy": {
+            "required_for_native_completion": False,
+            "unconfigured_external_handoffs": external_unconfigured,
+        },
+        "success_definition": (
+            "Every non-retired ingest artifact has completed Evidence, Learning-source, "
+            "and provenance-Memory projection; no core projection silently failed. "
+            "Remaining owner review is explicit and source-linked."
+        ),
+    }
+
+
 def generation_provider_registry() -> GenerationProviderRegistry:
     return GenerationProviderRegistry.from_env()
 

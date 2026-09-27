@@ -320,14 +320,16 @@ class IngestDelivery:
 
     def _already_delivered(self, envelope: dict[str, Any]) -> Optional[dict[str, Any]]:
         decision_id = (envelope.get("approval") or {}).get("decision_id")
+        envelope_sha256 = self.envelope_sha256(envelope)
         with self.store.connect() as c:
             row = c.execute(
                 """
                 SELECT * FROM delivery_attempts
-                WHERE artifact_id=? AND decision_id=? AND status='DELIVERED'
+                WHERE artifact_id=? AND decision_id=? AND envelope_sha256=?
+                  AND status='DELIVERED'
                 ORDER BY seq DESC LIMIT 1
                 """,
-                (envelope.get("artifact_id"), decision_id),
+                (envelope.get("artifact_id"), decision_id, envelope_sha256),
             ).fetchone()
         return self._row(row)
 
@@ -461,9 +463,12 @@ class IngestDelivery:
             return {"ok": False, "delivery": attempt, "error": error}
 
         decision_id = (envelope.get("approval") or {}).get("decision_id")
+        envelope_hash = self.envelope_sha256(envelope)
         payload = {
             "schema": "MSC-INGEST-DELIVERY-1.0",
-            "idempotency_key": f"msc-ingest:{decision_id}:{envelope.get('artifact_id')}",
+            "idempotency_key": (
+                f"msc-ingest:{decision_id}:{envelope.get('artifact_id')}:{envelope_hash[:24]}"
+            ),
             "adapter_id": adapter.adapter_id,
             "promotion": envelope,
             "content": {

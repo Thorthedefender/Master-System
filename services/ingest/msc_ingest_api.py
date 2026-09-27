@@ -143,10 +143,20 @@ def _recycle_artifact(
             error=str(exc),
         )
         raise
+
+    updated = REVIEW.get_artifact(artifact["id"])
+    post_analysis_signature = _artifact_recycle_signature(updated or artifact)
+    workflow = runtime.STORE.transition_artifact_workflow(
+        artifact["id"],
+        stage="recycle_pending",
+        work_state="active",
+        reason="reanalysis completed; awaiting native projection verification",
+        delta_hash=post_analysis_signature,
+    )
     return {
         "ok": True,
-        "workflow": runtime.STORE.workflow_for_artifact(artifact["id"]),
-        "artifact": REVIEW.get_artifact(artifact["id"]),
+        "workflow": workflow,
+        "artifact": updated,
         "reanalyzed": True,
     }
 

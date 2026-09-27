@@ -116,6 +116,63 @@ class IdentityRuntimeApiTests(unittest.TestCase):
         self.assertEqual(final_state["summary"]["unresolved_mentions"], 0)
         self.assertEqual(final_state["summary"]["people"], 2)
 
+    def test_create_person_from_ingest_mention_schedules_reprojection(self):
+        mention = server_runtime.IDENTITY_STORE.register_mention(
+            "Jamie Runtime",
+            source_kind="ingest_artifact",
+            source_ref="art-jamie-runtime",
+            relationship_role="participant",
+            confidence=0.85,
+            provenance={"relative_path": "jamie-runtime.png"},
+        )
+        self.assertEqual(mention["status"], "unresolved")
+
+        artifact_scheduled = []
+        reference_scheduled = []
+        original_artifacts = server_runtime._reproject_ingest_artifacts_async
+        original_reference = server_runtime._reproject_identity_reference_async
+        server_runtime._reproject_ingest_artifacts_async = (
+            lambda artifact_ids: artifact_scheduled.append(list(artifact_ids))
+        )
+        server_runtime._reproject_identity_reference_async = (
+            lambda reference: reference_scheduled.append(str(reference))
+        )
+        try:
+            status, created = self.request(
+                "POST",
+                f"/api/identity/mentions/{mention['mention_id']}/create",
+                {
+                    "person_id": "person-jamie-runtime",
+                    "display_name": "Jamie Runtime",
+                    "relationship_role": "household_member",
+                    "authority_mode": "self_controlled",
+                    "actor": "owner-admin",
+                    "note": "owner created person from historical mention",
+                },
+            )
+        finally:
+            server_runtime._reproject_ingest_artifacts_async = original_artifacts
+            server_runtime._reproject_identity_reference_async = original_reference
+
+        self.assertEqual(status, 200, created)
+        self.assertEqual(
+            created["person"]["person"]["person_id"],
+            "person-jamie-runtime",
+        )
+        self.assertEqual(
+            created["mention"]["resolved_person_id"],
+            "person-jamie-runtime",
+        )
+        self.assertTrue(created["ingest_reprojection_scheduled"])
+        self.assertEqual(
+            artifact_scheduled,
+            [["art-jamie-runtime"]],
+        )
+        self.assertEqual(
+            reference_scheduled,
+            ["Jamie Runtime", "person-jamie-runtime"],
+        )
+
     def test_identity_resolution_schedules_exact_ingest_reprojection(self):
         status, _created = self.request("POST", "/api/identity/people", {
             "person_id": "person-identity-refresh",

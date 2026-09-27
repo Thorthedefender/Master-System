@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
-    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
+    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], allJobs: [], workflow: null, workflowHistory: false, events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
     nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null, selectedAdapter: null
   };
 
@@ -74,9 +74,10 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
+    const [summary, jobs, workflow, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
+      request(`${API}/workflow?limit=100`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
       request(`${API}/deliveries?limit=100`),
@@ -86,7 +87,26 @@
     ]);
     state.summary = summary.queue || {};
     state.limits = summary.limits || {};
-    state.jobs = jobs.jobs || [];
+    state.allJobs = jobs.jobs || [];
+    state.workflow = workflow;
+    state.workflowHistory = false;
+    const activeByJob = new Map();
+    for(const item of workflow.items || []){
+      const id=String(item.job_id||'').trim(); if(!id)continue;
+      const current=activeByJob.get(id)||{
+        id,source_name:item.source_name||id,source_project:item.source_project||null,
+        status:'WORKING',disposition:'ACTIVE_WORK',artifact_count:0,summary:{artifact_count:0,workflow_states:{}}
+      };
+      current.artifact_count+=1;
+      current.summary.artifact_count=current.artifact_count;
+      const key=String(item.work_state||'active');
+      current.summary.workflow_states[key]=(current.summary.workflow_states[key]||0)+1;
+      activeByJob.set(id,current);
+    }
+    for(const job of state.allJobs){
+      if(['PROCESSING','FAILED'].includes(String(job.status||'')) && !activeByJob.has(job.id))activeByJob.set(job.id,job);
+    }
+    state.jobs = Array.from(activeByJob.values());
     state.adapters = adapters.adapters || [];
     state.ready = ready.envelopes || [];
     state.deliveries = deliveries.deliveries || [];
@@ -109,6 +129,9 @@
     state.ready = fixture.ready || [];
     state.identityPeople = [];
     state.nativeSummary = {};
+    state.workflow = null;
+    state.workflowHistory = false;
+    state.allJobs = state.jobs;
     state.acceptance = null;
     setMode('fixture');
     setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');

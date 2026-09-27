@@ -215,6 +215,149 @@ class IngestReviewApiTests(unittest.TestCase):
             self.assertIn("MSC_INGEST_REVIEW_API_PASS", result.stdout)
 
 
+    def test_review_update_can_route_to_activated_system_and_fix_project_type(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-update-") as td:
+            root = Path(td)
+            drop = root / "drop"
+            data = root / "data"
+            drop.mkdir()
+            data.mkdir()
+
+            env = os.environ.copy()
+            env.update(
+                {
+                    "PYTHONPATH": str(INGEST_DIR),
+                    "MSC_INGEST_DROP_DIR": str(drop),
+                    "MSC_INGEST_DATA_DIR": str(data),
+                    "MSC_INGEST_SETTLE_SECONDS": "0",
+                    "MSC_INGEST_SCAN_SECONDS": "999",
+                }
+            )
+            script = textwrap.dedent(
+                r"""
+                import json
+                import threading
+                import urllib.request
+
+                import msc_ingest_node as runtime
+                import msc_ingest_api as api
+
+                runtime.STORE.create_job(
+                    job_id="job-review-update",
+                    source_name="conversation.json",
+                    source_path="/drop/conversation.json",
+                    source_sha256="a" * 64,
+                    size_bytes=100,
+                    source_project=None,
+                )
+                runtime.STORE.add_artifact(
+                    {
+                        "id": "artifact-review-update",
+                        "job_id": "job-review-update",
+                        "relative_path": "conversation.json",
+                        "sha256": "b" * 64,
+                        "size_bytes": 50,
+                        "media_type": "application/json",
+                        "artifact_type": "unknown_artifact",
+                        "domain": "knowledge",
+                        "person_ref": None,
+                        "confidence": 0.7,
+                        "proposed_route": "review/unclassified",
+                        "disposition": "REVIEW_REQUIRED",
+                        "status": "STAGED",
+                        "staged_path": "/data/staged/job-review-update/conversation.json",
+                        "reason": "owner review",
+                        "metadata": {},
+                    }
+                )
+                runtime.STORE.finish_job(
+                    "job-review-update",
+                    status="STAGED",
+                    disposition="REVIEW_REQUIRED",
+                    summary={},
+                )
+
+                server = runtime.ThreadingHTTPServer(("127.0.0.1", 0), api.Handler)
+                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread.start()
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+
+                def post(path, payload):
+                    req = urllib.request.Request(
+                        base + path,
+                        data=json.dumps(payload).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=3) as response:
+                        return json.load(response)
+
+                def get(path):
+                    with urllib.request.urlopen(base + path, timeout=3) as response:
+                        return json.load(response)
+
+                try:
+                    created = post(
+                        "/api/ingest/adapters",
+                        {
+                            "adapter_id": "system-conversation-decoder",
+                            "title": "Conversation Decoder",
+                            "endpoint": "http://decoder.internal/ingest",
+                            "domains": [],
+                            "route_prefixes": ["system/system-conversation-decoder"],
+                            "description": "explicit owner-activated system route",
+                            "enabled": True,
+                        },
+                    )
+                    assert created["ok"], created
+
+                    routing = get("/api/ingest/routing-options")
+                    option = next(
+                        x
+                        for x in routing["destinations"]
+                        if x["destination"] == "system:system-conversation-decoder"
+                    )
+                    assert option["system_adapter"] is True, option
+                    assert option["route_prefix"] == "system/system-conversation-decoder", option
+
+                    updated = post(
+                        "/api/ingest/artifacts/artifact-review-update/review-update",
+                        {
+                            "actor": "owner-admin",
+                            "destination": "system:system-conversation-decoder",
+                            "artifact_type": "decoded_conversation",
+                            "source_project": "Learning Thor",
+                            "reanalyze": False,
+                            "approve": False,
+                        },
+                    )
+                    assert updated["ok"], updated
+                    assert updated["artifact"]["effective_route"] == "system/system-conversation-decoder", updated
+                    assert updated["artifact"]["effective_artifact_type"] == "decoded_conversation", updated
+                    assert updated["artifact"]["artifact_type_override"] == "decoded_conversation", updated
+                    assert updated["job"]["source_project"] == "Learning Thor", updated
+                    print("MSC_INGEST_REVIEW_UPDATE_PASS")
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=3)
+                """
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(INGEST_DIR),
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=result.stdout + result.stderr,
+            )
+            self.assertIn("MSC_INGEST_REVIEW_UPDATE_PASS", result.stdout)
+
     def test_people_update_exposes_recycle_dead_letter_workflow(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-api-dead-letter-") as td:
             root = Path(td)

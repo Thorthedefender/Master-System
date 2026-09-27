@@ -311,30 +311,55 @@
     return null;
   }
 
-  async function assignIdentity(approveAfter=false) {
+  async function saveArtifactPeople(approveAfter=false) {
     const a=state.selectedArtifact;
-    const select=$('identity-person');
-    const personId=select?.value || '';
+    const personId=$('identity-person')?.value || '';
+    const role=$('identity-role')?.value || 'participant';
     if(!a || !personId){setStatus('Choose a Human Identity person first.');return}
     const person=(state.identityPeople||[]).find(p=>p.person_id===personId);
+    const existing=Array.isArray(a.people)?a.people.map(item=>({
+      person_ref:item.person_ref,
+      relationship_role:item.relationship_role || 'related',
+      confidence:Number(item.confidence ?? 1),
+      source:item.source || 'owner_review'
+    })):[];
+    const filtered=existing.filter(item=>!(item.person_ref===personId && item.relationship_role===role));
+    filtered.push({person_ref:personId,relationship_role:role,confidence:1.0,source:'owner_review'});
     try{
-      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/reroute`,{
-        actor:'control-center',
-        person_ref:personId,
-        route:routeForPerson(a,personId),
-        note:`Human Identity assignment: ${person?.display_name || personId}`
+      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+        actor:'control-center',people:filtered,
+        note:`Owner linked ${person?.display_name || personId} as ${role}`
       });
-      if(approveAfter){
+      if(approveAfter && a.status!=='APPROVED'){
         await post(`${API}/artifacts/${encodeURIComponent(a.id)}/approve`,{
-          actor:'control-center',
-          note:`Approved after Human Identity assignment: ${person?.display_name || personId}`
+          actor:'control-center',note:`Approved after people review: ${person?.display_name || personId}`
         });
       }
-      setStatus(approveAfter?`Assigned to ${person?.display_name || personId} and approved.`:`Assigned to ${person?.display_name || personId}; artifact remains staged for review.`);
+      setStatus(approveAfter?'Person relationship saved and artifact approved.':'Person relationship saved. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
       await selectJob(jobId,a.id);
-    }catch(e){setStatus(`Identity assignment blocked: ${e.message}`)}
+    }catch(e){setStatus(`Person relationship update blocked: ${e.message}`)}
+  }
+
+  async function removeArtifactPerson(personRef,role) {
+    const a=state.selectedArtifact;if(!a)return;
+    const people=(Array.isArray(a.people)?a.people:[]).filter(item=>!(
+      String(item.person_ref||'')===String(personRef||'') &&
+      String(item.relationship_role||'related')===String(role||'related')
+    )).map(item=>({
+      person_ref:item.person_ref,relationship_role:item.relationship_role || 'related',
+      confidence:Number(item.confidence ?? 1),source:item.source || 'owner_review'
+    }));
+    try{
+      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+        actor:'control-center',people,note:`Owner removed ${personRef} as ${role}`
+      });
+      setStatus('Person relationship removed. Native MSC projections are being refreshed.');
+      const jobId=state.selectedJob?.id || a.job_id;
+      await refresh();
+      await selectJob(jobId,a.id);
+    }catch(e){setStatus(`Person relationship update blocked: ${e.message}`)}
   }
 
   function renderArtifact() {

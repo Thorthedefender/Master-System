@@ -301,6 +301,8 @@ class H(master.H):
                 result = MEMORY_STORE.decay(factor=float(body.get("factor", 0.92)))
             elif route == "/api/memory/archive":
                 result = MEMORY_STORE.archive(body.get("memory_id"))
+            elif route == "/api/memory/backup":
+                result = MEMORY_STORE.backup(label=body.get("label") or "")
             else:
                 return self.json(404, {"ok": False, "error": "memory_route_not_found"})
             return self.json(200, result)
@@ -542,6 +544,14 @@ class H(master.H):
                 return self.json(200, MEMORY_STORE.state(limit=limit))
             except ValueError as exc:
                 return self.json(400, {"ok": False, "error": "invalid_memory_query", "detail": str(exc)})
+        if parsed.path == "/api/memory/health":
+            query = parse_qs(parsed.query)
+            deep_raw = str((query.get("deep") or ["false"])[0]).strip().lower()
+            if deep_raw not in {"1", "true", "yes", "on", "0", "false", "no", "off"}:
+                return self.json(400, {"ok": False, "error": "invalid_memory_health_query"})
+            deep = deep_raw in {"1", "true", "yes", "on"}
+            result = MEMORY_STORE.health(deep=deep)
+            return self.json(200 if result.get("ok") else 503, result)
         if route.startswith("/api/memory/item/"):
             memory_id = route.rsplit("/", 1)[-1]
             item = MEMORY_STORE.get(memory_id)

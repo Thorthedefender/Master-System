@@ -194,6 +194,12 @@ class IngestReviewTests(unittest.TestCase):
             )
             self.assertEqual(old_job["summary"]["review_required_count"], 0)
             self.assertEqual(old_job["summary"]["superseded_count"], 1)
+            queue = store.queue_counts()
+            self.assertEqual(queue.get("artifacts_review_required", 0), 0)
+            self.assertEqual(
+                queue.get("artifacts_superseded_by_trusted_package", 0),
+                1,
+            )
 
             events = store.list_events(job_id="ing_review_test")
             self.assertTrue(

@@ -251,6 +251,39 @@ class IngestDeliveryTests(unittest.TestCase):
                 "growth-v2",
             )
 
+    def test_more_specific_runtime_route_mapping_overrides_broad_builtin(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            delivery = IngestDelivery(store)
+            delivery.upsert_adapter({
+                "adapter_id": "growth-specialist",
+                "title": "Growth Specialist",
+                "endpoint": "http://growth-specialist.internal/import",
+                "domains": [],
+                "route_prefixes": ["growth/alice"],
+                "description": "More-specific owner-managed growth lane.",
+                "enabled": True,
+            })
+            selected = delivery.select_adapter(envelope)
+            self.assertEqual(selected.adapter_id, "growth-specialist")
+
+    def test_equal_specificity_runtime_route_mapping_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            delivery = IngestDelivery(store)
+            for adapter_id in ("growth-specialist-a", "growth-specialist-b"):
+                delivery.upsert_adapter({
+                    "adapter_id": adapter_id,
+                    "title": adapter_id,
+                    "endpoint": f"http://{adapter_id}.internal/import",
+                    "domains": [],
+                    "route_prefixes": ["growth/alice"],
+                    "description": "Conflicting exact-specificity test lane.",
+                    "enabled": True,
+                })
+            with self.assertRaisesRegex(ValueError, "equal specificity"):
+                delivery.select_adapter(envelope)
+
     def test_registry_persists_across_delivery_instances(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
             root = Path(td)

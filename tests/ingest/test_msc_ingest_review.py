@@ -277,6 +277,46 @@ class IngestReviewTests(unittest.TestCase):
                         ]
                     )
 
+    def test_ready_queue_pagination_ignores_legacy_approved_rows_without_approval_decision(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            store, review = self._build_store(Path(td))
+
+            # The legacy artifact approve route can mark a row APPROVED without
+            # creating an immutable review decision. Such a row is not actually
+            # promotable and must not consume a LIMIT/OFFSET slot.
+            store.update_artifact_status(
+                "art_calibration",
+                status="APPROVED",
+                disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+                note="legacy approve path without decision",
+            )
+
+            store.add_artifact(
+                {
+                    "id": "art_ready",
+                    "job_id": "ing_review_test",
+                    "relative_path": "knowledge/ready.json",
+                    "sha256": "c" * 64,
+                    "size_bytes": 64,
+                    "media_type": "application/json",
+                    "artifact_type": "knowledge_artifact",
+                    "domain": "knowledge",
+                    "person_ref": None,
+                    "confidence": 0.9,
+                    "proposed_route": "knowledge/project/ready",
+                    "disposition": "REVIEW_REQUIRED",
+                    "status": "STAGED",
+                    "staged_path": "/data/staged/ing_review_test/routes/knowledge/ready.json",
+                    "reason": "owner review",
+                    "metadata": {},
+                }
+            )
+            review.decide("art_ready", action="approve", actor="owner")
+
+            ready = review.ready_for_promotion(limit=1, offset=0)
+            self.assertEqual(len(ready), 1)
+            self.assertEqual(ready[0]["artifact_id"], "art_ready")
+
     def test_direct_promotion_lookup_does_not_depend_on_ready_queue_scan(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
             _store, review = self._build_store(Path(td))

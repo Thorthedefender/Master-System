@@ -5,6 +5,7 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest.mock import patch
 
 import server_runtime
 from services.learning.msc_learning_store import LearningFabricStore
@@ -202,6 +203,99 @@ class LearningRuntimeApiTests(unittest.TestCase):
             server_runtime.LEARNING_STORE.context(person_id="person-runtime")["count"],
             0,
         )
+
+    def test_folder_finalize_response_projects_ingest_job_into_learning(self):
+        job = {
+            "id": "ing-folder-finalized",
+            "artifacts": [{
+                "id": "art-folder-finalized",
+                "relative_path": "project/note.md",
+                "sha256": "7" * 64,
+                "media_type": "text/markdown",
+                "domain": "knowledge",
+                "artifact_type": "knowledge_artifact",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/project/note.md",
+                "metadata": {
+                    "related_person_refs": ["person-a"],
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/markdown",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                        "layers": {},
+                    },
+                },
+            }],
+        }
+        route = "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/finalize"
+        self.assertTrue(server_runtime._ingest_response_may_complete_sources("POST", route))
+        registered = server_runtime._capture_ingest_sources(route, {"job": job})
+        self.assertEqual(registered, 1)
+        state = server_runtime.LEARNING_STORE.state()
+        self.assertEqual(state["summary"]["sources_registered"], 1)
+        self.assertEqual(state["sources"][0]["source_ref"], "art-folder-finalized")
+
+    def test_completed_async_scan_task_projects_processed_jobs_only_after_completion(self):
+        job = {
+            "id": "ing-scan-complete",
+            "artifacts": [{
+                "id": "art-scan-complete",
+                "relative_path": "timeline/day.md",
+                "sha256": "8" * 64,
+                "media_type": "text/markdown",
+                "domain": "timeline",
+                "artifact_type": "timeline_or_event_data",
+                "person_ref": "person-a",
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "timeline/person-a/day.md",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/markdown",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                        "layers": {},
+                    },
+                },
+            }],
+        }
+        route = "/api/ingest/scan-tasks/scan_test"
+        self.assertTrue(server_runtime._ingest_response_may_complete_sources("GET", route))
+        self.assertFalse(server_runtime._ingest_response_may_complete_sources("POST", route))
+
+        queued = {"task": {"status": "running", "result": None}}
+        with patch.object(server_runtime, "_json_get") as get_job:
+            self.assertEqual(server_runtime._capture_ingest_sources(route, queued), 0)
+            get_job.assert_not_called()
+
+        completed = {
+            "task": {
+                "status": "completed",
+                "result": {"processed": [{"job_id": "ing-scan-complete"}]},
+            }
+        }
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            return_value=(200, {"job": job}),
+        ) as get_job:
+            self.assertEqual(server_runtime._capture_ingest_sources(route, completed), 1)
+            get_job.assert_called_once()
+        state = server_runtime.LEARNING_STORE.state()
+        self.assertEqual(state["summary"]["sources_registered"], 1)
+        self.assertEqual(state["sources"][0]["source_ref"], "art-scan-complete")
 
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {

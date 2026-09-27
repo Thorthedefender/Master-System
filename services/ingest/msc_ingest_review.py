@@ -233,7 +233,9 @@ class IngestReview:
         artifact["effective_route"] = (
             latest.get("route") if latest and latest.get("route") else artifact["proposed_route"]
         )
-        if decision_person_is_authoritative(latest):
+        if latest and not route_is_person_scoped(latest.get("route")):
+            artifact["effective_person_ref"] = None
+        elif decision_person_is_authoritative(latest):
             artifact["effective_person_ref"] = latest.get("person_ref")
         else:
             artifact["effective_person_ref"] = (
@@ -332,7 +334,9 @@ class IngestReview:
                 else artifact["proposed_route"]
             )
             current_people = self.store.artifact_people(artifact_id)
-            if decision_person_is_authoritative(latest):
+            if latest and not route_is_person_scoped(latest.get("route")):
+                current_person = None
+            elif decision_person_is_authoritative(latest):
                 current_person = latest.get("person_ref")
             else:
                 current_person = (
@@ -451,7 +455,9 @@ class IngestReview:
         metadata = dict(metadata) if isinstance(metadata, dict) else {}
         metadata["related_person_refs"] = related
         metadata["artifact_people"] = people
-        if decision_person_is_authoritative(latest):
+        if latest and not route_is_person_scoped(latest.get("route")):
+            effective_person = None
+        elif decision_person_is_authoritative(latest):
             effective_person = latest.get("person_ref")
         else:
             effective_person = (

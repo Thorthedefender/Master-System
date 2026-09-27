@@ -77,6 +77,7 @@ class IngestResumeTests(unittest.TestCase):
                 job = result["job"]
                 assert job["id"] == job_id, job
                 assert job["status"] == "STAGED", job
+                assert job["source_project"] == "large-export", job
                 assert len(job["artifacts"]) == 2, job
                 assert len([a for a in job["artifacts"] if a["relative_path"] == "notes/one.txt"]) == 1
                 assert len([a for a in job["artifacts"] if a["relative_path"] == "notes/two.txt"]) == 1

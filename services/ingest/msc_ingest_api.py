@@ -300,6 +300,43 @@ class Handler(runtime.Handler):
             },
         )
 
+    def _artifact_people(self, artifact_id: str, body: dict[str, Any]) -> None:
+        people = body.get("people")
+        if not isinstance(people, list):
+            self._send(
+                HTTPStatus.BAD_REQUEST,
+                {"ok": False, "error": "people must be a list"},
+            )
+            return
+        try:
+            updated = runtime.STORE.replace_artifact_people(
+                artifact_id,
+                people,
+                actor=str(body.get("actor") or "control-center"),
+                note=str(body.get("note") or ""),
+            )
+        except KeyError:
+            self._send(
+                HTTPStatus.NOT_FOUND,
+                {"ok": False, "error": "artifact_not_found"},
+            )
+            return
+        except (TypeError, ValueError) as exc:
+            self._send(
+                HTTPStatus.CONFLICT,
+                {"ok": False, "error": "artifact_people_rejected", "detail": str(exc)},
+            )
+            return
+        self._send(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "people": updated,
+                "artifact": REVIEW.get_artifact(artifact_id),
+                "promotion": _promotion_envelope(artifact_id),
+            },
+        )
+
     def _promotion_action(self, artifact_id: str, action: str) -> None:
         envelope = _promotion_envelope(artifact_id)
         if not envelope:
@@ -470,6 +507,15 @@ class Handler(runtime.Handler):
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             action = parts[4].lower()
+            if action == "people":
+                try:
+                    body = runtime._json_body(self)
+                except (ValueError, json.JSONDecodeError) as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                    return
+                self._artifact_people(parts[3], body)
+                return
+
             if action in {"approve", "reject", "reroute", "decision"}:
                 try:
                     body = runtime._json_body(self)

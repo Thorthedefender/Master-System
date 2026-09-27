@@ -370,6 +370,12 @@ def _learning_register_job(job: dict) -> int:
         related_people = metadata.get("related_person_refs")
         if not isinstance(related_people, list):
             related_people = package.get("related_person_refs") if isinstance(package.get("related_person_refs"), list) else []
+        ingest_status = str(artifact.get("status") or "").upper()
+        source_status = (
+            "superseded" if ingest_status == "SUPERSEDED"
+            else "rejected" if ingest_status == "REJECTED"
+            else "registered"
+        )
         LEARNING_STORE.register_source(
             source_kind="ingest_artifact",
             source_ref=artifact_id,
@@ -378,8 +384,10 @@ def _learning_register_job(job: dict) -> int:
             related_person_ids=related_people,
             content_sha256=artifact.get("sha256"),
             authorization_scope="owner",
+            status=source_status,
             metadata={
                 "job_id": job_id or artifact.get("job_id"),
+                "ingest_status": ingest_status or None,
                 "relative_path": artifact.get("relative_path"),
                 "domain": artifact.get("domain"),
                 "artifact_type": artifact.get("artifact_type"),
@@ -400,6 +408,21 @@ def _learning_register_job(job: dict) -> int:
                 "package": package,
             },
         )
+        for superseded_id in metadata.get("superseded_prior_artifact_ids") or []:
+            old_ref = str(superseded_id or "").strip()
+            if not old_ref:
+                continue
+            LEARNING_STORE.set_source_status(
+                "ingest_artifact",
+                old_ref,
+                "superseded",
+                metadata_patch={
+                    "ingest_status": "SUPERSEDED",
+                    "ingest_disposition": "SUPERSEDED_BY_TRUSTED_PACKAGE",
+                    "superseded_by_artifact_id": artifact_id,
+                    "superseded_by_job_id": job_id or artifact.get("job_id"),
+                },
+            )
         registered += 1
     return registered
 

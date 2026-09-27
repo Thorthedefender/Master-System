@@ -26,10 +26,7 @@ DELIVERY = IngestDelivery(runtime.STORE)
 
 
 def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
-    for envelope in REVIEW.ready_for_promotion(limit=500):
-        if envelope.get("artifact_id") == artifact_id:
-            return envelope
-    return None
+    return REVIEW.promotion_envelope(artifact_id)
 
 
 def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:

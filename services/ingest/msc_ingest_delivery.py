@@ -58,6 +58,38 @@ ADAPTERS: tuple[AdapterSpec, ...] = (
         "Candidate-only calibration handoff; never controlling calibration state.",
     ),
     AdapterSpec(
+        "financial-candidate-registry",
+        "Financial Candidate Registry",
+        "MSC_INGEST_FINANCIAL_CANDIDATE_URL",
+        ("financial",),
+        ("financial/candidates/",),
+        "Review-gated Financial Node candidate intake; never direct account or transaction mutation.",
+    ),
+    AdapterSpec(
+        "medical-candidate-registry",
+        "Medical Candidate Registry",
+        "MSC_INGEST_MEDICAL_CANDIDATE_URL",
+        ("medical",),
+        ("medical/candidates/",),
+        "Review-gated Medical Node candidate intake; never direct medical record mutation.",
+    ),
+    AdapterSpec(
+        "calendar-candidate-registry",
+        "Calendar Candidate Registry",
+        "MSC_INGEST_CALENDAR_CANDIDATE_URL",
+        ("calendar",),
+        ("calendar/candidates/",),
+        "Review-gated Calendar Node candidate intake; extracted dates remain candidates.",
+    ),
+    AdapterSpec(
+        "relational-candidate-registry",
+        "Relational Candidate Registry",
+        "MSC_INGEST_RELATIONAL_CANDIDATE_URL",
+        ("relational",),
+        ("relational/candidates/",),
+        "Review-gated Relational Node candidate intake; never direct relationship-state calibration.",
+    ),
+    AdapterSpec(
         "project-artifact-archive",
         "Project Artifact Archive",
         "MSC_INGEST_ARCHIVE_URL",
@@ -79,6 +111,19 @@ def _configured_endpoint(spec: AdapterSpec) -> Optional[str]:
     if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
         return None
     return value.rstrip("/")
+
+
+def _normalize_route_prefix(value: str) -> str:
+    prefix = str(value or "").strip().lower().lstrip("/")
+    while "//" in prefix:
+        prefix = prefix.replace("//", "/")
+    return prefix.rstrip("/")
+
+
+def _route_matches(route: str, prefix: str) -> bool:
+    route = str(route or "").strip().lower().lstrip("/").rstrip("/")
+    prefix = _normalize_route_prefix(prefix)
+    return bool(prefix) and (route == prefix or route.startswith(prefix + "/"))
 
 
 def adapter_status() -> list[dict[str, Any]]:
@@ -105,14 +150,14 @@ def select_adapter(envelope: dict[str, Any]) -> AdapterSpec:
     # calibration candidate into a controlling or unrelated destination.
     if domain == "calibration":
         spec = next(x for x in ADAPTERS if x.adapter_id == "calibration-candidate-registry")
-        if not route.startswith("calibration/candidates/"):
-            raise ValueError("calibration artifacts must remain under calibration/candidates/")
+        if not _route_matches(route, "calibration/candidates"):
+            raise ValueError("calibration artifacts must remain under calibration/candidates")
         return spec
 
     # Explicit route overrides can select a known safe adapter. Unknown routes
     # fail closed rather than falling through to a generic writer.
     for spec in ADAPTERS:
-        if any(route.startswith(prefix) for prefix in spec.route_prefixes):
+        if any(_route_matches(route, prefix) for prefix in spec.route_prefixes):
             return spec
 
     for spec in ADAPTERS:
@@ -234,8 +279,433 @@ class IngestDelivery:
 
                 CREATE INDEX IF NOT EXISTS idx_delivery_status
                 ON delivery_attempts(status, seq DESC);
+
+                CREATE TABLE IF NOT EXISTS adapter_registry (
+                    adapter_id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    endpoint TEXT,
+                    env_var TEXT NOT NULL DEFAULT '',
+                    domains_json TEXT NOT NULL DEFAULT '[]',
+                    route_prefixes_json TEXT NOT NULL DEFAULT '[]',
+                    description TEXT NOT NULL DEFAULT '',
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    builtin INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_adapter_registry_enabled
+                ON adapter_registry(enabled, updated_at DESC);
                 """
             )
+        self._bootstrap_adapter_registry()
+
+    def _bootstrap_adapter_registry(self) -> None:
+        ts = utc_now()
+        with self.store.connect() as c:
+            for spec in ADAPTERS:
+                c.execute(
+                    """
+                    INSERT INTO adapter_registry(
+                        adapter_id,title,endpoint,env_var,domains_json,
+                        route_prefixes_json,description,enabled,builtin,
+                        created_at,updated_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                    ON CONFLICT(adapter_id) DO NOTHING
+                    """,
+                    (
+                        spec.adapter_id,
+                        spec.title,
+                        None,
+                        spec.env_var,
+                        json.dumps(list(spec.domains), sort_keys=True),
+                        json.dumps(
+                            [_normalize_route_prefix(x) for x in spec.route_prefixes],
+                            sort_keys=True,
+                        ),
+                        spec.description,
+                        1,
+                        1,
+                        ts,
+                        ts,
+                    ),
+                )
+
+    @staticmethod
+    def _valid_endpoint(value: Any) -> Optional[str]:
+        endpoint = str(value or "").strip()
+        if not endpoint:
+            return None
+        parsed = urlparse(endpoint)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or not parsed.netloc
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError(
+                "adapter endpoint must be an http(s) URL without embedded credentials"
+            )
+        return endpoint.rstrip("/")
+
+    @staticmethod
+    def _valid_adapter_id(value: Any) -> str:
+        adapter_id = str(value or "").strip().lower()
+        if (
+            not adapter_id
+            or len(adapter_id) > 64
+            or not adapter_id[0].isalnum()
+            or any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789-" for ch in adapter_id)
+        ):
+            raise ValueError(
+                "adapter_id must be 1-64 lowercase letters, numbers, or hyphens"
+            )
+        return adapter_id
+
+    @staticmethod
+    def _decode_string_list(value: Any, *, field: str) -> list[str]:
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise ValueError(f"{field} must be a list")
+        output = []
+        seen = set()
+        for raw in value:
+            item = str(raw or "").strip().lower()
+            if not item:
+                continue
+            if field == "route_prefixes":
+                item = _normalize_route_prefix(item)
+                if not item or "://" in item or ".." in item.split("/"):
+                    raise ValueError("invalid route prefix")
+            elif any(ch not in "abcdefghijklmnopqrstuvwxyz0123456789_-" for ch in item):
+                raise ValueError("invalid adapter domain")
+            if item not in seen:
+                seen.add(item)
+                output.append(item)
+        return output
+
+    @staticmethod
+    def _registry_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        try:
+            item["domains"] = json.loads(item.pop("domains_json") or "[]")
+        except json.JSONDecodeError:
+            item["domains"] = []
+        try:
+            item["route_prefixes"] = json.loads(
+                item.pop("route_prefixes_json") or "[]"
+            )
+        except json.JSONDecodeError:
+            item["route_prefixes"] = []
+        item["enabled"] = bool(item["enabled"])
+        item["builtin"] = bool(item["builtin"])
+        return item
+
+    def adapter_status(self) -> list[dict[str, Any]]:
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM adapter_registry
+                ORDER BY builtin DESC, title COLLATE NOCASE, adapter_id
+                """
+            ).fetchall()
+        output = []
+        for row in rows:
+            item = self._registry_item(row)
+            endpoint = self._valid_endpoint(item.get("endpoint"))
+            source = "registry"
+            if endpoint is None and item.get("env_var"):
+                env_value = os.environ.get(str(item["env_var"]), "").strip()
+                if env_value:
+                    try:
+                        endpoint = self._valid_endpoint(env_value)
+                        source = "environment"
+                    except ValueError:
+                        endpoint = None
+                        source = "invalid_environment"
+            item["endpoint"] = endpoint
+            item["endpoint_source"] = source if endpoint else None
+            item["configured"] = bool(item["enabled"] and endpoint)
+            item["mode"] = "HTTP_JSON_INLINE_V1"
+            output.append(item)
+        return output
+
+    def _enabled_specs(self) -> list[tuple[AdapterSpec, dict[str, Any]]]:
+        output = []
+        for item in self.adapter_status():
+            if not item.get("enabled"):
+                continue
+            spec = AdapterSpec(
+                str(item["adapter_id"]),
+                str(item.get("title") or item["adapter_id"]),
+                str(item.get("env_var") or ""),
+                tuple(item.get("domains") or []),
+                tuple(item.get("route_prefixes") or []),
+                str(item.get("description") or ""),
+            )
+            output.append((spec, item))
+        return output
+
+    def _endpoint_for(self, spec: AdapterSpec) -> Optional[str]:
+        for candidate, item in self._enabled_specs():
+            if candidate.adapter_id == spec.adapter_id:
+                return item.get("endpoint")
+        return None
+
+    @staticmethod
+    def _configuration_error(spec: AdapterSpec) -> str:
+        if spec.env_var:
+            return f"{spec.env_var} is not configured"
+        return f"{spec.adapter_id} has no configured endpoint"
+
+    def select_adapter(self, envelope: dict[str, Any]) -> AdapterSpec:
+        artifact = envelope.get("artifact") or {}
+        approval = envelope.get("approval") or {}
+        domain = str(artifact.get("domain") or "").strip().lower()
+        route = str(
+            approval.get("effective_route") or ""
+        ).strip().lower().lstrip("/").rstrip("/")
+        specs = self._enabled_specs()
+
+        if domain == "calibration":
+            if not _route_matches(route, "calibration/candidates"):
+                raise ValueError(
+                    "calibration artifacts must remain under calibration/candidates"
+                )
+            matches = [
+                spec
+                for spec, _item in specs
+                if spec.adapter_id == "calibration-candidate-registry"
+            ]
+            if not matches:
+                raise ValueError(
+                    "calibration-candidate-registry is disabled or unavailable"
+                )
+            return matches[0]
+
+        route_candidates: list[tuple[int, AdapterSpec]] = []
+        for spec, _item in specs:
+            matched = [
+                _normalize_route_prefix(prefix)
+                for prefix in spec.route_prefixes
+                if _route_matches(route, prefix)
+            ]
+            if matched:
+                route_candidates.append(
+                    (max(len(prefix.split("/")) for prefix in matched), spec)
+                )
+        if route_candidates:
+            specificity = max(score for score, _spec in route_candidates)
+            route_matches = [
+                spec
+                for score, spec in route_candidates
+                if score == specificity
+            ]
+            unique = {
+                spec.adapter_id: spec for spec in route_matches
+            }
+            if len(unique) > 1:
+                raise ValueError(
+                    "ambiguous adapter route mapping at equal specificity: "
+                    + ", ".join(sorted(unique))
+                )
+            return next(iter(unique.values()))
+
+        domain_matches = [
+            spec for spec, _item in specs if domain in spec.domains
+        ]
+        if len(domain_matches) > 1:
+            raise ValueError(
+                "ambiguous adapter domain mapping: "
+                + ", ".join(sorted(x.adapter_id for x in domain_matches))
+            )
+        if domain_matches:
+            return domain_matches[0]
+        raise ValueError(
+            f"no downstream adapter for domain={domain!r} route={route!r}"
+        )
+
+    def upsert_adapter(self, raw: dict[str, Any]) -> dict[str, Any]:
+        adapter_id = self._valid_adapter_id(raw.get("adapter_id"))
+        title = str(raw.get("title") or adapter_id).strip()[:200] or adapter_id
+        endpoint = self._valid_endpoint(raw.get("endpoint"))
+        domains = self._decode_string_list(raw.get("domains"), field="domains")
+        prefixes = self._decode_string_list(
+            raw.get("route_prefixes"), field="route_prefixes"
+        )
+        description = str(raw.get("description") or "").strip()[:4000]
+        enabled = bool(raw.get("enabled", True))
+        env_var = str(raw.get("env_var") or "").strip()[:128]
+        if not domains and not prefixes:
+            raise ValueError(
+                "adapter requires at least one domain or route prefix"
+            )
+        if adapter_id == "calibration-candidate-registry":
+            if "calibration" not in domains:
+                raise ValueError(
+                    "calibration-candidate-registry must retain calibration domain"
+                )
+            if not any(
+                _route_matches("calibration/candidates", prefix)
+                for prefix in prefixes
+            ):
+                raise ValueError(
+                    "calibration-candidate-registry must retain calibration/candidates route"
+                )
+        elif "calibration" in domains or any(
+            _route_matches("calibration/candidates", prefix)
+            or _route_matches(prefix, "calibration/candidates")
+            for prefix in prefixes
+        ):
+            raise ValueError(
+                "calibration candidate routing is reserved for calibration-candidate-registry"
+            )
+
+        ts = utc_now()
+        with self.store.connect() as c:
+            prior = c.execute(
+                "SELECT builtin,created_at,env_var FROM adapter_registry WHERE adapter_id=?",
+                (adapter_id,),
+            ).fetchone()
+            builtin = int(prior["builtin"]) if prior else 0
+            created_at = str(prior["created_at"]) if prior else ts
+            if prior and not env_var:
+                env_var = str(prior["env_var"] or "")
+            c.execute(
+                """
+                INSERT INTO adapter_registry(
+                    adapter_id,title,endpoint,env_var,domains_json,
+                    route_prefixes_json,description,enabled,builtin,
+                    created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(adapter_id) DO UPDATE SET
+                    title=excluded.title,
+                    endpoint=excluded.endpoint,
+                    env_var=excluded.env_var,
+                    domains_json=excluded.domains_json,
+                    route_prefixes_json=excluded.route_prefixes_json,
+                    description=excluded.description,
+                    enabled=excluded.enabled,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    adapter_id,
+                    title,
+                    endpoint,
+                    env_var,
+                    json.dumps(domains, sort_keys=True),
+                    json.dumps(prefixes, sort_keys=True),
+                    description,
+                    int(enabled),
+                    builtin,
+                    created_at,
+                    ts,
+                ),
+            )
+        item = next(
+            row for row in self.adapter_status()
+            if row["adapter_id"] == adapter_id
+        )
+        self.store.event(
+            job_id=None,
+            artifact_id=None,
+            event_type="ADAPTER_REGISTRY_UPDATED",
+            detail={
+                "adapter_id": adapter_id,
+                "title": title,
+                "enabled": enabled,
+                "configured": bool(item.get("configured")),
+                "domains": domains,
+                "route_prefixes": prefixes,
+                "endpoint_source": item.get("endpoint_source"),
+            },
+        )
+        return item
+
+    def disable_adapter(self, adapter_id: str) -> dict[str, Any]:
+        adapter_id = self._valid_adapter_id(adapter_id)
+        if adapter_id == "calibration-candidate-registry":
+            raise ValueError(
+                "calibration-candidate-registry cannot be removed; remap its endpoint instead"
+            )
+        with self.store.connect() as c:
+            row = c.execute(
+                "SELECT * FROM adapter_registry WHERE adapter_id=?",
+                (adapter_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(adapter_id)
+            c.execute(
+                """
+                UPDATE adapter_registry
+                SET enabled=0,updated_at=?
+                WHERE adapter_id=?
+                """,
+                (utc_now(), adapter_id),
+            )
+        return next(
+            row for row in self.adapter_status()
+            if row["adapter_id"] == adapter_id
+        )
+
+    def validate_envelope(
+        self, envelope: dict[str, Any]
+    ) -> tuple[AdapterSpec, list[str]]:
+        problems: list[str] = []
+        if envelope.get("schema") != "MSC-INGEST-PROMOTION-ENVELOPE-1.0":
+            problems.append("unsupported promotion envelope schema")
+        if envelope.get("mode") != "HANDOFF_ONLY":
+            problems.append("promotion envelope is not HANDOFF_ONLY")
+        if envelope.get("authoritative_write_performed") is not False:
+            problems.append("authoritative_write_performed must be false")
+
+        artifact = envelope.get("artifact") or {}
+        approval = envelope.get("approval") or {}
+        if not envelope.get("artifact_id"):
+            problems.append("artifact_id is required")
+        if not approval.get("decision_id"):
+            problems.append("approval decision_id is required")
+        if not approval.get("effective_route"):
+            problems.append("effective_route is required")
+        if not artifact.get("sha256"):
+            problems.append("artifact sha256 is required")
+        if not artifact.get("staged_path"):
+            problems.append("staged_path is required")
+
+        adapter = self.select_adapter(envelope)
+        domain = str(artifact.get("domain") or "").strip().lower()
+        if domain in {"person", "growth"} and not approval.get(
+            "effective_person_ref"
+        ):
+            problems.append(
+                f"{domain} artifacts require effective_person_ref "
+                "regardless of adapter mapping"
+            )
+        if (
+            domain in {"knowledge", "timeline"}
+            and not approval.get("effective_person_ref")
+        ):
+            metadata = (
+                artifact.get("metadata")
+                if isinstance(artifact.get("metadata"), dict)
+                else {}
+            )
+            related = metadata.get("related_person_refs")
+            package = (
+                metadata.get("package")
+                if isinstance(metadata.get("package"), dict)
+                else {}
+            )
+            if not (
+                isinstance(related, list) and related
+            ) and not package.get("project_scoped"):
+                problems.append(
+                    "knowledge/timeline artifacts require a primary person or "
+                    "project-scoped related-person provenance regardless of "
+                    "adapter mapping"
+                )
+        return adapter, problems
 
     @staticmethod
     def envelope_sha256(envelope: dict[str, Any]) -> str:
@@ -349,7 +819,7 @@ class IngestDelivery:
 
     def validate(self, envelope: dict[str, Any]) -> dict[str, Any]:
         try:
-            adapter, problems = validate_envelope(envelope)
+            adapter, problems = self.validate_envelope(envelope)
         except ValueError as exc:
             attempt = self._insert_attempt(
                 envelope,
@@ -360,7 +830,7 @@ class IngestDelivery:
             )
             return {"ok": False, "validation": attempt, "problems": [str(exc)]}
 
-        endpoint = _configured_endpoint(adapter)
+        endpoint = self._endpoint_for(adapter)
         if problems:
             attempt = self._insert_attempt(
                 envelope,
@@ -372,7 +842,7 @@ class IngestDelivery:
             return {"ok": False, "validation": attempt, "problems": problems}
 
         status = "VALIDATED" if endpoint else "BLOCKED_NOT_CONFIGURED"
-        error = None if endpoint else f"{adapter.env_var} is not configured"
+        error = None if endpoint else self._configuration_error(adapter)
         attempt = self._insert_attempt(
             envelope,
             adapter_id=adapter.adapter_id,
@@ -382,7 +852,13 @@ class IngestDelivery:
         )
         return {
             "ok": bool(endpoint),
-            "adapter": asdict(adapter),
+            "adapter": next(
+                (
+                    item for item in self.adapter_status()
+                    if item["adapter_id"] == adapter.adapter_id
+                ),
+                asdict(adapter),
+            ),
             "configured": bool(endpoint),
             "validation": attempt,
             "problems": [] if endpoint else [error],
@@ -394,7 +870,7 @@ class IngestDelivery:
             return {"ok": True, "deduplicated": True, "delivery": prior}
 
         try:
-            adapter, problems = validate_envelope(envelope)
+            adapter, problems = self.validate_envelope(envelope)
         except ValueError as exc:
             attempt = self._insert_attempt(
                 envelope,
@@ -405,7 +881,7 @@ class IngestDelivery:
             )
             return {"ok": False, "delivery": attempt, "error": str(exc)}
 
-        endpoint = _configured_endpoint(adapter)
+        endpoint = self._endpoint_for(adapter)
         if problems:
             attempt = self._insert_attempt(
                 envelope,
@@ -416,7 +892,7 @@ class IngestDelivery:
             )
             return {"ok": False, "delivery": attempt, "error": "; ".join(problems)}
         if not endpoint:
-            error = f"{adapter.env_var} is not configured"
+            error = self._configuration_error(adapter)
             attempt = self._insert_attempt(
                 envelope,
                 adapter_id=adapter.adapter_id,

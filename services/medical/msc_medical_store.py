@@ -14,6 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.storage.msc_ingest_candidates import (
+    ensure_ingest_candidate_schema,
+    ingest_candidate_counts,
+    list_ingest_candidates,
+    register_ingest_candidate as register_native_ingest_candidate,
+    review_ingest_candidate as review_native_ingest_candidate,
+    set_ingest_candidate_status as set_native_ingest_candidate_status,
+)
 
 
 EVENT_TYPES = {
@@ -35,6 +43,7 @@ class MedicalStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
+        ensure_ingest_candidate_schema(self.connect)
 
     def connect(self) -> sqlite3.Connection:
         return durable_connect(self.db_path)
@@ -352,6 +361,65 @@ class MedicalStore:
             "count": len(events),
         }
 
+    def register_ingest_candidate(
+        self,
+        *,
+        artifact_id: str,
+        job_id: str | None,
+        source_name: str | None,
+        source_project: str | None,
+        relative_path: str,
+        artifact_sha256: str,
+        person_id: str | None,
+        confidence: float,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return register_native_ingest_candidate(
+            self.connect,
+            prefix="med-ingest",
+            artifact_id=artifact_id,
+            job_id=job_id,
+            source_name=source_name,
+            source_project=source_project,
+            relative_path=relative_path,
+            artifact_sha256=artifact_sha256,
+            person_id=person_id,
+            confidence=confidence,
+            payload=payload,
+        )
+
+    def review_ingest_candidate(
+        self,
+        candidate_id: str,
+        action: str,
+        *,
+        reviewer: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        return review_native_ingest_candidate(
+            self.connect,
+            candidate_id,
+            action,
+            reviewer=reviewer,
+            note=note,
+        )
+
+    def set_ingest_candidate_status(
+        self,
+        artifact_id: str,
+        status: str,
+        *,
+        reviewer: str = "ingest",
+        note: str = "",
+    ) -> dict[str, Any] | None:
+        return set_native_ingest_candidate_status(
+            self.connect,
+            artifact_id,
+            status,
+            reviewer=reviewer,
+            note=note,
+        )
+
     def state(self) -> dict[str, Any]:
         with self.connect() as c:
             summary = {
@@ -361,6 +429,9 @@ class MedicalStore:
                 "attachments": int(c.execute("SELECT COUNT(*) FROM medical_attachments").fetchone()[0]),
                 "access_grants": int(c.execute("SELECT COUNT(*) FROM medical_access_grants WHERE status='active'").fetchone()[0]),
                 "audit_events": int(c.execute("SELECT COUNT(*) FROM medical_audit").fetchone()[0]),
+                "pending_ingest_candidates": ingest_candidate_counts(
+                    self.connect
+                )["pending"],
             }
             by_type = {row["event_type"]: int(row["n"]) for row in c.execute(
                 "SELECT event_type,COUNT(*) n FROM medical_events GROUP BY event_type ORDER BY event_type"
@@ -370,6 +441,11 @@ class MedicalStore:
             "schema": "MSC-MEDICAL-NODE-1.0",
             "summary": summary,
             "by_type": by_type,
+            "ingest_candidates": list_ingest_candidates(
+                self.connect,
+                status="pending",
+                limit=100,
+            ),
             "event_types": sorted(EVENT_TYPES),
             "source_kinds": sorted(SOURCE_KINDS),
             "permissions": sorted(MEDICAL_PERMISSIONS),
@@ -381,5 +457,7 @@ class MedicalStore:
                 "attachments_are_references": True,
                 "audit_log_enabled": True,
                 "cross_person_access_explicit": True,
+                "ingest_candidates_owner_review_required": True,
+                "ingest_candidate_approval_creates_medical_event": False,
             },
         }

@@ -13,6 +13,10 @@ from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.system.msc_system_registry import SystemRegistry
+from services.financial.msc_financial_store import FinancialStore
+from services.medical.msc_medical_store import MedicalStore
+from services.calendar.msc_calendar_store import CalendarStore
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 
 
 class LearningRuntimeApiTests(unittest.TestCase):
@@ -24,6 +28,10 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.original_fabric_store = server_runtime.cognitive.integrated.FABRIC_STORE
         cls.original_identity_store = server_runtime.IDENTITY_STORE
         cls.original_system_registry = server_runtime.SYSTEM_REGISTRY
+        cls.original_financial_store = server_runtime.FINANCIAL_STORE
+        cls.original_medical_store = server_runtime.MEDICAL_STORE
+        cls.original_calendar_store = server_runtime.CALENDAR_STORE
+        cls.original_relational_store = server_runtime.RELATIONAL_STORE
         cls.temp = tempfile.TemporaryDirectory()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -51,6 +59,24 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.SYSTEM_REGISTRY = SystemRegistry(
             Path(self.temp.name) / f"{self._testMethodName}-systems.sqlite3"
         )
+        server_runtime.FINANCIAL_STORE = FinancialStore(
+            Path(self.temp.name) / f"{self._testMethodName}-financial.sqlite3"
+        )
+        server_runtime.MEDICAL_STORE = MedicalStore(
+            Path(self.temp.name) / f"{self._testMethodName}-medical.sqlite3"
+        )
+        server_runtime.CALENDAR_STORE = CalendarStore(
+            Path(self.temp.name) / f"{self._testMethodName}-calendar.sqlite3"
+        )
+        server_runtime.RELATIONAL_STORE = RelationalCalibrationStore(
+            Path(self.temp.name) / f"{self._testMethodName}-relational.sqlite3"
+        )
+        server_runtime._NATIVE_DOMAIN_CANDIDATE_STORES = {
+            "financial": server_runtime.FINANCIAL_STORE,
+            "medical": server_runtime.MEDICAL_STORE,
+            "calendar": server_runtime.CALENDAR_STORE,
+            "relational": server_runtime.RELATIONAL_STORE,
+        }
 
     @classmethod
     def tearDownClass(cls):
@@ -63,6 +89,16 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.cognitive.integrated.FABRIC_STORE = cls.original_fabric_store
         server_runtime.IDENTITY_STORE = cls.original_identity_store
         server_runtime.SYSTEM_REGISTRY = cls.original_system_registry
+        server_runtime.FINANCIAL_STORE = cls.original_financial_store
+        server_runtime.MEDICAL_STORE = cls.original_medical_store
+        server_runtime.CALENDAR_STORE = cls.original_calendar_store
+        server_runtime.RELATIONAL_STORE = cls.original_relational_store
+        server_runtime._NATIVE_DOMAIN_CANDIDATE_STORES = {
+            "financial": server_runtime.FINANCIAL_STORE,
+            "medical": server_runtime.MEDICAL_STORE,
+            "calendar": server_runtime.CALENDAR_STORE,
+            "relational": server_runtime.RELATIONAL_STORE,
+        }
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):
@@ -109,6 +145,25 @@ class LearningRuntimeApiTests(unittest.TestCase):
         })
         self.assertEqual(status, 200)
         self.assertEqual(reviewed["observation"]["review_state"], "approved")
+        self.assertTrue(reviewed["materialization"]["materialized"])
+        self.assertEqual(
+            reviewed["materialization"]["memory"]["kind"],
+            "semantic",
+        )
+        recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
+            query="continuity candidate",
+            kinds=["semantic"],
+            touch=False,
+        )
+        self.assertEqual(recalled["count"], 1)
+        self.assertEqual(
+            recalled["items"][0]["source_kind"],
+            "learning_observation",
+        )
+        self.assertEqual(
+            recalled["items"][0]["source_ref"],
+            observation_id,
+        )
 
         status, context = self.request("GET", "/api/learning/context?person_id=person-runtime")
         self.assertEqual(status, 200)
@@ -120,6 +175,152 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["schema"], "MSC-LEARNING-FABRIC-1.0")
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
+
+    def test_native_domain_artifacts_create_review_candidates_not_domain_facts(self):
+        stores = {
+            "financial": server_runtime.FINANCIAL_STORE,
+            "medical": server_runtime.MEDICAL_STORE,
+            "calendar": server_runtime.CALENDAR_STORE,
+            "relational": server_runtime.RELATIONAL_STORE,
+        }
+        server_runtime.IDENTITY_STORE.create_person(
+            "Alice Example",
+            "friend",
+            person_id="person-alice",
+            aliases=["alice"],
+        )
+        for domain, store in stores.items():
+            with self.subTest(domain=domain):
+                artifact_id = f"art-{domain}-candidate"
+                job = {
+                    "id": f"job-{domain}-candidate",
+                    "source_name": f"{domain}-import.json",
+                    "source_sha256": "a" * 64,
+                    "source_project": "Generic Import",
+                    "artifacts": [{
+                        "id": artifact_id,
+                        "job_id": f"job-{domain}-candidate",
+                        "relative_path": f"people/alice/{domain}/import.json",
+                        "sha256": "b" * 64,
+                        "media_type": "application/json",
+                        "domain": domain,
+                        "artifact_type": f"{domain}_candidate",
+                        "person_ref": "alice",
+                        "confidence": 0.91,
+                        "status": "STAGED",
+                        "disposition": "REVIEW_REQUIRED",
+                        "proposed_route": f"{domain}/candidates/alice",
+                        "metadata": {
+                            "content_analysis": {
+                                "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+                                "status": "parsed",
+                                "format": "json",
+                                "parser": "json",
+                                "structure": {
+                                    "top_level_keys": ["example"],
+                                    "key_paths": ["example"],
+                                },
+                            },
+                        },
+                    }],
+                }
+                registered = server_runtime._learning_register_job(job)
+                self.assertEqual(registered, 1)
+
+                state = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+                    artifact_id
+                )
+                projections = {
+                    item["destination"]: item
+                    for item in state["projections"]
+                }
+                destination = domain + "_candidate"
+                self.assertEqual(
+                    projections[destination]["status"],
+                    "candidate_ready_for_owner_review",
+                )
+                self.assertFalse(
+                    projections[destination]["detail"][
+                        "authoritative_domain_write_performed"
+                    ]
+                )
+
+                node_state = store.state()
+                self.assertEqual(
+                    node_state["summary"]["pending_ingest_candidates"],
+                    1,
+                )
+
+        rerouted = {
+            "id": "job-native-reroute",
+            "source_name": "reroute.json",
+            "source_sha256": "c" * 64,
+            "source_project": "Generic Import",
+            "artifacts": [{
+                "id": "art-native-reroute",
+                "job_id": "job-native-reroute",
+                "relative_path": "people/alice/import.json",
+                "sha256": "d" * 64,
+                "media_type": "application/json",
+                "domain": "financial",
+                "artifact_type": "financial_candidate",
+                "person_ref": "alice",
+                "confidence": 0.9,
+                "status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+                "proposed_route": "financial/candidates/alice",
+                "metadata": {},
+            }],
+        }
+        server_runtime._learning_register_job(rerouted)
+        rerouted["artifacts"][0]["domain"] = "medical"
+        rerouted["artifacts"][0]["artifact_type"] = "medical_candidate"
+        rerouted["artifacts"][0]["proposed_route"] = "medical/candidates/alice"
+        server_runtime._learning_register_job(rerouted)
+
+        financial_pending = {
+            item["artifact_id"]
+            for item in server_runtime.FINANCIAL_STORE.state()["ingest_candidates"]
+        }
+        medical_pending = {
+            item["artifact_id"]
+            for item in server_runtime.MEDICAL_STORE.state()["ingest_candidates"]
+        }
+        self.assertNotIn("art-native-reroute", financial_pending)
+        self.assertIn("art-native-reroute", medical_pending)
+
+        reroute_state = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-native-reroute"
+        )
+        reroute_projections = {
+            item["destination"]: item["status"]
+            for item in reroute_state["projections"]
+        }
+        self.assertEqual(
+            reroute_projections["financial_candidate"],
+            "outdated",
+        )
+        self.assertEqual(
+            reroute_projections["medical_candidate"],
+            "candidate_ready_for_owner_review",
+        )
+
+        self.assertEqual(
+            server_runtime.FINANCIAL_STORE.state()["summary"]["transactions"],
+            0,
+        )
+        self.assertEqual(
+            server_runtime.MEDICAL_STORE.state()["summary"]["events"],
+            0,
+        )
+        self.assertEqual(
+            server_runtime.CALENDAR_STORE.state()["summary"]["events"],
+            0,
+        )
+        self.assertEqual(
+            server_runtime.RELATIONAL_STORE.state()["summary"]["events"],
+            0,
+        )
 
     def test_ingest_projection_endpoint_reports_native_destinations(self):
         job = {
@@ -543,6 +744,48 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertIn("els", recalled["items"][0]["content"])
         self.assertIn("thor", recalled["items"][0]["content"])
 
+    def test_ingest_artifact_inventory_pages_until_exact_total(self):
+        original_get = server_runtime._json_get
+        seen = []
+
+        def fake_get(url, timeout=4.0):
+            seen.append(url)
+            if "offset=0" in url:
+                return 200, {
+                    "ok": True,
+                    "total": 3,
+                    "artifact_ids": ["art-a", "art-b"],
+                    "next_offset": 2,
+                    "complete": False,
+                }
+            if "offset=2" in url:
+                return 200, {
+                    "ok": True,
+                    "total": 3,
+                    "artifact_ids": ["art-c"],
+                    "next_offset": None,
+                    "complete": True,
+                }
+            return 404, {"ok": False}
+
+        server_runtime._json_get = fake_get
+        try:
+            result = server_runtime._ingest_artifact_inventory(
+                "http://ingest.invalid",
+                page_size=2,
+            )
+        finally:
+            server_runtime._json_get = original_get
+
+        self.assertTrue(result["available"])
+        self.assertTrue(result["complete"])
+        self.assertEqual(result["total"], 3)
+        self.assertEqual(
+            result["artifact_ids"],
+            ["art-a", "art-b", "art-c"],
+        )
+        self.assertEqual(len(seen), 2)
+
     def test_ingest_acceptance_distinguishes_native_completion_from_external_adapter(self):
         job = {
             "id": "ing-acceptance",
@@ -592,8 +835,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
                     "ok": True,
                     "summary": {
                         "artifacts_total": 1,
+                        "artifacts_returned": 1,
+                        "inventory_truncated": False,
                         "review_required": 0,
                     },
+                    "artifact_ids": ["art-acceptance"],
                 }
             if "/api/ingest/ready?" in url:
                 return 200, {
@@ -625,6 +871,19 @@ class LearningRuntimeApiTests(unittest.TestCase):
             report["external_adapter_policy"]["required_for_native_completion"]
         )
 
+        # A stale native artifact must not be allowed to mask a missing
+        # projection from the current ingest inventory.
+        stale_job = dict(job)
+        stale_job["id"] = "ing-acceptance-stale"
+        stale_job["source_name"] = "stale-evidence.png"
+        stale_artifact = dict(job["artifacts"][0])
+        stale_artifact["id"] = "art-stale-native"
+        stale_artifact["job_id"] = "ing-acceptance-stale"
+        stale_artifact["relative_path"] = "stale-evidence.png"
+        stale_artifact["sha256"] = "5" * 64
+        stale_job["artifacts"] = [stale_artifact]
+        self.assertEqual(server_runtime._learning_register_job(stale_job), 1)
+
         # If Ingest says a second artifact exists but Master has no native
         # projection for it, acceptance must fail rather than silently claiming
         # success.
@@ -635,8 +894,14 @@ class LearningRuntimeApiTests(unittest.TestCase):
                     "ok": True,
                     "summary": {
                         "artifacts_total": 2,
+                        "artifacts_returned": 2,
+                        "inventory_truncated": False,
                         "review_required": 0,
                     },
+                    "artifact_ids": [
+                        "art-acceptance",
+                        "art-current-missing",
+                    ],
                 }
             return status, payload
 
@@ -705,6 +970,467 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 {"task": {"status": "running"}}
             ),
             0,
+        )
+
+    def test_rejected_ingest_artifact_is_retired_not_native_complete(self):
+        job = {
+            "id": "ing-rejected-native",
+            "source_name": "rejected.md",
+            "source_sha256": "1" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-rejected-native",
+                "job_id": "ing-rejected-native",
+                "relative_path": "rejected.md",
+                "sha256": "2" * 64,
+                "media_type": "text/markdown",
+                "domain": "knowledge",
+                "artifact_type": "document",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "REJECTED",
+                "disposition": "REJECTED",
+                "proposed_route": "knowledge/learning-thor/rejected",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/markdown",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": [],
+                        },
+                    },
+                },
+            }],
+        }
+
+        self.assertEqual(server_runtime._learning_register_job(job), 1)
+
+        ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-rejected-native"
+        )
+        learning_projection = next(
+            item for item in ledger["projections"]
+            if item["destination"] == "learning"
+        )
+        self.assertEqual(learning_projection["status"], "rejected")
+        self.assertTrue(ledger["retired"])
+        self.assertTrue(ledger["terminal"])
+        self.assertFalse(ledger["core_projection_complete"])
+
+        source = next(
+            item for item in server_runtime.LEARNING_STORE.state()["sources"]
+            if item["source_ref"] == "art-rejected-native"
+        )
+        self.assertEqual(source["status"], "rejected")
+
+    def test_learning_sync_ingest_pages_every_job_when_unbounded(self):
+        original_get = server_runtime._json_get
+        original_project = server_runtime._learning_register_job_isolated
+        projected = []
+
+        def fake_get(url, timeout=4.0):
+            if "/api/ingest/jobs?" in url:
+                if "offset=0" in url:
+                    return 200, {
+                        "ok": True,
+                        "total": 2,
+                        "jobs": [{"id": "ing-page-a"}],
+                        "next_offset": 1,
+                        "complete": False,
+                    }
+                if "offset=1" in url:
+                    return 200, {
+                        "ok": True,
+                        "total": 2,
+                        "jobs": [{"id": "ing-page-b"}],
+                        "next_offset": None,
+                        "complete": True,
+                    }
+            if "/api/ingest/jobs/ing-page-a" in url:
+                return 200, {"ok": True, "job": {"id": "ing-page-a", "artifacts": []}}
+            if "/api/ingest/jobs/ing-page-b" in url:
+                return 200, {"ok": True, "job": {"id": "ing-page-b", "artifacts": []}}
+            return 404, {"ok": False}
+
+        def fake_project(job):
+            projected.append(job["id"])
+            return {"attempted": 0, "registered": 0, "errors": []}
+
+        server_runtime._json_get = fake_get
+        server_runtime._learning_register_job_isolated = fake_project
+        try:
+            result = server_runtime.learning_sync_ingest(limit=0)
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._learning_register_job_isolated = original_project
+
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["inventory_complete"])
+        self.assertEqual(result["jobs_seen"], 2)
+        self.assertEqual(result["jobs_available"], 2)
+        self.assertEqual(result["jobs_inspected"], 2)
+        self.assertEqual(projected, ["ing-page-a", "ing-page-b"])
+
+    def test_learning_sync_ingest_reports_partial_projection_failure(self):
+        original_get = server_runtime._json_get
+        original_project = server_runtime._learning_register_job_isolated
+
+        def fake_get(url, timeout=4.0):
+            if "/api/ingest/jobs?" in url:
+                return 200, {
+                    "ok": True,
+                    "jobs": [{"id": "ing-partial"}],
+                }
+            if "/api/ingest/jobs/ing-partial" in url:
+                return 200, {
+                    "ok": True,
+                    "job": {
+                        "id": "ing-partial",
+                        "artifacts": [
+                            {"id": "art-good"},
+                            {"id": "art-bad"},
+                        ],
+                    },
+                }
+            return 404, {"ok": False}
+
+        server_runtime._json_get = fake_get
+        server_runtime._learning_register_job_isolated = lambda _job: {
+            "attempted": 2,
+            "registered": 1,
+            "errors": [{
+                "artifact_id": "art-bad",
+                "error": "synthetic projection failure",
+            }],
+        }
+        try:
+            result = server_runtime.learning_sync_ingest(limit=10)
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._learning_register_job_isolated = original_project
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["artifact_projection_attempts"], 2)
+        self.assertEqual(result["artifact_projection_successes"], 1)
+        self.assertEqual(result["artifact_projection_failures"], 1)
+        self.assertEqual(result["errors"][0]["artifact_id"], "art-bad")
+
+    def test_native_reconcile_propagates_projection_failure_status(self):
+        original_sync = server_runtime.learning_sync_ingest
+        original_materialize = server_runtime.materialize_approved_learning
+
+        server_runtime.learning_sync_ingest = lambda _limit=1000: {
+            "ok": False,
+            "jobs_seen": 1,
+            "jobs_inspected": 1,
+            "artifact_projection_attempts": 2,
+            "artifact_projection_successes": 1,
+            "artifact_projection_failures": 1,
+            "sources_registered": 1,
+            "errors": [{
+                "artifact_id": "art-bad",
+                "error": "synthetic projection failure",
+            }],
+        }
+        server_runtime.materialize_approved_learning = lambda limit=10000: {
+            "ok": True,
+            "materialized": 0,
+            "deduplicated": 0,
+            "errors": [],
+        }
+        try:
+            result = server_runtime.native_ingest_reconcile(limit=10)
+        finally:
+            server_runtime.learning_sync_ingest = original_sync
+            server_runtime.materialize_approved_learning = original_materialize
+
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["artifact_projection_attempts"], 2)
+        self.assertEqual(result["artifact_projection_successes"], 1)
+        self.assertEqual(result["artifact_projection_failures"], 1)
+        self.assertEqual(len(result["errors"]), 1)
+
+    def test_batch_reanalysis_reprojection_fetches_each_job_once(self):
+        original_get = server_runtime._json_get
+        original_project = server_runtime._learning_register_job_isolated
+        fetched = []
+        projected = []
+
+        def fake_get(url, timeout=4.0):
+            fetched.append(url)
+            return 200, {
+                "ok": True,
+                "job": {
+                    "id": "ing-reanalysis-batch",
+                    "artifacts": [
+                        {"id": "art-a", "job_id": "ing-reanalysis-batch"},
+                        {"id": "art-b", "job_id": "ing-reanalysis-batch"},
+                        {"id": "art-untouched", "job_id": "ing-reanalysis-batch"},
+                    ],
+                },
+            }
+
+        def fake_project(job):
+            projected.append([
+                artifact["id"]
+                for artifact in job.get("artifacts") or []
+            ])
+            return {
+                "attempted": len(job.get("artifacts") or []),
+                "registered": len(job.get("artifacts") or []),
+                "errors": [],
+            }
+
+        server_runtime._json_get = fake_get
+        server_runtime._learning_register_job_isolated = fake_project
+        try:
+            result = server_runtime._reproject_ingest_updates([
+                {
+                    "artifact_id": "art-a",
+                    "job_id": "ing-reanalysis-batch",
+                },
+                {
+                    "artifact_id": "art-b",
+                    "job_id": "ing-reanalysis-batch",
+                },
+            ])
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._learning_register_job_isolated = original_project
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["attempted"], 2)
+        self.assertEqual(result["projected"], 2)
+        self.assertEqual(result["jobs_fetched"], 1)
+        self.assertEqual(len(fetched), 1)
+        self.assertEqual(projected, [["art-a", "art-b"]])
+
+    def test_isolated_ingest_projection_continues_after_middle_artifact_failure(self):
+        job = {
+            "id": "ing-isolated-failure",
+            "artifacts": [
+                {"id": "art-first", "relative_path": "first.md"},
+                {"id": "art-bad", "relative_path": "bad.md"},
+                {"id": "art-last", "relative_path": "last.md"},
+            ],
+        }
+        original = server_runtime._learning_register_job
+        original_state = server_runtime.INGEST_PROJECTION_STORE.artifact_state
+        attempted = []
+
+        def fake_register(single_job):
+            artifact = single_job["artifacts"][0]
+            attempted.append(artifact["id"])
+            if artifact["id"] == "art-bad":
+                raise ValueError("synthetic projection failure")
+            return 1
+
+        def fake_state(artifact_id):
+            return {
+                "core_projection_complete": True,
+                "retired": False,
+                "core_projection_status": {},
+            }
+
+        server_runtime._learning_register_job = fake_register
+        server_runtime.INGEST_PROJECTION_STORE.artifact_state = fake_state
+        try:
+            result = server_runtime._learning_register_job_isolated(job)
+        finally:
+            server_runtime._learning_register_job = original
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state = original_state
+
+        self.assertEqual(
+            attempted,
+            ["art-first", "art-bad", "art-last"],
+        )
+        self.assertEqual(result["attempted"], 3)
+        self.assertEqual(result["registered"], 2)
+        self.assertEqual(len(result["errors"]), 1)
+        self.assertEqual(result["errors"][0]["artifact_id"], "art-bad")
+
+    def test_isolated_ingest_projection_reports_inner_caught_native_failure(self):
+        job = {
+            "id": "ing-inner-failure",
+            "artifacts": [{
+                "id": "art-inner-failure",
+                "relative_path": "inner.md",
+            }],
+        }
+        original = server_runtime._learning_register_job
+        original_state = server_runtime.INGEST_PROJECTION_STORE.artifact_state
+
+        server_runtime._learning_register_job = lambda _job: 0
+        server_runtime.INGEST_PROJECTION_STORE.artifact_state = lambda _artifact_id: {
+            "core_projection_complete": False,
+            "retired": False,
+            "core_projection_status": {
+                "evidence": {"expected": "stored", "actual": "stored", "ok": True},
+                "learning": {
+                    "expected": "source_registered",
+                    "actual": "source_registered",
+                    "ok": True,
+                },
+                "memory_provenance": {
+                    "expected": "stored",
+                    "actual": "failed",
+                    "ok": False,
+                },
+            },
+        }
+        try:
+            result = server_runtime._learning_register_job_isolated(job)
+        finally:
+            server_runtime._learning_register_job = original
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state = original_state
+
+        self.assertEqual(result["registered"], 0)
+        self.assertEqual(len(result["errors"]), 1)
+        failure = result["errors"][0]
+        self.assertEqual(failure["artifact_id"], "art-inner-failure")
+        self.assertEqual(failure["error"], "native_core_projection_incomplete")
+        self.assertEqual(
+            failure["destinations"]["memory_provenance"]["actual"],
+            "failed",
+        )
+
+    def test_approved_structure_candidate_stays_out_of_long_term_memory(self):
+        source = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-structure-only",
+            modality="text",
+            content_sha256="8" * 64,
+            metadata={"relative_path": "structure.json", "domain": "knowledge"},
+        )
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=source["source_id"],
+            feature_type="artifact.content_structure",
+            value={
+                "relative_path": "structure.json",
+                "parser": "json",
+                "structure": {"top_level_keys": ["engine", "runtime"]},
+            },
+            confidence=0.99,
+            derivation_type="extracted",
+            extractor="msc-ingest-content-analysis-v1",
+        )
+        status, reviewed = self.request(
+            "POST",
+            f"/api/learning/observations/{observation['observation_id']}/review",
+            {"action": "approved", "reviewer": "owner-admin"},
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(reviewed["materialization"]["materialized"])
+        self.assertEqual(
+            reviewed["materialization"]["reason"],
+            "reviewed_structural_candidate_not_memory",
+        )
+        memories = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation["observation_id"]],
+            include_archived=True,
+            limit=10,
+        )
+        self.assertEqual(memories, [])
+
+    def test_rejected_approved_learning_archives_materialized_memory(self):
+        source = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-learning-retract",
+            modality="text",
+            content_sha256="9" * 64,
+            metadata={"relative_path": "retract.md", "domain": "knowledge"},
+        )
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=source["source_id"],
+            feature_type="artifact.document_text",
+            value={"relative_path": "retract.md", "text": "temporary accepted knowledge"},
+            confidence=0.9,
+            derivation_type="extracted",
+            extractor="test",
+        )
+        observation_id = observation["observation_id"]
+
+        status, approved = self.request(
+            "POST",
+            f"/api/learning/observations/{observation_id}/review",
+            {"action": "approved", "reviewer": "owner-admin"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(approved["materialization"]["materialized"])
+        active = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation_id],
+            include_archived=False,
+            limit=10,
+        )
+        self.assertEqual(len(active), 1)
+
+        status, rejected = self.request(
+            "POST",
+            f"/api/learning/observations/{observation_id}/review",
+            {"action": "rejected", "reviewer": "owner-admin"},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(rejected["materialization"]["archived"], 1)
+        active = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation_id],
+            include_archived=False,
+            limit=10,
+        )
+        archived = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation_id],
+            include_archived=True,
+            limit=10,
+        )
+        self.assertEqual(active, [])
+        self.assertEqual(len(archived), 1)
+        self.assertEqual(archived[0]["status"], "archived")
+
+    def test_approved_ingest_learning_backfill_is_idempotent(self):
+        source = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-approved-backfill",
+            modality="text",
+            content_sha256="a" * 64,
+            metadata={
+                "relative_path": "raw_project/approved.md",
+                "domain": "knowledge",
+            },
+        )
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=source["source_id"],
+            feature_type="artifact.document_text",
+            value={
+                "relative_path": "raw_project/approved.md",
+                "text": "Approved knowledge should become semantic Memory.",
+            },
+            confidence=0.98,
+            derivation_type="extracted",
+            extractor="test",
+            review_state="approved",
+        )
+
+        first = server_runtime.materialize_approved_learning(limit=100)
+        second = server_runtime.materialize_approved_learning(limit=100)
+        self.assertEqual(first["materialized"], 1)
+        self.assertEqual(second["materialized"], 1)
+        self.assertEqual(second["deduplicated"], 1)
+
+        rows = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation["observation_id"]],
+            kind="semantic",
+            limit=10,
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertIn(
+            "Approved knowledge should become semantic Memory.",
+            rows[0]["content"],
         )
 
     def test_completed_async_scan_task_projects_processed_jobs(self):
@@ -821,6 +1547,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
             review_state="approved",
         )
         self.assertEqual(prior_observation["review_state"], "approved")
+        materialized_prior = server_runtime.materialize_approved_learning_observation(
+            prior_observation
+        )
+        self.assertTrue(materialized_prior["materialized"])
+        prior_memory_id = materialized_prior["memory"]["memory_id"]
 
         job = {
             "id": "ing-folder-package",
@@ -899,6 +1630,10 @@ class LearningRuntimeApiTests(unittest.TestCase):
             0,
             "approved observations from superseded ingest sources must leave retrieval context",
         )
+        prior_memory = server_runtime.cognitive.integrated.MEMORY_STORE.get(
+            prior_memory_id
+        )
+        self.assertEqual(prior_memory["status"], "archived")
 
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {

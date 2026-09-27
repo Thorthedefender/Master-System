@@ -67,6 +67,13 @@ class IngestPeopleTests(unittest.TestCase):
             snapshot = routing_snapshot(store)
             self.assertFalse(snapshot["authoritative_writes"])
             self.assertEqual(snapshot["summary"]["people_known"], 2)
+            self.assertEqual(snapshot["summary"]["artifacts_total"], 3)
+            self.assertEqual(snapshot["summary"]["artifacts_returned"], 3)
+            self.assertFalse(snapshot["summary"]["inventory_truncated"])
+            self.assertEqual(
+                set(snapshot["artifact_ids"]),
+                {"art_people_a", "art_people_b", "art_people_c"},
+            )
             self.assertEqual(snapshot["summary"]["unassigned_artifacts"], 1)
             by_label = {row["label"]: row for row in snapshot["people"]}
             self.assertIn("alice", by_label)
@@ -77,6 +84,29 @@ class IngestPeopleTests(unittest.TestCase):
             self.assertEqual(bob_route["effective_person_ref"], "bob")
             self.assertEqual(bob_route["effective_route"], "knowledge/bob")
             self.assertTrue(bob_route["needs_review"])
+
+            limited = routing_snapshot(store, limit=2)
+            self.assertEqual(limited["summary"]["artifacts_total"], 3)
+            self.assertEqual(limited["summary"]["artifacts_returned"], 2)
+            self.assertTrue(limited["summary"]["inventory_truncated"])
+            self.assertEqual(len(limited["artifact_ids"]), 2)
+
+            first_page = store.artifact_inventory(limit=2, offset=0)
+            self.assertEqual(first_page["total"], 3)
+            self.assertEqual(len(first_page["artifact_ids"]), 2)
+            self.assertEqual(first_page["next_offset"], 2)
+            self.assertFalse(first_page["complete"])
+            second_page = store.artifact_inventory(
+                limit=2,
+                offset=first_page["next_offset"],
+            )
+            self.assertEqual(len(second_page["artifact_ids"]), 1)
+            self.assertIsNone(second_page["next_offset"])
+            self.assertTrue(second_page["complete"])
+            self.assertEqual(
+                set(first_page["artifact_ids"] + second_page["artifact_ids"]),
+                {"art_people_a", "art_people_b", "art_people_c"},
+            )
 
 
 if __name__ == "__main__":

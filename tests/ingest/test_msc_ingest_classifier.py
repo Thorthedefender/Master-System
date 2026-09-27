@@ -43,6 +43,37 @@ class IngestClassifierTests(unittest.TestCase):
             self.assertEqual(result.disposition, "REVIEW_REQUIRED")
             self.assertEqual(result.proposed_route, "multimodal/alice")
 
+    def test_native_node_domains_route_to_review_candidates(self):
+        cases = (
+            ("people/alice/bank_statement_2026.csv", "financial"),
+            ("people/alice/medical/lab_result.json", "medical"),
+            ("people/alice/calendar/appointments.json", "calendar"),
+            ("people/alice/relationship/conversation_export.json", "relational"),
+        )
+        for path, domain in cases:
+            with self.subTest(path=path):
+                result = classify_artifact(path)
+                self.assertEqual(result.domain, domain)
+                self.assertEqual(result.person_ref, "alice")
+                self.assertEqual(result.artifact_type, f"{domain}_candidate")
+                self.assertEqual(result.disposition, "REVIEW_REQUIRED")
+                self.assertEqual(
+                    result.proposed_route,
+                    f"{domain}/candidates/alice",
+                )
+
+    def test_native_candidate_domains_remain_review_gated_when_manifest_explicit(self):
+        result = classify_artifact(
+            "import.json",
+            hints={
+                "domain": "financial",
+                "person_ref": "alice",
+                "destination": "financial/candidates/alice",
+            },
+        )
+        self.assertEqual(result.domain, "financial")
+        self.assertEqual(result.disposition, "REVIEW_REQUIRED")
+
     def test_unclassified_artifact_quarantines(self):
         result = classify_artifact("mystery.bin")
         self.assertEqual(result.domain, "unclassified")

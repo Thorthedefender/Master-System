@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from msc_ingest_delivery import IngestDelivery, adapter_status
+from msc_ingest_delivery import IngestDelivery
 from msc_ingest_review import IngestReview
 from msc_ingest_store import IngestStore
 
@@ -20,7 +20,11 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
     """
     review = IngestReview(store, reconcile_existing=False)
     delivery = IngestDelivery(store)
-    configured = {row["adapter_id"]: row for row in adapter_status() if row.get("configured")}
+    configured = {
+        row["adapter_id"]: row
+        for row in delivery.adapter_status()
+        if row.get("configured")
+    }
 
     job = store.get_job(job_id, include_artifacts=True)
     if not job:

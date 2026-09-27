@@ -66,6 +66,38 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertTrue(result["system_definition_candidate"])
             self.assertNotIn(source, str(result))
 
+    def test_markdown_extracts_bounded_review_candidate_and_redacts_secret_lines(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Learning Thor Notes.md"
+            path.write_text(
+                "# Calibration notes\n"
+                "BehavioralSelection is distinct from FormalSelection.\n"
+                "api_token: super-secret-value\n"
+                "OperationalWall is not the CalibrationOverlay.\n",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path="raw_project/Learning Thor Notes.md",
+                media_type="text/markdown",
+            )
+            self.assertEqual(result["status"], "profiled")
+            self.assertTrue(result["review_candidate_text_extracted"])
+            candidate = result["document_candidate"]
+            self.assertFalse(candidate["authoritative"])
+            self.assertEqual(candidate["review_state"], "candidate_only")
+            self.assertIn(
+                "BehavioralSelection is distinct from FormalSelection.",
+                candidate["text"],
+            )
+            self.assertIn(
+                "OperationalWall is not the CalibrationOverlay.",
+                candidate["text"],
+            )
+            self.assertNotIn("super-secret-value", candidate["text"])
+            self.assertNotIn("api_token", candidate["text"])
+            self.assertEqual(candidate["secret_like_lines_redacted"], 1)
+
     def test_large_text_is_explicitly_deferred_not_marked_understood(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "large-config.json"

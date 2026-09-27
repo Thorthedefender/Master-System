@@ -62,7 +62,8 @@ Dedicated ingest surface with:
 - source queue and artifact selection;
 - classification, person attribution, confidence and routing inspection;
 - approve / reroute / reject review actions;
-- downstream adapter registry and configuration state;
+- durable downstream adapter registry with add/edit/remap/disable controls;
+- one-click native projection reconciliation/backfill;
 - approved-promotion inspection;
 - adapter validation;
 - dispatch with receipt requirement;
@@ -148,9 +149,9 @@ The inventory reads only ingest-owned metadata tables. It does not inspect a per
 
 ## Downstream adapter boundary
 
-Adapters remain explicit:
+Adapters remain explicit, but they are no longer compile-time-only. Ingest owns a durable `adapter_registry` table in its own SQLite database. The built-in lanes below are seeded as defaults, and their environment variables remain bootstrap/fallback endpoint sources. A persisted registry endpoint or mapping can be added or changed from the Control Center without rebuilding the ingest container.
 
-| Adapter | Environment variable | Intended domain |
+| Built-in adapter | Environment fallback | Default domain |
 | --- | --- | --- |
 | Person Store | `MSC_INGEST_PERSON_STORE_URL` | person |
 | Growth Engine | `MSC_INGEST_GROWTH_URL` | growth |
@@ -158,7 +159,9 @@ Adapters remain explicit:
 | Calibration Candidate Registry | `MSC_INGEST_CALIBRATION_CANDIDATE_URL` | calibration candidate only |
 | Project Artifact Archive | `MSC_INGEST_ARCHIVE_URL` | explicitly archived project material |
 
-In the repository/dev Compose model these variables default to matching endpoints on `msc-receipt-sandbox`. Any variable can be explicitly replaced with a real service URL later. The live/integrated fragment keeps downstream endpoints opt-in rather than silently assuming sandbox or production destinations.
+Owner/developer controls can add a new adapter, remap endpoint/domain/route-prefix ownership, or disable a non-reserved lane. Ambiguous mappings fail closed instead of silently choosing a destination. Person/growth and project-scoped knowledge provenance checks follow the artifact domain even when the adapter has been replaced. The calibration candidate lane remains reserved, and both `calibration/candidates` and descendants of that route are valid.
+
+Prior delivery attempts and receipts are immutable when a mapping changes.
 
 ## Receipt sandbox
 
@@ -224,6 +227,9 @@ GET  /api/ingest/jobs/<job_id>
 GET  /api/ingest/events
 GET  /api/ingest/people
 GET  /api/ingest/adapters
+POST /api/ingest/adapters
+POST /api/ingest/adapters/<adapter_id>
+DELETE /api/ingest/adapters/<adapter_id>
 GET  /api/ingest/ready
 GET  /api/ingest/promotions/<artifact_id>
 GET  /api/ingest/deliveries?artifact_id=<artifact_id>
@@ -232,6 +238,7 @@ POST /api/ingest/artifacts/<artifact_id>/reroute
 POST /api/ingest/artifacts/<artifact_id>/reject
 POST /api/ingest/promotions/<artifact_id>/validate
 POST /api/ingest/promotions/<artifact_id>/dispatch
+POST /api/native-ingest/reconcile
 
 GET  /api/sandbox/summary
 GET  /api/sandbox/receipts
@@ -270,3 +277,10 @@ The ingest service, upload path, person-routing inventory, review ledger and ada
 ## Connector
 
 The node connector remains intentionally outside this work. Its paused SQLite permission problem is not changed or probed by this integration.
+
+
+## Native reconciliation and Learning materialization
+
+Native projection is artifact-isolated. One malformed artifact is recorded as an error but cannot terminate projection of later artifacts in the same job. `POST /api/native-ingest/reconcile` re-reads preserved ingest jobs, idempotently repairs Evidence/Learning/provenance-Memory projections, and reports residual per-artifact errors.
+
+For Markdown and plain-text material, deterministic ingest analysis may preserve a bounded, secret-filtered document-text **candidate** in Learning. It remains non-authoritative until owner review. Once a Learning observation is approved, Master can materialize it idempotently into the appropriate differentiated Memory lane with the Learning observation ID retained as provenance. Generic approved document/structure candidates do not automatically create World entities, Identity assertions, relationship facts, or consent state; those require explicitly typed reviewed observations.

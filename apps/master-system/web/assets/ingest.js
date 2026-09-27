@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
     mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
-    nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null
+    nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null, selectedAdapter: null
   };
 
   function setStatus(text) { $('status').textContent = text; }
@@ -241,6 +241,7 @@
       ['Native complete',c.native_core_complete],
       ['Native incomplete',c.native_core_incomplete],
       ['Missing native',c.native_missing],
+      ['Inventory unverified',c.inventory_unverified],
       ['Routing review',c.review_required],
       ['Learning review',c.learning_pending],
       ['Identity review',c.identity_mentions_unresolved],
@@ -260,13 +261,95 @@
   function renderAdapters() {
     const root = $('adapters');
     if (!state.adapters.length) { root.innerHTML = '<div class="notice">No adapter registry loaded.</div>'; return; }
-    root.innerHTML = state.adapters.map(a => `
-      <a class="adapter" href="/master/node?node=adapter&adapter=${encodeURIComponent(a.adapter_id)}">
-        <strong>${esc(a.title || a.adapter_id)}</strong>
-        <span class="${a.configured?'good':'warn'}">${a.configured?'CONFIGURED':'BLOCKED · NOT CONFIGURED'}</span>
-        <span>${esc(a.adapter_id)}</span>
-        <span class="mono">${esc(a.endpoint || a.env_var || '')}</span>
-      </a>`).join('');
+    root.innerHTML = state.adapters.map(a =>
+      '<button class="adapter" data-adapter-id="'+esc(a.adapter_id)+'">'+
+        '<strong>'+esc(a.title || a.adapter_id)+'</strong>'+
+        '<span class="'+(a.configured?'good':a.enabled===false?'bad':'warn')+'">'+(a.configured?'CONFIGURED':a.enabled===false?'DISABLED':'BLOCKED · NOT CONFIGURED')+'</span>'+
+        '<span>'+esc(a.adapter_id)+(a.builtin?' · built-in':'')+'</span>'+
+        '<span class="mono">'+esc(a.endpoint || a.env_var || 'no endpoint')+'</span>'+
+        '<small>'+esc((a.domains||[]).join(', ') || 'no domain')+' · '+esc((a.route_prefixes||[]).join(', ') || 'no route')+'</small>'+
+      '</button>'
+    ).join('');
+    root.querySelectorAll('[data-adapter-id]').forEach(button=>{
+      button.onclick=()=>openAdapterEditor(button.dataset.adapterId);
+    });
+  }
+
+  function openAdapterEditor(adapterId=null) {
+    const item=adapterId?state.adapters.find(a=>a.adapter_id===adapterId):null;
+    state.selectedAdapter=item||null;
+    $('adapter-editor').hidden=false;
+    $('adapter-editor-title').textContent=item?('Edit '+(item.title||item.adapter_id)):'New adapter';
+    $('adapter-id').value=item?.adapter_id||'';
+    $('adapter-id').disabled=Boolean(item);
+    $('adapter-title').value=item?.title||'';
+    const inheritedEndpoint=item?.endpoint_source==='environment';
+    $('adapter-endpoint').value=inheritedEndpoint?'':(item?.endpoint||'');
+    $('adapter-endpoint').placeholder=inheritedEndpoint&&item?.endpoint
+      ? 'Inherited from environment · '+item.endpoint
+      : 'https://destination.example/api/import';
+    $('adapter-domains').value=(item?.domains||[]).join(', ');
+    $('adapter-routes').value=(item?.route_prefixes||[]).join(', ');
+    $('adapter-description').value=item?.description||'';
+    $('adapter-enabled').checked=item?.enabled!==false;
+    $('adapter-disable').hidden=!item || item.adapter_id==='calibration-candidate-registry';
+    $('adapter-editor-status').textContent=item?.endpoint_source==='environment'
+      ? 'This lane currently inherits its endpoint from the environment. Saving an endpoint here creates a persistent registry override.'
+      : 'Registry changes affect future validation/dispatch immediately; prior receipts remain immutable.';
+    $('adapter-editor').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+
+  function closeAdapterEditor() {
+    state.selectedAdapter=null;
+    $('adapter-editor').hidden=true;
+  }
+
+  function csvList(value) {
+    return String(value||'').split(',').map(x=>x.trim()).filter(Boolean);
+  }
+
+  async function saveAdapter() {
+    if(state.mode!=='live'){setStatus('Adapter changes require the live ingest API.');return}
+    const adapterId=String($('adapter-id').value||'').trim().toLowerCase();
+    if(!adapterId){$('adapter-editor-status').textContent='Adapter ID is required.';return}
+    const body={
+      adapter_id:adapterId,
+      title:String($('adapter-title').value||adapterId).trim(),
+      endpoint:String($('adapter-endpoint').value||'').trim(),
+      domains:csvList($('adapter-domains').value),
+      route_prefixes:csvList($('adapter-routes').value),
+      description:String($('adapter-description').value||'').trim(),
+      enabled:Boolean($('adapter-enabled').checked)
+    };
+    try{
+      const url=state.selectedAdapter ? API+'/adapters/'+encodeURIComponent(adapterId) : API+'/adapters';
+      const result=await post(url,body);
+      state.adapters=result.adapters||state.adapters;
+      renderAdapters();
+      const saved=result.adapter||state.adapters.find(a=>a.adapter_id===adapterId);
+      state.selectedAdapter=saved||null;
+      $('adapter-editor-status').textContent='Saved '+adapterId+'. Ready-queue mappings will be recalculated on refresh.';
+      setStatus('Adapter registry updated · '+adapterId+'.');
+      await refresh();
+      openAdapterEditor(adapterId);
+    }catch(e){
+      $('adapter-editor-status').textContent='Adapter save blocked: '+e.message;
+      setStatus('Adapter save blocked: '+e.message);
+    }
+  }
+
+  async function disableAdapter() {
+    const item=state.selectedAdapter;
+    if(!item || state.mode!=='live')return;
+    if(!confirm('Disable adapter '+item.adapter_id+'? Existing receipts remain preserved.'))return;
+    try{
+      const result=await request(API+'/adapters/'+encodeURIComponent(item.adapter_id),{method:'DELETE'});
+      state.adapters=result.adapters||state.adapters;
+      closeAdapterEditor();
+      renderAdapters();
+      setStatus('Adapter disabled · '+item.adapter_id+'.');
+      await refresh();
+    }catch(e){setStatus('Adapter disable blocked: '+e.message)}
   }
 
   function dispositionClass(value) {
@@ -616,6 +699,60 @@
     catch(e){setStatus(`${action} blocked: ${e.message}`);}
   }
 
+  async function repairLearningThorPackage() {
+    if(state.mode!=='live'){setStatus('Package repair requires the live ingest API.');return}
+    if(!confirm('Verify and rebuild the split Learning Thor package from preserved ingest sources? No package state changes are made unless manifest count/path/hash/size verification passes.'))return;
+    setStatus('Verifying preserved Learning Thor manifest, package summary, and raw_project archive…');
+    try{
+      const repaired=await post(API+'/package-repairs/learning-thor',{});
+      const job=repaired.job||{};
+      setStatus('Trusted Learning Thor package rebuilt as '+(job.source_name||job.id||'verified package')+'. Reconciling native projections…');
+      const native=await post('/api/native-ingest/reconcile',{limit:0});
+      const repairedCount=Number(native.repaired_core_complete||0);
+      const remaining=Number(native.remaining_core_incomplete||0);
+      setStatus('Split-package repair complete · trusted job '+(job.id||'created')+' · native repaired '+repairedCount+' · remaining incomplete '+remaining+'.');
+      await refresh();
+    }catch(e){
+      setStatus('Split-package repair blocked: '+e.message);
+    }
+  }
+
+  async function reanalyzeStaged() {
+    if(state.mode!=='live'){setStatus('Staged reanalysis requires the live ingest API.');return}
+    const jobId=state.selectedJob?.id||null;
+    setStatus('Reanalyzing '+(jobId?'selected job '+jobId:'staged corpus')+' with current deterministic decoders…');
+    try{
+      const result=await post(API+'/reanalyze',{job_id:jobId,limit:0});
+      const updated=Number(result.updated_count||0);
+      const errors=(result.errors||[]).length;
+      const candidates=(result.updated||[]).filter(x=>x.review_candidate_text_extracted).length;
+      setStatus('Staged reanalysis complete · '+updated+' updated · '+candidates+' document candidate(s) extracted · '+errors+' error(s). Reprojecting updated artifacts into native fabrics…');
+      await new Promise(resolve=>setTimeout(resolve,350));
+      await refresh();
+    }catch(e){
+      setStatus('Staged reanalysis failed: '+e.message);
+    }
+  }
+
+  async function reconcileNative() {
+    if(state.mode!=='live'){setStatus('Native reconciliation requires the live Master runtime.');return}
+    setStatus('Reconciling every ingest artifact into native Evidence, Learning, Identity, Memory, and registry state…');
+    try{
+      const result=await post('/api/native-ingest/reconcile',{limit:0});
+      const repaired=Number(result.repaired_core_complete||0);
+      const remaining=Number(result.remaining_core_incomplete||0);
+      const errors=(result.errors||[]).length;
+      const attempts=Number(result.artifact_projection_attempts||0);
+      const successes=Number(result.artifact_projection_successes||0);
+      const failures=Number(result.artifact_projection_failures||errors);
+      const label=result.ok && errors===0?'Native reconcile complete':'Native reconcile finished with errors';
+      setStatus(label+' · attempted '+attempts+' · projected '+successes+' · failed '+failures+' · repaired '+repaired+' · remaining incomplete '+remaining+'.');
+      await refresh();
+    }catch(e){
+      setStatus('Native reconcile failed: '+e.message);
+    }
+  }
+
   async function handoff(action) {
     const a=state.selectedArtifact; if(!a || state.mode!=='live')return;
     try {
@@ -629,7 +766,14 @@
     }
   }
 
+  $('add-adapter').onclick=()=>openAdapterEditor(null);
+  $('adapter-cancel').onclick=()=>closeAdapterEditor();
+  $('adapter-save').onclick=()=>saveAdapter();
+  $('adapter-disable').onclick=()=>disableAdapter();
   $('refresh').onclick=()=>refresh();
+  $('reconcile-native').onclick=()=>reconcileNative();
+  $('reanalyze-staged').onclick=()=>reanalyzeStaged();
+  $('repair-learning-thor').onclick=()=>repairLearningThorPackage();
   $('preflight').onclick=()=>preflightDrop();
   $('scan').onclick=()=>startAsyncScan(null);
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');

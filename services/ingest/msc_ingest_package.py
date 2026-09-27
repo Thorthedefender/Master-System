@@ -122,7 +122,7 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
     summary_member = _find_member(names, LT_SUMMARY)
     manifest_member = _find_member(names, LT_MANIFEST)
     readme_member = _find_member(names, LT_README)
-    if not summary_member or not manifest_member or not readme_member:
+    if not summary_member or not manifest_member:
         return None
 
     summary = json.loads(zf.read(summary_member).decode("utf-8"))

@@ -1,0 +1,535 @@
+"""Generic V2.2 uncertainty simulator for MSC Relational Calibration.
+
+All priors are relation-specific inputs. This module contains no person-specific
+calibration defaults.
+
+Simulation frequencies quantify robustness under a configured model. They are
+never probabilities of another person's behavior, consent, desire, reunion,
+sexual activity, or relationship outcome.
+"""
+from __future__ import annotations
+
+import hashlib
+import math
+import random
+from typing import Any
+
+SCHEMA = "MSC-RELATIONAL-SIMULATOR-2.2"
+SIMULATION_COUNT_REQUIRED = 1_000_000
+THRESHOLD_SAMPLER = "MONOTONIC_RANK_CORRELATED_LATTICE"
+SEED_POLICY = "DETERMINISTIC_EVIDENCE_HASH"
+REQUIRED_MECHANICS = {
+    "observable_response",
+    "same_domain_reciprocity",
+    "voluntary_sustain",
+    "independent_reinitiation",
+    "self_generated_escalation",
+}
+NT_LEVELS = [f"NT{i}" for i in range(8)]
+
+
+def evidence_seed(evidence_fingerprint: str, *, namespace: str = "MSC-V2.2") -> int:
+    raw = f"{namespace}\n{str(evidence_fingerprint or '').strip()}".encode("utf-8")
+    digest = hashlib.sha256(raw).digest()
+    return int.from_bytes(digest[:8], "big", signed=False) & ((1 << 63) - 1)
+
+
+def _piecewise_quantile(prior: dict[str, Any], u: float) -> float:
+    low = float(prior["low"])
+    central = float(prior["central"])
+    high = float(prior["high"])
+    if not (0.0 <= low <= central <= high <= 1.0):
+        raise ValueError("lattice prior must satisfy 0 <= low <= central <= high <= 1")
+    if u <= 0.5:
+        return low + (central - low) * (u / 0.5)
+    return central + (high - central) * ((u - 0.5) / 0.5)
+
+
+def _validate_lattice(priors: list[dict[str, Any]], prefix: str) -> list[dict[str, Any]]:
+    if not isinstance(priors, list) or len(priors) != 10:
+        raise ValueError(f"{prefix} lattice must contain exactly 10 rung priors")
+    normalized = []
+    for index, item in enumerate(priors, start=1):
+        if not isinstance(item, dict):
+            raise ValueError(f"{prefix}{index} prior must be an object")
+        row = dict(item)
+        row["level"] = str(row.get("level") or f"{prefix}{index}")
+        if row["level"] != f"{prefix}{index}":
+            raise ValueError(f"{prefix} lattice must be ordered {prefix}1..{prefix}10")
+        _piecewise_quantile(row, 0.5)
+        normalized.append(row)
+    for key in ("low", "central", "high"):
+        values = [float(item[key]) for item in normalized]
+        if values != sorted(values):
+            raise ValueError(f"{prefix} lattice {key} values must be monotonic")
+    return normalized
+
+
+def _validate_triangular(value: list[float] | tuple[float, float, float], name: str) -> tuple[float, float, float]:
+    if not isinstance(value, (list, tuple)) or len(value) != 3:
+        raise ValueError(f"{name} must be [low,mode,high]")
+    low, mode, high = (float(value[0]), float(value[1]), float(value[2]))
+    if not 0.0 <= low <= mode <= high <= 1.0:
+        raise ValueError(f"{name} must satisfy 0 <= low <= mode <= high <= 1")
+    return low, mode, high
+
+
+def _categorical(rng: random.Random, weights: dict[str, float]) -> str:
+    cleaned = [(str(k), max(0.0, float(v))) for k, v in weights.items()]
+    total = sum(value for _, value in cleaned)
+    if total <= 0:
+        raise ValueError("categorical weights must have positive mass")
+    x = rng.random() * total
+    acc = 0.0
+    for key, value in cleaned:
+        acc += value
+        if x <= acc:
+            return key
+    return cleaned[-1][0]
+
+
+def _posterior(alpha: dict[str, float]) -> dict[str, dict[str, float]]:
+    values = {str(key): float(value) for key, value in alpha.items()}
+    if not values or any(value <= 0 for value in values.values()):
+        raise ValueError("Dirichlet alpha values must all be positive")
+    total = sum(values.values())
+    z90 = 1.6448536269514722
+    output = {}
+    for key, value in values.items():
+        mean = value / total
+        variance = value * (total - value) / (total * total * (total + 1.0))
+        sd = math.sqrt(max(0.0, variance))
+        output[key] = {
+            "alpha": value,
+            "posterior_mean": mean,
+            "approx_90_interval_low": max(0.0, mean - z90 * sd),
+            "approx_90_interval_high": min(1.0, mean + z90 * sd),
+        }
+    return output
+
+
+def _beta_summary(pair: list[float] | tuple[float, float]) -> dict[str, float]:
+    if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+        raise ValueError("beta prior must contain [alpha,beta]")
+    a, b = float(pair[0]), float(pair[1])
+    if a <= 0 or b <= 0:
+        raise ValueError("beta parameters must be positive")
+    total = a + b
+    mean = a / total
+    variance = a * b / (total * total * (total + 1.0))
+    sd = math.sqrt(max(0.0, variance))
+    z90 = 1.6448536269514722
+    return {
+        "alpha": a,
+        "beta": b,
+        "posterior_mean": mean,
+        "approx_90_interval_low": max(0.0, mean - z90 * sd),
+        "approx_90_interval_high": min(1.0, mean + z90 * sd),
+    }
+
+
+def _highest_level(score: float, thresholds: list[float]) -> int:
+    level = 0
+    for index, threshold in enumerate(thresholds, start=1):
+        if score >= threshold:
+            level = index
+        else:
+            break
+    return level
+
+
+def _distribution_table(exact_counts: list[int], prefix: str, total: int) -> list[dict[str, Any]]:
+    cumulative = [0] * len(exact_counts)
+    running = 0
+    for index in range(len(exact_counts) - 1, -1, -1):
+        running += exact_counts[index]
+        cumulative[index] = running
+    return [
+        {
+            "level": f"{prefix}{index}",
+            "exact_highest_count": int(exact_counts[index]),
+            "exact_highest_frequency": exact_counts[index] / total,
+            "reached_at_least_count": int(cumulative[index]),
+            "reached_at_least_frequency": cumulative[index] / total,
+        }
+        for index in range(len(exact_counts))
+    ]
+
+
+def _hist_quantile(hist: list[int], q: float, total: int) -> float:
+    if total <= 0:
+        return 0.0
+    target = max(1, int(math.ceil(q * total)))
+    running = 0
+    bins = len(hist)
+    for index, count in enumerate(hist):
+        running += count
+        if running >= target:
+            return (index + 0.5) / bins
+    return 1.0
+
+
+def _lattice_summary(priors: list[dict[str, Any]], sums: list[float], total: int) -> list[dict[str, Any]]:
+    rows = []
+    for index, item in enumerate(priors):
+        rows.append(
+            {
+                "level": item["level"],
+                "mean": sums[index] / total,
+                "p05": _piecewise_quantile(item, 0.05),
+                "median": _piecewise_quantile(item, 0.5),
+                "p95": _piecewise_quantile(item, 0.95),
+                "prior": {
+                    "low": float(item["low"]),
+                    "central": float(item["central"]),
+                    "high": float(item["high"]),
+                },
+                "evidence_status": item.get("evidence_status"),
+                "confidence": item.get("confidence"),
+                "semantic": item.get("semantic"),
+            }
+        )
+    return rows
+
+
+def _gap_summary(priors: list[dict[str, Any]], sums: list[float], total: int) -> list[dict[str, Any]]:
+    result = []
+    for index in range(len(priors) - 1):
+        left, right = priors[index], priors[index + 1]
+        result.append(
+            {
+                "gap": f"{left['level']}→{right['level']}",
+                "mean": (sums[index + 1] - sums[index]) / total,
+                "p05": _piecewise_quantile(right, 0.05) - _piecewise_quantile(left, 0.05),
+                "median": _piecewise_quantile(right, 0.5) - _piecewise_quantile(left, 0.5),
+                "p95": _piecewise_quantile(right, 0.95) - _piecewise_quantile(left, 0.95),
+            }
+        )
+    return result
+
+
+def _gate_state_value(gate_state: dict[str, Any], key: str) -> str:
+    raw = gate_state.get(key)
+    if isinstance(raw, dict):
+        return str(raw.get("state") or "unknown").lower()
+    return str(raw or "unknown").lower()
+
+
+def _validate_nt_scenarios(items: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
+    if items is None:
+        return []
+    if not isinstance(items, list):
+        raise ValueError("nt_scenarios must be a list")
+    by_level: dict[str, dict[str, Any]] = {}
+    for item in items:
+        if not isinstance(item, dict):
+            raise ValueError("NT scenario must be an object")
+        level = str(item.get("level") or "").upper()
+        if level not in NT_LEVELS:
+            raise ValueError("NT scenario level must be NT0..NT7")
+        row = dict(item)
+        row["level"] = level
+        for key in ("required_r_level", "required_s_level"):
+            if row.get(key) is not None:
+                value = int(row[key])
+                if not 0 <= value <= 10:
+                    raise ValueError(f"{key} must be 0..10")
+                row[key] = value
+        gates = row.get("gate_keys") or []
+        if not isinstance(gates, list):
+            raise ValueError("gate_keys must be a list")
+        row["gate_keys"] = [str(value) for value in gates]
+        by_level[level] = row
+    return [by_level[level] for level in NT_LEVELS if level in by_level]
+
+
+def run_full_simulation(
+    *,
+    evidence_fingerprint: str,
+    s_lattice: list[dict[str, Any]],
+    r_lattice: list[dict[str, Any]],
+    s_output_triangular: list[float] | tuple[float, float, float],
+    r_output_triangular: list[float] | tuple[float, float, float],
+    initiator_alpha: dict[str, float],
+    driver_alpha: dict[str, float],
+    primary_initiator: str,
+    mechanics_beta: dict[str, list[float] | tuple[float, float]],
+    historical_frontiers: dict[str, Any],
+    current_frontiers: dict[str, Any],
+    gate_state: dict[str, Any],
+    directionality_evidence: dict[str, Any] | None = None,
+    nt_scenarios: list[dict[str, Any]] | None = None,
+    simulation_count: int = SIMULATION_COUNT_REQUIRED,
+    test_mode: bool = False,
+) -> dict[str, Any]:
+    if simulation_count <= 0:
+        raise ValueError("simulation_count must be positive")
+    if not test_mode and simulation_count != SIMULATION_COUNT_REQUIRED:
+        raise ValueError(
+            f"production full run requires exactly {SIMULATION_COUNT_REQUIRED} draws"
+        )
+
+    s_priors = _validate_lattice(s_lattice, "S")
+    r_priors = _validate_lattice(r_lattice, "R")
+    s_tri = _validate_triangular(s_output_triangular, "s_output_triangular")
+    r_tri = _validate_triangular(r_output_triangular, "r_output_triangular")
+    initiator_stats = _posterior(initiator_alpha)
+    driver_stats = _posterior(driver_alpha)
+    initiator_weights = {key: value["posterior_mean"] for key, value in initiator_stats.items()}
+    driver_weights = {key: value["posterior_mean"] for key, value in driver_stats.items()}
+    if primary_initiator not in initiator_weights:
+        raise ValueError("primary_initiator must exist in initiator_alpha")
+    if set(mechanics_beta) != REQUIRED_MECHANICS:
+        missing = sorted(REQUIRED_MECHANICS - set(mechanics_beta))
+        extra = sorted(set(mechanics_beta) - REQUIRED_MECHANICS)
+        raise ValueError(f"mechanics_beta keys mismatch; missing={missing}, extra={extra}")
+    mechanic_stats = {key: _beta_summary(value) for key, value in mechanics_beta.items()}
+    mechanic_means = {key: value["posterior_mean"] for key, value in mechanic_stats.items()}
+    scenarios = _validate_nt_scenarios(nt_scenarios)
+    evidence_meta = dict(directionality_evidence or {})
+
+    release_requirements_missing = []
+    if len(scenarios) != 8:
+        release_requirements_missing.append("complete_nt0_nt7_scenario_axis")
+    for key in ("raw_current_episode_counts", "smoothing_prior", "historical_transfer_weight", "evidence_status"):
+        if key not in evidence_meta:
+            release_requirements_missing.append(f"directionality_evidence.{key}")
+    if not historical_frontiers:
+        release_requirements_missing.append("historical_frontiers")
+    if not current_frontiers:
+        release_requirements_missing.append("current_frontiers")
+
+    seed = evidence_seed(evidence_fingerprint)
+    rng = random.Random(seed)
+    s_sums = [0.0] * 10
+    r_sums = [0.0] * 10
+    monotonic_draws = 0
+    initiator_counts = {key: 0 for key in initiator_weights}
+    driver_counts = {key: 0 for key in driver_weights}
+    mechanic_counts = {key: 0 for key in mechanic_means}
+    primary_draws = 0
+    s_exact = [0] * 11
+    r_exact = [0] * 11
+    s_cross = {key: [0] * 11 for key in initiator_weights}
+    r_cross = {key: [0] * 11 for key in initiator_weights}
+    scenario_counts = {
+        row["level"]: {"capacity_meets_model_load": 0}
+        for row in scenarios
+    }
+
+    hist_bins = 2000
+    u_hist = [0] * hist_bins
+    checkpoint_target = min(100_000, max(100, simulation_count // 10))
+    checkpoint_hist = None
+    checkpoint_count = 0
+
+    for draw_index in range(1, simulation_count + 1):
+        u = rng.random()
+        u_hist[min(hist_bins - 1, int(u * hist_bins))] += 1
+        if draw_index == checkpoint_target:
+            checkpoint_hist = list(u_hist)
+            checkpoint_count = draw_index
+
+        s_thresholds = [_piecewise_quantile(item, u) for item in s_priors]
+        r_thresholds = [_piecewise_quantile(item, u) for item in r_priors]
+        if all(s_thresholds[i] <= s_thresholds[i + 1] for i in range(9)) and all(
+            r_thresholds[i] <= r_thresholds[i + 1] for i in range(9)
+        ):
+            monotonic_draws += 1
+        for index, value in enumerate(s_thresholds):
+            s_sums[index] += value
+        for index, value in enumerate(r_thresholds):
+            r_sums[index] += value
+
+        initiator = _categorical(rng, initiator_weights)
+        driver = _categorical(rng, driver_weights)
+        initiator_counts[initiator] += 1
+        driver_counts[driver] += 1
+        if initiator == primary_initiator:
+            primary_draws += 1
+            for key, probability in mechanic_means.items():
+                if rng.random() < probability:
+                    mechanic_counts[key] += 1
+
+        s_score = rng.triangular(s_tri[0], s_tri[2], s_tri[1])
+        r_score = rng.triangular(r_tri[0], r_tri[2], r_tri[1])
+        s_level = _highest_level(s_score, s_thresholds)
+        r_level = _highest_level(r_score, r_thresholds)
+        s_exact[s_level] += 1
+        r_exact[r_level] += 1
+        s_cross[initiator][s_level] += 1
+        r_cross[initiator][r_level] += 1
+
+        for scenario in scenarios:
+            required_s = int(scenario.get("required_s_level") or 0)
+            required_r = int(scenario.get("required_r_level") or 0)
+            if s_level >= required_s and r_level >= required_r:
+                scenario_counts[scenario["level"]]["capacity_meets_model_load"] += 1
+
+    if checkpoint_hist is None:
+        checkpoint_hist = list(u_hist)
+        checkpoint_count = simulation_count
+
+    convergence_rows = []
+    max_abs_difference = 0.0
+    for domain, priors in (("S", s_priors), ("R", r_priors)):
+        for quantile in (0.05, 0.5, 0.95):
+            checkpoint_u = _hist_quantile(checkpoint_hist, quantile, checkpoint_count)
+            full_u = _hist_quantile(u_hist, quantile, simulation_count)
+            for prior in priors:
+                early = _piecewise_quantile(prior, checkpoint_u)
+                full = _piecewise_quantile(prior, full_u)
+                difference = abs(early - full)
+                max_abs_difference = max(max_abs_difference, difference)
+                convergence_rows.append(
+                    {
+                        "domain": domain,
+                        "level": prior["level"],
+                        "quantile": quantile,
+                        "checkpoint": early,
+                        "full": full,
+                        "abs_difference": difference,
+                    }
+                )
+
+    nt_results = []
+    for scenario in scenarios:
+        gates = {
+            key: _gate_state_value(gate_state, key)
+            for key in scenario["gate_keys"]
+        }
+        blocked = any(value in {"closed", "blocked"} for value in gates.values())
+        count = scenario_counts[scenario["level"]]["capacity_meets_model_load"]
+        nt_results.append(
+            {
+                "level": scenario["level"],
+                "scenario_class": scenario.get("scenario_class"),
+                "primary_loading": scenario.get("primary_loading"),
+                "required_r_level": scenario.get("required_r_level"),
+                "required_s_level": scenario.get("required_s_level"),
+                "gate_states": gates,
+                "gate_blocked": blocked,
+                "source_evidence_classification": scenario.get("evidence_classification", "UNKNOWN"),
+                "model_capacity_meets_load_count": count,
+                "model_capacity_meets_load_frequency": count / simulation_count,
+                "classification_changed_by_uncertainty_draws": False,
+                "effective_gate_result": "BLOCKED" if blocked else "NOT_BLOCKED_BY_CONFIGURED_GATE",
+            }
+        )
+
+    release_valid = (
+        not test_mode
+        and simulation_count == SIMULATION_COUNT_REQUIRED
+        and monotonic_draws == simulation_count
+        and not release_requirements_missing
+    )
+    return {
+        "schema": SCHEMA,
+        "release_valid": release_valid,
+        "test_mode": bool(test_mode),
+        "release_requirements_missing": release_requirements_missing,
+        "simulation_count_required": SIMULATION_COUNT_REQUIRED,
+        "simulation_count_actual": simulation_count,
+        "sampler": THRESHOLD_SAMPLER,
+        "seed_policy": SEED_POLICY,
+        "seed": seed,
+        "evidence_fingerprint_sha256": hashlib.sha256(
+            str(evidence_fingerprint or "").encode("utf-8")
+        ).hexdigest(),
+        "output_envelopes": {
+            "s_triangular": list(s_tri),
+            "r_triangular": list(r_tri),
+            "historical_frontiers_injected_into_current_capacity": False,
+        },
+        "threshold_lattice": {
+            "s": _lattice_summary(s_priors, s_sums, simulation_count),
+            "r": _lattice_summary(r_priors, r_sums, simulation_count),
+            "s_adjacent_gaps": _gap_summary(s_priors, s_sums, simulation_count),
+            "r_adjacent_gaps": _gap_summary(r_priors, r_sums, simulation_count),
+            "monotonic_draws": monotonic_draws,
+            "monotonicity_pass": monotonic_draws == simulation_count,
+            "shared_percentile_per_draw": True,
+        },
+        "convergence": {
+            "method": "shared-rank histogram checkpoint vs full-run threshold quantiles",
+            "checkpoint_draws": checkpoint_count,
+            "histogram_bins": hist_bins,
+            "max_absolute_threshold_quantile_difference": max_abs_difference,
+            "details": convergence_rows,
+        },
+        "directionality": {
+            "initiator": {
+                key: {
+                    **initiator_stats[key],
+                    "count": initiator_counts[key],
+                    "model_frequency": initiator_counts[key] / simulation_count,
+                }
+                for key in initiator_counts
+            },
+            "driver": {
+                key: {
+                    **driver_stats[key],
+                    "count": driver_counts[key],
+                    "model_frequency": driver_counts[key] / simulation_count,
+                }
+                for key in driver_counts
+            },
+            "evidence_basis": evidence_meta,
+            "sampled_separately": True,
+        },
+        "primary_initiator_mechanics": {
+            "initiator": primary_initiator,
+            "draws": primary_draws,
+            "metrics": {
+                key: {
+                    **mechanic_stats[key],
+                    "count": mechanic_counts[key],
+                    "conditional_model_frequency": (
+                        mechanic_counts[key] / primary_draws if primary_draws else 0.0
+                    ),
+                    "evidence_status": (
+                        evidence_meta.get("mechanics_evidence_status") or {}
+                    ).get(key),
+                }
+                for key in mechanic_counts
+            },
+        },
+        "rung_achievement": {
+            "s": _distribution_table(s_exact, "S", simulation_count),
+            "r": _distribution_table(r_exact, "R", simulation_count),
+            "historical_frontiers": historical_frontiers,
+            "current_frontiers": current_frontiers,
+            "initiator_cross_tab": {
+                "label": "GLOBAL-DIRECTIONALITY × LEVEL-ACHIEVEMENT / NOT RUNG-CONDITIONED",
+                "s": {key: _distribution_table(counts, "S", simulation_count) for key, counts in s_cross.items()},
+                "r": {key: _distribution_table(counts, "R", simulation_count) for key, counts in r_cross.items()},
+            },
+        },
+        "naughty_test": {
+            "mode": "INDEPENDENT_COUNTERFACTUAL",
+            "sequential_history_claim": False,
+            "scenarios": nt_results,
+            "higher_level_implies_progression": False,
+            "nt_level_is_consent_frontier": False,
+            "nt_level_is_predicted_willingness": False,
+        },
+        "gate_state": gate_state,
+        "assertions": {
+            "simulation_frequency_is_behavior_probability": False,
+            "simulation_frequency_is_consent_probability": False,
+            "simulation_frequency_is_hidden_desire_probability": False,
+            "source_evidence_mutated": False,
+            "gate_state_mutated": False,
+            "formal_wall_mutated": False,
+            "historical_frontier_mutated": False,
+            "current_frontier_mutated": False,
+            "gate_evidence_overrides_model": True,
+            "consent_frontier_independent": True,
+            "observable_selectable_selected_enacted_distinct": True,
+            "action_frontier_equals_consent_frontier": False,
+        },
+        "interpretation": (
+            "Frequencies quantify robustness/uncertainty under the configured model only; "
+            "they are not forecasts of another person's choices."
+        ),
+    }

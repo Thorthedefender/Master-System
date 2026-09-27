@@ -1,5 +1,5 @@
 {
-  "schema_version": "3.0.0",
+  "schema_version": "3.1.0",
   "slice": "msc-ingest-intelligence-intake-v1",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
@@ -75,13 +75,50 @@
       "acceptance_check": "GET /api/native-ingest/acceptance",
       "reset_preview_default": true,
       "reset_confirmation_token": "RESET-INGEST",
-      "watched_drop_preserved": true
+      "watched_drop_preserved": true,
+      "native_reconcile": "POST /api/native-ingest/reconcile"
     },
     "native_projection_api": "/api/native-ingest/projections",
     "acceptance_api": "/api/native-ingest/acceptance",
     "native_projection_store": "services/ingest/msc_ingest_projection_store.py",
     "content_analysis": "services/ingest/msc_ingest_content_analysis.py",
-    "system_registry": "services/system/msc_system_registry.py"
+    "system_registry": "services/system/msc_system_registry.py",
+    "adapter_registry": {
+      "storage": "ingest-owned SQLite adapter_registry",
+      "bootstrap": "built-in lanes are seeded once; persisted registry overrides win over environment endpoints",
+      "list_api": "GET /api/ingest/adapters",
+      "add_api": "POST /api/ingest/adapters",
+      "edit_api": "POST /api/ingest/adapters/<adapter_id>",
+      "disable_api": "DELETE /api/ingest/adapters/<adapter_id>",
+      "environment_fallback": true,
+      "rebuild_required_for_remap": false,
+      "ambiguous_mapping_fails_closed": true,
+      "calibration_candidate_lane_reserved": true
+    },
+    "native_reconcile_api": "/api/native-ingest/reconcile",
+    "approved_learning_materialization": {
+      "memory": "owner-approved Learning observations materialize idempotently into differentiated Memory",
+      "world": "only explicitly typed world.entity observations may materialize World entities",
+      "automatic_unreviewed_semantic_promotion": false
+    },
+    "package_repair": {
+      "inspect_api": "GET /api/ingest/package-repairs/learning-thor",
+      "repair_api": "POST /api/ingest/package-repairs/learning-thor",
+      "scope": "verified split Learning Thor package recovery",
+      "required_controls": [
+        "01_FILE_MANIFEST.jsonl",
+        "04_PACKAGE_SUMMARY.json"
+      ],
+      "readme_required": false,
+      "verifies": [
+        "manifest row count",
+        "relative path set",
+        "per-file SHA-256",
+        "per-file size"
+      ],
+      "reuses_trusted_package_pipeline": true,
+      "arbitrary_job_merging": false
+    }
   },
   "interactions": [
     "preflight watched ingest drop without staging or database writes",
@@ -101,7 +138,13 @@
     "validate and dispatch an optional configured external adapter",
     "inspect delivery attempts and receipts",
     "inspect ingest audit events",
-    "run the round-scoped clean ingest reset from the Unraid maintenance shell"
+    "run the round-scoped clean ingest reset from the Unraid maintenance shell",
+    "add a new external adapter lane without rebuilding the ingest container",
+    "edit endpoint, domains, and route-prefix mappings for existing adapters",
+    "disable non-reserved adapters while preserving prior delivery receipts",
+    "reconcile missing or stale native projections without re-uploading preserved sources",
+    "inspect whether preserved split Learning Thor sources can be safely reassembled",
+    "repair a verified split Learning Thor package and then reconcile its native projections"
   ],
   "upload_flow": [
     "source bytes are preserved with SHA-256, project/path provenance, and audit lineage",
@@ -115,7 +158,10 @@
     "derived Learning observations remain pending until owner review",
     "training eligibility has a second owner curation gate and never executes training",
     "optional external delivery is versioned by the exact approved envelope and requires a receipt",
-    "trusted replacement provenance can supersede stale unresolved copies without deleting audit history"
+    "trusted replacement provenance can supersede stale unresolved copies without deleting audit history",
+    "one artifact projection failure is isolated and does not stop later artifacts in the same job",
+    "Markdown/plain-text artifacts may produce bounded secret-filtered document-text Learning candidates for owner review",
+    "owner-approved Learning observations materialize idempotently into differentiated Memory; generic candidates do not fabricate World or Identity truth"
   ],
   "safety_boundary": [
     "Watched-drop auto-scan is disabled by default on Unraid; scanning is an explicit owner action",
@@ -138,6 +184,13 @@
     "Core native completion requires Evidence, Learning-source registration, and provenance Memory",
     "End-to-end acceptance reports missing or failed native projections as blockers",
     "The clean reset is preview-first, backup-first, quarantine-based, and selectively removes ingest-derived Learning, Memory, Identity mention, System Registry, receipt, projection, staging, and ingest state while preserving unrelated authoritative data",
-    "The watched drop is preserved during the clean reset"
+    "The watched drop is preserved during the clean reset",
+    "Adapter mappings are durable ingest-owned configuration; environment variables are bootstrap/fallback inputs rather than the only configuration surface",
+    "Dynamic adapter remaps preserve domain-level person/knowledge provenance rules and calibration candidate isolation",
+    "The exact calibration candidate root route calibration/candidates is valid and remains reserved to the calibration candidate registry",
+    "One malformed artifact cannot truncate native projection of later artifacts in the same ingest job",
+    "Approved Learning materialization is idempotent and preserves source observation provenance",
+    "Split-package repair requires manifest/summary/path/hash/size verification before rebuilding a trusted package",
+    "Learning Thor package README is descriptive rather than authoritative; manifest + summary + artifact hashes remain the trust boundary"
   ]
 }

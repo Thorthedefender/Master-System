@@ -32,6 +32,13 @@ from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.relational.msc_relational_runtime import RelationalRuntimeController
+from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
+from services.relational.msc_relational_calibration_overlay import RelationalCalibrationOverlay
+from services.relational.msc_relational_historian import RelationalHistorian
+from services.relational.msc_relational_growth import RelationalGrowthEngine
+from services.relational.msc_relational_eod import RelationalEODCoordinator
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -46,6 +53,7 @@ GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "gener
 MIGRATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "migrations" / "index.html"
 FINANCIAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "financial" / "index.html"
 CALENDAR_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "calendar" / "index.html"
+RELATIONAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "relational" / "index.html"
 
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
@@ -94,6 +102,7 @@ CANONICAL_PAGES = {
     "/master/migrations": (MIGRATIONS_PAGE, []),
     "/master/financial": (FINANCIAL_PAGE, []),
     "/master/calendar": (CALENDAR_PAGE, []),
+    "/master/relational": (RELATIONAL_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
@@ -104,6 +113,29 @@ INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STAT
 SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
+RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
+RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
+RELATIONAL_GROWTH = RelationalGrowthEngine(
+    RELATIONAL_STORE,
+    skill_store=cognitive.SKILL_STORE,
+    homeostasis_store=cognitive.HOMEOSTASIS_STORE,
+    learning_store=LEARNING_STORE,
+)
+RELATIONAL_OVERLAY = RelationalCalibrationOverlay(RELATIONAL_STORE)
+RELATIONAL_RUNTIME = RelationalRuntimeController(
+    RELATIONAL_STORE,
+    historian=RELATIONAL_HISTORIAN,
+    growth=RELATIONAL_GROWTH,
+    overlay=RELATIONAL_OVERLAY,
+)
+RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
+RELATIONAL_EOD = RelationalEODCoordinator(
+    RELATIONAL_STORE,
+    runtime=RELATIONAL_RUNTIME,
+    growth=RELATIONAL_GROWTH,
+    calibration=RELATIONAL_CALIBRATION,
+    overlay=RELATIONAL_OVERLAY,
+)
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -119,6 +151,7 @@ def storage_health_state() -> dict:
         "system_registry": SYSTEM_REGISTRY.db_path,
         "financial": FINANCIAL_STORE.db_path,
         "calendar": CALENDAR_STORE.db_path,
+        "relational_calibration": RELATIONAL_STORE.db_path,
         "memory": cognitive.integrated.MEMORY_STORE.db_path,
         "world": cognitive.integrated.WORLD_STORE.db_path,
         "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,
@@ -256,6 +289,7 @@ def data_readiness() -> dict:
     generation_state = GENERATION_STORE.state(limit=1)
     financial_state = FINANCIAL_STORE.state(limit=1)
     calendar_state = CALENDAR_STORE.state(limit=1)
+    relational_state = RELATIONAL_STORE.state(limit=1)
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -276,6 +310,8 @@ def data_readiness() -> dict:
         "financial_transactions": int((financial_state.get("summary") or {}).get("transactions") or 0),
         "calendar_events": int((calendar_state.get("summary") or {}).get("events") or 0),
         "calendar_candidates": int((calendar_state.get("summary") or {}).get("pending_candidates") or 0),
+        "relational_relations": int((relational_state.get("summary") or {}).get("relations") or 0),
+        "relational_events": int((relational_state.get("summary") or {}).get("events") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -364,6 +400,103 @@ def data_readiness() -> dict:
     }
 
 
+def _ingest_artifact_inventory(
+    ingest_base: str,
+    *,
+    page_size: int = 5000,
+    max_pages: int = 1000,
+) -> dict:
+    """Fetch an exact artifact-id inventory without a single-response size cap."""
+    page_size = max(1, min(int(page_size), 10000))
+    max_pages = max(1, min(int(max_pages), 1000))
+    artifact_ids: set[str] = set()
+    offset = 0
+    total: int | None = None
+    last_status = 0
+
+    for _page in range(max_pages):
+        last_status, payload = _json_get(
+            ingest_base
+            + "/api/ingest/inventory?limit="
+            + str(page_size)
+            + "&offset="
+            + str(offset),
+            timeout=8.0,
+        )
+        if last_status != 200 or not isinstance(payload, dict):
+            return {
+                "available": False,
+                "complete": False,
+                "http_status": last_status,
+                "total": total,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "inventory_endpoint_unavailable",
+            }
+
+        try:
+            reported_total = max(0, int(payload.get("total") or 0))
+        except (TypeError, ValueError):
+            return {
+                "available": True,
+                "complete": False,
+                "http_status": last_status,
+                "total": total,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "invalid_inventory_total",
+            }
+        total = reported_total if total is None else max(total, reported_total)
+
+        page_ids = payload.get("artifact_ids")
+        if not isinstance(page_ids, list):
+            return {
+                "available": True,
+                "complete": False,
+                "http_status": last_status,
+                "total": total,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "invalid_inventory_page",
+            }
+        for value in page_ids:
+            artifact_id = str(value or "").strip()
+            if artifact_id:
+                artifact_ids.add(artifact_id)
+
+        next_offset = payload.get("next_offset")
+        if next_offset is None:
+            complete = len(artifact_ids) == int(total or 0)
+            return {
+                "available": True,
+                "complete": complete,
+                "http_status": last_status,
+                "total": int(total or 0),
+                "artifact_ids": sorted(artifact_ids),
+                "error": None if complete else "inventory_count_mismatch",
+            }
+        try:
+            next_value = int(next_offset)
+        except (TypeError, ValueError):
+            next_value = -1
+        if next_value <= offset:
+            return {
+                "available": True,
+                "complete": False,
+                "http_status": last_status,
+                "total": int(total or 0),
+                "artifact_ids": sorted(artifact_ids),
+                "error": "inventory_pagination_stalled",
+            }
+        offset = next_value
+
+    return {
+        "available": True,
+        "complete": False,
+        "http_status": last_status,
+        "total": int(total or 0),
+        "artifact_ids": sorted(artifact_ids),
+        "error": "inventory_page_limit_exceeded",
+    }
+
+
 def ingest_acceptance_state() -> dict:
     """Reconcile ingest intake against native MSC projections and review queues."""
     ingest_base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
@@ -379,6 +512,7 @@ def ingest_acceptance_state() -> dict:
         ingest_base + "/api/ingest/ready?limit=10000",
         timeout=6.0,
     )
+    inventory = _ingest_artifact_inventory(ingest_base)
 
     queue = (
         ingest_summary.get("queue")
@@ -399,12 +533,78 @@ def ingest_acceptance_state() -> dict:
     systems = SYSTEM_REGISTRY.state(limit=1)
     system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
 
-    ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
-    native_artifacts = int(native_summary.get("artifacts") or 0)
-    native_complete = int(native_summary.get("core_complete") or 0)
-    native_retired = int(native_summary.get("retired") or 0)
-    native_incomplete = int(native_summary.get("core_incomplete") or 0)
-    missing_native = max(0, ingest_artifacts - native_artifacts)
+    fallback_routing_ids = (
+        routing.get("artifact_ids")
+        if people_status == 200 and isinstance(routing.get("artifact_ids"), list)
+        else None
+    )
+    if inventory.get("available"):
+        routing_ids = list(inventory.get("artifact_ids") or [])
+        ingest_artifacts = int(inventory.get("total") or 0)
+        routing_inventory_truncated = not bool(inventory.get("complete"))
+    else:
+        routing_ids = fallback_routing_ids
+        ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
+        routing_inventory_truncated = bool(
+            routing_summary.get("inventory_truncated")
+        )
+    inventory_unverified = (
+        max(0, ingest_artifacts - len(routing_ids))
+        if routing_ids is not None
+        else ingest_artifacts
+    )
+    if routing_ids is not None:
+        coverage = INGEST_PROJECTION_STORE.coverage(routing_ids)
+        native_artifacts = int(coverage.get("evidence_present") or 0)
+        native_complete = int(coverage.get("core_complete") or 0)
+        native_retired = int(coverage.get("retired") or 0)
+        native_incomplete = int(coverage.get("core_incomplete") or 0)
+        missing_native = int(coverage.get("missing") or 0)
+        failure_counts: dict[tuple[str, str], int] = {}
+        for item in coverage.get("core_failures") or []:
+            if not isinstance(item, dict):
+                continue
+            key = (
+                str(item.get("destination") or ""),
+                str(item.get("status") or ""),
+            )
+            failure_counts[key] = failure_counts.get(key, 0) + 1
+        projection_failures = [
+            {
+                "destination": destination,
+                "status": status,
+                "count": count,
+            }
+            for (destination, status), count in sorted(failure_counts.items())
+        ]
+        core_failed = sum(failure_counts.values())
+    else:
+        # Compatibility fallback for older ingest services that do not yet
+        # expose an explicit artifact inventory.
+        native_artifacts = int(native_summary.get("artifacts") or 0)
+        native_complete = int(native_summary.get("core_complete") or 0)
+        native_retired = int(native_summary.get("retired") or 0)
+        native_incomplete = int(native_summary.get("core_incomplete") or 0)
+        missing_native = max(0, ingest_artifacts - native_artifacts)
+        core_failed = 0
+        projection_failures = []
+        for row in native_summary.get("by_destination") or []:
+            if not isinstance(row, dict):
+                continue
+            destination = str(row.get("destination") or "")
+            status = str(row.get("status") or "")
+            count = int(row.get("count") or 0)
+            if destination in {"evidence", "learning", "memory_provenance"} and status in {
+                "failed", "blocked", "analysis_failed"
+            }:
+                core_failed += count
+                projection_failures.append(
+                    {
+                        "destination": destination,
+                        "status": status,
+                        "count": count,
+                    }
+                )
 
     review_required = int(
         queue.get("artifacts_review_required")
@@ -413,26 +613,6 @@ def ingest_acceptance_state() -> dict:
     )
     quarantine = int(queue.get("artifacts_quarantine") or 0)
     failed_jobs = int(queue.get("jobs_failed") or 0)
-
-    core_failed = 0
-    projection_failures = []
-    for row in native_summary.get("by_destination") or []:
-        if not isinstance(row, dict):
-            continue
-        destination = str(row.get("destination") or "")
-        status = str(row.get("status") or "")
-        count = int(row.get("count") or 0)
-        if destination in {"evidence", "learning", "memory_provenance"} and status in {
-            "failed", "blocked", "analysis_failed"
-        }:
-            core_failed += count
-            projection_failures.append(
-                {
-                    "destination": destination,
-                    "status": status,
-                    "count": count,
-                }
-            )
 
     ingest_learning_pending = int(learning_summary.get("ingest_pending") or 0)
     ingest_training_waiting = int(
@@ -470,6 +650,8 @@ def ingest_acceptance_state() -> dict:
     blockers = []
     if not upstream_ok:
         blockers.append("ingest_service_unavailable")
+    if routing_inventory_truncated:
+        blockers.append("ingest_artifact_inventory_truncated")
     if failed_jobs:
         blockers.append("failed_ingest_jobs")
     if quarantine:
@@ -509,11 +691,25 @@ def ingest_acceptance_state() -> dict:
             "detail": {
                 "summary_http_status": summary_status,
                 "routing_http_status": people_status,
+                "inventory_http_status": inventory.get("http_status"),
+                "inventory_endpoint_available": bool(
+                    inventory.get("available")
+                ),
+                "inventory_complete": bool(inventory.get("complete"))
+                if inventory.get("available")
+                else not routing_inventory_truncated,
             },
         },
         {
             "name": "native_projection",
-            "status": "fail" if (missing_native or native_incomplete or core_failed) else "pass",
+            "status": "fail"
+            if (
+                routing_inventory_truncated
+                or missing_native
+                or native_incomplete
+                or core_failed
+            )
+            else "pass",
             "detail": {
                 "ingest_artifacts": ingest_artifacts,
                 "native_artifacts": native_artifacts,
@@ -521,6 +717,9 @@ def ingest_acceptance_state() -> dict:
                 "retired": native_retired,
                 "core_incomplete": native_incomplete,
                 "missing_native": missing_native,
+                "id_reconciliation": routing_ids is not None,
+                "inventory_unverified": inventory_unverified,
+                "inventory_truncated": routing_inventory_truncated,
                 "core_projection_failures": core_failed,
             },
         },
@@ -581,6 +780,7 @@ def ingest_acceptance_state() -> dict:
             "native_retired": native_retired,
             "native_core_incomplete": native_incomplete,
             "native_missing": missing_native,
+            "inventory_unverified": inventory_unverified,
             "review_required": review_required,
             "quarantine": quarantine,
             "failed_jobs": failed_jobs,
@@ -938,6 +1138,159 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
         return 502, {"ok": False, "error": "connector_admin_unavailable", "detail": str(exc)}
 
 
+_NATIVE_DOMAIN_CANDIDATE_STORES = {
+    "financial": FINANCIAL_STORE,
+    "medical": MEDICAL_STORE,
+    "calendar": CALENDAR_STORE,
+    "relational": RELATIONAL_STORE,
+}
+
+
+def _project_native_domain_candidate(
+    job: dict,
+    artifact: dict,
+    *,
+    canonical_primary_person_id: str | None,
+    canonical_person_ids: list[str],
+    identity_mentions: list[dict],
+    content_analysis: dict,
+    projection_fingerprint: str,
+) -> dict | None:
+    """Project classified artifacts into native node candidate queues only."""
+    domain = str(artifact.get("domain") or "").strip().lower()
+    artifact_id = str(artifact.get("id") or "").strip()
+    ingest_status = str(artifact.get("status") or "").upper()
+
+    # Rerouting must retire any candidate left behind in a previous native
+    # domain. Otherwise an owner edit can leave the same artifact pending in
+    # two nodes at once.
+    for candidate_domain, candidate_store in _NATIVE_DOMAIN_CANDIDATE_STORES.items():
+        if candidate_domain == domain and ingest_status not in {"REJECTED", "SUPERSEDED"}:
+            continue
+        retired = candidate_store.set_ingest_candidate_status(
+            artifact_id,
+            (
+                "rejected"
+                if ingest_status == "REJECTED"
+                else "outdated"
+            ),
+            reviewer="ingest",
+            note=(
+                "source artifact rejected"
+                if ingest_status == "REJECTED"
+                else "source artifact superseded"
+                if ingest_status == "SUPERSEDED"
+                else f"artifact rerouted to {domain or 'non-native domain'}"
+            ),
+        )
+        if isinstance(retired, dict):
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                candidate_domain + "_candidate",
+                (
+                    "rejected"
+                    if ingest_status == "REJECTED"
+                    else "superseded"
+                    if ingest_status == "SUPERSEDED"
+                    else "outdated"
+                ),
+                fingerprint=(
+                    projection_fingerprint
+                    or (candidate_domain + "_candidate:" + artifact_id)
+                ),
+                detail={
+                    "candidate_id": retired.get("candidate_id"),
+                    "rerouted_to_domain": domain or None,
+                    "authoritative_domain_write_performed": False,
+                },
+            )
+
+    store = _NATIVE_DOMAIN_CANDIDATE_STORES.get(domain)
+    if store is None:
+        return None
+
+    destination = domain + "_candidate"
+    if ingest_status in {"REJECTED", "SUPERSEDED"}:
+        candidate = store.set_ingest_candidate_status(
+            artifact_id,
+            "rejected" if ingest_status == "REJECTED" else "outdated",
+            reviewer="ingest",
+            note=(
+                "source artifact rejected"
+                if ingest_status == "REJECTED"
+                else "source artifact superseded"
+            ),
+        )
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            destination,
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
+            detail={
+                "candidate_id": (
+                    candidate.get("candidate_id")
+                    if isinstance(candidate, dict)
+                    else None
+                ),
+                "authoritative_domain_write_performed": False,
+            },
+        )
+        return candidate
+
+    payload = {
+        "schema": "MSC-NATIVE-INGEST-DOMAIN-CANDIDATE-1.0",
+        "domain": domain,
+        "artifact_type": artifact.get("artifact_type"),
+        "media_type": artifact.get("media_type"),
+        "disposition": artifact.get("disposition"),
+        "proposed_route": artifact.get("proposed_route"),
+        "effective_route": artifact.get("effective_route"),
+        "canonical_person_ids": canonical_person_ids,
+        "identity_mentions": identity_mentions,
+        "content_analysis": {
+            "status": content_analysis.get("status"),
+            "format": content_analysis.get("format"),
+            "parser": content_analysis.get("parser"),
+            "structure": content_analysis.get("structure") or {},
+            "symbols": content_analysis.get("symbols") or {},
+            "system_signals": content_analysis.get("system_signals") or [],
+            "document_candidate_available": bool(
+                isinstance(content_analysis.get("document_candidate"), dict)
+                and str(
+                    (content_analysis.get("document_candidate") or {}).get("text")
+                    or ""
+                ).strip()
+            ),
+        },
+        "owner_review_required": True,
+        "authoritative_domain_write_performed": False,
+    }
+    candidate = store.register_ingest_candidate(
+        artifact_id=artifact_id,
+        job_id=str(job.get("id") or artifact.get("job_id") or "") or None,
+        source_name=job.get("source_name"),
+        source_project=job.get("source_project"),
+        relative_path=str(artifact.get("relative_path") or artifact_id),
+        artifact_sha256=str(artifact.get("sha256") or ""),
+        person_id=canonical_primary_person_id,
+        confidence=float(artifact.get("confidence") or 0.5),
+        payload=payload,
+    )
+    INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        destination,
+        "candidate_ready_for_owner_review",
+        fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "person_id": canonical_primary_person_id,
+            "owner_review_required": True,
+            "authoritative_domain_write_performed": False,
+        },
+    )
+    return candidate
+
+
 def _learning_register_job(job: dict) -> int:
     """Project ingest provenance into native MSC stores.
 
@@ -954,6 +1307,7 @@ def _learning_register_job(job: dict) -> int:
     resolved_identity_ids: set[str] = set()
     memory_provenance_stored = 0
     system_candidates_registered = 0
+    native_domain_candidates_registered = 0
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
@@ -1148,6 +1502,40 @@ def _learning_register_job(job: dict) -> int:
             else {}
         )
         try:
+            domain_candidate = _project_native_domain_candidate(
+                job,
+                artifact,
+                canonical_primary_person_id=canonical_primary_person_id,
+                canonical_person_ids=canonical_person_ids,
+                identity_mentions=identity_mentions,
+                content_analysis=content_analysis,
+                projection_fingerprint=projection_fingerprint,
+            )
+            if isinstance(domain_candidate, dict):
+                native_domain_candidates_registered += 1
+        except Exception as exc:
+            domain = str(artifact.get("domain") or "").strip().lower()
+            if domain in _NATIVE_DOMAIN_CANDIDATE_STORES:
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    domain + "_candidate",
+                    "failed",
+                    fingerprint=(
+                        projection_fingerprint
+                        or (domain + "_candidate:" + artifact_id)
+                    ),
+                    detail={
+                        "error": str(exc),
+                        "authoritative_domain_write_performed": False,
+                    },
+                )
+                print(
+                    f"[{domain}-node] ingest candidate projection failed "
+                    f"artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
+        try:
             provenance_content = json.dumps(
                 {
                     "artifact_id": artifact_id,
@@ -1307,6 +1695,36 @@ def _learning_register_job(job: dict) -> int:
                         },
                     )
                     candidate_ids.append(candidate_id)
+                document_candidate = (
+                    content_analysis.get("document_candidate")
+                    if isinstance(content_analysis.get("document_candidate"), dict)
+                    else None
+                )
+                if document_candidate and str(document_candidate.get("text") or "").strip():
+                    text_candidate = LEARNING_STORE.register_candidate_observation(
+                        candidate_key=(
+                            f"ingest-document:{artifact_id}:{artifact.get('sha256') or ''}:"
+                            f"{content_analysis.get('schema') or 'v1'}"
+                        ),
+                        source_id=source.get("source_id"),
+                        feature_type="artifact.document_text",
+                        value={
+                            "relative_path": artifact.get("relative_path"),
+                            "format": content_analysis.get("format"),
+                            "text": str(document_candidate.get("text") or "")[:24000],
+                            "truncated": bool(document_candidate.get("truncated")),
+                            "secret_like_lines_redacted": int(
+                                document_candidate.get("secret_like_lines_redacted") or 0
+                            ),
+                            "owner_review_required": True,
+                            "authoritative": False,
+                        },
+                        confidence=0.97,
+                        derivation_type="extracted",
+                        extractor="msc-ingest-content-analysis-v1",
+                    )
+                    if text_candidate.get("observation_id"):
+                        candidate_ids.append(text_candidate["observation_id"])
                 if content_analysis.get("system_definition_candidate"):
                     system_candidate = LEARNING_STORE.register_candidate_observation(
                         candidate_key=(
@@ -1369,7 +1787,11 @@ def _learning_register_job(job: dict) -> int:
             INGEST_PROJECTION_STORE.mark_learning(
                 job,
                 artifact,
-                status="source_registered",
+                status=(
+                    "source_registered"
+                    if source_status == "registered"
+                    else source_status
+                ),
                 detail={
                     "source_id": source.get("source_id"),
                     "source_status": source_status,
@@ -1396,7 +1818,7 @@ def _learning_register_job(job: dict) -> int:
             old_ref = str(superseded_id or "").strip()
             if not old_ref:
                 continue
-            LEARNING_STORE.set_source_status(
+            superseded_source = LEARNING_STORE.set_source_status(
                 "ingest_artifact",
                 old_ref,
                 "superseded",
@@ -1407,6 +1829,11 @@ def _learning_register_job(job: dict) -> int:
                     "superseded_by_job_id": job_id or artifact.get("job_id"),
                 },
             )
+            if isinstance(superseded_source, dict):
+                archive_materialized_learning_source(
+                    superseded_source.get("source_id"),
+                    reason="ingest_source_superseded",
+                )
             prior_state = INGEST_PROJECTION_STORE.artifact_state(old_ref)
             prior_evidence = prior_state.get("evidence") if isinstance(prior_state, dict) else None
             INGEST_PROJECTION_STORE.record_projection(
@@ -1435,6 +1862,7 @@ def _learning_register_job(job: dict) -> int:
             "unresolved_identity_mentions": unresolved_identity_mentions,
             "resolved_identity_people": len(resolved_identity_ids),
             "system_candidates": system_candidates_registered,
+            "native_domain_candidates": native_domain_candidates_registered,
         }
         strength = min(1.0, 0.45 + min(artifact_count, 100) / 200.0)
         try:
@@ -1477,6 +1905,60 @@ def _learning_register_job(job: dict) -> int:
     return registered
 
 
+def _learning_register_job_isolated(job: dict) -> dict:
+    """Project every artifact independently so one bad row cannot truncate a job."""
+    artifacts = [
+        item for item in (job.get("artifacts") or [])
+        if isinstance(item, dict)
+    ]
+    registered = 0
+    errors = []
+    for artifact in artifacts:
+        artifact_id = str(artifact.get("id") or "").strip()
+        single = dict(job)
+        single["artifacts"] = [artifact]
+        try:
+            registered += _learning_register_job(single)
+            if artifact_id:
+                ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+                if (
+                    not ledger.get("core_projection_complete")
+                    and not ledger.get("retired")
+                ):
+                    status = ledger.get("core_projection_status") or {}
+                    failed = {
+                        destination: detail
+                        for destination, detail in status.items()
+                        if not detail.get("ok")
+                    }
+                    errors.append(
+                        {
+                            "artifact_id": artifact_id,
+                            "relative_path": artifact.get("relative_path"),
+                            "error": "native_core_projection_incomplete",
+                            "destinations": failed,
+                        }
+                    )
+        except Exception as exc:
+            errors.append(
+                {
+                    "artifact_id": artifact_id or None,
+                    "relative_path": artifact.get("relative_path"),
+                    "error": str(exc),
+                }
+            )
+            print(
+                f"[learning-fabric] isolated ingest projection failed "
+                f"artifact={artifact_id}: {exc}",
+                flush=True,
+            )
+    return {
+        "attempted": len(artifacts),
+        "registered": registered,
+        "errors": errors,
+    }
+
+
 def _is_folder_batch_finalize_route(route: str) -> bool:
     parts = [part for part in str(route or "").strip("/").split("/") if part]
     return (
@@ -1500,7 +1982,7 @@ def _is_ingest_artifact_mutation_route(route: str) -> bool:
     return (
         len(parts) == 5
         and parts[:3] == ["api", "ingest", "artifacts"]
-        and parts[4] in {"people", "approve", "reroute", "reject", "decision"}
+        and parts[4] in {"people", "approve", "reroute", "reject", "decision", "reanalyze"}
     )
 
 
@@ -1565,6 +2047,112 @@ def _reproject_ingest_artifact(artifact_id: str) -> int:
     return _learning_register_job(projected)
 
 
+def _reproject_ingest_updates(updated: list[dict]) -> dict:
+    """Reproject batch reanalysis results while fetching each source job once."""
+    grouped: dict[str, set[str]] = {}
+    fallback: set[str] = set()
+    refs: set[str] = set()
+    for item in updated:
+        if not isinstance(item, dict):
+            continue
+        artifact_id = str(item.get("artifact_id") or "").strip()
+        if not artifact_id:
+            continue
+        refs.add(artifact_id)
+        job_id = str(item.get("job_id") or "").strip()
+        if job_id:
+            grouped.setdefault(job_id, set()).add(artifact_id)
+        else:
+            fallback.add(artifact_id)
+
+    projected = 0
+    errors: list[dict] = []
+    base = cognitive.integrated.INGEST_UPSTREAM
+    for job_id, artifact_ids in grouped.items():
+        status, detail = _json_get(
+            base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+            timeout=8.0,
+        )
+        job = detail.get("job") if isinstance(detail, dict) else None
+        if status != 200 or not isinstance(job, dict):
+            errors.append({
+                "job_id": job_id,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "ingest_job_unavailable_for_reprojection",
+                "status": status,
+            })
+            continue
+        selected = [
+            artifact
+            for artifact in (job.get("artifacts") or [])
+            if isinstance(artifact, dict)
+            and str(artifact.get("id") or "").strip() in artifact_ids
+        ]
+        selected_ids = {
+            str(artifact.get("id") or "").strip()
+            for artifact in selected
+        }
+        missing = sorted(artifact_ids - selected_ids)
+        if missing:
+            errors.append({
+                "job_id": job_id,
+                "artifact_ids": missing,
+                "error": "reanalyzed_artifacts_missing_from_job",
+            })
+        if selected:
+            projected_job = dict(job)
+            projected_job["artifacts"] = selected
+            outcome = _learning_register_job_isolated(projected_job)
+            projected += int(outcome.get("registered") or 0)
+            for error in outcome.get("errors") or []:
+                errors.append({"job_id": job_id, **error})
+
+    for artifact_id in sorted(fallback):
+        try:
+            count = _reproject_ingest_artifact(artifact_id)
+            projected += int(count or 0)
+            if not count:
+                errors.append({
+                    "artifact_id": artifact_id,
+                    "error": "artifact_reprojection_unavailable",
+                })
+        except Exception as exc:
+            errors.append({
+                "artifact_id": artifact_id,
+                "error": str(exc),
+            })
+
+    return {
+        "ok": not bool(errors),
+        "attempted": len(refs),
+        "projected": projected,
+        "jobs_fetched": len(grouped),
+        "fallback_artifacts": len(fallback),
+        "errors": errors,
+    }
+
+
+def _reproject_ingest_updates_async(updated: list[dict]) -> None:
+    rows = [dict(item) for item in updated if isinstance(item, dict)]
+    if not rows:
+        return
+
+    def worker() -> None:
+        result = _reproject_ingest_updates(rows)
+        if result.get("errors"):
+            print(
+                "[learning-fabric] batch reanalysis reprojection completed "
+                f"with {len(result['errors'])} error(s)",
+                flush=True,
+            )
+
+    threading.Thread(
+        target=worker,
+        name="msc-ingest-batch-reprojection",
+        daemon=True,
+    ).start()
+
+
 def _reproject_ingest_artifacts_async(artifact_ids: list[str]) -> None:
     refs = sorted({
         str(value or "").strip()
@@ -1611,7 +2199,7 @@ def _capture_ingest_sources(route: str, payload: dict) -> int:
     if route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route):
         job = payload.get("job")
         if isinstance(job, dict):
-            registered += _learning_register_job(job)
+            registered += _learning_register_job_isolated(job)["registered"]
         return registered
     if route == "/api/ingest/scan":
         for item in payload.get("processed") or []:
@@ -1625,7 +2213,9 @@ def _capture_ingest_sources(route: str, payload: dict) -> int:
                 timeout=6.0,
             )
             if status == 200 and isinstance(detail.get("job"), dict):
-                registered += _learning_register_job(detail["job"])
+                registered += _learning_register_job_isolated(
+                    detail["job"]
+                )["registered"]
     return registered
 
 
@@ -1659,45 +2249,412 @@ def _capture_completed_scan_task_async(payload: dict) -> None:
     threading.Thread(target=worker, name="msc-learning-scan-task-capture", daemon=True).start()
 
 
-def learning_sync_ingest(limit: int = 200) -> dict:
-    """Backfill Learning Fabric source provenance from existing ingest jobs over HTTP."""
-    limit = max(1, min(int(limit), 1000))
-    base = cognitive.integrated.INGEST_UPSTREAM
-    status, payload = _json_get(base + "/api/ingest/jobs?limit=" + str(limit), timeout=8.0)
-    if status != 200:
+def _learning_memory_kind(feature_type: str) -> str:
+    value = str(feature_type or "").strip().lower()
+    if any(token in value for token in ("procedure", "skill", "workflow")):
+        return "procedural"
+    if any(token in value for token in ("timeline", "temporal", "date", "sequence")):
+        return "temporal"
+    if any(token in value for token in ("relationship", "relational", "social")):
+        return "relational"
+    if any(token in value for token in ("episode", "outcome", "experience", "event")):
+        return "episodic"
+    return "semantic"
+
+
+def archive_materialized_learning_observation(
+    observation_id: str,
+    *,
+    reason: str,
+) -> dict:
+    observation_id = str(observation_id or "").strip()
+    if not observation_id:
+        return {"ok": True, "archived": 0}
+    memories = cognitive.integrated.MEMORY_STORE.by_source_refs(
+        source_kind="learning_observation",
+        source_refs=[observation_id],
+        include_archived=False,
+        limit=100,
+    )
+    archived = 0
+    for memory in memories:
+        memory_id = str(memory.get("memory_id") or "").strip()
+        if not memory_id:
+            continue
+        cognitive.integrated.MEMORY_STORE.archive(memory_id)
+        archived += 1
+    return {
+        "ok": True,
+        "observation_id": observation_id,
+        "archived": archived,
+        "reason": str(reason or "")[:300],
+    }
+
+
+def archive_materialized_learning_source(
+    source_id: str,
+    *,
+    reason: str,
+) -> dict:
+    source_id = str(source_id or "").strip()
+    if not source_id:
+        return {"ok": True, "observations_seen": 0, "archived": 0}
+    rows = LEARNING_STORE.list_observations(
+        source_id=source_id,
+        limit=10000,
+    )
+    archived = 0
+    for observation in rows:
+        result = archive_materialized_learning_observation(
+            observation.get("observation_id"),
+            reason=reason,
+        )
+        archived += int(result.get("archived") or 0)
+    return {
+        "ok": True,
+        "source_id": source_id,
+        "observations_seen": len(rows),
+        "archived": archived,
+        "reason": str(reason or "")[:300],
+    }
+
+
+NON_MEMORY_LEARNING_FEATURES = {
+    "artifact.content_structure",
+    "system.definition_candidate",
+}
+
+
+def materialize_approved_learning_observation(
+    observation: dict,
+) -> dict:
+    """Project an owner-approved Learning observation into native cognition."""
+    if str(observation.get("review_state") or "") != "approved":
+        return {"ok": True, "materialized": False, "reason": "not_approved"}
+
+    observation_id = str(observation.get("observation_id") or "").strip()
+    source_id = str(observation.get("source_id") or "").strip()
+    if not observation_id or not source_id:
+        raise ValueError("approved observation is missing provenance identity")
+    source = LEARNING_STORE.get_source(source_id)
+    feature_type = str(observation.get("feature_type") or "learning.observation")
+    if feature_type in NON_MEMORY_LEARNING_FEATURES:
         return {
-            "ok": False,
-            "error": "ingest_inventory_unavailable",
-            "status": status,
-            "detail": payload,
+            "ok": True,
+            "materialized": False,
+            "reason": "reviewed_structural_candidate_not_memory",
+            "observation_id": observation_id,
+            "feature_type": feature_type,
         }
-    jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+    kind = _learning_memory_kind(feature_type)
+
+    existing = cognitive.integrated.MEMORY_STORE.by_source_refs(
+        source_kind="learning_observation",
+        source_refs=[observation_id],
+        kind=kind,
+        limit=5,
+    )
+    memory = existing[0] if existing else None
+    if memory is None:
+        value = observation.get("value")
+        content = json.dumps(
+            {
+                "feature_type": feature_type,
+                "value": value,
+                "learning_source_id": source_id,
+                "learning_source_kind": source.get("source_kind"),
+                "learning_source_ref": source.get("source_ref"),
+                "review_state": "approved",
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            default=str,
+        )
+        if len(content) > 30000:
+            content = content[:29900] + "…"
+        subject_value = (
+            value.get("relative_path")
+            if isinstance(value, dict) and value.get("relative_path")
+            else feature_type
+        )
+        encoded = cognitive.integrated.MEMORY_STORE.encode(
+            kind=kind,
+            subject=f"Approved learning: {subject_value}",
+            content=content,
+            tags=[
+                "learning",
+                "approved",
+                feature_type,
+                str(source.get("source_kind") or ""),
+                str((source.get("metadata") or {}).get("domain") or ""),
+            ],
+            importance=0.72,
+            confidence=float(observation.get("confidence") or 0.7),
+            source_kind="learning_observation",
+            source_ref=observation_id,
+            person_ref=source.get("person_id"),
+        )
+        memory = encoded.get("memory")
+
+    # World projection remains review-visible but is not auto-materialized here.
+    # WorldModelStore currently has no retraction lifecycle, so creating an
+    # entity here would make later rejected/outdated Learning irreversible.
+    world = None
+
+    artifact_id = (
+        str(source.get("source_ref") or "").strip()
+        if source.get("source_kind") == "ingest_artifact"
+        else ""
+    )
+    if artifact_id and memory:
+        ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+        evidence = ledger.get("evidence") if isinstance(ledger, dict) else None
+        fingerprint = (
+            evidence.get("fingerprint")
+            if isinstance(evidence, dict) and evidence.get("fingerprint")
+            else "learning:" + observation_id
+        )
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            "approved_learning_memory",
+            "stored",
+            fingerprint=fingerprint,
+            detail={
+                "observation_id": observation_id,
+                "memory_id": memory.get("memory_id"),
+                "memory_kind": kind,
+                "world_entity_id": None,
+                "owner_reviewed": True,
+                "reversible": True,
+            },
+        )
+
+    return {
+        "ok": True,
+        "materialized": True,
+        "deduplicated": bool(existing),
+        "observation_id": observation_id,
+        "memory": memory,
+        "world": world,
+    }
+
+
+def materialize_approved_learning(limit: int = 10000) -> dict:
+    rows = LEARNING_STORE.list_observations(
+        review_state="approved",
+        source_kind="ingest_artifact",
+        limit=limit,
+    )
+    materialized = 0
+    deduplicated = 0
+    errors = []
+    for observation in rows:
+        try:
+            result = materialize_approved_learning_observation(observation)
+            if result.get("materialized"):
+                materialized += 1
+            if result.get("deduplicated"):
+                deduplicated += 1
+        except Exception as exc:
+            errors.append(
+                {
+                    "observation_id": observation.get("observation_id"),
+                    "error": str(exc),
+                }
+            )
+    return {
+        "ok": not bool(errors),
+        "observations_seen": len(rows),
+        "materialized": materialized,
+        "deduplicated": deduplicated,
+        "errors": errors,
+    }
+
+
+def learning_sync_ingest(limit: int = 0) -> dict:
+    """Backfill native ingest provenance from every paged ingest job over HTTP."""
+    requested_limit = int(limit)
+    max_jobs = None if requested_limit <= 0 else max(1, min(requested_limit, 100000))
+    base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    page_size = min(500, max_jobs or 500)
+    offset = 0
+    expected_total: int | None = None
+    seen_job_ids: set[str] = set()
+    attempted = 0
     registered = 0
     inspected = 0
     errors = []
-    for item in jobs:
-        if not isinstance(item, dict):
-            continue
-        job_id = str(item.get("id") or "")
-        if not job_id:
-            continue
-        detail_status, detail = _json_get(
-            base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+    pagination_complete = False
+
+    for _page in range(1000):
+        remaining = (
+            max_jobs - len(seen_job_ids)
+            if max_jobs is not None
+            else page_size
+        )
+        if max_jobs is not None and remaining <= 0:
+            break
+        request_limit = min(page_size, remaining) if max_jobs is not None else page_size
+        status, payload = _json_get(
+            base
+            + "/api/ingest/jobs?limit="
+            + str(request_limit)
+            + "&offset="
+            + str(offset),
             timeout=8.0,
         )
-        if detail_status != 200 or not isinstance(detail.get("job"), dict):
-            errors.append({"job_id": job_id, "status": detail_status})
-            continue
-        inspected += 1
-        registered += _learning_register_job(detail["job"])
+        if status != 200 or not isinstance(payload, dict):
+            return {
+                "ok": False,
+                "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
+                "error": "ingest_inventory_unavailable",
+                "status": status,
+                "detail": payload,
+                "jobs_seen": len(seen_job_ids),
+                "jobs_inspected": inspected,
+                "artifact_projection_attempts": attempted,
+                "artifact_projection_successes": registered,
+                "artifact_projection_failures": len(errors),
+                "sources_registered": registered,
+                "errors": errors,
+                "inventory_complete": False,
+                "authoritative_writes_performed": False,
+            }
+
+        jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+        try:
+            reported_total = int(payload.get("total"))
+        except (TypeError, ValueError):
+            reported_total = None
+        if reported_total is not None:
+            expected_total = (
+                max(0, reported_total)
+                if expected_total is None
+                else max(expected_total, max(0, reported_total))
+            )
+
+        for item in jobs:
+            if not isinstance(item, dict):
+                continue
+            job_id = str(item.get("id") or "").strip()
+            if not job_id or job_id in seen_job_ids:
+                continue
+            seen_job_ids.add(job_id)
+            detail_status, detail = _json_get(
+                base
+                + "/api/ingest/jobs/"
+                + urllib.parse.quote(job_id, safe=""),
+                timeout=8.0,
+            )
+            if detail_status != 200 or not isinstance(detail.get("job"), dict):
+                errors.append({"job_id": job_id, "status": detail_status})
+                continue
+            inspected += 1
+            outcome = _learning_register_job_isolated(detail["job"])
+            attempted += int(outcome.get("attempted") or 0)
+            registered += int(outcome.get("registered") or 0)
+            for error in outcome.get("errors") or []:
+                errors.append({"job_id": job_id, **error})
+
+        next_offset = payload.get("next_offset")
+        if next_offset is None:
+            if expected_total is None:
+                # Compatibility with older ingest nodes: one unpaged response
+                # is complete only when it returned fewer than the requested
+                # page size.
+                pagination_complete = len(jobs) < request_limit
+            else:
+                pagination_complete = len(seen_job_ids) == expected_total
+            break
+        try:
+            next_value = int(next_offset)
+        except (TypeError, ValueError):
+            next_value = -1
+        if next_value <= offset:
+            errors.append({
+                "error": "ingest_job_pagination_stalled",
+                "offset": offset,
+                "next_offset": next_offset,
+            })
+            break
+        offset = next_value
+    else:
+        errors.append({"error": "ingest_job_page_limit_exceeded"})
+
+    if max_jobs is not None and len(seen_job_ids) >= max_jobs:
+        pagination_complete = (
+            expected_total is not None
+            and len(seen_job_ids) >= expected_total
+        )
+
+    if max_jobs is None and expected_total is not None and not pagination_complete:
+        errors.append({
+            "error": "ingest_job_inventory_incomplete",
+            "jobs_seen": len(seen_job_ids),
+            "jobs_expected": expected_total,
+        })
+
     return {
-        "ok": True,
+        "ok": not bool(errors),
         "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
-        "jobs_seen": len(jobs),
+        "jobs_seen": len(seen_job_ids),
+        "jobs_available": expected_total,
         "jobs_inspected": inspected,
+        "inventory_complete": pagination_complete,
+        "artifact_projection_attempts": attempted,
+        "artifact_projection_successes": registered,
+        "artifact_projection_failures": len(errors),
         "sources_registered": registered,
         "errors": errors,
         "authoritative_writes_performed": False,
+    }
+
+def native_ingest_reconcile(limit: int = 0) -> dict:
+    """Idempotently repair native ingest projections and report residual gaps."""
+    before = INGEST_PROJECTION_STORE.state(limit=1)
+    result = learning_sync_ingest(limit)
+    approved_materialization = materialize_approved_learning(limit=10000)
+    after = INGEST_PROJECTION_STORE.state(limit=1)
+    before_summary = (
+        before.get("summary") if isinstance(before.get("summary"), dict) else {}
+    )
+    after_summary = (
+        after.get("summary") if isinstance(after.get("summary"), dict) else {}
+    )
+    return {
+        "ok": bool(result.get("ok")) and bool(approved_materialization.get("ok")),
+        "schema": "MSC-NATIVE-INGEST-RECONCILE-1.0",
+        "jobs_seen": result.get("jobs_seen", 0),
+        "jobs_inspected": result.get("jobs_inspected", 0),
+        "jobs_available": result.get("jobs_available"),
+        "inventory_complete": result.get("inventory_complete", False),
+        "artifact_projection_attempts": result.get(
+            "artifact_projection_attempts",
+            result.get("sources_registered", 0),
+        ),
+        "artifact_projection_successes": result.get(
+            "artifact_projection_successes",
+            result.get("sources_registered", 0),
+        ),
+        "artifact_projection_failures": result.get(
+            "artifact_projection_failures",
+            len(result.get("errors") or []),
+        ),
+        "errors": (result.get("errors") or []) + (
+            approved_materialization.get("errors") or []
+        ),
+        "approved_learning_materialization": approved_materialization,
+        "before": before_summary,
+        "after": after_summary,
+        "repaired_core_complete": max(
+            0,
+            int(after_summary.get("core_complete") or 0)
+            - int(before_summary.get("core_complete") or 0),
+        ),
+        "remaining_core_incomplete": int(
+            after_summary.get("core_incomplete") or 0
+        ),
+        "authoritative_semantic_promotion_performed": False,
     }
 
 
@@ -2090,12 +3047,13 @@ class H(cognitive.H):
                 if (
                     not sep
                     or not mention_id
-                    or action not in {"resolve", "reject", "create"}
+                    or action not in {"resolve", "resolve-exact", "reject", "create"}
                 ):
                     return self.json(404, {"ok": False, "error": "identity_route_not_found"})
                 if self._person_auth_required() and device_role != "owner_admin":
                     return self._identity_denied("owner_admin_device_required_for_mention_resolution")
                 created_person = None
+                exact_group = None
                 if action == "resolve":
                     mention = IDENTITY_STORE.resolve_mention(
                         mention_id,
@@ -2103,6 +3061,14 @@ class H(cognitive.H):
                         actor=actor or body.get("actor") or "owner-admin",
                         note=body.get("note") or "",
                     )
+                elif action == "resolve-exact":
+                    exact_group = IDENTITY_STORE.resolve_exact_mention_group(
+                        mention_id,
+                        body.get("person_id"),
+                        actor=actor or body.get("actor") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                    mention = exact_group.get("mention") or {}
                 elif action == "create":
                     created = IDENTITY_STORE.create_person_from_mention(
                         mention_id,
@@ -2131,24 +3097,42 @@ class H(cognitive.H):
                         actor=actor or body.get("actor") or "owner-admin",
                         note=body.get("note") or "",
                     )
-                source_ref = (
-                    str(mention.get("source_ref") or "").strip()
-                    if isinstance(mention, dict)
-                    else ""
+                affected_mentions = (
+                    exact_group.get("mentions") or []
+                    if isinstance(exact_group, dict)
+                    else [mention] if isinstance(mention, dict) else []
                 )
-                if (
-                    isinstance(mention, dict)
-                    and str(mention.get("source_kind") or "") == "ingest_artifact"
-                    and source_ref
-                ):
-                    _reproject_ingest_artifacts_async([source_ref])
+                source_refs = sorted({
+                    str(item.get("source_ref") or "").strip()
+                    for item in affected_mentions
+                    if isinstance(item, dict)
+                    and str(item.get("source_kind") or "") == "ingest_artifact"
+                    and str(item.get("source_ref") or "").strip()
+                })
+                if source_refs:
+                    _reproject_ingest_artifacts_async(source_refs)
                 return self.json(
                     200,
                     {
                         "ok": True,
                         "mention": mention,
+                        "mentions": (
+                            exact_group.get("mentions") or []
+                            if isinstance(exact_group, dict)
+                            else None
+                        ),
+                        "resolved_count": (
+                            int(exact_group.get("resolved_count") or 0)
+                            if isinstance(exact_group, dict)
+                            else 1 if action == "resolve" else None
+                        ),
+                        "exact_match_only": bool(
+                            isinstance(exact_group, dict)
+                            and exact_group.get("exact_match_only")
+                        ),
                         "person": created_person,
-                        "ingest_reprojection_scheduled": bool(source_ref),
+                        "ingest_reprojection_scheduled": bool(source_refs),
+                        "ingest_reprojection_artifact_count": len(source_refs),
                     },
                 )
 
@@ -2332,6 +3316,16 @@ class H(cognitive.H):
                     body.get("reviewer"),
                     note=body.get("note") or "",
                 )
+                learning_materialization = None
+                if observation.get("review_state") == "approved":
+                    learning_materialization = materialize_approved_learning_observation(
+                        observation
+                    )
+                elif observation.get("review_state") in {"rejected", "outdated"}:
+                    learning_materialization = archive_materialized_learning_observation(
+                        observation_id,
+                        reason="learning_" + str(observation.get("review_state")),
+                    )
                 registry_item = None
                 if observation.get("feature_type") == "system.definition_candidate":
                     registry_item = SYSTEM_REGISTRY.apply_learning_review(
@@ -2377,6 +3371,7 @@ class H(cognitive.H):
                         "ok": True,
                         "observation": observation,
                         "system_registry": registry_item,
+                        "materialization": learning_materialization,
                     },
                 )
             return self.json(404, {"ok": False, "error": "learning_route_not_found"})
@@ -2471,6 +3466,549 @@ class H(cognitive.H):
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
         return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _relational_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _relational_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_relational_mutation"})
+
+    def _relational_post(self, route: str) -> None:
+        if not self._relational_mutation_allowed():
+            return self._relational_denied()
+        try:
+            body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+
+            if route == "/api/relational/runtime/run":
+                item = RELATIONAL_RUNTIME.cold_start(
+                    body.get("relation_id"),
+                    local_date=body.get("local_date"),
+                    mode=body.get("mode") or "cold_start",
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                )
+                return self.json(201, item)
+
+            if route == "/api/relational/temporal-samples":
+                item = RELATIONAL_RUNTIME.record_temporal_sample(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    channel=body.get("channel"),
+                    context_regime=body.get("context_regime") or "unknown",
+                    sample_kind=body.get("sample_kind") or "post_view_latency",
+                    sample_seconds=body.get("sample_seconds"),
+                    eligible=bool(body.get("eligible", True)),
+                    exclusion_reason=body.get("exclusion_reason") or "",
+                    observed_at=body.get("observed_at"),
+                )
+                return self.json(201, {"ok": True, "sample": item})
+
+            if route == "/api/relational/calibration-profiles":
+                item = RELATIONAL_CALIBRATION.create_profile(
+                    relation_id=body.get("relation_id"),
+                    version=body.get("version"),
+                    semantic_schema=body.get("semantic_schema"),
+                    payload=body.get("payload") if isinstance(body.get("payload"), dict) else {},
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_tier=body.get("source_tier") or "tier2",
+                    evidence_horizon_sequence=int(body.get("evidence_horizon_sequence", 0)),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "profile": item})
+
+            calibration_prefix = "/api/relational/calibration-profiles/"
+            if route.startswith(calibration_prefix) and route.endswith("/promote"):
+                profile_id = route[len(calibration_prefix):-len("/promote")].strip("/")
+                item = RELATIONAL_CALIBRATION.promote_profile(
+                    profile_id,
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "profile": item})
+
+            if route == "/api/relational/simulations":
+                test_mode = bool(body.get("test_mode", False))
+                if test_mode and not _bool_env("MSC_RELATIONAL_ALLOW_TEST_SIMULATION", False):
+                    return self.json(
+                        403,
+                        {
+                            "ok": False,
+                            "error": "relational_test_simulation_disabled",
+                            "detail": "Reduced-count simulator runs are disabled outside explicit test environments.",
+                        },
+                    )
+                item = RELATIONAL_CALIBRATION.run_simulation(
+                    body.get("relation_id"),
+                    profile_id=body.get("profile_id"),
+                    simulation_count=int(body.get("simulation_count", 1000000)),
+                    test_mode=test_mode,
+                )
+                return self.json(201, item)
+
+            if route == "/api/relational/historian/annotations":
+                item = RELATIONAL_HISTORIAN.annotate_episode(
+                    relation_id=body.get("relation_id"),
+                    episode_id=body.get("episode_id"),
+                    context_regime=body.get("context_regime") or "unknown",
+                    domains=body.get("domains") if isinstance(body.get("domains"), list) else [],
+                    control_role=body.get("control_role") or "unknown",
+                    independence_key=body.get("independence_key"),
+                    sampling_frame=body.get("sampling_frame"),
+                    source_decision_id=body.get("source_decision_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "annotation": item})
+
+            if route == "/api/relational/growth/opportunities":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = RELATIONAL_GROWTH.upsert_opportunity(
+                    relation_id=body.get("relation_id"),
+                    person_id=person_id,
+                    code=body.get("code"),
+                    title=body.get("title"),
+                    description=body.get("description") or "",
+                    status=body.get("status") or "WATCH",
+                    current_telemetry_observed=bool(body.get("current_telemetry_observed", False)),
+                    telemetry_refs=body.get("telemetry_refs") if isinstance(body.get("telemetry_refs"), list) else [],
+                    evidence=body.get("evidence") if isinstance(body.get("evidence"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "opportunity": item})
+
+            if route == "/api/relational/growth/candidates":
+                item = RELATIONAL_GROWTH.create_candidate(
+                    relation_id=body.get("relation_id"),
+                    opportunity_id=body.get("opportunity_id"),
+                    title=body.get("title"),
+                    description=body.get("description") or "",
+                    current_relevance=float(body.get("current_relevance", 0)),
+                    independent_actor_value=float(body.get("independent_actor_value", 0)),
+                    evidence_strength=float(body.get("evidence_strength", 0)),
+                    actionability=float(body.get("actionability", 0)),
+                    relationship_probing_risk=float(body.get("relationship_probing_risk", 0)),
+                    safety=body.get("safety") if isinstance(body.get("safety"), dict) else {},
+                    facts=body.get("facts") if isinstance(body.get("facts"), dict) else {},
+                    expected_outcome=body.get("expected_outcome") if isinstance(body.get("expected_outcome"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "candidate": item})
+
+            if route == "/api/relational/growth/generate":
+                item = RELATIONAL_GROWTH.generate_from_opportunities(
+                    body.get("relation_id"),
+                    actor=actor,
+                )
+                return self.json(200, item)
+
+            if route == "/api/relational/growth/compete":
+                item = RELATIONAL_GROWTH.compete(
+                    body.get("relation_id"),
+                    candidate_ids=body.get("candidate_ids") if isinstance(body.get("candidate_ids"), list) else None,
+                    actor=actor,
+                )
+                return self.json(200, item)
+
+            if route == "/api/relational/growth/feedback":
+                person_id = str(body.get("actor_person_id") or "").strip() or None
+                if person_id:
+                    self._require_identity_person(person_id)
+                item = RELATIONAL_GROWTH.record_feedback(
+                    relation_id=body.get("relation_id"),
+                    candidate_id=body.get("candidate_id"),
+                    outcome_score=float(body.get("outcome_score", 0)),
+                    expected_score=(
+                        None if body.get("expected_score") is None
+                        else float(body.get("expected_score"))
+                    ),
+                    notes=body.get("notes") or "",
+                    actor_person_id=person_id,
+                    actor=actor,
+                )
+                return self.json(201, item)
+
+            if route == "/api/relational/measurement-cutovers":
+                item = RELATIONAL_STORE.register_measurement_cutover(
+                    relation_id=body.get("relation_id"),
+                    from_architecture=body.get("from_architecture"),
+                    to_architecture=body.get("to_architecture"),
+                    effective_at=body.get("effective_at"),
+                    source_horizon=body.get("source_horizon") or body.get("effective_at"),
+                    reason=body.get("reason") or "",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "cutover": item})
+
+            if route == "/api/relational/formal-states":
+                item = RELATIONAL_STORE.set_formal_state(
+                    relation_id=body.get("relation_id"),
+                    domain=body.get("domain"),
+                    state_kind=body.get("state_kind"),
+                    subject_scope=body.get("subject_scope") or "mutual",
+                    state_value=body.get("state_value"),
+                    evidence_status=body.get("evidence_status") or "UNKNOWN",
+                    confidence=float(body.get("confidence", 1.0)),
+                    source_event_id=body.get("source_event_id"),
+                    source_decision_id=body.get("source_decision_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "formal_state": item})
+
+            if route == "/api/relational/process-states":
+                item = RELATIONAL_STORE.set_process_state(
+                    relation_id=body.get("relation_id"),
+                    state_key=body.get("state_key"),
+                    state_value=body.get("state_value"),
+                    observability=body.get("observability") or "observed",
+                    confidence=float(body.get("confidence", 0.5)),
+                    source_event_id=body.get("source_event_id"),
+                    source_decision_id=body.get("source_decision_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "process_state": item})
+
+            if route == "/api/relational/calibration-overlay":
+                item = RELATIONAL_OVERLAY.set_overlay(
+                    relation_id=body.get("relation_id"),
+                    node_key=body.get("node_key"),
+                    coordinate_key=body.get("coordinate_key"),
+                    operational_center=body.get("operational_center"),
+                    calibration_center=body.get("calibration_center"),
+                    calibration_tolerance=float(body.get("calibration_tolerance", 0)),
+                    sensor_status=body.get("sensor_status") or "TAPED",
+                    measurement_architecture=body.get("measurement_architecture") or "MSC-MUAC-0.3_R6",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    operational_snapshot_id=body.get("operational_snapshot_id"),
+                    scale_min=body.get("scale_min"),
+                    scale_max=body.get("scale_max"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "overlay": item})
+
+            if route == "/api/relational/calibration-residuals":
+                item = RELATIONAL_OVERLAY.record_residual(
+                    relation_id=body.get("relation_id"),
+                    overlay_id=body.get("overlay_id"),
+                    independence_key=body.get("independence_key"),
+                    anchor_type=body.get("anchor_type"),
+                    informative_anchor=bool(body.get("informative_anchor", False)),
+                    observed_event_class=body.get("observed_event_class") or "",
+                    event_implied_direction=body.get("event_implied_direction") or "",
+                    operational_wall_delta=body.get("operational_wall_delta"),
+                    residual=body.get("residual"),
+                    reason=body.get("reason") or "",
+                    source_event_id=body.get("source_event_id"),
+                    proposed_center=body.get("proposed_center"),
+                    proposed_tolerance=body.get("proposed_tolerance"),
+                    apply_update=bool(body.get("apply_update", False)),
+                    sensor_status=body.get("sensor_status"),
+                    actor=actor,
+                )
+                return self.json(201, item)
+
+            if route == "/api/relational/floor-candidates":
+                item = RELATIONAL_OVERLAY.create_floor_candidate(
+                    relation_id=body.get("relation_id"),
+                    node_key=body.get("node_key"),
+                    coordinate_key=body.get("coordinate_key"),
+                    current_floor=body.get("current_floor"),
+                    proposed_floor=body.get("proposed_floor"),
+                    independence_keys=body.get("independence_keys") if isinstance(body.get("independence_keys"), list) else [],
+                    support_evaluation=body.get("support_evaluation") if isinstance(body.get("support_evaluation"), dict) else {},
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "floor_candidate": item})
+
+            floor_prefix = "/api/relational/floor-candidates/"
+            if route.startswith(floor_prefix) and route.endswith("/promote"):
+                floor_candidate_id = route[len(floor_prefix):-len("/promote")].strip("/")
+                item = RELATIONAL_OVERLAY.promote_floor(
+                    floor_candidate_id,
+                    owner_confirmed=bool(body.get("owner_confirmed", False)),
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "floor_candidate": item})
+
+            if route == "/api/relational/relations":
+                person_a = str(body.get("person_a_id") or "").strip()
+                person_b = str(body.get("person_b_id") or "").strip()
+                self._require_identity_person(person_a)
+                self._require_identity_person(person_b)
+                item = RELATIONAL_STORE.create_relation(
+                    person_a_id=person_a,
+                    person_b_id=person_b,
+                    label=body.get("label") or "",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "relation": item})
+
+            if route == "/api/relational/events":
+                item = RELATIONAL_STORE.record_event(
+                    relation_id=body.get("relation_id"),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_revision_id=body.get("source_revision_id") or "manual-v1",
+                    evidence_unit_id=body.get("evidence_unit_id") or ("evidence:" + __import__("uuid").uuid4().hex),
+                    event_time=body.get("event_time"),
+                    available_to_engine_at=body.get("available_to_engine_at") or body.get("event_time"),
+                    source_tier=body.get("source_tier") or "tier1",
+                    modality=body.get("modality") or "manual",
+                    summary=body.get("summary") or "",
+                    event_origin=body.get("event_origin") or "native",
+                    episode_id=body.get("episode_id"),
+                    channel=body.get("channel"),
+                    actor_person_id=body.get("actor_person_id"),
+                    target_person_id=body.get("target_person_id"),
+                    concurrent_group=body.get("concurrent_group"),
+                    causal_parent_ids=body.get("causal_parent_ids") if isinstance(body.get("causal_parent_ids"), list) else [],
+                    coverage=body.get("coverage") if isinstance(body.get("coverage"), dict) else {},
+                    source_cursor=body.get("source_cursor") if isinstance(body.get("source_cursor"), dict) else {},
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    supersedes_event_id=body.get("supersedes_event_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "event": item})
+
+            if route == "/api/relational/transactions":
+                item = RELATIONAL_STORE.start_transaction(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    runtime_snapshot_id=body.get("runtime_snapshot_id") or ("runtime:" + __import__("uuid").uuid4().hex),
+                    idempotency_key=body.get("idempotency_key"),
+                    mode=body.get("mode") or "live",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    pre_snapshot_id=body.get("pre_snapshot_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "transaction": item})
+
+            tx_prefix = "/api/relational/transactions/"
+            if route.startswith(tx_prefix):
+                tail = route[len(tx_prefix):]
+                tx_id, sep, action = tail.partition("/")
+                state_map = {"validate": "validated", "commit": "committed", "abort": "aborted"}
+                if not sep or not tx_id or action not in state_map:
+                    return self.json(404, {"ok": False, "error": "relational_route_not_found"})
+                item = RELATIONAL_STORE.set_transaction_state(
+                    tx_id,
+                    state_map[action],
+                    post_snapshot_id=body.get("post_snapshot_id"),
+                    abort_reason=body.get("abort_reason") or "",
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "transaction": item})
+
+            if route == "/api/relational/decisions":
+                item = RELATIONAL_STORE.record_decision(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    engine=body.get("engine"),
+                    decision_kind=body.get("decision_kind"),
+                    decision=body.get("decision"),
+                    confidence=float(body.get("confidence", 0.5)),
+                    source_tier=body.get("source_tier") or "tier3",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    accepted=bool(body.get("accepted", True)),
+                    supersedes_decision_id=body.get("supersedes_decision_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "decision": item})
+
+            if route == "/api/relational/actions":
+                item = RELATIONAL_STORE.record_action_observation(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    domain=body.get("domain") or "general",
+                    observed_or_received=body.get("observed_or_received") or "observed",
+                    confidence=float(body.get("confidence", 0.5)),
+                    decision_id=body.get("decision_id"),
+                    actor_person_id=body.get("actor_person_id"),
+                    target_person_id=body.get("target_person_id"),
+                    response_occurred=body.get("response_occurred"),
+                    response_mode=body.get("response_mode"),
+                    semantic_valence=body.get("semantic_valence"),
+                    comfort_state=body.get("comfort_state"),
+                    directedness=body.get("directedness"),
+                    reciprocity_level=body.get("reciprocity_level"),
+                    initiator=body.get("initiator"),
+                    sustain=body.get("sustain"),
+                    reinitiation=body.get("reinitiation"),
+                    escalation=body.get("escalation"),
+                    target_class=body.get("target_class"),
+                    constraint_state=body.get("constraint_state"),
+                    gate_effect=body.get("gate_effect"),
+                    content_intensity=body.get("content_intensity"),
+                    dyadic_intensity=body.get("dyadic_intensity"),
+                    trigger_dependency=body.get("trigger_dependency"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "action": item})
+
+            if route == "/api/relational/gates":
+                item = RELATIONAL_STORE.set_gate(
+                    relation_id=body.get("relation_id"),
+                    gate_key=body.get("gate_key"),
+                    direction=body.get("direction") or "mutual",
+                    gate_type=body.get("gate_type") or "unknown",
+                    state=body.get("state") or "unknown",
+                    consent_required=bool(body.get("consent_required", False)),
+                    source_event_id=body.get("source_event_id"),
+                    source_decision_id=body.get("source_decision_id"),
+                    confidence=float(body.get("confidence", 1.0)),
+                    note=body.get("note") or "",
+                    authority="boundary_consent",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "gate": item})
+
+            if route == "/api/relational/snapshots":
+                coords = body.get("coordinates") if isinstance(body.get("coordinates"), list) else []
+                item = RELATIONAL_STORE.create_snapshot(
+                    relation_id=body.get("relation_id"),
+                    snapshot_kind=body.get("snapshot_kind") or "live",
+                    as_of_time=body.get("as_of_time"),
+                    coordinates=coords,
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    measurement_architecture=body.get("measurement_architecture") or "MSC-MUAC-0.3_R6",
+                    parent_snapshot_id=body.get("parent_snapshot_id"),
+                    event_id=body.get("event_id"),
+                    immutable=bool(body.get("immutable", False)),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "snapshot": item})
+
+            if route == "/api/relational/calibrations":
+                item = RELATIONAL_STORE.record_calibration(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    pre_snapshot_id=body.get("pre_snapshot_id"),
+                    post_snapshot_id=body.get("post_snapshot_id"),
+                    node_key=body.get("node_key"),
+                    coordinate_key=body.get("coordinate_key"),
+                    before=body.get("before"),
+                    delta=body.get("delta"),
+                    after=body.get("after"),
+                    confidence=float(body.get("confidence", 0.5)),
+                    rationale=body.get("rationale") or "",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    hard_evidence=bool(body.get("hard_evidence", False)),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "calibration": item})
+
+            if route == "/api/relational/context":
+                item = RELATIONAL_STORE.add_context(
+                    relation_id=body.get("relation_id"),
+                    context_key=body.get("context_key"),
+                    value=body.get("value"),
+                    source_tier=body.get("source_tier") or "tier2",
+                    confidence=float(body.get("confidence", 0.5)),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    status=body.get("status") or "active",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "context": item})
+
+            if route == "/api/relational/telemetry":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = RELATIONAL_STORE.record_actor_telemetry(
+                    relation_id=body.get("relation_id"),
+                    person_id=person_id,
+                    metric_key=body.get("metric_key"),
+                    value=body.get("value"),
+                    source_tier=body.get("source_tier") or "tier2",
+                    confidence=float(body.get("confidence", 1.0)),
+                    source_kind=body.get("source_kind") or "self_report",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    observed_at=body.get("observed_at"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "telemetry": item})
+
+            if route == "/api/relational/forecasts":
+                item = RELATIONAL_STORE.create_forecast(
+                    relation_id=body.get("relation_id"),
+                    evidence_cutoff=body.get("evidence_cutoff"),
+                    claims=body.get("claims"),
+                    falsification=body.get("falsification"),
+                    basis_event_ids=body.get("basis_event_ids") if isinstance(body.get("basis_event_ids"), list) else [],
+                    confidence=float(body.get("confidence", 0.5)),
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "forecast": item})
+
+            forecast_prefix = "/api/relational/forecasts/"
+            if route.startswith(forecast_prefix) and route.endswith("/resolve"):
+                forecast_id = route[len(forecast_prefix):-len("/resolve")].strip("/")
+                item = RELATIONAL_STORE.resolve_forecast(
+                    forecast_id,
+                    outcome=body.get("outcome"),
+                    error_score=float(body.get("error_score", 0.0)),
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "forecast": item})
+
+            if route == "/api/relational/exposures":
+                item = RELATIONAL_STORE.record_exposure(
+                    relation_id=body.get("relation_id"),
+                    output_kind=body.get("output_kind"),
+                    output_ref=body.get("output_ref"),
+                    state=body.get("state") or "generated",
+                    generated_at=body.get("generated_at"),
+                    displayed_at=body.get("displayed_at"),
+                    acknowledged_at=body.get("acknowledged_at"),
+                    behaviorally_linked_at=body.get("behaviorally_linked_at"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "exposure": item})
+
+            if route == "/api/relational/eod":
+                item = RELATIONAL_EOD.close_day(
+                    relation_id=body.get("relation_id"),
+                    close_date=body.get("close_date"),
+                    snapshot_id=body.get("snapshot_id"),
+                    source_horizon=body.get("source_horizon"),
+                    summary=body.get("summary") or "",
+                    weekly_goal_state=body.get("weekly_goal_state") if isinstance(body.get("weekly_goal_state"), dict) else {},
+                    feature_outputs=body.get("feature_outputs") if isinstance(body.get("feature_outputs"), dict) else {},
+                    dc_obs10=body.get("dc_obs10"),
+                    live_calibration_overlay=body.get("live_calibration_overlay") if isinstance(body.get("live_calibration_overlay"), dict) else {},
+                    floor_ratchet_decisions=body.get("floor_ratchet_decisions") if isinstance(body.get("floor_ratchet_decisions"), list) else [],
+                    frontier_updates=body.get("frontier_updates") if isinstance(body.get("frontier_updates"), list) else [],
+                    calibration_candidates=body.get("calibration_candidates") if isinstance(body.get("calibration_candidates"), list) else [],
+                    unresolved_items=body.get("unresolved_items") if isinstance(body.get("unresolved_items"), list) else [],
+                    open_cross_day_branches=body.get("open_cross_day_branches") if isinstance(body.get("open_cross_day_branches"), list) else [],
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "close": item})
+
+            return self.json(404, {"ok": False, "error": "relational_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "relational_identity_or_entity_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_relational_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "relational_runtime_error", "detail": str(exc)})
 
     def _calendar_mutation_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
@@ -2899,6 +4437,10 @@ class H(cognitive.H):
                         _capture_ingest_sources_async(route, payload)
                     elif self.command == "POST" and _is_ingest_artifact_mutation_route(route):
                         _capture_ingest_artifact_mutation_async(payload)
+                    elif self.command == "POST" and route == "/api/ingest/reanalyze":
+                        _reproject_ingest_updates_async(
+                            payload.get("updated") or []
+                        )
                     elif self.command == "GET" and _is_scan_task_route(route):
                         _capture_completed_scan_task_async(payload)
             except Exception as exc:
@@ -3068,6 +4610,135 @@ class H(cognitive.H):
                 )
             except KeyError:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+        if parsed.path == "/api/relational/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip() or None
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_limit"})
+            try:
+                return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/runtime/temporal-model":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "model": RELATIONAL_RUNTIME.temporal_model(
+                        relation_id,
+                        channel=str((query.get("channel") or [""])[0]).strip() or None,
+                        context_regime=str((query.get("context_regime") or [""])[0]).strip() or None,
+                        sample_kind=str((query.get("sample_kind") or ["post_view_latency"])[0]),
+                    ),
+                },
+            )
+        run_prefix = "/api/relational/runtime/runs/"
+        if parsed.path.startswith(run_prefix):
+            run_id = urllib.parse.unquote(parsed.path[len(run_prefix):]).strip("/")
+            try:
+                return self.json(200, RELATIONAL_RUNTIME.run_state(run_id))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_runtime_run_not_found"})
+        if parsed.path == "/api/relational/calibration-profile":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            profile = RELATIONAL_CALIBRATION.current_profile(relation_id)
+            return self.json(200, {"ok": True, "profile": profile})
+        if parsed.path == "/api/relational/simulations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["20"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_limit"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "runs": RELATIONAL_CALIBRATION.simulation_runs(
+                        relation_id,
+                        limit=limit,
+                    ),
+                },
+            )
+        if parsed.path == "/api/relational/historian":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                return self.json(
+                    200,
+                    RELATIONAL_HISTORIAN.query_patterns(
+                        relation_id,
+                        context_regime=str((query.get("context_regime") or [""])[0]).strip() or None,
+                        domain=str((query.get("domain") or [""])[0]).strip() or None,
+                        limit=limit,
+                    ),
+                )
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_historian_query"})
+        if parsed.path == "/api/relational/growth":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+                return self.json(200, RELATIONAL_GROWTH.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/eod":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["30"])[0])
+                return self.json(200, RELATIONAL_EOD.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/calibration-overlay":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                return self.json(200, RELATIONAL_OVERLAY.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/replay":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            through_raw = str((query.get("through_sequence") or [""])[0]).strip()
+            try:
+                through = int(through_raw) if through_raw else None
+                return self.json(200, RELATIONAL_STORE.replay(relation_id, through_sequence=through))
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_sequence"})
+        snapshot_prefix = "/api/relational/snapshots/"
+        if route.startswith(snapshot_prefix):
+            snapshot_id = urllib.parse.unquote(route[len(snapshot_prefix):])
+            try:
+                return self.json(200, {"ok": True, "snapshot": RELATIONAL_STORE.get_snapshot(snapshot_id)})
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_snapshot_not_found"})
         if parsed.path == "/api/learning/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:
@@ -3229,6 +4900,24 @@ class H(cognitive.H):
             return self._connector_admin_post(route)
         if route.startswith("/api/identity/"):
             return self._identity_post(route)
+        if route == "/api/native-ingest/reconcile":
+            if not self._learning_mutation_allowed():
+                return self._learning_denied()
+            try:
+                body = self._body_json()
+                return self.json(
+                    200,
+                    native_ingest_reconcile(int(body.get("limit", 0))),
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_native_ingest_reconcile_request",
+                        "detail": str(exc),
+                    },
+                )
         if route.startswith("/api/learning/"):
             return self._learning_post(route)
         if route.startswith("/api/medical/"):
@@ -3237,6 +4926,8 @@ class H(cognitive.H):
             return self._financial_post(route)
         if route.startswith("/api/calendar/"):
             return self._calendar_post(route)
+        if route.startswith("/api/relational/"):
+            return self._relational_post(route)
         if route.startswith("/api/generation/"):
             return self._generation_post(route)
         if route.startswith("/api/migrations/"):

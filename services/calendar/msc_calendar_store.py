@@ -14,6 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.storage.msc_ingest_candidates import (
+    ensure_ingest_candidate_schema,
+    ingest_candidate_counts,
+    list_ingest_candidates,
+    register_ingest_candidate as register_native_ingest_candidate,
+    review_ingest_candidate as review_native_ingest_candidate,
+    set_ingest_candidate_status as set_native_ingest_candidate_status,
+)
 
 
 SCHEMA = "MSC-CALENDAR-NODE-1.0"
@@ -37,6 +45,7 @@ class CalendarStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
+        ensure_ingest_candidate_schema(self.connect)
 
     def connect(self):
         return durable_connect(self.db_path)
@@ -513,6 +522,65 @@ class CalendarStore:
             "created_at": ts,
         }
 
+    def register_ingest_candidate(
+        self,
+        *,
+        artifact_id: str,
+        job_id: str | None,
+        source_name: str | None,
+        source_project: str | None,
+        relative_path: str,
+        artifact_sha256: str,
+        person_id: str | None,
+        confidence: float,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return register_native_ingest_candidate(
+            self.connect,
+            prefix="cal-ingest",
+            artifact_id=artifact_id,
+            job_id=job_id,
+            source_name=source_name,
+            source_project=source_project,
+            relative_path=relative_path,
+            artifact_sha256=artifact_sha256,
+            person_id=person_id,
+            confidence=confidence,
+            payload=payload,
+        )
+
+    def review_ingest_candidate(
+        self,
+        candidate_id: str,
+        action: str,
+        *,
+        reviewer: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        return review_native_ingest_candidate(
+            self.connect,
+            candidate_id,
+            action,
+            reviewer=reviewer,
+            note=note,
+        )
+
+    def set_ingest_candidate_status(
+        self,
+        artifact_id: str,
+        status: str,
+        *,
+        reviewer: str = "ingest",
+        note: str = "",
+    ) -> dict[str, Any] | None:
+        return set_native_ingest_candidate_status(
+            self.connect,
+            artifact_id,
+            status,
+            reviewer=reviewer,
+            note=note,
+        )
+
     def register_candidate(
         self,
         *,
@@ -827,10 +895,18 @@ class CalendarStore:
                 "calendars": len(calendars),
                 "events": event_count,
                 "pending_candidates": pending,
+                "pending_ingest_candidates": ingest_candidate_counts(
+                    self.connect
+                )["pending"],
             },
             "calendars": calendars,
             "events": events,
             "candidates": candidates,
+            "ingest_artifact_candidates": list_ingest_candidates(
+                self.connect,
+                status="pending",
+                limit=limit,
+            ),
             "audit": audit,
             "policy": {
                 "extracted_dates_are_candidates": True,
@@ -838,5 +914,7 @@ class CalendarStore:
                 "corrections_use_supersession": True,
                 "silent_calendar_writes": False,
                 "automatic_external_calendar_actions": False,
+                "ingest_artifacts_require_candidate_decode": True,
+                "ingest_candidate_approval_creates_calendar_event": False,
             },
         }

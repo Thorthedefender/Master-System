@@ -636,6 +636,111 @@ class HumanIdentityStore:
             ).fetchone()
         return self._mention_row(updated) or {}
 
+    def resolve_exact_mention_group(
+        self,
+        mention_id: str,
+        person_id: str,
+        *,
+        actor: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Resolve every unresolved mention with the seed's exact normalized text.
+
+        This is an explicit owner action. It never performs fuzzy matching and
+        never creates a person or alias implicitly.
+        """
+        actor = str(actor or "").strip()
+        person_id = str(person_id or "").strip()
+        if not actor:
+            raise ValueError("actor is required")
+        if not person_id:
+            raise ValueError("person_id is required")
+        ts = now()
+        note_text = str(note or "")[:4000]
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM people WHERE person_id=? AND status='active'",
+                (person_id,),
+            ).fetchone() is None:
+                raise KeyError(person_id)
+            seed = c.execute(
+                "SELECT * FROM person_mentions WHERE mention_id=?",
+                (mention_id,),
+            ).fetchone()
+            if seed is None:
+                raise KeyError(mention_id)
+            if str(seed["status"] or "") != "unresolved":
+                raise ValueError(
+                    "only an unresolved mention can seed an exact-group resolution"
+                )
+            normalized = str(seed["normalized_text"] or "").strip()
+            if not normalized:
+                raise ValueError("mention has no normalized identity reference")
+            rows = c.execute(
+                """
+                SELECT * FROM person_mentions
+                WHERE normalized_text=? AND status='unresolved'
+                ORDER BY created_at,mention_id
+                """,
+                (normalized,),
+            ).fetchall()
+            resolved: list[dict[str, Any]] = []
+            for row in rows:
+                c.execute(
+                    """
+                    UPDATE person_mentions
+                    SET status='resolved',resolved_person_id=?,
+                        resolution_basis='owner_confirmed_exact_group',
+                        updated_at=?
+                    WHERE mention_id=?
+                    """,
+                    (person_id, ts, row["mention_id"]),
+                )
+                c.execute(
+                    """
+                    INSERT INTO person_mention_events(
+                        event_id,mention_id,event_type,actor,note,payload_json,created_at
+                    ) VALUES(?,?,?,?,?,?,?)
+                    """,
+                    (
+                        f"mention-event-{uuid.uuid4().hex}",
+                        row["mention_id"],
+                        "RESOLVE_EXACT_GROUP",
+                        actor[:200],
+                        note_text,
+                        json.dumps(
+                            {
+                                "person_id": person_id,
+                                "seed_mention_id": mention_id,
+                                "normalized_text": normalized,
+                                "exact_match_only": True,
+                            },
+                            sort_keys=True,
+                        ),
+                        ts,
+                    ),
+                )
+                updated = c.execute(
+                    "SELECT * FROM person_mentions WHERE mention_id=?",
+                    (row["mention_id"],),
+                ).fetchone()
+                if updated is not None:
+                    resolved.append(self._mention_row(updated) or {})
+        return {
+            "mention": next(
+                (
+                    item for item in resolved
+                    if item.get("mention_id") == mention_id
+                ),
+                {},
+            ),
+            "mentions": resolved,
+            "resolved_count": len(resolved),
+            "normalized_text": normalized,
+            "person_id": person_id,
+            "exact_match_only": True,
+        }
+
     def create_person_from_mention(
         self,
         mention_id: str,
@@ -819,7 +924,7 @@ class HumanIdentityStore:
         status: str | None = None,
         limit: int = 200,
     ) -> list[dict[str, Any]]:
-        limit = max(1, min(int(limit), 2000))
+        limit = max(1, min(int(limit), 10000))
         sql = "SELECT * FROM person_mentions"
         args: list[Any] = []
         if status:
@@ -1262,7 +1367,7 @@ class HumanIdentityStore:
                 "ingest_unresolved_mentions": ingest_unresolved_mentions,
             },
             "people": people,
-            "mentions": self.list_mentions(limit=200),
+            "mentions": self.list_mentions(limit=5000),
             "evidence_classes": sorted(EVIDENCE_CLASSES),
             "review_states": sorted(REVIEW_STATES),
             "relationship_roles": sorted(RELATIONSHIP_ROLES),

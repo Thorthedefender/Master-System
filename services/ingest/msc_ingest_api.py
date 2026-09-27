@@ -8,8 +8,13 @@ from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 import msc_ingest_node as runtime
-from msc_ingest_delivery import IngestDelivery, adapter_status, select_adapter
+from msc_ingest_content_analysis import analyze_content
+from msc_ingest_delivery import IngestDelivery
 from msc_ingest_people import routing_snapshot
+from msc_ingest_package_repair import (
+    inspect_learning_thor_split,
+    repair_learning_thor_split,
+)
 from msc_ingest_review import IngestReview
 from msc_ingest_upload import (
     UploadError,
@@ -26,6 +31,229 @@ REVIEW = IngestReview(runtime.STORE)
 DELIVERY = IngestDelivery(runtime.STORE)
 
 
+def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
+    artifact = REVIEW.get_artifact(str(artifact_id or "").strip())
+    if not artifact:
+        raise KeyError(artifact_id)
+    if str(artifact.get("status") or "").upper() == "SUPERSEDED":
+        raise ValueError("superseded artifacts are immutable")
+    staged_raw = str(artifact.get("staged_path") or "").strip()
+    if not staged_raw:
+        raise ValueError("staged artifact is unavailable")
+    try:
+        stage_root = runtime.STAGE_DIR.resolve()
+        staged_path = Path(staged_raw).resolve()
+        staged_path.relative_to(stage_root)
+    except (OSError, ValueError):
+        raise ValueError("unsafe staged artifact path")
+    if not staged_path.is_file():
+        raise ValueError("staged artifact is unavailable")
+    actual_sha = runtime.sha256_file(staged_path)
+    expected_sha = str(artifact.get("sha256") or "").strip().lower()
+    if actual_sha.lower() != expected_sha:
+        raise ValueError("staged artifact SHA-256 no longer matches ingest evidence")
+
+    metadata = (
+        dict(artifact.get("metadata"))
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    prior = (
+        metadata.get("content_analysis")
+        if isinstance(metadata.get("content_analysis"), dict)
+        else {}
+    )
+    analysis = analyze_content(
+        staged_path,
+        relative_path=str(artifact.get("relative_path") or staged_path.name),
+        media_type=str(artifact.get("media_type") or "application/octet-stream"),
+    )
+    metadata["content_analysis"] = analysis
+    updated = runtime.STORE.replace_artifact_metadata(
+        artifact["id"],
+        metadata,
+        note="owner-requested deterministic staged-artifact reanalysis",
+    )
+    runtime.STORE.event(
+        job_id=artifact.get("job_id"),
+        artifact_id=artifact.get("id"),
+        event_type="ARTIFACT_CONTENT_REANALYZED",
+        detail={
+            "prior_status": prior.get("status"),
+            "status": analysis.get("status"),
+            "parser": analysis.get("parser"),
+            "review_candidate_text_extracted": bool(
+                analysis.get("review_candidate_text_extracted")
+            ),
+            "sha256_verified": True,
+        },
+    )
+    return updated
+
+
+def _reanalyze_batch(
+    *,
+    job_id: str | None = None,
+    limit: int = 1000,
+) -> dict[str, Any]:
+    requested_limit = int(limit)
+    if requested_limit < 0:
+        raise ValueError("limit must be zero or greater")
+    remaining = requested_limit if requested_limit > 0 else None
+    updated = []
+    skipped = []
+    errors = []
+    attempted = 0
+    jobs_scanned = 0
+    inventory_complete = True
+
+    def process_artifacts(items: list[dict[str, Any]]) -> None:
+        nonlocal remaining, attempted
+        for artifact in items:
+            if remaining is not None and remaining <= 0:
+                return
+            if not isinstance(artifact, dict):
+                continue
+            artifact_id = str(artifact.get("id") or "").strip()
+            if not artifact_id:
+                continue
+            attempted += 1
+            if remaining is not None:
+                remaining -= 1
+            if str(artifact.get("status") or "").upper() == "SUPERSEDED":
+                skipped.append(
+                    {"artifact_id": artifact_id, "reason": "superseded"}
+                )
+                continue
+            try:
+                revised = _reanalyze_artifact(artifact_id)
+                analysis = (
+                    (revised.get("metadata") or {}).get("content_analysis")
+                    if isinstance(revised.get("metadata"), dict)
+                    else {}
+                )
+                updated.append(
+                    {
+                        "artifact_id": artifact_id,
+                        "job_id": revised.get("job_id"),
+                        "relative_path": revised.get("relative_path"),
+                        "status": analysis.get("status")
+                        if isinstance(analysis, dict) else None,
+                        "review_candidate_text_extracted": bool(
+                            isinstance(analysis, dict)
+                            and analysis.get("review_candidate_text_extracted")
+                        ),
+                    }
+                )
+            except Exception as exc:
+                errors.append(
+                    {
+                        "artifact_id": artifact_id,
+                        "relative_path": artifact.get("relative_path"),
+                        "error": str(exc),
+                    }
+                )
+
+    if job_id:
+        job = runtime.STORE.get_job(str(job_id).strip(), include_artifacts=True)
+        if not job:
+            raise KeyError(job_id)
+        jobs_scanned = 1
+        artifacts = [
+            item for item in (job.get("artifacts") or [])
+            if isinstance(item, dict)
+        ]
+        process_artifacts(artifacts)
+        inventory_complete = (
+            requested_limit == 0 or attempted >= len(artifacts)
+        )
+    else:
+        offset = 0
+        seen_offsets: set[int] = set()
+        while remaining is None or remaining > 0:
+            if offset in seen_offsets:
+                inventory_complete = False
+                errors.append({
+                    "error": "job_inventory_pagination_stalled",
+                    "offset": offset,
+                })
+                break
+            seen_offsets.add(offset)
+            page = runtime.STORE.job_inventory(limit=500, offset=offset)
+            jobs = [
+                row for row in (page.get("jobs") or [])
+                if isinstance(row, dict)
+            ]
+            if not jobs:
+                inventory_complete = bool(page.get("complete"))
+                if not inventory_complete:
+                    errors.append({
+                        "error": "job_inventory_incomplete",
+                        "offset": offset,
+                    })
+                break
+            for row in jobs:
+                if remaining is not None and remaining <= 0:
+                    inventory_complete = False
+                    break
+                detail = runtime.STORE.get_job(
+                    str(row.get("id") or ""),
+                    include_artifacts=True,
+                )
+                if not isinstance(detail, dict):
+                    errors.append({
+                        "job_id": row.get("id"),
+                        "error": "job_unavailable_for_reanalysis",
+                    })
+                    continue
+                jobs_scanned += 1
+                process_artifacts([
+                    item for item in (detail.get("artifacts") or [])
+                    if isinstance(item, dict)
+                ])
+            if remaining is not None and remaining <= 0:
+                inventory_complete = False
+                break
+            next_offset = page.get("next_offset")
+            if next_offset is None:
+                inventory_complete = bool(page.get("complete", True))
+                break
+            try:
+                next_offset = int(next_offset)
+            except (TypeError, ValueError):
+                inventory_complete = False
+                errors.append({
+                    "error": "invalid_job_inventory_next_offset",
+                    "next_offset": next_offset,
+                })
+                break
+            if next_offset <= offset:
+                inventory_complete = False
+                errors.append({
+                    "error": "job_inventory_pagination_stalled",
+                    "offset": offset,
+                    "next_offset": next_offset,
+                })
+                break
+            offset = next_offset
+
+    return {
+        "ok": not bool(errors),
+        "schema": "MSC-INGEST-REANALYZE-1.0",
+        "job_id": str(job_id).strip() if job_id else None,
+        "requested_limit": requested_limit,
+        "unbounded": requested_limit == 0,
+        "jobs_scanned": jobs_scanned,
+        "inventory_complete": inventory_complete,
+        "attempted": attempted,
+        "updated": updated,
+        "updated_count": len(updated),
+        "skipped": skipped,
+        "errors": errors,
+        "authoritative_semantic_promotion_performed": False,
+    }
+
+
 def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
     for envelope in REVIEW.ready_for_promotion(limit=500):
         if envelope.get("artifact_id") == artifact_id:
@@ -34,14 +262,14 @@ def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
 
 
 def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
-    statuses = {x["adapter_id"]: x for x in adapter_status()}
+    statuses = {x["adapter_id"]: x for x in DELIVERY.adapter_status()}
     rows: list[dict[str, Any]] = []
     for envelope in REVIEW.ready_for_promotion(limit=limit):
         if DELIVERY.is_delivered(envelope):
             continue
         row = dict(envelope)
         try:
-            spec = select_adapter(envelope)
+            spec = DELIVERY.select_adapter(envelope)
             configured = bool(statuses.get(spec.adapter_id, {}).get("configured"))
             row["adapter"] = {
                 "adapter_id": spec.adapter_id,
@@ -80,7 +308,7 @@ class Handler(runtime.Handler):
                     "drop_dir": str(runtime.DROP_DIR),
                     "data_dir": str(runtime.DATA_DIR),
                     "queue": runtime.STORE.queue_counts(),
-                    "adapters": adapter_status(),
+                    "adapters": DELIVERY.adapter_status(),
                     "upload_enabled": True,
                     "decryption": {
                         "protocols": runtime.ingest_limits().get("decryption_protocols", []),
@@ -117,6 +345,33 @@ class Handler(runtime.Handler):
                 self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_decryption_source", "detail": str(exc)})
             return
 
+        if path == "/api/ingest/inventory":
+            try:
+                limit = int(query.get("limit", ["5000"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                inventory = runtime.STORE.artifact_inventory(
+                    limit=limit,
+                    offset=offset,
+                )
+                self._send(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "schema": "MSC-INGEST-ARTIFACT-INVENTORY-1.0",
+                        **inventory,
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
         if path == "/api/ingest/people":
             try:
                 limit = int(query.get("limit", ["5000"])[0])
@@ -132,9 +387,26 @@ class Handler(runtime.Handler):
                     "ok": True,
                     "mode": "HTTP_HANDOFF_ONLY",
                     "authoritative_writes": False,
-                    "adapters": adapter_status(),
+                    "adapters": DELIVERY.adapter_status(),
                 },
             )
+            return
+
+        if path == "/api/ingest/package-repairs/learning-thor":
+            try:
+                self._send(
+                    HTTPStatus.OK,
+                    inspect_learning_thor_split(runtime),
+                )
+            except ValueError as exc:
+                self._send(
+                    HTTPStatus.CONFLICT,
+                    {
+                        "ok": False,
+                        "error": "learning_thor_split_package_not_repairable",
+                        "detail": str(exc),
+                    },
+                )
             return
 
         if path == "/api/ingest/ready":
@@ -387,6 +659,105 @@ class Handler(runtime.Handler):
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
 
+        if path == "/api/ingest/reanalyze":
+            try:
+                body = runtime._json_body(self)
+                result = _reanalyze_batch(
+                    job_id=str(body.get("job_id") or "").strip() or None,
+                    limit=int(body.get("limit", 1000)),
+                )
+                self._send(HTTPStatus.OK, result)
+            except KeyError:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "job_not_found"},
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "reanalyze_request_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
+        if path == "/api/ingest/adapters":
+            try:
+                body = runtime._json_body(self)
+                item = DELIVERY.upsert_adapter(body)
+                self._send(
+                    HTTPStatus.CREATED,
+                    {
+                        "ok": True,
+                        "adapter": item,
+                        "adapters": DELIVERY.adapter_status(),
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "adapter_registry_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
+        if (
+            len(parts) == 4
+            and parts[:3] == ["api", "ingest", "adapters"]
+        ):
+            try:
+                body = runtime._json_body(self)
+                body["adapter_id"] = parts[3]
+                item = DELIVERY.upsert_adapter(body)
+                self._send(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "adapter": item,
+                        "adapters": DELIVERY.adapter_status(),
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "adapter_registry_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
+        if path == "/api/ingest/package-repairs/learning-thor":
+            try:
+                runtime._json_body(self)
+                result = repair_learning_thor_split(runtime)
+                self._send(HTTPStatus.OK, result)
+            except ValueError as exc:
+                self._send(
+                    HTTPStatus.CONFLICT,
+                    {
+                        "ok": False,
+                        "error": "learning_thor_split_package_repair_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            except Exception as exc:
+                self._send(
+                    HTTPStatus.UNPROCESSABLE_ENTITY,
+                    {
+                        "ok": False,
+                        "error": "learning_thor_split_package_repair_failed",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
         if path == "/api/ingest/folder-batches/start":
             try:
                 body = runtime._json_body(self)
@@ -507,6 +878,29 @@ class Handler(runtime.Handler):
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             action = parts[4].lower()
+            if action == "reanalyze":
+                try:
+                    runtime._json_body(self)
+                    artifact = _reanalyze_artifact(parts[3])
+                    self._send(
+                        HTTPStatus.OK,
+                        {"ok": True, "artifact": artifact},
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except ValueError as exc:
+                    self._send(
+                        HTTPStatus.CONFLICT,
+                        {
+                            "ok": False,
+                            "error": "artifact_reanalysis_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                return
             if action == "people":
                 try:
                     body = runtime._json_body(self)
@@ -537,6 +931,42 @@ class Handler(runtime.Handler):
                 return
 
         super().do_POST()
+
+
+    def do_DELETE(self) -> None:
+        parsed = urlparse(self.path)
+        path = parsed.path.rstrip("/") or "/"
+        parts = [p for p in path.split("/") if p]
+        if len(parts) == 4 and parts[:3] == ["api", "ingest", "adapters"]:
+            try:
+                item = DELIVERY.disable_adapter(parts[3])
+                self._send(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "adapter": item,
+                        "adapters": DELIVERY.adapter_status(),
+                    },
+                )
+            except KeyError:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "adapter_not_found"},
+                )
+            except ValueError as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "adapter_disable_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
+        self._send(
+            HTTPStatus.NOT_FOUND,
+            {"ok": False, "error": "route_not_found"},
+        )
 
 
 def main() -> None:

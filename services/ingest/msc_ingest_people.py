@@ -11,6 +11,9 @@ def routing_snapshot(store: Any, *, limit: int = 5000) -> dict[str, Any]:
     """
     limit = max(1, min(int(limit), 10000))
     with store.connect() as c:
+        total_artifacts = int(
+            c.execute("SELECT COUNT(*) FROM artifacts").fetchone()[0]
+        )
         rows = c.execute(
             """
             SELECT
@@ -121,9 +124,16 @@ def routing_snapshot(store: Any, *, limit: int = 5000) -> dict[str, Any]:
         "authoritative_writes": False,
         "summary": {
             "people_known": sum(1 for x in people if x["person_ref"] is not None),
-            "artifacts_total": len(rows),
+            "artifacts_total": total_artifacts,
+            "artifacts_returned": len(rows),
+            "inventory_truncated": total_artifacts > len(rows),
             "unassigned_artifacts": unassigned,
             "review_required": total_review,
         },
+        "artifact_ids": [
+            str(row["id"])
+            for row in rows
+            if str(row["id"] or "").strip()
+        ],
         "people": people,
     }

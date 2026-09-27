@@ -1,0 +1,170 @@
+import unittest
+
+from services.relational.msc_interaction_decoder import (
+    classify_spike,
+    decode_availability_willingness,
+    decode_delivery_state,
+    decode_domain_response,
+    decode_packet,
+    decode_presence,
+    decode_response_timing,
+    merge_channel_events,
+)
+
+
+class InteractionDecoderTests(unittest.TestCase):
+    def test_delivery_keeps_sent_seen_and_reply_semantics_separate(self):
+        unseen = decode_delivery_state(checkmarks=1)
+        self.assertEqual(unseen["state"], "sent_unseen")
+        self.assertFalse(unseen["seen"])
+        self.assertTrue(unseen["no_response_inference_allowed"])
+
+        seen = decode_delivery_state(
+            checkmarks=2,
+            exact_seen_at="2026-09-12T16:00:00+00:00",
+        )
+        self.assertEqual(seen["state"], "seen")
+        self.assertTrue(seen["seen"])
+        self.assertEqual(seen["seen_precision"], "exact")
+
+        reply_bounded = decode_delivery_state(
+            checkmarks=1,
+            reply_at="2026-09-12T16:03:00+00:00",
+        )
+        self.assertTrue(reply_bounded["seen"])
+        self.assertEqual(reply_bounded["seen_precision"], "bounded_by_reply")
+
+    def test_presence_does_not_prove_message_view(self):
+        presence = decode_presence(
+            online=True,
+            raw_status_text="online",
+        )
+        self.assertEqual(presence["state"], "online_now")
+        self.assertFalse(presence["proves_specific_message_seen"])
+
+        exact = decode_presence(
+            exact_last_seen_at="2026-09-12T16:02:00+00:00"
+        )
+        self.assertEqual(exact["precision"], "exact")
+        self.assertFalse(exact["proves_specific_message_seen"])
+
+    def test_post_view_latency_is_preferred_over_send_to_reply(self):
+        timing = decode_response_timing(
+            sent_at="2026-09-12T16:00:00+00:00",
+            seen_at="2026-09-12T16:10:00+00:00",
+            reply_at="2026-09-12T16:10:20+00:00",
+        )
+        self.assertEqual(timing["send_to_reply_seconds"], 620.0)
+        self.assertEqual(timing["post_view_latency_seconds"], 20.0)
+        self.assertEqual(timing["classification"], "immediate_post_view")
+        self.assertEqual(timing["preferred_latency"], "post_view")
+        self.assertFalse(timing["intent_inferred"])
+
+    def test_availability_and_willingness_are_not_collapsed(self):
+        blocked_yes = decode_availability_willingness(
+            accepted_now=False,
+            deferred_language=True,
+            external_constraint_disclosed=True,
+            later_reinitiated=True,
+        )
+        self.assertEqual(
+            blocked_yes["classification"],
+            "deferred_yes_temporarily_blocked",
+        )
+        self.assertEqual(blocked_yes["availability"], "closed")
+        self.assertEqual(blocked_yes["willingness"], "open")
+        self.assertFalse(blocked_yes["relational_contraction_inferred"])
+
+        unresolved = decode_availability_willingness(
+            accepted_now=False,
+            deferred_language=True,
+        )
+        self.assertEqual(unresolved["willingness"], "unknown")
+
+    def test_content_intensity_is_independent_from_dyadic_intensity(self):
+        result = decode_domain_response(
+            response_occurred=True,
+            semantic_valence=0.1,
+            content_intensity=0.95,
+            dyadic_intensity=0.05,
+            directedness=0.1,
+            reciprocity_level=2,
+            target_class="third_party",
+            gate_effect=None,
+        )
+        self.assertEqual(result["content_intensity"], 0.95)
+        self.assertEqual(result["dyadic_intensity"], 0.05)
+        self.assertFalse(result["content_equals_dyadic"])
+        self.assertFalse(result["consent_inferred"])
+        self.assertFalse(result["partner_selection_inferred"])
+
+    def test_trigger_fed_spike_does_not_become_structural_state(self):
+        spike = classify_spike(
+            pre_baseline=10,
+            peak=35,
+            post_baseline=11,
+            trigger_count=4,
+            trigger_dependency=0.9,
+            reinitiated_without_original_trigger=False,
+        )
+        self.assertEqual(spike["classification"], "context_fed_spike_train")
+        self.assertFalse(spike["peak_equals_structural_state"])
+        self.assertAlmostEqual(spike["effective_sustain_factor"], 0.1)
+
+        ratchet = classify_spike(
+            pre_baseline=10,
+            peak=20,
+            post_baseline=16,
+            trigger_count=2,
+            trigger_dependency=0.3,
+            reinitiated_without_original_trigger=True,
+        )
+        self.assertEqual(ratchet["classification"], "structural_ratchet_candidate")
+
+    def test_cross_channel_merge_preserves_formal_reply_evidence(self):
+        merged = merge_channel_events(
+            [
+                {
+                    "event_id": "b",
+                    "channel": "chat-b",
+                    "event_time": "2026-09-12T16:01:00+00:00",
+                    "formal_reply_target": None,
+                },
+                {
+                    "event_id": "a",
+                    "channel": "chat-a",
+                    "event_time": "2026-09-12T16:00:00+00:00",
+                    "formal_reply_target": "message-123",
+                },
+            ]
+        )
+        self.assertEqual([item["event_id"] for item in merged], ["a", "b"])
+        self.assertTrue(merged[0]["formal_reply_is_direct_evidence"])
+        self.assertFalse(merged[0]["cross_chat_inference_is_formal_reply"])
+        self.assertFalse(merged[1]["formal_reply_is_direct_evidence"])
+
+    def test_packet_decoder_cannot_turn_ui_metadata_into_relational_state(self):
+        decoded = decode_packet(
+            {
+                "checkmarks": 2,
+                "sent_at": "2026-09-12T16:00:00+00:00",
+                "seen_at": "2026-09-12T16:10:00+00:00",
+                "reply_at": "2026-09-12T16:10:20+00:00",
+                "online": True,
+                "channel": "telegram",
+                "source_tier": "tier1",
+            }
+        )
+        self.assertEqual(decoded["schema"], "MSC-INTERACTION-DECODER-1.0")
+        self.assertTrue(decoded["delivery"]["seen"])
+        self.assertEqual(
+            decoded["timing"]["classification"],
+            "immediate_post_view",
+        )
+        self.assertFalse(decoded["ui_metadata_moves_relational_state"])
+        self.assertFalse(decoded["presence_proves_view"])
+        self.assertFalse(decoded["missing_response_proves_disengagement"])
+
+
+if __name__ == "__main__":
+    unittest.main()

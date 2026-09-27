@@ -118,16 +118,50 @@
       return;
     }
     const people=state.identity.people||[];
-    root.innerHTML=mentions.map(m=>{
+    const options=people.map(p=>'<option value="'+esc(p.person_id)+'">'+esc(p.display_name)+' · '+esc(p.person_id)+'</option>').join('');
+    const unresolved=mentions.filter(m=>m.status==='unresolved');
+    const settled=mentions.filter(m=>m.status!=='unresolved');
+    const groups=new Map();
+    for(const mention of unresolved){
+      const key=String(mention.normalized_text||mention.raw_text||'').trim().toLowerCase()||mention.mention_id;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(mention);
+    }
+    const grouped=[...groups.values()].sort((a,b)=>b.length-a.length||String(a[0]?.raw_text||'').localeCompare(String(b[0]?.raw_text||'')));
+    const unresolvedHtml=grouped.map(rows=>{
+      const seed=rows[0];
+      const roles=[...new Set(rows.map(x=>x.relationship_role).filter(Boolean))];
+      const sourceRefs=[...new Set(rows.map(x=>x.source_ref).filter(Boolean))];
+      const paths=[...new Set(rows.map(x=>(x.provenance||{}).relative_path).filter(Boolean))];
+      const examples=rows.slice(0,8).map(m=>{
+        const p=m.provenance||{};
+        return '<small>• '+esc(p.relative_path||m.source_ref||m.mention_id)+' · '+esc(m.relationship_role||'related')+' · confidence '+esc(m.confidence)+'</small>';
+      }).join('');
+      const remainder=rows.length>8?'<small>… '+esc(rows.length-8)+' more exact occurrence(s)</small>':'';
+      const groupAction=rows.length>1
+        ? '<button class="btn primary" data-resolve-exact="'+esc(seed.mention_id)+'">Merge all '+esc(rows.length)+' exact matches</button>'
+        : '';
+      return '<div class="assertion pending mention-group">'+
+        '<strong>'+esc(seed.raw_text)+' · '+esc(rows.length)+' unresolved occurrence'+(rows.length===1?'':'s')+'</strong>'+
+        '<span>exact normalized group · roles '+esc(roles.join(', ')||'—')+' · '+esc(sourceRefs.length)+' source artifact'+(sourceRefs.length===1?'':'s')+'</span>'+
+        '<small>'+esc(paths.slice(0,5).join(' · ')||sourceRefs.slice(0,5).join(' · ')||'no path metadata')+'</small>'+
+        '<div class="actions"><select data-group-person="'+esc(seed.mention_id)+'"><option value="">Choose canonical person…</option>'+options+'</select>'+
+        '<button class="btn" data-resolve-mention="'+esc(seed.mention_id)+'" data-group-seed="true">Merge one occurrence</button>'+
+        groupAction+
+        '<button class="btn" data-create-mention-person="'+esc(seed.mention_id)+'" data-mention-name="'+esc(seed.raw_text)+'">Create new person</button>'+
+        '<button class="btn" data-reject-mention="'+esc(seed.mention_id)+'">Reject seed occurrence</button></div>'+
+        '<details><summary>Source occurrences</summary><div class="section">'+examples+remainder+'</div></details>'+
+      '</div>';
+    }).join('');
+    const settledHtml=settled.slice(0,250).map(m=>{
       const resolved=people.find(p=>p.person_id===m.resolved_person_id);
       const provenance=m.provenance||{};
-      const options=people.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name)} · ${esc(p.person_id)}</option>`).join('');
-      const actions=m.status==='unresolved'
-        ? `<div class="actions"><select data-mention-person="${esc(m.mention_id)}"><option value="">Choose person…</option>${options}</select><button class="btn primary" data-resolve-mention="${esc(m.mention_id)}">Merge into person</button><button class="btn" data-create-mention-person="${esc(m.mention_id)}" data-mention-name="${esc(m.raw_text)}">Create new person</button><button class="btn" data-reject-mention="${esc(m.mention_id)}">Reject mention</button></div>`
-        : '';
-      return `<div class="assertion ${m.status==='unresolved'?'pending':''}"><strong>${esc(m.raw_text)}</strong><span>${esc(m.relationship_role)} · confidence ${esc(m.confidence)} · ${esc(m.status)}</span><small>${resolved?'resolved to '+esc(resolved.display_name):m.resolution_basis?esc(m.resolution_basis):'awaiting owner resolution'} · source ${esc(m.source_kind)} / ${esc(m.source_ref)}</small><small>${esc(provenance.relative_path||provenance.origin||'')}</small>${actions}</div>`;
+      return '<div class="assertion"><strong>'+esc(m.raw_text)+'</strong><span>'+esc(m.relationship_role)+' · confidence '+esc(m.confidence)+' · '+esc(m.status)+'</span><small>'+(resolved?'resolved to '+esc(resolved.display_name):m.resolution_basis?esc(m.resolution_basis):esc(m.status))+' · source '+esc(m.source_kind)+' / '+esc(m.source_ref)+'</small><small>'+esc(provenance.relative_path||provenance.origin||'')+'</small></div>';
     }).join('');
+    root.innerHTML=(unresolvedHtml||'<div class="notice good">No unresolved mentions in the loaded review window.</div>')+
+      (settledHtml?'<details class="section"><summary>Recently resolved / rejected mentions ('+esc(Math.min(settled.length,250))+' shown)</summary><div class="assertions section">'+settledHtml+'</div></details>':'');
     root.querySelectorAll('[data-resolve-mention]').forEach(b=>b.onclick=()=>resolveMention(b.dataset.resolveMention));
+    root.querySelectorAll('[data-resolve-exact]').forEach(b=>b.onclick=()=>resolveExactMentions(b.dataset.resolveExact));
     root.querySelectorAll('[data-create-mention-person]').forEach(b=>b.onclick=()=>createPersonFromMention(b.dataset.createMentionPerson,b.dataset.mentionName));
     root.querySelectorAll('[data-reject-mention]').forEach(b=>b.onclick=()=>rejectMention(b.dataset.rejectMention));
   }
@@ -177,7 +211,8 @@
   }
 
   async function resolveMention(mentionId){
-    const select=document.querySelector('[data-mention-person="'+CSS.escape(mentionId)+'"]');
+    const select=document.querySelector('[data-mention-person="'+CSS.escape(mentionId)+'"]')||
+      document.querySelector('[data-group-person="'+CSS.escape(mentionId)+'"]');
     const personId=select?.value||'';
     if(!personId){$('status').textContent='Choose a person for the mention first.';return}
     try{
@@ -188,6 +223,25 @@
       await refresh();
       $('status').textContent='Mention resolved to canonical Human Identity.';
     }catch(e){$('status').textContent='Mention resolution failed: '+e.message}
+  }
+
+  async function resolveExactMentions(mentionId){
+    const select=document.querySelector('[data-group-person="'+CSS.escape(mentionId)+'"]');
+    const personId=select?.value||'';
+    if(!personId){$('status').textContent='Choose a canonical person for the exact-match group first.';return}
+    const group=(state.identity.mentions||[]).filter(m=>{
+      const seed=(state.identity.mentions||[]).find(x=>x.mention_id===mentionId);
+      return seed&&m.status==='unresolved'&&String(m.normalized_text||'')===String(seed.normalized_text||'');
+    });
+    if(!window.confirm('Resolve '+group.length+' exact occurrence(s) to '+personId+'? This matches only the same normalized mention text.'))return;
+    try{
+      const result=await req('/api/identity/mentions/'+encodeURIComponent(mentionId)+'/resolve-exact',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({person_id:personId,actor:'owner-admin',note:'Resolved exact historical mention group from People workspace'})
+      });
+      await refresh();
+      $('status').textContent='Resolved '+(result.resolved_count||0)+' exact mention(s) to canonical Human Identity · '+(result.ingest_reprojection_artifact_count||0)+' ingest artifact(s) scheduled for reprojection.';
+    }catch(e){$('status').textContent='Exact-group mention resolution failed: '+e.message}
   }
 
   async function createPersonFromMention(mentionId,rawName){

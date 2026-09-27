@@ -1,0 +1,310 @@
+"""Deterministic interaction decoder for the Relational Calibration Node.
+
+This module implements the source/UI/time rules from Learning Thor's Telegram
+Decoder without pretending to solve semantic interpretation. It consumes
+structured observations produced by Ingest/Learning or owner review.
+
+It deliberately does NOT infer attraction, hidden intent, consent, or partner
+selection from UI metadata or timing.
+"""
+from __future__ import annotations
+
+import datetime
+from typing import Any, Iterable
+
+SCHEMA = "MSC-INTERACTION-DECODER-1.0"
+
+
+def _dt(value: str | None) -> datetime.datetime | None:
+    if not value:
+        return None
+    text = str(value).strip()
+    try:
+        return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def decode_delivery_state(
+    *,
+    checkmarks: int | None = None,
+    exact_seen_at: str | None = None,
+    reply_at: str | None = None,
+) -> dict[str, Any]:
+    """Decode message delivery/read state without overusing presence metadata."""
+    seen = bool(exact_seen_at or reply_at or (checkmarks is not None and int(checkmarks) >= 2))
+    if seen:
+        state = "seen"
+    elif checkmarks == 1:
+        state = "sent_unseen"
+    else:
+        state = "unknown"
+    return {
+        "state": state,
+        "sent": checkmarks is not None or seen,
+        "seen": seen,
+        "seen_at": exact_seen_at,
+        "seen_precision": "exact" if exact_seen_at else ("bounded_by_reply" if reply_at else "unknown"),
+        "no_response_inference_allowed": not seen,
+    }
+
+
+def decode_presence(
+    *,
+    online: bool | None = None,
+    exact_last_seen_at: str | None = None,
+    coarse_last_seen: str | None = None,
+    raw_status_text: str | None = None,
+) -> dict[str, Any]:
+    if online is True:
+        state = "online_now"
+        precision = "screenshot_time"
+    elif exact_last_seen_at:
+        state = "last_seen_exact"
+        precision = "exact"
+    elif coarse_last_seen:
+        state = "last_seen_coarse"
+        precision = "coarse"
+    else:
+        state = "presence_unknown"
+        precision = "unknown"
+    return {
+        "state": state,
+        "precision": precision,
+        "last_seen_at": exact_last_seen_at,
+        "coarse_last_seen": coarse_last_seen,
+        "raw_status_text": raw_status_text,
+        "proves_specific_message_seen": False,
+    }
+
+
+def decode_response_timing(
+    *,
+    sent_at: str | None,
+    seen_at: str | None,
+    reply_at: str | None,
+) -> dict[str, Any]:
+    sent = _dt(sent_at)
+    seen = _dt(seen_at)
+    reply = _dt(reply_at)
+    send_to_reply = None
+    post_view = None
+    if sent and reply:
+        send_to_reply = (reply - sent).total_seconds()
+    if seen and reply:
+        post_view = (reply - seen).total_seconds()
+
+    if reply is None:
+        classification = "no_reply_observed"
+    elif seen is None:
+        classification = "reply_observed_seen_time_unresolved"
+    elif post_view is not None and post_view < 0:
+        classification = "chronology_conflict"
+    elif post_view is not None and post_view <= 60:
+        classification = "immediate_post_view"
+    elif post_view is not None and post_view <= 300:
+        classification = "short_post_view_delay"
+    else:
+        classification = "deferred_post_view_response"
+
+    return {
+        "sent_at": sent_at,
+        "seen_at": seen_at,
+        "reply_at": reply_at,
+        "send_to_reply_seconds": send_to_reply,
+        "post_view_latency_seconds": post_view,
+        "classification": classification,
+        "preferred_latency": "post_view" if post_view is not None else "send_to_reply",
+        "intent_inferred": False,
+    }
+
+
+def decode_availability_willingness(
+    *,
+    accepted_now: bool | None = None,
+    explicit_unwilling: bool | None = None,
+    deferred_language: bool | None = None,
+    external_constraint_disclosed: bool | None = None,
+    later_reinitiated: bool | None = None,
+    modality_substituted: bool | None = None,
+) -> dict[str, Any]:
+    """Separate immediate availability from willingness.
+
+    Inputs are structured semantic observations, not raw-text guesses.
+    """
+    if explicit_unwilling is True:
+        klass = "no_unwilling"
+        availability = "closed"
+        willingness = "closed"
+    elif accepted_now is True:
+        klass = "yes_available"
+        availability = "open"
+        willingness = "open"
+    elif deferred_language and (later_reinitiated or modality_substituted):
+        klass = "deferred_yes_temporarily_blocked"
+        availability = "closed"
+        willingness = "open"
+    elif deferred_language:
+        klass = "deferred_unresolved"
+        availability = "closed"
+        willingness = "unknown"
+    elif accepted_now is False:
+        klass = "no_cause_unresolved"
+        availability = "closed"
+        willingness = "unknown"
+    else:
+        klass = "unknown"
+        availability = "unknown"
+        willingness = "unknown"
+
+    return {
+        "classification": klass,
+        "availability": availability,
+        "willingness": willingness,
+        "external_constraint": "observed_disclosed" if external_constraint_disclosed else "not_established",
+        "relational_contraction_inferred": False,
+    }
+
+
+def decode_domain_response(
+    *,
+    response_occurred: bool | None,
+    semantic_valence: float | None,
+    content_intensity: float | None,
+    dyadic_intensity: float | None,
+    directedness: float | None,
+    reciprocity_level: int | None,
+    target_class: str | None,
+    gate_effect: str | None = None,
+) -> dict[str, Any]:
+    """Keep response, valence, explicitness, directedness and consent separate."""
+    if semantic_valence is not None and not -1 <= float(semantic_valence) <= 1:
+        raise ValueError("semantic_valence must be -1..1")
+    for name, value in (
+        ("content_intensity", content_intensity),
+        ("dyadic_intensity", dyadic_intensity),
+        ("directedness", directedness),
+    ):
+        if value is not None and not 0 <= float(value) <= 1:
+            raise ValueError(f"{name} must be 0..1")
+    if reciprocity_level is not None and not 0 <= int(reciprocity_level) <= 5:
+        raise ValueError("reciprocity_level must be 0..5")
+
+    return {
+        "response_occurred": response_occurred,
+        "semantic_valence": semantic_valence,
+        "content_intensity": content_intensity,
+        "dyadic_intensity": dyadic_intensity,
+        "directedness": directedness,
+        "reciprocity_level": reciprocity_level,
+        "target_class": target_class or "unknown",
+        "gate_effect": gate_effect,
+        "content_equals_dyadic": False,
+        "consent_inferred": False,
+        "partner_selection_inferred": False,
+        "enactment_inferred": False,
+    }
+
+
+def classify_spike(
+    *,
+    pre_baseline: float,
+    peak: float,
+    post_baseline: float,
+    trigger_count: int = 1,
+    trigger_dependency: float = 0.0,
+    reinitiated_without_original_trigger: bool = False,
+) -> dict[str, Any]:
+    """Classify excursion vs structural displacement without treating peak as state."""
+    pre = float(pre_baseline)
+    peak = float(peak)
+    post = float(post_baseline)
+    dependency = max(0.0, min(1.0, float(trigger_dependency)))
+    amplitude = peak - pre
+    displacement = post - pre
+    if amplitude <= 0:
+        kind = "no_positive_excursion"
+    elif (
+        trigger_count > 1
+        and dependency >= 0.6
+        and not reinitiated_without_original_trigger
+    ):
+        kind = "context_fed_spike_train"
+    elif abs(displacement) <= max(0.5, abs(amplitude) * 0.1):
+        kind = "contextual_excursion"
+    elif displacement > 0 and reinitiated_without_original_trigger:
+        kind = "structural_ratchet_candidate"
+    elif displacement > 0:
+        kind = "partial_retention"
+    else:
+        kind = "contraction_or_negative_displacement"
+
+    effective_sustain = max(0.0, 1.0 - dependency)
+    return {
+        "classification": kind,
+        "pre_baseline": pre,
+        "peak": peak,
+        "post_baseline": post,
+        "amplitude": amplitude,
+        "baseline_displacement": displacement,
+        "trigger_count": int(trigger_count),
+        "trigger_dependency": dependency,
+        "effective_sustain_factor": effective_sustain,
+        "peak_equals_structural_state": False,
+    }
+
+
+def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Merge channel branches chronologically while preserving unresolved ordering."""
+    rows = [dict(item) for item in events if isinstance(item, dict)]
+
+    def key(item: dict[str, Any]) -> tuple:
+        parsed = _dt(item.get("event_time"))
+        return (
+            parsed or datetime.datetime.max.replace(tzinfo=datetime.timezone.utc),
+            str(item.get("concurrent_group") or ""),
+            str(item.get("channel") or ""),
+            str(item.get("event_id") or ""),
+        )
+
+    rows.sort(key=key)
+    for item in rows:
+        item.setdefault("cross_chat_link", "unresolved")
+        item.setdefault("formal_reply_target", None)
+        item["formal_reply_is_direct_evidence"] = bool(item.get("formal_reply_target"))
+        item["cross_chat_inference_is_formal_reply"] = False
+    return rows
+
+
+def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
+    """Produce a deterministic decoder record from structured source metadata."""
+    if not isinstance(packet, dict):
+        raise ValueError("packet must be an object")
+    delivery = decode_delivery_state(
+        checkmarks=packet.get("checkmarks"),
+        exact_seen_at=packet.get("seen_at"),
+        reply_at=packet.get("reply_at"),
+    )
+    presence = decode_presence(
+        online=packet.get("online"),
+        exact_last_seen_at=packet.get("exact_last_seen_at"),
+        coarse_last_seen=packet.get("coarse_last_seen"),
+        raw_status_text=packet.get("raw_status_text"),
+    )
+    timing = decode_response_timing(
+        sent_at=packet.get("sent_at"),
+        seen_at=packet.get("seen_at"),
+        reply_at=packet.get("reply_at"),
+    )
+    return {
+        "schema": SCHEMA,
+        "delivery": delivery,
+        "presence": presence,
+        "timing": timing,
+        "channel": packet.get("channel"),
+        "formal_reply_target": packet.get("formal_reply_target"),
+        "source_tier": packet.get("source_tier") or "tier3",
+        "ui_metadata_moves_relational_state": False,
+        "presence_proves_view": False,
+        "missing_response_proves_disengagement": False,
+    }

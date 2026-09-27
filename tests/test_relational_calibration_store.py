@@ -1,0 +1,733 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from services.relational.msc_relational_calibration_store import (
+    ARCHITECTURE,
+    RelationalCalibrationStore,
+)
+
+
+class RelationalCalibrationStoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = RelationalCalibrationStore(
+            Path(self.temp.name) / "relational-calibration.sqlite3"
+        )
+        self.relation = self.store.create_relation(
+            person_a_id="person-thor",
+            person_b_id="person-els",
+            label="Thor ↔ Els",
+            model_epoch="epoch-test",
+        )
+        self.relation_id = self.relation["relation_id"]
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def event(self, suffix="1", *, available="2026-09-12T16:01:00+00:00"):
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref=f"artifact-{suffix}",
+            source_revision_id=f"sha-{suffix}",
+            evidence_unit_id=f"message-{suffix}",
+            episode_id="episode-morning",
+            event_origin="native",
+            source_tier="tier1",
+            modality="telegram_screenshot",
+            channel="direct_dm",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            event_time="2026-09-12T16:01:00+00:00",
+            available_to_engine_at=available,
+            summary="Observed direct reply with exact timestamp.",
+            coverage={"message_visible": True, "read_state_visible": True},
+            source_cursor={"artifact_id": f"artifact-{suffix}"},
+        )
+
+    def test_event_is_bitemporal_immutable_and_idempotent(self):
+        first = self.event()
+        second = self.event()
+        self.assertEqual(first["event_id"], second["event_id"])
+        self.assertFalse(first["deduplicated"])
+        self.assertTrue(second["deduplicated"])
+        self.assertEqual(first["event_time"], "2026-09-12T16:01:00+00:00")
+        self.assertEqual(first["available_to_engine_at"], "2026-09-12T16:01:00+00:00")
+        self.assertEqual(first["source_tier"], "tier1")
+
+    def test_distinct_evidence_units_in_same_source_revision_remain_distinct(self):
+        first = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="artifact-shared",
+            source_revision_id="sha-shared",
+            evidence_unit_id="message-1",
+            episode_id="episode-shared",
+            event_origin="native",
+            source_tier="tier1",
+            modality="conversation_export",
+            event_time="2026-09-12T16:01:00+00:00",
+            available_to_engine_at="2026-09-12T16:01:00+00:00",
+            summary="First message in one source revision.",
+        )
+        second = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="artifact-shared",
+            source_revision_id="sha-shared",
+            evidence_unit_id="message-2",
+            episode_id="episode-shared",
+            event_origin="native",
+            source_tier="tier1",
+            modality="conversation_export",
+            event_time="2026-09-12T16:02:00+00:00",
+            available_to_engine_at="2026-09-12T16:02:00+00:00",
+            summary="Second message in the same source revision.",
+        )
+        self.assertNotEqual(first["event_id"], second["event_id"])
+        self.assertEqual(first["source_ref"], second["source_ref"])
+        self.assertEqual(first["source_revision_id"], second["source_revision_id"])
+
+    def test_transaction_uses_prepare_validate_commit_and_idempotency(self):
+        event = self.event()
+        tx = self.store.start_transaction(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            runtime_snapshot_id="runtime-snapshot-1",
+            idempotency_key="event-1-application",
+            mode="live",
+            model_epoch="epoch-test",
+        )
+        self.assertEqual(tx["mode"], "live")
+        self.assertEqual(tx["state"], "prepare")
+
+        same = self.store.start_transaction(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            runtime_snapshot_id="runtime-snapshot-1",
+            idempotency_key="event-1-application",
+            mode="live",
+            model_epoch="epoch-test",
+        )
+        self.assertEqual(same["transaction_id"], tx["transaction_id"])
+
+        validated = self.store.set_transaction_state(tx["transaction_id"], "validated")
+        self.assertEqual(validated["state"], "validated")
+        committed = self.store.set_transaction_state(
+            tx["transaction_id"], "committed", post_snapshot_id="future-snapshot-ref"
+        )
+        self.assertEqual(committed["state"], "committed")
+        self.assertTrue(committed["commit_id"].startswith("rel-commit-"))
+
+        with self.assertRaises(ValueError):
+            self.store.set_transaction_state(tx["transaction_id"], "aborted")
+
+    def test_reanalysis_versions_decisions_without_mutating_source(self):
+        event = self.event()
+        d1 = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="response_latency",
+            decision={"class": "unresolved"},
+            confidence=0.5,
+            source_tier="tier3",
+            model_epoch="epoch-test",
+        )
+        d2 = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="response_latency",
+            decision={"class": "immediate_post_view"},
+            confidence=1.0,
+            source_tier="tier1",
+            model_epoch="epoch-test",
+            supersedes_decision_id=d1["decision_id"],
+        )
+        self.assertEqual(d1["version"], 1)
+        self.assertEqual(d2["version"], 2)
+
+        replay = self.store.replay(self.relation_id)
+        accepted = [
+            item for item in replay["decisions"]
+            if item["decision_kind"] == "response_latency"
+        ]
+        self.assertEqual(len(accepted), 1)
+        self.assertEqual(accepted[0]["decision"]["class"], "immediate_post_view")
+        self.assertFalse(replay["reinference"])
+        self.assertFalse(replay["recalibration"])
+        self.assertEqual(len(replay["events"]), 1)
+
+    def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
+        event = self.event()
+        action = self.store.record_action_observation(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            domain="sexual_physical",
+            observed_or_received="observed",
+            actor_person_id="person-els",
+            target_person_id="person-thor",
+            response_occurred=True,
+            response_mode="direct_reply",
+            semantic_valence=0.0,
+            comfort_state="neutral",
+            directedness=0.1,
+            reciprocity_level=2,
+            initiator=False,
+            sustain=True,
+            escalation=False,
+            target_class="third_party",
+            content_intensity=0.95,
+            dyadic_intensity=0.05,
+            trigger_dependency=0.9,
+            confidence=0.9,
+        )
+        self.assertAlmostEqual(action["content_intensity"], 0.95)
+        self.assertAlmostEqual(action["dyadic_intensity"], 0.05)
+        self.assertEqual(action["target_class"], "third_party")
+
+    def test_boundary_authority_is_exclusive_and_versioned(self):
+        event = self.event()
+        with self.assertRaises(ValueError):
+            self.store.set_gate(
+                relation_id=self.relation_id,
+                gate_key="room_sharing",
+                direction="person-els->person-thor",
+                gate_type="contextual_gate",
+                state="closed",
+                consent_required=True,
+                source_event_id=event["event_id"],
+                confidence=1.0,
+                authority="calibration",
+            )
+
+        closed = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key="room_sharing",
+            direction="person-els->person-thor",
+            gate_type="contextual_gate",
+            state="closed",
+            consent_required=True,
+            source_event_id=event["event_id"],
+            confidence=1.0,
+            note="Explicit source-grounded gate.",
+        )
+        reopened = self.store.set_gate(
+            relation_id=self.relation_id,
+            gate_key="room_sharing",
+            direction="person-els->person-thor",
+            gate_type="contextual_gate",
+            state="conditional",
+            consent_required=True,
+            source_event_id=event["event_id"],
+            confidence=0.8,
+            note="Later source supports conditional review.",
+        )
+        self.assertEqual(closed["version"], 1)
+        self.assertFalse(
+            self.store.state(self.relation_id)["active_gates"][0]["gate_id"]
+            == closed["gate_id"]
+        )
+        self.assertEqual(reopened["version"], 2)
+        self.assertTrue(reopened["active"])
+
+    def test_snapshots_preserve_floor_live_uncertainty_and_evidence_hard_fields(self):
+        event = self.event()
+        pre = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="pre_event",
+            as_of_time="2026-09-12T16:00:00+00:00",
+            event_id=event["event_id"],
+            model_epoch="epoch-test",
+            coordinates=[
+                {
+                    "node_key": "R",
+                    "coordinate_key": "openness",
+                    "value": 8,
+                    "live_value": 8,
+                    "floor_value": 6,
+                    "upper_value": 12,
+                    "confidence": 0.7,
+                    "tolerance": 5,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "ratchet_status": "candidate",
+                },
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "formal_selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+            ],
+        )
+        post = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="post_event",
+            as_of_time="2026-09-12T16:02:00+00:00",
+            event_id=event["event_id"],
+            model_epoch="epoch-test",
+            parent_snapshot_id=pre["snapshot_id"],
+            coordinates=[
+                {
+                    "node_key": "R",
+                    "coordinate_key": "openness",
+                    "value": 9,
+                    "live_value": 9,
+                    "floor_value": 6,
+                    "upper_value": 12,
+                    "delta": 1,
+                    "confidence": 0.72,
+                    "tolerance": 5,
+                    "observability": "observed",
+                    "source_type": "derived",
+                    "ratchet_status": "candidate",
+                },
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "formal_selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+            ],
+        )
+        cal = self.store.record_calibration(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            pre_snapshot_id=pre["snapshot_id"],
+            post_snapshot_id=post["snapshot_id"],
+            node_key="R",
+            coordinate_key="openness",
+            before=8,
+            delta=1,
+            after=9,
+            confidence=0.72,
+            rationale="Observed comfortable domain-linked reply.",
+            model_epoch="epoch-test",
+        )
+        self.assertEqual(cal["after"], 9)
+
+        with self.assertRaises(ValueError):
+            self.store.record_calibration(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                pre_snapshot_id=pre["snapshot_id"],
+                post_snapshot_id=post["snapshot_id"],
+                node_key="REL",
+                coordinate_key="formal_selection",
+                before=0,
+                delta=1,
+                after=1,
+                confidence=0.6,
+                rationale="Inferred from ordinary warmth.",
+                model_epoch="epoch-test",
+                hard_evidence=False,
+            )
+
+    def test_forecast_cutoff_prevents_future_evidence_leakage(self):
+        early = self.event("early", available="2026-09-12T16:01:00+00:00")
+        late = self.event("late", available="2026-09-12T18:00:00+00:00")
+        forecast = self.store.create_forecast(
+            relation_id=self.relation_id,
+            evidence_cutoff="2026-09-12T17:00:00+00:00",
+            claims={"relationship_regime": "stable"},
+            falsification={"relationship_regime": "explicit_change"},
+            basis_event_ids=[early["event_id"]],
+            confidence=0.7,
+            model_epoch="epoch-test",
+        )
+        self.assertTrue(forecast["frozen"])
+        self.assertEqual(forecast["status"], "open")
+
+        with self.assertRaises(ValueError):
+            self.store.create_forecast(
+                relation_id=self.relation_id,
+                evidence_cutoff="2026-09-12T17:00:00+00:00",
+                claims={"late": True},
+                falsification={},
+                basis_event_ids=[late["event_id"]],
+                confidence=0.5,
+                model_epoch="epoch-test",
+            )
+
+        offset_late = self.event(
+            "offset-late",
+            available="2026-09-12T16:00:00-05:00",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "evidence unavailable at cutoff",
+        ):
+            self.store.create_forecast(
+                relation_id=self.relation_id,
+                evidence_cutoff="2026-09-12T17:00:00+00:00",
+                claims={"offset_late": True},
+                falsification={},
+                basis_event_ids=[offset_late["event_id"]],
+                confidence=0.5,
+                model_epoch="epoch-test",
+            )
+
+        resolved = self.store.resolve_forecast(
+            forecast["forecast_id"],
+            outcome={"relationship_regime": "stable"},
+            error_score=0.0,
+        )
+        self.assertEqual(resolved["status"], "resolved")
+        self.assertEqual(resolved["error_score"], 0.0)
+
+    def test_actor_telemetry_is_explicitly_non_relational(self):
+        telemetry = self.store.record_actor_telemetry(
+            relation_id=self.relation_id,
+            person_id="person-thor",
+            metric_key="alarm_activation",
+            value=0.7,
+            source_tier="tier2",
+            confidence=1.0,
+            source_kind="self_report",
+            source_ref="self-report-1",
+            observed_at="2026-09-12T16:10:00+00:00",
+        )
+        self.assertFalse(telemetry["relational_state_mutation"])
+
+    def test_eod_close_freezes_snapshot_and_is_idempotent(self):
+        snap = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="eod",
+            as_of_time="2026-09-12T23:59:00-05:00",
+            model_epoch="epoch-test",
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 84,
+                    "live_value": 84,
+                    "floor_value": 80,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                    "source_type": "calibrated",
+                }
+            ],
+        )
+        first = self.store.close_eod(
+            relation_id=self.relation_id,
+            close_date="2026-09-12",
+            snapshot_id=snap["snapshot_id"],
+            source_horizon="2026-09-12T23:00:00-05:00",
+            summary="Center hold.",
+        )
+        second = self.store.close_eod(
+            relation_id=self.relation_id,
+            close_date="2026-09-12",
+            snapshot_id=snap["snapshot_id"],
+            source_horizon="2026-09-12T23:00:00-05:00",
+            summary="Should dedupe.",
+        )
+        self.assertEqual(first["close_id"], second["close_id"])
+        self.assertTrue(self.store.get_snapshot(snap["snapshot_id"])["immutable"])
+
+    def test_r6_separates_behavioral_selection_from_formal_selection_and_enactment(self):
+        r6 = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-20T12:38:00-05:00",
+            measurement_architecture="MSC-MUAC-0.3_R6",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "behavioral_selection",
+                    "value": 4,
+                    "live_value": 4,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                    "source_type": "calibrated",
+                },
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "formal_selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+                {
+                    "node_key": "E",
+                    "coordinate_key": "rel",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+            ],
+        )
+        self.assertEqual(r6["measurement_architecture"], "MSC-MUAC-0.3_R6")
+        coords = {
+            (item["node_key"], item["coordinate_key"]): item
+            for item in r6["coordinates"]
+        }
+        self.assertEqual(coords[("REL", "behavioral_selection")]["value"], 4)
+        self.assertEqual(coords[("REL", "formal_selection")]["value"], 0)
+        self.assertEqual(coords[("E", "rel")]["value"], 0)
+
+        with self.assertRaisesRegex(ValueError, "evidence-hard"):
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-20T12:39:00-05:00",
+                measurement_architecture="MSC-MUAC-0.3_R6",
+                coordinates=[
+                    {
+                        "node_key": "REL",
+                        "coordinate_key": "formal_selection",
+                        "value": 1,
+                        "live_value": 1,
+                        "confidence": 0.8,
+                        "observability": "observed",
+                        "source_type": "calibrated",
+                    }
+                ],
+            )
+
+        explicit = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-20T12:40:00-05:00",
+            measurement_architecture="MSC-MUAC-0.3_R6",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "formal_selection",
+                    "value": 1,
+                    "live_value": 1,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+                {
+                    "node_key": "E",
+                    "coordinate_key": "rel",
+                    "value": 1,
+                    "live_value": 1,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "evidence_hard",
+                },
+            ],
+        )
+        self.assertEqual(explicit["coordinates"][0]["value"], 1)
+
+    def test_r6_and_legacy_measurement_architectures_do_not_reinterpret_each_other(self):
+        legacy = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="eod",
+            as_of_time="2026-09-19T23:59:00-05:00",
+            measurement_architecture="MSC-MUAC-0.2",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "migration_frozen",
+                }
+            ],
+        )
+        legacy_close = self.store.close_eod(
+            relation_id=self.relation_id,
+            close_date="2026-09-19",
+            snapshot_id=legacy["snapshot_id"],
+            source_horizon="2026-09-19T23:00:00-05:00",
+            summary="Frozen legacy head.",
+        )
+        self.assertEqual(
+            legacy_close["measurement_architecture"],
+            "MSC-MUAC-0.2",
+        )
+
+        with self.assertRaisesRegex(ValueError, "not valid"):
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-20T12:38:00-05:00",
+                measurement_architecture="MSC-MUAC-0.2",
+                coordinates=[
+                    {
+                        "node_key": "REL",
+                        "coordinate_key": "behavioral_selection",
+                        "value": 4,
+                        "live_value": 4,
+                        "confidence": 0.8,
+                        "observability": "observed",
+                        "source_type": "calibrated",
+                    }
+                ],
+            )
+
+        with self.assertRaisesRegex(ValueError, "not valid"):
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-20T12:38:00-05:00",
+                measurement_architecture="MSC-MUAC-0.3_R6",
+                coordinates=[
+                    {
+                        "node_key": "REL",
+                        "coordinate_key": "selection",
+                        "value": 1,
+                        "live_value": 1,
+                        "confidence": 0.8,
+                        "observability": "observed",
+                        "source_type": "calibrated",
+                    }
+                ],
+            )
+
+        reread = self.store.get_snapshot(legacy["snapshot_id"])
+        self.assertEqual(reread["measurement_architecture"], "MSC-MUAC-0.2")
+        self.assertEqual(reread["coordinates"][0]["coordinate_key"], "selection")
+
+    def test_measurement_cutover_is_versioned_and_never_rewrites_frozen_history(self):
+        legacy = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="eod",
+            as_of_time="2026-09-19T23:59:00-05:00",
+            measurement_architecture="MSC-MUAC-0.2",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "migration_frozen",
+                }
+            ],
+        )
+        cutover = self.store.register_measurement_cutover(
+            relation_id=self.relation_id,
+            from_architecture="MSC-MUAC-0.2",
+            to_architecture="MSC-MUAC-0.3_R6",
+            effective_at="2026-09-20T12:38:00-05:00",
+            source_horizon="2026-09-20T12:38:00-05:00",
+            reason="Install BehavioralSelection between willingness and formal selection.",
+            source_kind="migration_artifact",
+            source_ref="learning-thor:muac-r6-cutover",
+        )
+        self.assertFalse(cutover["historical_snapshots_rewritten"])
+        repeated = self.store.register_measurement_cutover(
+            relation_id=self.relation_id,
+            from_architecture="MSC-MUAC-0.2",
+            to_architecture="MSC-MUAC-0.3_R6",
+            effective_at="2026-09-20T12:38:00-05:00",
+            source_horizon="2026-09-20T12:38:00-05:00",
+            reason="Same cutover.",
+            source_kind="migration_artifact",
+            source_ref="learning-thor:muac-r6-cutover",
+        )
+        self.assertEqual(repeated["cutover_id"], cutover["cutover_id"])
+        self.assertTrue(repeated["deduplicated"])
+        reread = self.store.get_snapshot(legacy["snapshot_id"])
+        self.assertEqual(reread["measurement_architecture"], "MSC-MUAC-0.2")
+        self.assertEqual(reread["coordinates"][0]["coordinate_key"], "selection")
+
+    def test_formal_and_actor_resolved_enactment_state_are_evidence_hard(self):
+        with self.assertRaisesRegex(ValueError, "evidence-hard source"):
+            self.store.set_formal_state(
+                relation_id=self.relation_id,
+                domain="REL",
+                state_kind="formal_selection",
+                subject_scope="mutual",
+                state_value="ESTABLISHED",
+                evidence_status="EXPLICIT",
+                confidence=1.0,
+            )
+
+        event = self.event("formal")
+        established = self.store.set_formal_state(
+            relation_id=self.relation_id,
+            domain="R",
+            state_kind="enactment",
+            subject_scope="person-thor",
+            state_value="PRESENT",
+            evidence_status="EXPLICIT_SYMBOLIC_ACTION",
+            confidence=1.0,
+            source_event_id=event["event_id"],
+        )
+        not_established = self.store.set_formal_state(
+            relation_id=self.relation_id,
+            domain="R",
+            state_kind="enactment",
+            subject_scope="mutual",
+            state_value="NOT ESTABLISHED",
+            evidence_status="NOT_ESTABLISHED",
+            confidence=1.0,
+        )
+        self.assertEqual(established["state_value"], "PRESENT")
+        self.assertEqual(not_established["state_value"], "NOT ESTABLISHED")
+
+    def test_process_state_can_advance_without_formal_selection(self):
+        first = self.store.set_process_state(
+            relation_id=self.relation_id,
+            state_key="behavioral_partner_selection",
+            state_value="EMERGING / MATERIAL / C2 FRONTIER ACTIVE",
+            observability="observed",
+            confidence=0.75,
+            note="Observable voluntary partner-shaped agency.",
+        )
+        second = self.store.set_process_state(
+            relation_id=self.relation_id,
+            state_key="behavioral_partner_selection",
+            state_value="C2 ADVANCED / REL_BSEL4_INSTALLED",
+            observability="observed",
+            confidence=0.85,
+            note="Later architecture-compatible process state.",
+        )
+        formal = self.store.set_formal_state(
+            relation_id=self.relation_id,
+            domain="REL",
+            state_kind="formal_selection",
+            subject_scope="mutual",
+            state_value="NOT ESTABLISHED",
+            evidence_status="NOT_ESTABLISHED",
+            confidence=1.0,
+        )
+        self.assertEqual(first["version"], 1)
+        self.assertEqual(second["version"], 2)
+        self.assertEqual(formal["state_value"], "NOT ESTABLISHED")
+
+        state = self.store.state(self.relation_id)
+        active_process = {
+            item["state_key"]: item for item in state["process_states"]
+        }
+        self.assertEqual(
+            active_process["behavioral_partner_selection"]["state_value"],
+            "C2 ADVANCED / REL_BSEL4_INSTALLED",
+        )
+        self.assertEqual(len(state["formal_states"]), 1)
+
+    def test_state_exposes_rc7_authority_invariants(self):
+        state = self.store.state(self.relation_id)
+        self.assertEqual(state["architecture"], ARCHITECTURE)
+        self.assertTrue(state["invariants"]["raw_source_immutable"])
+        self.assertTrue(state["invariants"]["boundary_consent_owns_gates"])
+        self.assertTrue(state["invariants"]["calibration_owns_numeric_magnitude"])
+        self.assertFalse(state["invariants"]["dashboard_creates_evidence"])
+        self.assertIn("behavioral_selection", state["coordinate_schema"]["REL"]["coordinates"])
+        self.assertIn("formal_selection", state["coordinate_schema"]["REL"]["coordinates"])
+
+
+if __name__ == "__main__":
+    unittest.main()

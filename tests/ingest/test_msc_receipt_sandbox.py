@@ -133,6 +133,37 @@ class ReceiptSandboxTests(unittest.TestCase):
             sandbox.accept_delivery(item, "knowledge-fabric")
         self.assertEqual(sandbox.list_receipts(), [])
 
+    def test_native_domain_candidate_destinations_are_supported(self):
+        for adapter, domain in (
+            ("financial-candidate-registry", "financial"),
+            ("medical-candidate-registry", "medical"),
+            ("calendar-candidate-registry", "calendar"),
+            ("relational-candidate-registry", "relational"),
+        ):
+            with self.subTest(domain=domain):
+                item = payload(
+                    adapter=adapter,
+                    domain=domain,
+                    route=f"{domain}/candidates/alice",
+                    person="alice",
+                )
+                item["idempotency_key"] = f"msc-ingest:{domain}:candidate"
+                item["promotion"]["artifact_id"] = f"art-{domain}"
+                item["promotion"]["approval"]["decision_id"] = f"dec-{domain}"
+                result = sandbox.accept_delivery(item, adapter)
+                self.assertTrue(result["ok"])
+                self.assertFalse(result["authoritative_write_performed"])
+
+    def test_native_domain_candidate_adapter_rejects_authoritative_route(self):
+        item = payload(
+            adapter="financial-candidate-registry",
+            domain="financial",
+            route="financial/transactions/alice",
+            person="alice",
+        )
+        with self.assertRaisesRegex(ValueError, "candidate routes only"):
+            sandbox.accept_delivery(item, "financial-candidate-registry")
+
     def test_calibration_destination_stays_candidate_only(self):
         item = payload(
             adapter="calibration-candidate-registry",

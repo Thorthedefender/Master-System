@@ -394,10 +394,15 @@ class IngestProjectionStore:
         if system is not None:
             system_item = dict(system)
             system_item["metadata"] = self._loads(system_item.pop("metadata_json"), {})
-        complete = all(
-            item["status"] not in {"failed", "blocked", "pending_content_analysis"}
+        by_destination = {
+            item["destination"]: item["status"]
             for item in projection_rows
-            if item["destination"] in {"evidence", "learning"}
+        }
+        required = {"evidence", "learning", "memory_provenance"}
+        complete = required.issubset(by_destination) and all(
+            by_destination[destination]
+            not in {"failed", "blocked", "pending_content_analysis"}
+            for destination in required
         )
         return {
             "ok": True,
@@ -406,7 +411,8 @@ class IngestProjectionStore:
             "evidence": evidence,
             "projections": projection_rows,
             "system_candidate": system_item,
-            "core_projection_complete": complete and bool(projection_rows),
+            "required_core_destinations": sorted(required),
+            "core_projection_complete": complete,
         }
 
     def state(self, limit: int = 100) -> dict[str, Any]:

@@ -404,10 +404,22 @@ def _learning_register_job(job: dict) -> int:
     return registered
 
 
+def _learning_capture_route(route: str) -> bool:
+    route = str(route or "").rstrip("/") or "/"
+    if route in {"/api/ingest/upload", "/api/ingest/scan"}:
+        return True
+    parts = [part for part in route.split("/") if part]
+    return (
+        len(parts) == 5
+        and parts[:3] == ["api", "ingest", "folder-batches"]
+        and parts[4] == "finalize"
+    )
+
+
 def _capture_ingest_sources_async(route: str, payload: dict) -> None:
     def worker() -> None:
         try:
-            if route == "/api/ingest/upload":
+            if route != "/api/ingest/scan" and _learning_capture_route(route):
                 job = payload.get("job")
                 if isinstance(job, dict):
                     _learning_register_job(job)
@@ -1189,7 +1201,7 @@ class H(cognitive.H):
         self._maybe_notify_proxy_response(status, content_type, raw)
         if self.command == "POST" and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
             route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-            if route in {"/api/ingest/upload", "/api/ingest/scan"}:
+            if _learning_capture_route(route):
                 try:
                     payload = json.loads(raw.decode("utf-8"))
                     if isinstance(payload, dict):

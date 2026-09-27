@@ -1,0 +1,1672 @@
+"""Relational Calibration Node for MSC.
+
+This store generalizes the accepted Learning Thor Growth Engine RC7 invariants
+into a person/dyad-neutral MSC subsystem:
+
+* source evidence is immutable and bitemporal;
+* derived interpretation is versioned separately from source evidence;
+* calibration owns numeric state movement;
+* boundary/consent gates are authority-separated from calibration;
+* replay reuses accepted historical decisions instead of silently reinferring;
+* forecasts are frozen against an evidence cutoff and resolved later;
+* EOD closes are immutable snapshots;
+* actor-internal telemetry is isolated from counterpart relational state.
+
+The store references raw source bytes by provenance; it does not duplicate them.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import sqlite3
+import uuid
+from pathlib import Path
+from typing import Any, Iterable
+
+from services.storage.msc_sqlite import durable_connect
+
+SCHEMA = "MSC-RELATIONAL-CALIBRATION-1.0"
+ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
+
+SOURCE_TIERS = {"tier1", "tier2", "tier3"}
+EVENT_ORIGINS = {
+    "native",
+    "migrated_legacy_source",
+    "migrated_legacy_derivation",
+    "retrospective_reanalysis",
+}
+TX_MODES = {"live", "replay", "reanalysis"}
+TX_STATES = {"prepare", "validated", "committed", "aborted"}
+GATE_TYPES = {"hard_boundary", "contextual_gate", "permission", "preference", "unknown"}
+GATE_STATES = {"open", "closed", "conditional", "satisfied", "unknown"}
+OBSERVABILITY = {"known", "observed", "shadow", "unknown"}
+SNAPSHOT_KINDS = {"baseline", "pre_event", "post_event", "live", "eod", "migration"}
+DECISION_ENGINES = {
+    "evidence",
+    "relationship_state",
+    "action_sensor",
+    "boundary_consent",
+    "temporal",
+    "historian",
+    "context_manual",
+    "actor_state",
+    "calibration",
+    "forecast",
+    "growth_learning",
+    "eod_reconciliation",
+}
+EVIDENCE_HARD_COORDINATES = {
+    "formal_selection",
+    "enactment",
+    "consent",
+    "partner_selection",
+}
+DEFAULT_COORDINATES = {
+    "C": {"label": "Connection", "scale": "0-100"},
+    "F": {"label": "Friendship", "scale": "mixed"},
+    "I": {"label": "Intimacy", "scale": "0-100"},
+    "CP": {"label": "Chosen-person significance", "scale": "0-100"},
+    "Aff": {"label": "Affection", "scale": "0-100"},
+    "R": {
+        "label": "Romance",
+        "scale": "vector",
+        "coordinates": ["traffic", "availability", "openness", "willingness", "selection"],
+    },
+    "S": {
+        "label": "Sexual/physical",
+        "scale": "vector",
+        "coordinates": ["traffic", "availability", "openness", "willingness", "selection"],
+    },
+    "RC": {
+        "label": "Observable output controller",
+        "scale": "0-10-vector",
+        "coordinates": ["cost", "reciprocity", "sustain", "initiation", "escalation"],
+    },
+    "DC": {
+        "label": "Durable dyadic choice",
+        "scale": "0-10-vector",
+        "coordinates": [
+            "traffic", "availability", "openness", "willingness",
+            "behavioral_selection", "formal_selection",
+        ],
+    },
+    "REL": {
+        "label": "Relationship configuration",
+        "scale": "0-10-vector",
+        "coordinates": [
+            "traffic", "availability", "openness", "willingness",
+            "behavioral_selection", "formal_selection",
+        ],
+    },
+    "GI": {
+        "label": "General integration",
+        "scale": "0-10-vector",
+        "coordinates": [
+            "traffic", "availability", "openness", "willingness",
+            "behavioral_selection", "formal_selection",
+        ],
+    },
+    "CH": {
+        "label": "Cohabitation/shared-home configuration",
+        "scale": "0-10-vector",
+        "coordinates": [
+            "traffic", "availability", "openness", "willingness",
+            "behavioral_selection", "formal_selection",
+        ],
+    },
+}
+
+
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _clean(value: Any, limit: int = 1000) -> str:
+    return str(value or "").strip()[:limit]
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _decode(raw: str | None, default: Any) -> Any:
+    if raw is None:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+def _clamp01(value: float) -> float:
+    return max(0.0, min(1.0, float(value)))
+
+
+class RelationalCalibrationStore:
+    def __init__(self, db_path: Path | str):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init()
+
+    def connect(self) -> sqlite3.Connection:
+        return durable_connect(self.db_path)
+
+    def _init(self) -> None:
+        with self.connect() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS relations (
+                    relation_id TEXT PRIMARY KEY,
+                    person_a_id TEXT NOT NULL,
+                    person_b_id TEXT NOT NULL,
+                    label TEXT NOT NULL,
+                    architecture_version TEXT NOT NULL,
+                    model_epoch TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(person_a_id, person_b_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS evidence_events (
+                    ingest_sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    evidence_unit_id TEXT NOT NULL,
+                    episode_id TEXT,
+                    event_origin TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    modality TEXT NOT NULL,
+                    channel TEXT,
+                    actor_person_id TEXT,
+                    target_person_id TEXT,
+                    event_time TEXT NOT NULL,
+                    available_to_engine_at TEXT NOT NULL,
+                    ingested_at TEXT NOT NULL,
+                    concurrent_group TEXT,
+                    causal_parent_ids_json TEXT NOT NULL,
+                    coverage_json TEXT NOT NULL,
+                    source_cursor_json TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    supersedes_event_id TEXT,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(supersedes_event_id) REFERENCES evidence_events(event_id),
+                    UNIQUE(source_kind, source_ref, source_revision_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_event_relation_time
+                    ON evidence_events(relation_id,event_time,ingest_sequence);
+                CREATE INDEX IF NOT EXISTS idx_rel_event_evidence
+                    ON evidence_events(evidence_unit_id,ingest_sequence);
+                CREATE INDEX IF NOT EXISTS idx_rel_event_episode
+                    ON evidence_events(episode_id,event_time);
+
+                CREATE TABLE IF NOT EXISTS runtime_transactions (
+                    transaction_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT,
+                    runtime_snapshot_id TEXT NOT NULL,
+                    model_epoch TEXT NOT NULL,
+                    architecture_version TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    pre_snapshot_id TEXT,
+                    post_snapshot_id TEXT,
+                    commit_id TEXT,
+                    abort_reason TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_tx_relation
+                    ON runtime_transactions(relation_id,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS derived_decisions (
+                    decision_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT,
+                    engine TEXT NOT NULL,
+                    decision_kind TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    decision_json TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    model_epoch TEXT NOT NULL,
+                    accepted INTEGER NOT NULL,
+                    supersedes_decision_id TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(supersedes_decision_id) REFERENCES derived_decisions(decision_id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_rel_decision_version
+                    ON derived_decisions(relation_id,event_id,engine,decision_kind,version);
+                CREATE INDEX IF NOT EXISTS idx_rel_decision_current
+                    ON derived_decisions(relation_id,accepted,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS action_observations (
+                    action_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL,
+                    decision_id TEXT,
+                    actor_person_id TEXT,
+                    target_person_id TEXT,
+                    domain TEXT NOT NULL,
+                    observed_or_received TEXT NOT NULL,
+                    response_occurred INTEGER,
+                    response_mode TEXT,
+                    semantic_valence REAL,
+                    comfort_state TEXT,
+                    directedness REAL,
+                    reciprocity_level INTEGER,
+                    initiator INTEGER,
+                    sustain INTEGER,
+                    reinitiation INTEGER,
+                    escalation INTEGER,
+                    target_class TEXT,
+                    constraint_state TEXT,
+                    gate_effect TEXT,
+                    content_intensity REAL,
+                    dyadic_intensity REAL,
+                    trigger_dependency REAL,
+                    confidence REAL NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(decision_id) REFERENCES derived_decisions(decision_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_action_event
+                    ON action_observations(event_id,created_at);
+                CREATE INDEX IF NOT EXISTS idx_rel_action_domain
+                    ON action_observations(relation_id,domain,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS gates (
+                    gate_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    gate_key TEXT NOT NULL,
+                    direction TEXT NOT NULL,
+                    gate_type TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    consent_required INTEGER NOT NULL,
+                    authority TEXT NOT NULL,
+                    source_event_id TEXT,
+                    source_decision_id TEXT,
+                    confidence REAL NOT NULL,
+                    note TEXT NOT NULL,
+                    active INTEGER NOT NULL,
+                    version INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(source_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(source_decision_id) REFERENCES derived_decisions(decision_id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_rel_gate_version
+                    ON gates(relation_id,gate_key,direction,version);
+                CREATE INDEX IF NOT EXISTS idx_rel_gate_active
+                    ON gates(relation_id,active,gate_key);
+
+                CREATE TABLE IF NOT EXISTS snapshots (
+                    snapshot_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    snapshot_kind TEXT NOT NULL,
+                    as_of_time TEXT NOT NULL,
+                    model_epoch TEXT NOT NULL,
+                    architecture_version TEXT NOT NULL,
+                    parent_snapshot_id TEXT,
+                    event_id TEXT,
+                    immutable INTEGER NOT NULL,
+                    note TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(parent_snapshot_id) REFERENCES snapshots(snapshot_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_snapshot_relation
+                    ON snapshots(relation_id,as_of_time DESC,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS snapshot_coordinates (
+                    snapshot_id TEXT NOT NULL,
+                    node_key TEXT NOT NULL,
+                    coordinate_key TEXT NOT NULL,
+                    value_json TEXT NOT NULL,
+                    live_value REAL,
+                    floor_value REAL,
+                    upper_value REAL,
+                    delta REAL,
+                    velocity REAL,
+                    acceleration REAL,
+                    confidence REAL NOT NULL,
+                    tolerance REAL,
+                    observability TEXT NOT NULL,
+                    source_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    gate_state TEXT,
+                    vapor_proxy REAL,
+                    vapor_tolerance REAL,
+                    floor_confidence REAL,
+                    ratchet_status TEXT,
+                    metadata_json TEXT NOT NULL,
+                    PRIMARY KEY(snapshot_id,node_key,coordinate_key),
+                    FOREIGN KEY(snapshot_id) REFERENCES snapshots(snapshot_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS calibration_decisions (
+                    calibration_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT,
+                    pre_snapshot_id TEXT NOT NULL,
+                    post_snapshot_id TEXT NOT NULL,
+                    node_key TEXT NOT NULL,
+                    coordinate_key TEXT NOT NULL,
+                    before_json TEXT NOT NULL,
+                    delta_json TEXT NOT NULL,
+                    after_json TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    rationale TEXT NOT NULL,
+                    hard_evidence INTEGER NOT NULL,
+                    model_epoch TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(pre_snapshot_id) REFERENCES snapshots(snapshot_id),
+                    FOREIGN KEY(post_snapshot_id) REFERENCES snapshots(snapshot_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_calibration_event
+                    ON calibration_decisions(event_id,created_at);
+
+                CREATE TABLE IF NOT EXISTS context_records (
+                    context_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    context_key TEXT NOT NULL,
+                    value_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_context_key
+                    ON context_records(relation_id,context_key,status,updated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS actor_telemetry (
+                    telemetry_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    person_id TEXT NOT NULL,
+                    metric_key TEXT NOT NULL,
+                    value_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_actor_telemetry
+                    ON actor_telemetry(relation_id,person_id,metric_key,observed_at DESC);
+
+                CREATE TABLE IF NOT EXISTS forecasts (
+                    forecast_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    evidence_cutoff TEXT NOT NULL,
+                    model_epoch TEXT NOT NULL,
+                    architecture_version TEXT NOT NULL,
+                    claims_json TEXT NOT NULL,
+                    falsification_json TEXT NOT NULL,
+                    basis_event_ids_json TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    status TEXT NOT NULL,
+                    frozen INTEGER NOT NULL,
+                    outcome_json TEXT,
+                    error_score REAL,
+                    resolved_at TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_forecast_state
+                    ON forecasts(relation_id,status,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS exposure_log (
+                    exposure_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    output_kind TEXT NOT NULL,
+                    output_ref TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    generated_at TEXT NOT NULL,
+                    displayed_at TEXT,
+                    acknowledged_at TEXT,
+                    behaviorally_linked_at TEXT,
+                    metadata_json TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_exposure
+                    ON exposure_log(relation_id,generated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS eod_closes (
+                    close_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    close_date TEXT NOT NULL,
+                    snapshot_id TEXT NOT NULL,
+                    prior_close_id TEXT,
+                    source_horizon TEXT NOT NULL,
+                    architecture_version TEXT NOT NULL,
+                    summary TEXT NOT NULL,
+                    frozen INTEGER NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(snapshot_id) REFERENCES snapshots(snapshot_id),
+                    FOREIGN KEY(prior_close_id) REFERENCES eod_closes(close_id),
+                    UNIQUE(relation_id,close_date)
+                );
+
+                CREATE TABLE IF NOT EXISTS audit_log (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT,
+                    event_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_audit_relation
+                    ON audit_log(relation_id,seq DESC);
+                """
+            )
+
+    def _audit(
+        self,
+        c: sqlite3.Connection,
+        relation_id: str | None,
+        event_type: str,
+        entity_type: str,
+        entity_id: str,
+        *,
+        actor: str,
+        payload: dict[str, Any] | None = None,
+    ) -> None:
+        c.execute(
+            """
+            INSERT INTO audit_log(
+                audit_id,relation_id,event_type,entity_type,entity_id,
+                actor,payload_json,created_at
+            ) VALUES(?,?,?,?,?,?,?,?)
+            """,
+            (
+                "rel-audit-" + uuid.uuid4().hex,
+                relation_id,
+                event_type,
+                entity_type,
+                entity_id,
+                _clean(actor or "system", 200),
+                _json(payload or {}),
+                now(),
+            ),
+        )
+
+    def create_relation(
+        self,
+        *,
+        person_a_id: str,
+        person_b_id: str,
+        label: str = "",
+        architecture_version: str = ARCHITECTURE,
+        model_epoch: str = "epoch-1",
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        a = _clean(person_a_id, 300)
+        b = _clean(person_b_id, 300)
+        if not a or not b or a == b:
+            raise ValueError("person_a_id and person_b_id must be different")
+        left, right = sorted((a, b))
+        ts = now()
+        with self.connect() as c:
+            existing = c.execute(
+                "SELECT * FROM relations WHERE person_a_id=? AND person_b_id=?",
+                (left, right),
+            ).fetchone()
+            if existing is not None:
+                return self._relation(existing)
+            relation_id = "rel-" + uuid.uuid4().hex
+            c.execute(
+                "INSERT INTO relations VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (
+                    relation_id, left, right,
+                    _clean(label or f"{left} ↔ {right}", 500),
+                    _clean(architecture_version, 200) or ARCHITECTURE,
+                    _clean(model_epoch, 200) or "epoch-1",
+                    "active",
+                    _json(metadata or {}),
+                    ts, ts,
+                ),
+            )
+            self._audit(
+                c, relation_id, "RELATION_CREATED", "relation", relation_id,
+                actor=actor, payload={"person_a_id": left, "person_b_id": right},
+            )
+            row = c.execute(
+                "SELECT * FROM relations WHERE relation_id=?", (relation_id,)
+            ).fetchone()
+        return self._relation(row)
+
+    @staticmethod
+    def _relation(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        return item
+
+    def get_relation(self, relation_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM relations WHERE relation_id=?", (relation_id,)
+            ).fetchone()
+        if row is None:
+            raise KeyError(relation_id)
+        return self._relation(row)
+
+    def list_relations(self, limit: int = 100) -> list[dict[str, Any]]:
+        with self.connect() as c:
+            rows = c.execute(
+                "SELECT * FROM relations ORDER BY updated_at DESC LIMIT ?",
+                (max(1, min(500, int(limit))),),
+            ).fetchall()
+        return [self._relation(row) for row in rows]
+
+    def record_event(
+        self,
+        *,
+        relation_id: str,
+        source_kind: str,
+        source_ref: str,
+        source_revision_id: str,
+        evidence_unit_id: str,
+        event_time: str,
+        available_to_engine_at: str,
+        source_tier: str,
+        modality: str,
+        summary: str,
+        event_origin: str = "native",
+        episode_id: str | None = None,
+        channel: str | None = None,
+        actor_person_id: str | None = None,
+        target_person_id: str | None = None,
+        concurrent_group: str | None = None,
+        causal_parent_ids: Iterable[str] = (),
+        coverage: dict[str, Any] | None = None,
+        source_cursor: dict[str, Any] | None = None,
+        metadata: dict[str, Any] | None = None,
+        supersedes_event_id: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        source_kind = _clean(source_kind, 120).lower()
+        source_ref = _clean(source_ref, 1600)
+        source_revision_id = _clean(source_revision_id, 500)
+        evidence_unit_id = _clean(evidence_unit_id, 500)
+        event_time = _clean(event_time, 120)
+        available = _clean(available_to_engine_at, 120)
+        tier = _clean(source_tier, 20).lower()
+        origin = _clean(event_origin, 80).lower()
+        modality = _clean(modality, 100).lower()
+        if not all((relation_id, source_kind, source_ref, source_revision_id,
+                    evidence_unit_id, event_time, available, modality)):
+            raise ValueError("required event identity/time fields are missing")
+        if tier not in SOURCE_TIERS:
+            raise ValueError("unsupported source_tier")
+        if origin not in EVENT_ORIGINS:
+            raise ValueError("unsupported event_origin")
+        ts = now()
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?", (relation_id,)
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            existing = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE source_kind=? AND source_ref=? AND source_revision_id=?
+                """,
+                (source_kind, source_ref, source_revision_id),
+            ).fetchone()
+            if existing is not None:
+                return self._event(existing, deduplicated=True)
+            if supersedes_event_id:
+                prior = c.execute(
+                    "SELECT relation_id FROM evidence_events WHERE event_id=?",
+                    (supersedes_event_id,),
+                ).fetchone()
+                if prior is None:
+                    raise KeyError(supersedes_event_id)
+                if prior["relation_id"] != relation_id:
+                    raise ValueError("superseded event belongs to another relation")
+            event_id = "rel-event-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO evidence_events(
+                    event_id,relation_id,source_kind,source_ref,source_revision_id,
+                    evidence_unit_id,episode_id,event_origin,source_tier,modality,
+                    channel,actor_person_id,target_person_id,event_time,
+                    available_to_engine_at,ingested_at,concurrent_group,
+                    causal_parent_ids_json,coverage_json,source_cursor_json,
+                    summary,metadata_json,supersedes_event_id
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event_id, relation_id, source_kind, source_ref,
+                    source_revision_id, evidence_unit_id,
+                    _clean(episode_id, 500) or None, origin, tier, modality,
+                    _clean(channel, 300) or None,
+                    _clean(actor_person_id, 300) or None,
+                    _clean(target_person_id, 300) or None,
+                    event_time, available, ts,
+                    _clean(concurrent_group, 300) or None,
+                    _json([_clean(x, 300) for x in causal_parent_ids if _clean(x, 300)]),
+                    _json(coverage or {}),
+                    _json(source_cursor or {}),
+                    _clean(summary, 8000),
+                    _json(metadata or {}),
+                    _clean(supersedes_event_id, 300) or None,
+                ),
+            )
+            self._audit(
+                c, relation_id, "EVIDENCE_RECORDED", "evidence_event", event_id,
+                actor=actor,
+                payload={
+                    "source_kind": source_kind,
+                    "source_ref": source_ref,
+                    "source_revision_id": source_revision_id,
+                    "evidence_unit_id": evidence_unit_id,
+                    "source_tier": tier,
+                    "event_time": event_time,
+                    "available_to_engine_at": available,
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM evidence_events WHERE event_id=?", (event_id,)
+            ).fetchone()
+        return self._event(row, deduplicated=False)
+
+    @staticmethod
+    def _event(row: sqlite3.Row, *, deduplicated: bool = False) -> dict[str, Any]:
+        item = dict(row)
+        item["causal_parent_ids"] = _decode(item.pop("causal_parent_ids_json"), [])
+        item["coverage"] = _decode(item.pop("coverage_json"), {})
+        item["source_cursor"] = _decode(item.pop("source_cursor_json"), {})
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["deduplicated"] = deduplicated
+        return item
+
+    def start_transaction(
+        self,
+        *,
+        relation_id: str,
+        runtime_snapshot_id: str,
+        idempotency_key: str,
+        event_id: str | None = None,
+        mode: str = "live",
+        model_epoch: str = "epoch-1",
+        architecture_version: str = ARCHITECTURE,
+        pre_snapshot_id: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        mode = _clean(mode, 40).lower()
+        if mode not in TX_MODES:
+            raise ValueError("unsupported transaction mode")
+        key = _clean(idempotency_key, 500)
+        if not key:
+            raise ValueError("idempotency_key is required")
+        ts = now()
+        with self.connect() as c:
+            existing = c.execute(
+                "SELECT * FROM runtime_transactions WHERE idempotency_key=?", (key,)
+            ).fetchone()
+            if existing is not None:
+                return dict(existing)
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?", (relation_id,)
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            if event_id and c.execute(
+                "SELECT 1 FROM evidence_events WHERE event_id=? AND relation_id=?",
+                (event_id, relation_id),
+            ).fetchone() is None:
+                raise KeyError(event_id)
+            tx_id = "rel-tx-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO runtime_transactions VALUES(
+                    ?,?,?,?,?,?,'prepare',?,?,NULL,NULL,NULL,?,?
+                )
+                """,
+                (
+                    tx_id, relation_id, event_id,
+                    _clean(runtime_snapshot_id, 500),
+                    _clean(model_epoch, 200) or "epoch-1",
+                    _clean(architecture_version, 200) or ARCHITECTURE,
+                    key, _clean(pre_snapshot_id, 300) or None, ts, ts,
+                ),
+            )
+            self._audit(
+                c, relation_id, "TRANSACTION_PREPARED", "transaction", tx_id,
+                actor=actor, payload={"mode": mode, "event_id": event_id},
+            )
+            c.execute(
+                "UPDATE runtime_transactions SET mode=? WHERE transaction_id=?",
+                (mode, tx_id),
+            )
+            row = c.execute(
+                "SELECT * FROM runtime_transactions WHERE transaction_id=?", (tx_id,)
+            ).fetchone()
+        return dict(row)
+
+    def set_transaction_state(
+        self,
+        transaction_id: str,
+        state: str,
+        *,
+        post_snapshot_id: str | None = None,
+        abort_reason: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        state = _clean(state, 40).lower()
+        if state not in TX_STATES:
+            raise ValueError("unsupported transaction state")
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM runtime_transactions WHERE transaction_id=?",
+                (transaction_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(transaction_id)
+            current = str(row["state"])
+            allowed = {
+                "prepare": {"validated", "aborted"},
+                "validated": {"committed", "aborted"},
+                "committed": set(),
+                "aborted": set(),
+            }
+            if state != current and state not in allowed.get(current, set()):
+                raise ValueError(f"invalid transaction transition {current}->{state}")
+            commit_id = row["commit_id"]
+            if state == "committed" and not commit_id:
+                commit_id = "rel-commit-" + uuid.uuid4().hex
+            ts = now()
+            c.execute(
+                """
+                UPDATE runtime_transactions
+                SET state=?,post_snapshot_id=?,commit_id=?,abort_reason=?,updated_at=?
+                WHERE transaction_id=?
+                """,
+                (
+                    state,
+                    _clean(post_snapshot_id, 300) or row["post_snapshot_id"],
+                    commit_id,
+                    _clean(abort_reason, 3000) if state == "aborted" else "",
+                    ts,
+                    transaction_id,
+                ),
+            )
+            self._audit(
+                c, row["relation_id"], f"TRANSACTION_{state.upper()}",
+                "transaction", transaction_id, actor=actor,
+                payload={"commit_id": commit_id, "post_snapshot_id": post_snapshot_id},
+            )
+            updated = c.execute(
+                "SELECT * FROM runtime_transactions WHERE transaction_id=?",
+                (transaction_id,),
+            ).fetchone()
+        return dict(updated)
+
+    def record_decision(
+        self,
+        *,
+        relation_id: str,
+        engine: str,
+        decision_kind: str,
+        decision: Any,
+        confidence: float,
+        source_tier: str,
+        model_epoch: str,
+        event_id: str | None = None,
+        accepted: bool = True,
+        supersedes_decision_id: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        engine = _clean(engine, 80).lower()
+        tier = _clean(source_tier, 20).lower()
+        if engine not in DECISION_ENGINES:
+            raise ValueError("unsupported decision engine")
+        if tier not in SOURCE_TIERS:
+            raise ValueError("unsupported source_tier")
+        confidence = _clamp01(confidence)
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?", (relation_id,)
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            if event_id and c.execute(
+                "SELECT 1 FROM evidence_events WHERE event_id=? AND relation_id=?",
+                (event_id, relation_id),
+            ).fetchone() is None:
+                raise KeyError(event_id)
+            version_row = c.execute(
+                """
+                SELECT MAX(version) v FROM derived_decisions
+                WHERE relation_id=? AND event_id IS ? AND engine=? AND decision_kind=?
+                """,
+                (relation_id, event_id, engine, _clean(decision_kind, 200)),
+            ).fetchone()
+            version = int(version_row["v"] or 0) + 1
+            if supersedes_decision_id:
+                prior = c.execute(
+                    "SELECT relation_id FROM derived_decisions WHERE decision_id=?",
+                    (supersedes_decision_id,),
+                ).fetchone()
+                if prior is None:
+                    raise KeyError(supersedes_decision_id)
+                if prior["relation_id"] != relation_id:
+                    raise ValueError("superseded decision belongs to another relation")
+                c.execute(
+                    "UPDATE derived_decisions SET accepted=0 WHERE decision_id=?",
+                    (supersedes_decision_id,),
+                )
+            decision_id = "rel-decision-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO derived_decisions VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    decision_id, relation_id, event_id, engine,
+                    _clean(decision_kind, 200), version, _json(decision),
+                    confidence, tier, _clean(model_epoch, 200) or "epoch-1",
+                    1 if accepted else 0,
+                    _clean(supersedes_decision_id, 300) or None,
+                    now(),
+                ),
+            )
+            self._audit(
+                c, relation_id, "DERIVED_DECISION_RECORDED",
+                "derived_decision", decision_id, actor=actor,
+                payload={
+                    "engine": engine,
+                    "decision_kind": decision_kind,
+                    "version": version,
+                    "accepted": bool(accepted),
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM derived_decisions WHERE decision_id=?", (decision_id,)
+            ).fetchone()
+        return self._decision(row)
+
+    @staticmethod
+    def _decision(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["decision"] = _decode(item.pop("decision_json"), {})
+        item["accepted"] = bool(item["accepted"])
+        return item
+
+    def record_action_observation(
+        self,
+        *,
+        relation_id: str,
+        event_id: str,
+        domain: str,
+        observed_or_received: str,
+        confidence: float,
+        decision_id: str | None = None,
+        actor_person_id: str | None = None,
+        target_person_id: str | None = None,
+        response_occurred: bool | None = None,
+        response_mode: str | None = None,
+        semantic_valence: float | None = None,
+        comfort_state: str | None = None,
+        directedness: float | None = None,
+        reciprocity_level: int | None = None,
+        initiator: bool | None = None,
+        sustain: bool | None = None,
+        reinitiation: bool | None = None,
+        escalation: bool | None = None,
+        target_class: str | None = None,
+        constraint_state: str | None = None,
+        gate_effect: str | None = None,
+        content_intensity: float | None = None,
+        dyadic_intensity: float | None = None,
+        trigger_dependency: float | None = None,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        confidence = _clamp01(confidence)
+        if reciprocity_level is not None and not 0 <= int(reciprocity_level) <= 5:
+            raise ValueError("reciprocity_level must be 0..5")
+        for name, value in (
+            ("directedness", directedness),
+            ("content_intensity", content_intensity),
+            ("dyadic_intensity", dyadic_intensity),
+            ("trigger_dependency", trigger_dependency),
+        ):
+            if value is not None and not 0 <= float(value) <= 1:
+                raise ValueError(f"{name} must be 0..1")
+        if semantic_valence is not None and not -1 <= float(semantic_valence) <= 1:
+            raise ValueError("semantic_valence must be -1..1")
+        with self.connect() as c:
+            event = c.execute(
+                "SELECT relation_id FROM evidence_events WHERE event_id=?", (event_id,)
+            ).fetchone()
+            if event is None or event["relation_id"] != relation_id:
+                raise KeyError(event_id)
+            action_id = "rel-action-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO action_observations VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    action_id, relation_id, event_id,
+                    _clean(decision_id, 300) or None,
+                    _clean(actor_person_id, 300) or None,
+                    _clean(target_person_id, 300) or None,
+                    _clean(domain, 100).lower(),
+                    _clean(observed_or_received, 100).lower(),
+                    None if response_occurred is None else int(bool(response_occurred)),
+                    _clean(response_mode, 100) or None,
+                    None if semantic_valence is None else float(semantic_valence),
+                    _clean(comfort_state, 100) or None,
+                    None if directedness is None else float(directedness),
+                    None if reciprocity_level is None else int(reciprocity_level),
+                    None if initiator is None else int(bool(initiator)),
+                    None if sustain is None else int(bool(sustain)),
+                    None if reinitiation is None else int(bool(reinitiation)),
+                    None if escalation is None else int(bool(escalation)),
+                    _clean(target_class, 160) or None,
+                    _clean(constraint_state, 300) or None,
+                    _clean(gate_effect, 300) or None,
+                    None if content_intensity is None else float(content_intensity),
+                    None if dyadic_intensity is None else float(dyadic_intensity),
+                    None if trigger_dependency is None else float(trigger_dependency),
+                    confidence,
+                    _json(metadata or {}),
+                    now(),
+                ),
+            )
+            self._audit(
+                c, relation_id, "ACTION_OBSERVED", "action", action_id,
+                actor=actor, payload={"event_id": event_id, "domain": domain},
+            )
+            row = c.execute(
+                "SELECT * FROM action_observations WHERE action_id=?", (action_id,)
+            ).fetchone()
+        return self._action(row)
+
+    @staticmethod
+    def _action(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        for key in ("response_occurred", "initiator", "sustain", "reinitiation", "escalation"):
+            if item[key] is not None:
+                item[key] = bool(item[key])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        return item
+
+    def set_gate(
+        self,
+        *,
+        relation_id: str,
+        gate_key: str,
+        direction: str,
+        gate_type: str,
+        state: str,
+        consent_required: bool,
+        source_event_id: str | None,
+        confidence: float,
+        note: str = "",
+        source_decision_id: str | None = None,
+        authority: str = "boundary_consent",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        gate_type = _clean(gate_type, 80).lower()
+        state = _clean(state, 80).lower()
+        authority = _clean(authority, 80).lower()
+        if gate_type not in GATE_TYPES:
+            raise ValueError("unsupported gate_type")
+        if state not in GATE_STATES:
+            raise ValueError("unsupported gate state")
+        if authority != "boundary_consent":
+            raise ValueError("only boundary_consent authority may mutate gates")
+        confidence = _clamp01(confidence)
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?", (relation_id,)
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            current = c.execute(
+                """
+                SELECT * FROM gates
+                WHERE relation_id=? AND gate_key=? AND direction=? AND active=1
+                ORDER BY version DESC LIMIT 1
+                """,
+                (relation_id, _clean(gate_key, 200), _clean(direction, 200)),
+            ).fetchone()
+            version = int(current["version"]) + 1 if current else 1
+            if current:
+                c.execute("UPDATE gates SET active=0 WHERE gate_id=?", (current["gate_id"],))
+            gate_id = "rel-gate-" + uuid.uuid4().hex
+            ts = now()
+            c.execute(
+                """
+                INSERT INTO gates VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    gate_id, relation_id, _clean(gate_key, 200),
+                    _clean(direction, 200), gate_type, state,
+                    int(bool(consent_required)), authority,
+                    _clean(source_event_id, 300) or None,
+                    _clean(source_decision_id, 300) or None,
+                    confidence, _clean(note, 8000), 1, version, ts, ts,
+                ),
+            )
+            self._audit(
+                c, relation_id, "GATE_VERSIONED", "gate", gate_id,
+                actor=actor,
+                payload={"gate_key": gate_key, "state": state, "version": version},
+            )
+            row = c.execute("SELECT * FROM gates WHERE gate_id=?", (gate_id,)).fetchone()
+        return self._gate(row)
+
+    @staticmethod
+    def _gate(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["consent_required"] = bool(item["consent_required"])
+        item["active"] = bool(item["active"])
+        return item
+
+    def create_snapshot(
+        self,
+        *,
+        relation_id: str,
+        snapshot_kind: str,
+        as_of_time: str,
+        coordinates: Iterable[dict[str, Any]],
+        model_epoch: str = "epoch-1",
+        architecture_version: str = ARCHITECTURE,
+        parent_snapshot_id: str | None = None,
+        event_id: str | None = None,
+        immutable: bool = False,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        kind = _clean(snapshot_kind, 40).lower()
+        if kind not in SNAPSHOT_KINDS:
+            raise ValueError("unsupported snapshot_kind")
+        snapshot_id = "rel-snapshot-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?", (relation_id,)
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            c.execute(
+                """
+                INSERT INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    snapshot_id, relation_id, kind, _clean(as_of_time, 120),
+                    _clean(model_epoch, 200) or "epoch-1",
+                    _clean(architecture_version, 200) or ARCHITECTURE,
+                    _clean(parent_snapshot_id, 300) or None,
+                    _clean(event_id, 300) or None,
+                    int(bool(immutable)), _clean(note, 4000), ts,
+                ),
+            )
+            count = 0
+            for raw in coordinates:
+                if not isinstance(raw, dict):
+                    continue
+                node = _clean(raw.get("node_key"), 100)
+                coordinate = _clean(raw.get("coordinate_key") or "value", 100)
+                if not node or not coordinate:
+                    raise ValueError("node_key and coordinate_key are required")
+                observability = _clean(raw.get("observability") or "observed", 40).lower()
+                if observability not in OBSERVABILITY:
+                    raise ValueError("unsupported observability")
+                confidence = _clamp01(raw.get("confidence", 0.5))
+                c.execute(
+                    """
+                    INSERT INTO snapshot_coordinates VALUES(
+                        ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                    )
+                    """,
+                    (
+                        snapshot_id, node, coordinate,
+                        _json(raw.get("value")),
+                        raw.get("live_value"),
+                        raw.get("floor_value"),
+                        raw.get("upper_value"),
+                        raw.get("delta"),
+                        raw.get("velocity"),
+                        raw.get("acceleration"),
+                        confidence,
+                        raw.get("tolerance"),
+                        observability,
+                        _clean(raw.get("source_type") or "derived", 100),
+                        _clean(raw.get("status") or "active", 100),
+                        _clean(raw.get("gate_state"), 100) or None,
+                        raw.get("vapor_proxy"),
+                        raw.get("vapor_tolerance"),
+                        raw.get("floor_confidence"),
+                        _clean(raw.get("ratchet_status"), 120) or None,
+                        _json(raw.get("metadata") or {}),
+                    ),
+                )
+                count += 1
+            self._audit(
+                c, relation_id, "SNAPSHOT_CREATED", "snapshot", snapshot_id,
+                actor=actor, payload={"kind": kind, "coordinates": count, "immutable": bool(immutable)},
+            )
+        return self.get_snapshot(snapshot_id)
+
+    def get_snapshot(self, snapshot_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM snapshots WHERE snapshot_id=?", (snapshot_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(snapshot_id)
+            coords = c.execute(
+                """
+                SELECT * FROM snapshot_coordinates
+                WHERE snapshot_id=? ORDER BY node_key,coordinate_key
+                """,
+                (snapshot_id,),
+            ).fetchall()
+        item = dict(row)
+        item["immutable"] = bool(item["immutable"])
+        item["coordinates"] = []
+        for coord in coords:
+            value = dict(coord)
+            value["value"] = _decode(value.pop("value_json"), None)
+            value["metadata"] = _decode(value.pop("metadata_json"), {})
+            item["coordinates"].append(value)
+        return item
+
+    def record_calibration(
+        self,
+        *,
+        relation_id: str,
+        pre_snapshot_id: str,
+        post_snapshot_id: str,
+        node_key: str,
+        coordinate_key: str,
+        before: Any,
+        delta: Any,
+        after: Any,
+        confidence: float,
+        rationale: str,
+        model_epoch: str,
+        event_id: str | None = None,
+        hard_evidence: bool = False,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        coord = _clean(coordinate_key, 100).lower()
+        if coord in EVIDENCE_HARD_COORDINATES and not hard_evidence:
+            raise ValueError(f"{coord} requires hard_evidence=True")
+        confidence = _clamp01(confidence)
+        calibration_id = "rel-cal-" + uuid.uuid4().hex
+        with self.connect() as c:
+            snapshots = c.execute(
+                """
+                SELECT snapshot_id,relation_id FROM snapshots
+                WHERE snapshot_id IN (?,?)
+                """,
+                (pre_snapshot_id, post_snapshot_id),
+            ).fetchall()
+            if len(snapshots) != 2 or any(row["relation_id"] != relation_id for row in snapshots):
+                raise ValueError("calibration snapshots must exist in the relation")
+            c.execute(
+                """
+                INSERT INTO calibration_decisions VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                )
+                """,
+                (
+                    calibration_id, relation_id, _clean(event_id, 300) or None,
+                    pre_snapshot_id, post_snapshot_id,
+                    _clean(node_key, 100), _clean(coordinate_key, 100),
+                    _json(before), _json(delta), _json(after),
+                    confidence, _clean(rationale, 8000),
+                    int(bool(hard_evidence)), _clean(model_epoch, 200) or "epoch-1",
+                    now(),
+                ),
+            )
+            self._audit(
+                c, relation_id, "CALIBRATION_RECORDED", "calibration",
+                calibration_id, actor=actor,
+                payload={"node_key": node_key, "coordinate_key": coordinate_key},
+            )
+            row = c.execute(
+                "SELECT * FROM calibration_decisions WHERE calibration_id=?",
+                (calibration_id,),
+            ).fetchone()
+        item = dict(row)
+        for key in ("before_json", "delta_json", "after_json"):
+            item[key[:-5]] = _decode(item.pop(key), None)
+        item["hard_evidence"] = bool(item["hard_evidence"])
+        return item
+
+    def add_context(
+        self,
+        *,
+        relation_id: str,
+        context_key: str,
+        value: Any,
+        source_tier: str,
+        confidence: float,
+        source_kind: str,
+        source_ref: str,
+        status: str = "active",
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        tier = _clean(source_tier, 20).lower()
+        if tier not in SOURCE_TIERS:
+            raise ValueError("unsupported source_tier")
+        context_id = "rel-context-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            c.execute(
+                "INSERT INTO context_records VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    context_id, relation_id, _clean(context_key, 200),
+                    _json(value), tier, _clamp01(confidence),
+                    _clean(source_kind, 120).lower(), _clean(source_ref, 1200),
+                    _clean(status, 40).lower() or "active", ts, ts,
+                ),
+            )
+            self._audit(
+                c, relation_id, "CONTEXT_RECORDED", "context", context_id,
+                actor=actor, payload={"context_key": context_key, "source_tier": tier},
+            )
+            row = c.execute(
+                "SELECT * FROM context_records WHERE context_id=?", (context_id,)
+            ).fetchone()
+        item = dict(row)
+        item["value"] = _decode(item.pop("value_json"), None)
+        return item
+
+    def record_actor_telemetry(
+        self,
+        *,
+        relation_id: str,
+        person_id: str,
+        metric_key: str,
+        value: Any,
+        source_tier: str,
+        confidence: float,
+        source_kind: str,
+        source_ref: str,
+        observed_at: str,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        tier = _clean(source_tier, 20).lower()
+        if tier not in SOURCE_TIERS:
+            raise ValueError("unsupported source_tier")
+        telemetry_id = "rel-telemetry-" + uuid.uuid4().hex
+        with self.connect() as c:
+            c.execute(
+                "INSERT INTO actor_telemetry VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    telemetry_id, relation_id, _clean(person_id, 300),
+                    _clean(metric_key, 200), _json(value), tier,
+                    _clamp01(confidence), _clean(source_kind, 120).lower(),
+                    _clean(source_ref, 1200), _clean(observed_at, 120), now(),
+                ),
+            )
+            self._audit(
+                c, relation_id, "ACTOR_TELEMETRY_RECORDED",
+                "actor_telemetry", telemetry_id, actor=actor,
+                payload={"person_id": person_id, "metric_key": metric_key},
+            )
+            row = c.execute(
+                "SELECT * FROM actor_telemetry WHERE telemetry_id=?", (telemetry_id,)
+            ).fetchone()
+        item = dict(row)
+        item["value"] = _decode(item.pop("value_json"), None)
+        item["relational_state_mutation"] = False
+        return item
+
+    def create_forecast(
+        self,
+        *,
+        relation_id: str,
+        evidence_cutoff: str,
+        claims: Any,
+        falsification: Any,
+        basis_event_ids: Iterable[str],
+        confidence: float,
+        model_epoch: str = "epoch-1",
+        architecture_version: str = ARCHITECTURE,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        ids = [_clean(x, 300) for x in basis_event_ids if _clean(x, 300)]
+        cutoff = _clean(evidence_cutoff, 120)
+        with self.connect() as c:
+            if ids:
+                placeholders = ",".join("?" for _ in ids)
+                rows = c.execute(
+                    f"""
+                    SELECT event_id,available_to_engine_at FROM evidence_events
+                    WHERE relation_id=? AND event_id IN ({placeholders})
+                    """,
+                    (relation_id, *ids),
+                ).fetchall()
+                if len(rows) != len(set(ids)):
+                    raise ValueError("forecast basis contains unknown event")
+                late = [
+                    row["event_id"] for row in rows
+                    if str(row["available_to_engine_at"]) > cutoff
+                ]
+                if late:
+                    raise ValueError("forecast basis includes evidence unavailable at cutoff")
+            forecast_id = "rel-forecast-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO forecasts VALUES(
+                    ?,?,?,?,?,?,?,?,?,?,'open',1,NULL,NULL,NULL,?
+                )
+                """,
+                (
+                    forecast_id, relation_id, cutoff,
+                    _clean(model_epoch, 200) or "epoch-1",
+                    _clean(architecture_version, 200) or ARCHITECTURE,
+                    _json(claims), _json(falsification), _json(ids),
+                    _clamp01(confidence), now(),
+                ),
+            )
+            self._audit(
+                c, relation_id, "FORECAST_FROZEN", "forecast", forecast_id,
+                actor=actor, payload={"evidence_cutoff": cutoff, "basis_events": ids},
+            )
+            row = c.execute("SELECT * FROM forecasts WHERE forecast_id=?", (forecast_id,)).fetchone()
+        return self._forecast(row)
+
+    @staticmethod
+    def _forecast(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        for key in ("claims_json", "falsification_json", "basis_event_ids_json", "outcome_json"):
+            if key in item:
+                out_key = key[:-5]
+                item[out_key] = _decode(item.pop(key), None if out_key == "outcome" else [])
+        item["frozen"] = bool(item["frozen"])
+        return item
+
+    def resolve_forecast(
+        self,
+        forecast_id: str,
+        *,
+        outcome: Any,
+        error_score: float,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        error = _clamp01(error_score)
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM forecasts WHERE forecast_id=?", (forecast_id,)
+            ).fetchone()
+            if row is None:
+                raise KeyError(forecast_id)
+            if row["status"] == "resolved":
+                return self._forecast(row)
+            ts = now()
+            c.execute(
+                """
+                UPDATE forecasts SET status='resolved',outcome_json=?,
+                    error_score=?,resolved_at=? WHERE forecast_id=?
+                """,
+                (_json(outcome), error, ts, forecast_id),
+            )
+            self._audit(
+                c, row["relation_id"], "FORECAST_RESOLVED", "forecast", forecast_id,
+                actor=actor, payload={"error_score": error},
+            )
+            updated = c.execute(
+                "SELECT * FROM forecasts WHERE forecast_id=?", (forecast_id,)
+            ).fetchone()
+        return self._forecast(updated)
+
+    def record_exposure(
+        self,
+        *,
+        relation_id: str,
+        output_kind: str,
+        output_ref: str,
+        state: str,
+        generated_at: str,
+        displayed_at: str | None = None,
+        acknowledged_at: str | None = None,
+        behaviorally_linked_at: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        exposure_id = "rel-exposure-" + uuid.uuid4().hex
+        with self.connect() as c:
+            c.execute(
+                "INSERT INTO exposure_log VALUES(?,?,?,?,?,?,?,?,?)",
+                (
+                    exposure_id, relation_id, _clean(output_kind, 120),
+                    _clean(output_ref, 1000), _clean(state, 80).lower(),
+                    _clean(generated_at, 120),
+                    _clean(displayed_at, 120) or None,
+                    _clean(acknowledged_at, 120) or None,
+                    _clean(behaviorally_linked_at, 120) or None,
+                    _json(metadata or {}),
+                ),
+            )
+            self._audit(
+                c, relation_id, "OUTPUT_EXPOSURE_RECORDED", "exposure",
+                exposure_id, actor=actor, payload={"state": state, "output_kind": output_kind},
+            )
+            row = c.execute(
+                "SELECT * FROM exposure_log WHERE exposure_id=?", (exposure_id,)
+            ).fetchone()
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        return item
+
+    def close_eod(
+        self,
+        *,
+        relation_id: str,
+        close_date: str,
+        snapshot_id: str,
+        source_horizon: str,
+        summary: str,
+        architecture_version: str = ARCHITECTURE,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        close_date = _clean(close_date, 20)
+        with self.connect() as c:
+            existing = c.execute(
+                "SELECT * FROM eod_closes WHERE relation_id=? AND close_date=?",
+                (relation_id, close_date),
+            ).fetchone()
+            if existing is not None:
+                return dict(existing)
+            snap = c.execute(
+                "SELECT relation_id,immutable FROM snapshots WHERE snapshot_id=?",
+                (snapshot_id,),
+            ).fetchone()
+            if snap is None or snap["relation_id"] != relation_id:
+                raise KeyError(snapshot_id)
+            c.execute("UPDATE snapshots SET immutable=1 WHERE snapshot_id=?", (snapshot_id,))
+            prior = c.execute(
+                """
+                SELECT close_id FROM eod_closes
+                WHERE relation_id=? ORDER BY close_date DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+            close_id = "rel-close-" + uuid.uuid4().hex
+            c.execute(
+                "INSERT INTO eod_closes VALUES(?,?,?,?,?,?,?,?,?,?)",
+                (
+                    close_id, relation_id, close_date, snapshot_id,
+                    prior["close_id"] if prior else None,
+                    _clean(source_horizon, 120),
+                    _clean(architecture_version, 200) or ARCHITECTURE,
+                    _clean(summary, 12000), 1, now(),
+                ),
+            )
+            self._audit(
+                c, relation_id, "EOD_FROZEN", "eod_close", close_id,
+                actor=actor, payload={"close_date": close_date, "snapshot_id": snapshot_id},
+            )
+            row = c.execute("SELECT * FROM eod_closes WHERE close_id=?", (close_id,)).fetchone()
+        item = dict(row)
+        item["frozen"] = bool(item["frozen"])
+        return item
+
+    def replay(self, relation_id: str, *, through_sequence: int | None = None) -> dict[str, Any]:
+        """Return the accepted historical trace without re-inference/recalibration."""
+        with self.connect() as c:
+            args: list[Any] = [relation_id]
+            where = "relation_id=?"
+            if through_sequence is not None:
+                where += " AND ingest_sequence<=?"
+                args.append(int(through_sequence))
+            events = c.execute(
+                f"SELECT * FROM evidence_events WHERE {where} ORDER BY ingest_sequence",
+                tuple(args),
+            ).fetchall()
+            decisions = c.execute(
+                """
+                SELECT * FROM derived_decisions
+                WHERE relation_id=? AND accepted=1 ORDER BY created_at,version
+                """,
+                (relation_id,),
+            ).fetchall()
+            calibrations = c.execute(
+                """
+                SELECT * FROM calibration_decisions
+                WHERE relation_id=? ORDER BY created_at
+                """,
+                (relation_id,),
+            ).fetchall()
+        event_ids = {row["event_id"] for row in events}
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "mode": "replay",
+            "reinference": False,
+            "recalibration": False,
+            "events": [self._event(row) for row in events],
+            "decisions": [
+                self._decision(row) for row in decisions
+                if row["event_id"] is None or row["event_id"] in event_ids
+            ],
+            "calibrations": [
+                {
+                    **dict(row),
+                    "before": _decode(row["before_json"], None),
+                    "delta": _decode(row["delta_json"], None),
+                    "after": _decode(row["after_json"], None),
+                    "hard_evidence": bool(row["hard_evidence"]),
+                }
+                for row in calibrations
+                if row["event_id"] is None or row["event_id"] in event_ids
+            ],
+        }
+
+    def state(self, relation_id: str | None = None, *, limit: int = 100) -> dict[str, Any]:
+        limit = max(1, min(500, int(limit)))
+        with self.connect() as c:
+            relations = (
+                c.execute(
+                    "SELECT * FROM relations WHERE relation_id=?", (relation_id,)
+                ).fetchall()
+                if relation_id
+                else c.execute(
+                    "SELECT * FROM relations ORDER BY updated_at DESC LIMIT ?", (limit,)
+                ).fetchall()
+            )
+            where = "WHERE relation_id=?" if relation_id else ""
+            params: tuple[Any, ...] = (relation_id,) if relation_id else ()
+            events = c.execute(
+                f"SELECT * FROM evidence_events {where} ORDER BY ingest_sequence DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            gates = c.execute(
+                f"SELECT * FROM gates {where + (' AND ' if where else 'WHERE ')} active=1 ORDER BY updated_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            snapshots = c.execute(
+                f"SELECT * FROM snapshots {where} ORDER BY as_of_time DESC,created_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            forecasts = c.execute(
+                f"SELECT * FROM forecasts {where} ORDER BY created_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            closes = c.execute(
+                f"SELECT * FROM eod_closes {where} ORDER BY close_date DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            audit = c.execute(
+                f"SELECT * FROM audit_log {where} ORDER BY seq DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
+            counts = {
+                "relations": c.execute("SELECT COUNT(*) n FROM relations").fetchone()["n"],
+                "events": c.execute("SELECT COUNT(*) n FROM evidence_events").fetchone()["n"],
+                "decisions": c.execute("SELECT COUNT(*) n FROM derived_decisions").fetchone()["n"],
+                "actions": c.execute("SELECT COUNT(*) n FROM action_observations").fetchone()["n"],
+                "gates": c.execute("SELECT COUNT(*) n FROM gates WHERE active=1").fetchone()["n"],
+                "snapshots": c.execute("SELECT COUNT(*) n FROM snapshots").fetchone()["n"],
+                "forecasts": c.execute("SELECT COUNT(*) n FROM forecasts").fetchone()["n"],
+                "eod_closes": c.execute("SELECT COUNT(*) n FROM eod_closes").fetchone()["n"],
+            }
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "architecture": ARCHITECTURE,
+            "coordinate_schema": DEFAULT_COORDINATES,
+            "summary": {key: int(value) for key, value in counts.items()},
+            "relations": [self._relation(row) for row in relations],
+            "events": [self._event(row) for row in events],
+            "active_gates": [self._gate(row) for row in gates],
+            "snapshots": [dict(row) for row in snapshots],
+            "forecasts": [self._forecast(row) for row in forecasts],
+            "eod_closes": [{**dict(row), "frozen": bool(row["frozen"])} for row in closes],
+            "audit": [
+                {**dict(row), "payload": _decode(row["payload_json"], {})}
+                for row in audit
+            ],
+            "invariants": {
+                "raw_source_immutable": True,
+                "derived_decisions_versioned": True,
+                "dashboard_creates_evidence": False,
+                "replay_reinfers": False,
+                "replay_recalibrates": False,
+                "timing_changes_consent": False,
+                "actor_internal_state_moves_counterpart_state": False,
+                "calibration_owns_numeric_magnitude": True,
+                "boundary_consent_owns_gates": True,
+                "missing_observation_is_inactivity": False,
+                "explicit_gate_overrides_numeric_state": True,
+            },
+        }

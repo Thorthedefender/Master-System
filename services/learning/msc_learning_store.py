@@ -205,37 +205,6 @@ class LearningFabricStore:
         item["related_person_ids"] = related_people
         return item
 
-    def supersede_sources_by_sha(
-        self,
-        content_sha256: str,
-        *,
-        winner_source_ref: str,
-        source_kind: str = "ingest_artifact",
-    ) -> list[str]:
-        content_sha256 = str(content_sha256 or "").strip().lower()
-        winner_source_ref = str(winner_source_ref or "").strip()
-        source_kind = str(source_kind or "").strip().lower()
-        if not content_sha256 or not winner_source_ref or not source_kind:
-            return []
-        ts = now()
-        with self.connect() as c:
-            rows = c.execute(
-                """
-                SELECT source_id, source_ref
-                FROM sources
-                WHERE source_kind=? AND content_sha256=?
-                  AND source_ref<>? AND status='registered'
-                """,
-                (source_kind, content_sha256, winner_source_ref),
-            ).fetchall()
-            source_ids = [str(row["source_id"]) for row in rows]
-            if source_ids:
-                c.executemany(
-                    "UPDATE sources SET status='superseded',updated_at=? WHERE source_id=?",
-                    [(ts, source_id) for source_id in source_ids],
-                )
-        return [str(row["source_ref"]) for row in rows]
-
     def reconcile_trusted_ingest_sha(self, content_sha256: str) -> list[str]:
         """Retire active non-trusted ingest sources when trusted same-byte provenance exists.
 

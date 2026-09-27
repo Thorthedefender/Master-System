@@ -30,6 +30,9 @@ from msc_ingest_upload import (
 
 REVIEW = IngestReview(runtime.STORE)
 DELIVERY = IngestDelivery(runtime.STORE)
+_ADAPTER_RETRY_LOCK = threading.Lock()
+_ADAPTER_RETRY_ACTIVE: set[str] = set()
+_ADAPTER_RETRY_PENDING: set[str] = set()
 
 
 def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
@@ -427,6 +430,17 @@ def _schedule_adapter_handoff_retry(item: dict[str, Any]) -> bool:
     if not adapter_id or not item.get("configured") or not item.get("enabled"):
         return False
 
+    with _ADAPTER_RETRY_LOCK:
+        if adapter_id in _ADAPTER_RETRY_ACTIVE:
+            _ADAPTER_RETRY_PENDING.add(adapter_id)
+            runtime.STORE.event(
+                job_id=None,
+                event_type="ADAPTER_HANDOFF_RETRY_COALESCED",
+                detail={"adapter_id": adapter_id},
+            )
+            return True
+        _ADAPTER_RETRY_ACTIVE.add(adapter_id)
+
     runtime.STORE.event(
         job_id=None,
         event_type="ADAPTER_HANDOFF_RETRY_SCHEDULED",
@@ -435,13 +449,25 @@ def _schedule_adapter_handoff_retry(item: dict[str, Any]) -> bool:
 
     def worker() -> None:
         try:
-            _retry_ready_handoffs_for_adapter(adapter_id)
-        except Exception as exc:
-            runtime.STORE.event(
-                job_id=None,
-                event_type="ADAPTER_HANDOFF_RETRY_FAILED",
-                detail={"adapter_id": adapter_id, "error": str(exc)},
-            )
+            while True:
+                try:
+                    _retry_ready_handoffs_for_adapter(adapter_id)
+                except Exception as exc:
+                    runtime.STORE.event(
+                        job_id=None,
+                        event_type="ADAPTER_HANDOFF_RETRY_FAILED",
+                        detail={"adapter_id": adapter_id, "error": str(exc)},
+                    )
+                with _ADAPTER_RETRY_LOCK:
+                    if adapter_id in _ADAPTER_RETRY_PENDING:
+                        _ADAPTER_RETRY_PENDING.discard(adapter_id)
+                        continue
+                    _ADAPTER_RETRY_ACTIVE.discard(adapter_id)
+                    break
+        finally:
+            with _ADAPTER_RETRY_LOCK:
+                _ADAPTER_RETRY_PENDING.discard(adapter_id)
+                _ADAPTER_RETRY_ACTIVE.discard(adapter_id)
 
     threading.Thread(
         target=worker,

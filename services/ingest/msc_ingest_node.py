@@ -796,12 +796,16 @@ def _release_superseded_staging(artifact_ids: list[str], *, winner_job_id: str) 
     missing = 0
     unsafe = 0
     errors = 0
+    affected_job_ids: set[str] = set()
 
     for artifact_id in artifact_ids:
         artifact = STORE.get_artifact(artifact_id)
         if not artifact:
             missing += 1
             continue
+        job_id = str(artifact.get("job_id") or "").strip()
+        if job_id:
+            affected_job_ids.add(job_id)
         staged_value = artifact.get("staged_path")
         if not staged_value:
             missing += 1
@@ -856,6 +860,7 @@ def _release_superseded_staging(artifact_ids: list[str], *, winner_job_id: str) 
         "missing": missing,
         "unsafe": unsafe,
         "errors": errors,
+        "affected_job_ids": sorted(affected_job_ids),
     }
 
 
@@ -917,6 +922,7 @@ def _reconcile_trusted_package_supersession(
             str(artifact["sha256"]),
             winner_artifact_id=str(artifact["id"]),
             winner_job_id=winner_job_id,
+            reconcile_affected=False,
         )
         if retired:
             artifact_winners += 1
@@ -936,6 +942,7 @@ def _reconcile_trusted_package_supersession(
                 digest,
                 winner_job_id=winner_job_id,
                 control_path=control_path,
+                reconcile_affected=False,
             )
             if retired:
                 control_winners += 1
@@ -946,12 +953,17 @@ def _reconcile_trusted_package_supersession(
         unique_superseded,
         winner_job_id=winner_job_id,
     )
+    affected_jobs = list(release.get("affected_job_ids") or [])
+    for affected_job_id in affected_jobs:
+        STORE.reconcile_job(str(affected_job_id))
+
     detail = {
         "trusted_package": True,
         "winner_job_id": winner_job_id,
         "artifact_winners": artifact_winners,
         "metadata_control_winners": control_winners,
         "superseded": len(unique_superseded),
+        "legacy_jobs_reconciled": len(affected_jobs),
         "staging_release": release,
         "source_archive_retained": True,
         "authoritative_write_performed": False,
@@ -966,6 +978,7 @@ def _reconcile_trusted_package_supersession(
         "superseded": len(unique_superseded),
         "released": int(release.get("released") or 0),
         "release_errors": int(release.get("errors") or 0),
+        "legacy_jobs_reconciled": len(affected_jobs),
         "superseded_artifact_ids": unique_superseded,
         "source_archive_retained": True,
     }

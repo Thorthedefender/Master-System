@@ -7,16 +7,24 @@ from pathlib import Path
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "ops" / "ingest" / "verify_ingest_acceptance.py"
-SPEC = importlib.util.spec_from_file_location("verify_ingest_acceptance", SCRIPT)
+SCRIPT = REPO_ROOT / "ops" / "maintenance" / "msc_ingest_acceptance.py"
+SPEC = importlib.util.spec_from_file_location("msc_ingest_acceptance", SCRIPT)
 acceptance = importlib.util.module_from_spec(SPEC)
 assert SPEC.loader is not None
 SPEC.loader.exec_module(acceptance)
 
 
-def create_ingest_db(path: Path, *, review=False, blocked=False) -> str:
+def create_ingest_db(
+    path: Path,
+    *,
+    review: bool = False,
+    blocked: bool = False,
+) -> str:
     path.parent.mkdir(parents=True, exist_ok=True)
     job_id = "ing-learning-thor"
+    artifact_count = 2
+    delivered = 0 if review else (1 if blocked else 2)
+    handoff_status = "BLOCKED" if blocked else ("NO_AUTO_STAGE" if review else "DELIVERED")
     with sqlite3.connect(path) as con:
         con.executescript(
             """
@@ -26,6 +34,7 @@ def create_ingest_db(path: Path, *, review=False, blocked=False) -> str:
                 source_project TEXT,
                 status TEXT,
                 disposition TEXT,
+                summary_json TEXT,
                 created_at TEXT,
                 updated_at TEXT
             );
@@ -33,8 +42,7 @@ def create_ingest_db(path: Path, *, review=False, blocked=False) -> str:
                 id TEXT PRIMARY KEY,
                 job_id TEXT,
                 status TEXT,
-                disposition TEXT,
-                domain TEXT
+                disposition TEXT
             );
             CREATE TABLE delivery_attempts (
                 seq INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -44,28 +52,36 @@ def create_ingest_db(path: Path, *, review=False, blocked=False) -> str:
             );
             """
         )
+        summary = {
+            "handoff": {
+                "status": handoff_status,
+                "auto_approved_count": 1 if review else artifact_count,
+                "delivered_count": delivered,
+                "blocked_count": 1 if blocked else 0,
+            }
+        }
         con.execute(
-            "INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",
+            "INSERT INTO jobs VALUES(?,?,?,?,?,?,?,?)",
             (
                 job_id,
                 "MSC_Learning_Thor_Full_Ingest.zip",
                 "Learning Thor",
-                "APPROVED" if not review else "STAGED",
-                "APPROVED_FOR_DOWNSTREAM_IMPORT" if not review else "REVIEW_REQUIRED",
+                "STAGED" if review else "APPROVED",
+                "REVIEW_REQUIRED" if review else "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                json.dumps(summary),
                 "2026-09-27T00:00:00+00:00",
                 "2026-09-27T00:00:01+00:00",
             ),
         )
         for artifact_id in ("art-1", "art-2"):
+            is_review = review and artifact_id == "art-2"
             con.execute(
-                "INSERT INTO artifacts VALUES(?,?,?,?,?)",
+                "INSERT INTO artifacts VALUES(?,?,?,?)",
                 (
                     artifact_id,
                     job_id,
-                    "STAGED" if review and artifact_id == "art-2" else "APPROVED",
-                    "REVIEW_REQUIRED" if review and artifact_id == "art-2"
-                    else "APPROVED_FOR_DOWNSTREAM_IMPORT",
-                    "knowledge",
+                    "STAGED" if is_review else "APPROVED",
+                    "REVIEW_REQUIRED" if is_review else "APPROVED_FOR_DOWNSTREAM_IMPORT",
                 ),
             )
         if not review:
@@ -75,12 +91,22 @@ def create_ingest_db(path: Path, *, review=False, blocked=False) -> str:
             )
             con.execute(
                 "INSERT INTO delivery_attempts(job_id,artifact_id,status) VALUES(?,?,?)",
-                (job_id, "art-2", "BLOCKED_NOT_CONFIGURED" if blocked else "DELIVERED"),
+                (
+                    job_id,
+                    "art-2",
+                    "BLOCKED_NOT_CONFIGURED" if blocked else "DELIVERED",
+                ),
             )
     return job_id
 
 
-def create_learning_db(path: Path, *, missing=False) -> None:
+def create_learning_db(
+    path: Path,
+    job_id: str,
+    *,
+    missing: bool = False,
+    retired: bool = False,
+) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as con:
         con.execute(
@@ -89,22 +115,35 @@ def create_learning_db(path: Path, *, missing=False) -> None:
                 source_id TEXT PRIMARY KEY,
                 source_kind TEXT,
                 source_ref TEXT,
-                status TEXT
+                status TEXT,
+                metadata_json TEXT
             )
             """
         )
         con.execute(
-            "INSERT INTO sources VALUES(?,?,?,?)",
-            ("src-1", "ingest_artifact", "art-1", "registered"),
+            "INSERT INTO sources VALUES(?,?,?,?,?)",
+            (
+                "src-1",
+                "ingest_artifact",
+                "art-1",
+                "registered",
+                json.dumps({"job_id": job_id}),
+            ),
         )
         if not missing:
             con.execute(
-                "INSERT INTO sources VALUES(?,?,?,?)",
-                ("src-2", "ingest_artifact", "art-2", "registered"),
+                "INSERT INTO sources VALUES(?,?,?,?,?)",
+                (
+                    "src-2",
+                    "ingest_artifact",
+                    "art-2",
+                    "superseded" if retired else "registered",
+                    json.dumps({"job_id": job_id}),
+                ),
             )
 
 
-def create_receipt_db(path: Path, job_id: str, *, missing=False) -> None:
+def create_receipt_db(path: Path, job_id: str, *, missing: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with sqlite3.connect(path) as con:
         con.execute(
@@ -132,15 +171,16 @@ class IngestAcceptanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="msc-acceptance-") as td:
             root = Path(td)
             job_id = create_ingest_db(root / "ingest" / "data" / "ingest.sqlite3")
-            create_learning_db(root / "master" / "learning-fabric.sqlite3")
+            create_learning_db(root / "master" / "learning-fabric.sqlite3", job_id)
             create_receipt_db(root / "receipt-sandbox" / "receipts.sqlite3", job_id)
 
-            report = acceptance.inspect(root)
+            report = acceptance.inspect_latest_project(root, project="Learning Thor")
             self.assertTrue(report["ok"], json.dumps(report, indent=2))
-            self.assertEqual(report["artifacts"]["total"], 2)
-            self.assertEqual(report["delivery"]["delivered_artifacts"], 2)
-            self.assertEqual(report["learning"]["active_sources"], 2)
-            self.assertEqual(report["receipts"]["distinct_artifacts"], 2)
+            self.assertEqual(report["counts"]["artifacts"], 2)
+            self.assertEqual(report["counts"]["delivered"], 2)
+            self.assertEqual(report["counts"]["learning_sources"], 2)
+            self.assertEqual(report["counts"]["learning_active_sources"], 2)
+            self.assertEqual(report["counts"]["receipts"], 2)
             self.assertEqual(report["failures"], [])
 
     def test_review_residue_fails_acceptance(self):
@@ -150,21 +190,20 @@ class IngestAcceptanceTests(unittest.TestCase):
                 root / "ingest" / "data" / "ingest.sqlite3",
                 review=True,
             )
-            create_learning_db(root / "master" / "learning-fabric.sqlite3")
+            create_learning_db(root / "master" / "learning-fabric.sqlite3", job_id)
             create_receipt_db(
                 root / "receipt-sandbox" / "receipts.sqlite3",
                 job_id,
                 missing=True,
             )
 
-            report = acceptance.inspect(root)
+            report = acceptance.inspect_latest_project(root, project="Learning Thor")
             self.assertFalse(report["ok"])
-            names = {row["name"] for row in report["failures"]}
-            self.assertIn("no_review_required", names)
-            self.assertIn("no_staged_residue", names)
-            self.assertIn("all_artifacts_approved", names)
+            combined = "\n".join(report["failures"])
+            self.assertIn("require review", combined)
+            self.assertIn("approved artifact count", combined)
 
-    def test_blocked_delivery_or_missing_learning_provenance_fails(self):
+    def test_blocked_delivery_missing_learning_or_retired_source_fails(self):
         with tempfile.TemporaryDirectory(prefix="msc-acceptance-") as td:
             root = Path(td)
             job_id = create_ingest_db(
@@ -173,7 +212,8 @@ class IngestAcceptanceTests(unittest.TestCase):
             )
             create_learning_db(
                 root / "master" / "learning-fabric.sqlite3",
-                missing=True,
+                job_id,
+                retired=True,
             )
             create_receipt_db(
                 root / "receipt-sandbox" / "receipts.sqlite3",
@@ -181,13 +221,13 @@ class IngestAcceptanceTests(unittest.TestCase):
                 missing=True,
             )
 
-            report = acceptance.inspect(root)
+            report = acceptance.inspect_latest_project(root, project="Learning Thor")
             self.assertFalse(report["ok"])
-            names = {row["name"] for row in report["failures"]}
-            self.assertIn("all_approved_artifacts_delivered", names)
-            self.assertIn("no_failed_or_blocked_delivery_attempts", names)
-            self.assertIn("learning_provenance_complete", names)
-            self.assertIn("receipt_count_matches_delivery", names)
+            combined = "\n".join(report["failures"])
+            self.assertIn("failed/blocked delivery", combined)
+            self.assertIn("delivered artifact count", combined)
+            self.assertIn("active Learning provenance count", combined)
+            self.assertIn("receipt count", combined)
 
 
 if __name__ == "__main__":

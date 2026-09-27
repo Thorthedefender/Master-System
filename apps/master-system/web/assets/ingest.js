@@ -209,8 +209,7 @@
   function renderCounts() {
     $('jobs-total').textContent = n('jobs_total');
     $('review-total').textContent = n('artifacts_review_required');
-    const ready = state.ready.length || n('artifacts_approved_for_downstream_import');
-    $('ready-total').textContent = ready;
+    $('ready-total').textContent = state.ready.length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
   }
 

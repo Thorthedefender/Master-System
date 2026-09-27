@@ -266,8 +266,16 @@ class CognitiveFabricStore:
                 (spread, now, edge["target"]),
             )
 
-        return self._event(con, "SIGNAL", source=source, target=target, strength=strength,
-                           payload={"kind": kind, **(payload or {})})
+        event_payload = {"signal_kind": kind, **(payload or {})}
+        event_payload.setdefault("kind", kind)
+        return self._event(
+            con,
+            "SIGNAL",
+            source=source,
+            target=target,
+            strength=strength,
+            payload=event_payload,
+        )
 
     def pulse(self, source: str, target: str, *, strength: float = 0.65, kind: str = "signal",
               payload: dict[str, Any] | None = None) -> dict[str, Any]:

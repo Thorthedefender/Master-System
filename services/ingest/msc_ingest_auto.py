@@ -34,6 +34,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
     retried: list[str] = []
     eligible: list[str] = []
     delivered: list[str] = []
+    in_progress: list[str] = []
     blocked: list[dict[str, str]] = []
     skipped: list[str] = []
 
@@ -92,15 +93,19 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         result = delivery.dispatch(envelope)
         if result.get("ok"):
             delivered.append(artifact_id)
+        elif result.get("deferred"):
+            in_progress.append(artifact_id)
         else:
             blocked.append({"artifact_id": artifact_id, "reason": str(result.get("error") or "delivery_failed")})
 
     store.reconcile_job(job_id)
     if eligible:
-        if blocked and delivered:
+        if blocked and (delivered or in_progress):
             handoff_status = "PARTIAL"
         elif blocked:
             handoff_status = "BLOCKED"
+        elif in_progress:
+            handoff_status = "IN_PROGRESS"
         elif len(delivered) == len(eligible):
             handoff_status = "DELIVERED"
         else:
@@ -114,6 +119,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         "auto_approved_count": len(approved),
         "auto_retry_count": len(retried),
         "delivered_count": len(delivered),
+        "in_progress_count": len(in_progress),
         "blocked_count": len(blocked),
         "skipped_count": len(skipped),
         "blocked_examples": blocked[:100],
@@ -130,6 +136,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
             "retried": retried,
             "eligible": eligible,
             "delivered": delivered,
+            "in_progress": in_progress,
             "blocked": blocked,
             "skipped": skipped,
             "handoff": handoff,
@@ -145,6 +152,7 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         "retried": retried,
         "eligible": eligible,
         "delivered": delivered,
+        "in_progress": in_progress,
         "blocked": blocked,
         "skipped": skipped,
         "handoff": handoff,

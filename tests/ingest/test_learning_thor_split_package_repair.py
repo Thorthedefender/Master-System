@@ -81,12 +81,21 @@ class LearningThorSplitPackageRepairTests(unittest.TestCase):
                 runtime.process_source(manifest, assume_settled=True)
                 runtime.process_source(summary, assume_settled=True)
 
-                inspection = inspect_learning_thor_split(runtime)
-                assert inspection["verified"] is True, inspection
-                assert inspection["expected_raw_files"] == 1, inspection
-                assert inspection["actual_raw_files"] == 1, inspection
+                # Split-package discovery must not depend on the generic
+                # list_jobs() view, which is deliberately capped at 500 rows.
+                original_list_jobs = runtime.STORE.list_jobs
+                runtime.STORE.list_jobs = lambda **_kwargs: (_ for _ in ()).throw(
+                    AssertionError("split repair used capped list_jobs")
+                )
+                try:
+                    inspection = inspect_learning_thor_split(runtime)
+                    assert inspection["verified"] is True, inspection
+                    assert inspection["expected_raw_files"] == 1, inspection
+                    assert inspection["actual_raw_files"] == 1, inspection
 
-                repaired = repair_learning_thor_split(runtime)
+                    repaired = repair_learning_thor_split(runtime)
+                finally:
+                    runtime.STORE.list_jobs = original_list_jobs
                 assert repaired["ok"] is True, repaired
                 job = repaired["job"]
                 assert job["source_project"] == "Learning Thor", job

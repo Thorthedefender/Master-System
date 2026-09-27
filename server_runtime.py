@@ -2060,7 +2060,43 @@ def _sync_ingest_workflow_projection(
         "REVIEW_REQUIRED",
         "QUARANTINE",
     }:
-        return {"ok": True, "skipped": "owner_review_controls_workflow"}
+        stage = (
+            "owner_review"
+            if disposition == "REVIEW_REQUIRED"
+            else "blocked"
+        )
+        work_state = (
+            "review"
+            if disposition == "REVIEW_REQUIRED"
+            else "blocked"
+        )
+        reason = (
+            "owner review is required before native projection"
+            if disposition == "REVIEW_REQUIRED"
+            else "artifact remains quarantined and requires owner action"
+        )
+        base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+        status, payload = _json_post(
+            base
+            + "/api/ingest/artifacts/"
+            + urllib.parse.quote(artifact_id, safe="")
+            + "/workflow",
+            {
+                "stage": stage,
+                "work_state": work_state,
+                "reason": reason,
+                "error": "",
+                "delta_hash": None,
+            },
+            timeout=2.0,
+        )
+        return {
+            "ok": status == 200 and bool(payload.get("ok")),
+            "status": status,
+            "stage": stage,
+            "work_state": work_state,
+            "response": payload,
+        }
 
     evidence = (
         ledger.get("evidence")

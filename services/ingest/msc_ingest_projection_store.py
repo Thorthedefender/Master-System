@@ -249,22 +249,54 @@ class IngestProjectionStore:
         } | {
             str(value or "").strip() for value in related if str(value or "").strip()
         })
-        if person_refs:
-            self.record_projection(
-                artifact_id,
-                "identity_context",
-                "linked",
-                fingerprint=fingerprint,
-                detail={"person_refs": person_refs, "relationships": people},
-            )
+        mentions = (
+            artifact.get("identity_mentions")
+            if isinstance(artifact.get("identity_mentions"), list)
+            else []
+        )
+        resolved_person_ids = sorted({
+            str(item.get("resolved_person_id") or "").strip()
+            for item in mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "resolved"
+            and str(item.get("resolved_person_id") or "").strip()
+        })
+        unresolved_mentions = [
+            item
+            for item in mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "unresolved"
+        ]
+        if resolved_person_ids and unresolved_mentions:
+            identity_status = "linked_with_unresolved_mentions"
+        elif resolved_person_ids:
+            identity_status = "linked"
+        elif unresolved_mentions:
+            identity_status = "needs_identity_review"
+        elif person_refs:
+            identity_status = "linked"
         else:
-            self.record_projection(
-                artifact_id,
-                "identity_context",
-                "unassigned",
-                fingerprint=fingerprint,
-                detail={"person_refs": []},
-            )
+            identity_status = "unassigned"
+        self.record_projection(
+            artifact_id,
+            "identity_context",
+            identity_status,
+            fingerprint=fingerprint,
+            detail={
+                "person_refs": person_refs,
+                "resolved_person_ids": resolved_person_ids,
+                "unresolved_mentions": [
+                    {
+                        "mention_id": item.get("mention_id"),
+                        "raw_text": item.get("raw_text"),
+                        "relationship_role": item.get("relationship_role"),
+                    }
+                    for item in unresolved_mentions
+                ],
+                "relationships": people,
+                "mentions": mentions,
+            },
+        )
 
         project = str(job.get("source_project") or "").strip()
         if project:

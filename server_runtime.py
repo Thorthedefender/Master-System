@@ -1732,13 +1732,19 @@ class H(cognitive.H):
             if route == "/api/identity/people":
                 if self._person_auth_required() and device_role != "owner_admin":
                     return self._identity_denied("owner_admin_device_required_for_person_creation")
+                display_name = body.get("display_name")
+                requested_person_id = body.get("person_id")
                 person = IDENTITY_STORE.create_person(
-                    body.get("display_name"),
+                    display_name,
                     body.get("relationship_role") or "household_member",
-                    person_id=body.get("person_id"),
+                    person_id=requested_person_id,
                     authority_mode=body.get("authority_mode") or "self_controlled",
                 )
-                return self.json(201, {"ok": True, **person})
+                _reproject_identity_reference_async(str(display_name or ""))
+                created_id = str((person.get("person") or {}).get("person_id") or requested_person_id or "")
+                if created_id:
+                    _reproject_identity_reference_async(created_id)
+                return self.json(201, {"ok": True, **person, "ingest_reprojection_scheduled": True})
             people_prefix = "/api/identity/people/"
             if route.startswith(people_prefix) and route.endswith("/aliases"):
                 person_id = route[len(people_prefix):-len("/aliases")].strip("/")
@@ -1746,12 +1752,21 @@ class H(cognitive.H):
                     return self.json(404, {"ok": False, "error": "identity_route_not_found"})
                 if self._person_auth_required() and device_role != "owner_admin":
                     return self._identity_denied("owner_admin_device_required_for_alias_management")
+                alias_text = body.get("alias")
                 alias = IDENTITY_STORE.add_alias(
                     person_id,
-                    body.get("alias"),
+                    alias_text,
                     source=body.get("source") or "owner_declared",
                 )
-                return self.json(201, {"ok": True, "alias": alias})
+                _reproject_identity_reference_async(str(alias_text or ""))
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "alias": alias,
+                        "ingest_reprojection_scheduled": True,
+                    },
+                )
 
             mention_prefix = "/api/identity/mentions/"
             if route.startswith(mention_prefix):
@@ -1778,7 +1793,25 @@ class H(cognitive.H):
                         actor=actor or body.get("actor") or "owner-admin",
                         note=body.get("note") or "",
                     )
-                return self.json(200, {"ok": True, "mention": mention})
+                source_ref = (
+                    str(mention.get("source_ref") or "").strip()
+                    if isinstance(mention, dict)
+                    else ""
+                )
+                if (
+                    isinstance(mention, dict)
+                    and str(mention.get("source_kind") or "") == "ingest_artifact"
+                    and source_ref
+                ):
+                    _reproject_ingest_artifacts_async([source_ref])
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "mention": mention,
+                        "ingest_reprojection_scheduled": bool(source_ref),
+                    },
+                )
 
             if route == "/api/identity/relationships":
                 source_person_id = str(body.get("source_person_id") or "").strip()

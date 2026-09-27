@@ -251,10 +251,21 @@ class IngestStore:
                 artifact["status"],
                 artifact["disposition"],
             )
+            artifact_status = str(artifact["status"] or "").upper()
+            artifact_disposition = str(
+                artifact["disposition"] or ""
+            ).upper()
+            operationally_projectable = (
+                artifact_status == "APPROVED"
+                or (
+                    artifact_status == "STAGED"
+                    and artifact_disposition == "AUTO_STAGE"
+                )
+            )
             if (
                 current is not None
                 and str(current["work_state"] or "") in {"completed", "dead_letter"}
-                and str(artifact["status"] or "").upper() == "APPROVED"
+                and operationally_projectable
             ):
                 # Verified work and safety-stopped work are terminal operational
                 # states until an explicit new delta/retry action reopens them.

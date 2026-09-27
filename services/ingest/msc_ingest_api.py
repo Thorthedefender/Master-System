@@ -10,6 +10,10 @@ from urllib.parse import parse_qs, urlparse
 import msc_ingest_node as runtime
 from msc_ingest_delivery import IngestDelivery
 from msc_ingest_people import routing_snapshot
+from msc_ingest_package_repair import (
+    inspect_learning_thor_split,
+    repair_learning_thor_split,
+)
 from msc_ingest_review import IngestReview
 from msc_ingest_upload import (
     UploadError,
@@ -135,6 +139,23 @@ class Handler(runtime.Handler):
                     "adapters": DELIVERY.adapter_status(),
                 },
             )
+            return
+
+        if path == "/api/ingest/package-repairs/learning-thor":
+            try:
+                self._send(
+                    HTTPStatus.OK,
+                    inspect_learning_thor_split(runtime),
+                )
+            except ValueError as exc:
+                self._send(
+                    HTTPStatus.CONFLICT,
+                    {
+                        "ok": False,
+                        "error": "learning_thor_split_package_not_repairable",
+                        "detail": str(exc),
+                    },
+                )
             return
 
         if path == "/api/ingest/ready":
@@ -386,6 +407,81 @@ class Handler(runtime.Handler):
         path = parsed.path.rstrip("/") or "/"
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
+
+        if path == "/api/ingest/adapters":
+            try:
+                body = runtime._json_body(self)
+                item = DELIVERY.upsert_adapter(body)
+                self._send(
+                    HTTPStatus.CREATED,
+                    {
+                        "ok": True,
+                        "adapter": item,
+                        "adapters": DELIVERY.adapter_status(),
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "adapter_registry_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
+        if (
+            len(parts) == 4
+            and parts[:3] == ["api", "ingest", "adapters"]
+        ):
+            try:
+                body = runtime._json_body(self)
+                body["adapter_id"] = parts[3]
+                item = DELIVERY.upsert_adapter(body)
+                self._send(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "adapter": item,
+                        "adapters": DELIVERY.adapter_status(),
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "adapter_registry_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
+        if path == "/api/ingest/package-repairs/learning-thor":
+            try:
+                runtime._json_body(self)
+                result = repair_learning_thor_split(runtime)
+                self._send(HTTPStatus.OK, result)
+            except ValueError as exc:
+                self._send(
+                    HTTPStatus.CONFLICT,
+                    {
+                        "ok": False,
+                        "error": "learning_thor_split_package_repair_rejected",
+                        "detail": str(exc),
+                    },
+                )
+            except Exception as exc:
+                self._send(
+                    HTTPStatus.UNPROCESSABLE_ENTITY,
+                    {
+                        "ok": False,
+                        "error": "learning_thor_split_package_repair_failed",
+                        "detail": str(exc),
+                    },
+                )
+            return
 
         if path == "/api/ingest/folder-batches/start":
             try:

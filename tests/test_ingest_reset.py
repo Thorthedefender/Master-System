@@ -7,6 +7,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from services.identity.msc_identity_store import HumanIdentityStore
+from services.system.msc_system_registry import SystemRegistry
+
 
 ROOT = Path(__file__).resolve().parents[1]
 HELPER_PATH = ROOT / "ops" / "maintenance" / "reset_ingest_state.py"
@@ -269,8 +272,31 @@ class IngestResetTests(unittest.TestCase):
             connector.mkdir(parents=True)
             (connector / "connector.sqlite3").write_bytes(b"preserve-me")
             identity = data_root / "master" / "human-identity.sqlite3"
-            identity.parent.mkdir(parents=True)
-            identity.write_bytes(b"preserve-identity")
+            identity_store = HumanIdentityStore(identity)
+            identity_store.create_person(
+                "Preserved Person",
+                "self",
+                person_id="person-preserved",
+            )
+            identity_store.add_alias(
+                "person-preserved",
+                "Preserved Alias",
+                source="owner_declared",
+            )
+            ingest_mention = identity_store.register_mention(
+                "Historical Ingest Name",
+                source_kind="ingest_artifact",
+                source_ref="art-bad",
+                relationship_role="mentioned",
+                confidence=0.7,
+            )
+            manual_mention = identity_store.register_mention(
+                "Manual Reference",
+                source_kind="manual_note",
+                source_ref="note-manual",
+                relationship_role="mentioned",
+                confidence=1.0,
+            )
 
             learning = data_root / "master" / "learning-fabric.sqlite3"
             make_learning_db(learning)
@@ -278,6 +304,27 @@ class IngestResetTests(unittest.TestCase):
             make_memory_db(memory)
             projection = data_root / "master" / "ingest-projections.sqlite3"
             projection.write_bytes(b"old-native-projection-ledger")
+            systems = data_root / "master" / "system-registry.sqlite3"
+            system_store = SystemRegistry(systems)
+            system_store.register_candidate(
+                source_project="Learning Thor",
+                source_artifact_id="art-bad",
+                source_sha256="f" * 64,
+                relative_path="engines/old/config.json",
+                learning_observation_id="obs-ingest",
+                content_analysis={
+                    "status": "parsed",
+                    "format": "json",
+                    "parser": "json",
+                    "system_signals": ["engine"],
+                    "structure": {
+                        "top_level_keys": ["engine"],
+                        "key_paths": ["engine", "engine.name"],
+                        "safe_scalar_values": {"engine.name": "Old Engine"},
+                    },
+                    "symbols": {},
+                },
+            )
 
             plan = reset.build_plan(data_root, quarantine_root, "20260927T030000Z")
             self.assertEqual(plan["learning"]["ingest_derived"]["sources"], 1)
@@ -287,6 +334,9 @@ class IngestResetTests(unittest.TestCase):
             self.assertEqual(plan["memory"]["ingest_derived"]["memories"], 1)
             self.assertEqual(plan["memory"]["ingest_derived"]["links"], 1)
             self.assertEqual(plan["memory"]["ingest_derived"]["events"], 1)
+            self.assertEqual(plan["identity"]["ingest_derived"]["mentions"], 1)
+            self.assertGreaterEqual(plan["identity"]["ingest_derived"]["mention_events"], 1)
+            self.assertTrue(plan["targets"]["system_registry_db"]["exists"])
             self.assertTrue(plan["targets"]["ingest_data"]["exists"])
             self.assertFalse(plan["drop_directory_touched"])
 
@@ -302,6 +352,9 @@ class IngestResetTests(unittest.TestCase):
             self.assertFalse(projection.exists())
             self.assertTrue((quarantine / "learning-fabric.pre-reset.sqlite3").is_file())
             self.assertTrue((quarantine / "memory-fabric.pre-reset.sqlite3").is_file())
+            self.assertTrue((quarantine / "human-identity.pre-reset.sqlite3").is_file())
+            self.assertTrue((quarantine / "system_registry_db").is_file())
+            self.assertFalse(systems.exists())
             self.assertTrue((quarantine / "reset-manifest.json").is_file())
 
             self.assertTrue((data_root / "ingest" / "data").is_dir())
@@ -314,7 +367,26 @@ class IngestResetTests(unittest.TestCase):
             self.assertEqual(list((data_root / "receipt-sandbox").iterdir()), [])
 
             self.assertEqual((connector / "connector.sqlite3").read_bytes(), b"preserve-me")
-            self.assertEqual(identity.read_bytes(), b"preserve-identity")
+            preserved_identity = HumanIdentityStore(identity)
+            self.assertEqual(
+                preserved_identity.get_person("person-preserved")["person"]["display_name"],
+                "Preserved Person",
+            )
+            self.assertEqual(
+                preserved_identity.get_person("person-preserved")["aliases"][0]["alias"],
+                "Preserved Alias",
+            )
+            remaining_mentions = preserved_identity.list_mentions(limit=50)
+            self.assertEqual(
+                [item["mention_id"] for item in remaining_mentions],
+                [manual_mention["mention_id"]],
+            )
+            self.assertNotIn(
+                ingest_mention["mention_id"],
+                {item["mention_id"] for item in remaining_mentions},
+            )
+            self.assertEqual(result["identity_purged"]["mentions"], 1)
+            self.assertGreaterEqual(result["identity_purged"]["mention_events"], 1)
 
             c = sqlite3.connect(learning)
             try:

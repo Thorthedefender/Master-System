@@ -658,8 +658,12 @@
       const row = document.createElement('button');
       row.className = `queue-row${state.selectedJob?.id===job.id?' active':''}`;
       const count = job.artifact_count ?? job.artifacts?.length ?? job.summary?.artifact_count ?? 0;
+      const activeCount = job.active_artifact_count ?? job.summary?.active_artifact_count;
+      const countLabel = Number.isFinite(Number(activeCount)) && Number(activeCount)!==Number(count)
+        ? Number(activeCount)+' active · '+Number(count)+' total'
+        : Number(count)+' artifact(s)';
       const handoff = job.summary?.handoff?.status;
-      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}${handoff?' · handoff '+esc(handoff):''}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
+      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(countLabel)} · ${esc(job.status)}${handoff?' · handoff '+esc(handoff):''}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
       row.onclick = () => selectJob(job.id);
       root.appendChild(row);
     }

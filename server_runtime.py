@@ -190,6 +190,7 @@ def data_readiness() -> dict:
     learning_state = LEARNING_STORE.state(limit=1)
     medical_state = MEDICAL_STORE.state()
     generation_state = GENERATION_STORE.state(limit=1)
+    learning_summary = learning_state.get("summary") if isinstance(learning_state.get("summary"), dict) else {}
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -201,8 +202,16 @@ def data_readiness() -> dict:
         "brain_cycles": int((brain.get("summary") or {}).get("cycles") or 0),
         "identity_people": int((identity_state.get("summary") or {}).get("people") or 0),
         "identity_assertions": int((identity_state.get("summary") or {}).get("assertions") or 0),
-        "learning_sources": int((learning_state.get("summary") or {}).get("sources") or 0),
-        "learning_observations": int((learning_state.get("summary") or {}).get("observations") or 0),
+        "learning_sources": int(
+            learning_summary.get("sources_registered")
+            if learning_summary.get("sources_registered") is not None
+            else learning_summary.get("sources") or 0
+        ),
+        "learning_observations": int(
+            learning_summary.get("observations_active")
+            if learning_summary.get("observations_active") is not None
+            else learning_summary.get("observations") or 0
+        ),
         "medical_events": int((medical_state.get("summary") or {}).get("events") or 0),
         "medical_people": int((medical_state.get("summary") or {}).get("people") or 0),
         "generation_jobs": int((generation_state.get("summary") or {}).get("jobs") or 0),
@@ -211,7 +220,14 @@ def data_readiness() -> dict:
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
     }
     substantive = sum(counts.values())
-    fresh = substantive == 0
+    historical_learning = max(
+        0,
+        int(learning_summary.get("sources") or 0) - counts["learning_sources"],
+    ) + max(
+        0,
+        int(learning_summary.get("observations") or 0) - counts["learning_observations"],
+    )
+    fresh = substantive == 0 and historical_learning == 0
     reasons = []
     if fresh:
         reasons.append("Runtime stores are initialized but contain no substantive owner data yet.")
@@ -219,6 +235,8 @@ def data_readiness() -> dict:
         reasons.append("The authoritative Human Identity store is initialized but has no people yet.")
     if counts["people_known"] == 0:
         reasons.append("The transitional ingest routing inventory has no person references yet.")
+    if counts["learning_sources"] == 0 and int(learning_summary.get("sources") or 0) > 0:
+        reasons.append("Learning Fabric retains retired provenance history, but no active registered sources.")
     if (master.ROOT / ".test-runtime3" / "master.db").is_file():
         reasons.append("A repository test-runtime database exists, but production does not auto-import test fixtures.")
     if people_status != 200:
@@ -246,7 +264,11 @@ def data_readiness() -> dict:
         "learning": {
             "schema": learning_state.get("schema"),
             "sources": counts["learning_sources"],
+            "sources_total": int(learning_summary.get("sources") or 0),
+            "sources_superseded": int(learning_summary.get("sources_superseded") or 0),
             "observations": counts["learning_observations"],
+            "observations_total": int(learning_summary.get("observations") or 0),
+            "observations_outdated": int(learning_summary.get("outdated") or 0),
             "automatic_authoritative_promotion": False,
         },
         "medical": {

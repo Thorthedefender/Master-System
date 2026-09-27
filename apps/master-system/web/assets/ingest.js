@@ -277,6 +277,7 @@
       verified:'Verified · complete',
       recycle_pending:'Reprocessing with new information',
       recycle_limit_reached:'Stopped safely · recycle limit reached',
+      projection_handoff_stopped:'Master handoff stopped · retry available',
       retired:'Retired from active work'
     }[String(stage||'')] || String(stage||'working').replaceAll('_',' ');
   }
@@ -316,6 +317,19 @@
     }catch(e){setStatus('Could not load more workflow items: '+e.message)}
   }
 
+  async function retryProjectionHandoff(jobId) {
+    if(state.mode!=='live')return;
+    try{
+      await post(API+'/jobs/'+encodeURIComponent(jobId)+'/projection-retry',{
+        note:'Owner retried automatic Master projection handoff'
+      });
+      setStatus('Master handoff retry queued. MSC will continue automatically.');
+      await refresh();
+    }catch(e){
+      setStatus('Master handoff retry failed: '+e.message);
+    }
+  }
+
   async function recycleWorkflowArtifact(artifactId) {
     if(state.mode!=='live')return;
     if(!confirm('Run this artifact through one more bounded ingest pass? MSC will stop automatically if nothing changed or the recycle limit is reached.'))return;
@@ -349,6 +363,8 @@
       ['Active',summary.work_active||0],
       ['Needs review',summary.work_review||0],
       ['Blocked',summary.work_blocked||0],
+      ['Master handoff waiting',summary.projection_outbox_pending||0],
+      ['Handoff stopped',summary.projection_outbox_dead_letter||0],
       ['Stopped safely',summary.work_dead_letter||0],
       ['Completed',summary.work_completed||0],
       ['Retired',summary.work_retired||0]
@@ -369,12 +385,18 @@
     root.innerHTML=items.map(item=>{
       const stateClass=workflowClass(item.work_state);
       const pass=`pass ${item.pass_no||1} · recycle ${item.recycle_count||0}/${item.max_recycles||3}`;
-      const reason=item.blocked_reason||item.last_error||'';
+      const handoffError=item.projection_handoff_error||'';
+      const reason=item.blocked_reason||item.last_error||handoffError||'';
       const recycle=['completed','blocked'].includes(String(item.work_state||''));
+      const retryHandoff=String(item.projection_handoff_status||'')==='dead_letter'
+        || String(item.stage||'')==='projection_handoff_stopped';
+      const handoffAttempts=item.projection_handoff_attempts
+        ? ' · Master handoff '+item.projection_handoff_attempts+'/'+(item.projection_handoff_max_attempts||'—')
+        : '';
       return `<div class="workflow-row ${esc(item.work_state||'active')}">
         <div><strong>${esc(item.relative_path||item.artifact_id)}</strong><span>${esc(item.source_name||item.job_id)} · ${esc(item.domain||'unclassified')} · ${esc(item.artifact_type||'artifact')}</span><small>${esc(item.person_ref||'person unresolved')} · ${esc(item.proposed_route||'route pending')}</small></div>
-        <div><span class="workflow-stage ${stateClass}">${esc(workflowLabel(item.stage))}</span><small>${esc(pass)}${reason?' · '+esc(reason):''}</small></div>
-        <div class="actions"><button class="btn" data-work-open="${esc(item.job_id)}" data-work-artifact="${esc(item.artifact_id)}">Open</button>${recycle?`<button class="btn" data-work-recycle="${esc(item.artifact_id)}">Recycle</button>`:''}</div>
+        <div><span class="workflow-stage ${stateClass}">${esc(workflowLabel(item.stage))}</span><small>${esc(pass+handoffAttempts)}${reason?' · '+esc(reason):''}</small></div>
+        <div class="actions"><button class="btn" data-work-open="${esc(item.job_id)}" data-work-artifact="${esc(item.artifact_id)}">Open</button>${retryHandoff?`<button class="btn primary" data-work-handoff-retry="${esc(item.job_id)}">Retry Master handoff</button>`:''}${recycle&&!retryHandoff?`<button class="btn" data-work-recycle="${esc(item.artifact_id)}">Recycle</button>`:''}</div>
       </div>`;
     }).join('');
     root.querySelectorAll('[data-work-open]').forEach(button=>{
@@ -382,6 +404,9 @@
     });
     root.querySelectorAll('[data-work-recycle]').forEach(button=>{
       button.onclick=()=>recycleWorkflowArtifact(button.dataset.workRecycle);
+    });
+    root.querySelectorAll('[data-work-handoff-retry]').forEach(button=>{
+      button.onclick=()=>retryProjectionHandoff(button.dataset.workHandoffRetry);
     });
   }
 

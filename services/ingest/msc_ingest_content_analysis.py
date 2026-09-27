@@ -23,6 +23,21 @@ MAX_PATHS = 500
 MAX_VALUES = 200
 MAX_SYMBOLS = 250
 MAX_DOCUMENT_CANDIDATE_CHARS = 24000
+MAX_PERSON_CANDIDATES = 120
+
+_STRUCTURED_CONTENT_KEYS = {
+    "text", "content", "body", "message", "messages", "parts", "transcript",
+    "caption", "description", "summary", "prompt", "response", "answer", "question",
+}
+_STRONG_PERSON_KEYS = {
+    "author", "author_name", "speaker", "sender", "recipient", "participant",
+    "participants", "person", "person_name", "user", "username", "user_name",
+    "display_name", "creator", "creator_name",
+}
+_PERSON_CONTEXT_TOKENS = {
+    "author", "speaker", "sender", "recipient", "participant", "person",
+    "people", "user", "member", "creator",
+}
 
 _TEXT_EXTENSIONS = {
     ".txt", ".md", ".markdown", ".json", ".jsonl", ".yaml", ".yml", ".toml",
@@ -225,6 +240,161 @@ def _text_profile(text: str) -> dict[str, Any]:
     }
 
 
+def _candidate_person_role(path: tuple[str, ...]) -> str:
+    tokens = {re.sub(r"[^a-z0-9]+", "_", part.lower()).strip("_") for part in path}
+    if "author" in tokens or "author_name" in tokens or "creator" in tokens or "creator_name" in tokens:
+        return "author"
+    if "sender" in tokens:
+        return "sender"
+    if "recipient" in tokens:
+        return "recipient"
+    return "participant"
+
+
+def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
+    """Extract bounded human-readable source text and person-name candidates.
+
+    This is deterministic source extraction, not semantic promotion. Person
+    candidates are only unresolved mention evidence until Identity resolves or
+    the owner confirms them.
+    """
+    text_values: list[str] = []
+    text_seen: set[str] = set()
+    people: list[dict[str, Any]] = []
+    people_seen: set[str] = set()
+    used = 0
+    truncated = False
+
+    def add_text(raw: Any) -> None:
+        nonlocal used, truncated
+        if not isinstance(raw, str):
+            return
+        clean = raw.strip()
+        if not clean or clean in text_seen:
+            return
+        addition = len(clean) + (2 if text_values else 0)
+        if used + addition > MAX_DOCUMENT_CANDIDATE_CHARS:
+            remaining = MAX_DOCUMENT_CANDIDATE_CHARS - used
+            if remaining > 80:
+                clipped = clean[:remaining].rstrip()
+                if clipped:
+                    text_values.append(clipped)
+                    text_seen.add(clipped)
+                    used += len(clipped)
+            truncated = True
+            return
+        text_values.append(clean)
+        text_seen.add(clean)
+        used += addition
+
+    def add_person(raw: Any, path: tuple[str, ...]) -> None:
+        if not isinstance(raw, str):
+            return
+        clean = " ".join(raw.strip().split())
+        normalized = re.sub(r"[^a-z0-9]+", " ", clean.casefold()).strip()
+        if (
+            not clean
+            or not normalized
+            or len(clean) > 160
+            or normalized in people_seen
+            or _secret_key(path[-1] if path else "")
+        ):
+            return
+        # Avoid turning prose/content fields into identity candidates.
+        if len(clean.split()) > 12 or "\n" in clean or "\r" in clean:
+            return
+        people_seen.add(normalized)
+        people.append(
+            {
+                "raw_text": clean,
+                "relationship_role": _candidate_person_role(path),
+                "confidence": 0.86 if any(
+                    re.sub(r"[^a-z0-9]+", "_", part.lower()).strip("_")
+                    in {"author", "author_name", "speaker", "sender", "recipient", "participant", "person", "person_name", "display_name"}
+                    for part in path
+                ) else 0.72,
+                "source_path": ".".join(path)[-500:],
+            }
+        )
+
+    def collect_strings(node: Any, depth: int = 0) -> None:
+        if depth > 6 or truncated:
+            return
+        if isinstance(node, str):
+            add_text(node)
+            return
+        if isinstance(node, list):
+            for child in node[:200]:
+                collect_strings(child, depth + 1)
+                if truncated:
+                    break
+            return
+        if isinstance(node, dict):
+            for key, child in list(node.items())[:200]:
+                if _secret_key(str(key)):
+                    continue
+                collect_strings(child, depth + 1)
+                if truncated:
+                    break
+
+    def visit(node: Any, path: tuple[str, ...] = (), depth: int = 0) -> None:
+        if depth > 8:
+            return
+        if isinstance(node, dict):
+            for key, child in list(node.items())[:300]:
+                key_text = str(key)
+                if _secret_key(key_text):
+                    continue
+                normalized_key = re.sub(r"[^a-z0-9]+", "_", key_text.lower()).strip("_")
+                child_path = (*path, key_text)
+                context = {
+                    re.sub(r"[^a-z0-9]+", "_", part.lower()).strip("_")
+                    for part in path
+                }
+                if normalized_key in _STRONG_PERSON_KEYS:
+                    if isinstance(child, str):
+                        add_person(child, child_path)
+                    elif isinstance(child, list):
+                        for item in child[:MAX_PERSON_CANDIDATES]:
+                            if isinstance(item, str):
+                                add_person(item, child_path)
+                            elif isinstance(item, dict):
+                                for name_key in ("name", "display_name", "username", "user_name"):
+                                    if isinstance(item.get(name_key), str):
+                                        add_person(item[name_key], (*child_path, name_key))
+                    elif isinstance(child, dict):
+                        for name_key in ("name", "display_name", "username", "user_name"):
+                            if isinstance(child.get(name_key), str):
+                                add_person(child[name_key], (*child_path, name_key))
+                elif normalized_key == "name" and context & _PERSON_CONTEXT_TOKENS:
+                    add_person(child, child_path)
+
+                if normalized_key in _STRUCTURED_CONTENT_KEYS:
+                    collect_strings(child)
+                visit(child, child_path, depth + 1)
+                if len(people) >= MAX_PERSON_CANDIDATES and truncated:
+                    break
+        elif isinstance(node, list):
+            for idx, child in enumerate(node[:300]):
+                visit(child, (*path, f"[{idx}]"), depth + 1)
+
+    visit(value)
+    document = None
+    if text_values:
+        candidate = "\n\n".join(text_values).strip()
+        document = {
+            "text": candidate,
+            "characters": len(candidate),
+            "source_characters": int(source_characters),
+            "truncated": bool(truncated),
+            "secret_like_lines_redacted": 0,
+            "review_state": "candidate_only",
+            "authoritative": False,
+            "structured_source": True,
+        }
+    return document, people[:MAX_PERSON_CANDIDATES]
+
+
 def _document_candidate(text: str, suffix: str) -> dict[str, Any] | None:
     """Return bounded review-candidate text, never an authoritative semantic claim."""
     if suffix not in {".txt", ".md", ".markdown"}:
@@ -321,13 +491,15 @@ def analyze_content(
         text = raw.decode("utf-8", errors="replace")
     structure: dict[str, Any] = {}
     symbols: dict[str, Any] = {}
+    parsed_value: Any | None = None
     parser_name = "text-profile"
     status = "profiled"
     error = None
 
     try:
         if suffix == ".json":
-            structure = _walk_structure(json.loads(text))
+            parsed_value = json.loads(text)
+            structure = _walk_structure(parsed_value)
             parser_name = "json"
             status = "parsed"
         elif suffix == ".jsonl":
@@ -335,6 +507,7 @@ def analyze_content(
             for line in text.splitlines()[:200]:
                 if line.strip():
                     rows.append(json.loads(line))
+            parsed_value = rows
             structure = _walk_structure(rows)
             structure["sampled_records"] = len(rows)
             parser_name = "jsonl-sample"
@@ -374,6 +547,14 @@ def analyze_content(
 
     signals = _system_signals(relative_path, structure, symbols, text)
     document_candidate = _document_candidate(text, suffix)
+    person_candidates: list[dict[str, Any]] = []
+    if parsed_value is not None:
+        structured_document, person_candidates = _structured_candidates(
+            parsed_value,
+            source_characters=len(text),
+        )
+        if structured_document is not None:
+            document_candidate = structured_document
     result = {
         **base,
         "status": status,
@@ -384,6 +565,7 @@ def analyze_content(
         "system_signals": signals,
         "system_definition_candidate": bool(signals),
         "document_candidate": document_candidate,
+        "person_candidates": person_candidates,
         "review_candidate_text_extracted": bool(document_candidate),
     }
     if error:

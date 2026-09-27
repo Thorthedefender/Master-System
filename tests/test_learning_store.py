@@ -46,6 +46,46 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertTrue(context["policy"]["source_provenance_included"])
         self.assertFalse(context["policy"]["raw_source_bytes_included"])
 
+    def test_superseded_source_is_excluded_from_approved_context(self):
+        source = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-stale",
+            modality="image",
+            person_id="person-example",
+            content_sha256="b" * 64,
+            metadata={"relative_path": "stale.jpg"},
+        )
+        observation = self.store.add_observation(
+            source_id=source["source_id"],
+            feature_type="image.visual_characteristics",
+            value={"candidate": "legacy"},
+            confidence=0.88,
+            derivation_type="inferred",
+            extractor="test-model-v1",
+            review_state="approved",
+        )
+        self.assertEqual(observation["review_state"], "approved")
+        self.assertEqual(self.store.context(person_id="person-example")["count"], 1)
+
+        retired = self.store.set_source_status(
+            "ingest_artifact",
+            "art-stale",
+            "superseded",
+            metadata_patch={"superseded_by_artifact_id": "art-trusted"},
+        )
+        self.assertIsNotNone(retired)
+        self.assertEqual(retired["status"], "superseded")
+        self.assertEqual(
+            retired["metadata"]["superseded_by_artifact_id"],
+            "art-trusted",
+        )
+        self.assertEqual(self.store.context(person_id="person-example")["count"], 0)
+
+        state = self.store.state()
+        self.assertEqual(state["summary"]["sources"], 1)
+        self.assertEqual(state["summary"]["active_sources"], 0)
+        self.assertEqual(state["summary"]["superseded_sources"], 1)
+
     def test_source_registration_is_idempotent_by_kind_and_reference(self):
         first = self.store.register_source(
             source_kind="ingest_artifact",

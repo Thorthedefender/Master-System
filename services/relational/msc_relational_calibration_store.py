@@ -168,6 +168,20 @@ def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
+def _instant(value: Any, field: str) -> datetime.datetime:
+    raw = _clean(value, 120)
+    if not raw:
+        raise ValueError(f"{field} is required")
+    normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+    try:
+        parsed = datetime.datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be an ISO-8601 timestamp") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{field} must include a timezone offset")
+    return parsed.astimezone(datetime.timezone.utc)
+
+
 def _clean(value: Any, limit: int = 1000) -> str:
     return str(value or "").strip()[:limit]
 
@@ -1529,6 +1543,7 @@ class RelationalCalibrationStore:
     ) -> dict[str, Any]:
         ids = [_clean(x, 300) for x in basis_event_ids if _clean(x, 300)]
         cutoff = _clean(evidence_cutoff, 120)
+        cutoff_instant = _instant(cutoff, "evidence_cutoff")
         with self.connect() as c:
             if ids:
                 placeholders = ",".join("?" for _ in ids)
@@ -1542,8 +1557,12 @@ class RelationalCalibrationStore:
                 if len(rows) != len(set(ids)):
                     raise ValueError("forecast basis contains unknown event")
                 late = [
-                    row["event_id"] for row in rows
-                    if str(row["available_to_engine_at"]) > cutoff
+                    row["event_id"]
+                    for row in rows
+                    if _instant(
+                        row["available_to_engine_at"],
+                        "available_to_engine_at",
+                    ) > cutoff_instant
                 ]
                 if late:
                     raise ValueError("forecast basis includes evidence unavailable at cutoff")

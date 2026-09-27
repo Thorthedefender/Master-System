@@ -331,6 +331,14 @@ class IngestDelivery:
             ).fetchone()
         return self._row(row)
 
+    def delivered_receipt(self, envelope: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Return the successful receipt for this exact approval decision, if any."""
+        return self._already_delivered(envelope)
+
+    def is_delivered(self, envelope: dict[str, Any]) -> bool:
+        """Whether this exact artifact approval has already completed handoff."""
+        return self.delivered_receipt(envelope) is not None
+
     def validate(self, envelope: dict[str, Any]) -> dict[str, Any]:
         try:
             adapter, problems = validate_envelope(envelope)

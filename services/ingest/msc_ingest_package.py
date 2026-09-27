@@ -110,6 +110,44 @@ def _reference_map(zf: Any, manifest_rows: list[dict[str, Any]], raw_prefix: str
     return refs
 
 
+def inspect_learning_thor_package(zf: Any) -> dict[str, Any] | None:
+    """Recognize a curated Learning Thor package without staging or hashing payload files."""
+    names = [str(name) for name in zf.namelist()]
+    summary_member = _find_member(names, LT_SUMMARY)
+    manifest_member = _find_member(names, LT_MANIFEST)
+    readme_member = _find_member(names, LT_README)
+    if not summary_member or not manifest_member or not readme_member:
+        return None
+
+    summary = json.loads(zf.read(summary_member).decode("utf-8"))
+    version = str(summary.get("package_version") or "")
+    if not version.startswith(LT_PACKAGE_PREFIX):
+        return None
+
+    manifest_bytes = zf.read(manifest_member)
+    declared_rows = [line for line in manifest_bytes.decode("utf-8-sig").splitlines() if line.strip()]
+    expected_count = int(summary.get("raw_project_file_count") or 0)
+    if expected_count and len(declared_rows) != expected_count:
+        raise ValueError(
+            f"Learning Thor package manifest count mismatch: {len(declared_rows)} != {expected_count}"
+        )
+
+    return {
+        "kind": "learning-thor-full-ingest",
+        "source_project": "Learning Thor",
+        "version": version,
+        "manifest_member": manifest_member,
+        "summary_member": summary_member,
+        "readme_member": readme_member,
+        "raw_project_file_count": len(declared_rows),
+        "raw_screenshot_count": int(summary.get("raw_screenshot_count") or 0),
+        "historical_raw_screenshot_pixels_present": bool(
+            summary.get("historical_raw_screenshot_pixels_present")
+        ),
+        "trusted_package_manifest": True,
+    }
+
+
 def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
     """Translate a packaged Learning Thor corpus into MSC's trusted ingest manifest.
 

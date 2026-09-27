@@ -133,7 +133,8 @@
         active_definition_no_endpoint:'active definition · no executable endpoint',
         endpoint_ready:'endpoint discovered · runtime verification pending',
         ingest_adapter_unconfigured:'ingest adapter registered but not configured',
-        ingest_registration_failed:'ingest activation failed'
+        ingest_registration_failed:'ingest activation failed',
+        runtime_verification_unavailable:'runtime verification unavailable'
       }[x.runtime_status]||(x.activation_status==='active'?'active definition':'inactive');
       return '<div class="compact-item"><strong>'+esc(x.title||'Detected system')+'</strong><span>'+esc(words(x.system_kind))+' · '+esc(x.status||'candidate')+' · '+esc(runtime)+'</span><small>'+esc(x.relative_path||'')+'</small>'+review+activation+'<div class="notice" data-system-detail-box="'+esc(x.system_id)+'" hidden></div></div>';
     }).join('')||'<div class="notice">No detected systems.</div>';

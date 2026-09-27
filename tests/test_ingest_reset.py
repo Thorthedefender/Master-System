@@ -171,8 +171,10 @@ class IngestResetTests(unittest.TestCase):
 
             self.assertTrue((data_root / "ingest" / "data").is_dir())
             self.assertEqual(list((data_root / "ingest" / "data").iterdir()), [])
-            self.assertTrue((data_root / "ingest" / "staging").is_dir())
-            self.assertEqual(list((data_root / "ingest" / "staging").iterdir()), [])
+            self.assertFalse(
+                (data_root / "ingest" / "staging").exists(),
+                "legacy /staging bind root should be retired after quarantine",
+            )
             self.assertTrue((data_root / "receipt-sandbox").is_dir())
             self.assertEqual(list((data_root / "receipt-sandbox").iterdir()), [])
 
@@ -210,7 +212,7 @@ class IngestResetTests(unittest.TestCase):
         self.assertIn('--apply --confirm RESET-INGEST', text)
         self.assertIn('"$SCRIPT_DIR/backup.sh"', text)
         self.assertIn('stop msc-secure-connector master-system msc-ingest-node msc-receipt-sandbox', text)
-        self.assertIn('chown -R 10001:10001', text)
+        self.assertIn('chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/data"', text)
         self.assertIn('chown -R 10002:10002', text)
         self.assertNotIn("rm -rf", text)
 

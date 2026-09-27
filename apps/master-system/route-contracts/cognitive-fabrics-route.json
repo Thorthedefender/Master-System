@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "route": "/master/fabrics",
   "title": "MSC Cognitive Fabrics",
   "status": "implemented_guarded",
@@ -16,15 +16,69 @@
       "POST /api/fabric/reason",
       "POST /api/fabric/reset-activation"
     ],
-    "model": "persistent directed weighted graph with activation, memory, events, deterministic associative reasoning, and an extensible specialty-fabric registry"
+    "model": "persistent directed weighted graph with activation, memory, events, deterministic associative reasoning, specialty-fabric registry, and bounded job-level ingest lineage signals"
   },
-  "fabric_families": ["input", "control", "memory", "learning", "reasoning", "executive", "context", "output"],
+  "fabric_families": [
+    "input",
+    "control",
+    "memory",
+    "learning",
+    "reasoning",
+    "executive",
+    "context",
+    "output"
+  ],
   "implemented_fabrics": [
-    "sensory", "ingest", "attention", "salience", "working_memory", "episodic_memory", "semantic_memory", "knowledge", "learning", "logic", "simulation", "planning", "goals", "action", "evaluation", "timeline", "identity", "social", "creativity", "metacognition", "safety", "orchestration",
-    "retrieval", "procedural_memory", "abstraction", "compression", "prediction", "world_model", "causal_reasoning", "decision", "reward", "uncertainty", "curiosity", "language", "communication", "spatial", "consolidation", "conflict_resolution", "sensor_fusion", "homeostasis", "resource_management", "provenance", "counterfactual", "skill_selection"
+    "sensory",
+    "ingest",
+    "attention",
+    "salience",
+    "working_memory",
+    "episodic_memory",
+    "semantic_memory",
+    "knowledge",
+    "learning",
+    "logic",
+    "simulation",
+    "planning",
+    "goals",
+    "action",
+    "evaluation",
+    "timeline",
+    "identity",
+    "social",
+    "creativity",
+    "metacognition",
+    "safety",
+    "orchestration",
+    "retrieval",
+    "procedural_memory",
+    "abstraction",
+    "compression",
+    "prediction",
+    "world_model",
+    "causal_reasoning",
+    "decision",
+    "reward",
+    "uncertainty",
+    "curiosity",
+    "language",
+    "communication",
+    "spatial",
+    "consolidation",
+    "conflict_resolution",
+    "sensor_fusion",
+    "homeostasis",
+    "resource_management",
+    "provenance",
+    "counterfactual",
+    "skill_selection"
   ],
   "interaction_contract": [
     "operator may inspect live activation and weighted graph connections across core and specialty fabrics",
+    "operator may drag nodes, pan/zoom the topology, fit the visible graph, center a selected fabric, and preserve a browser-local layout",
+    "operator may filter the graph by fabric family or search while retaining the compact card view",
+    "real ingest jobs emit bounded lineage signals through Provenance, Retrieval, Identity, and Learning rather than creating one fabric event per artifact",
     "operator may create durable learning memories",
     "operator may run transparent associative reasoning",
     "operator may manually fire bounded graph signals",
@@ -39,5 +93,40 @@
     "brain-like architecture language describes computational organization and is not a claim of consciousness or human-equivalent cognition",
     "future autonomous execution remains approval-gated"
   ],
-  "public_facing": false
+  "public_facing": false,
+  "visualizer": {
+    "mode": "interactive_svg_graph",
+    "draggable_nodes": true,
+    "pan_zoom": true,
+    "fit_and_center": true,
+    "persistent_browser_layout": true,
+    "live_weighted_edges": true,
+    "activation_overlay": true,
+    "filters": [
+      "category",
+      "search"
+    ],
+    "inspector_drawer": true,
+    "compact_card_fallback": true
+  },
+  "ingest_lineage": {
+    "granularity": "job_level",
+    "reason": "avoid one cognitive-fabric event per artifact during massive ingest",
+    "pathways": [
+      "ingest -> provenance",
+      "provenance -> retrieval",
+      "provenance -> identity",
+      "provenance -> learning"
+    ],
+    "payloads": [
+      "job_id",
+      "source_project",
+      "artifact_count",
+      "memory_provenance_stored",
+      "resolved_identity_people",
+      "unresolved_identity_mentions",
+      "learning_registered",
+      "system_candidates"
+    ]
+  }
 }

@@ -1,0 +1,903 @@
+"""Provenance-first durable Financial Node store for MSC.
+
+Money is stored in integer minor units. Imported facts always retain their
+source kind/reference. Corrections supersede prior rows rather than rewriting
+financial history in place.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import re
+import uuid
+from pathlib import Path
+from typing import Any
+
+from services.storage.msc_sqlite import durable_connect
+
+
+SCHEMA = "MSC-FINANCIAL-NODE-1.0"
+ACCOUNT_TYPES = {
+    "checking", "savings", "cash", "credit_card", "loan", "investment",
+    "retirement", "asset", "liability", "other",
+}
+TRANSACTION_TYPES = {
+    "purchase", "income", "transfer", "fee", "interest", "refund",
+    "payment", "withdrawal", "deposit", "adjustment", "other",
+}
+TRANSACTION_STATUSES = {"pending", "posted", "superseded", "rejected"}
+ACCOUNT_STATUSES = {"active", "closed", "archived"}
+OBLIGATION_TYPES = {"bill", "subscription", "debt_payment", "income", "other"}
+OBLIGATION_STATUSES = {"active", "paused", "ended"}
+CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
+
+
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _currency(value: str) -> str:
+    code = str(value or "").strip().upper()
+    if not CURRENCY_RE.match(code):
+        raise ValueError("currency must be a three-letter ISO-style code")
+    return code
+
+
+def _minor(value: Any, name: str = "amount_minor") -> int:
+    if isinstance(value, bool):
+        raise ValueError(f"{name} must be an integer minor-unit amount")
+    try:
+        amount = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"{name} must be an integer minor-unit amount")
+    if isinstance(value, float) and value != amount:
+        raise ValueError(
+            f"{name} must be an integer minor-unit amount; floating point fractions are not allowed"
+        )
+    return amount
+
+
+class FinancialStore:
+    def __init__(self, db_path: Path | str):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init()
+
+    def connect(self):
+        return durable_connect(self.db_path)
+
+    def _init(self) -> None:
+        with self.connect() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS institutions (
+                    institution_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    institution_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS accounts (
+                    account_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    institution_id TEXT,
+                    name TEXT NOT NULL,
+                    account_type TEXT NOT NULL,
+                    currency TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    external_ref TEXT,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(institution_id) REFERENCES institutions(institution_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_financial_accounts_person
+                    ON accounts(person_id,status,name);
+
+                CREATE TABLE IF NOT EXISTS merchants (
+                    merchant_id TEXT PRIMARY KEY,
+                    canonical_name TEXT NOT NULL,
+                    normalized_name TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_financial_merchant_normalized
+                    ON merchants(normalized_name);
+
+                CREATE TABLE IF NOT EXISTS categories (
+                    category_id TEXT PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    parent_id TEXT,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(parent_id) REFERENCES categories(category_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS transactions (
+                    transaction_id TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    occurred_at TEXT NOT NULL,
+                    posted_at TEXT,
+                    amount_minor INTEGER NOT NULL,
+                    currency TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    merchant_id TEXT,
+                    category_id TEXT,
+                    transaction_type TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_sha256 TEXT,
+                    confidence REAL NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    supersedes_id TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(account_id) REFERENCES accounts(account_id),
+                    FOREIGN KEY(merchant_id) REFERENCES merchants(merchant_id),
+                    FOREIGN KEY(category_id) REFERENCES categories(category_id),
+                    FOREIGN KEY(supersedes_id) REFERENCES transactions(transaction_id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_financial_transaction_source
+                    ON transactions(source_kind,source_ref)
+                    WHERE status!='superseded';
+                CREATE INDEX IF NOT EXISTS idx_financial_transaction_account_time
+                    ON transactions(account_id,occurred_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_financial_transaction_category
+                    ON transactions(category_id,occurred_at DESC);
+
+                CREATE TABLE IF NOT EXISTS balance_snapshots (
+                    snapshot_id TEXT PRIMARY KEY,
+                    account_id TEXT NOT NULL,
+                    balance_minor INTEGER NOT NULL,
+                    available_minor INTEGER,
+                    currency TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_sha256 TEXT,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(account_id) REFERENCES accounts(account_id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_financial_balance_source
+                    ON balance_snapshots(source_kind,source_ref);
+                CREATE INDEX IF NOT EXISTS idx_financial_balance_account_time
+                    ON balance_snapshots(account_id,observed_at DESC);
+
+                CREATE TABLE IF NOT EXISTS obligations (
+                    obligation_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    account_id TEXT,
+                    payee TEXT NOT NULL,
+                    obligation_type TEXT NOT NULL,
+                    amount_minor INTEGER,
+                    currency TEXT NOT NULL,
+                    cadence TEXT,
+                    next_due_at TEXT,
+                    status TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(account_id) REFERENCES accounts(account_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_financial_obligation_person_due
+                    ON obligations(person_id,status,next_due_at);
+
+                CREATE TABLE IF NOT EXISTS budgets (
+                    budget_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    category_id TEXT,
+                    period TEXT NOT NULL,
+                    amount_minor INTEGER NOT NULL,
+                    currency TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(category_id) REFERENCES categories(category_id)
+                );
+
+                CREATE TABLE IF NOT EXISTS goals (
+                    goal_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    target_minor INTEGER,
+                    currency TEXT NOT NULL,
+                    target_at TEXT,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS financial_events (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT NOT NULL UNIQUE,
+                    event_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_financial_events_entity
+                    ON financial_events(entity_type,entity_id,seq DESC);
+                """
+            )
+
+    @staticmethod
+    def _decode(raw: str) -> Any:
+        try:
+            return json.loads(raw)
+        except Exception:
+            return {}
+
+    @staticmethod
+    def _normalize_name(value: str) -> str:
+        return " ".join(str(value or "").casefold().split())[:300]
+
+    def _event(
+        self,
+        c,
+        event_type: str,
+        entity_type: str,
+        entity_id: str,
+        *,
+        actor: str,
+        payload: dict[str, Any] | None = None,
+    ) -> None:
+        c.execute(
+            """
+            INSERT INTO financial_events(
+                event_id,event_type,entity_type,entity_id,actor,payload_json,created_at
+            ) VALUES(?,?,?,?,?,?,?)
+            """,
+            (
+                "fin-event-" + uuid.uuid4().hex,
+                event_type,
+                entity_type,
+                entity_id,
+                str(actor or "system")[:200],
+                json.dumps(payload or {}, sort_keys=True, default=str),
+                now(),
+            ),
+        )
+
+    def create_institution(
+        self,
+        name: str,
+        institution_type: str = "financial_institution",
+        *,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        name = str(name or "").strip()
+        if not name:
+            raise ValueError("institution name is required")
+        institution_id = "fin-inst-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            c.execute(
+                "INSERT INTO institutions VALUES(?,?,?,?,?,?,?)",
+                (
+                    institution_id,
+                    name[:300],
+                    str(institution_type or "financial_institution")[:80],
+                    "active",
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    ts,
+                    ts,
+                ),
+            )
+            self._event(
+                c, "INSTITUTION_CREATED", "institution", institution_id,
+                actor=actor, payload={"name": name[:300]},
+            )
+        return self.get_institution(institution_id)
+
+    def get_institution(self, institution_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM institutions WHERE institution_id=?",
+                (institution_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(institution_id)
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        return item
+
+    def create_account(
+        self,
+        *,
+        person_id: str,
+        name: str,
+        account_type: str,
+        currency: str,
+        institution_id: str | None = None,
+        external_ref: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        person_id = str(person_id or "").strip()
+        name = str(name or "").strip()
+        account_type = str(account_type or "").strip().lower()
+        if not person_id or not name:
+            raise ValueError("person_id and account name are required")
+        if account_type not in ACCOUNT_TYPES:
+            raise ValueError("unsupported account_type")
+        currency = _currency(currency)
+        account_id = "fin-acct-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            if institution_id and c.execute(
+                "SELECT 1 FROM institutions WHERE institution_id=?",
+                (institution_id,),
+            ).fetchone() is None:
+                raise KeyError(institution_id)
+            c.execute(
+                """
+                INSERT INTO accounts(
+                    account_id,person_id,institution_id,name,account_type,currency,
+                    status,external_ref,metadata_json,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    account_id, person_id, institution_id, name[:300],
+                    account_type, currency, "active",
+                    str(external_ref)[:300] if external_ref else None,
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    ts, ts,
+                ),
+            )
+            self._event(
+                c, "ACCOUNT_CREATED", "account", account_id,
+                actor=actor,
+                payload={"person_id": person_id, "account_type": account_type},
+            )
+        return self.get_account(account_id)
+
+    def get_account(self, account_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM accounts WHERE account_id=?",
+                (account_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(account_id)
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        return item
+
+    def upsert_merchant(
+        self,
+        name: str,
+        *,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        canonical = str(name or "").strip()
+        normalized = self._normalize_name(canonical)
+        if not normalized:
+            raise ValueError("merchant name is required")
+        ts = now()
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM merchants WHERE normalized_name=?",
+                (normalized,),
+            ).fetchone()
+            if row is None:
+                merchant_id = "fin-merchant-" + uuid.uuid4().hex
+                c.execute(
+                    "INSERT INTO merchants VALUES(?,?,?,?,?,?)",
+                    (
+                        merchant_id, canonical[:300], normalized,
+                        json.dumps(metadata or {}, sort_keys=True, default=str),
+                        ts, ts,
+                    ),
+                )
+                self._event(
+                    c, "MERCHANT_CREATED", "merchant", merchant_id,
+                    actor=actor, payload={"canonical_name": canonical[:300]},
+                )
+                row = c.execute(
+                    "SELECT * FROM merchants WHERE merchant_id=?",
+                    (merchant_id,),
+                ).fetchone()
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        return item
+
+    def create_category(
+        self,
+        name: str,
+        *,
+        parent_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        name = str(name or "").strip()
+        if not name:
+            raise ValueError("category name is required")
+        category_id = "fin-category-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            if parent_id and c.execute(
+                "SELECT 1 FROM categories WHERE category_id=?",
+                (parent_id,),
+            ).fetchone() is None:
+                raise KeyError(parent_id)
+            c.execute(
+                "INSERT INTO categories VALUES(?,?,?,?,?,?,?)",
+                (
+                    category_id, name[:240], parent_id, "active",
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    ts, ts,
+                ),
+            )
+            self._event(
+                c, "CATEGORY_CREATED", "category", category_id,
+                actor=actor, payload={"name": name[:240]},
+            )
+            row = c.execute(
+                "SELECT * FROM categories WHERE category_id=?",
+                (category_id,),
+            ).fetchone()
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        return item
+
+    def add_transaction(
+        self,
+        *,
+        account_id: str,
+        occurred_at: str,
+        amount_minor: int,
+        currency: str,
+        description: str,
+        transaction_type: str,
+        source_kind: str,
+        source_ref: str,
+        posted_at: str | None = None,
+        merchant_id: str | None = None,
+        category_id: str | None = None,
+        status: str = "posted",
+        source_sha256: str | None = None,
+        confidence: float = 1.0,
+        metadata: dict[str, Any] | None = None,
+        supersedes_id: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        occurred_at = str(occurred_at or "").strip()
+        description = str(description or "").strip()
+        transaction_type = str(transaction_type or "").strip().lower()
+        status = str(status or "").strip().lower()
+        source_kind = str(source_kind or "").strip().lower()
+        source_ref = str(source_ref or "").strip()
+        if not occurred_at or not description or not source_kind or not source_ref:
+            raise ValueError(
+                "occurred_at, description, source_kind, and source_ref are required"
+            )
+        if transaction_type not in TRANSACTION_TYPES:
+            raise ValueError("unsupported transaction_type")
+        if status not in TRANSACTION_STATUSES:
+            raise ValueError("unsupported transaction status")
+        amount_minor = _minor(amount_minor)
+        currency = _currency(currency)
+        confidence = float(confidence)
+        if not 0 <= confidence <= 1:
+            raise ValueError("confidence must be between 0 and 1")
+        transaction_id = "fin-txn-" + uuid.uuid4().hex
+        ts = now()
+
+        with self.connect() as c:
+            account = c.execute(
+                "SELECT currency FROM accounts WHERE account_id=?",
+                (account_id,),
+            ).fetchone()
+            if account is None:
+                raise KeyError(account_id)
+            if str(account["currency"]) != currency:
+                raise ValueError("transaction currency must match account currency")
+            if merchant_id and c.execute(
+                "SELECT 1 FROM merchants WHERE merchant_id=?",
+                (merchant_id,),
+            ).fetchone() is None:
+                raise KeyError(merchant_id)
+            if category_id and c.execute(
+                "SELECT 1 FROM categories WHERE category_id=?",
+                (category_id,),
+            ).fetchone() is None:
+                raise KeyError(category_id)
+            if supersedes_id:
+                old = c.execute(
+                    """
+                    SELECT account_id,currency,status FROM transactions
+                    WHERE transaction_id=?
+                    """,
+                    (supersedes_id,),
+                ).fetchone()
+                if old is None:
+                    raise KeyError(supersedes_id)
+                if old["account_id"] != account_id or old["currency"] != currency:
+                    raise ValueError(
+                        "superseded transaction must belong to the same account and currency"
+                    )
+                if old["status"] == "superseded":
+                    raise ValueError("transaction is already superseded")
+
+            existing = c.execute(
+                """
+                SELECT * FROM transactions
+                WHERE source_kind=? AND source_ref=? AND status!='superseded'
+                """,
+                (source_kind, source_ref),
+            ).fetchone()
+            if existing is not None:
+                item = dict(existing)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                item["deduplicated"] = True
+                return item
+
+            c.execute(
+                """
+                INSERT INTO transactions(
+                    transaction_id,account_id,occurred_at,posted_at,amount_minor,
+                    currency,description,merchant_id,category_id,transaction_type,
+                    status,source_kind,source_ref,source_sha256,confidence,
+                    metadata_json,supersedes_id,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    transaction_id, account_id, occurred_at,
+                    str(posted_at).strip() if posted_at else None,
+                    amount_minor, currency, description[:1000], merchant_id,
+                    category_id, transaction_type, status, source_kind,
+                    source_ref[:1000],
+                    str(source_sha256).lower()[:128] if source_sha256 else None,
+                    confidence,
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    supersedes_id, ts, ts,
+                ),
+            )
+            if supersedes_id:
+                c.execute(
+                    """
+                    UPDATE transactions
+                    SET status='superseded',updated_at=?
+                    WHERE transaction_id=?
+                    """,
+                    (ts, supersedes_id),
+                )
+                self._event(
+                    c, "TRANSACTION_SUPERSEDED", "transaction", supersedes_id,
+                    actor=actor, payload={"replacement_id": transaction_id},
+                )
+            self._event(
+                c, "TRANSACTION_RECORDED", "transaction", transaction_id,
+                actor=actor,
+                payload={
+                    "account_id": account_id,
+                    "amount_minor": amount_minor,
+                    "currency": currency,
+                    "source_kind": source_kind,
+                    "source_ref": source_ref,
+                    "supersedes_id": supersedes_id,
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM transactions WHERE transaction_id=?",
+                (transaction_id,),
+            ).fetchone()
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        item["deduplicated"] = False
+        return item
+
+    def add_balance_snapshot(
+        self,
+        *,
+        account_id: str,
+        balance_minor: int,
+        currency: str,
+        observed_at: str,
+        source_kind: str,
+        source_ref: str,
+        available_minor: int | None = None,
+        source_sha256: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        currency = _currency(currency)
+        balance_minor = _minor(balance_minor, "balance_minor")
+        available = (
+            _minor(available_minor, "available_minor")
+            if available_minor is not None
+            else None
+        )
+        observed_at = str(observed_at or "").strip()
+        source_kind = str(source_kind or "").strip().lower()
+        source_ref = str(source_ref or "").strip()
+        if not observed_at or not source_kind or not source_ref:
+            raise ValueError("observed_at, source_kind, and source_ref are required")
+        snapshot_id = "fin-bal-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            account = c.execute(
+                "SELECT currency FROM accounts WHERE account_id=?",
+                (account_id,),
+            ).fetchone()
+            if account is None:
+                raise KeyError(account_id)
+            if account["currency"] != currency:
+                raise ValueError("balance currency must match account currency")
+            existing = c.execute(
+                "SELECT * FROM balance_snapshots WHERE source_kind=? AND source_ref=?",
+                (source_kind, source_ref),
+            ).fetchone()
+            if existing is not None:
+                item = dict(existing)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                item["deduplicated"] = True
+                return item
+            c.execute(
+                """
+                INSERT INTO balance_snapshots(
+                    snapshot_id,account_id,balance_minor,available_minor,currency,
+                    observed_at,source_kind,source_ref,source_sha256,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    snapshot_id, account_id, balance_minor, available, currency,
+                    observed_at, source_kind, source_ref[:1000],
+                    str(source_sha256).lower()[:128] if source_sha256 else None,
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    ts,
+                ),
+            )
+            self._event(
+                c, "BALANCE_RECORDED", "balance", snapshot_id,
+                actor=actor,
+                payload={
+                    "account_id": account_id,
+                    "balance_minor": balance_minor,
+                    "currency": currency,
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM balance_snapshots WHERE snapshot_id=?",
+                (snapshot_id,),
+            ).fetchone()
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        item["deduplicated"] = False
+        return item
+
+    def add_obligation(
+        self,
+        *,
+        person_id: str,
+        payee: str,
+        obligation_type: str,
+        currency: str,
+        source_kind: str,
+        source_ref: str,
+        account_id: str | None = None,
+        amount_minor: int | None = None,
+        cadence: str | None = None,
+        next_due_at: str | None = None,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        person_id = str(person_id or "").strip()
+        payee = str(payee or "").strip()
+        obligation_type = str(obligation_type or "").strip().lower()
+        source_kind = str(source_kind or "").strip().lower()
+        source_ref = str(source_ref or "").strip()
+        if not person_id or not payee or not source_kind or not source_ref:
+            raise ValueError("person_id, payee, source_kind, and source_ref are required")
+        if obligation_type not in OBLIGATION_TYPES:
+            raise ValueError("unsupported obligation_type")
+        currency = _currency(currency)
+        amount = _minor(amount_minor) if amount_minor is not None else None
+        obligation_id = "fin-obligation-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            if account_id:
+                account = c.execute(
+                    "SELECT person_id,currency FROM accounts WHERE account_id=?",
+                    (account_id,),
+                ).fetchone()
+                if account is None:
+                    raise KeyError(account_id)
+                if account["person_id"] != person_id:
+                    raise ValueError("obligation account belongs to a different person")
+                if account["currency"] != currency:
+                    raise ValueError("obligation currency must match account currency")
+            c.execute(
+                """
+                INSERT INTO obligations(
+                    obligation_id,person_id,account_id,payee,obligation_type,
+                    amount_minor,currency,cadence,next_due_at,status,source_kind,
+                    source_ref,metadata_json,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    obligation_id, person_id, account_id, payee[:500],
+                    obligation_type, amount, currency,
+                    str(cadence)[:120] if cadence else None,
+                    str(next_due_at) if next_due_at else None,
+                    "active", source_kind, source_ref[:1000],
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    ts, ts,
+                ),
+            )
+            self._event(
+                c, "OBLIGATION_RECORDED", "obligation", obligation_id,
+                actor=actor,
+                payload={"person_id": person_id, "obligation_type": obligation_type},
+            )
+            row = c.execute(
+                "SELECT * FROM obligations WHERE obligation_id=?",
+                (obligation_id,),
+            ).fetchone()
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        return item
+
+    def list_transactions(
+        self,
+        *,
+        person_id: str | None = None,
+        account_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 2000))
+        sql = """
+            SELECT t.*,a.person_id,a.name AS account_name
+            FROM transactions t
+            JOIN accounts a ON a.account_id=t.account_id
+            WHERE t.status!='superseded'
+        """
+        args: list[Any] = []
+        if person_id:
+            sql += " AND a.person_id=?"
+            args.append(str(person_id))
+        if account_id:
+            sql += " AND t.account_id=?"
+            args.append(str(account_id))
+        sql += " ORDER BY t.occurred_at DESC,t.transaction_id DESC LIMIT ?"
+        args.append(limit)
+        with self.connect() as c:
+            rows = c.execute(sql, tuple(args)).fetchall()
+        items = []
+        for row in rows:
+            item = dict(row)
+            item["metadata"] = self._decode(item.pop("metadata_json"))
+            items.append(item)
+        return items
+
+    def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        with self.connect() as c:
+            where = ""
+            args: list[Any] = []
+            if person_id:
+                where = " WHERE person_id=?"
+                args.append(str(person_id))
+            accounts = []
+            for row in c.execute(
+                "SELECT * FROM accounts" + where + " ORDER BY name LIMIT ?",
+                (*args, limit),
+            ).fetchall():
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                balance = c.execute(
+                    """
+                    SELECT * FROM balance_snapshots
+                    WHERE account_id=?
+                    ORDER BY observed_at DESC,snapshot_id DESC LIMIT 1
+                    """,
+                    (item["account_id"],),
+                ).fetchone()
+                item["latest_balance"] = None
+                if balance is not None:
+                    item["latest_balance"] = dict(balance)
+                    item["latest_balance"]["metadata"] = self._decode(
+                        item["latest_balance"].pop("metadata_json")
+                    )
+                accounts.append(item)
+
+            account_ids = [item["account_id"] for item in accounts]
+            tx_count = 0
+            if person_id:
+                tx_count = int(c.execute(
+                    """
+                    SELECT COUNT(*) FROM transactions t
+                    JOIN accounts a ON a.account_id=t.account_id
+                    WHERE a.person_id=? AND t.status!='superseded'
+                    """,
+                    (person_id,),
+                ).fetchone()[0])
+            else:
+                tx_count = int(c.execute(
+                    "SELECT COUNT(*) FROM transactions WHERE status!='superseded'"
+                ).fetchone()[0])
+            obligation_rows = c.execute(
+                """
+                SELECT * FROM obligations
+                WHERE status='active'
+                """ + (" AND person_id=?" if person_id else "")
+                + " ORDER BY COALESCE(next_due_at,''),payee LIMIT ?",
+                ((person_id, limit) if person_id else (limit,)),
+            ).fetchall()
+            obligation_items = []
+            for row in obligation_rows:
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                obligation_items.append(item)
+            obligations = len(obligation_items)
+
+            institutions = []
+            for row in c.execute(
+                "SELECT * FROM institutions WHERE status='active' ORDER BY name LIMIT ?",
+                (limit,),
+            ).fetchall():
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                institutions.append(item)
+
+            categories = []
+            for row in c.execute(
+                "SELECT * FROM categories WHERE status='active' ORDER BY name LIMIT ?",
+                (limit,),
+            ).fetchall():
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                categories.append(item)
+
+            events = [
+                dict(row)
+                for row in c.execute(
+                    "SELECT * FROM financial_events ORDER BY seq DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            ]
+            for event in events:
+                event["payload"] = self._decode(event.pop("payload_json"))
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "person_id": person_id,
+            "summary": {
+                "accounts": len(accounts),
+                "transactions": tx_count,
+                "active_obligations": obligations,
+            },
+            "institutions": institutions,
+            "accounts": accounts,
+            "transactions": self.list_transactions(
+                person_id=person_id,
+                limit=limit,
+            ),
+            "obligations": obligation_items,
+            "categories": categories,
+            "events": events,
+            "policy": {
+                "money_storage": "integer_minor_units",
+                "provenance_required": True,
+                "transaction_corrections": "supersession",
+                "silent_overwrite": False,
+                "automatic_bank_actions": False,
+                "automatic_payment_actions": False,
+            },
+        }

@@ -13,6 +13,7 @@ from msc_ingest_people import routing_snapshot
 from msc_ingest_review import IngestReview
 from msc_ingest_upload import (
     UploadError,
+    UploadStorageInsufficient,
     UploadTooLarge,
     abort_folder_batch,
     finalize_folder_batch,
@@ -36,6 +37,8 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
     statuses = {x["adapter_id"]: x for x in adapter_status()}
     rows: list[dict[str, Any]] = []
     for envelope in REVIEW.ready_for_promotion(limit=limit):
+        if DELIVERY.is_delivered(envelope):
+            continue
         row = dict(envelope)
         try:
             spec = select_adapter(envelope)
@@ -297,6 +300,43 @@ class Handler(runtime.Handler):
             },
         )
 
+    def _artifact_people(self, artifact_id: str, body: dict[str, Any]) -> None:
+        people = body.get("people")
+        if not isinstance(people, list):
+            self._send(
+                HTTPStatus.BAD_REQUEST,
+                {"ok": False, "error": "people must be a list"},
+            )
+            return
+        try:
+            updated = runtime.STORE.replace_artifact_people(
+                artifact_id,
+                people,
+                actor=str(body.get("actor") or "control-center"),
+                note=str(body.get("note") or ""),
+            )
+        except KeyError:
+            self._send(
+                HTTPStatus.NOT_FOUND,
+                {"ok": False, "error": "artifact_not_found"},
+            )
+            return
+        except (TypeError, ValueError) as exc:
+            self._send(
+                HTTPStatus.CONFLICT,
+                {"ok": False, "error": "artifact_people_rejected", "detail": str(exc)},
+            )
+            return
+        self._send(
+            HTTPStatus.OK,
+            {
+                "ok": True,
+                "people": updated,
+                "artifact": REVIEW.get_artifact(artifact_id),
+                "promotion": _promotion_envelope(artifact_id),
+            },
+        )
+
     def _promotion_action(self, artifact_id: str, action: str) -> None:
         envelope = _promotion_envelope(artifact_id)
         if not envelope:
@@ -386,6 +426,11 @@ class Handler(runtime.Handler):
                     HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                     {"ok": False, "error": "folder_batch_too_large", "detail": str(exc)},
                 )
+            except UploadStorageInsufficient as exc:
+                self._send(
+                    HTTPStatus.INSUFFICIENT_STORAGE,
+                    {"ok": False, "error": "folder_batch_storage_insufficient", "detail": str(exc)},
+                )
             except UploadError as exc:
                 self._send(
                     HTTPStatus.CONFLICT,
@@ -462,6 +507,15 @@ class Handler(runtime.Handler):
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             action = parts[4].lower()
+            if action == "people":
+                try:
+                    body = runtime._json_body(self)
+                except (ValueError, json.JSONDecodeError) as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                    return
+                self._artifact_people(parts[3], body)
+                return
+
             if action in {"approve", "reject", "reroute", "decision"}:
                 try:
                     body = runtime._json_body(self)

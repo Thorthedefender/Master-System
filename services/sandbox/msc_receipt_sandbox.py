@@ -125,8 +125,16 @@ def validate_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[st
     route = str(approval.get("effective_route") or "").lstrip("/")
     domain = str(artifact.get("domain") or "").lower()
     person_ref = approval.get("effective_person_ref")
-    if expected_adapter in {"person-store", "growth-engine", "knowledge-fabric"} and not person_ref:
+    if expected_adapter in {"person-store", "growth-engine"} and not person_ref:
         raise ValueError(f"{expected_adapter} requires effective_person_ref")
+    if expected_adapter == "knowledge-fabric" and not person_ref:
+        metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
+        related = metadata.get("related_person_refs")
+        package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+        if not (isinstance(related, list) and related) and not package.get("project_scoped"):
+            raise ValueError(
+                "knowledge-fabric requires a primary person or project-scoped related-person provenance"
+            )
     if expected_adapter == "calibration-candidate-registry":
         if domain != "calibration" or not route.startswith("calibration/candidates/"):
             raise ValueError("calibration sandbox accepts candidate routes only")

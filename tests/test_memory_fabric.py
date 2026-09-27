@@ -68,6 +68,32 @@ class MemoryFabricTests(unittest.TestCase):
         self.assertEqual(self.memory.get(record["memory_id"])["content"], record["content"])
         self.assertEqual(self.memory.recall(query="Stable fact")["count"], 0)
 
+    def test_relational_memory_activates_relational_fabric(self):
+        self.memory.encode(
+            kind="relational",
+            subject="Person relationship",
+            content="Thor and Els are linked by a sourced historical relationship.",
+            tags=["relationship", "identity"],
+            importance=0.8,
+            confidence=0.9,
+        )
+        state = self.fabric.snapshot(event_limit=20, memory_limit=5)
+        activation = {
+            item["fabric_id"]: float(item["activation"])
+            for item in state["nodes"]
+        }
+        self.assertGreater(activation["relational_memory"], 0.0)
+        relation_events = [
+            item
+            for item in state["events"]
+            if item["event_type"] == "SIGNAL"
+            and item["target"] == "relational_memory"
+            and item["payload"].get("signal_kind") == "memory-encode"
+            and item["payload"].get("kind") == "relational"
+        ]
+        self.assertTrue(relation_events)
+        self.assertGreater(activation["knowledge"], 0.0)
+
     def test_person_and_session_context_can_scope_recall(self):
         self.memory.encode(kind="working", subject="Person A context", content="Alpha context", person_ref="person-a", session_ref="session-1")
         self.memory.encode(kind="working", subject="Person B context", content="Beta context", person_ref="person-b", session_ref="session-2")

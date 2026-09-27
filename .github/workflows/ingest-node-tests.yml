@@ -3,14 +3,12 @@ name: Ingest Node Tests
 on:
   push:
     branches:
-      - msc-ingest-node-v01
-      - msc-ui-update-round-v02
-      - msc-next-round-v03
-      - msc-next-round-v04
       - main
+      - "round-*"
   pull_request:
     branches:
       - main
+      - "round-*"
   workflow_dispatch:
 
 permissions:
@@ -34,8 +32,8 @@ jobs:
 
       - name: Compile ingest, sandbox, fabric, connector, and Master integration modules
         run: |
-          python -m compileall -q services/ingest services/sandbox services/fabric services/connector services/identity services/learning services/medical services/generation services/migrations
-          python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py
+          python -m compileall -q services/ingest services/sandbox services/fabric services/connector services/identity services/learning services/medical services/generation services/migrations services/system services/financial services/calendar
+          python -m py_compile server.py server_integrated.py server_attention_integrated.py server_runtime.py ops/maintenance/reset_ingest_state.py ops/maintenance/msc_ingest_reset.py ops/maintenance/msc_ingest_acceptance.py
 
       - name: Check Control Center JavaScript syntax
         run: |
@@ -56,6 +54,7 @@ jobs:
           node --check apps/master-system/web/assets/handoff-lab.js
           node --check apps/master-system/web/assets/updates.js
           node --check apps/master-system/web/assets/fabrics.js
+          node --check apps/master-system/web/assets/fabric-lineage.js
           node --check apps/master-system/web/assets/brain.js
           node --check apps/master-system/web/assets/brain-attention.js
           node --check apps/master-system/web/assets/brain-decision.js
@@ -73,6 +72,8 @@ jobs:
           node --check apps/master-system/web/assets/capabilities.js
           node --check apps/master-system/web/assets/audit.js
           node --check apps/master-system/web/assets/learning.js
+          node --check apps/master-system/web/assets/financial.js
+          node --check apps/master-system/web/assets/calendar.js
           node --check apps/master-system/web/assets/msc-nav.js
           node --check apps/master-system/web/assets/dashboard-readiness.js
           node --check apps/master-system/web/assets/migrations.js
@@ -99,6 +100,9 @@ jobs:
           bash -n deploy/unraid/bootstrap.sh
           bash -n deploy/unraid/readiness.sh
           bash -n deploy/unraid/backup.sh
+          bash -n deploy/unraid/reset-ingest.sh
+          bash -n deploy/unraid/ingest-reset.sh
+          bash -n deploy/unraid/ingest-acceptance.sh
           bash -n deploy/unraid/update-check.sh
           bash -n deploy/unraid/updater-bootstrap.sh
           bash -n deploy/unraid/connector-admin.sh
@@ -129,7 +133,7 @@ jobs:
       - name: Run ingest and Control Center tests
         run: |
           python -m unittest discover -s tests/ingest -p "test_*.py" -v
-          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime tests.test_curiosity_fabric tests.test_conflict_fabric tests.test_decision_matrix tests.test_homeostasis_fabric tests.test_homeostasis_runtime tests.test_skill_fabric tests.test_portable_deployment tests.test_secure_connector tests.test_canonical_routes tests.test_navigation_contract tests.test_identity_store tests.test_identity_runtime tests.test_person_authorization tests.test_learning_store tests.test_learning_runtime tests.test_migration_store tests.test_migration_discovery tests.test_migration_translation tests.test_migration_runtime tests.test_updater_bootstrap tests.test_release_candidate_contract -v
+          python -m unittest tests.test_cognitive_fabric tests.test_logic_and_cycle tests.test_memory_fabric tests.test_world_model tests.test_attention_fabric tests.test_cognitive_runtime tests.test_curiosity_fabric tests.test_conflict_fabric tests.test_decision_matrix tests.test_homeostasis_fabric tests.test_homeostasis_runtime tests.test_skill_fabric tests.test_portable_deployment tests.test_secure_connector tests.test_canonical_routes tests.test_navigation_contract tests.test_identity_store tests.test_identity_runtime tests.test_person_authorization tests.test_learning_store tests.test_learning_runtime tests.test_ingest_reset tests.test_system_registry tests.test_financial_store tests.test_financial_runtime tests.test_calendar_store tests.test_calendar_runtime tests.test_migration_store tests.test_migration_discovery tests.test_migration_translation tests.test_migration_runtime tests.test_updater_bootstrap tests.test_release_candidate_contract -v
 
       - name: Validate Compose models
         run: |

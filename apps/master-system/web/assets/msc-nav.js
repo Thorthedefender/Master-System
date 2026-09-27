@@ -13,6 +13,8 @@
     ['/master/ingest','Ingest'],
     ['/master/people','People'],
     ['/master/medical','Medical'],
+    ['/master/financial','Financial'],
+    ['/master/calendar','Calendar'],
     ['/master/generators','Generators']
   ];
   const systemLinks=[

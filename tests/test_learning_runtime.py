@@ -8,12 +8,22 @@ from pathlib import Path
 
 import server_runtime
 from services.learning.msc_learning_store import LearningFabricStore
+from services.ingest.msc_ingest_projection_store import IngestProjectionStore
+from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
+from services.fabric.msc_memory_fabric import MemoryFabricStore
+from services.identity.msc_identity_store import HumanIdentityStore
+from services.system.msc_system_registry import SystemRegistry
 
 
 class LearningRuntimeApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.original_store = server_runtime.LEARNING_STORE
+        cls.original_projection_store = server_runtime.INGEST_PROJECTION_STORE
+        cls.original_memory_store = server_runtime.cognitive.integrated.MEMORY_STORE
+        cls.original_fabric_store = server_runtime.cognitive.integrated.FABRIC_STORE
+        cls.original_identity_store = server_runtime.IDENTITY_STORE
+        cls.original_system_registry = server_runtime.SYSTEM_REGISTRY
         cls.temp = tempfile.TemporaryDirectory()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -24,6 +34,23 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.LEARNING_STORE = LearningFabricStore(
             Path(self.temp.name) / f"{self._testMethodName}.sqlite3"
         )
+        server_runtime.INGEST_PROJECTION_STORE = IngestProjectionStore(
+            Path(self.temp.name) / f"{self._testMethodName}-projections.sqlite3"
+        )
+        fabric = ExpandedCognitiveFabricStore(
+            Path(self.temp.name) / f"{self._testMethodName}-fabric.sqlite3"
+        )
+        server_runtime.cognitive.integrated.FABRIC_STORE = fabric
+        server_runtime.cognitive.integrated.MEMORY_STORE = MemoryFabricStore(
+            Path(self.temp.name) / f"{self._testMethodName}-memory.sqlite3",
+            fabric,
+        )
+        server_runtime.IDENTITY_STORE = HumanIdentityStore(
+            Path(self.temp.name) / f"{self._testMethodName}-identity.sqlite3"
+        )
+        server_runtime.SYSTEM_REGISTRY = SystemRegistry(
+            Path(self.temp.name) / f"{self._testMethodName}-systems.sqlite3"
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -31,6 +58,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.server.server_close()
         cls.thread.join(timeout=3)
         server_runtime.LEARNING_STORE = cls.original_store
+        server_runtime.INGEST_PROJECTION_STORE = cls.original_projection_store
+        server_runtime.cognitive.integrated.MEMORY_STORE = cls.original_memory_store
+        server_runtime.cognitive.integrated.FABRIC_STORE = cls.original_fabric_store
+        server_runtime.IDENTITY_STORE = cls.original_identity_store
+        server_runtime.SYSTEM_REGISTRY = cls.original_system_registry
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):
@@ -89,6 +121,785 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
 
+    def test_ingest_projection_endpoint_reports_native_destinations(self):
+        job = {
+            "id": "ing-native-runtime",
+            "source_name": "engine-config.json",
+            "source_sha256": "e" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-native-runtime",
+                "job_id": "ing-native-runtime",
+                "relative_path": "engines/dialogue-engine/config.json",
+                "sha256": "f" * 64,
+                "media_type": "application/json",
+                "domain": "knowledge",
+                "artifact_type": "engine_configuration",
+                "person_ref": None,
+                "people": [{
+                    "person_ref": "person-thor",
+                    "relationship_role": "author",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                }],
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/engine-config",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "application/json",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                    },
+                    "content_analysis": {
+                        "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+                        "status": "parsed",
+                        "format": "json",
+                        "parser": "json",
+                        "structure": {
+                            "top_level_keys": ["engine", "runtime"],
+                            "key_paths": ["engine", "engine.name", "runtime"],
+                            "safe_scalar_values": {
+                                "engine.name": "Dialogue Engine"
+                            },
+                        },
+                        "symbols": {},
+                        "system_signals": ["engine", "runtime"],
+                        "system_definition_candidate": True,
+                    },
+                },
+            }],
+        }
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor Example",
+            "self",
+            person_id="person-thor",
+        )
+        registered = server_runtime._learning_register_job(job)
+        self.assertEqual(registered, 1)
+
+        status, ledger = self.request(
+            "GET",
+            "/api/native-ingest/projections?artifact_id=art-native-runtime",
+        )
+        self.assertEqual(status, 200)
+        destinations = {
+            item["destination"]: item["status"]
+            for item in ledger["projections"]
+        }
+        self.assertEqual(destinations["evidence"], "stored")
+        self.assertEqual(destinations["learning"], "source_registered")
+        self.assertEqual(destinations["project_context"], "linked")
+        self.assertEqual(destinations["identity_context"], "linked")
+        self.assertEqual(destinations["memory_provenance"], "stored")
+        self.assertEqual(
+            destinations["system_registry"],
+            "candidate_ready_for_owner_review",
+        )
+        self.assertTrue(ledger["core_projection_complete"])
+
+        learning = server_runtime.LEARNING_STORE.state()
+        self.assertEqual(learning["summary"]["pending"], 2)
+        self.assertEqual(learning["summary"]["training_candidates"], 2)
+        self.assertEqual(learning["summary"]["training_waiting"], 2)
+        feature_types = {
+            item["feature_type"]
+            for item in learning["observations"]
+        }
+        self.assertEqual(
+            feature_types,
+            {"artifact.content_structure", "system.definition_candidate"},
+        )
+
+        target = next(
+            item for item in learning["observations"]
+            if item["feature_type"] == "system.definition_candidate"
+        )
+        status, reviewed = self.request(
+            "POST",
+            f"/api/learning/observations/{target['observation_id']}/review",
+            {
+                "action": "approved",
+                "reviewer": "owner-admin",
+                "note": "system candidate verified",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(reviewed["observation"]["review_state"], "approved")
+        self.assertIsNotNone(reviewed["system_registry"])
+        self.assertEqual(reviewed["system_registry"]["status"], "confirmed")
+
+        status, systems = self.request("GET", "/api/systems/state?limit=20")
+        self.assertEqual(status, 200)
+        self.assertEqual(systems["summary"]["confirmed"], 1)
+        self.assertEqual(systems["systems"][0]["source_artifact_id"], "art-native-runtime")
+        self.assertFalse(systems["systems"][0]["definition"]["raw_source_embedded"])
+        self.assertFalse(systems["systems"][0]["definition"]["secrets_embedded"])
+
+        status, training = self.request(
+            "POST",
+            f"/api/learning/observations/{target['observation_id']}/training-review",
+            {
+                "action": "approved",
+                "reviewer": "owner-admin",
+                "note": "curate as future training example",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(training["training_candidate"]["status"], "approved")
+        self.assertFalse(training["training_execution_performed"])
+
+        recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
+            query="engine config Learning Thor",
+            kinds=["provenance"],
+            touch=False,
+        )
+        self.assertGreaterEqual(recalled["count"], 1)
+        self.assertEqual(
+            recalled["items"][0]["source_ref"],
+            "art-native-runtime",
+        )
+
+    def test_ingest_raw_names_resolve_to_canonical_identity_ids_without_silent_creation(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor Example",
+            "self",
+            person_id="person-thor",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-thor",
+            "Thor",
+            source="owner_declared",
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Elizabeth Example",
+            "household_member",
+            person_id="person-els",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-els",
+            "Els",
+            source="owner_declared",
+        )
+
+        job = {
+            "id": "ing-identity-mentions",
+            "source_name": "historical-conversation.png",
+            "source_sha256": "3" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-identity-mentions",
+                "job_id": "ing-identity-mentions",
+                "relative_path": "Source Screenshots/historical-conversation.png",
+                "sha256": "4" * 64,
+                "media_type": "image/png",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "related_person_refs": [
+                            "Thor",
+                            "Els",
+                            "Unknown Historical Person",
+                        ],
+                    },
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/png",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                    },
+                },
+            }],
+        }
+
+        self.assertEqual(server_runtime._learning_register_job(job), 1)
+
+        state = server_runtime.LEARNING_STORE.state()
+        source = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-identity-mentions"
+        )
+        self.assertEqual(
+            set(source["related_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+        self.assertNotIn("Thor", source["related_person_ids"])
+        self.assertNotIn("Els", source["related_person_ids"])
+        self.assertEqual(
+            set(source["metadata"]["raw_person_mentions"]),
+            {"Thor", "Els", "Unknown Historical Person"},
+        )
+        self.assertEqual(
+            set(source["metadata"]["related_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+
+        identity = server_runtime.IDENTITY_STORE.state()
+        self.assertEqual(identity["summary"]["people"], 2)
+        self.assertEqual(identity["summary"]["mentions"], 3)
+        self.assertEqual(identity["summary"]["unresolved_mentions"], 1)
+        unresolved = next(
+            item for item in identity["mentions"]
+            if item["status"] == "unresolved"
+        )
+        self.assertEqual(unresolved["raw_text"], "Unknown Historical Person")
+
+        ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-identity-mentions"
+        )
+        identity_projection = next(
+            item for item in ledger["projections"]
+            if item["destination"] == "identity_context"
+        )
+        self.assertEqual(
+            identity_projection["status"],
+            "linked_with_unresolved_mentions",
+        )
+        self.assertEqual(
+            set(identity_projection["detail"]["resolved_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+        self.assertEqual(
+            len(identity_projection["detail"]["unresolved_mentions"]),
+            1,
+        )
+
+        fabric = server_runtime.cognitive.integrated.FABRIC_STORE.snapshot(
+            event_limit=20,
+            memory_limit=1,
+        )
+        lineage = [
+            item
+            for item in fabric["events"]
+            if item["event_type"] == "SIGNAL"
+            and item["payload"].get("kind") in {
+                "native-ingest-job",
+                "identity-attribution",
+                "learning-source-registration",
+                "evidence-indexed",
+            }
+        ]
+        kinds = {item["payload"].get("kind") for item in lineage}
+        self.assertEqual(
+            kinds,
+            {
+                "native-ingest-job",
+                "identity-attribution",
+                "learning-source-registration",
+                "evidence-indexed",
+            },
+        )
+        ingest_event = next(
+            item for item in lineage
+            if item["payload"].get("kind") == "native-ingest-job"
+        )
+        self.assertEqual(
+            ingest_event["payload"]["job_id"],
+            "ing-identity-mentions",
+        )
+        self.assertEqual(
+            ingest_event["payload"]["artifact_count"],
+            1,
+        )
+        self.assertEqual(
+            ingest_event["payload"]["unresolved_identity_mentions"],
+            1,
+        )
+
+    def test_post_approval_people_edit_refreshes_learning_memory_and_identity_projection(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor",
+            "household_member",
+            person_id="thor",
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Els",
+            "household_member",
+            person_id="els",
+        )
+        base_job = {
+            "id": "ing-people-refresh",
+            "source_name": "conversation.png",
+            "source_sha256": "1" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-people-refresh",
+                "job_id": "ing-people-refresh",
+                "relative_path": "Source Screenshots/conversation.png",
+                "sha256": "2" * 64,
+                "media_type": "image/png",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "people": [{
+                    "person_ref": "thor",
+                    "relationship_role": "participant",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                }],
+                "related_person_refs": ["thor"],
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/png",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                    }
+                },
+            }],
+        }
+        self.assertEqual(server_runtime._learning_register_job(base_job), 1)
+
+        revised_artifact = dict(base_job["artifacts"][0])
+        revised_artifact["people"] = [
+            {
+                "person_ref": "thor",
+                "relationship_role": "participant",
+                "confidence": 1.0,
+                "source": "owner_review",
+            },
+            {
+                "person_ref": "els",
+                "relationship_role": "participant",
+                "confidence": 1.0,
+                "source": "owner_review",
+            },
+        ]
+        revised_artifact["related_person_refs"] = ["thor", "els"]
+        payload = {"ok": True, "artifact": revised_artifact}
+
+        original_get = server_runtime._json_get
+        server_runtime._json_get = lambda *_args, **_kwargs: (
+            200,
+            {
+                "ok": True,
+                "job": {
+                    "id": "ing-people-refresh",
+                    "source_name": "conversation.png",
+                    "source_sha256": "1" * 64,
+                    "source_project": "Learning Thor",
+                    "artifacts": [],
+                },
+            },
+        )
+        try:
+            self.assertEqual(
+                server_runtime._capture_ingest_artifact_mutation(payload),
+                1,
+            )
+        finally:
+            server_runtime._json_get = original_get
+
+        learning = server_runtime.LEARNING_STORE.state()
+        source = next(
+            item for item in learning["sources"]
+            if item["source_ref"] == "art-people-refresh"
+        )
+        self.assertEqual(
+            set(source["related_person_ids"]),
+            {"thor", "els"},
+        )
+
+        ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-people-refresh"
+        )
+        identity = next(
+            item for item in ledger["projections"]
+            if item["destination"] == "identity_context"
+        )
+        self.assertEqual(
+            set(identity["detail"]["person_refs"]),
+            {"thor", "els"},
+        )
+
+        recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
+            query="art-people-refresh els thor",
+            kinds=["provenance"],
+            touch=False,
+        )
+        self.assertEqual(recalled["count"], 1)
+        self.assertIn("els", recalled["items"][0]["content"])
+        self.assertIn("thor", recalled["items"][0]["content"])
+
+    def test_ingest_acceptance_distinguishes_native_completion_from_external_adapter(self):
+        job = {
+            "id": "ing-acceptance",
+            "source_name": "evidence.png",
+            "source_sha256": "3" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-acceptance",
+                "job_id": "ing-acceptance",
+                "relative_path": "evidence.png",
+                "sha256": "4" * 64,
+                "media_type": "image/png",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/png",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                    }
+                },
+            }],
+        }
+        self.assertEqual(server_runtime._learning_register_job(job), 1)
+
+        def fake_get(url, timeout=4.0):
+            if url.endswith("/api/ingest/summary"):
+                return 200, {
+                    "ok": True,
+                    "queue": {
+                        "jobs_failed": 0,
+                        "artifacts_review_required": 0,
+                        "artifacts_quarantine": 0,
+                    },
+                }
+            if "/api/ingest/people?" in url:
+                return 200, {
+                    "ok": True,
+                    "summary": {
+                        "artifacts_total": 1,
+                        "review_required": 0,
+                    },
+                }
+            if "/api/ingest/ready?" in url:
+                return 200, {
+                    "ok": True,
+                    "envelopes": [{
+                        "artifact_id": "art-acceptance",
+                        "adapter": {
+                            "adapter_id": "knowledge-fabric",
+                            "configured": False,
+                        },
+                    }],
+                }
+            return 404, {"ok": False}
+
+        original = server_runtime._json_get
+        server_runtime._json_get = fake_get
+        try:
+            report = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+
+        self.assertTrue(report["ok"])
+        self.assertEqual(report["status"], "COMPLETE")
+        self.assertEqual(report["counts"]["ingest_artifacts"], 1)
+        self.assertEqual(report["counts"]["native_core_complete"], 1)
+        self.assertEqual(report["counts"]["native_missing"], 0)
+        self.assertEqual(report["counts"]["external_handoffs_unconfigured"], 1)
+        self.assertFalse(
+            report["external_adapter_policy"]["required_for_native_completion"]
+        )
+
+        # If Ingest says a second artifact exists but Master has no native
+        # projection for it, acceptance must fail rather than silently claiming
+        # success.
+        def fake_missing(url, timeout=4.0):
+            status, payload = fake_get(url, timeout)
+            if "/api/ingest/people?" in url:
+                payload = {
+                    "ok": True,
+                    "summary": {
+                        "artifacts_total": 2,
+                        "review_required": 0,
+                    },
+                }
+            return status, payload
+
+        server_runtime._json_get = fake_missing
+        try:
+            blocked = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(blocked["ok"])
+        self.assertEqual(blocked["status"], "BLOCKED")
+        self.assertEqual(blocked["counts"]["native_missing"], 1)
+        self.assertIn(
+            "artifacts_missing_native_projection",
+            blocked["blockers"],
+        )
+
+    def test_completed_async_scan_task_notifies_review_outcomes(self):
+        review_job = {
+            "id": "ing-review-scan",
+            "source_name": "review-item.jpg",
+            "disposition": "REVIEW_REQUIRED",
+            "summary": {"review_required_count": 1},
+            "artifacts": [],
+        }
+        payload = {
+            "task": {
+                "task_id": "scan-review-test",
+                "status": "completed",
+                "result": {
+                    "processed": [{
+                        "job_id": "ing-review-scan",
+                        "source": "review-item.jpg",
+                    }],
+                    "errors": [],
+                    "skipped": [],
+                },
+            }
+        }
+        notice = server_runtime._ingest_job_notification(review_job)
+        self.assertEqual(notice["event_type"], "ingest.review_required")
+        self.assertEqual(notice["dedupe_key"], "ingest.job.ing-review-scan")
+        self.assertIn("1 artifact", notice["body"])
+
+        original_get = server_runtime._json_get
+        original_notify = server_runtime._notify_ingest_job
+        seen = []
+        server_runtime._json_get = lambda *_args, **_kwargs: (
+            200,
+            {"ok": True, "job": review_job},
+        )
+        server_runtime._notify_ingest_job = (
+            lambda job, **kwargs: seen.append((job, kwargs)) or True
+        )
+        try:
+            notified = server_runtime._notify_completed_scan_task(payload)
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._notify_ingest_job = original_notify
+
+        self.assertEqual(notified, 1)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0]["id"], "ing-review-scan")
+        self.assertEqual(seen[0][1]["fallback_name"], "review-item.jpg")
+        self.assertEqual(
+            server_runtime._notify_completed_scan_task(
+                {"task": {"status": "running"}}
+            ),
+            0,
+        )
+
+    def test_completed_async_scan_task_projects_processed_jobs(self):
+        job = {
+            "id": "ing-async-scan",
+            "artifacts": [{
+                "id": "art-async-scan",
+                "relative_path": "notes.txt",
+                "sha256": "e" * 64,
+                "media_type": "text/plain",
+                "domain": "knowledge",
+                "artifact_type": "knowledge_artifact",
+                "person_ref": "person-example",
+                "confidence": 0.98,
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "status": "APPROVED",
+                "proposed_route": "knowledge/person-example",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/plain",
+                        "extraction": {
+                            "status": "text_sample_profiled",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                        "layers": {},
+                    }
+                },
+            }],
+        }
+        payload = {
+            "task": {
+                "task_id": "scan-test",
+                "status": "completed",
+                "result": {
+                    "processed": [{"job_id": "ing-async-scan"}],
+                    "errors": [],
+                    "skipped": [],
+                },
+            }
+        }
+        self.assertTrue(
+            server_runtime._is_scan_task_route(
+                "/api/ingest/scan-tasks/scan-test"
+            )
+        )
+        original = server_runtime._json_get
+        server_runtime._json_get = lambda *_args, **_kwargs: (
+            200,
+            {"ok": True, "job": job},
+        )
+        try:
+            registered = server_runtime._capture_completed_scan_task(payload)
+        finally:
+            server_runtime._json_get = original
+
+        self.assertEqual(registered, 1)
+        state = server_runtime.LEARNING_STORE.state()
+        captured = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-async-scan"
+        )
+        self.assertEqual(captured["metadata"]["job_id"], "ing-async-scan")
+        self.assertEqual(captured["status"], "registered")
+
+        self.assertEqual(
+            server_runtime._capture_completed_scan_task(
+                {"task": {"status": "running"}}
+            ),
+            0,
+        )
+
+    def test_folder_batch_finalize_capture_registers_learning_provenance(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor Example",
+            "household_member",
+            person_id="person-thor",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-thor",
+            "Thor",
+            source="owner_declared",
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Els Example",
+            "household_member",
+            person_id="person-els",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-els",
+            "Els",
+            source="owner_declared",
+        )
+        prior = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-old-screenshot",
+            modality="image",
+            person_id=None,
+            content_sha256="d" * 64,
+            metadata={
+                "relative_path": "15621.jpg",
+                "ingest_status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+            },
+        )
+        prior_observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=prior["source_id"],
+            feature_type="image.visual_characteristics",
+            value={"legacy": True},
+            confidence=0.5,
+            derivation_type="inferred",
+            extractor="legacy-test",
+            review_state="approved",
+        )
+        self.assertEqual(prior_observation["review_state"], "approved")
+
+        job = {
+            "id": "ing-folder-package",
+            "artifacts": [{
+                "id": "art-folder-screenshot",
+                "relative_path": "MSC_Learning_Thor_Ingest/raw_project/Source Screenshots/15621.jpg",
+                "sha256": "d" * 64,
+                "media_type": "image/jpeg",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "related_person_refs": ["Thor", "Els"],
+                    "superseded_prior_artifact_ids": ["art-old-screenshot"],
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "package_version": "MSC-LT-INGEST-1.0",
+                        "project_scoped": True,
+                        "artifact_class": "RAW_SCREENSHOT",
+                    },
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/jpeg",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                        "layers": {
+                            "original_asset": "staged/source-archive",
+                            "embeddings_or_features": "pending_model",
+                        },
+                    },
+                },
+            }],
+        }
+        route = "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/finalize"
+        self.assertTrue(server_runtime._is_folder_batch_finalize_route(route))
+        registered = server_runtime._capture_ingest_sources(route, {"job": job})
+        self.assertEqual(registered, 1)
+
+        state = server_runtime.LEARNING_STORE.state()
+        captured = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-folder-screenshot"
+        )
+        self.assertEqual(captured["modality"], "image")
+        self.assertEqual(
+            set(captured["related_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+        self.assertEqual(
+            captured["metadata"]["identity_link_status"],
+            "multi_person_resolved",
+        )
+        self.assertEqual(
+            set(captured["metadata"]["raw_related_person_refs"]),
+            {"Thor", "Els"},
+        )
+        self.assertTrue(captured["metadata"]["package"]["trusted_package_manifest"])
+
+        old_source = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-old-screenshot"
+        )
+        self.assertEqual(old_source["status"], "superseded")
+        self.assertEqual(
+            old_source["metadata"]["superseded_by_artifact_id"],
+            "art-folder-screenshot",
+        )
+        self.assertEqual(
+            server_runtime.LEARNING_STORE.context()["count"],
+            0,
+            "approved observations from superseded ingest sources must leave retrieval context",
+        )
+
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {
             "id": "ing-example",
@@ -128,7 +939,26 @@ class LearningRuntimeApiTests(unittest.TestCase):
         captured = next(x for x in state["sources"] if x["source_ref"] == "art-example")
         self.assertEqual(captured["modality"], "audio")
         self.assertEqual(captured["metadata"]["model_required"], True)
-        self.assertEqual(captured["metadata"]["identity_link_status"], "unverified")
+        self.assertEqual(
+            captured["metadata"]["identity_link_status"],
+            "needs_identity_review",
+        )
+        self.assertEqual(
+            captured["metadata"]["raw_person_mentions"],
+            ["example"],
+        )
+        mention = next(
+            item
+            for item in server_runtime.IDENTITY_STORE.list_mentions(limit=20)
+            if item["source_ref"] == "art-example"
+        )
+        self.assertEqual(mention["raw_text"], "example")
+        self.assertEqual(mention["relationship_role"], "subject")
+        self.assertEqual(mention["status"], "unresolved")
+        self.assertEqual(
+            mention["provenance"]["origin"],
+            "classifier_person_ref",
+        )
 
 
 if __name__ == "__main__":

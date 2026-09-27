@@ -112,6 +112,88 @@ class IngestReviewTests(unittest.TestCase):
             review_events = [e for e in events if e["event_type"] == "ARTIFACT_REVIEW_DECISION"]
             self.assertEqual(len(review_events), 2)
 
+    def test_people_relationships_can_change_after_approval_and_feed_promotion(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            store, review = self._build_store(Path(td))
+            review.decide(
+                "art_calibration",
+                action="approve",
+                actor="owner",
+            )
+
+            people = store.replace_artifact_people(
+                "art_calibration",
+                [
+                    {
+                        "person_ref": "thor",
+                        "relationship_role": "participant",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                    {
+                        "person_ref": "els",
+                        "relationship_role": "subject",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                    {
+                        "person_ref": "mike",
+                        "relationship_role": "mentioned",
+                        "confidence": 0.9,
+                        "source": "owner_review",
+                    },
+                ],
+                actor="owner",
+                note="identified participants after approval",
+            )
+            self.assertEqual(len(people), 3)
+
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(artifact["status"], "APPROVED")
+            self.assertEqual(
+                set(artifact["related_person_refs"]),
+                {"thor", "els", "mike"},
+            )
+            self.assertEqual(artifact["effective_person_ref"], "bob")
+
+            # Remove the classifier's original subject relation and make Els the
+            # sole subject. The original immutable classifier person_ref remains
+            # available for provenance, but current relationships drive metadata.
+            store.replace_artifact_people(
+                "art_calibration",
+                [
+                    {
+                        "person_ref": "thor",
+                        "relationship_role": "participant",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                    {
+                        "person_ref": "els",
+                        "relationship_role": "subject",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                ],
+                actor="owner",
+                note="corrected people after approval",
+            )
+            ready = review.ready_for_promotion()
+            self.assertEqual(len(ready), 1)
+            envelope = ready[0]
+            self.assertEqual(
+                set(envelope["artifact"]["metadata"]["related_person_refs"]),
+                {"thor", "els"},
+            )
+            self.assertEqual(len(envelope["artifact"]["people"]), 2)
+            revisions = store.artifact_people_revisions("art_calibration")
+            self.assertEqual(len(revisions), 2)
+            events = store.list_events(job_id="ing_review_test")
+            self.assertEqual(
+                len([e for e in events if e["event_type"] == "ARTIFACT_PEOPLE_UPDATED"]),
+                2,
+            )
+
     def test_rejection_removes_artifact_from_ready_queue_and_is_terminal(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
             _store, review = self._build_store(Path(td))
@@ -123,6 +205,88 @@ class IngestReviewTests(unittest.TestCase):
 
             with self.assertRaises(ValueError):
                 review.decide("art_calibration", action="approve")
+
+    def test_superseded_artifact_is_terminal_and_cannot_be_resurrected(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            root = Path(td)
+            store, review = self._build_store(root)
+
+            replacement_job = "ing_trusted_replacement"
+            store.create_job(
+                job_id=replacement_job,
+                source_name="trusted-package.zip",
+                source_path="/drop/trusted-package.zip",
+                source_sha256="c" * 64,
+                size_bytes=2048,
+                source_project="Learning Thor",
+            )
+            store.add_artifact(
+                {
+                    "id": "art_trusted",
+                    "job_id": replacement_job,
+                    "relative_path": "raw_project/calibration/new.json",
+                    "sha256": "b" * 64,
+                    "size_bytes": 128,
+                    "media_type": "application/json",
+                    "artifact_type": "knowledge_artifact",
+                    "domain": "knowledge",
+                    "person_ref": None,
+                    "confidence": 0.99,
+                    "proposed_route": "knowledge/learning-thor/current",
+                    "disposition": "AUTO_STAGE",
+                    "status": "STAGED",
+                    "staged_path": "/data/staged/ing_trusted/routes/knowledge/new.json",
+                    "reason": "trusted package provenance",
+                    "metadata": {
+                        "package": {
+                            "trusted_package_manifest": True,
+                            "package_version": "MSC-LT-INGEST-1.0",
+                        }
+                    },
+                }
+            )
+
+            superseded = store.supersede_unresolved_by_sha(
+                "b" * 64,
+                winner_artifact_id="art_trusted",
+                winner_job_id=replacement_job,
+            )
+            self.assertEqual(superseded, ["art_calibration"])
+
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(artifact["status"], "SUPERSEDED")
+            self.assertEqual(
+                artifact["disposition"],
+                "SUPERSEDED_BY_TRUSTED_PACKAGE",
+            )
+
+            for action in ("approve", "reroute", "reject"):
+                with self.assertRaisesRegex(ValueError, "superseded artifacts are terminal"):
+                    review.decide(
+                        "art_calibration",
+                        action=action,
+                        route="people/bob/revived" if action == "reroute" else None,
+                    )
+
+            old_job = store.get_job("ing_review_test")
+            self.assertEqual(old_job["status"], "SUPERSEDED")
+            self.assertEqual(
+                old_job["disposition"],
+                "SUPERSEDED_BY_TRUSTED_PACKAGE",
+            )
+            self.assertEqual(old_job["summary"]["review_required_count"], 0)
+            self.assertEqual(old_job["summary"]["superseded_count"], 1)
+            queue = store.queue_counts()
+            self.assertEqual(queue.get("artifacts_review_required", 0), 0)
+            self.assertEqual(
+                queue.get("artifacts_superseded_by_trusted_package", 0),
+                1,
+            )
+
+            events = store.list_events(job_id="ing_review_test")
+            self.assertTrue(
+                any(event["event_type"] == "JOB_STATE_RECONCILED" for event in events)
+            )
 
     def test_unsafe_reroute_is_rejected(self):
         self.assertEqual(normalize_route("people/alice/growth"), "people/alice/growth")

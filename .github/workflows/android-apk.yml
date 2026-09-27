@@ -3,11 +3,18 @@ name: Build Android Control Center
 on:
   push:
     branches:
-      - msc-android-round-sync
-      - msc-ui-update-round-v02
-      - msc-next-round-v03
-      - msc-next-round-v04
       - main
+      - "round-*"
+    paths:
+      - 'android/**'
+      - 'config/msc-update-manifest.json'
+      - 'ops/auto-update/stage-client-artifact.ps1'
+      - 'ops/auto-update/stage-client-artifact.sh'
+      - '.github/workflows/android-apk.yml'
+  pull_request:
+    branches:
+      - main
+      - "round-*"
     paths:
       - 'android/**'
       - 'config/msc-update-manifest.json'
@@ -38,8 +45,8 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
-      - name: Build signed internal APK
-        run: gradle assembleDebug --stacktrace
+      - name: Test adaptive policy and build signed internal APK
+        run: gradle testDebugUnitTest assembleDebug --stacktrace
 
       - name: Verify APK signature
         run: |

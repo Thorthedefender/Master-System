@@ -1,0 +1,842 @@
+"""Provenance-first Calendar Node store for MSC.
+
+Imported/extracted dates enter calendar_candidates first. Durable calendar
+events are created only by explicit owner confirmation or an explicitly
+authorized direct source. Corrections supersede prior rows instead of erasing
+history.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import uuid
+from pathlib import Path
+from typing import Any
+
+from services.storage.msc_sqlite import durable_connect
+
+
+SCHEMA = "MSC-CALENDAR-NODE-1.0"
+EVENT_KINDS = {
+    "event", "appointment", "meeting", "task", "deadline",
+    "availability", "travel", "commitment",
+}
+EVENT_STATUSES = {"tentative", "confirmed", "completed", "cancelled", "superseded"}
+CANDIDATE_STATUSES = {"pending", "approved", "rejected", "outdated"}
+PARTICIPANT_ROLES = {"organizer", "participant", "attendee", "subject", "related"}
+RESPONSE_STATUSES = {"unknown", "needs_action", "accepted", "declined", "tentative"}
+REMINDER_METHODS = {"notification", "email", "none"}
+
+
+def now() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+class CalendarStore:
+    def __init__(self, db_path: Path | str):
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init()
+
+    def connect(self):
+        return durable_connect(self.db_path)
+
+    def _init(self) -> None:
+        with self.connect() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS calendars (
+                    calendar_id TEXT PRIMARY KEY,
+                    person_id TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    timezone TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_calendar_person
+                    ON calendars(person_id,status,name);
+
+                CREATE TABLE IF NOT EXISTS events (
+                    event_id TEXT PRIMARY KEY,
+                    calendar_id TEXT NOT NULL,
+                    person_id TEXT NOT NULL,
+                    event_kind TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    description TEXT NOT NULL,
+                    start_at TEXT NOT NULL,
+                    end_at TEXT,
+                    all_day INTEGER NOT NULL,
+                    timezone TEXT NOT NULL,
+                    location TEXT,
+                    recurrence_rule TEXT,
+                    status TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_sha256 TEXT,
+                    confidence REAL NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    supersedes_id TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(calendar_id) REFERENCES calendars(calendar_id),
+                    FOREIGN KEY(supersedes_id) REFERENCES events(event_id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_calendar_event_source
+                    ON events(source_kind,source_ref)
+                    WHERE status!='superseded';
+                CREATE INDEX IF NOT EXISTS idx_calendar_event_time
+                    ON events(person_id,start_at,status);
+
+                CREATE TABLE IF NOT EXISTS event_participants (
+                    event_id TEXT NOT NULL,
+                    participant_key TEXT NOT NULL,
+                    person_id TEXT,
+                    display_name TEXT,
+                    role TEXT NOT NULL,
+                    response_status TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(event_id,participant_key,role),
+                    FOREIGN KEY(event_id) REFERENCES events(event_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS event_reminders (
+                    reminder_id TEXT PRIMARY KEY,
+                    event_id TEXT NOT NULL,
+                    minutes_before INTEGER NOT NULL,
+                    method TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(event_id) REFERENCES events(event_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS event_dependencies (
+                    event_id TEXT NOT NULL,
+                    depends_on_event_id TEXT NOT NULL,
+                    relation TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(event_id,depends_on_event_id,relation),
+                    FOREIGN KEY(event_id) REFERENCES events(event_id) ON DELETE CASCADE,
+                    FOREIGN KEY(depends_on_event_id) REFERENCES events(event_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS calendar_candidates (
+                    candidate_id TEXT PRIMARY KEY,
+                    person_id TEXT,
+                    event_kind TEXT NOT NULL,
+                    title TEXT NOT NULL,
+                    start_at TEXT NOT NULL,
+                    end_at TEXT,
+                    all_day INTEGER NOT NULL,
+                    timezone TEXT NOT NULL,
+                    location TEXT,
+                    recurrence_rule TEXT,
+                    confidence REAL NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_sha256 TEXT,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    reviewed_by TEXT,
+                    review_note TEXT,
+                    resulting_event_id TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(resulting_event_id) REFERENCES events(event_id)
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS idx_calendar_candidate_source
+                    ON calendar_candidates(source_kind,source_ref);
+                CREATE INDEX IF NOT EXISTS idx_calendar_candidate_review
+                    ON calendar_candidates(status,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS calendar_candidate_reviews (
+                    review_id TEXT PRIMARY KEY,
+                    candidate_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    reviewer TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(candidate_id) REFERENCES calendar_candidates(candidate_id) ON DELETE CASCADE
+                );
+
+                CREATE TABLE IF NOT EXISTS calendar_events_audit (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    audit_id TEXT NOT NULL UNIQUE,
+                    event_type TEXT NOT NULL,
+                    entity_type TEXT NOT NULL,
+                    entity_id TEXT NOT NULL,
+                    actor TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_calendar_audit_entity
+                    ON calendar_events_audit(entity_type,entity_id,seq DESC);
+                """
+            )
+
+    @staticmethod
+    def _decode(raw: str) -> Any:
+        try:
+            return json.loads(raw)
+        except Exception:
+            return {}
+
+    def _audit(
+        self,
+        c,
+        event_type: str,
+        entity_type: str,
+        entity_id: str,
+        *,
+        actor: str,
+        payload: dict[str, Any] | None = None,
+    ) -> None:
+        c.execute(
+            """
+            INSERT INTO calendar_events_audit(
+                audit_id,event_type,entity_type,entity_id,actor,payload_json,created_at
+            ) VALUES(?,?,?,?,?,?,?)
+            """,
+            (
+                "cal-audit-" + uuid.uuid4().hex,
+                event_type,
+                entity_type,
+                entity_id,
+                str(actor or "system")[:200],
+                json.dumps(payload or {}, sort_keys=True, default=str),
+                now(),
+            ),
+        )
+
+    @staticmethod
+    def _event_fields(
+        *,
+        event_kind: str,
+        title: str,
+        start_at: str,
+        end_at: str | None,
+        all_day: bool,
+        timezone: str,
+        confidence: float,
+    ) -> tuple[str, str, str, str | None, int, str, float]:
+        kind = str(event_kind or "").strip().lower()
+        title = str(title or "").strip()
+        start_at = str(start_at or "").strip()
+        end = str(end_at).strip() if end_at else None
+        timezone = str(timezone or "").strip()
+        confidence = float(confidence)
+        if kind not in EVENT_KINDS:
+            raise ValueError("unsupported event_kind")
+        if not title or not start_at or not timezone:
+            raise ValueError("title, start_at, and timezone are required")
+        if not 0 <= confidence <= 1:
+            raise ValueError("confidence must be between 0 and 1")
+        return kind, title, start_at, end, 1 if all_day else 0, timezone, confidence
+
+    def create_calendar(
+        self,
+        *,
+        person_id: str,
+        name: str,
+        timezone: str,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        person_id = str(person_id or "").strip()
+        name = str(name or "").strip()
+        timezone = str(timezone or "").strip()
+        if not person_id or not name or not timezone:
+            raise ValueError("person_id, name, and timezone are required")
+        calendar_id = "cal-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            c.execute(
+                "INSERT INTO calendars VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    calendar_id, person_id, name[:300], timezone[:120], "active",
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    ts, ts,
+                ),
+            )
+            self._audit(
+                c, "CALENDAR_CREATED", "calendar", calendar_id,
+                actor=actor, payload={"person_id": person_id, "name": name[:300]},
+            )
+        return self.get_calendar(calendar_id)
+
+    def get_calendar(self, calendar_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM calendars WHERE calendar_id=?",
+                (calendar_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(calendar_id)
+        item = dict(row)
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        return item
+
+    def add_event(
+        self,
+        *,
+        calendar_id: str,
+        person_id: str,
+        event_kind: str,
+        title: str,
+        start_at: str,
+        timezone: str,
+        source_kind: str,
+        source_ref: str,
+        description: str = "",
+        end_at: str | None = None,
+        all_day: bool = False,
+        location: str | None = None,
+        recurrence_rule: str | None = None,
+        status: str = "confirmed",
+        source_sha256: str | None = None,
+        confidence: float = 1.0,
+        metadata: dict[str, Any] | None = None,
+        supersedes_id: str | None = None,
+        participants: list[dict[str, Any]] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        (
+            kind, title, start_at, end_at, all_day_int, timezone, confidence
+        ) = self._event_fields(
+            event_kind=event_kind,
+            title=title,
+            start_at=start_at,
+            end_at=end_at,
+            all_day=all_day,
+            timezone=timezone,
+            confidence=confidence,
+        )
+        status = str(status or "").strip().lower()
+        source_kind = str(source_kind or "").strip().lower()
+        source_ref = str(source_ref or "").strip()
+        person_id = str(person_id or "").strip()
+        if status not in EVENT_STATUSES:
+            raise ValueError("unsupported event status")
+        if not person_id or not source_kind or not source_ref:
+            raise ValueError("person_id, source_kind, and source_ref are required")
+
+        event_id = "cal-event-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            calendar = c.execute(
+                "SELECT person_id,timezone FROM calendars WHERE calendar_id=? AND status='active'",
+                (calendar_id,),
+            ).fetchone()
+            if calendar is None:
+                raise KeyError(calendar_id)
+            if calendar["person_id"] != person_id:
+                raise ValueError("event person must match calendar owner")
+
+            existing = c.execute(
+                """
+                SELECT * FROM events
+                WHERE source_kind=? AND source_ref=? AND status!='superseded'
+                """,
+                (source_kind, source_ref),
+            ).fetchone()
+            if existing is not None:
+                return self._event_detail(c, existing, deduplicated=True)
+
+            if supersedes_id:
+                prior = c.execute(
+                    "SELECT calendar_id,person_id,status FROM events WHERE event_id=?",
+                    (supersedes_id,),
+                ).fetchone()
+                if prior is None:
+                    raise KeyError(supersedes_id)
+                if prior["calendar_id"] != calendar_id or prior["person_id"] != person_id:
+                    raise ValueError("superseded event must share calendar and person")
+                if prior["status"] == "superseded":
+                    raise ValueError("event is already superseded")
+
+            c.execute(
+                """
+                INSERT INTO events(
+                    event_id,calendar_id,person_id,event_kind,title,description,
+                    start_at,end_at,all_day,timezone,location,recurrence_rule,
+                    status,source_kind,source_ref,source_sha256,confidence,
+                    metadata_json,supersedes_id,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event_id, calendar_id, person_id, kind, title[:500],
+                    str(description or "")[:8000], start_at, end_at,
+                    all_day_int, timezone[:120],
+                    str(location)[:1000] if location else None,
+                    str(recurrence_rule)[:1000] if recurrence_rule else None,
+                    status, source_kind, source_ref[:1200],
+                    str(source_sha256).lower()[:128] if source_sha256 else None,
+                    confidence,
+                    json.dumps(metadata or {}, sort_keys=True, default=str),
+                    supersedes_id, ts, ts,
+                ),
+            )
+            if supersedes_id:
+                c.execute(
+                    "UPDATE events SET status='superseded',updated_at=? WHERE event_id=?",
+                    (ts, supersedes_id),
+                )
+                self._audit(
+                    c, "EVENT_SUPERSEDED", "event", supersedes_id,
+                    actor=actor, payload={"replacement_event_id": event_id},
+                )
+            self._replace_participants(c, event_id, participants or [], ts)
+            self._audit(
+                c, "EVENT_RECORDED", "event", event_id,
+                actor=actor,
+                payload={
+                    "person_id": person_id,
+                    "event_kind": kind,
+                    "source_kind": source_kind,
+                    "source_ref": source_ref,
+                    "supersedes_id": supersedes_id,
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM events WHERE event_id=?",
+                (event_id,),
+            ).fetchone()
+            return self._event_detail(c, row, deduplicated=False)
+
+    def _replace_participants(self, c, event_id: str, participants: list[dict[str, Any]], ts: str) -> None:
+        seen: set[tuple[str, str]] = set()
+        for raw in participants:
+            if not isinstance(raw, dict):
+                continue
+            person_id = str(raw.get("person_id") or "").strip() or None
+            display_name = str(raw.get("display_name") or "").strip() or None
+            key = person_id or (display_name.casefold() if display_name else "")
+            role = str(raw.get("role") or "participant").strip().lower()
+            response = str(raw.get("response_status") or "unknown").strip().lower()
+            source = str(raw.get("source") or "owner_review").strip()[:200]
+            if not key:
+                continue
+            if role not in PARTICIPANT_ROLES:
+                raise ValueError("unsupported participant role")
+            if response not in RESPONSE_STATUSES:
+                raise ValueError("unsupported participant response status")
+            identity = (key, role)
+            if identity in seen:
+                continue
+            seen.add(identity)
+            c.execute(
+                """
+                INSERT INTO event_participants(
+                    event_id,participant_key,person_id,display_name,role,
+                    response_status,source,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    event_id, key[:300], person_id,
+                    display_name[:300] if display_name else None,
+                    role, response, source, ts, ts,
+                ),
+            )
+
+    def add_reminder(
+        self,
+        event_id: str,
+        *,
+        minutes_before: int,
+        method: str = "notification",
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        minutes_before = int(minutes_before)
+        method = str(method or "").strip().lower()
+        if minutes_before < 0:
+            raise ValueError("minutes_before must be non-negative")
+        if method not in REMINDER_METHODS:
+            raise ValueError("unsupported reminder method")
+        reminder_id = "cal-reminder-" + uuid.uuid4().hex
+        ts = now()
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
+                (event_id,),
+            ).fetchone() is None:
+                raise KeyError(event_id)
+            c.execute(
+                "INSERT INTO event_reminders VALUES(?,?,?,?,?,?)",
+                (reminder_id, event_id, minutes_before, method, "active", ts),
+            )
+            self._audit(
+                c, "REMINDER_ADDED", "event", event_id,
+                actor=actor,
+                payload={"reminder_id": reminder_id, "minutes_before": minutes_before, "method": method},
+            )
+            row = c.execute(
+                "SELECT * FROM event_reminders WHERE reminder_id=?",
+                (reminder_id,),
+            ).fetchone()
+        return dict(row)
+
+    def add_dependency(
+        self,
+        event_id: str,
+        depends_on_event_id: str,
+        *,
+        relation: str = "depends_on",
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        if event_id == depends_on_event_id:
+            raise ValueError("event cannot depend on itself")
+        relation = str(relation or "depends_on").strip()[:120]
+        ts = now()
+        with self.connect() as c:
+            for item in (event_id, depends_on_event_id):
+                if c.execute(
+                    "SELECT 1 FROM events WHERE event_id=? AND status!='superseded'",
+                    (item,),
+                ).fetchone() is None:
+                    raise KeyError(item)
+            c.execute(
+                "INSERT INTO event_dependencies VALUES(?,?,?,?)",
+                (event_id, depends_on_event_id, relation, ts),
+            )
+            self._audit(
+                c, "DEPENDENCY_ADDED", "event", event_id,
+                actor=actor,
+                payload={"depends_on_event_id": depends_on_event_id, "relation": relation},
+            )
+        return {
+            "event_id": event_id,
+            "depends_on_event_id": depends_on_event_id,
+            "relation": relation,
+            "created_at": ts,
+        }
+
+    def register_candidate(
+        self,
+        *,
+        event_kind: str,
+        title: str,
+        start_at: str,
+        timezone: str,
+        source_kind: str,
+        source_ref: str,
+        person_id: str | None = None,
+        end_at: str | None = None,
+        all_day: bool = False,
+        location: str | None = None,
+        recurrence_rule: str | None = None,
+        confidence: float = 0.7,
+        source_sha256: str | None = None,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        (
+            kind, title, start_at, end_at, all_day_int, timezone, confidence
+        ) = self._event_fields(
+            event_kind=event_kind,
+            title=title,
+            start_at=start_at,
+            end_at=end_at,
+            all_day=all_day,
+            timezone=timezone,
+            confidence=confidence,
+        )
+        source_kind = str(source_kind or "").strip().lower()
+        source_ref = str(source_ref or "").strip()
+        if not source_kind or not source_ref:
+            raise ValueError("source_kind and source_ref are required")
+        ts = now()
+        with self.connect() as c:
+            existing = c.execute(
+                "SELECT * FROM calendar_candidates WHERE source_kind=? AND source_ref=?",
+                (source_kind, source_ref),
+            ).fetchone()
+            if existing is not None:
+                return self._candidate_row(existing)
+            candidate_id = "cal-candidate-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO calendar_candidates(
+                    candidate_id,person_id,event_kind,title,start_at,end_at,
+                    all_day,timezone,location,recurrence_rule,confidence,
+                    source_kind,source_ref,source_sha256,payload_json,status,
+                    reviewed_by,review_note,resulting_event_id,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    candidate_id,
+                    str(person_id).strip() if person_id else None,
+                    kind, title[:500], start_at, end_at, all_day_int,
+                    timezone[:120],
+                    str(location)[:1000] if location else None,
+                    str(recurrence_rule)[:1000] if recurrence_rule else None,
+                    confidence, source_kind, source_ref[:1200],
+                    str(source_sha256).lower()[:128] if source_sha256 else None,
+                    json.dumps(payload or {}, sort_keys=True, default=str),
+                    "pending", None, None, None, ts, ts,
+                ),
+            )
+            self._audit(
+                c, "CANDIDATE_REGISTERED", "candidate", candidate_id,
+                actor="ingest",
+                payload={"source_kind": source_kind, "source_ref": source_ref},
+            )
+            row = c.execute(
+                "SELECT * FROM calendar_candidates WHERE candidate_id=?",
+                (candidate_id,),
+            ).fetchone()
+        return self._candidate_row(row)
+
+    def review_candidate(
+        self,
+        candidate_id: str,
+        action: str,
+        *,
+        reviewer: str,
+        calendar_id: str | None = None,
+        person_id: str | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        action = str(action or "").strip().lower()
+        reviewer = str(reviewer or "").strip()
+        if action not in {"approved", "rejected", "outdated"}:
+            raise ValueError("unsupported candidate review action")
+        if not reviewer:
+            raise ValueError("reviewer is required")
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM calendar_candidates WHERE candidate_id=?",
+                (candidate_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(candidate_id)
+            current = self._candidate_row(row)
+            if current["status"] != "pending":
+                raise ValueError("calendar candidate is already reviewed")
+
+        resulting_event_id = None
+        if action == "approved":
+            resolved_person = str(person_id or current.get("person_id") or "").strip()
+            if not resolved_person or not calendar_id:
+                raise ValueError("approved calendar candidate requires person_id and calendar_id")
+            payload = current.get("payload") if isinstance(current.get("payload"), dict) else {}
+            event = self.add_event(
+                calendar_id=calendar_id,
+                person_id=resolved_person,
+                event_kind=current["event_kind"],
+                title=current["title"],
+                description=str(payload.get("description") or ""),
+                start_at=current["start_at"],
+                end_at=current.get("end_at"),
+                all_day=bool(current.get("all_day")),
+                timezone=current["timezone"],
+                location=current.get("location"),
+                recurrence_rule=current.get("recurrence_rule"),
+                status="confirmed",
+                source_kind="calendar_candidate",
+                source_ref=candidate_id,
+                source_sha256=current.get("source_sha256"),
+                confidence=float(current["confidence"]),
+                metadata={
+                    "candidate_source_kind": current["source_kind"],
+                    "candidate_source_ref": current["source_ref"],
+                    "candidate_payload": payload,
+                },
+                participants=payload.get("participants") if isinstance(payload.get("participants"), list) else [],
+                actor=reviewer,
+            )
+            resulting_event_id = event["event_id"]
+
+        ts = now()
+        with self.connect() as c:
+            c.execute(
+                """
+                UPDATE calendar_candidates
+                SET status=?,reviewed_by=?,review_note=?,resulting_event_id=?,updated_at=?
+                WHERE candidate_id=?
+                """,
+                (
+                    action, reviewer[:200], str(note or "")[:4000],
+                    resulting_event_id, ts, candidate_id,
+                ),
+            )
+            c.execute(
+                """
+                INSERT INTO calendar_candidate_reviews(
+                    review_id,candidate_id,action,reviewer,note,created_at
+                ) VALUES(?,?,?,?,?,?)
+                """,
+                (
+                    "cal-review-" + uuid.uuid4().hex,
+                    candidate_id, action, reviewer[:200],
+                    str(note or "")[:4000], ts,
+                ),
+            )
+            self._audit(
+                c, "CANDIDATE_REVIEWED", "candidate", candidate_id,
+                actor=reviewer,
+                payload={"action": action, "resulting_event_id": resulting_event_id},
+            )
+            updated = c.execute(
+                "SELECT * FROM calendar_candidates WHERE candidate_id=?",
+                (candidate_id,),
+            ).fetchone()
+        result = self._candidate_row(updated)
+        if resulting_event_id:
+            result["event"] = self.get_event(resulting_event_id)
+        return result
+
+    def _candidate_row(self, row) -> dict[str, Any]:
+        item = dict(row)
+        item["all_day"] = bool(item["all_day"])
+        item["payload"] = self._decode(item.pop("payload_json"))
+        return item
+
+    def _event_detail(self, c, row, *, deduplicated: bool = False) -> dict[str, Any]:
+        item = dict(row)
+        item["all_day"] = bool(item["all_day"])
+        item["metadata"] = self._decode(item.pop("metadata_json"))
+        item["participants"] = [
+            dict(x)
+            for x in c.execute(
+                """
+                SELECT * FROM event_participants
+                WHERE event_id=?
+                ORDER BY role,participant_key
+                """,
+                (item["event_id"],),
+            ).fetchall()
+        ]
+        item["reminders"] = [
+            dict(x)
+            for x in c.execute(
+                """
+                SELECT * FROM event_reminders
+                WHERE event_id=? AND status='active'
+                ORDER BY minutes_before
+                """,
+                (item["event_id"],),
+            ).fetchall()
+        ]
+        item["dependencies"] = [
+            dict(x)
+            for x in c.execute(
+                """
+                SELECT * FROM event_dependencies
+                WHERE event_id=? ORDER BY relation,depends_on_event_id
+                """,
+                (item["event_id"],),
+            ).fetchall()
+        ]
+        item["deduplicated"] = deduplicated
+        return item
+
+    def get_event(self, event_id: str) -> dict[str, Any]:
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM events WHERE event_id=?",
+                (event_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(event_id)
+            return self._event_detail(c, row)
+
+    def timeline(
+        self,
+        *,
+        person_id: str,
+        start_at: str | None = None,
+        end_at: str | None = None,
+        limit: int = 300,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 2000))
+        sql = """
+            SELECT * FROM events
+            WHERE person_id=? AND status!='superseded'
+        """
+        args: list[Any] = [person_id]
+        if start_at:
+            sql += " AND start_at>=?"
+            args.append(str(start_at))
+        if end_at:
+            sql += " AND start_at<=?"
+            args.append(str(end_at))
+        sql += " ORDER BY start_at,event_id LIMIT ?"
+        args.append(limit)
+        with self.connect() as c:
+            return [
+                self._event_detail(c, row)
+                for row in c.execute(sql, tuple(args)).fetchall()
+            ]
+
+    def state(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        with self.connect() as c:
+            calendars = []
+            rows = c.execute(
+                """
+                SELECT * FROM calendars
+                WHERE status='active'
+                """ + (" AND person_id=?" if person_id else "")
+                + " ORDER BY name LIMIT ?",
+                ((person_id, limit) if person_id else (limit,)),
+            ).fetchall()
+            for row in rows:
+                item = dict(row)
+                item["metadata"] = self._decode(item.pop("metadata_json"))
+                calendars.append(item)
+            candidates = []
+            for row in c.execute(
+                """
+                SELECT * FROM calendar_candidates
+                """ + (" WHERE person_id=?" if person_id else "")
+                + " ORDER BY created_at DESC LIMIT ?",
+                ((person_id, limit) if person_id else (limit,)),
+            ).fetchall():
+                candidates.append(self._candidate_row(row))
+            if person_id:
+                events = self.timeline(person_id=person_id, limit=limit)
+                event_count = int(c.execute(
+                    "SELECT COUNT(*) FROM events WHERE person_id=? AND status!='superseded'",
+                    (person_id,),
+                ).fetchone()[0])
+            else:
+                events = []
+                event_count = int(c.execute(
+                    "SELECT COUNT(*) FROM events WHERE status!='superseded'"
+                ).fetchone()[0])
+            pending = int(c.execute(
+                "SELECT COUNT(*) FROM calendar_candidates WHERE status='pending'"
+                + (" AND person_id=?" if person_id else ""),
+                ((person_id,) if person_id else ()),
+            ).fetchone()[0])
+            audit = []
+            for row in c.execute(
+                "SELECT * FROM calendar_events_audit ORDER BY seq DESC LIMIT ?",
+                (limit,),
+            ).fetchall():
+                item = dict(row)
+                item["payload"] = self._decode(item.pop("payload_json"))
+                audit.append(item)
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "person_id": person_id,
+            "summary": {
+                "calendars": len(calendars),
+                "events": event_count,
+                "pending_candidates": pending,
+            },
+            "calendars": calendars,
+            "events": events,
+            "candidates": candidates,
+            "audit": audit,
+            "policy": {
+                "extracted_dates_are_candidates": True,
+                "candidate_owner_review_required": True,
+                "corrections_use_supersession": True,
+                "silent_calendar_writes": False,
+                "automatic_external_calendar_actions": False,
+            },
+        }

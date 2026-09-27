@@ -14,10 +14,10 @@
 </head>
 <body>
 <main class="shell" data-route="/master/ingest">
-<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Ingest · review · downstream handoff</small></a><div class="pill"><span class="dot" id="mode-dot"></span><span id="mode-label">connecting…</span></div></header>
+<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Ingest · understand · project · review</small></a><div class="pill"><span class="dot" id="mode-dot"></span><span id="mode-label">connecting…</span></div></header>
 <nav class="mainnav"></nav>
 
-<section class="hero"><div class="ingest-title"><div><div class="label">Controlled system boundary</div><h1>Ingest Control Center</h1><p>Drop project exports into MSC, inspect classification, make explicit review decisions, validate the destination adapter, and dispatch only approved artifacts. Jobs, artifacts, adapters, people, and receipts now open into their own node inspectors.</p></div><div class="toolbar"><button class="btn primary" id="refresh">Refresh</button><button class="btn" id="preflight">Preflight drop</button><button class="btn" id="scan">Scan drop</button><a class="btn" href="/master/node?node=ingest">Open ingest node</a></div></div></section>
+<section class="hero"><div class="ingest-title"><div><div class="label">Intelligence intake boundary</div><h1>Ingest Control Center</h1><p>Drop material into MSC, preserve the source, inspect and decode its structure, project factual provenance into native Fabrics, and review uncertain learning before it becomes durable knowledge. External adapters are optional handoff lanes, not prerequisites for MSC to store evidence internally.</p></div><div class="toolbar"><button class="btn primary" id="refresh">Refresh</button><button class="btn" id="preflight">Preflight drop</button><button class="btn" id="scan">Scan drop</button><a class="btn" href="/master/node?node=ingest">Open ingest node</a></div></div></section>
 
 <section class="section card">
   <div class="section-head"><div><div class="label">Mass ingest safety</div><h2>Preflight before staging</h2></div><span class="badge" id="autoscan-state">AUTO-SCAN —</span></div>
@@ -40,11 +40,20 @@
 <section class="grid">
 <div class="card"><div class="label">Jobs</div><div class="value" id="jobs-total">—</div></div>
 <div class="card"><div class="label">Review required</div><div class="value warn" id="review-total">—</div></div>
-<div class="card"><div class="label">Approved handoffs</div><div class="value ok" id="ready-total">—</div></div>
+<div class="card"><div class="label">Native MSC complete</div><div class="value ok" id="native-total">—</div></div>
+<div class="card"><div class="label">External handoffs ready</div><div class="value ok" id="ready-total">—</div></div>
 <div class="card"><div class="label">Delivered receipts</div><div class="value ok" id="delivered-total">—</div></div>
 </section>
 
-<section class="section card"><div class="label">Destination boundary</div><h2>Adapters · click a lane to inspect</h2><div class="adapter-grid" id="adapters"></div></section>
+<section class="section card">
+  <div class="label">End-to-end acceptance</div>
+  <h2 id="acceptance-title">Checking intake pipeline…</h2>
+  <p id="acceptance-summary" class="disabled-note">Reconciling Ingest with native Evidence, Learning, provenance Memory, Identity, System Registry, and optional external handoff state.</p>
+  <div class="grid section" id="acceptance-metrics"></div>
+  <div class="list section" id="acceptance-checks"><div class="notice">Acceptance report not loaded yet.</div></div>
+</section>
+
+<section class="section card"><div class="label">Optional external destinations</div><h2>Adapters · click a lane to inspect</h2><p class="disabled-note">These adapters are for explicit external/specialist handoff. Evidence, Learning source registration, provenance Memory, project context, and identity context are native MSC projections and do not require these endpoints.</p><div class="adapter-grid" id="adapters"></div></section>
 
 <section class="section split">
 <div class="card"><div class="label">Incoming sources</div><h2>Queue</h2><div class="queue" id="queue"></div></div>
@@ -52,8 +61,8 @@
 </section>
 
 <section class="section split">
-<div class="card"><div class="section-head"><div><div class="label">Review</div><h2 id="artifact-title">Select an artifact</h2></div><a class="btn" id="open-artifact-node" href="/master/node?node=ingest" hidden>Open artifact node →</a></div><div class="artifact-preview" id="artifact-preview" hidden></div><dl class="inspect" id="artifact-inspector"></dl><div id="identity-resolution"></div><div class="actions"><button class="btn primary" id="approve" disabled>Approve handoff</button><button class="btn" id="reroute" disabled>Reroute</button><button class="btn danger" id="reject" disabled>Reject</button></div><p class="disabled-note">Review decisions alter effective routing only. Original classification and source bytes remain preserved. Image preview is served only from ingest-owned staging.</p></div>
-<div class="card handoff"><div class="label">Approved promotion</div><h2>Destination handoff</h2><div id="handoff-state" class="notice">Select an approved artifact.</div><dl class="inspect" id="handoff-inspector"></dl><div class="actions"><button class="btn" id="validate" disabled>Validate adapter</button><button class="btn primary" id="dispatch" disabled>Dispatch + require receipt</button></div><p class="disabled-note">Dispatch is blocked when no explicit destination endpoint is configured. A 2xx response without a receipt is still a failed delivery.</p></div>
+<div class="card"><div class="section-head"><div><div class="label">Review</div><h2 id="artifact-title">Select an artifact</h2></div><a class="btn" id="open-artifact-node" href="/master/node?node=ingest" hidden>Open artifact node →</a></div><div class="artifact-preview" id="artifact-preview" hidden></div><dl class="inspect" id="artifact-inspector"></dl><div id="identity-resolution"></div><div class="actions"><button class="btn primary" id="approve" disabled>Approve routing</button><button class="btn" id="reroute" disabled>Reroute</button><button class="btn danger" id="reject" disabled>Reject</button></div><p class="disabled-note">Routing approval allows the artifact to continue through native MSC projection and any optional external handoff. People/relationship metadata remains editable afterward. Parsed or inferred Learning candidates are reviewed separately before they enter retrieval/training context. Original source bytes and provenance remain preserved.</p></div>
+<div class="card handoff"><div class="label">Destination ledger</div><h2>Native projection + optional handoff</h2><div id="handoff-state" class="notice">Select an approved artifact.</div><dl class="inspect" id="handoff-inspector"></dl><div class="actions"><button class="btn" id="validate" disabled>Validate external adapter</button><button class="btn primary" id="dispatch" disabled>Dispatch external + require receipt</button></div><p class="disabled-note">Native MSC completion is tracked above independently. External dispatch is enabled only for a configured adapter; a 2xx response without a receipt is still a failed external delivery.</p></div>
 </section>
 
 <section class="section split">

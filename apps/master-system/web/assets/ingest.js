@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
     mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
-    selectedJob: null, selectedArtifact: null
+    nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null
   };
 
   function setStatus(text) { $('status').textContent = text; }
@@ -74,13 +74,15 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, adapters, ready, deliveries, identity] = await Promise.all([
+    const [summary, jobs, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
       request(`${API}/deliveries?limit=100`),
-      request('/api/identity/state').catch(() => ({people:[]}))
+      request('/api/identity/state').catch(() => ({people:[]})),
+      request('/api/native-ingest/projections?limit=1').catch(() => ({summary:{}})),
+      request('/api/native-ingest/acceptance').catch(() => null)
     ]);
     state.summary = summary.queue || {};
     state.limits = summary.limits || {};
@@ -89,6 +91,8 @@
     state.ready = ready.envelopes || [];
     state.deliveries = deliveries.deliveries || [];
     state.identityPeople = identity.people || [];
+    state.nativeSummary = native.summary || {};
+    state.acceptance = acceptance;
     state.events = [];
     setMode('live');
     setStatus('Live: review, handoff, and node drill-down APIs connected.');
@@ -104,6 +108,8 @@
     state.deliveries = fixture.deliveries || [];
     state.ready = fixture.ready || [];
     state.identityPeople = [];
+    state.nativeSummary = {};
+    state.acceptance = null;
     setMode('fixture');
     setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');
   }
@@ -209,9 +215,46 @@
   function renderCounts() {
     $('jobs-total').textContent = n('jobs_total');
     $('review-total').textContent = n('artifacts_review_required');
-    const ready = state.ready.length || n('artifacts_approved_for_downstream_import');
-    $('ready-total').textContent = ready;
+    if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
+    $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
+  }
+
+  function renderAcceptance() {
+    const report=state.acceptance;
+    const title=$('acceptance-title'),summary=$('acceptance-summary'),metrics=$('acceptance-metrics'),checks=$('acceptance-checks');
+    if(!title||!summary||!metrics||!checks)return;
+    if(!report){
+      title.textContent=state.mode==='live'?'Acceptance report unavailable':'Acceptance report requires live MSC';
+      summary.textContent=state.mode==='live'?'The intake reconciliation endpoint did not return a report.':'Fixture mode does not represent native Fabric completion.';
+      metrics.innerHTML='';
+      checks.innerHTML='<div class="notice">No acceptance data loaded.</div>';
+      return;
+    }
+    const status=String(report.status||'UNKNOWN');
+    const cls=status==='COMPLETE'||status==='EMPTY_READY'?'good':status==='OWNER_REVIEW'?'warn':'bad';
+    title.innerHTML=`<span class="${cls}">${esc(status.replaceAll('_',' '))}</span>`;
+    summary.textContent=report.success_definition||'';
+    const c=report.counts||{};
+    const cards=[
+      ['Ingest artifacts',c.ingest_artifacts],
+      ['Native complete',c.native_core_complete],
+      ['Native incomplete',c.native_core_incomplete],
+      ['Missing native',c.native_missing],
+      ['Routing review',c.review_required],
+      ['Learning review',c.learning_pending],
+      ['Identity review',c.identity_mentions_unresolved],
+      ['System review',c.system_definitions_pending]
+    ];
+    metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value??0)}</div></div>`).join('');
+    checks.innerHTML=(report.checks||[]).map(check=>{
+      const checkClass=check.status==='pass'?'good':check.status==='attention'?'warn':'bad';
+      const detail=Object.entries(check.detail||{}).map(([k,v])=>`${k}=${v}`).join(' · ');
+      return `<div class="item"><strong class="${checkClass}">${esc(check.name)} · ${esc(check.status)}</strong><span>${esc(detail)}</span></div>`;
+    }).join('')||'<div class="notice">No acceptance checks were returned.</div>';
+    if((report.counts?.external_handoffs_unconfigured||0)>0){
+      checks.innerHTML+=`<div class="item"><strong>Optional external adapters</strong><span>${esc(report.counts.external_handoffs_unconfigured)} approved external handoff(s) have no configured adapter. This does not block native MSC completion.</span></div>`;
+    }
   }
 
   function renderAdapters() {
@@ -240,7 +283,8 @@
       const row = document.createElement('button');
       row.className = `queue-row${state.selectedJob?.id===job.id?' active':''}`;
       const count = job.artifact_count ?? job.artifacts?.length ?? job.summary?.artifact_count ?? 0;
-      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
+      const handoff = job.summary?.handoff?.status;
+      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}${handoff?' · handoff '+esc(handoff):''}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
       row.onclick = () => selectJob(job.id);
       root.appendChild(row);
     }
@@ -264,8 +308,12 @@
     $('job-title').textContent = job?.source_name || 'Nothing selected';
     $('open-job-node').hidden = !job;
     $('open-job-node').href = job ? `/master/node?node=job&id=${encodeURIComponent(job.id)}` : '/master/node?node=ingest';
+    const handoff=job?.summary?.handoff||{};
+    const handoffDetail=handoff.status
+      ? `${esc(handoff.status)} · delivered ${esc(handoff.delivered_count??0)} · blocked ${esc(handoff.blocked_count??0)}`
+      : '—';
     $('job-inspector').innerHTML = job ? [
-      ['Project',job.source_project || '—'],['Job ID',job.id],['Status',job.status],['Disposition',job.disposition],['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
+      ['Project',job.source_project || '—'],['Job ID',job.id],['Status',job.status],['Disposition',job.disposition],['Handoff',handoffDetail],['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
     ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') : '';
     const root = $('artifacts'); root.innerHTML='';
     for (const a of job?.artifacts || []) {
@@ -278,9 +326,12 @@
 
   async function selectArtifact(id) {
     let a = state.selectedJob?.artifacts?.find(x => x.id === id); if (!a) return;
+    state.nativeProjection = null;
     if (state.mode === 'live') {
       try { a = (await request(`${API}/artifacts/${encodeURIComponent(id)}`)).artifact || a; }
       catch (e) { setStatus(`Artifact detail failed: ${e.message}`); }
+      try { state.nativeProjection = await request(`/api/native-ingest/projections?artifact_id=${encodeURIComponent(id)}`); }
+      catch (_) { state.nativeProjection = null; }
     }
     state.selectedArtifact = a; renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
   }
@@ -304,30 +355,55 @@
     return null;
   }
 
-  async function assignIdentity(approveAfter=false) {
+  async function saveArtifactPeople(approveAfter=false) {
     const a=state.selectedArtifact;
-    const select=$('identity-person');
-    const personId=select?.value || '';
+    const personId=$('identity-person')?.value || '';
+    const role=$('identity-role')?.value || 'participant';
     if(!a || !personId){setStatus('Choose a Human Identity person first.');return}
     const person=(state.identityPeople||[]).find(p=>p.person_id===personId);
+    const existing=Array.isArray(a.people)?a.people.map(item=>({
+      person_ref:item.person_ref,
+      relationship_role:item.relationship_role || 'related',
+      confidence:Number(item.confidence ?? 1),
+      source:item.source || 'owner_review'
+    })):[];
+    const filtered=existing.filter(item=>!(item.person_ref===personId && item.relationship_role===role));
+    filtered.push({person_ref:personId,relationship_role:role,confidence:1.0,source:'owner_review'});
     try{
-      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/reroute`,{
-        actor:'control-center',
-        person_ref:personId,
-        route:routeForPerson(a,personId),
-        note:`Human Identity assignment: ${person?.display_name || personId}`
+      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+        actor:'control-center',people:filtered,
+        note:`Owner linked ${person?.display_name || personId} as ${role}`
       });
-      if(approveAfter){
+      if(approveAfter && a.status!=='APPROVED'){
         await post(`${API}/artifacts/${encodeURIComponent(a.id)}/approve`,{
-          actor:'control-center',
-          note:`Approved after Human Identity assignment: ${person?.display_name || personId}`
+          actor:'control-center',note:`Approved after people review: ${person?.display_name || personId}`
         });
       }
-      setStatus(approveAfter?`Assigned to ${person?.display_name || personId} and approved.`:`Assigned to ${person?.display_name || personId}; artifact remains staged for review.`);
+      setStatus(approveAfter?'Person relationship saved and artifact approved.':'Person relationship saved. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
       await selectJob(jobId,a.id);
-    }catch(e){setStatus(`Identity assignment blocked: ${e.message}`)}
+    }catch(e){setStatus(`Person relationship update blocked: ${e.message}`)}
+  }
+
+  async function removeArtifactPerson(personRef,role) {
+    const a=state.selectedArtifact;if(!a)return;
+    const people=(Array.isArray(a.people)?a.people:[]).filter(item=>!(
+      String(item.person_ref||'')===String(personRef||'') &&
+      String(item.relationship_role||'related')===String(role||'related')
+    )).map(item=>({
+      person_ref:item.person_ref,relationship_role:item.relationship_role || 'related',
+      confidence:Number(item.confidence ?? 1),source:item.source || 'owner_review'
+    }));
+    try{
+      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+        actor:'control-center',people,note:`Owner removed ${personRef} as ${role}`
+      });
+      setStatus('Person relationship removed. Native MSC projections are being refreshed.');
+      const jobId=state.selectedJob?.id || a.job_id;
+      await refresh();
+      await selectJob(jobId,a.id);
+    }catch(e){setStatus(`Person relationship update blocked: ${e.message}`)}
   }
 
   function renderArtifact() {
@@ -367,30 +443,36 @@
 
       const effectivePerson=a.effective_person_ref ?? a.person_ref ?? null;
       const people=state.identityPeople || [];
-      if(a.status==='STAGED'){
-        if(people.length){
-          const suggestion=identitySuggestion(a);
-          const options=people.map(p=>`<option value="${esc(p.person_id)}" ${p.person_id===effectivePerson?'selected':''}>${esc(p.display_name || p.person_id)} · ${esc(p.person_id)}</option>`).join('');
-          const suggested=suggestion && !effectivePerson ? `<span class="good">Path-based suggestion: ${esc(suggestion.display_name || suggestion.person_id)}. This is filename/path evidence only, not image recognition.</span>` : '';
-          identity.className=`identity-resolution${effectivePerson?' resolved':''}`;
-          identity.innerHTML=`<strong>${effectivePerson?'Human Identity assigned':'Identity unresolved'}</strong><span>${effectivePerson?'You can change the assignment before approval.':'MSC has no evidence-based image identity yet. Preview the staged image and choose an authoritative person, or add a person first.'}</span>${suggested}<div class="actions"><select id="identity-person"><option value="">Choose person…</option>${options}</select><button class="btn" id="assign-person">Assign person</button><button class="btn primary" id="assign-approve">Assign + approve</button><a class="btn" href="/master/people">Manage people</a></div>`;
-          if(suggestion && !effectivePerson) $('identity-person').value=suggestion.person_id;
-          $('assign-person').onclick=()=>assignIdentity(false);
-          $('assign-approve').onclick=()=>assignIdentity(true);
-        }else{
-          identity.className='identity-resolution';
-          identity.innerHTML='<strong>Identity unresolved</strong><span>No authoritative Human Identity people are available yet.</span><div class="actions"><a class="btn primary" href="/master/people">Add a person</a></div>';
-        }
+      const linked=Array.isArray(a.people)?a.people:[];
+      const peopleTerminal=a.status==='SUPERSEDED';
+      const linkedHtml=linked.length?linked.map(item=>{
+        const p=people.find(x=>x.person_id===item.person_ref);
+        const name=p?.display_name || item.person_ref;
+        const remove=peopleTerminal?'':`<button class="btn" data-remove-person="${esc(item.person_ref)}" data-remove-role="${esc(item.relationship_role||'related')}">Remove</button>`;
+        return `<div class="item"><strong>${esc(name)}</strong><span>${esc(item.relationship_role||'related')} · confidence ${esc(item.confidence ?? '—')} · ${esc(item.source||'unknown source')}</span>${remove}</div>`;
+      }).join(''):'<div class="notice">No people are linked to this artifact yet.</div>';
+      if(people.length && !peopleTerminal){
+        const suggestion=identitySuggestion(a);
+        const options=people.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name || p.person_id)} · ${esc(p.person_id)}</option>`).join('');
+        const suggested=suggestion ? `<span class="good">Path-based suggestion: ${esc(suggestion.display_name || suggestion.person_id)}. This is filename/path evidence only, not image recognition.</span>` : '';
+        identity.className=`identity-resolution${linked.length?' resolved':''}`;
+        identity.innerHTML=`<strong>People in / related to this artifact</strong><span>${a.status==='APPROVED'?'Approved does not lock identity metadata. Add, remove, or correct people and MSC will re-project the artifact.':'Link everyone who participates in, appears in, authored, received, or is mentioned by the artifact.'}</span>${suggested}<div class="list">${linkedHtml}</div><div class="actions"><select id="identity-person"><option value="">Choose person…</option>${options}</select><select id="identity-role"><option value="participant">participant</option><option value="subject">subject</option><option value="sender">sender</option><option value="recipient">recipient</option><option value="mentioned">mentioned</option><option value="depicted">depicted</option><option value="author">author</option><option value="related">related</option><option value="uploader">uploader</option></select><button class="btn" id="assign-person">Add person</button>${a.status==='STAGED'?'<button class="btn primary" id="assign-approve">Add + approve</button>':''}<a class="btn" href="/master/people">Manage people</a></div>`;
+        if(suggestion) $('identity-person').value=suggestion.person_id;
+        $('assign-person').onclick=()=>saveArtifactPeople(false);
+        if($('assign-approve')) $('assign-approve').onclick=()=>saveArtifactPeople(true);
+        document.querySelectorAll('[data-remove-person]').forEach(button=>{
+          button.onclick=()=>removeArtifactPerson(button.dataset.removePerson,button.dataset.removeRole);
+        });
       }else{
-        identity.className=effectivePerson?'identity-resolution resolved':'';
-        identity.innerHTML=effectivePerson?`<strong>Human Identity: ${esc(effectivePerson)}</strong><span>This effective assignment is recorded in the ingest review ledger.</span>`:'';
+        identity.className=linked.length?'identity-resolution resolved':'identity-resolution';
+        identity.innerHTML=`<strong>Artifact people</strong><span>${peopleTerminal?'Superseded artifacts are immutable.':'No authoritative Human Identity people are available yet.'}</span><div class="list">${linkedHtml}</div>${peopleTerminal?'':'<div class="actions"><a class="btn primary" href="/master/people">Add a person</a></div>'}`;
       }
     } else {
       $('artifact-inspector').innerHTML='';
       preview.hidden=true; preview.innerHTML='';
       identity.className=''; identity.innerHTML='';
     }
-    const terminal = !a || a.status === 'REJECTED';
+    const terminal = !a || ['REJECTED','SUPERSEDED'].includes(a.status);
     $('approve').disabled = terminal || a.status === 'APPROVED';
     $('reroute').disabled = terminal || a.status === 'APPROVED';
     $('reject').disabled = terminal;
@@ -404,15 +486,50 @@
   function renderHandoff() {
     const promotion=currentPromotion();
     const box=$('handoff-state'), inspector=$('handoff-inspector');
+    const native=state.nativeProjection;
+    const projections=native?.projections || [];
+    const nativeRows=projections.length?projections.map(p=>{
+      const status=String(p.status||'unknown');
+      const cls=['failed','blocked','analysis_failed'].includes(status)?'bad':(status.startsWith('pending')||status==='unassigned'||status.includes('owner_review')?'warn':'good');
+      const candidateIds=Array.isArray(p.detail?.candidate_observation_ids)?p.detail.candidate_observation_ids.filter(Boolean):[];
+      const detail=p.detail?.project || (p.detail?.person_refs||[]).join(', ') || p.detail?.reason || '';
+      const reviewLink=candidateIds.length
+        ? `<small><a href="/master/learning">Review ${candidateIds.length} Learning candidate(s) →</a></small>`
+        : (p.destination==='system_registry' && status.includes('owner_review')
+            ? '<small><a href="/master/learning">Review parsed system candidate →</a></small>'
+            : (p.destination==='identity_context' && (status.includes('review') || status.includes('unresolved'))
+                ? '<small><a href="/master/people">Resolve person mentions →</a></small>'
+                : ''));
+      return `<div class="item"><strong class="${cls}">${esc(p.destination)} · ${esc(status)}</strong><span>${esc(detail)}</span>${reviewLink}</div>`;
+    }).join(''):'<div class="notice">Native projection state has not been recorded yet.</div>';
+
     if (!promotion) {
-      box.className='notice'; box.textContent='Artifact is not approved for downstream handoff.'; inspector.innerHTML='';
-      $('validate').disabled=true; $('dispatch').disabled=true; return;
+      box.className=`notice ${native?.core_projection_complete?'good':'warn'}`;
+      box.innerHTML=native?.core_projection_complete
+        ? '<b>Native MSC intake is stored.</b> This artifact is not yet approved for optional external handoff.'
+        : '<b>Native MSC projection is incomplete or pending.</b> Review the destination ledger below.';
+      inspector.innerHTML=`<dt>Native destinations</dt><dd>${nativeRows}</dd>`;
+      $('validate').disabled=true;
+      $('dispatch').disabled=true;
+      return;
     }
-    const a=promotion.adapter || {}; const configured=Boolean(a.configured);
-    box.className=`notice ${configured?'good':'warn'}`;
-    box.textContent = configured ? 'Approved and adapter configured. Validate before dispatch.' : 'Approved, but destination adapter is not configured.';
-    inspector.innerHTML=[['Adapter',a.title || a.adapter_id || 'No safe adapter'],['Adapter ID',a.adapter_id],['Configured',configured],['Decision',promotion.approval?.decision_id],['Effective person',promotion.approval?.effective_person_ref],['Effective route',`<span class="mono">${esc(promotion.approval?.effective_route)}</span>`]].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
-    $('validate').disabled = state.mode!=='live';
+
+    const a=promotion.adapter || {};
+    const configured=Boolean(a.configured);
+    box.className=`notice ${native?.core_projection_complete?'good':'warn'}`;
+    box.innerHTML=native?.core_projection_complete
+      ? '<b>Native MSC projection complete.</b> External adapter delivery is optional.'
+      : '<b>Native MSC projection is incomplete or pending.</b> External adapter state does not determine internal storage.';
+    const externalState=configured?'configured':(a.adapter_id?'not configured':'no matching external adapter');
+    inspector.innerHTML=[
+      ['Native destinations',nativeRows],
+      ['External adapter',a.title || a.adapter_id || 'None required for native MSC'],
+      ['External state',externalState],
+      ['Decision',promotion.approval?.decision_id],
+      ['Effective person',promotion.approval?.effective_person_ref],
+      ['Effective route',`<span class="mono">${esc(promotion.approval?.effective_route)}</span>`]
+    ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
+    $('validate').disabled = state.mode!=='live' || !a.adapter_id;
     $('dispatch').disabled = state.mode!=='live' || !configured;
   }
 
@@ -438,7 +555,7 @@
     $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
   }
 
-  function renderAll() { renderCounts(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+  function renderAll() { renderCounts(); renderAcceptance(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
 
   async function pollScanTask(taskId) {
     try{

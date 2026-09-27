@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.1.0",
-  "slice": "msc-human-identity-v0.2",
+  "schema_version": "3.0.0",
+  "slice": "msc-human-identity-mentions-v1",
   "route": "/master/people",
   "title": "Human Identity + Self-Validation",
   "status": "implemented",
@@ -8,7 +8,7 @@
   "scope": "platform_level",
   "parent_route": "/master",
   "classification": "MY_EYES_ONLY",
-  "page_role": "authoritative Human Identity registry with provenance-preserving self-validation and transitional ingest-routing overlay",
+  "page_role": "authoritative Human Identity registry with aliases, provenance-first ingest mentions, cautious resolution, self-validation, and typed artifact-person relationships",
   "public_facing": false,
   "runtime": {
     "ui": "apps/master-system/web/routes/master/people/index.html",
@@ -17,32 +17,36 @@
     "routing_overlay_api": "/api/ingest/people",
     "server": "server_runtime.py",
     "store": "services/identity/msc_identity_store.py",
-    "profile_api": "/api/identity/profile?person_id=<id>"
+    "profile_api": "/api/identity/profile?person_id=<id>",
+    "alias_api": "POST /api/identity/people/<person_id>/aliases",
+    "mention_resolve_api": "POST /api/identity/mentions/<mention_id>/resolve",
+    "mention_reject_api": "POST /api/identity/mentions/<mention_id>/reject"
   },
   "interactions": [
     "create authoritative person identity records",
-    "record observed, inferred, self-attested, third-party, documented, historical, and conflicting assertions",
-    "confirm, correct, partially validate, mark outdated, or reject pending assertions",
-    "preserve append-only review history and corrected source assertions",
-    "project a transparent current profile without deleting evidence history",
+    "add exact owner-declared aliases and handles to canonical people",
+    "inspect names/roles discovered from ingest as source-linked person mentions",
+    "resolve or reject ambiguous/unknown ingest mentions without deleting source evidence",
+    "record and review identity assertions with append-only correction history",
     "declare person-to-person roles with explicit granular rights",
-    "inspect ingest routing artifacts associated with stable person IDs"
+    "inspect typed multi-person artifact relationships from ingest"
   ],
   "data_boundary": [
-    "Human Identity database is authoritative for person identity and assertion provenance",
-    "Resolved profiles are projections over preserved evidence and are not destructive truth rewrites",
-    "Ingest routing metadata is a transitional overlay and never silently becomes identity truth",
-    "Corrections append self-corrected evidence and preserve the original assertion plus review record",
-    "First-person self-attested internal state is represented distinctly from inference",
-    "Relationship permissions are stored explicitly but are not yet enforced as per-person HTTP authorization",
-    "No automatic import from repository test fixtures or legacy databases"
+    "Human Identity database is authoritative for canonical people, aliases, mentions, assertions, and relationship provenance",
+    "Ingest-discovered mentions never silently create people",
+    "Automatic mention resolution is limited to a unique exact person ID, display name, or owner-declared alias",
+    "Ambiguous references remain unresolved until owner action",
+    "Uploader, author, sender, recipient, participant, subject, mentioned, and depicted relationships are distinct",
+    "Routing approval never freezes later identity corrections",
+    "Raw source references remain preserved even when current canonical relationships are corrected",
+    "Corrections append evidence and do not destructively rewrite history"
   ],
   "connector_dependency": false,
   "known_gap": [
     "Per-person authentication and granular relationship permission enforcement are not implemented yet",
-    "Family-history relevance propagation is not implemented yet",
-    "Authorized propagation from validated identity context into Memory, World, Medical, and generators is not implemented yet",
-    "Legacy data migration requires an explicit reviewed import path"
+    "Probabilistic cross-source identity matching beyond exact aliases is not enabled yet",
+    "Indirect role references such as 'my brother' or 'the electrician' are not yet automatically resolved",
+    "Family-history relevance propagation remains future work"
   ],
   "current_mutation_gate": "owner-admin when connector role enforcement is enabled; per-person login authorization is deferred to the next identity slice"
 }

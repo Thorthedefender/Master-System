@@ -1,0 +1,110 @@
+(() => {
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let state = {people:[], calendar:null, personId:''};
+
+  async function req(url, options={}) {
+    const response = await fetch(url, {cache:'no-store', ...options});
+    let payload={}; try { payload=await response.json(); } catch(_){}
+    if(!response.ok) throw new Error(payload.detail || payload.error || (response.status+' '+response.statusText));
+    return payload;
+  }
+  const post = (url, body) => req(url, {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+  function setMode(text,tone='good'){ $('mode').textContent=text; $('mode').className='pill '+tone; }
+  function personName(id){ return state.people.find(x=>x.person_id===id)?.display_name || id || 'unassigned'; }
+  function timeText(item){ const end=item.end_at ? ' → '+item.end_at : ''; return item.all_day ? item.start_at+' · all day' : (item.start_at||'—')+end; }
+
+  function renderPeople(){
+    const opts=state.people.map(p=>'<option value="'+esc(p.person_id)+'">'+esc(p.display_name||p.person_id)+'</option>').join('');
+    $('person').innerHTML='<option value="">All people</option>'+opts;
+    $('person').value=state.personId;
+    $('calendar-person').innerHTML='<option value="">Choose person…</option>'+opts;
+  }
+
+  function render(){
+    const data=state.calendar||{}, summary=data.summary||{};
+    $('m-calendars').textContent=summary.calendars??0;
+    $('m-events').textContent=summary.events??0;
+    $('m-pending').textContent=summary.pending_candidates??0;
+    $('m-upcoming').textContent=(data.events||[]).filter(x=>x.status==='confirmed'||x.status==='tentative').length;
+
+    $('candidates').innerHTML=(data.candidates||[]).length ? (data.candidates||[]).map(c=>{
+      const actions=c.status==='pending'
+        ? '<div class="actions"><button class="btn primary" data-candidate-action="approved" data-id="'+esc(c.candidate_id)+'">Approve</button><button class="btn" data-candidate-action="rejected" data-id="'+esc(c.candidate_id)+'">Reject</button><button class="btn" data-candidate-action="outdated" data-id="'+esc(c.candidate_id)+'">Outdated</button></div>'
+        : '';
+      return '<div class="cal-item candidate '+esc(c.status)+'"><strong>'+esc(c.title)+' · '+esc(c.event_kind)+'</strong><span class="cal-time">'+esc(timeText(c))+'</span><small>'+esc(c.location||'no location')+' · confidence '+esc(c.confidence)+' · '+esc(c.status)+'</small><small class="source">'+esc(c.source_kind)+' · '+esc(c.source_ref)+'</small>'+actions+'</div>';
+    }).join('') : '<div class="notice">No extracted calendar candidates in this scope.</div>';
+
+    $('events').innerHTML=(data.events||[]).length ? (data.events||[]).map(e=>
+      '<div class="cal-item"><strong>'+esc(e.title)+' · '+esc(e.event_kind)+'</strong><span class="cal-time">'+esc(timeText(e))+'</span><small>'+esc(e.location||'no location')+' · '+esc(e.status)+' · '+esc(personName(e.person_id))+'</small><small class="source">'+esc(e.source_kind)+' · '+esc(e.source_ref)+'</small></div>'
+    ).join('') : '<div class="notice">No confirmed events in this scope.</div>';
+
+    $('event-calendar').innerHTML=(data.calendars||[]).map(c=>
+      '<option value="'+esc(c.calendar_id)+'" data-person="'+esc(c.person_id)+'" data-timezone="'+esc(c.timezone)+'">'+esc(c.name)+' · '+esc(personName(c.person_id))+'</option>'
+    ).join('');
+    const first=$('event-calendar').selectedOptions?.[0];
+    if(first?.dataset.timezone) $('event-timezone').value=first.dataset.timezone;
+    document.querySelectorAll('[data-candidate-action]').forEach(b=>b.onclick=()=>reviewCandidate(b.dataset.id,b.dataset.candidateAction));
+  }
+
+  async function refresh(){
+    setMode('LOADING','warn'); $('message').textContent='Refreshing Calendar Node…';
+    try {
+      const identity=await req('/api/identity/state');
+      state.people=identity.people||[]; renderPeople();
+      const q=state.personId ? '?person_id='+encodeURIComponent(state.personId)+'&limit=200' : '?limit=200';
+      state.calendar=await req('/api/calendar/state'+q); render();
+      setMode('LIVE','good');
+      $('message').textContent='Calendar Node live. Extracted dates remain owner-review candidates until confirmed.';
+    } catch(error) {
+      setMode('ERROR','bad'); $('message').textContent='Calendar Node unavailable: '+error.message;
+    }
+  }
+
+  async function addCalendar(){
+    const person=$('calendar-person').value, name=$('calendar-name').value.trim(), timezone=$('calendar-timezone').value.trim();
+    if(!person||!name||!timezone){ $('calendar-result').textContent='Person, name, and timezone are required.'; return; }
+    try {
+      const x=await post('/api/calendar/calendars',{person_id:person,name,timezone,metadata:{entry_mode:'owner_manual'}});
+      $('calendar-result').textContent='Created '+x.calendar.name+' · '+x.calendar.calendar_id;
+      $('calendar-name').value=''; await refresh();
+    } catch(error){ $('calendar-result').textContent='Calendar creation failed: '+error.message; }
+  }
+
+  async function addEvent(){
+    const option=$('event-calendar').selectedOptions?.[0];
+    const calendarId=$('event-calendar').value, personId=option?.dataset.person, title=$('event-title').value.trim(), start=$('event-start').value;
+    if(!calendarId||!personId||!title||!start){ $('event-result').textContent='Calendar, title, and start time are required.'; return; }
+    try {
+      const x=await post('/api/calendar/events',{
+        calendar_id:calendarId, person_id:personId, event_kind:$('event-kind').value, title,
+        start_at:start, end_at:$('event-end').value||null, timezone:$('event-timezone').value.trim(),
+        location:$('event-location').value.trim()||null, source_kind:'manual', metadata:{entry_mode:'owner_manual'}
+      });
+      $('event-result').textContent='Confirmed '+x.event.event_id+'. No external calendar action was performed.';
+      $('event-title').value=''; $('event-location').value=''; await refresh();
+    } catch(error){ $('event-result').textContent='Event creation failed: '+error.message; }
+  }
+
+  async function reviewCandidate(id,action){
+    const candidate=(state.calendar?.candidates||[]).find(x=>x.candidate_id===id);
+    try {
+      let body={action,note:''};
+      if(action==='approved'){
+        const calendars=(state.calendar?.calendars||[]).filter(c=>!candidate?.person_id||c.person_id===candidate.person_id);
+        if(!calendars.length) throw new Error('Create a calendar for the candidate person before approval.');
+        body={...body,calendar_id:calendars[0].calendar_id,person_id:candidate?.person_id||calendars[0].person_id};
+      }
+      await post('/api/calendar/candidates/'+encodeURIComponent(id)+'/review',body);
+      $('message').textContent='Calendar candidate '+action+'.';
+      await refresh();
+    } catch(error){ $('message').textContent='Candidate review failed: '+error.message; }
+  }
+
+  $('refresh').onclick=refresh;
+  $('person').onchange=e=>{state.personId=e.target.value;refresh();};
+  $('calendar-add').onclick=addCalendar;
+  $('event-add').onclick=addEvent;
+  $('event-calendar').onchange=e=>{ const option=e.target.selectedOptions?.[0]; if(option?.dataset.timezone) $('event-timezone').value=option.dataset.timezone; };
+  refresh();
+})();

@@ -14,6 +14,7 @@ INGEST_DIR = REPO_ROOT / "services" / "ingest"
 SANDBOX_FILE = REPO_ROOT / "services" / "sandbox" / "msc_receipt_sandbox.py"
 sys.path.insert(0, str(INGEST_DIR))
 
+from msc_ingest_auto import auto_resolve_job  # noqa: E402
 from msc_ingest_delivery import IngestDelivery  # noqa: E402
 from msc_ingest_review import IngestReview  # noqa: E402
 from msc_ingest_store import IngestStore  # noqa: E402
@@ -113,6 +114,118 @@ class IngestSandboxRoundTripTests(unittest.TestCase):
             os.environ.pop("MSC_INGEST_GROWTH_URL", None)
         else:
             os.environ["MSC_INGEST_GROWTH_URL"] = saved_growth
+        if saved_data is None:
+            os.environ.pop("MSC_SANDBOX_DATA_DIR", None)
+        else:
+            os.environ["MSC_SANDBOX_DATA_DIR"] = saved_data
+
+
+    def test_learning_thor_project_scoped_knowledge_auto_delivers_without_primary_person(self):
+        saved_knowledge = os.environ.get("MSC_INGEST_KNOWLEDGE_URL")
+        saved_data = os.environ.get("MSC_SANDBOX_DATA_DIR")
+        with tempfile.TemporaryDirectory(prefix="msc-lt-roundtrip-") as td:
+            sandbox_data = Path(td) / "sandbox"
+            sandbox_data.mkdir()
+            os.environ["MSC_SANDBOX_DATA_DIR"] = str(sandbox_data)
+
+            spec = importlib.util.spec_from_file_location(
+                "msc_receipt_sandbox_lt_roundtrip",
+                SANDBOX_FILE,
+            )
+            sandbox = importlib.util.module_from_spec(spec)
+            assert spec and spec.loader
+            spec.loader.exec_module(sandbox)
+
+            server = ThreadingHTTPServer(("127.0.0.1", 0), sandbox.Handler)
+            thread = threading.Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            port = server.server_address[1]
+            os.environ["MSC_INGEST_KNOWLEDGE_URL"] = (
+                f"http://127.0.0.1:{port}/ingest/knowledge-fabric"
+            )
+
+            try:
+                root = Path(td) / "ingest"
+                root.mkdir()
+                raw = b"fake-learning-thor-screenshot"
+                staged = root / "staged" / "15621.jpg"
+                staged.parent.mkdir(parents=True)
+                staged.write_bytes(raw)
+                digest = hashlib.sha256(raw).hexdigest()
+
+                store = IngestStore(root / "ingest.sqlite3")
+                store.create_job(
+                    job_id="ing_lt_roundtrip",
+                    source_name="MSC_Learning_Thor_Ingest.folder.zip",
+                    source_path="/data/incoming/MSC_Learning_Thor_Ingest.folder.zip",
+                    source_sha256="f" * 64,
+                    size_bytes=len(raw),
+                    source_project="Learning Thor",
+                )
+                store.add_artifact(
+                    {
+                        "id": "art_lt_screenshot",
+                        "job_id": "ing_lt_roundtrip",
+                        "relative_path": "raw_project/Source Screenshots/2026-09-15 Live/15621.jpg",
+                        "sha256": digest,
+                        "size_bytes": len(raw),
+                        "media_type": "image/jpeg",
+                        "artifact_type": "raw_evidence",
+                        "domain": "knowledge",
+                        "person_ref": None,
+                        "confidence": 0.99,
+                        "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                        "disposition": "AUTO_STAGE",
+                        "status": "STAGED",
+                        "staged_path": str(staged),
+                        "reason": "trusted Learning Thor package manifest",
+                        "metadata": {
+                            "related_person_refs": ["Thor", "Els"],
+                            "package": {
+                                "trusted_package_manifest": True,
+                                "project_scoped": True,
+                                "related_person_refs": ["Thor", "Els"],
+                                "artifact_class": "RAW_SCREENSHOT",
+                            },
+                        },
+                    }
+                )
+                store.finish_job(
+                    "ing_lt_roundtrip",
+                    status="STAGED",
+                    disposition="AUTO_STAGE",
+                    summary={"authoritative_write_performed": False},
+                )
+
+                result = auto_resolve_job(store, "ing_lt_roundtrip")
+                self.assertEqual(result["handoff"]["status"], "DELIVERED", result)
+                self.assertEqual(result["approved"], ["art_lt_screenshot"])
+                self.assertEqual(result["delivered"], ["art_lt_screenshot"])
+                self.assertEqual(result["blocked"], [])
+
+                job = store.get_job("ing_lt_roundtrip", include_artifacts=True)
+                self.assertEqual(job["status"], "APPROVED")
+                self.assertEqual(
+                    job["summary"]["handoff"]["delivered_count"],
+                    1,
+                )
+
+                receipts = sandbox.list_receipts()
+                self.assertEqual(len(receipts), 1)
+                self.assertEqual(receipts[0]["adapter_id"], "knowledge-fabric")
+                self.assertIsNone(receipts[0]["person_ref"])
+                self.assertEqual(receipts[0]["source_project"], "Learning Thor")
+                self.assertEqual(receipts[0]["content_sha256"], digest)
+                self.assertTrue(receipts[0]["receipt_id"].startswith("rcpt_"))
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=2)
+
+        if saved_knowledge is None:
+            os.environ.pop("MSC_INGEST_KNOWLEDGE_URL", None)
+        else:
+            os.environ["MSC_INGEST_KNOWLEDGE_URL"] = saved_knowledge
         if saved_data is None:
             os.environ.pop("MSC_SANDBOX_DATA_DIR", None)
         else:

@@ -150,6 +150,293 @@ class HumanIdentityStoreTests(unittest.TestCase):
         self.assertEqual(reviewed["correction"]["source_actor"], "person-parent")
         self.assertNotEqual(reviewed["correction"]["evidence_class"], "self_corrected")
 
+    def test_alias_and_ingest_mentions_resolve_without_silent_person_creation(self):
+        self.store.create_person(
+            "Elizabeth Example",
+            "household_member",
+            person_id="person-els",
+        )
+        self.store.add_alias(
+            "person-els",
+            "Els",
+            source="owner_declared",
+        )
+        self.store.create_person(
+            "Thor Example",
+            "self",
+            person_id="person-thor",
+        )
+
+        alias_resolution = self.store.resolve_reference("Els")
+        self.assertEqual(alias_resolution["status"], "resolved")
+        self.assertEqual(alias_resolution["person_id"], "person-els")
+        id_resolution = self.store.resolve_reference("person-thor")
+        self.assertEqual(id_resolution["person_id"], "person-thor")
+
+        resolved = self.store.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-conversation",
+            relationship_role="participant",
+            confidence=0.99,
+            provenance={"relative_path": "conversation.png"},
+        )
+        self.assertEqual(resolved["status"], "resolved")
+        self.assertEqual(resolved["resolved_person_id"], "person-els")
+
+        unresolved = self.store.register_mention(
+            "Mike from roofing",
+            source_kind="ingest_artifact",
+            source_ref="art-conversation",
+            relationship_role="mentioned",
+            confidence=0.75,
+            provenance={"relative_path": "conversation.png"},
+        )
+        self.assertEqual(unresolved["status"], "unresolved")
+        self.assertIsNone(unresolved["resolved_person_id"])
+        self.assertEqual(
+            self.store.state()["summary"]["people"],
+            2,
+            "unresolved mentions must never silently create people",
+        )
+        self.assertEqual(
+            self.store.state()["summary"]["unresolved_mentions"],
+            1,
+        )
+
+        self.store.create_person(
+            "Michael Roofer",
+            "household_member",
+            person_id="person-mike",
+        )
+        corrected = self.store.resolve_mention(
+            unresolved["mention_id"],
+            "person-mike",
+            actor="owner-admin",
+            note="owner confirmed historical reference",
+        )
+        self.assertEqual(corrected["status"], "resolved")
+        self.assertEqual(corrected["resolved_person_id"], "person-mike")
+        self.assertEqual(self.store.state()["summary"]["unresolved_mentions"], 0)
+
+        person = self.store.get_person("person-els")
+        self.assertEqual(person["aliases"][0]["alias"], "Els")
+
+    def test_create_person_from_mention_is_atomic_and_reconciles_exact_references(self):
+        first = self.store.register_mention(
+            "Jamie Historical",
+            source_kind="ingest_artifact",
+            source_ref="art-jamie-1",
+            relationship_role="participant",
+            confidence=0.8,
+            provenance={"relative_path": "chat-1.png"},
+        )
+        second = self.store.register_mention(
+            "Jamie Historical",
+            source_kind="ingest_artifact",
+            source_ref="art-jamie-2",
+            relationship_role="mentioned",
+            confidence=0.7,
+            provenance={"relative_path": "chat-2.png"},
+        )
+        self.assertEqual(first["status"], "unresolved")
+        self.assertEqual(second["status"], "unresolved")
+
+        created = self.store.create_person_from_mention(
+            first["mention_id"],
+            actor="owner-admin",
+            person_id="person-jamie",
+            display_name="Jamie Historical",
+            relationship_role="household_member",
+            note="owner created canonical identity from historical ingest",
+        )
+        self.assertEqual(
+            created["person"]["person"]["person_id"],
+            "person-jamie",
+        )
+        self.assertEqual(created["mention"]["status"], "resolved")
+        self.assertEqual(
+            created["mention"]["resolved_person_id"],
+            "person-jamie",
+        )
+        self.assertEqual(
+            created["mention"]["resolution_basis"],
+            "owner_created_person",
+        )
+
+        mentions = {
+            item["mention_id"]: item
+            for item in self.store.list_mentions(limit=20)
+        }
+        self.assertEqual(
+            mentions[second["mention_id"]]["resolved_person_id"],
+            "person-jamie",
+        )
+        self.assertEqual(
+            mentions[second["mention_id"]]["resolution_basis"],
+            "auto_reconcile_exact",
+        )
+
+        with self.store.connect() as con:
+            event = con.execute(
+                """
+                SELECT event_type,payload_json
+                FROM person_mention_events
+                WHERE mention_id=? AND event_type='CREATE_PERSON_AND_RESOLVE'
+                """,
+                (first["mention_id"],),
+            ).fetchone()
+        self.assertIsNotNone(event)
+        self.assertIn("person-jamie", event["payload_json"])
+
+        with self.assertRaises(ValueError):
+            self.store.create_person_from_mention(
+                first["mention_id"],
+                actor="owner-admin",
+                person_id="person-jamie-duplicate",
+            )
+        self.assertEqual(self.store.state()["summary"]["people"], 1)
+
+    def test_unresolved_ingest_mention_can_auto_resolve_after_alias_is_added(self):
+        mention = self.store.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-late-alias",
+            relationship_role="participant",
+            confidence=0.9,
+        )
+        self.assertEqual(mention["status"], "unresolved")
+
+        self.store.create_person(
+            "Elizabeth Example",
+            "household_member",
+            person_id="person-els-late",
+        )
+        self.store.add_alias(
+            "person-els-late",
+            "Els",
+            source="owner_declared",
+        )
+
+        replayed = self.store.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-late-alias",
+            relationship_role="participant",
+            confidence=0.9,
+        )
+        self.assertEqual(replayed["mention_id"], mention["mention_id"])
+        self.assertEqual(replayed["status"], "resolved")
+        self.assertEqual(
+            replayed["resolved_person_id"],
+            "person-els-late",
+        )
+
+        with self.store.connect() as c:
+            events = [
+                dict(row)
+                for row in c.execute(
+                    """
+                    SELECT * FROM person_mention_events
+                    WHERE mention_id=?
+                    ORDER BY created_at,event_id
+                    """,
+                    (mention["mention_id"],),
+                ).fetchall()
+            ]
+        self.assertTrue(
+            any(
+                item["event_type"] == "AUTO_RESOLVE_REFERENCE_UPDATE"
+                for item in events
+            )
+        )
+
+    def test_alias_creation_immediately_reconciles_matching_unresolved_ingest_mentions(self):
+        mention = self.store.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-immediate-alias",
+            relationship_role="participant",
+            confidence=0.9,
+        )
+        self.assertEqual(mention["status"], "unresolved")
+
+        self.store.create_person(
+            "Elizabeth Example",
+            "household_member",
+            person_id="person-els-immediate",
+        )
+        self.store.add_alias(
+            "person-els-immediate",
+            "Els",
+            source="owner_declared",
+        )
+
+        updated = next(
+            item
+            for item in self.store.list_mentions(limit=20)
+            if item["mention_id"] == mention["mention_id"]
+        )
+        self.assertEqual(updated["status"], "resolved")
+        self.assertEqual(
+            updated["resolved_person_id"],
+            "person-els-immediate",
+        )
+        self.assertEqual(
+            updated["resolution_basis"],
+            "auto_reconcile_exact",
+        )
+
+        with self.store.connect() as c:
+            events = [
+                dict(row)
+                for row in c.execute(
+                    """
+                    SELECT * FROM person_mention_events
+                    WHERE mention_id=?
+                    ORDER BY created_at,event_id
+                    """,
+                    (mention["mention_id"],),
+                ).fetchall()
+            ]
+        self.assertTrue(
+            any(
+                item["event_type"] == "AUTO_RESOLVE_REFERENCE_UPDATE"
+                for item in events
+            )
+        )
+
+    def test_ambiguous_exact_alias_stays_unresolved(self):
+        self.store.create_person(
+            "Person One",
+            "household_member",
+            person_id="person-one",
+        )
+        self.store.create_person(
+            "Person Two",
+            "household_member",
+            person_id="person-two",
+        )
+        self.store.add_alias("person-one", "Alex", source="owner_declared")
+        self.store.add_alias("person-two", "Alex", source="owner_declared")
+
+        resolution = self.store.resolve_reference("Alex")
+        self.assertEqual(resolution["status"], "ambiguous")
+        self.assertEqual(len(resolution["matches"]), 2)
+
+        mention = self.store.register_mention(
+            "Alex",
+            source_kind="ingest_artifact",
+            source_ref="art-ambiguous",
+            relationship_role="participant",
+            confidence=0.8,
+        )
+        self.assertEqual(mention["status"], "unresolved")
+        self.assertEqual(
+            mention["resolution_basis"],
+            "ambiguous_exact_reference",
+        )
+
     def test_correction_requires_value_without_mutating_original(self):
         self.store.create_person("Example Person", "self", person_id="person-example")
         item = self.store.add_assertion(

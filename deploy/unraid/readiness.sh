@@ -96,7 +96,6 @@ check_dir(){
 check_dir "$MSC_DATA_ROOT/master" "Master state"
 check_dir "$MSC_DATA_ROOT/update-state" "Update state"
 check_dir "$MSC_DATA_ROOT/update-cache" "Update cache"
-check_dir "$MSC_DATA_ROOT/ingest/staging" "Ingest staging" 10001
 check_dir "$MSC_DATA_ROOT/ingest/data" "Ingest data" 10001
 check_dir "$MSC_DATA_ROOT/receipt-sandbox" "Receipt sandbox" 10002
 check_dir "$MSC_DATA_ROOT/connector" "Secure Connector state" 11001

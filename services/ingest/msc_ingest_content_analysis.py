@@ -1,0 +1,349 @@
+"""Bounded, provenance-safe structural analysis for ingest artifacts.
+
+This module deliberately performs deterministic local parsing only. It extracts
+structure, symbols, safe configuration values, and system/component signals.
+It never promotes semantic interpretation to truth and never copies secret-like
+configuration values into ingest metadata.
+"""
+from __future__ import annotations
+
+import ast
+import configparser
+import json
+import os
+import re
+import tomllib
+from pathlib import Path
+from typing import Any
+
+
+SCHEMA = "MSC-INGEST-CONTENT-ANALYSIS-1.0"
+DEFAULT_MAX_BYTES = 4 * 1024 * 1024
+MAX_PATHS = 500
+MAX_VALUES = 200
+MAX_SYMBOLS = 250
+
+_TEXT_EXTENSIONS = {
+    ".txt", ".md", ".markdown", ".json", ".jsonl", ".yaml", ".yml", ".toml",
+    ".ini", ".cfg", ".conf", ".properties", ".py", ".js", ".jsx", ".ts", ".tsx",
+    ".java", ".kt", ".kts", ".gradle", ".xml", ".html", ".css", ".sh", ".ps1",
+    ".sql", ".csv",
+}
+_SECRET_TOKENS = {
+    "secret", "password", "passwd", "token", "api_key", "apikey", "private_key",
+    "credential", "auth", "bearer", "cookie", "session_key", "client_secret",
+}
+_SYSTEM_TOKENS = {
+    "engine", "generator", "decoder", "decrypt", "processor", "pipeline",
+    "workflow", "runtime", "model", "prompt", "agent", "build", "module",
+    "service", "fabric", "adapter", "schema", "environment", "config",
+}
+
+
+def _secret_key(value: str) -> bool:
+    normalized = re.sub(r"[^a-z0-9]+", "_", str(value or "").lower()).strip("_")
+    return any(token in normalized for token in _SECRET_TOKENS)
+
+
+def _safe_scalar(key: str, value: Any) -> Any:
+    if _secret_key(key):
+        return "[REDACTED_SECRET_LIKE_KEY]"
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        clean = value.strip()
+        if len(clean) <= 240 and "\n" not in clean and "\r" not in clean:
+            return clean
+    return None
+
+
+def _walk_structure(value: Any) -> dict[str, Any]:
+    paths: list[str] = []
+    safe_values: dict[str, Any] = {}
+    counts = {"objects": 0, "arrays": 0, "scalars": 0}
+
+    def visit(node: Any, prefix: str = "") -> None:
+        if len(paths) >= MAX_PATHS:
+            return
+        if isinstance(node, dict):
+            counts["objects"] += 1
+            for key, child in node.items():
+                if len(paths) >= MAX_PATHS:
+                    break
+                part = str(key)
+                path = f"{prefix}.{part}" if prefix else part
+                paths.append(path)
+                if isinstance(child, (dict, list)):
+                    visit(child, path)
+                else:
+                    counts["scalars"] += 1
+                    safe = _safe_scalar(part, child)
+                    if safe is not None and len(safe_values) < MAX_VALUES:
+                        safe_values[path] = safe
+        elif isinstance(node, list):
+            counts["arrays"] += 1
+            for idx, child in enumerate(node[:50]):
+                if len(paths) >= MAX_PATHS:
+                    break
+                path = f"{prefix}[{idx}]" if prefix else f"[{idx}]"
+                if isinstance(child, (dict, list)):
+                    visit(child, path)
+                else:
+                    counts["scalars"] += 1
+
+    visit(value)
+    top_level_keys = sorted(str(k) for k in value.keys())[:200] if isinstance(value, dict) else []
+    return {
+        "root_type": type(value).__name__,
+        "top_level_keys": top_level_keys,
+        "key_paths": paths,
+        "safe_scalar_values": safe_values,
+        "counts": counts,
+        "truncated": len(paths) >= MAX_PATHS or len(safe_values) >= MAX_VALUES,
+    }
+
+
+def _python_symbols(text: str) -> dict[str, Any]:
+    tree = ast.parse(text)
+    imports: list[str] = []
+    classes: list[str] = []
+    functions: list[str] = []
+    assignments: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imports.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            imports.append(node.module or "")
+        elif isinstance(node, ast.ClassDef):
+            classes.append(node.name)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            functions.append(node.name)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            for target in targets:
+                if isinstance(target, ast.Name):
+                    assignments.append(target.id)
+    return {
+        "imports": sorted(set(imports))[:MAX_SYMBOLS],
+        "classes": sorted(set(classes))[:MAX_SYMBOLS],
+        "functions": sorted(set(functions))[:MAX_SYMBOLS],
+        "assignments": sorted(set(assignments))[:MAX_SYMBOLS],
+    }
+
+
+def _lexical_symbols(text: str) -> dict[str, Any]:
+    patterns = {
+        "imports": r"(?m)^\s*(?:import|from|require\s*\(|include|apply\s+plugin)\s*['\"(]?([^'\"\s;)]+)",
+        "classes": r"\b(?:class|interface|object)\s+([A-Za-z_$][\w$]*)",
+        "functions": r"\b(?:function|fun|def)\s+([A-Za-z_$][\w$]*)",
+    }
+    output: dict[str, Any] = {}
+    for key, pattern in patterns.items():
+        output[key] = sorted(set(re.findall(pattern, text)))[:MAX_SYMBOLS]
+    return output
+
+
+def _yaml_profile(text: str) -> dict[str, Any]:
+    keys = []
+    paths = []
+    stack: list[tuple[int, str]] = []
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        match = re.match(r"^(\s*)([A-Za-z0-9_.-]+)\s*:\s*(.*)$", line)
+        if not match:
+            continue
+        indent = len(match.group(1).replace("\t", "    "))
+        key = match.group(2)
+        while stack and stack[-1][0] >= indent:
+            stack.pop()
+        stack.append((indent, key))
+        path = ".".join(item[1] for item in stack)
+        paths.append(path)
+        if len(stack) == 1:
+            keys.append(key)
+        if len(paths) >= MAX_PATHS:
+            break
+    return {
+        "root_type": "yaml_mapping_candidate",
+        "top_level_keys": sorted(set(keys))[:200],
+        "key_paths": paths,
+        "safe_scalar_values": {},
+        "counts": {},
+        "truncated": len(paths) >= MAX_PATHS,
+    }
+
+
+def _properties_profile(text: str) -> dict[str, Any]:
+    values: dict[str, Any] = {}
+    paths = []
+    for line in text.splitlines():
+        raw = line.strip()
+        if not raw or raw.startswith(("#", ";", "!")) or "=" not in raw:
+            continue
+        key, value = raw.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        paths.append(key)
+        safe = _safe_scalar(key, value.strip())
+        if safe is not None and len(values) < MAX_VALUES:
+            values[key] = safe
+        if len(paths) >= MAX_PATHS:
+            break
+    return {
+        "root_type": "properties",
+        "top_level_keys": paths[:200],
+        "key_paths": paths,
+        "safe_scalar_values": values,
+        "counts": {"scalars": len(paths)},
+        "truncated": len(paths) >= MAX_PATHS,
+    }
+
+
+def _ini_profile(text: str) -> dict[str, Any]:
+    parser = configparser.ConfigParser(interpolation=None)
+    parser.read_string(text)
+    obj = {
+        section: {key: value for key, value in parser.items(section)}
+        for section in parser.sections()
+    }
+    return _walk_structure(obj)
+
+
+def _text_profile(text: str) -> dict[str, Any]:
+    headings = [
+        line.lstrip("#").strip()
+        for line in text.splitlines()
+        if line.lstrip().startswith("#") and line.lstrip("#").strip()
+    ][:100]
+    return {
+        "characters": len(text),
+        "lines": 0 if not text else text.count("\n") + 1,
+        "headings": headings,
+    }
+
+
+def _system_signals(relative_path: str, structure: dict[str, Any], symbols: dict[str, Any], text: str) -> list[str]:
+    haystack_parts = [relative_path]
+    haystack_parts.extend(structure.get("top_level_keys") or [])
+    haystack_parts.extend((structure.get("key_paths") or [])[:200])
+    for values in symbols.values():
+        if isinstance(values, list):
+            haystack_parts.extend(str(value) for value in values[:100])
+    haystack = " ".join(haystack_parts).lower()
+    # Include only a bounded prefix of file text for signal detection; the text
+    # itself is never returned.
+    haystack += " " + text[:32768].lower()
+    return sorted(token for token in _SYSTEM_TOKENS if token in haystack)
+
+
+def analyze_content(
+    path: Path,
+    *,
+    relative_path: str,
+    media_type: str,
+    max_bytes: int | None = None,
+) -> dict[str, Any]:
+    limit = int(
+        max_bytes
+        if max_bytes is not None
+        else os.getenv("MSC_INGEST_CONTENT_ANALYSIS_MAX_BYTES", str(DEFAULT_MAX_BYTES))
+    )
+    limit = max(64 * 1024, limit)
+    suffix = Path(relative_path).suffix.lower()
+    size = int(path.stat().st_size)
+    base = {
+        "schema": SCHEMA,
+        "status": "not_applicable",
+        "format": suffix.lstrip(".") or "unknown",
+        "size_bytes": size,
+        "analysis_limit_bytes": limit,
+        "complete_file": False,
+        "raw_text_copied_to_metadata": False,
+        "secret_like_values_redacted": True,
+        "semantic_status": "candidate_only",
+        "owner_review_required_for_learning": True,
+    }
+    text_like = suffix in _TEXT_EXTENSIONS or str(media_type or "").startswith("text/")
+    if not text_like:
+        return base
+    if size > limit:
+        return {
+            **base,
+            "status": "deferred_too_large",
+            "reason": f"text/config content exceeds deterministic analysis limit: {size} > {limit}",
+        }
+
+    raw = path.read_bytes()
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        text = raw.decode("utf-8", errors="replace")
+    structure: dict[str, Any] = {}
+    symbols: dict[str, Any] = {}
+    parser_name = "text-profile"
+    status = "profiled"
+    error = None
+
+    try:
+        if suffix == ".json":
+            structure = _walk_structure(json.loads(text))
+            parser_name = "json"
+            status = "parsed"
+        elif suffix == ".jsonl":
+            rows = []
+            for line in text.splitlines()[:200]:
+                if line.strip():
+                    rows.append(json.loads(line))
+            structure = _walk_structure(rows)
+            structure["sampled_records"] = len(rows)
+            parser_name = "jsonl-sample"
+            status = "parsed_sample"
+        elif suffix == ".toml":
+            structure = _walk_structure(tomllib.loads(text))
+            parser_name = "tomllib"
+            status = "parsed"
+        elif suffix in {".ini", ".cfg", ".conf"}:
+            structure = _ini_profile(text)
+            parser_name = "configparser"
+            status = "parsed"
+        elif suffix == ".properties":
+            structure = _properties_profile(text)
+            parser_name = "properties"
+            status = "parsed"
+        elif suffix in {".yaml", ".yml"}:
+            structure = _yaml_profile(text)
+            parser_name = "yaml-structure-profile"
+            status = "structure_profiled"
+        elif suffix == ".py":
+            symbols = _python_symbols(text)
+            structure = _text_profile(text)
+            parser_name = "python-ast"
+            status = "parsed"
+        elif suffix in {".js", ".jsx", ".ts", ".tsx", ".java", ".kt", ".kts", ".gradle"}:
+            symbols = _lexical_symbols(text)
+            structure = _text_profile(text)
+            parser_name = "lexical-symbol-profile"
+            status = "structure_profiled"
+        else:
+            structure = _text_profile(text)
+    except Exception as exc:
+        status = "parse_failed_profiled"
+        error = f"{type(exc).__name__}: {exc}"
+        structure = _text_profile(text)
+
+    signals = _system_signals(relative_path, structure, symbols, text)
+    result = {
+        **base,
+        "status": status,
+        "parser": parser_name,
+        "complete_file": True,
+        "structure": structure,
+        "symbols": symbols,
+        "system_signals": signals,
+        "system_definition_candidate": bool(signals),
+    }
+    if error:
+        result["parse_error"] = error[:1000]
+    return result

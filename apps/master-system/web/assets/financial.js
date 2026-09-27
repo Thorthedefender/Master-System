@@ -1,0 +1,138 @@
+(() => {
+  const $=id=>document.getElementById(id);
+  const esc=value=>String(value??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  let state={people:[],financial:null,personId:''};
+
+  async function req(url,options={}){
+    const response=await fetch(url,{cache:'no-store',...options});
+    let payload={};try{payload=await response.json()}catch(_){}
+    if(!response.ok)throw new Error(payload.detail||payload.error||`${response.status} ${response.statusText}`);
+    return payload;
+  }
+  const post=(url,body)=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  function setStatus(text,tone='good'){
+    $('status-pill').textContent=text;
+    $('status-pill').className=`pill ${tone}`;
+  }
+  function personName(id){
+    const p=state.people.find(item=>item.person_id===id);
+    return p?.display_name||id||'unassigned';
+  }
+  function minor(value,currency){
+    if(value===null||value===undefined)return'—';
+    return `${esc(currency||'')} ${Number(value).toLocaleString()} minor units`;
+  }
+  function sourceLine(item){
+    return `${esc(item.source_kind||'unknown')} · ${esc(item.source_ref||'no source ref')}`;
+  }
+
+  function renderPeople(){
+    const options=state.people.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name||p.person_id)}</option>`).join('');
+    $('person-filter').innerHTML='<option value="">All people</option>'+options;
+    $('person-filter').value=state.personId;
+    $('account-person').innerHTML='<option value="">Choose person…</option>'+options;
+  }
+  function render(){
+    const data=state.financial||{},summary=data.summary||{};
+    $('m-accounts').textContent=summary.accounts??0;
+    $('m-transactions').textContent=summary.transactions??0;
+    $('m-obligations').textContent=summary.active_obligations??0;
+    $('m-balances').textContent=(data.accounts||[]).filter(a=>a.latest_balance).length;
+
+    $('accounts').innerHTML=(data.accounts||[]).length?(data.accounts||[]).map(a=>{
+      const bal=a.latest_balance;
+      return `<div class="fin-item"><strong>${esc(a.name)} · ${esc(a.account_type)}</strong><span>${esc(personName(a.person_id))} · ${esc(a.currency)} · ${esc(a.status)}</span><span class="fin-money">${bal?minor(bal.balance_minor,bal.currency):'No balance snapshot yet'}</span>${bal?`<small class="source">${sourceLine(bal)} · observed ${esc(bal.observed_at)}</small>`:''}<small class="source">${esc(a.account_id)}</small></div>`;
+    }).join(''):'<div class="notice">No financial accounts in this scope.</div>';
+
+    $('obligations').innerHTML=(data.obligations||[]).length?(data.obligations||[]).map(o=>
+      `<div class="fin-item"><strong>${esc(o.payee)} · ${esc(o.obligation_type)}</strong><span>${o.amount_minor===null||o.amount_minor===undefined?'amount varies':minor(o.amount_minor,o.currency)} · ${esc(o.cadence||'no cadence')}</span><small>next due ${esc(o.next_due_at||'unknown')} · ${esc(personName(o.person_id))}</small><small class="source">${sourceLine(o)}</small></div>`
+    ).join(''):'<div class="notice">No active bills/subscriptions in this scope.</div>';
+
+    $('transactions').innerHTML=(data.transactions||[]).length?(data.transactions||[]).map(t=>{
+      const cls=Number(t.amount_minor)>=0?'positive':'negative';
+      return `<div class="fin-item"><strong>${esc(t.description)}</strong><span class="fin-money ${cls}">${minor(t.amount_minor,t.currency)}</span><span>${esc(t.transaction_type)} · ${esc(t.account_name)} · ${esc(t.occurred_at)}</span><small class="source">${sourceLine(t)} · confidence ${esc(t.confidence)}</small></div>`;
+    }).join(''):'<div class="notice">No active transactions in this scope.</div>';
+
+    $('txn-account').innerHTML=(data.accounts||[]).map(a=>
+      `<option value="${esc(a.account_id)}" data-currency="${esc(a.currency)}">${esc(a.name)} · ${esc(personName(a.person_id))}</option>`
+    ).join('');
+    if(data.accounts?.length)$('txn-currency').value=data.accounts[0].currency||'USD';
+  }
+
+  async function refresh(){
+    setStatus('LOADING','warn');
+    $('message').textContent='Refreshing Financial Node…';
+    try{
+      const identity=await req('/api/identity/state');
+      state.people=identity.people||[];
+      renderPeople();
+      const q=state.personId?`?person_id=${encodeURIComponent(state.personId)}&limit=200`:'?limit=200';
+      state.financial=await req('/api/financial/state'+q);
+      render();
+      setStatus('LIVE','good');
+      $('message').textContent='Financial Node live. Recorded facts remain source-linked and no bank action is executed.';
+    }catch(error){
+      setStatus('ERROR','bad');
+      $('message').textContent='Financial Node unavailable: '+error.message;
+    }
+  }
+
+  async function addAccount(){
+    const person=$('account-person').value;
+    const name=$('account-name').value.trim();
+    if(!person||!name){$('account-result').textContent='Choose a person and enter an account name.';return}
+    $('account-add').disabled=true;
+    try{
+      const result=await post('/api/financial/accounts',{
+        person_id:person,
+        name,
+        account_type:$('account-type').value,
+        currency:$('account-currency').value.trim().toUpperCase(),
+        metadata:{entry_mode:'owner_manual'}
+      });
+      $('account-result').textContent=`Created ${result.account.name} · ${result.account.account_id}`;
+      $('account-name').value='';
+      await refresh();
+    }catch(error){$('account-result').textContent='Account creation failed: '+error.message}
+    finally{$('account-add').disabled=false}
+  }
+
+  async function addTransaction(){
+    const account=$('txn-account').value;
+    const description=$('txn-description').value.trim();
+    const occurred=$('txn-date').value;
+    const amount=Number($('txn-amount').value);
+    if(!account||!description||!occurred||!Number.isInteger(amount)){
+      $('txn-result').textContent='Account, description, date/time and an integer minor-unit amount are required.';
+      return;
+    }
+    $('txn-add').disabled=true;
+    try{
+      const result=await post('/api/financial/transactions',{
+        account_id:account,
+        occurred_at:occurred,
+        amount_minor:amount,
+        currency:$('txn-currency').value.trim().toUpperCase(),
+        description,
+        transaction_type:$('txn-type').value,
+        source_kind:'manual',
+        confidence:1.0,
+        metadata:{entry_mode:'owner_manual'}
+      });
+      $('txn-result').textContent=`Recorded ${result.transaction.transaction_id}. No money movement was performed.`;
+      $('txn-description').value='';$('txn-amount').value='';
+      await refresh();
+    }catch(error){$('txn-result').textContent='Transaction recording failed: '+error.message}
+    finally{$('txn-add').disabled=false}
+  }
+
+  $('person-filter').onchange=event=>{state.personId=event.target.value;refresh()};
+  $('txn-account').onchange=event=>{
+    const option=event.target.selectedOptions?.[0];
+    if(option?.dataset.currency)$('txn-currency').value=option.dataset.currency;
+  };
+  $('refresh').onclick=refresh;
+  $('account-add').onclick=addAccount;
+  $('txn-add').onclick=addTransaction;
+  refresh();
+})();

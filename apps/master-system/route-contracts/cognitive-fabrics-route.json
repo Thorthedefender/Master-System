@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.3.0",
   "route": "/master/fabrics",
   "title": "MSC Cognitive Fabrics",
   "status": "implemented_guarded",
@@ -14,17 +14,75 @@
       "POST /api/fabric/pulse",
       "POST /api/fabric/learn",
       "POST /api/fabric/reason",
-      "POST /api/fabric/reset-activation"
+      "POST /api/fabric/reset-activation",
+      "GET /api/fabric/visualizer?mode=ingest&limit=<n>"
     ],
-    "model": "persistent directed weighted graph with activation, memory, events, deterministic associative reasoning, and an extensible specialty-fabric registry"
+    "model": "persistent directed weighted cognitive topology plus bounded owner-facing lineage graph projections over live ingest and Master-owned Fabric state"
   },
-  "fabric_families": ["input", "control", "memory", "learning", "reasoning", "executive", "context", "output"],
+  "fabric_families": [
+    "input",
+    "control",
+    "memory",
+    "learning",
+    "reasoning",
+    "executive",
+    "context",
+    "output"
+  ],
   "implemented_fabrics": [
-    "sensory", "ingest", "attention", "salience", "working_memory", "episodic_memory", "semantic_memory", "knowledge", "learning", "logic", "simulation", "planning", "goals", "action", "evaluation", "timeline", "identity", "social", "creativity", "metacognition", "safety", "orchestration",
-    "retrieval", "procedural_memory", "abstraction", "compression", "prediction", "world_model", "causal_reasoning", "decision", "reward", "uncertainty", "curiosity", "language", "communication", "spatial", "consolidation", "conflict_resolution", "sensor_fusion", "homeostasis", "resource_management", "provenance", "counterfactual", "skill_selection"
+    "sensory",
+    "ingest",
+    "attention",
+    "salience",
+    "working_memory",
+    "episodic_memory",
+    "semantic_memory",
+    "knowledge",
+    "learning",
+    "logic",
+    "simulation",
+    "planning",
+    "goals",
+    "action",
+    "evaluation",
+    "timeline",
+    "identity",
+    "social",
+    "creativity",
+    "metacognition",
+    "safety",
+    "orchestration",
+    "retrieval",
+    "procedural_memory",
+    "abstraction",
+    "compression",
+    "prediction",
+    "world_model",
+    "causal_reasoning",
+    "decision",
+    "reward",
+    "uncertainty",
+    "curiosity",
+    "language",
+    "communication",
+    "spatial",
+    "consolidation",
+    "conflict_resolution",
+    "sensor_fusion",
+    "homeostasis",
+    "resource_management",
+    "provenance",
+    "counterfactual",
+    "skill_selection"
   ],
   "interaction_contract": [
     "operator may inspect live activation and weighted graph connections across core and specialty fabrics",
+    "operator may switch the same Fabric workspace between Fabric Topology and Ingest Lineage modes",
+    "operator may drag nodes, pan/zoom either graph, fit visible nodes, and preserve browser-local layouts",
+    "operator may filter the topology by fabric family/search and filter ingest lineage by runtime object kind/search",
+    "Ingest Lineage traces jobs to artifacts, native Evidence/Learning/Memory projections, Learning candidates, Identity mentions, and System Registry candidates",
+    "lineage reads ingest only through the ingest HTTP API; it never opens the ingest SQLite database",
+    "real ingest jobs emit bounded cognitive lineage signals through Provenance, Retrieval, Identity, and Learning rather than creating one fabric event per artifact",
     "operator may create durable learning memories",
     "operator may run transparent associative reasoning",
     "operator may manually fire bounded graph signals",
@@ -39,5 +97,48 @@
     "brain-like architecture language describes computational organization and is not a claim of consciousness or human-equivalent cognition",
     "future autonomous execution remains approval-gated"
   ],
-  "public_facing": false
+  "public_facing": false,
+  "visualizer": {
+    "mode": "multi_mode_interactive_svg_workspace",
+    "modes": [
+      "fabric_topology",
+      "ingest_lineage"
+    ],
+    "draggable_nodes": true,
+    "pan_zoom": true,
+    "fit_and_center": true,
+    "persistent_browser_layout": true,
+    "live_weighted_edges": true,
+    "activation_overlay": true,
+    "filters": [
+      "fabric_category",
+      "node_kind",
+      "search"
+    ],
+    "inspector_drawer": true,
+    "lineage_inspector": true,
+    "compact_card_fallback": true,
+    "ingest_lineage_api": "GET /api/fabric/visualizer?mode=ingest&limit=<n>",
+    "raw_source_bytes_embedded": false
+  },
+  "ingest_lineage": {
+    "cognitive_signal_granularity": "job_level",
+    "visualizer_granularity": "job_artifact_projection_candidate",
+    "reason": "keep cognitive event volume bounded while still allowing owner drill-down across individual ingest lineage",
+    "pathways": [
+      "job -> artifact",
+      "artifact -> native projection",
+      "artifact -> Learning candidate",
+      "artifact -> Identity mention",
+      "artifact -> System Registry candidate"
+    ],
+    "cognitive_signal_pathways": [
+      "ingest -> provenance",
+      "provenance -> retrieval",
+      "provenance -> identity",
+      "provenance -> learning"
+    ],
+    "access_boundary": "ingest service HTTP API + Master-owned projection stores only",
+    "external_adapter_required": false
+  }
 }

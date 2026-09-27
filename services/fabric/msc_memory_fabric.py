@@ -20,6 +20,8 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from services.storage.msc_sqlite import durable_connect
 from typing import Any, Iterable
 
 
@@ -38,7 +40,7 @@ _KIND_FABRIC = {
     "episodic": "episodic_memory",
     "procedural": "procedural_memory",
     "working": "working_memory",
-    "relational": "knowledge",
+    "relational": "relational_memory",
     "temporal": "timeline",
     "provenance": "provenance",
 }
@@ -72,12 +74,7 @@ class MemoryFabricStore:
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        con = sqlite3.connect(self.db_path, timeout=10.0)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA journal_mode=WAL")
-        con.execute("PRAGMA synchronous=FULL")
-        con.execute("PRAGMA foreign_keys=ON")
-        return con
+        return durable_connect(self.db_path, timeout=10.0)
 
     def _init_db(self) -> None:
         with self._lock, self._connect() as con:
@@ -241,6 +238,191 @@ class MemoryFabricStore:
         with self._lock, self._connect() as con:
             row = con.execute("SELECT * FROM memories WHERE memory_id=?", (str(memory_id),)).fetchone()
         return self._record(row) if row else None
+
+    def by_source_refs(
+        self,
+        source_kind: str,
+        source_refs: Iterable[str],
+        *,
+        kind: str | None = None,
+        include_archived: bool = False,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Return bounded Memory records materialized from exact source references."""
+        source_kind = str(source_kind or "").strip()
+        refs = sorted({
+            str(value or "").strip()
+            for value in source_refs
+            if str(value or "").strip()
+        })[:800]
+        if not source_kind or not refs:
+            return []
+        if kind is not None:
+            kind = str(kind or "").strip().lower()
+            if kind not in MEMORY_KINDS:
+                raise ValueError(f"kind must be one of: {', '.join(sorted(MEMORY_KINDS))}")
+        limit = max(1, min(int(limit), 800))
+        placeholders = ",".join("?" for _ in refs)
+        sql = (
+            "SELECT * FROM memories "
+            f"WHERE source_kind=? AND source_ref IN ({placeholders})"
+        )
+        params: list[Any] = [source_kind, *refs]
+        if kind is not None:
+            sql += " AND kind=?"
+            params.append(kind)
+        if not include_archived:
+            sql += " AND status='active'"
+        sql += " ORDER BY updated_at DESC,memory_id DESC LIMIT ?"
+        params.append(limit)
+        with self._lock, self._connect() as con:
+            rows = con.execute(sql, params).fetchall()
+        return [self._record(row) for row in rows]
+
+    def upsert_provenance(
+        self,
+        *,
+        source_ref: str,
+        subject: str,
+        content: str,
+        tags: Iterable[str] = (),
+        person_ref: str | None = None,
+        importance: float = 0.72,
+        confidence: float = 1.0,
+    ) -> dict[str, Any]:
+        """Persist factual ingest provenance without promoting semantic claims."""
+        source_ref = str(source_ref or "").strip()[:300]
+        if not source_ref:
+            raise ValueError("source_ref is required")
+        subject = str(subject or "").strip()[:280]
+        content = str(content or "").strip()
+        if not subject or not content:
+            raise ValueError("subject and content are required")
+        if len(content) > 30000:
+            raise ValueError("content exceeds 30000 characters")
+        clean_tags = _clean_tags(tags)
+        importance = _clamp(importance)
+        confidence = _clamp(confidence)
+        now = _now()
+
+        with self._lock, self._connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM memories
+                WHERE kind='provenance'
+                  AND source_kind='ingest_artifact'
+                  AND source_ref=?
+                  AND status='active'
+                ORDER BY created_at ASC
+                LIMIT 1
+                """,
+                (source_ref,),
+            ).fetchone()
+            if row is not None:
+                memory_id = str(row["memory_id"])
+                salience = max(
+                    float(row["salience"]),
+                    _clamp(max(0.25, (importance + confidence) / 2.0)),
+                )
+                con.execute(
+                    """
+                    UPDATE memories SET
+                        subject=?,content=?,tags_json=?,importance=?,confidence=?,
+                        salience=?,person_ref=?,updated_at=?
+                    WHERE memory_id=?
+                    """,
+                    (
+                        subject,
+                        content,
+                        json.dumps(clean_tags),
+                        importance,
+                        confidence,
+                        salience,
+                        str(person_ref)[:200] if person_ref else None,
+                        now,
+                        memory_id,
+                    ),
+                )
+                con.execute(
+                    "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                    (
+                        str(uuid.uuid4()),
+                        "PROVENANCE_UPDATE",
+                        memory_id,
+                        json.dumps(
+                            {
+                                "source_kind": "ingest_artifact",
+                                "source_ref": source_ref,
+                            },
+                            sort_keys=True,
+                        ),
+                        now,
+                    ),
+                )
+                current = con.execute(
+                    "SELECT * FROM memories WHERE memory_id=?",
+                    (memory_id,),
+                ).fetchone()
+                result = self._record(current)
+                deduplicated = True
+            else:
+                memory_id = str(uuid.uuid4())
+                salience = _clamp(max(0.25, (importance + confidence) / 2.0))
+                con.execute(
+                    """INSERT INTO memories(
+                           memory_id,kind,subject,content,tags_json,importance,confidence,salience,status,
+                           source_kind,source_ref,person_ref,session_ref,created_at,updated_at,last_accessed_at,access_count
+                       ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                    (
+                        memory_id,
+                        "provenance",
+                        subject,
+                        content,
+                        json.dumps(clean_tags),
+                        importance,
+                        confidence,
+                        salience,
+                        "active",
+                        "ingest_artifact",
+                        source_ref,
+                        str(person_ref)[:200] if person_ref else None,
+                        None,
+                        now,
+                        now,
+                        None,
+                    ),
+                )
+                con.execute(
+                    "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                    (
+                        str(uuid.uuid4()),
+                        "PROVENANCE_ENCODE",
+                        memory_id,
+                        json.dumps(
+                            {
+                                "source_kind": "ingest_artifact",
+                                "source_ref": source_ref,
+                            },
+                            sort_keys=True,
+                        ),
+                        now,
+                    ),
+                )
+                current = con.execute(
+                    "SELECT * FROM memories WHERE memory_id=?",
+                    (memory_id,),
+                ).fetchone()
+                result = self._record(current)
+                deduplicated = False
+
+        self._pulse(
+            "provenance",
+            "retrieval",
+            max(0.35, confidence * 0.7),
+            "ingest-evidence",
+            {"memory_id": memory_id, "artifact_id": source_ref},
+        )
+        return {"ok": True, "deduplicated": deduplicated, "memory": result}
 
     def recall(
         self,

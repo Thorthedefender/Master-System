@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Master System — Calendar Node</title>
+<link rel="stylesheet" href="/assets/master.css">
+<style>
+.cal-hero{display:flex;justify-content:space-between;gap:20px;align-items:flex-end}.cal-hero p{max-width:850px}.cal-metrics{grid-template-columns:repeat(4,1fr)}.cal-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}.cal-list{display:grid;gap:8px}.cal-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0a1320}.cal-item strong,.cal-item span,.cal-item small{display:block}.cal-item span,.cal-item small{color:var(--muted)}.cal-time{font-variant-numeric:tabular-nums}.field{display:grid;gap:5px;margin-top:9px}.field-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}.field input,.field select,.field textarea{width:100%;box-sizing:border-box;background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px}.field label{color:var(--muted);font-size:.78rem}.source{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.75rem}.candidate.pending{border-color:#6b5727}.candidate.approved{border-color:#285c43}.candidate.rejected,.candidate.outdated{opacity:.65}
+@media(max-width:850px){.cal-hero{display:block}.cal-grid,.field-row{grid-template-columns:1fr}.cal-metrics{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<main class="shell" data-route="/master/calendar">
+<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Calendar Node · commitments · candidates · provenance</small></a><div class="pill" id="mode">CONNECTING</div></header>
+<nav class="mainnav"></nav>
+
+<section class="hero"><div class="cal-hero"><div><span class="label">Temporal commitments · owner reviewed</span><h1>Dates become proposals<br>before they become commitments.</h1><p>MSC can collect appointments, meetings, deadlines, tasks, availability, travel and recurring commitments while preserving who/what supplied each date. Extracted dates stay candidates until you confirm them; corrections supersede prior records instead of erasing history.</p></div><div class="actions"><button class="btn primary" id="refresh">Refresh</button><a class="btn" href="/master/ingest">Ingest sources</a></div></div></section>
+
+<section class="section card"><div class="section-head"><div><div class="label">Scope</div><h2>Person calendar context</h2></div><select id="person"></select></div><p class="micro">Calendars and confirmed events are scoped to canonical Human Identity people.</p></section>
+
+<section class="grid cal-metrics">
+<div class="card"><div class="label">Calendars</div><div class="value" id="m-calendars">—</div></div>
+<div class="card"><div class="label">Confirmed events</div><div class="value" id="m-events">—</div></div>
+<div class="card"><div class="label">Pending candidates</div><div class="value warn" id="m-pending">—</div></div>
+<div class="card"><div class="label">Upcoming</div><div class="value" id="m-upcoming">—</div></div>
+</section>
+
+<section class="section cal-grid">
+<div class="card"><div class="label">Owner review</div><h2>Extracted date candidates</h2><div class="cal-list" id="candidates"></div></div>
+<div class="card"><div class="label">Timeline</div><h2>Confirmed commitments</h2><div class="cal-list" id="events"></div></div>
+</section>
+
+<section class="section cal-grid">
+<div class="card"><div class="label">Calendar</div><h2>Create a person calendar</h2><div class="field"><label>Person</label><select id="calendar-person"></select></div><div class="field-row"><div class="field"><label>Name</label><input id="calendar-name" placeholder="Personal"></div><div class="field"><label>Timezone</label><input id="calendar-timezone" value="America/Chicago"></div></div><div class="actions section"><button class="btn primary" id="calendar-add">Create calendar</button></div><div class="notice" id="calendar-result">Ready.</div></div>
+
+<div class="card"><div class="label">Direct owner event</div><h2>Add a confirmed event</h2><div class="field"><label>Calendar</label><select id="event-calendar"></select></div><div class="field"><label>Title</label><input id="event-title" placeholder="Appointment, meeting, deadline…"></div><div class="field-row"><div class="field"><label>Kind</label><select id="event-kind"><option>event</option><option>appointment</option><option>meeting</option><option>task</option><option>deadline</option><option>availability</option><option>travel</option><option>commitment</option></select></div><div class="field"><label>Start</label><input id="event-start" type="datetime-local"></div></div><div class="field-row"><div class="field"><label>End</label><input id="event-end" type="datetime-local"></div><div class="field"><label>Location</label><input id="event-location" placeholder="Optional"></div></div><div class="field"><label>Timezone</label><input id="event-timezone" value="America/Chicago"></div><div class="actions section"><button class="btn primary" id="event-add">Add confirmed event</button></div><div class="notice" id="event-result">Direct owner entries are confirmed immediately and still get explicit provenance.</div></div>
+</section>
+
+<section class="section"><div class="notice"><b>Calendar safety boundary:</b> extracted dates and commitments are candidate facts until owner review. This surface does not write to Google/Apple/Outlook calendars or send invitations automatically.</div></section>
+<footer><span id="message">Loading Calendar Node…</span> · candidate-first extraction · source provenance · supersession history</footer>
+</main>
+<script src="/assets/calendar.js"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/financial",
+  "title": "MSC Financial Node",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "person_scoped_financial_facts",
+  "parent_route": "/master/dashboard",
+  "runtime": {
+    "storage": "Master-owned SQLite financial-node database",
+    "client": "apps/master-system/web/assets/financial.js",
+    "api": [
+      "GET /api/financial/state",
+      "GET /api/financial/transactions",
+      "POST /api/financial/institutions",
+      "POST /api/financial/accounts",
+      "POST /api/financial/transactions",
+      "POST /api/financial/balances",
+      "POST /api/financial/obligations"
+    ]
+  },
+  "canonical_objects": [
+    "Institution",
+    "Account",
+    "Transaction",
+    "Merchant",
+    "Category",
+    "Balance Snapshot",
+    "Bill / Subscription / Obligation",
+    "Budget",
+    "Goal"
+  ],
+  "invariants": [
+    "money is persisted in integer minor units with explicit currency",
+    "accounts and obligations are scoped to canonical Human Identity person IDs",
+    "imported transactions and balances require source provenance",
+    "duplicate source references are idempotent",
+    "transaction correction uses supersession rather than destructive overwrite",
+    "financial event history is append-oriented",
+    "no bank credential storage is implemented",
+    "no automatic payment transfer trade or bank action is implemented"
+  ],
+  "planned_next": [
+    "ingest-to-financial candidate extraction and owner review",
+    "transfer reconciliation",
+    "recurring transaction inference",
+    "statement reconciliation",
+    "budget and goal owner workflows",
+    "calendar projection for confirmed bills and due dates",
+    "financial analytics and forecasting"
+  ],
+  "public_facing": false
+}

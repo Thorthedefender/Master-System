@@ -60,6 +60,13 @@ public class MainActivity extends Activity {
     private ProgressBar progress;
     private TextView status;
     private TextView updateStatus;
+    private TextView postureStatus;
+    private LinearLayout rootLayout;
+    private LinearLayout chromePane;
+    private LinearLayout navigationRow;
+    private LinearLayout statusRow;
+    private View foldSpacer;
+    private MscFoldLayoutController foldLayoutController;
     private SharedPreferences prefs;
     private boolean mainFrameFailed = false;
     private boolean openNotificationsAfterConnect = false;
@@ -82,6 +89,16 @@ public class MainActivity extends Activity {
         try { deviceIdentity = new MscDeviceIdentity(this, prefs); }
         catch (Exception e) { deviceIdentity = null; }
         setContentView(buildUi());
+        foldLayoutController = new MscFoldLayoutController(
+            this,
+            rootLayout,
+            chromePane,
+            navigationRow,
+            statusRow,
+            foldSpacer,
+            webView,
+            postureStatus
+        );
         handleInstallStatusIntent(getIntent());
         String saved = prefs.getString(KEY_URL, "");
         if (saved == null || saved.trim().isEmpty()) showServerDialog(true);
@@ -95,53 +112,71 @@ public class MainActivity extends Activity {
     }
 
     private View buildUi() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.rgb(13, 17, 23));
+        rootLayout = new LinearLayout(this);
+        rootLayout.setOrientation(LinearLayout.VERTICAL);
+        rootLayout.setBackgroundColor(Color.rgb(13, 17, 23));
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(12), dp(8), dp(8), dp(8));
+        chromePane = new LinearLayout(this);
+        chromePane.setOrientation(LinearLayout.VERTICAL);
+        chromePane.setBackgroundColor(Color.rgb(13, 17, 23));
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12), dp(8), dp(12), dp(4));
 
         TextView title = new TextView(this);
         title.setText("MSC Control Center");
         title.setTextColor(Color.WHITE);
         title.setTextSize(18);
         title.setTypeface(null, 1);
-        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        header.addView(title, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1
+        ));
+
+        postureStatus = new TextView(this);
+        postureStatus.setText("COMPACT");
+        postureStatus.setTextColor(Color.rgb(148, 163, 184));
+        postureStatus.setTextSize(10);
+        postureStatus.setPadding(dp(8), dp(4), dp(8), dp(4));
+        header.addView(postureStatus);
+        chromePane.addView(header);
+
+        navigationRow = new LinearLayout(this);
+        navigationRow.setOrientation(LinearLayout.HORIZONTAL);
+        navigationRow.setGravity(Gravity.CENTER_VERTICAL);
+        navigationRow.setPadding(dp(8), dp(2), dp(8), dp(6));
 
         Button home = new Button(this);
         home.setText("Home");
         home.setOnClickListener(v -> load(prefs.getString(KEY_URL, DEFAULT_URL)));
-        bar.addView(home);
+        navigationRow.addView(home);
 
         Button reload = new Button(this);
         reload.setText("Reload");
         reload.setOnClickListener(v -> load(prefs.getString(KEY_URL, DEFAULT_URL)));
-        bar.addView(reload);
+        navigationRow.addView(reload);
 
         Button alerts = new Button(this);
         alerts.setText("Alerts");
         alerts.setOnClickListener(v -> openNotificationCenter());
-        bar.addView(alerts);
+        navigationRow.addView(alerts);
 
         Button device = new Button(this);
         device.setText("Device");
         device.setOnClickListener(v -> showDeviceDialog());
-        bar.addView(device);
+        navigationRow.addView(device);
 
         Button server = new Button(this);
         server.setText("Server");
         server.setOnClickListener(v -> showServerDialog(false));
-        bar.addView(server);
+        navigationRow.addView(server);
+        chromePane.addView(navigationRow);
 
-        root.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        LinearLayout statusRow = new LinearLayout(this);
+        statusRow = new LinearLayout(this);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
         statusRow.setGravity(Gravity.CENTER_VERTICAL);
-        statusRow.setPadding(dp(12), 0, dp(12), dp(6));
+        statusRow.setPadding(dp(12), 0, dp(12), dp(8));
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
         progress.setVisibility(View.GONE);
@@ -151,7 +186,9 @@ public class MainActivity extends Activity {
         status.setText(deviceIdentity == null ? "Device identity unavailable" : "Device trust ready");
         status.setTextColor(Color.LTGRAY);
         status.setPadding(dp(8), 0, dp(8), 0);
-        statusRow.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        statusRow.addView(status, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1
+        ));
 
         updateStatus = new TextView(this);
         updateStatus.setText("App v" + BuildConfig.VERSION_NAME);
@@ -160,7 +197,7 @@ public class MainActivity extends Activity {
         updateStatus.setPadding(dp(8), dp(4), dp(8), dp(4));
         updateStatus.setOnClickListener(v -> onUpdateStatusTapped());
         statusRow.addView(updateStatus);
-        root.addView(statusRow);
+        chromePane.addView(statusRow);
 
         webView = new WebView(this);
         webView.setBackgroundColor(Color.rgb(13, 17, 23));
@@ -208,14 +245,38 @@ public class MainActivity extends Activity {
                 if (request.isForMainFrame()) { mainFrameFailed = true; status.setText("Connection failed · " + error.getDescription()); }
             }
         });
-        root.addView(webView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
-        return root;
+
+        foldSpacer = new View(this);
+        foldSpacer.setBackgroundColor(Color.rgb(6, 10, 16));
+        foldSpacer.setVisibility(View.GONE);
+
+        rootLayout.addView(chromePane, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        ));
+        rootLayout.addView(foldSpacer, new LinearLayout.LayoutParams(0, 0));
+        rootLayout.addView(webView, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1
+        ));
+        return rootLayout;
     }
 
     private void openNotificationCenter() {
         String server = prefs.getString(KEY_URL, "");
         if (server == null || server.trim().isEmpty()) { showServerDialog(true); return; }
         webView.loadUrl(notificationCenterPageUrl(server));
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (foldLayoutController != null) foldLayoutController.start();
+    }
+
+    @Override
+    protected void onStop() {
+        if (foldLayoutController != null) foldLayoutController.stop();
+        super.onStop();
     }
 
     @Override

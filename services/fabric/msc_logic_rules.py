@@ -13,6 +13,8 @@ import threading
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+from services.storage.msc_sqlite import durable_connect
 from typing import Any
 
 
@@ -98,11 +100,7 @@ class LogicRuleStore:
         self._init_db()
 
     def _connect(self) -> sqlite3.Connection:
-        con = sqlite3.connect(self.db_path, timeout=10.0)
-        con.row_factory = sqlite3.Row
-        con.execute("PRAGMA journal_mode=WAL")
-        con.execute("PRAGMA synchronous=FULL")
-        return con
+        return durable_connect(self.db_path, timeout=10.0)
 
     def _init_db(self) -> None:
         with self._lock, self._connect() as con:

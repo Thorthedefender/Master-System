@@ -28,6 +28,11 @@ from services.generation.msc_generation_provider import GenerationProviderRegist
 from services.migrations.msc_migration_store import MigrationStore
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
+from services.ingest.msc_ingest_projection_store import IngestProjectionStore
+from services.system.msc_system_registry import SystemRegistry
+from services.financial.msc_financial_store import FinancialStore
+from services.calendar.msc_calendar_store import CalendarStore
+from services.storage.msc_sqlite import sqlite_health
 
 
 REMOTE_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "remote" / "index.html"
@@ -39,6 +44,8 @@ LEARNING_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "learnin
 MEDICAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "medical" / "index.html"
 GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "generators" / "index.html"
 MIGRATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "migrations" / "index.html"
+FINANCIAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "financial" / "index.html"
+CALENDAR_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "calendar" / "index.html"
 
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
@@ -85,13 +92,69 @@ CANONICAL_PAGES = {
     "/master/medical": (MEDICAL_PAGE, []),
     "/master/generators": (GENERATORS_PAGE, []),
     "/master/migrations": (MIGRATIONS_PAGE, []),
+    "/master/financial": (FINANCIAL_PAGE, []),
+    "/master/calendar": (CALENDAR_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
 MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-node.sqlite3")
 GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "generation-jobs.sqlite3")
 MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
+INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
+SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
+FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
+CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
+
+
+def storage_health_state() -> dict:
+    """Read-only health view of Master-owned durable SQLite stores."""
+    stores = {
+        "identity": IDENTITY_STORE.db_path,
+        "learning": LEARNING_STORE.db_path,
+        "medical": MEDICAL_STORE.db_path,
+        "generation": GENERATION_STORE.db_path,
+        "migration": MIGRATION_STORE.db_path,
+        "ingest_projections": INGEST_PROJECTION_STORE.db_path,
+        "system_registry": SYSTEM_REGISTRY.db_path,
+        "financial": FINANCIAL_STORE.db_path,
+        "calendar": CALENDAR_STORE.db_path,
+        "memory": cognitive.integrated.MEMORY_STORE.db_path,
+        "world": cognitive.integrated.WORLD_STORE.db_path,
+        "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,
+        "logic": cognitive.integrated.LOGIC_STORE.db_path,
+        "cycles": cognitive.integrated.CYCLE_ENGINE.db_path,
+    }
+    reports = {name: sqlite_health(path) for name, path in stores.items()}
+    unhealthy = [
+        name
+        for name, report in reports.items()
+        if not bool(report.get("ok"))
+    ]
+    policy_drift = [
+        name
+        for name, report in reports.items()
+        if report.get("exists")
+        and (
+            report.get("journal_mode") != "wal"
+            or report.get("synchronous") != 2
+            or report.get("foreign_keys") is not True
+        )
+    ]
+    return {
+        "ok": not unhealthy and not policy_drift,
+        "schema": "MSC-STORAGE-HEALTH-1.0",
+        "summary": {
+            "stores": len(reports),
+            "healthy": len(reports) - len(unhealthy),
+            "unhealthy": len(unhealthy),
+            "policy_drift": len(policy_drift),
+        },
+        "unhealthy": unhealthy,
+        "policy_drift": policy_drift,
+        "stores": reports,
+        "read_only": True,
+    }
 
 
 def _bool_env(name: str, default: bool = False) -> bool:
@@ -190,6 +253,8 @@ def data_readiness() -> dict:
     learning_state = LEARNING_STORE.state(limit=1)
     medical_state = MEDICAL_STORE.state()
     generation_state = GENERATION_STORE.state(limit=1)
+    financial_state = FINANCIAL_STORE.state(limit=1)
+    calendar_state = CALENDAR_STORE.state(limit=1)
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -206,6 +271,10 @@ def data_readiness() -> dict:
         "medical_events": int((medical_state.get("summary") or {}).get("events") or 0),
         "medical_people": int((medical_state.get("summary") or {}).get("people") or 0),
         "generation_jobs": int((generation_state.get("summary") or {}).get("jobs") or 0),
+        "financial_accounts": int((financial_state.get("summary") or {}).get("accounts") or 0),
+        "financial_transactions": int((financial_state.get("summary") or {}).get("transactions") or 0),
+        "calendar_events": int((calendar_state.get("summary") or {}).get("events") or 0),
+        "calendar_candidates": int((calendar_state.get("summary") or {}).get("pending_candidates") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -261,12 +330,522 @@ def data_readiness() -> dict:
             "provider_bundled": False,
             "medical_context_default": "excluded",
         },
+        "financial": {
+            "schema": financial_state.get("schema"),
+            "accounts": counts["financial_accounts"],
+            "transactions": counts["financial_transactions"],
+            "money_storage": "integer_minor_units",
+            "automatic_bank_actions": False,
+        },
+        "calendar": {
+            "schema": calendar_state.get("schema"),
+            "events": counts["calendar_events"],
+            "pending_candidates": counts["calendar_candidates"],
+            "extracted_dates_are_candidates": True,
+            "automatic_external_calendar_actions": False,
+        },
         "migration": {
             "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),
             "required_for_existing_owner_data": fresh,
             "automatic_import_allowed": False,
         },
         "reasons": reasons,
+    }
+
+
+def ingest_acceptance_state() -> dict:
+    """Reconcile ingest intake against native MSC projections and review queues."""
+    ingest_base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    summary_status, ingest_summary = _json_get(
+        ingest_base + "/api/ingest/summary",
+        timeout=6.0,
+    )
+    people_status, routing = _json_get(
+        ingest_base + "/api/ingest/people?limit=10000",
+        timeout=6.0,
+    )
+    ready_status, ready_payload = _json_get(
+        ingest_base + "/api/ingest/ready?limit=10000",
+        timeout=6.0,
+    )
+
+    queue = (
+        ingest_summary.get("queue")
+        if summary_status == 200 and isinstance(ingest_summary.get("queue"), dict)
+        else {}
+    )
+    routing_summary = (
+        routing.get("summary")
+        if people_status == 200 and isinstance(routing.get("summary"), dict)
+        else {}
+    )
+    native = INGEST_PROJECTION_STORE.state(limit=1)
+    native_summary = native.get("summary") if isinstance(native.get("summary"), dict) else {}
+    learning = LEARNING_STORE.state(limit=1)
+    learning_summary = learning.get("summary") if isinstance(learning.get("summary"), dict) else {}
+    identity = IDENTITY_STORE.state()
+    identity_summary = identity.get("summary") if isinstance(identity.get("summary"), dict) else {}
+    systems = SYSTEM_REGISTRY.state(limit=1)
+    system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
+
+    ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
+    native_artifacts = int(native_summary.get("artifacts") or 0)
+    native_complete = int(native_summary.get("core_complete") or 0)
+    native_retired = int(native_summary.get("retired") or 0)
+    native_incomplete = int(native_summary.get("core_incomplete") or 0)
+    missing_native = max(0, ingest_artifacts - native_artifacts)
+
+    review_required = int(
+        queue.get("artifacts_review_required")
+        or routing_summary.get("review_required")
+        or 0
+    )
+    quarantine = int(queue.get("artifacts_quarantine") or 0)
+    failed_jobs = int(queue.get("jobs_failed") or 0)
+
+    core_failed = 0
+    projection_failures = []
+    for row in native_summary.get("by_destination") or []:
+        if not isinstance(row, dict):
+            continue
+        destination = str(row.get("destination") or "")
+        status = str(row.get("status") or "")
+        count = int(row.get("count") or 0)
+        if destination in {"evidence", "learning", "memory_provenance"} and status in {
+            "failed", "blocked", "analysis_failed"
+        }:
+            core_failed += count
+            projection_failures.append(
+                {
+                    "destination": destination,
+                    "status": status,
+                    "count": count,
+                }
+            )
+
+    ingest_learning_pending = int(learning_summary.get("ingest_pending") or 0)
+    ingest_training_waiting = int(
+        learning_summary.get("ingest_training_waiting") or 0
+    )
+    ingest_training_pending = int(
+        learning_summary.get("ingest_training_pending") or 0
+    )
+    unresolved_mentions = int(
+        identity_summary.get("ingest_unresolved_mentions") or 0
+    )
+    system_pending = int(system_summary.get("pending_owner_review") or 0)
+
+    ready_rows = (
+        ready_payload.get("envelopes")
+        if ready_status == 200 and isinstance(ready_payload.get("envelopes"), list)
+        else []
+    )
+    external_ready = sum(
+        1 for row in ready_rows
+        if isinstance(row, dict)
+        and isinstance(row.get("adapter"), dict)
+        and bool(row["adapter"].get("configured"))
+    )
+    external_unconfigured = sum(
+        1 for row in ready_rows
+        if isinstance(row, dict)
+        and (
+            not isinstance(row.get("adapter"), dict)
+            or not bool(row["adapter"].get("configured"))
+        )
+    )
+
+    upstream_ok = summary_status == 200 and people_status == 200
+    blockers = []
+    if not upstream_ok:
+        blockers.append("ingest_service_unavailable")
+    if failed_jobs:
+        blockers.append("failed_ingest_jobs")
+    if quarantine:
+        blockers.append("quarantined_artifacts")
+    if missing_native:
+        blockers.append("artifacts_missing_native_projection")
+    if native_incomplete:
+        blockers.append("incomplete_native_projection")
+    if core_failed:
+        blockers.append("failed_core_projection")
+
+    attention = []
+    if review_required:
+        attention.append("routing_or_classification_review")
+    if ingest_learning_pending:
+        attention.append("learning_candidates_pending")
+    if ingest_training_waiting or ingest_training_pending:
+        attention.append("training_curation_pending")
+    if unresolved_mentions:
+        attention.append("identity_mentions_unresolved")
+    if system_pending:
+        attention.append("system_definitions_pending_owner_review")
+
+    if blockers:
+        status = "BLOCKED"
+    elif ingest_artifacts == 0:
+        status = "EMPTY_READY"
+    elif attention:
+        status = "OWNER_REVIEW"
+    else:
+        status = "COMPLETE"
+
+    checks = [
+        {
+            "name": "ingest_service",
+            "status": "pass" if upstream_ok else "fail",
+            "detail": {
+                "summary_http_status": summary_status,
+                "routing_http_status": people_status,
+            },
+        },
+        {
+            "name": "native_projection",
+            "status": "fail" if (missing_native or native_incomplete or core_failed) else "pass",
+            "detail": {
+                "ingest_artifacts": ingest_artifacts,
+                "native_artifacts": native_artifacts,
+                "core_complete": native_complete,
+                "retired": native_retired,
+                "core_incomplete": native_incomplete,
+                "missing_native": missing_native,
+                "core_projection_failures": core_failed,
+            },
+        },
+        {
+            "name": "routing_review",
+            "status": "attention" if review_required else "pass",
+            "detail": {
+                "review_required": review_required,
+                "quarantine": quarantine,
+                "failed_jobs": failed_jobs,
+            },
+        },
+        {
+            "name": "learning_review",
+            "status": "attention" if ingest_learning_pending else "pass",
+            "detail": {
+                "pending": ingest_learning_pending,
+                "approved": int(learning_summary.get("ingest_approved") or 0),
+            },
+        },
+        {
+            "name": "training_curation",
+            "status": "attention"
+            if (ingest_training_waiting or ingest_training_pending)
+            else "pass",
+            "detail": {
+                "waiting_for_learning_review": ingest_training_waiting,
+                "pending_owner_curation": ingest_training_pending,
+                "training_execution_performed": False,
+            },
+        },
+        {
+            "name": "identity_resolution",
+            "status": "attention" if unresolved_mentions else "pass",
+            "detail": {
+                "unresolved_ingest_mentions": unresolved_mentions,
+            },
+        },
+        {
+            "name": "system_registry",
+            "status": "attention" if system_pending else "pass",
+            "detail": {
+                "pending_owner_review": system_pending,
+                "confirmed": int(system_summary.get("confirmed") or 0),
+            },
+        },
+    ]
+
+    return {
+        "ok": not bool(blockers),
+        "schema": "MSC-INGEST-ACCEPTANCE-1.0",
+        "status": status,
+        "blockers": blockers,
+        "attention": attention,
+        "counts": {
+            "ingest_artifacts": ingest_artifacts,
+            "native_core_complete": native_complete,
+            "native_retired": native_retired,
+            "native_core_incomplete": native_incomplete,
+            "native_missing": missing_native,
+            "review_required": review_required,
+            "quarantine": quarantine,
+            "failed_jobs": failed_jobs,
+            "learning_pending": ingest_learning_pending,
+            "training_waiting": ingest_training_waiting,
+            "training_pending": ingest_training_pending,
+            "identity_mentions_unresolved": unresolved_mentions,
+            "system_definitions_pending": system_pending,
+            "external_handoffs_ready": external_ready,
+            "external_handoffs_unconfigured": external_unconfigured,
+        },
+        "projection_failures": projection_failures,
+        "checks": checks,
+        "external_adapter_policy": {
+            "required_for_native_completion": False,
+            "unconfigured_external_handoffs": external_unconfigured,
+        },
+        "success_definition": (
+            "Every non-retired ingest artifact has completed Evidence, Learning-source, "
+            "and provenance-Memory projection; no core projection silently failed. "
+            "Remaining owner review is explicit and source-linked."
+        ),
+    }
+
+
+def fabric_ingest_lineage_state(limit: int = 25) -> dict:
+    """Build a bounded cross-Fabric lineage graph without opening ingest SQLite."""
+    limit = max(1, min(int(limit), 100))
+    ingest_base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    status, payload = _json_get(
+        ingest_base + "/api/ingest/jobs?limit=" + str(limit),
+        timeout=8.0,
+    )
+    if status != 200:
+        return {
+            "ok": False,
+            "schema": "MSC-FABRIC-VISUALIZER-1.0",
+            "mode": "ingest_lineage",
+            "error": "ingest_inventory_unavailable",
+            "upstream_status": status,
+            "nodes": [],
+            "edges": [],
+            "summary": {"jobs": 0, "artifacts": 0, "nodes": 0, "edges": 0},
+        }
+
+    jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
+    nodes: list[dict] = []
+    edges: list[dict] = []
+    artifact_ids: set[str] = set()
+    job_ids: set[str] = set()
+
+    def add_node(node_id: str, kind: str, title: str, status_value: str = "", **detail) -> None:
+        nodes.append({
+            "id": node_id,
+            "kind": kind,
+            "title": str(title or node_id),
+            "status": str(status_value or ""),
+            "detail": detail,
+        })
+
+    def add_edge(source: str, target: str, kind: str, **detail) -> None:
+        edges.append({
+            "id": f"{source}->{target}:{kind}",
+            "source": source,
+            "target": target,
+            "kind": kind,
+            "detail": detail,
+        })
+
+    for job_row in jobs[:limit]:
+        if not isinstance(job_row, dict):
+            continue
+        job_id = str(job_row.get("id") or job_row.get("job_id") or "").strip()
+        if not job_id or job_id in job_ids:
+            continue
+        detail_status, detail_payload = _json_get(
+            ingest_base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+            timeout=8.0,
+        )
+        job = (
+            detail_payload.get("job")
+            if detail_status == 200 and isinstance(detail_payload.get("job"), dict)
+            else job_row
+        )
+        job_ids.add(job_id)
+        job_node = "job:" + job_id
+        add_node(
+            job_node,
+            "ingest_job",
+            job.get("source_name") or job_id,
+            job.get("status") or job.get("disposition") or "",
+            job_id=job_id,
+            source_project=job.get("source_project"),
+            disposition=job.get("disposition"),
+            source_sha256=job.get("source_sha256"),
+        )
+
+        for artifact in job.get("artifacts") or []:
+            if not isinstance(artifact, dict):
+                continue
+            artifact_id = str(artifact.get("id") or "").strip()
+            if not artifact_id:
+                continue
+            artifact_ids.add(artifact_id)
+            artifact_node = "artifact:" + artifact_id
+            add_node(
+                artifact_node,
+                "artifact",
+                artifact.get("relative_path") or artifact_id,
+                artifact.get("status") or artifact.get("disposition") or "",
+                artifact_id=artifact_id,
+                domain=artifact.get("domain"),
+                artifact_type=artifact.get("artifact_type"),
+                disposition=artifact.get("disposition"),
+                sha256=artifact.get("sha256"),
+            )
+            add_edge(job_node, artifact_node, "contains")
+
+            native = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+            for projection in native.get("projections") or []:
+                if not isinstance(projection, dict):
+                    continue
+                destination = str(projection.get("destination") or "").strip()
+                if not destination:
+                    continue
+                projection_node = f"projection:{artifact_id}:{destination}"
+                add_node(
+                    projection_node,
+                    "native_projection",
+                    destination.replace("_", " ").title(),
+                    projection.get("status") or "",
+                    artifact_id=artifact_id,
+                    destination=destination,
+                    projection_detail=projection.get("detail") or {},
+                )
+                add_edge(artifact_node, projection_node, "projects_to")
+
+    if artifact_ids:
+        learning = LEARNING_STORE.state(limit=500)
+        source_by_id = {}
+        for source in learning.get("sources") or []:
+            if not isinstance(source, dict):
+                continue
+            source_ref = str(source.get("source_ref") or "")
+            if source_ref in artifact_ids:
+                source_by_id[str(source.get("source_id") or "")] = source_ref
+
+        for observation in learning.get("observations") or []:
+            if not isinstance(observation, dict):
+                continue
+            source_ref = source_by_id.get(str(observation.get("source_id") or ""))
+            observation_id = str(observation.get("observation_id") or "")
+            if not source_ref or not observation_id:
+                continue
+            node_id = "learning:" + observation_id
+            add_node(
+                node_id,
+                "learning_candidate",
+                observation.get("feature_type") or observation_id,
+                observation.get("review_state") or "",
+                observation_id=observation_id,
+                artifact_id=source_ref,
+                training_status=observation.get("training_status"),
+                confidence=observation.get("confidence"),
+                derivation_type=observation.get("derivation_type"),
+                extractor=observation.get("extractor"),
+            )
+            add_edge("artifact:" + source_ref, node_id, "learning_candidate")
+
+        for memory in cognitive.integrated.MEMORY_STORE.by_source_refs(
+            "ingest_artifact",
+            artifact_ids,
+            kind="provenance",
+            include_archived=True,
+            limit=max(100, min(800, len(artifact_ids) * 3)),
+        ):
+            if not isinstance(memory, dict):
+                continue
+            artifact_id = str(memory.get("source_ref") or "")
+            memory_id = str(memory.get("memory_id") or "")
+            if artifact_id not in artifact_ids or not memory_id:
+                continue
+            node_id = "memory:" + memory_id
+            add_node(
+                node_id,
+                "memory_record",
+                memory.get("subject") or memory_id,
+                memory.get("status") or "",
+                memory_id=memory_id,
+                artifact_id=artifact_id,
+                memory_kind=memory.get("kind"),
+                person_ref=memory.get("person_ref"),
+                source_kind=memory.get("source_kind"),
+                source_ref=memory.get("source_ref"),
+            )
+            projection_node = f"projection:{artifact_id}:memory_provenance"
+            if any(node.get("id") == projection_node for node in nodes):
+                add_edge(projection_node, node_id, "materialized_as")
+            else:
+                add_edge("artifact:" + artifact_id, node_id, "provenance_memory")
+
+        for mention in IDENTITY_STORE.list_mentions(limit=2000):
+            if not isinstance(mention, dict):
+                continue
+            source_ref = str(mention.get("source_ref") or "")
+            if (
+                str(mention.get("source_kind") or "") != "ingest_artifact"
+                or source_ref not in artifact_ids
+            ):
+                continue
+            mention_id = str(mention.get("mention_id") or "")
+            if not mention_id:
+                continue
+            node_id = "mention:" + mention_id
+            add_node(
+                node_id,
+                "identity_mention",
+                mention.get("raw_text") or mention_id,
+                mention.get("status") or "",
+                mention_id=mention_id,
+                artifact_id=source_ref,
+                relationship_role=mention.get("relationship_role"),
+                resolved_person_id=mention.get("resolved_person_id"),
+                resolution_basis=mention.get("resolution_basis"),
+            )
+            add_edge("artifact:" + source_ref, node_id, "identity_mention")
+
+        systems = SYSTEM_REGISTRY.state(limit=1000)
+        for system in systems.get("systems") or []:
+            if not isinstance(system, dict):
+                continue
+            artifact_id = str(system.get("source_artifact_id") or "")
+            system_id = str(system.get("system_id") or "")
+            if artifact_id not in artifact_ids or not system_id:
+                continue
+            node_id = "system:" + system_id
+            add_node(
+                node_id,
+                "system_candidate",
+                system.get("title") or system_id,
+                system.get("status") or "",
+                system_id=system_id,
+                artifact_id=artifact_id,
+                system_kind=system.get("system_kind"),
+                relative_path=system.get("relative_path"),
+                learning_observation_id=system.get("learning_observation_id"),
+            )
+            add_edge("artifact:" + artifact_id, node_id, "system_candidate")
+
+    kinds: dict[str, int] = {}
+    statuses: dict[str, int] = {}
+    for node in nodes:
+        kinds[node["kind"]] = kinds.get(node["kind"], 0) + 1
+        status_value = str(node.get("status") or "unknown")
+        statuses[status_value] = statuses.get(status_value, 0) + 1
+
+    return {
+        "ok": True,
+        "schema": "MSC-FABRIC-VISUALIZER-1.0",
+        "mode": "ingest_lineage",
+        "nodes": nodes,
+        "edges": edges,
+        "summary": {
+            "jobs": len(job_ids),
+            "artifacts": len(artifact_ids),
+            "nodes": len(nodes),
+            "edges": len(edges),
+            "by_kind": kinds,
+            "by_status": statuses,
+        },
+        "policy": {
+            "ingest_access": "http_api_only",
+            "master_owned_projection_stores": True,
+            "raw_source_bytes_embedded": False,
+            "external_adapters_required": False,
+        },
     }
 
 
@@ -349,86 +928,724 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
 
 
 def _learning_register_job(job: dict) -> int:
-    """Register ingest artifact metadata as Learning Fabric sources.
+    """Project ingest provenance into native MSC stores.
 
-    This copies only provenance and extraction-status metadata. Source bytes
-    remain owned by ingest; no semantic observation is fabricated here.
+    Evidence/provenance is always registered first. Learning registration is a
+    separate projection with its own status so failures remain visible instead
+    of making an ingest artifact look complete when Learning never received it.
+    Raw source bytes remain owned by ingest.
     """
     registered = 0
     job_id = str(job.get("id") or "")
+    artifact_count = 0
+    identity_mention_count = 0
+    unresolved_identity_mentions = 0
+    resolved_identity_ids: set[str] = set()
+    memory_provenance_stored = 0
+    system_candidates_registered = 0
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
         artifact_id = str(artifact.get("id") or "")
         if not artifact_id:
             continue
+        artifact_count += 1
+
         metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
         multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
         package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
-        related_people = metadata.get("related_person_refs")
-        if not isinstance(related_people, list):
-            related_people = package.get("related_person_refs") if isinstance(package.get("related_person_refs"), list) else []
-        LEARNING_STORE.register_source(
-            source_kind="ingest_artifact",
-            source_ref=artifact_id,
-            modality=modality,
-            person_id=artifact.get("person_ref"),
-            related_person_ids=related_people,
-            content_sha256=artifact.get("sha256"),
-            authorization_scope="owner",
-            metadata={
-                "job_id": job_id or artifact.get("job_id"),
-                "relative_path": artifact.get("relative_path"),
-                "domain": artifact.get("domain"),
-                "artifact_type": artifact.get("artifact_type"),
-                "media_type": multimodal.get("media_type") or artifact.get("media_type"),
-                "classification_confidence": artifact.get("confidence"),
-                "disposition": artifact.get("disposition"),
-                "proposed_route": artifact.get("proposed_route"),
-                "extraction_status": extraction.get("status"),
-                "model_required": extraction.get("model_required"),
-                "planned_features": extraction.get("planned_features") or [],
-                "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
-                "identity_link_status": (
-                    "unverified" if artifact.get("person_ref")
-                    else "multi_person" if related_people
-                    else "unassigned"
-                ),
-                "related_person_ids": related_people,
-                "package": package,
-            },
+
+        people_are_curated = isinstance(artifact.get("people"), list)
+        people_links = artifact.get("people") if people_are_curated else []
+        curated_people = set()
+        role_by_reference: dict[str, tuple[str, float]] = {}
+        for item in people_links:
+            if isinstance(item, dict):
+                value = str(item.get("person_ref") or "").strip()
+                if value:
+                    curated_people.add(value)
+                    role_by_reference[value] = (
+                        str(item.get("relationship_role") or "related").strip().lower(),
+                        float(item.get("confidence", 1.0)),
+                    )
+        metadata_related = metadata.get("related_person_refs")
+        if not isinstance(metadata_related, list):
+            metadata_related = (
+                package.get("related_person_refs")
+                if isinstance(package.get("related_person_refs"), list)
+                else []
+            )
+        raw_mention_refs = sorted({
+            str(value or "").strip()
+            for value in metadata_related
+            if str(value or "").strip()
+        })
+
+        # Once the owner has edited the first-class people relationship list,
+        # that curated list controls current Learning/Memory associations.
+        # Original package/classifier mentions remain preserved separately as
+        # source evidence and Identity mentions.
+        related_people_list = (
+            sorted(curated_people)
+            if people_are_curated
+            else raw_mention_refs
         )
-        registered += 1
+        artifact["related_person_refs"] = related_people_list
+
+        mention_inputs: dict[tuple[str, str], dict[str, Any]] = {}
+        for value in raw_mention_refs:
+            role, confidence = role_by_reference.get(
+                value,
+                (
+                    "participant",
+                    0.99 if package.get("trusted_package_manifest") else float(artifact.get("confidence") or 0.5),
+                ),
+            )
+            mention_inputs[(value, role)] = {
+                "raw_text": value,
+                "relationship_role": role,
+                "confidence": confidence,
+                "provenance": {
+                    "origin": "package_or_classifier_metadata",
+                    "artifact_id": artifact_id,
+                    "relative_path": artifact.get("relative_path"),
+                    "source_project": job.get("source_project"),
+                },
+            }
+        classifier_person_ref = str(artifact.get("person_ref") or "").strip()
+        source_raw_mentions = sorted({
+            *raw_mention_refs,
+            *([classifier_person_ref] if classifier_person_ref else []),
+        })
+        if classifier_person_ref:
+            classifier_key = (classifier_person_ref, "subject")
+            if classifier_key not in mention_inputs:
+                mention_inputs[classifier_key] = {
+                    "raw_text": classifier_person_ref,
+                    "relationship_role": "subject",
+                    "confidence": float(artifact.get("confidence") or 0.5),
+                    "provenance": {
+                        "origin": "classifier_person_ref",
+                        "artifact_id": artifact_id,
+                        "relative_path": artifact.get("relative_path"),
+                        "source_project": job.get("source_project"),
+                    },
+                }
+
+        for item in people_links:
+            if not isinstance(item, dict):
+                continue
+            value = str(item.get("person_ref") or "").strip()
+            if not value:
+                continue
+            role = str(item.get("relationship_role") or "related").strip().lower()
+            mention_inputs[(value, role)] = {
+                "raw_text": value,
+                "relationship_role": role,
+                "confidence": float(item.get("confidence", 1.0)),
+                "provenance": {
+                    "origin": str(item.get("source") or "artifact_people"),
+                    "artifact_id": artifact_id,
+                    "relative_path": artifact.get("relative_path"),
+                    "source_project": job.get("source_project"),
+                    "owner_curated": people_are_curated,
+                },
+            }
+
+        identity_mentions = []
+        for mention in mention_inputs.values():
+            try:
+                identity_mentions.append(
+                    IDENTITY_STORE.register_mention(
+                        mention["raw_text"],
+                        source_kind="ingest_artifact",
+                        source_ref=artifact_id,
+                        relationship_role=mention["relationship_role"],
+                        confidence=mention["confidence"],
+                        provenance=mention["provenance"],
+                    )
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                identity_mentions.append(
+                    {
+                        "raw_text": mention["raw_text"],
+                        "relationship_role": mention["relationship_role"],
+                        "confidence": mention["confidence"],
+                        "status": "unresolved",
+                        "registration_error": str(exc),
+                    }
+                )
+        artifact["identity_mentions"] = identity_mentions
+        identity_mention_count += len(identity_mentions)
+        unresolved_identity_mentions += sum(
+            1
+            for item in identity_mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "unresolved"
+        )
+
+        canonical_person_ids = sorted({
+            str(item.get("resolved_person_id") or "").strip()
+            for item in identity_mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "resolved"
+            and str(item.get("resolved_person_id") or "").strip()
+        })
+        canonical_subject_ids = sorted({
+            str(item.get("resolved_person_id") or "").strip()
+            for item in identity_mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "resolved"
+            and str(item.get("relationship_role") or "").lower() == "subject"
+            and str(item.get("resolved_person_id") or "").strip()
+        })
+        effective_reference = str(
+            artifact.get("effective_person_ref")
+            or artifact.get("person_ref")
+            or ""
+        ).strip()
+        effective_resolution = (
+            IDENTITY_STORE.resolve_reference(effective_reference)
+            if effective_reference
+            else {"status": "unresolved", "person_id": None}
+        )
+        canonical_primary_person_id = (
+            str(effective_resolution.get("person_id") or "").strip()
+            if effective_resolution.get("status") == "resolved"
+            else canonical_subject_ids[0] if len(canonical_subject_ids) == 1
+            else None
+        )
+        artifact["canonical_person_ids"] = canonical_person_ids
+        artifact["canonical_primary_person_id"] = canonical_primary_person_id
+        resolved_identity_ids.update(canonical_person_ids)
+
+        # Master-owned evidence/projection state never depends on an external
+        # adapter being configured.
+        native_state = INGEST_PROJECTION_STORE.register_evidence(job, artifact)
+        INGEST_PROJECTION_STORE.register_context_projections(job, artifact)
+        evidence_row = (
+            native_state.get("evidence")
+            if isinstance(native_state, dict) and isinstance(native_state.get("evidence"), dict)
+            else {}
+        )
+        projection_fingerprint = str(evidence_row.get("fingerprint") or "")
+        content_analysis = (
+            metadata.get("content_analysis")
+            if isinstance(metadata.get("content_analysis"), dict)
+            else {}
+        )
+        try:
+            provenance_content = json.dumps(
+                {
+                    "artifact_id": artifact_id,
+                    "job_id": job_id or artifact.get("job_id"),
+                    "source_project": job.get("source_project"),
+                    "relative_path": artifact.get("relative_path"),
+                    "sha256": artifact.get("sha256"),
+                    "media_type": artifact.get("media_type"),
+                    "domain": artifact.get("domain"),
+                    "artifact_type": artifact.get("artifact_type"),
+                    "people": people_links,
+                    "related_person_refs": related_people_list,
+                    "raw_person_mentions": source_raw_mentions,
+                    "identity_mentions": identity_mentions,
+                    "content_analysis": {
+                        "status": content_analysis.get("status"),
+                        "format": content_analysis.get("format"),
+                        "parser": content_analysis.get("parser"),
+                        "system_signals": content_analysis.get("system_signals") or [],
+                        "system_definition_candidate": bool(
+                            content_analysis.get("system_definition_candidate")
+                        ),
+                    },
+                },
+                sort_keys=True,
+                default=str,
+            )
+            provenance = cognitive.integrated.MEMORY_STORE.upsert_provenance(
+                source_ref=artifact_id,
+                subject=f"Ingest evidence: {artifact.get('relative_path') or artifact_id}",
+                content=provenance_content,
+                tags=[
+                    "ingest",
+                    "evidence",
+                    "provenance",
+                    str(job.get("source_project") or ""),
+                    str(artifact.get("domain") or ""),
+                    str(artifact.get("artifact_type") or ""),
+                    *(content_analysis.get("system_signals") or []),
+                ],
+                person_ref=canonical_primary_person_id,
+                importance=0.78,
+                confidence=1.0,
+            )
+            memory_provenance_stored += 1
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "memory_provenance",
+                "stored",
+                fingerprint=projection_fingerprint or ("memory:" + artifact_id),
+                detail={
+                    "memory_id": (provenance.get("memory") or {}).get("memory_id"),
+                    "semantic_claims_promoted": False,
+                },
+            )
+        except Exception as exc:
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "memory_provenance",
+                "failed",
+                fingerprint=projection_fingerprint or ("memory:" + artifact_id),
+                detail={"error": str(exc), "semantic_claims_promoted": False},
+            )
+            print(
+                f"[memory-fabric] ingest provenance projection failed artifact={artifact_id}: {exc}",
+                flush=True,
+            )
+
+        ingest_status = str(artifact.get("status") or "").upper()
+        source_status = (
+            "superseded" if ingest_status == "SUPERSEDED"
+            else "rejected" if ingest_status == "REJECTED"
+            else "registered"
+        )
+        try:
+            source = LEARNING_STORE.register_source(
+                source_kind="ingest_artifact",
+                source_ref=artifact_id,
+                modality=modality,
+                person_id=canonical_primary_person_id,
+                related_person_ids=canonical_person_ids,
+                content_sha256=artifact.get("sha256"),
+                authorization_scope="owner",
+                status=source_status,
+                metadata={
+                    "job_id": job_id or artifact.get("job_id"),
+                    "ingest_status": ingest_status or None,
+                    "relative_path": artifact.get("relative_path"),
+                    "domain": artifact.get("domain"),
+                    "artifact_type": artifact.get("artifact_type"),
+                    "media_type": multimodal.get("media_type") or artifact.get("media_type"),
+                    "classification_confidence": artifact.get("confidence"),
+                    "disposition": artifact.get("disposition"),
+                    "proposed_route": artifact.get("proposed_route"),
+                    "effective_route": artifact.get("effective_route"),
+                    "extraction_status": extraction.get("status"),
+                    "model_required": extraction.get("model_required"),
+                    "planned_features": extraction.get("planned_features") or [],
+                    "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
+                    "identity_link_status": (
+                        "resolved" if canonical_primary_person_id
+                        else "multi_person_resolved" if canonical_person_ids
+                        else "needs_identity_review" if identity_mentions
+                        else "unassigned"
+                    ),
+                    "artifact_people": people_links,
+                    "related_person_ids": canonical_person_ids,
+                    "raw_related_person_refs": related_people_list,
+                    "raw_person_mentions": source_raw_mentions,
+                    "identity_mentions": identity_mentions,
+                    "package": package,
+                },
+            )
+            candidate_ids = []
+            analysis_status = str(content_analysis.get("status") or "")
+            if (
+                source_status == "registered"
+                and analysis_status in {
+                    "parsed", "parsed_sample", "structure_profiled",
+                    "profiled", "parse_failed_profiled",
+                }
+            ):
+                candidate = LEARNING_STORE.register_candidate_observation(
+                    candidate_key=(
+                        f"ingest-content:{artifact_id}:{artifact.get('sha256') or ''}:"
+                        f"{content_analysis.get('schema') or 'v1'}"
+                    ),
+                    source_id=source.get("source_id"),
+                    feature_type="artifact.content_structure",
+                    value={
+                        "relative_path": artifact.get("relative_path"),
+                        "format": content_analysis.get("format"),
+                        "parser": content_analysis.get("parser"),
+                        "analysis_status": analysis_status,
+                        "structure": content_analysis.get("structure") or {},
+                        "symbols": content_analysis.get("symbols") or {},
+                        "system_signals": content_analysis.get("system_signals") or [],
+                        "system_definition_candidate": bool(
+                            content_analysis.get("system_definition_candidate")
+                        ),
+                        "training_candidate_eligible": True,
+                        "owner_review_required": True,
+                    },
+                    confidence=0.99 if analysis_status == "parsed" else 0.90,
+                    derivation_type="extracted",
+                    extractor="msc-ingest-content-analysis-v1",
+                )
+                candidate_id = candidate.get("observation_id")
+                if candidate_id:
+                    LEARNING_STORE.register_training_candidate(
+                        candidate_id,
+                        reason="ingest content structure candidate",
+                        metadata={
+                            "source": "msc-ingest-content-analysis-v1",
+                            "artifact_id": artifact_id,
+                            "training_execution_performed": False,
+                        },
+                    )
+                    candidate_ids.append(candidate_id)
+                if content_analysis.get("system_definition_candidate"):
+                    system_candidate = LEARNING_STORE.register_candidate_observation(
+                        candidate_key=(
+                            f"ingest-system:{artifact_id}:{artifact.get('sha256') or ''}:"
+                            f"{content_analysis.get('schema') or 'v1'}"
+                        ),
+                        source_id=source.get("source_id"),
+                        feature_type="system.definition_candidate",
+                        value={
+                            "relative_path": artifact.get("relative_path"),
+                            "source_project": job.get("source_project"),
+                            "artifact_type": artifact.get("artifact_type"),
+                            "domain": artifact.get("domain"),
+                            "system_signals": content_analysis.get("system_signals") or [],
+                            "structure": content_analysis.get("structure") or {},
+                            "symbols": content_analysis.get("symbols") or {},
+                            "owner_review_required": True,
+                            "training_candidate_eligible": True,
+                        },
+                        confidence=0.95,
+                        derivation_type="extracted",
+                        extractor="msc-ingest-content-analysis-v1",
+                    )
+                    system_candidate_id = system_candidate.get("observation_id")
+                    if system_candidate_id:
+                        LEARNING_STORE.register_training_candidate(
+                            system_candidate_id,
+                            reason="ingest system definition candidate",
+                            metadata={
+                                "source": "msc-ingest-content-analysis-v1",
+                                "artifact_id": artifact_id,
+                                "training_execution_performed": False,
+                            },
+                        )
+                        registry_candidate = SYSTEM_REGISTRY.register_candidate(
+                            source_project=job.get("source_project"),
+                            source_artifact_id=artifact_id,
+                            source_sha256=str(artifact.get("sha256") or ""),
+                            relative_path=str(artifact.get("relative_path") or ""),
+                            learning_observation_id=system_candidate_id,
+                            content_analysis=content_analysis,
+                        )
+                        system_candidates_registered += 1
+                        INGEST_PROJECTION_STORE.record_projection(
+                            artifact_id,
+                            "system_registry",
+                            "candidate_ready_for_owner_review",
+                            fingerprint=projection_fingerprint or ("system:" + artifact_id),
+                            detail={
+                                "system_id": registry_candidate.get("system_id"),
+                                "system_kind": registry_candidate.get("system_kind"),
+                                "title": registry_candidate.get("title"),
+                                "learning_observation_id": system_candidate_id,
+                                "owner_review_required": True,
+                                "raw_source_embedded": False,
+                                "secret_values_embedded": False,
+                            },
+                        )
+                        candidate_ids.append(system_candidate_id)
+            INGEST_PROJECTION_STORE.mark_learning(
+                job,
+                artifact,
+                status="source_registered",
+                detail={
+                    "source_id": source.get("source_id"),
+                    "source_status": source_status,
+                    "candidate_observations": "review_gated",
+                    "candidate_observation_ids": [
+                        value for value in candidate_ids if value
+                    ],
+                },
+            )
+            registered += 1
+        except Exception as exc:
+            INGEST_PROJECTION_STORE.mark_learning(
+                job,
+                artifact,
+                status="failed",
+                detail={"error": str(exc)},
+            )
+            print(
+                f"[learning-fabric] artifact projection failed artifact={artifact_id}: {exc}",
+                flush=True,
+            )
+
+        for superseded_id in metadata.get("superseded_prior_artifact_ids") or []:
+            old_ref = str(superseded_id or "").strip()
+            if not old_ref:
+                continue
+            LEARNING_STORE.set_source_status(
+                "ingest_artifact",
+                old_ref,
+                "superseded",
+                metadata_patch={
+                    "ingest_status": "SUPERSEDED",
+                    "ingest_disposition": "SUPERSEDED_BY_TRUSTED_PACKAGE",
+                    "superseded_by_artifact_id": artifact_id,
+                    "superseded_by_job_id": job_id or artifact.get("job_id"),
+                },
+            )
+            prior_state = INGEST_PROJECTION_STORE.artifact_state(old_ref)
+            prior_evidence = prior_state.get("evidence") if isinstance(prior_state, dict) else None
+            INGEST_PROJECTION_STORE.record_projection(
+                old_ref,
+                "learning",
+                "superseded",
+                fingerprint=(
+                    prior_evidence.get("fingerprint")
+                    if isinstance(prior_evidence, dict) and prior_evidence.get("fingerprint")
+                    else "superseded:" + artifact_id
+                ),
+                detail={
+                    "superseded_by_artifact_id": artifact_id,
+                    "superseded_by_job_id": job_id or artifact.get("job_id"),
+                },
+            )
+    if artifact_count:
+        payload = {
+            "job_id": job_id,
+            "source_name": job.get("source_name"),
+            "source_project": job.get("source_project"),
+            "artifact_count": artifact_count,
+            "learning_registered": registered,
+            "memory_provenance_stored": memory_provenance_stored,
+            "identity_mentions": identity_mention_count,
+            "unresolved_identity_mentions": unresolved_identity_mentions,
+            "resolved_identity_people": len(resolved_identity_ids),
+            "system_candidates": system_candidates_registered,
+        }
+        strength = min(1.0, 0.45 + min(artifact_count, 100) / 200.0)
+        try:
+            cognitive.integrated.FABRIC_STORE.pulse(
+                "ingest",
+                "provenance",
+                strength=strength,
+                kind="native-ingest-job",
+                payload=payload,
+            )
+            if memory_provenance_stored:
+                cognitive.integrated.FABRIC_STORE.pulse(
+                    "provenance",
+                    "retrieval",
+                    strength=min(1.0, 0.5 + memory_provenance_stored / max(2.0, artifact_count * 2.0)),
+                    kind="evidence-indexed",
+                    payload=payload,
+                )
+            if identity_mention_count:
+                cognitive.integrated.FABRIC_STORE.pulse(
+                    "provenance",
+                    "identity",
+                    strength=min(1.0, 0.45 + identity_mention_count / max(2.0, artifact_count * 2.0)),
+                    kind="identity-attribution",
+                    payload=payload,
+                )
+            if registered:
+                cognitive.integrated.FABRIC_STORE.pulse(
+                    "provenance",
+                    "learning",
+                    strength=min(1.0, 0.5 + registered / max(2.0, artifact_count * 2.0)),
+                    kind="learning-source-registration",
+                    payload=payload,
+                )
+        except Exception as exc:
+            print(
+                f"[fabric] ingest lineage pulse failed job={job_id}: {exc}",
+                flush=True,
+            )
+    return registered
+
+
+def _is_folder_batch_finalize_route(route: str) -> bool:
+    parts = [part for part in str(route or "").strip("/").split("/") if part]
+    return (
+        len(parts) == 5
+        and parts[:3] == ["api", "ingest", "folder-batches"]
+        and parts[4] == "finalize"
+    )
+
+
+def _is_scan_task_route(route: str) -> bool:
+    parts = [part for part in str(route or "").strip("/").split("/") if part]
+    return (
+        len(parts) == 4
+        and parts[:3] == ["api", "ingest", "scan-tasks"]
+        and bool(parts[3])
+    )
+
+
+def _is_ingest_artifact_mutation_route(route: str) -> bool:
+    parts = [part for part in str(route or "").strip("/").split("/") if part]
+    return (
+        len(parts) == 5
+        and parts[:3] == ["api", "ingest", "artifacts"]
+        and parts[4] in {"people", "approve", "reroute", "reject", "decision"}
+    )
+
+
+def _capture_ingest_artifact_mutation(payload: dict) -> int:
+    artifact = payload.get("artifact") if isinstance(payload, dict) else None
+    if not isinstance(artifact, dict):
+        return 0
+    job_id = str(artifact.get("job_id") or "").strip()
+    if not job_id:
+        return 0
+    status, detail = _json_get(
+        cognitive.integrated.INGEST_UPSTREAM
+        + "/api/ingest/jobs/"
+        + urllib.parse.quote(job_id, safe=""),
+        timeout=6.0,
+    )
+    if status != 200 or not isinstance(detail.get("job"), dict):
+        return 0
+    job = dict(detail["job"])
+    job["artifacts"] = [artifact]
+    return _learning_register_job(job)
+
+
+def _capture_ingest_artifact_mutation_async(payload: dict) -> None:
+    def worker() -> None:
+        try:
+            _capture_ingest_artifact_mutation(payload)
+        except Exception as exc:
+            print(f"[ingest-projection] artifact mutation capture failed: {exc}", flush=True)
+
+    threading.Thread(
+        target=worker,
+        name="msc-ingest-artifact-projection",
+        daemon=True,
+    ).start()
+
+
+def _reproject_ingest_artifact(artifact_id: str) -> int:
+    artifact_id = str(artifact_id or "").strip()
+    if not artifact_id:
+        return 0
+    base = cognitive.integrated.INGEST_UPSTREAM
+    status, detail = _json_get(
+        base + "/api/ingest/artifacts/" + urllib.parse.quote(artifact_id, safe=""),
+        timeout=6.0,
+    )
+    artifact = detail.get("artifact") if isinstance(detail, dict) else None
+    if status != 200 or not isinstance(artifact, dict):
+        return 0
+    job_id = str(artifact.get("job_id") or "").strip()
+    if not job_id:
+        return 0
+    job_status, job_detail = _json_get(
+        base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+        timeout=6.0,
+    )
+    job = job_detail.get("job") if isinstance(job_detail, dict) else None
+    if job_status != 200 or not isinstance(job, dict):
+        return 0
+    projected = dict(job)
+    projected["artifacts"] = [artifact]
+    return _learning_register_job(projected)
+
+
+def _reproject_ingest_artifacts_async(artifact_ids: list[str]) -> None:
+    refs = sorted({
+        str(value or "").strip()
+        for value in artifact_ids
+        if str(value or "").strip()
+    })
+    if not refs:
+        return
+
+    def worker() -> None:
+        for artifact_id in refs:
+            try:
+                _reproject_ingest_artifact(artifact_id)
+            except Exception as exc:
+                print(
+                    f"[identity-fabric] ingest re-projection failed artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
+    threading.Thread(
+        target=worker,
+        name="msc-identity-ingest-reprojection",
+        daemon=True,
+    ).start()
+
+
+def _reproject_identity_reference_async(reference: str) -> None:
+    resolution = IDENTITY_STORE.resolve_reference(reference)
+    normalized = str(resolution.get("normalized") or "")
+    if not normalized:
+        return
+    artifact_ids = [
+        str(item.get("source_ref") or "")
+        for item in IDENTITY_STORE.list_mentions(limit=2000)
+        if str(item.get("source_kind") or "") == "ingest_artifact"
+        and str(item.get("normalized_text") or "") == normalized
+    ]
+    _reproject_ingest_artifacts_async(artifact_ids)
+
+
+def _capture_ingest_sources(route: str, payload: dict) -> int:
+    """Project completed ingest jobs into Learning Fabric provenance."""
+    registered = 0
+    if route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route):
+        job = payload.get("job")
+        if isinstance(job, dict):
+            registered += _learning_register_job(job)
+        return registered
+    if route == "/api/ingest/scan":
+        for item in payload.get("processed") or []:
+            if not isinstance(item, dict):
+                continue
+            job_id = str(item.get("job_id") or "")
+            if not job_id:
+                continue
+            status, detail = _json_get(
+                cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+                timeout=6.0,
+            )
+            if status == 200 and isinstance(detail.get("job"), dict):
+                registered += _learning_register_job(detail["job"])
     return registered
 
 
 def _capture_ingest_sources_async(route: str, payload: dict) -> None:
     def worker() -> None:
         try:
-            if route == "/api/ingest/upload":
-                job = payload.get("job")
-                if isinstance(job, dict):
-                    _learning_register_job(job)
-                return
-            if route == "/api/ingest/scan":
-                for item in payload.get("processed") or []:
-                    if not isinstance(item, dict):
-                        continue
-                    job_id = str(item.get("job_id") or "")
-                    if not job_id:
-                        continue
-                    status, detail = _json_get(
-                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
-                        timeout=6.0,
-                    )
-                    if status == 200 and isinstance(detail.get("job"), dict):
-                        _learning_register_job(detail["job"])
+            _capture_ingest_sources(route, payload)
         except Exception as exc:
             print(f"[learning-fabric] ingest source capture failed: {exc}", flush=True)
 
     threading.Thread(target=worker, name="msc-learning-ingest-capture", daemon=True).start()
+
+
+def _capture_completed_scan_task(payload: dict) -> int:
+    task = payload.get("task") if isinstance(payload, dict) else None
+    if not isinstance(task, dict) or str(task.get("status") or "").lower() != "completed":
+        return 0
+    result = task.get("result")
+    if not isinstance(result, dict):
+        return 0
+    return _capture_ingest_sources("/api/ingest/scan", result)
+
+
+def _capture_completed_scan_task_async(payload: dict) -> None:
+    def worker() -> None:
+        try:
+            _capture_completed_scan_task(payload)
+        except Exception as exc:
+            print(f"[learning-fabric] completed scan capture failed: {exc}", flush=True)
+
+    threading.Thread(target=worker, name="msc-learning-scan-task-capture", daemon=True).start()
 
 
 def learning_sync_ingest(limit: int = 200) -> dict:
@@ -491,6 +1708,111 @@ def _emit_async(**kwargs) -> None:
         except Exception as exc:
             print(f"[notification-fabric] emit failed: {exc}", flush=True)
     threading.Thread(target=worker, name="msc-notification-emit", daemon=True).start()
+
+
+def _ingest_job_notification(job: dict, *, fallback_name: str = "Ingest item") -> dict | None:
+    if not isinstance(job, dict):
+        return None
+    job_id = str(job.get("id") or "")
+    if not job_id:
+        return None
+    disposition = str(job.get("disposition") or "").upper()
+    summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+    if not summary and isinstance(job.get("summary_json"), dict):
+        summary = job.get("summary_json")
+    source_name = str(job.get("source_name") or fallback_name)
+
+    if disposition == "REVIEW_REQUIRED":
+        count = summary.get("review_required_count")
+        body = f"{source_name} requires owner review" + (
+            f" for {count} artifact(s)." if count is not None else "."
+        )
+        return {
+            "event_type": "ingest.review_required",
+            "severity": "attention",
+            "title": "Ingest review required",
+            "body": body,
+            "entity_ref": f"job:{job_id}",
+            "payload": {
+                "job_id": job_id,
+                "source_name": source_name,
+                "disposition": disposition,
+            },
+            "dedupe_key": f"ingest.job.{job_id}",
+            "dedupe_value": disposition,
+        }
+    if disposition == "QUARANTINE":
+        count = summary.get("quarantine_count")
+        body = f"{source_name} was quarantined" + (
+            f" with {count} artifact(s)." if count is not None else "."
+        )
+        return {
+            "event_type": "ingest.quarantined",
+            "severity": "warning",
+            "title": "Ingest item quarantined",
+            "body": body,
+            "entity_ref": f"job:{job_id}",
+            "payload": {
+                "job_id": job_id,
+                "source_name": source_name,
+                "disposition": disposition,
+            },
+            "dedupe_key": f"ingest.job.{job_id}",
+            "dedupe_value": disposition,
+        }
+    return None
+
+
+def _notify_ingest_job(job: dict, *, fallback_name: str = "Ingest item") -> bool:
+    notice = _ingest_job_notification(job, fallback_name=fallback_name)
+    if not notice:
+        return False
+    _emit_async(**notice)
+    return True
+
+
+def _notify_completed_scan_task(payload: dict) -> int:
+    task = payload.get("task") if isinstance(payload, dict) else None
+    if not isinstance(task, dict) or str(task.get("status") or "").lower() != "completed":
+        return 0
+    result = task.get("result")
+    if not isinstance(result, dict):
+        return 0
+
+    notified = 0
+    for item in result.get("processed") or []:
+        if not isinstance(item, dict):
+            continue
+        job_id = str(item.get("job_id") or "")
+        if not job_id:
+            continue
+        status, detail = _json_get(
+            cognitive.integrated.INGEST_UPSTREAM
+            + "/api/ingest/jobs/"
+            + urllib.parse.quote(job_id, safe=""),
+            timeout=6.0,
+        )
+        if status == 200 and isinstance(detail.get("job"), dict):
+            if _notify_ingest_job(
+                detail["job"],
+                fallback_name=str(item.get("source") or "Ingest scan"),
+            ):
+                notified += 1
+    return notified
+
+
+def _notify_completed_scan_task_async(payload: dict) -> None:
+    def worker() -> None:
+        try:
+            _notify_completed_scan_task(payload)
+        except Exception as exc:
+            print(f"[notification-fabric] completed scan notification failed: {exc}", flush=True)
+
+    threading.Thread(
+        target=worker,
+        name="msc-notification-ingest-scan-task",
+        daemon=True,
+    ).start()
 
 
 def _host_notification_monitor(stop: threading.Event) -> None:
@@ -714,13 +2036,111 @@ class H(cognitive.H):
             if route == "/api/identity/people":
                 if self._person_auth_required() and device_role != "owner_admin":
                     return self._identity_denied("owner_admin_device_required_for_person_creation")
+                display_name = body.get("display_name")
+                requested_person_id = body.get("person_id")
                 person = IDENTITY_STORE.create_person(
-                    body.get("display_name"),
+                    display_name,
                     body.get("relationship_role") or "household_member",
-                    person_id=body.get("person_id"),
+                    person_id=requested_person_id,
                     authority_mode=body.get("authority_mode") or "self_controlled",
                 )
-                return self.json(201, {"ok": True, **person})
+                _reproject_identity_reference_async(str(display_name or ""))
+                created_id = str((person.get("person") or {}).get("person_id") or requested_person_id or "")
+                if created_id:
+                    _reproject_identity_reference_async(created_id)
+                return self.json(201, {"ok": True, **person, "ingest_reprojection_scheduled": True})
+            people_prefix = "/api/identity/people/"
+            if route.startswith(people_prefix) and route.endswith("/aliases"):
+                person_id = route[len(people_prefix):-len("/aliases")].strip("/")
+                if not person_id:
+                    return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+                if self._person_auth_required() and device_role != "owner_admin":
+                    return self._identity_denied("owner_admin_device_required_for_alias_management")
+                alias_text = body.get("alias")
+                alias = IDENTITY_STORE.add_alias(
+                    person_id,
+                    alias_text,
+                    source=body.get("source") or "owner_declared",
+                )
+                _reproject_identity_reference_async(str(alias_text or ""))
+                return self.json(
+                    201,
+                    {
+                        "ok": True,
+                        "alias": alias,
+                        "ingest_reprojection_scheduled": True,
+                    },
+                )
+
+            mention_prefix = "/api/identity/mentions/"
+            if route.startswith(mention_prefix):
+                tail = route[len(mention_prefix):]
+                mention_id, sep, action = tail.partition("/")
+                if (
+                    not sep
+                    or not mention_id
+                    or action not in {"resolve", "reject", "create"}
+                ):
+                    return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+                if self._person_auth_required() and device_role != "owner_admin":
+                    return self._identity_denied("owner_admin_device_required_for_mention_resolution")
+                created_person = None
+                if action == "resolve":
+                    mention = IDENTITY_STORE.resolve_mention(
+                        mention_id,
+                        body.get("person_id"),
+                        actor=actor or body.get("actor") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                elif action == "create":
+                    created = IDENTITY_STORE.create_person_from_mention(
+                        mention_id,
+                        actor=actor or body.get("actor") or "owner-admin",
+                        display_name=body.get("display_name"),
+                        relationship_role=body.get("relationship_role") or "household_member",
+                        authority_mode=body.get("authority_mode") or "self_controlled",
+                        person_id=body.get("person_id"),
+                        note=body.get("note") or "",
+                    )
+                    mention = created.get("mention") or {}
+                    created_person = created.get("person")
+                    created_id = str(
+                        ((created_person or {}).get("person") or {}).get("person_id") or ""
+                    )
+                    created_name = str(
+                        ((created_person or {}).get("person") or {}).get("display_name") or ""
+                    )
+                    if created_name:
+                        _reproject_identity_reference_async(created_name)
+                    if created_id:
+                        _reproject_identity_reference_async(created_id)
+                else:
+                    mention = IDENTITY_STORE.reject_mention(
+                        mention_id,
+                        actor=actor or body.get("actor") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                source_ref = (
+                    str(mention.get("source_ref") or "").strip()
+                    if isinstance(mention, dict)
+                    else ""
+                )
+                if (
+                    isinstance(mention, dict)
+                    and str(mention.get("source_kind") or "") == "ingest_artifact"
+                    and source_ref
+                ):
+                    _reproject_ingest_artifacts_async([source_ref])
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "mention": mention,
+                        "person": created_person,
+                        "ingest_reprojection_scheduled": bool(source_ref),
+                    },
+                )
+
             if route == "/api/identity/relationships":
                 source_person_id = str(body.get("source_person_id") or "").strip()
                 target_person_id = str(body.get("target_person_id") or "").strip()
@@ -873,6 +2293,24 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "observation": observation})
             prefix = "/api/learning/observations/"
+            if route.startswith(prefix) and route.endswith("/training-review"):
+                observation_id = route[len(prefix):-len("/training-review")].strip("/")
+                if not observation_id:
+                    return self.json(404, {"ok": False, "error": "learning_route_not_found"})
+                training = LEARNING_STORE.review_training_candidate(
+                    observation_id,
+                    body.get("action"),
+                    body.get("reviewer"),
+                    note=body.get("note") or "",
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "training_candidate": training,
+                        "training_execution_performed": False,
+                    },
+                )
             if route.startswith(prefix) and route.endswith("/review"):
                 observation_id = route[len(prefix):-len("/review")].strip("/")
                 if not observation_id:
@@ -883,7 +2321,53 @@ class H(cognitive.H):
                     body.get("reviewer"),
                     note=body.get("note") or "",
                 )
-                return self.json(200, {"ok": True, "observation": observation})
+                registry_item = None
+                if observation.get("feature_type") == "system.definition_candidate":
+                    registry_item = SYSTEM_REGISTRY.apply_learning_review(
+                        observation_id,
+                        observation.get("review_state"),
+                        actor=body.get("reviewer") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                    if registry_item:
+                        artifact_id = str(registry_item.get("source_artifact_id") or "")
+                        ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+                        evidence = ledger.get("evidence") if isinstance(ledger, dict) else None
+                        fingerprint = (
+                            evidence.get("fingerprint")
+                            if isinstance(evidence, dict) and evidence.get("fingerprint")
+                            else "system:" + artifact_id
+                        )
+                        projection_status = {
+                            "confirmed": "confirmed",
+                            "rejected": "rejected",
+                            "outdated": "outdated",
+                        }.get(str(registry_item.get("status") or ""), "pending_owner_review")
+                        INGEST_PROJECTION_STORE.record_projection(
+                            artifact_id,
+                            "system_registry",
+                            projection_status,
+                            fingerprint=fingerprint,
+                            detail={
+                                "system_id": registry_item.get("system_id"),
+                                "system_kind": registry_item.get("system_kind"),
+                                "title": registry_item.get("title"),
+                                "learning_observation_id": observation_id,
+                                "owner_review_required": (
+                                    projection_status == "pending_owner_review"
+                                ),
+                                "raw_source_embedded": False,
+                                "secret_values_embedded": False,
+                            },
+                        )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "observation": observation,
+                        "system_registry": registry_item,
+                    },
+                )
             return self.json(404, {"ok": False, "error": "learning_route_not_found"})
         except KeyError as exc:
             return self.json(404, {"ok": False, "error": "learning_item_not_found", "detail": str(exc)})
@@ -976,6 +2460,229 @@ class H(cognitive.H):
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
         return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _calendar_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _calendar_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_calendar_mutation"})
+
+    def _calendar_post(self, route: str) -> None:
+        if not self._calendar_mutation_allowed():
+            return self._calendar_denied()
+        try:
+            body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            if route == "/api/calendar/calendars":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = CALENDAR_STORE.create_calendar(
+                    person_id=person_id,
+                    name=body.get("name"),
+                    timezone=body.get("timezone"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "calendar": item})
+            if route == "/api/calendar/events":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = CALENDAR_STORE.add_event(
+                    calendar_id=body.get("calendar_id"),
+                    person_id=person_id,
+                    event_kind=body.get("event_kind") or "event",
+                    title=body.get("title"),
+                    description=body.get("description") or "",
+                    start_at=body.get("start_at"),
+                    end_at=body.get("end_at"),
+                    all_day=bool(body.get("all_day", False)),
+                    timezone=body.get("timezone"),
+                    location=body.get("location"),
+                    recurrence_rule=body.get("recurrence_rule"),
+                    status=body.get("status") or "confirmed",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    confidence=float(body.get("confidence", 1.0)),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    supersedes_id=body.get("supersedes_id"),
+                    participants=body.get("participants") if isinstance(body.get("participants"), list) else [],
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "event": item})
+            if route == "/api/calendar/candidates":
+                person_id = str(body.get("person_id") or "").strip() or None
+                if person_id:
+                    self._require_identity_person(person_id)
+                item = CALENDAR_STORE.register_candidate(
+                    person_id=person_id,
+                    event_kind=body.get("event_kind") or "event",
+                    title=body.get("title"),
+                    start_at=body.get("start_at"),
+                    end_at=body.get("end_at"),
+                    all_day=bool(body.get("all_day", False)),
+                    timezone=body.get("timezone"),
+                    location=body.get("location"),
+                    recurrence_rule=body.get("recurrence_rule"),
+                    confidence=float(body.get("confidence", 0.7)),
+                    source_kind=body.get("source_kind") or "manual_candidate",
+                    source_ref=body.get("source_ref") or ("manual-candidate:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    payload=body.get("payload") if isinstance(body.get("payload"), dict) else {},
+                )
+                return self.json(201, {"ok": True, "candidate": item})
+            candidate_prefix = "/api/calendar/candidates/"
+            if route.startswith(candidate_prefix) and route.endswith("/review"):
+                candidate_id = route[len(candidate_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                person_id = str(body.get("person_id") or "").strip() or None
+                if person_id:
+                    self._require_identity_person(person_id)
+                item = CALENDAR_STORE.review_candidate(
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    calendar_id=body.get("calendar_id"),
+                    person_id=person_id,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
+            event_prefix = "/api/calendar/events/"
+            if route.startswith(event_prefix) and route.endswith("/reminders"):
+                event_id = route[len(event_prefix):-len("/reminders")].strip("/")
+                if not event_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                item = CALENDAR_STORE.add_reminder(
+                    event_id,
+                    minutes_before=int(body.get("minutes_before", 0)),
+                    method=body.get("method") or "notification",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "reminder": item})
+            if route.startswith(event_prefix) and route.endswith("/dependencies"):
+                event_id = route[len(event_prefix):-len("/dependencies")].strip("/")
+                if not event_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                item = CALENDAR_STORE.add_dependency(
+                    event_id,
+                    body.get("depends_on_event_id"),
+                    relation=body.get("relation") or "depends_on",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "dependency": item})
+            return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "calendar_identity_or_entity_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_calendar_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "calendar_runtime_error", "detail": str(exc)})
+
+    def _financial_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _financial_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_financial_mutation"})
+
+    def _financial_post(self, route: str) -> None:
+        if not self._financial_mutation_allowed():
+            return self._financial_denied()
+        try:
+            body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            if route == "/api/financial/institutions":
+                item = FINANCIAL_STORE.create_institution(
+                    body.get("name"),
+                    body.get("institution_type") or "financial_institution",
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "institution": item})
+            if route == "/api/financial/accounts":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = FINANCIAL_STORE.create_account(
+                    person_id=person_id,
+                    name=body.get("name"),
+                    account_type=body.get("account_type"),
+                    currency=body.get("currency"),
+                    institution_id=body.get("institution_id"),
+                    external_ref=body.get("external_ref"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "account": item})
+            if route == "/api/financial/transactions":
+                account_id = str(body.get("account_id") or "").strip()
+                account = FINANCIAL_STORE.get_account(account_id)
+                self._require_identity_person(account["person_id"])
+                item = FINANCIAL_STORE.add_transaction(
+                    account_id=account_id,
+                    occurred_at=body.get("occurred_at"),
+                    posted_at=body.get("posted_at"),
+                    amount_minor=body.get("amount_minor"),
+                    currency=body.get("currency"),
+                    description=body.get("description"),
+                    merchant_id=body.get("merchant_id"),
+                    category_id=body.get("category_id"),
+                    transaction_type=body.get("transaction_type") or "other",
+                    status=body.get("status") or "posted",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    confidence=float(body.get("confidence", 1.0)),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    supersedes_id=body.get("supersedes_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "transaction": item})
+            if route == "/api/financial/balances":
+                account_id = str(body.get("account_id") or "").strip()
+                account = FINANCIAL_STORE.get_account(account_id)
+                self._require_identity_person(account["person_id"])
+                item = FINANCIAL_STORE.add_balance_snapshot(
+                    account_id=account_id,
+                    balance_minor=body.get("balance_minor"),
+                    available_minor=body.get("available_minor"),
+                    currency=body.get("currency"),
+                    observed_at=body.get("observed_at"),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "balance": item})
+            if route == "/api/financial/obligations":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = FINANCIAL_STORE.add_obligation(
+                    person_id=person_id,
+                    account_id=body.get("account_id"),
+                    payee=body.get("payee"),
+                    obligation_type=body.get("obligation_type") or "other",
+                    amount_minor=body.get("amount_minor"),
+                    currency=body.get("currency"),
+                    cadence=body.get("cadence"),
+                    next_due_at=body.get("next_due_at"),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "obligation": item})
+            return self.json(404, {"ok": False, "error": "financial_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "financial_identity_or_entity_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_financial_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "financial_runtime_error", "detail": str(exc)})
 
     def _generation_denied(self) -> None:
         self.json(403, {"ok": False, "error": "owner_admin_device_required_for_generation_mutation"})
@@ -1140,62 +2847,51 @@ class H(cognitive.H):
         return self.json(404, {"ok": False, "error": "connector_admin_route_not_found"})
 
     def _maybe_notify_proxy_response(self, status: int, content_type: str | None, raw: bytes) -> None:
-        if self.command != "POST" or not (200 <= int(status) < 300):
+        if not (200 <= int(status) < 300):
+            return
+        if "json" not in str(content_type or "application/json").lower():
             return
         route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-        if route != "/api/ingest/upload" or "json" not in str(content_type or "application/json").lower():
-            return
         try:
             payload = json.loads(raw.decode("utf-8"))
-            job = payload.get("job") or {}
-            job_id = str(job.get("id") or "")
-            disposition = str(job.get("disposition") or "").upper()
-            summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
-            if not summary and isinstance(job.get("summary_json"), dict):
-                summary = job.get("summary_json")
-            source_name = str(job.get("source_name") or payload.get("filename") or "Ingest upload")
-            if not job_id:
+            if not isinstance(payload, dict):
                 return
-            if disposition == "REVIEW_REQUIRED":
-                count = summary.get("review_required_count")
-                body = f"{source_name} requires owner review" + (f" for {count} artifact(s)." if count is not None else ".")
-                _emit_async(
-                    event_type="ingest.review_required",
-                    severity="attention",
-                    title="Ingest review required",
-                    body=body,
-                    entity_ref=f"job:{job_id}",
-                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
-                    dedupe_key=f"ingest.job.{job_id}",
-                    dedupe_value=disposition,
-                )
-            elif disposition == "QUARANTINE":
-                count = summary.get("quarantine_count")
-                body = f"{source_name} was quarantined" + (f" with {count} artifact(s)." if count is not None else ".")
-                _emit_async(
-                    event_type="ingest.quarantined",
-                    severity="warning",
-                    title="Ingest item quarantined",
-                    body=body,
-                    entity_ref=f"job:{job_id}",
-                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
-                    dedupe_key=f"ingest.job.{job_id}",
-                    dedupe_value=disposition,
-                )
+            if (
+                self.command == "POST"
+                and (route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route))
+            ):
+                job = payload.get("job")
+                if isinstance(job, dict):
+                    _notify_ingest_job(
+                        job,
+                        fallback_name=str(payload.get("filename") or "Ingest upload"),
+                    )
+            elif self.command == "GET" and _is_scan_task_route(route):
+                _notify_completed_scan_task_async(payload)
         except Exception as exc:
             print(f"[notification-fabric] ingest event parse failed: {exc}", flush=True)
 
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
         self._maybe_notify_proxy_response(status, content_type, raw)
-        if self.command == "POST" and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
+        if 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
             route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-            if route in {"/api/ingest/upload", "/api/ingest/scan"}:
-                try:
-                    payload = json.loads(raw.decode("utf-8"))
-                    if isinstance(payload, dict):
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+                if isinstance(payload, dict):
+                    if (
+                        self.command == "POST"
+                        and (
+                            route in {"/api/ingest/upload", "/api/ingest/scan"}
+                            or _is_folder_batch_finalize_route(route)
+                        )
+                    ):
                         _capture_ingest_sources_async(route, payload)
-                except Exception as exc:
-                    print(f"[learning-fabric] ingest response parse failed: {exc}", flush=True)
+                    elif self.command == "POST" and _is_ingest_artifact_mutation_route(route):
+                        _capture_ingest_artifact_mutation_async(payload)
+                    elif self.command == "GET" and _is_scan_task_route(route):
+                        _capture_completed_scan_task_async(payload)
+            except Exception as exc:
+                print(f"[learning-fabric] ingest response parse failed: {exc}", flush=True)
         return super()._relay(status, content_type, raw)
 
     def do_GET(self) -> None:
@@ -1224,6 +2920,9 @@ class H(cognitive.H):
             return self._send_augmented_page(CONNECTOR_PAGE, GLOBAL_PAGE_SCRIPTS)
         if parsed.path == "/api/remote/status":
             return self.json(200, remote_status())
+        if parsed.path == "/api/storage/health":
+            report = storage_health_state()
+            return self.json(200 if report.get("ok") else 503, report)
         if parsed.path == "/api/migrations/state":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
@@ -1308,6 +3007,56 @@ class H(cognitive.H):
                 return self.json(200, access)
             except KeyError:
                 return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+        if parsed.path == "/api/fabric/visualizer":
+            query = urllib.parse.parse_qs(parsed.query)
+            mode = str((query.get("mode") or ["fabric"])[0]).strip().lower()
+            if mode != "ingest":
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "unsupported_visualizer_mode",
+                        "supported_modes": ["ingest"],
+                    },
+                )
+            try:
+                limit = int((query.get("limit") or ["25"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_visualizer_limit"})
+            report = fabric_ingest_lineage_state(limit=limit)
+            return self.json(200 if report.get("ok") else 503, report)
+        if parsed.path == "/api/native-ingest/acceptance":
+            return self.json(200, ingest_acceptance_state())
+        if parsed.path == "/api/native-ingest/projections":
+            query = urllib.parse.parse_qs(parsed.query)
+            artifact_id = str((query.get("artifact_id") or [""])[0]).strip()
+            if artifact_id:
+                return self.json(200, INGEST_PROJECTION_STORE.artifact_state(artifact_id))
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_projection_limit"})
+            return self.json(200, INGEST_PROJECTION_STORE.state(limit=limit))
+        if parsed.path == "/api/systems/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_system_registry_limit"})
+            return self.json(200, SYSTEM_REGISTRY.state(limit=limit))
+        if parsed.path.startswith("/api/systems/"):
+            system_id = urllib.parse.unquote(
+                parsed.path[len("/api/systems/"):]
+            ).strip("/")
+            if not system_id:
+                return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+            try:
+                return self.json(
+                    200,
+                    {"ok": True, "system": SYSTEM_REGISTRY.get(system_id)},
+                )
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
         if parsed.path == "/api/learning/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:
@@ -1325,6 +3074,75 @@ class H(cognitive.H):
             return self.json(200, LEARNING_STORE.context(person_id=person_id, limit=limit))
         if parsed.path == "/api/medical/state":
             return self.json(200, MEDICAL_STORE.state())
+        if parsed.path == "/api/calendar/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip() or None
+            if person_id:
+                try:
+                    self._require_identity_person(person_id)
+                except KeyError:
+                    return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_calendar_limit"})
+            return self.json(200, CALENDAR_STORE.state(person_id=person_id, limit=limit))
+        if parsed.path == "/api/calendar/timeline":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip()
+            if not person_id:
+                return self.json(400, {"ok": False, "error": "person_id_required"})
+            try:
+                self._require_identity_person(person_id)
+                limit = int((query.get("limit") or ["300"])[0])
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_calendar_limit"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "events": CALENDAR_STORE.timeline(
+                        person_id=person_id,
+                        start_at=(query.get("start_at") or [None])[0],
+                        end_at=(query.get("end_at") or [None])[0],
+                        limit=limit,
+                    ),
+                },
+            )
+        if parsed.path == "/api/financial/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip() or None
+            if person_id:
+                try:
+                    self._require_identity_person(person_id)
+                except KeyError:
+                    return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_financial_limit"})
+            return self.json(200, FINANCIAL_STORE.state(person_id=person_id, limit=limit))
+        if parsed.path == "/api/financial/transactions":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip() or None
+            account_id = str((query.get("account_id") or [""])[0]).strip() or None
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_financial_limit"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "transactions": FINANCIAL_STORE.list_transactions(
+                        person_id=person_id,
+                        account_id=account_id,
+                        limit=limit,
+                    ),
+                },
+            )
         if parsed.path == "/api/generation/providers":
             return self.json(200, generation_provider_registry().state())
         if parsed.path == "/api/generation/state":
@@ -1404,6 +3222,10 @@ class H(cognitive.H):
             return self._learning_post(route)
         if route.startswith("/api/medical/"):
             return self._medical_post(route)
+        if route.startswith("/api/financial/"):
+            return self._financial_post(route)
+        if route.startswith("/api/calendar/"):
+            return self._calendar_post(route)
         if route.startswith("/api/generation/"):
             return self._generation_post(route)
         if route.startswith("/api/migrations/"):

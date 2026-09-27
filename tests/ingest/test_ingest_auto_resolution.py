@@ -2,6 +2,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 
@@ -76,6 +77,8 @@ class IngestAutoResolutionTests(unittest.TestCase):
             self.assertEqual(result["approved"], ["art_auto_a"])
             self.assertEqual(result["delivered"], [])
             self.assertTrue(result["blocked"])
+            self.assertEqual(result["handoff"]["status"], "BLOCKED")
+            self.assertEqual(result["handoff"]["blocked_count"], 1)
 
             artifact = IngestReview(store, reconcile_existing=False).get_artifact("art_auto_a")
             self.assertEqual(artifact["status"], "APPROVED")
@@ -84,6 +87,94 @@ class IngestAutoResolutionTests(unittest.TestCase):
             job = store.get_job("ing_auto_test")
             self.assertEqual(job["status"], "APPROVED")
             self.assertEqual(job["disposition"], "APPROVED_FOR_DOWNSTREAM_IMPORT")
+            self.assertEqual(job["summary"]["handoff"]["status"], "BLOCKED")
+            self.assertEqual(job["summary"]["handoff"]["delivered_count"], 0)
+
+
+    def test_previously_auto_approved_artifact_retries_delivery_without_new_decision(self):
+        with tempfile.TemporaryDirectory(prefix="msc-auto-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            staged = Path(td) / "art_auto_retry.json"
+            staged.write_text('{"ok": true}', encoding="utf-8")
+            artifact = self._artifact("art_auto_c", "AUTO_STAGE")
+            artifact["staged_path"] = str(staged)
+            artifact["size_bytes"] = staged.stat().st_size
+
+            store.create_job(
+                job_id="ing_auto_test",
+                source_name="growth.json",
+                source_path="/drop/growth.json",
+                source_sha256="c" * 64,
+                size_bytes=artifact["size_bytes"],
+                source_project="Project-X",
+            )
+            store.add_artifact(artifact)
+            store.finish_job(
+                "ing_auto_test",
+                status="STAGED",
+                disposition="AUTO_STAGE",
+                summary={"authoritative_write_performed": False},
+            )
+
+            first = auto_resolve_job(store, "ing_auto_test")
+            self.assertEqual(first["approved"], ["art_auto_c"])
+            self.assertEqual(first["delivered"], [])
+            self.assertEqual(first["handoff"]["status"], "BLOCKED")
+
+            decisions_before = IngestReview(
+                store,
+                reconcile_existing=False,
+            ).list_decisions("art_auto_c")
+            self.assertEqual(len(decisions_before), 1)
+            self.assertEqual(decisions_before[0]["actor"], "msc-auto-router")
+
+            os.environ["MSC_INGEST_GROWTH_URL"] = "http://example.invalid/ingest/growth-engine"
+
+            class FakeDelivery:
+                def __init__(self, _store):
+                    self.store = _store
+
+                def is_delivered(self, _envelope):
+                    return False
+
+                def validate(self, _envelope):
+                    return {
+                        "ok": True,
+                        "adapter": {"adapter_id": "growth-engine"},
+                        "problems": [],
+                    }
+
+                def dispatch(self, _envelope):
+                    return {
+                        "ok": True,
+                        "deduplicated": False,
+                        "delivery": {"status": "DELIVERED", "receipt_id": "receipt-retry"},
+                    }
+
+            with patch("msc_ingest_auto.IngestDelivery", FakeDelivery):
+                second = auto_resolve_job(store, "ing_auto_test")
+
+            self.assertEqual(second["approved"], [])
+            self.assertEqual(second["retried"], ["art_auto_c"])
+            self.assertEqual(second["eligible"], ["art_auto_c"])
+            self.assertEqual(second["delivered"], ["art_auto_c"])
+            self.assertEqual(second["blocked"], [])
+            self.assertEqual(second["handoff"]["status"], "DELIVERED")
+            self.assertEqual(second["handoff"]["auto_retry_count"], 1)
+
+            decisions_after = IngestReview(
+                store,
+                reconcile_existing=False,
+            ).list_decisions("art_auto_c")
+            self.assertEqual(len(decisions_after), 1)
+            self.assertEqual(
+                decisions_after[0]["decision_id"],
+                decisions_before[0]["decision_id"],
+            )
+
+            job = store.get_job("ing_auto_test")
+            self.assertEqual(job["summary"]["handoff"]["status"], "DELIVERED")
+            self.assertEqual(job["summary"]["handoff"]["delivered_count"], 1)
 
     def test_review_required_is_left_for_owner(self):
         with tempfile.TemporaryDirectory(prefix="msc-auto-") as td:

@@ -239,7 +239,13 @@ class IngestDelivery:
 
     @staticmethod
     def envelope_sha256(envelope: dict[str, Any]) -> str:
-        raw = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        # Adapter availability is transport state appended by the API, not part
+        # of the approved artifact revision. Hash only the stable promotion
+        # envelope so ready-queue checks and dispatch receipts compare the same
+        # logical handoff even if endpoint configuration changes.
+        stable = dict(envelope)
+        stable.pop("adapter", None)
+        raw = json.dumps(stable, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
     @staticmethod
@@ -320,16 +326,26 @@ class IngestDelivery:
 
     def _already_delivered(self, envelope: dict[str, Any]) -> Optional[dict[str, Any]]:
         decision_id = (envelope.get("approval") or {}).get("decision_id")
+        envelope_sha256 = self.envelope_sha256(envelope)
         with self.store.connect() as c:
             row = c.execute(
                 """
                 SELECT * FROM delivery_attempts
-                WHERE artifact_id=? AND decision_id=? AND status='DELIVERED'
+                WHERE artifact_id=? AND decision_id=? AND envelope_sha256=?
+                  AND status='DELIVERED'
                 ORDER BY seq DESC LIMIT 1
                 """,
-                (envelope.get("artifact_id"), decision_id),
+                (envelope.get("artifact_id"), decision_id, envelope_sha256),
             ).fetchone()
         return self._row(row)
+
+    def delivered_receipt(self, envelope: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """Return the successful receipt for this exact approval decision, if any."""
+        return self._already_delivered(envelope)
+
+    def is_delivered(self, envelope: dict[str, Any]) -> bool:
+        """Whether this exact artifact approval has already completed handoff."""
+        return self.delivered_receipt(envelope) is not None
 
     def validate(self, envelope: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -453,9 +469,12 @@ class IngestDelivery:
             return {"ok": False, "delivery": attempt, "error": error}
 
         decision_id = (envelope.get("approval") or {}).get("decision_id")
+        envelope_hash = self.envelope_sha256(envelope)
         payload = {
             "schema": "MSC-INGEST-DELIVERY-1.0",
-            "idempotency_key": f"msc-ingest:{decision_id}:{envelope.get('artifact_id')}",
+            "idempotency_key": (
+                f"msc-ingest:{decision_id}:{envelope.get('artifact_id')}:{envelope_hash[:24]}"
+            ),
             "adapter_id": adapter.adapter_id,
             "promotion": envelope,
             "content": {

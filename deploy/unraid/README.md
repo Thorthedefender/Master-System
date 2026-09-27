@@ -123,6 +123,40 @@ The default per-file/archive limits are host-local settings in `.env`; change a 
 
 See `docs/ingest/massive-ingest.md` for the full workflow.
 
+### Round-scoped clean ingest reset
+
+During the current development round, if ingest state is known-bad, preview the
+controlled reset rather than manually deleting database rows or staging files:
+
+```bash
+./ingest-reset.sh
+```
+
+The destructive path requires the explicit confirmation token:
+
+```bash
+./ingest-reset.sh --apply --confirm RESET-INGEST
+```
+
+The reset preserves `MSC_DROP_ROOT`, backs up the ingest/Learning/receipt
+SQLite state plus file inventories, wipes ingest-owned runtime state, removes
+only Learning Fabric records derived from `ingest_artifact` sources, clears
+the non-authoritative receipt sandbox, restarts the affected services, and
+checks health. Human Identity, Memory, World, Medical, Generator, Connector and
+other authoritative stores are not part of this reset.
+
+See `docs/ingest/round-clean-reset.md` for the exact boundary and acceptance
+sequence.
+
+After the clean Learning Thor re-ingest completes, verify the whole path with:
+
+```bash
+./ingest-acceptance.sh
+```
+
+That check is read-only and fails unless ingest approval, delivery receipts and
+Learning provenance all reconcile for the latest Learning Thor job.
+
 ## Backup
 
 Run:

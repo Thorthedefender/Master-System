@@ -1,0 +1,498 @@
+#!/usr/bin/env python3
+"""Read-only cross-store acceptance check for a clean MSC ingest run.
+
+Native MSC completion is authoritative. Optional external adapters are audited
+separately and are only required when --require-external is supplied.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+
+CORE_PROJECTIONS = {
+    "evidence": "stored",
+    "learning": "source_registered",
+    "memory_provenance": "stored",
+}
+EXTERNAL_FAILURE_STATES = {"FAILED", "VALIDATION_FAILED"}
+
+
+def _load_json(raw: str | None) -> dict[str, Any]:
+    try:
+        value = json.loads(raw or "{}")
+    except json.JSONDecodeError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _table_exists(con: sqlite3.Connection, table: str) -> bool:
+    return con.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",
+        (table,),
+    ).fetchone() is not None
+
+
+def _learning_source_state(
+    learning_db: Path,
+    job_id: str,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not learning_db.is_file():
+        return None
+    sources: dict[str, str] = {}
+    with sqlite3.connect(learning_db) as con:
+        con.row_factory = sqlite3.Row
+        try:
+            rows = con.execute(
+                """
+                SELECT source_ref,status,metadata_json
+                FROM sources
+                WHERE source_kind='ingest_artifact'
+                """
+            ).fetchall()
+        except sqlite3.Error:
+            return None
+    for row in rows:
+        source_ref = str(row["source_ref"] or "")
+        if source_ref not in artifact_ids:
+            continue
+        metadata = _load_json(row["metadata_json"])
+        if str(metadata.get("job_id") or "") != job_id:
+            continue
+        sources[source_ref] = str(row["status"] or "")
+    active = {source_ref for source_ref, status in sources.items() if status == "registered"}
+    return {
+        "total": len(sources),
+        "active": len(active),
+        "active_ids": active,
+        "statuses": sources,
+    }
+
+
+def _memory_state(
+    memory_db: Path,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not memory_db.is_file():
+        return None
+    with sqlite3.connect(memory_db) as con:
+        con.row_factory = sqlite3.Row
+        try:
+            rows = con.execute(
+                """
+                SELECT source_ref,status
+                FROM memories
+                WHERE source_kind='ingest_artifact'
+                  AND kind='provenance'
+                """
+            ).fetchall()
+        except sqlite3.Error:
+            return None
+    matched = {
+        str(row["source_ref"] or ""): str(row["status"] or "")
+        for row in rows
+        if str(row["source_ref"] or "") in artifact_ids
+    }
+    active = {
+        source_ref
+        for source_ref, status in matched.items()
+        if status == "active"
+    }
+    return {
+        "total": len(matched),
+        "active": len(active),
+        "active_ids": active,
+        "statuses": matched,
+    }
+
+
+def _projection_state(
+    projection_db: Path,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not projection_db.is_file():
+        return None
+    if not artifact_ids:
+        return {
+            "evidence_ids": set(),
+            "core_complete_ids": set(),
+            "by_artifact": {},
+        }
+    placeholders = ",".join("?" for _ in artifact_ids)
+    params = tuple(sorted(artifact_ids))
+    with sqlite3.connect(projection_db) as con:
+        con.row_factory = sqlite3.Row
+        try:
+            evidence_rows = con.execute(
+                f"""
+                SELECT artifact_id
+                FROM ingest_evidence
+                WHERE artifact_id IN ({placeholders})
+                """,
+                params,
+            ).fetchall()
+            projection_rows = con.execute(
+                f"""
+                SELECT artifact_id,destination,status
+                FROM ingest_projections
+                WHERE artifact_id IN ({placeholders})
+                """,
+                params,
+            ).fetchall()
+        except sqlite3.Error:
+            return None
+
+    evidence_ids = {str(row["artifact_id"]) for row in evidence_rows}
+    by_artifact: dict[str, dict[str, str]] = {artifact_id: {} for artifact_id in artifact_ids}
+    for row in projection_rows:
+        artifact_id = str(row["artifact_id"])
+        by_artifact.setdefault(artifact_id, {})[str(row["destination"])] = str(row["status"])
+
+    core_complete_ids = {
+        artifact_id
+        for artifact_id, destinations in by_artifact.items()
+        if artifact_id in evidence_ids
+        and all(destinations.get(destination) == expected for destination, expected in CORE_PROJECTIONS.items())
+    }
+    return {
+        "evidence_ids": evidence_ids,
+        "core_complete_ids": core_complete_ids,
+        "by_artifact": by_artifact,
+    }
+
+
+def _external_state(
+    con: sqlite3.Connection,
+    job_id: str,
+) -> dict[str, Any]:
+    if not _table_exists(con, "delivery_attempts"):
+        return {
+            "attempts": 0,
+            "delivered_ids": set(),
+            "unconfigured": 0,
+            "failed": 0,
+            "delivered_without_receipt": 0,
+        }
+    con.row_factory = sqlite3.Row
+    rows = con.execute(
+        """
+        SELECT artifact_id,status,receipt_id
+        FROM delivery_attempts
+        WHERE job_id=?
+        """,
+        (job_id,),
+    ).fetchall()
+    delivered_ids = {
+        str(row["artifact_id"])
+        for row in rows
+        if str(row["status"] or "") == "DELIVERED"
+    }
+    return {
+        "attempts": len(rows),
+        "delivered_ids": delivered_ids,
+        "unconfigured": sum(
+            1 for row in rows if str(row["status"] or "") == "BLOCKED_NOT_CONFIGURED"
+        ),
+        "failed": sum(
+            1 for row in rows if str(row["status"] or "") in EXTERNAL_FAILURE_STATES
+        ),
+        "delivered_without_receipt": sum(
+            1
+            for row in rows
+            if str(row["status"] or "") == "DELIVERED"
+            and not str(row["receipt_id"] or "").strip()
+        ),
+    }
+
+
+def _receipt_count(sandbox_db: Path, job_id: str) -> int | None:
+    if not sandbox_db.is_file():
+        return None
+    with sqlite3.connect(sandbox_db) as con:
+        try:
+            return int(
+                con.execute(
+                    "SELECT COUNT(DISTINCT artifact_id) FROM receipts WHERE job_id=?",
+                    (job_id,),
+                ).fetchone()[0]
+            )
+        except sqlite3.Error:
+            return None
+
+
+def inspect_latest_project(
+    data_root: Path,
+    *,
+    project: str,
+    require_learning: bool = True,
+    require_receipts: bool = False,
+    require_external: bool = False,
+) -> dict[str, Any]:
+    ingest_db = data_root / "ingest" / "data" / "ingest.sqlite3"
+    learning_db = data_root / "master" / "learning-fabric.sqlite3"
+    memory_db = data_root / "master" / "memory-fabric.sqlite3"
+    projection_db = data_root / "master" / "ingest-projections.sqlite3"
+    sandbox_db = data_root / "receipt-sandbox" / "receipts.sqlite3"
+
+    failures: list[str] = []
+    attention: list[str] = []
+    if not ingest_db.is_file():
+        return {
+            "ok": False,
+            "schema": "MSC-INGEST-ACCEPTANCE-2.0",
+            "project": project,
+            "status": "BLOCKED",
+            "failures": ["ingest database is missing"],
+            "attention": [],
+        }
+
+    with sqlite3.connect(ingest_db) as con:
+        con.row_factory = sqlite3.Row
+        row = con.execute(
+            """
+            SELECT *
+            FROM jobs
+            WHERE source_project=?
+            ORDER BY created_at DESC, id DESC
+            LIMIT 1
+            """,
+            (project,),
+        ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": "MSC-INGEST-ACCEPTANCE-2.0",
+                "project": project,
+                "status": "BLOCKED",
+                "failures": [f"no ingest job found for project {project!r}"],
+                "attention": [],
+            }
+        job = dict(row)
+        summary = _load_json(job.get("summary_json"))
+        job_id = str(job["id"])
+
+        artifact_rows = con.execute(
+            "SELECT id,status,disposition FROM artifacts WHERE job_id=?",
+            (job_id,),
+        ).fetchall()
+        artifact_ids = {str(item["id"]) for item in artifact_rows}
+        artifact_count = len(artifact_rows)
+        approved_ids = {
+            str(item["id"])
+            for item in artifact_rows
+            if item["status"] == "APPROVED"
+        }
+        approved = len(approved_ids)
+        review_required = sum(
+            1
+            for item in artifact_rows
+            if item["status"] == "STAGED"
+            and item["disposition"] == "REVIEW_REQUIRED"
+        )
+        quarantine = sum(
+            1
+            for item in artifact_rows
+            if item["status"] == "STAGED"
+            and item["disposition"] == "QUARANTINE"
+        )
+        superseded = sum(
+            1 for item in artifact_rows if item["status"] == "SUPERSEDED"
+        )
+        external = _external_state(con, job_id)
+
+    learning = _learning_source_state(learning_db, job_id, artifact_ids)
+    memory = _memory_state(memory_db, artifact_ids)
+    native = _projection_state(projection_db, artifact_ids)
+    receipt_count = _receipt_count(sandbox_db, job_id)
+
+    if job.get("status") != "APPROVED":
+        failures.append(f"job status is {job.get('status')!r}, expected 'APPROVED'")
+    if job.get("disposition") != "APPROVED_FOR_DOWNSTREAM_IMPORT":
+        failures.append(
+            "job disposition is "
+            f"{job.get('disposition')!r}, expected 'APPROVED_FOR_DOWNSTREAM_IMPORT'"
+        )
+    if artifact_count <= 0:
+        failures.append("job has no artifacts")
+    if review_required:
+        failures.append(f"{review_required} artifact(s) still require review")
+    if quarantine:
+        failures.append(f"{quarantine} artifact(s) remain quarantined")
+    if superseded:
+        failures.append(
+            f"{superseded} artifact(s) inside the clean winning job are superseded"
+        )
+    if approved != artifact_count:
+        failures.append(
+            f"approved artifact count {approved} does not match total {artifact_count}"
+        )
+
+    native_complete_ids: set[str] = set()
+    native_evidence_ids: set[str] = set()
+    if native is None:
+        failures.append("native ingest projection database is missing or unreadable")
+    else:
+        native_complete_ids = native["core_complete_ids"]
+        native_evidence_ids = native["evidence_ids"]
+        missing_evidence = sorted(artifact_ids - native_evidence_ids)
+        missing_core = sorted(artifact_ids - native_complete_ids)
+        if missing_evidence:
+            failures.append(
+                f"{len(missing_evidence)} artifact(s) are missing native Evidence rows"
+            )
+        if missing_core:
+            failures.append(
+                f"{len(missing_core)} artifact(s) are missing required native Evidence/Learning/Memory projection"
+            )
+
+    learning_total = None
+    learning_active = None
+    if require_learning:
+        if learning is None:
+            failures.append("Learning Fabric database is missing or unreadable")
+        else:
+            learning_total = int(learning["total"])
+            learning_active = int(learning["active"])
+            missing_learning = sorted(artifact_ids - learning["active_ids"])
+            if missing_learning:
+                failures.append(
+                    f"{len(missing_learning)} artifact(s) are missing active Learning provenance"
+                )
+
+    memory_total = None
+    memory_active = None
+    if memory is None:
+        failures.append("Memory Fabric database is missing or unreadable")
+    else:
+        memory_total = int(memory["total"])
+        memory_active = int(memory["active"])
+        missing_memory = sorted(artifact_ids - memory["active_ids"])
+        if missing_memory:
+            failures.append(
+                f"{len(missing_memory)} artifact(s) are missing active provenance Memory"
+            )
+
+    if external["failed"]:
+        failures.append(
+            f"{external['failed']} configured external handoff attempt(s) failed validation or delivery"
+        )
+    if external["delivered_without_receipt"]:
+        failures.append(
+            f"{external['delivered_without_receipt']} delivered external handoff(s) have no receipt id"
+        )
+    if external["unconfigured"]:
+        attention.append(
+            f"{external['unconfigured']} optional external handoff(s) are not configured"
+        )
+
+    delivered_ids = external["delivered_ids"]
+    if require_external:
+        missing_external = sorted(approved_ids - delivered_ids)
+        if missing_external:
+            failures.append(
+                f"external delivery required but {len(missing_external)} approved artifact(s) are not delivered"
+            )
+        if external["unconfigured"]:
+            failures.append(
+                "external delivery required but one or more adapters are not configured"
+            )
+
+    if require_receipts:
+        if receipt_count is None:
+            failures.append("receipt sandbox database is missing or unreadable")
+        elif receipt_count != len(delivered_ids):
+            failures.append(
+                f"receipt count {receipt_count} does not match delivered external artifacts {len(delivered_ids)}"
+            )
+
+    handoff = summary.get("handoff")
+    handoff = handoff if isinstance(handoff, dict) else {}
+
+    status = "BLOCKED" if failures else ("COMPLETE_WITH_ATTENTION" if attention else "COMPLETE")
+    return {
+        "ok": not failures,
+        "schema": "MSC-INGEST-ACCEPTANCE-2.0",
+        "project": project,
+        "status": status,
+        "job": {
+            "id": job_id,
+            "source_name": job.get("source_name"),
+            "status": job.get("status"),
+            "disposition": job.get("disposition"),
+        },
+        "counts": {
+            "artifacts": artifact_count,
+            "approved": approved,
+            "review_required": review_required,
+            "quarantine": quarantine,
+            "superseded": superseded,
+            "native_evidence": len(native_evidence_ids),
+            "native_core_complete": len(native_complete_ids),
+            "learning_sources": learning_total,
+            "learning_active_sources": learning_active,
+            "memory_provenance": memory_total,
+            "memory_active_provenance": memory_active,
+            "external_attempts": int(external["attempts"]),
+            "external_delivered": len(delivered_ids),
+            "external_unconfigured": int(external["unconfigured"]),
+            "external_failed": int(external["failed"]),
+            "external_delivered_without_receipt": int(external["delivered_without_receipt"]),
+            "receipt_sandbox": receipt_count,
+        },
+        "handoff": handoff,
+        "external_adapter_policy": {
+            "required_for_native_completion": False,
+            "required_by_this_check": bool(require_external),
+            "receipt_sandbox_required": bool(require_receipts),
+        },
+        "success_definition": (
+            "Every artifact in the latest clean project job is approved and has "
+            "actual native Evidence, registered Learning provenance, and active "
+            "provenance Memory. Optional external adapters do not gate native "
+            "completion; any external delivery that does occur must be receipt-driven."
+        ),
+        "attention": attention,
+        "failures": failures,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--data-root", default="/msc-data")
+    parser.add_argument("--project", default="Learning Thor")
+    parser.add_argument("--no-learning", action="store_true")
+    parser.add_argument(
+        "--require-external",
+        action="store_true",
+        help="Require every approved artifact to complete optional external handoff.",
+    )
+    parser.add_argument(
+        "--require-receipts",
+        action="store_true",
+        help="Require receipt-sandbox rows to reconcile with delivered external artifacts.",
+    )
+    parser.add_argument(
+        "--no-receipts",
+        action="store_true",
+        help="Deprecated compatibility flag; receipts are not required by default.",
+    )
+    args = parser.parse_args()
+
+    result = inspect_latest_project(
+        Path(args.data_root),
+        project=args.project,
+        require_learning=not args.no_learning,
+        require_receipts=bool(args.require_receipts and not args.no_receipts),
+        require_external=bool(args.require_external),
+    )
+    print(json.dumps(result, indent=2, sort_keys=True))
+    return 0 if result["ok"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

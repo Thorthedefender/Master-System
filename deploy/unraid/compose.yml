@@ -59,9 +59,8 @@ services:
       context: ../..
       dockerfile: docker/msc-ingest/Dockerfile
     environment:
-      MSC_INGEST_SOURCE_DIR: "/drop"
-      MSC_INGEST_STAGING_DIR: "/staging"
-      MSC_INGEST_DB: "/data/ingest.sqlite3"
+      MSC_INGEST_DROP_DIR: "/drop"
+      MSC_INGEST_DATA_DIR: "/data"
       MSC_INGEST_HOST: "0.0.0.0"
       MSC_INGEST_PORT: "8085"
       MSC_INGEST_MAX_UPLOAD_BYTES: "${MSC_INGEST_MAX_UPLOAD_BYTES:-8589934592}"
@@ -72,6 +71,7 @@ services:
       MSC_INGEST_MAX_ARCHIVE_MEMBERS: "${MSC_INGEST_MAX_ARCHIVE_MEMBERS:-50000}"
       MSC_INGEST_MAX_UNPACKED_BYTES: "${MSC_INGEST_MAX_UNPACKED_BYTES:-137438953472}"
       MSC_INGEST_PREFLIGHT_STORAGE_MARGIN: "${MSC_INGEST_PREFLIGHT_STORAGE_MARGIN:-1.10}"
+      MSC_INGEST_FOLDER_BATCH_TTL_SECONDS: "${MSC_INGEST_FOLDER_BATCH_TTL_SECONDS:-86400}"
       MSC_INGEST_DECRYPTION_SECRET_TTL: "${MSC_INGEST_DECRYPTION_SECRET_TTL:-900}"
       MSC_INGEST_PERSON_STORE_URL: "${MSC_INGEST_PERSON_STORE_URL:-http://msc-receipt-sandbox:8090/ingest/person-store}"
       MSC_INGEST_GROWTH_URL: "${MSC_INGEST_GROWTH_URL:-http://msc-receipt-sandbox:8090/ingest/growth-engine}"
@@ -80,7 +80,6 @@ services:
       MSC_INGEST_ARCHIVE_URL: "${MSC_INGEST_ARCHIVE_URL:-http://msc-receipt-sandbox:8090/ingest/project-artifact-archive}"
     volumes:
       - "${MSC_DROP_ROOT:-/mnt/user/msc/drop}:/drop:ro"
-      - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/ingest/staging:/staging"
       - "${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/ingest/data:/data"
     expose:
       - "8085"

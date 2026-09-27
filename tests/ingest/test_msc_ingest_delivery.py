@@ -1,3 +1,4 @@
+import copy
 import hashlib
 import os
 import sys
@@ -126,6 +127,61 @@ class IngestDeliveryTests(unittest.TestCase):
             events = store.list_events(job_id="ing_delivery_test")
             delivered = [x for x in events if x["event_type"] == "ARTIFACT_DELIVERED"]
             self.assertEqual(len(delivered), 1)
+
+    def test_post_approval_metadata_revision_creates_new_delivery_revision(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            calls = []
+
+            def transport(url, payload, timeout):
+                calls.append((url, payload, timeout))
+                return {
+                    "ok": True,
+                    "receipt_id": f"receipt-{len(calls):03d}",
+                }
+
+            delivery = IngestDelivery(store, transport=transport)
+            first = delivery.dispatch(envelope)
+            self.assertTrue(first["ok"])
+            self.assertFalse(first["deduplicated"])
+            self.assertEqual(len(calls), 1)
+
+            revised = copy.deepcopy(envelope)
+            revised["artifact"]["people"] = [
+                {
+                    "person_ref": "alice",
+                    "relationship_role": "subject",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                },
+                {
+                    "person_ref": "bob",
+                    "relationship_role": "participant",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                },
+            ]
+            revised["artifact"].setdefault("metadata", {})["related_person_refs"] = [
+                "alice",
+                "bob",
+            ]
+
+            self.assertFalse(delivery.is_delivered(revised))
+            second = delivery.dispatch(revised)
+            self.assertTrue(second["ok"])
+            self.assertFalse(second["deduplicated"])
+            self.assertEqual(len(calls), 2)
+            self.assertNotEqual(
+                calls[0][1]["idempotency_key"],
+                calls[1][1]["idempotency_key"],
+            )
+            self.assertEqual(second["delivery"]["receipt_id"], "receipt-002")
+
+            third = delivery.dispatch(revised)
+            self.assertTrue(third["ok"])
+            self.assertTrue(third["deduplicated"])
+            self.assertEqual(len(calls), 2)
 
     def test_success_without_receipt_is_recorded_as_failure(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:

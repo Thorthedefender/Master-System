@@ -11,10 +11,12 @@ AUTO_ACTOR = "msc-auto-router"
 
 
 def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
-    """Automatically complete deterministic ingest decisions.
+    """Automatically complete deterministic ingest decisions and retry auto handoff.
 
-    Only artifacts already classified as AUTO_STAGE are eligible here.
-    Anything review-gated or quarantined remains untouched for owner review.
+    STAGED/AUTO_STAGE artifacts are auto-approved. Artifacts that were previously
+    approved by this same auto-router are also eligible for idempotent delivery
+    retry. Human-approved artifacts are never silently adopted by the auto-router.
+    Anything review-gated, quarantined, rejected, or superseded remains untouched.
     """
     review = IngestReview(store, reconcile_existing=False)
     delivery = IngestDelivery(store)
@@ -25,6 +27,8 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         raise KeyError(job_id)
 
     approved: list[str] = []
+    retried: list[str] = []
+    eligible: list[str] = []
     delivered: list[str] = []
     blocked: list[dict[str, str]] = []
     skipped: list[str] = []
@@ -32,21 +36,29 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
     for raw in job.get("artifacts", []):
         artifact_id = str(raw["id"])
         artifact = review.get_artifact(artifact_id) or raw
+        status = str(artifact.get("status") or "")
+        disposition = str(artifact.get("disposition") or "")
+        latest = artifact.get("latest_decision") or {}
 
-        if artifact.get("status") != "STAGED":
+        if status == "STAGED" and disposition == "AUTO_STAGE":
+            review.decide(
+                artifact_id,
+                action="approve",
+                actor=AUTO_ACTOR,
+                note="Automatic approval: deterministic classifier produced AUTO_STAGE.",
+            )
+            approved.append(artifact_id)
+            eligible.append(artifact_id)
+        elif (
+            status == "APPROVED"
+            and str(latest.get("action") or "").upper() == "APPROVE"
+            and str(latest.get("actor") or "") == AUTO_ACTOR
+        ):
+            retried.append(artifact_id)
+            eligible.append(artifact_id)
+        else:
             skipped.append(artifact_id)
             continue
-        if artifact.get("disposition") != "AUTO_STAGE":
-            skipped.append(artifact_id)
-            continue
-
-        decision = review.decide(
-            artifact_id,
-            action="approve",
-            actor=AUTO_ACTOR,
-            note="Automatic approval: deterministic classifier produced AUTO_STAGE.",
-        )
-        approved.append(artifact_id)
 
         envelope = next(
             (
@@ -58,6 +70,10 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
         )
         if not envelope:
             blocked.append({"artifact_id": artifact_id, "reason": "promotion_envelope_missing"})
+            continue
+
+        if delivery.is_delivered(envelope):
+            delivered.append(artifact_id)
             continue
 
         try:
@@ -83,21 +99,56 @@ def auto_resolve_job(store: IngestStore, job_id: str) -> dict[str, Any]:
             blocked.append({"artifact_id": artifact_id, "reason": str(result.get("error") or "delivery_failed")})
 
     store.reconcile_job(job_id)
+    if eligible:
+        if blocked and delivered:
+            handoff_status = "PARTIAL"
+        elif blocked:
+            handoff_status = "BLOCKED"
+        elif len(delivered) == len(eligible):
+            handoff_status = "DELIVERED"
+        else:
+            handoff_status = "APPROVED_NOT_DELIVERED"
+    else:
+        handoff_status = "NO_AUTO_STAGE"
+
+    handoff = {
+        "status": handoff_status,
+        "auto_eligible_count": len(eligible),
+        "auto_approved_count": len(approved),
+        "auto_retry_count": len(retried),
+        "delivered_count": len(delivered),
+        "blocked_count": len(blocked),
+        "skipped_count": len(skipped),
+        "blocked_examples": blocked[:100],
+    }
+    store.patch_job_summary(
+        job_id,
+        {"handoff": handoff},
+    )
     store.event(
         job_id=job_id,
         event_type="JOB_AUTO_RESOLUTION_COMPLETED",
         detail={
             "approved": approved,
+            "retried": retried,
+            "eligible": eligible,
             "delivered": delivered,
             "blocked": blocked,
             "skipped": skipped,
-            "policy": "AUTO_STAGE only; REVIEW_REQUIRED and QUARANTINE remain owner-gated",
+            "handoff": handoff,
+            "policy": (
+                "AUTO_STAGE plus prior approvals by msc-auto-router only; "
+                "human approvals and REVIEW_REQUIRED/QUARANTINE remain owner-gated"
+            ),
         },
     )
     return {
         "job_id": job_id,
         "approved": approved,
+        "retried": retried,
+        "eligible": eligible,
         "delivered": delivered,
         "blocked": blocked,
         "skipped": skipped,
+        "handoff": handoff,
     }

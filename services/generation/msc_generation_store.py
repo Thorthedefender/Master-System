@@ -14,6 +14,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from services.storage.msc_sqlite import durable_connect
+
 
 GENERATOR_KINDS = {"writing", "video"}
 JOB_STATUSES = {"draft", "queued", "running", "completed", "failed", "cancelled", "review_required"}
@@ -67,10 +69,7 @@ class GenerationStore:
         self._init()
 
     def connect(self) -> sqlite3.Connection:
-        c = sqlite3.connect(self.db_path)
-        c.row_factory = sqlite3.Row
-        c.execute("PRAGMA journal_mode=WAL")
-        return c
+        return durable_connect(self.db_path)
 
     def _init(self) -> None:
         with self.connect() as c:

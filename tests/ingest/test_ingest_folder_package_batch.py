@@ -108,6 +108,25 @@ class FolderPackageBatchTests(unittest.TestCase):
                     f"{package_root}/raw_project/{timeline_rel}": timeline,
                 }
 
+                # Reproduce the real failure mode first: the screenshot arrives
+                # without its package context and becomes a generic multimodal
+                # review item.
+                legacy_source = n.DATA_DIR.parent / "legacy-15621.jpg"
+                legacy_source.write_bytes(screenshot)
+                legacy = n.process_source(
+                    legacy_source,
+                    assume_settled=True,
+                    relative_path=screenshot_rel,
+                )
+                legacy_job = legacy["job"]
+                assert legacy_job["disposition"] == "REVIEW_REQUIRED", legacy_job
+                legacy_detail = n.STORE.get_job(legacy_job["id"], include_artifacts=True)
+                assert legacy_detail["summary"]["review_required_count"] == 1, legacy_detail
+                legacy_artifact = legacy_detail["artifacts"][0]
+                assert legacy_artifact["status"] == "STAGED", legacy_artifact
+                assert legacy_artifact["domain"] == "multimodal", legacy_artifact
+                legacy_artifact_id = legacy_artifact["id"]
+
                 batch = start_folder_batch(
                     n,
                     root_name=package_root,
@@ -149,6 +168,22 @@ class FolderPackageBatchTests(unittest.TestCase):
                 assert package["trusted_package_manifest"] is True, package
                 assert package["canonical_decode_available"] is True, package
                 assert package["canonical_reference_paths"] == [timeline_rel], package
+                assert legacy_artifact_id in (
+                    screenshot_artifact["metadata"].get("superseded_prior_artifact_ids") or []
+                ), screenshot_artifact["metadata"]
+
+                # The corrected trusted ingest must retire the stale review item,
+                # not merely add a second better-classified copy beside it.
+                legacy_after = n.STORE.get_job(legacy_job["id"], include_artifacts=True)
+                assert legacy_after["status"] == "SUPERSEDED", legacy_after
+                assert legacy_after["disposition"] == "SUPERSEDED_BY_TRUSTED_PACKAGE", legacy_after
+                assert legacy_after["summary"]["review_required_count"] == 0, legacy_after["summary"]
+                assert legacy_after["summary"]["superseded_count"] == 1, legacy_after["summary"]
+                old_artifact = legacy_after["artifacts"][0]
+                assert old_artifact["status"] == "SUPERSEDED", old_artifact
+                assert old_artifact["disposition"] == "SUPERSEDED_BY_TRUSTED_PACKAGE", old_artifact
+                queue = n.STORE.queue_counts()
+                assert queue.get("artifacts_review_required", 0) == 0, queue
 
                 # Successful finalization removes temporary folder bytes only after
                 # process_source has preserved the assembled source archive.

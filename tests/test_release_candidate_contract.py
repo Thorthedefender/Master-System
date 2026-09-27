@@ -168,6 +168,30 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("_assert_source_unchanged", node)
         self.assertIn("_copy_source_archive_verified", node)
 
+    def test_learning_bootstrap_reconciliation_is_explicit_in_release_config(self):
+        runtime = (ROOT / "server_runtime.py").read_text(encoding="utf-8")
+        env = (ROOT / "deploy" / "unraid" / ".env.example").read_text(encoding="utf-8")
+        unraid = (ROOT / "deploy" / "unraid" / "compose.yml").read_text(encoding="utf-8")
+        dev = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+        contract = json.loads(
+            (ROOT / "apps" / "master-system" / "route-contracts" / "learning-route.json").read_text(encoding="utf-8")
+        )
+
+        self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC=true", env)
+        self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_ATTEMPTS=12", env)
+        self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_DELAY_SECONDS=2", env)
+        for compose in (unraid, dev):
+            self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC", compose)
+            self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_ATTEMPTS", compose)
+            self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_DELAY_SECONDS", compose)
+        startup = contract["runtime"]["startup_ingest_reconciliation"]
+        self.assertTrue(startup["enabled_by_default"])
+        self.assertEqual(startup["default_attempts"], 12)
+        self.assertEqual(startup["default_delay_seconds"], 2)
+        self.assertFalse(startup["automatic_authoritative_promotion"])
+        self.assertIn("_learning_bootstrap_sync", runtime)
+        self.assertIn("learning_sync_ingest(limit=500)", runtime)
+
     def test_updater_preserves_profile_binding_and_state(self):
         updater = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(encoding="utf-8")
         manifest = json.loads((ROOT / "config" / "msc-update-manifest.json").read_text(encoding="utf-8"))

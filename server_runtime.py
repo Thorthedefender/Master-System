@@ -3355,6 +3355,35 @@ class H(cognitive.H):
                 )
             except KeyError:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+        if parsed.path == "/api/relational/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip() or None
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_limit"})
+            try:
+                return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/replay":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            through_raw = str((query.get("through_sequence") or [""])[0]).strip()
+            try:
+                through = int(through_raw) if through_raw else None
+                return self.json(200, RELATIONAL_STORE.replay(relation_id, through_sequence=through))
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_sequence"})
+        snapshot_prefix = "/api/relational/snapshots/"
+        if route.startswith(snapshot_prefix):
+            snapshot_id = urllib.parse.unquote(route[len(snapshot_prefix):])
+            try:
+                return self.json(200, {"ok": True, "snapshot": RELATIONAL_STORE.get_snapshot(snapshot_id)})
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_snapshot_not_found"})
         if parsed.path == "/api/learning/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:
@@ -3524,6 +3553,8 @@ class H(cognitive.H):
             return self._financial_post(route)
         if route.startswith("/api/calendar/"):
             return self._calendar_post(route)
+        if route.startswith("/api/relational/"):
+            return self._relational_post(route)
         if route.startswith("/api/generation/"):
             return self._generation_post(route)
         if route.startswith("/api/migrations/"):

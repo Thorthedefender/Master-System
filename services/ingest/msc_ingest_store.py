@@ -651,6 +651,21 @@ class IngestStore:
                 job["artifacts"] = [self._row(row) for row in rows]
         return job
 
+    def list_superseded_with_staging(self, *, limit: int = 5000) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 50000))
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT *
+                FROM artifacts
+                WHERE status='SUPERSEDED' AND staged_path IS NOT NULL
+                ORDER BY updated_at, id
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [self._row(row) or {} for row in rows]
+
     def list_jobs(self, *, status: Optional[str] = None, limit: int = 100) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
         with self.connect() as c:

@@ -1159,7 +1159,7 @@ def _record_native_candidate_projection(
     domain: str,
     candidate: dict,
     *,
-    fallback_fingerprint: str,
+    current_fingerprint: str | None = None,
 ) -> dict:
     artifact_id = str(candidate.get("artifact_id") or "").strip()
     destination = str(domain or "").strip().lower() + "_candidate"
@@ -1175,8 +1175,8 @@ def _record_native_candidate_projection(
         None,
     )
     fingerprint = (
-        str((existing or {}).get("fingerprint") or "").strip()
-        or str(fallback_fingerprint or "").strip()
+        str(current_fingerprint or "").strip()
+        or str((existing or {}).get("fingerprint") or "").strip()
         or (destination + ":" + artifact_id)
     )
     candidate_status = str(candidate.get("status") or "").strip().lower()
@@ -1227,7 +1227,6 @@ def _review_native_domain_ingest_candidate(
     _record_native_candidate_projection(
         domain,
         candidate,
-        fallback_fingerprint=domain + "_candidate:" + str(candidate.get("artifact_id") or ""),
     )
     return candidate
 
@@ -1253,12 +1252,14 @@ def _project_native_domain_candidate(
     for candidate_domain, candidate_store in _NATIVE_DOMAIN_CANDIDATE_STORES.items():
         if candidate_domain == domain and ingest_status not in {"REJECTED", "SUPERSEDED"}:
             continue
-        retired = candidate_store.set_ingest_candidate_status(
+        retired = candidate_store.retire_ingest_candidate(
             artifact_id,
             (
                 "rejected"
                 if ingest_status == "REJECTED"
-                else "outdated"
+                else "superseded"
+                if ingest_status == "SUPERSEDED"
+                else "rerouted"
             ),
             reviewer="ingest",
             note=(
@@ -1297,9 +1298,9 @@ def _project_native_domain_candidate(
 
     destination = domain + "_candidate"
     if ingest_status in {"REJECTED", "SUPERSEDED"}:
-        candidate = store.set_ingest_candidate_status(
+        candidate = store.retire_ingest_candidate(
             artifact_id,
-            "rejected" if ingest_status == "REJECTED" else "outdated",
+            "rejected" if ingest_status == "REJECTED" else "superseded",
             reviewer="ingest",
             note=(
                 "source artifact rejected"
@@ -1365,7 +1366,7 @@ def _project_native_domain_candidate(
     _record_native_candidate_projection(
         domain,
         candidate,
-        fallback_fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
+        current_fingerprint=projection_fingerprint or None,
     )
     return candidate
 

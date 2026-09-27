@@ -2478,12 +2478,13 @@ class H(cognitive.H):
                 if (
                     not sep
                     or not mention_id
-                    or action not in {"resolve", "reject", "create"}
+                    or action not in {"resolve", "resolve-exact", "reject", "create"}
                 ):
                     return self.json(404, {"ok": False, "error": "identity_route_not_found"})
                 if self._person_auth_required() and device_role != "owner_admin":
                     return self._identity_denied("owner_admin_device_required_for_mention_resolution")
                 created_person = None
+                exact_group = None
                 if action == "resolve":
                     mention = IDENTITY_STORE.resolve_mention(
                         mention_id,
@@ -2491,6 +2492,14 @@ class H(cognitive.H):
                         actor=actor or body.get("actor") or "owner-admin",
                         note=body.get("note") or "",
                     )
+                elif action == "resolve-exact":
+                    exact_group = IDENTITY_STORE.resolve_exact_mention_group(
+                        mention_id,
+                        body.get("person_id"),
+                        actor=actor or body.get("actor") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                    mention = exact_group.get("mention") or {}
                 elif action == "create":
                     created = IDENTITY_STORE.create_person_from_mention(
                         mention_id,
@@ -2519,24 +2528,42 @@ class H(cognitive.H):
                         actor=actor or body.get("actor") or "owner-admin",
                         note=body.get("note") or "",
                     )
-                source_ref = (
-                    str(mention.get("source_ref") or "").strip()
-                    if isinstance(mention, dict)
-                    else ""
+                affected_mentions = (
+                    exact_group.get("mentions") or []
+                    if isinstance(exact_group, dict)
+                    else [mention] if isinstance(mention, dict) else []
                 )
-                if (
-                    isinstance(mention, dict)
-                    and str(mention.get("source_kind") or "") == "ingest_artifact"
-                    and source_ref
-                ):
-                    _reproject_ingest_artifacts_async([source_ref])
+                source_refs = sorted({
+                    str(item.get("source_ref") or "").strip()
+                    for item in affected_mentions
+                    if isinstance(item, dict)
+                    and str(item.get("source_kind") or "") == "ingest_artifact"
+                    and str(item.get("source_ref") or "").strip()
+                })
+                if source_refs:
+                    _reproject_ingest_artifacts_async(source_refs)
                 return self.json(
                     200,
                     {
                         "ok": True,
                         "mention": mention,
+                        "mentions": (
+                            exact_group.get("mentions") or []
+                            if isinstance(exact_group, dict)
+                            else None
+                        ),
+                        "resolved_count": (
+                            int(exact_group.get("resolved_count") or 0)
+                            if isinstance(exact_group, dict)
+                            else 1 if action == "resolve" else None
+                        ),
+                        "exact_match_only": bool(
+                            isinstance(exact_group, dict)
+                            and exact_group.get("exact_match_only")
+                        ),
                         "person": created_person,
-                        "ingest_reprojection_scheduled": bool(source_ref),
+                        "ingest_reprojection_scheduled": bool(source_refs),
+                        "ingest_reprojection_artifact_count": len(source_refs),
                     },
                 )
 

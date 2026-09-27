@@ -12,6 +12,7 @@ from services.learning.msc_learning_store import LearningFabricStore
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
+from services.fabric.msc_world_model import WorldModelStore
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.system.msc_system_registry import SystemRegistry
 from services.financial.msc_financial_store import FinancialStore
@@ -26,6 +27,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.original_store = server_runtime.LEARNING_STORE
         cls.original_projection_store = server_runtime.INGEST_PROJECTION_STORE
         cls.original_memory_store = server_runtime.cognitive.integrated.MEMORY_STORE
+        cls.original_world_store = server_runtime.cognitive.integrated.WORLD_STORE
         cls.original_fabric_store = server_runtime.cognitive.integrated.FABRIC_STORE
         cls.original_identity_store = server_runtime.IDENTITY_STORE
         cls.original_system_registry = server_runtime.SYSTEM_REGISTRY
@@ -53,6 +55,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.cognitive.integrated.MEMORY_STORE = MemoryFabricStore(
             Path(self.temp.name) / f"{self._testMethodName}-memory.sqlite3",
             fabric,
+        )
+        server_runtime.cognitive.integrated.WORLD_STORE = WorldModelStore(
+            Path(self.temp.name) / f"{self._testMethodName}-world.sqlite3",
+            fabric,
+            server_runtime.cognitive.integrated.MEMORY_STORE,
         )
         server_runtime.IDENTITY_STORE = HumanIdentityStore(
             Path(self.temp.name) / f"{self._testMethodName}-identity.sqlite3"
@@ -87,6 +94,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.LEARNING_STORE = cls.original_store
         server_runtime.INGEST_PROJECTION_STORE = cls.original_projection_store
         server_runtime.cognitive.integrated.MEMORY_STORE = cls.original_memory_store
+        server_runtime.cognitive.integrated.WORLD_STORE = cls.original_world_store
         server_runtime.cognitive.integrated.FABRIC_STORE = cls.original_fabric_store
         server_runtime.IDENTITY_STORE = cls.original_identity_store
         server_runtime.SYSTEM_REGISTRY = cls.original_system_registry
@@ -411,6 +419,31 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(len(provenance), 1)
         self.assertIn(artifact_id, provenance[0]["content"])
 
+        extracted = (
+            server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+                source_kind="ingest_artifact_content",
+                source_refs=[artifact_id],
+                kind="semantic",
+                include_archived=False,
+                limit=10,
+            )
+        )
+        self.assertEqual(len(extracted), 1)
+        self.assertEqual(extracted[0]["content"], text_value)
+        self.assertIn("source-content", extracted[0]["tags"])
+
+        world = server_runtime.cognitive.integrated.WORLD_STORE.state(limit=20)
+        world_artifact = next(
+            item
+            for item in world["entities"]
+            if item["entity_id"] == "ingest-artifact:" + artifact_id
+        )
+        self.assertEqual(
+            world_artifact["state"]["relative_path"],
+            "notes/generic-note.txt",
+        )
+        self.assertIn(text_value, world_artifact["state"]["extracted_text"])
+
         projection = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
             artifact_id
         )
@@ -442,6 +475,69 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(len(semantic), 1)
         self.assertIn(text_value, semantic[0]["content"])
+
+
+    def test_structured_people_candidates_become_identity_review_work(self):
+        artifact_id = "art-structured-people"
+        job = {
+            "id": "job-structured-people",
+            "source_name": "conversation.json",
+            "source_project": "Historical Import",
+            "artifacts": [{
+                "id": artifact_id,
+                "job_id": "job-structured-people",
+                "relative_path": "conversations/thread.json",
+                "sha256": "f" * 64,
+                "media_type": "application/json",
+                "domain": "knowledge",
+                "artifact_type": "conversation",
+                "confidence": 0.97,
+                "status": "STAGED",
+                "disposition": "AUTO_STAGE",
+                "metadata": {
+                    "content_analysis": {
+                        "status": "parsed",
+                        "format": "json",
+                        "parser": "json",
+                        "person_candidates": [
+                            {
+                                "raw_text": "Thor",
+                                "relationship_role": "author",
+                                "confidence": 0.86,
+                                "source_path": "messages[0].author.name",
+                            },
+                            {
+                                "raw_text": "Els",
+                                "relationship_role": "author",
+                                "confidence": 0.86,
+                                "source_path": "messages[1].author.name",
+                            },
+                        ],
+                        "document_candidate": {
+                            "text": "Thor: Ship the fix.\n\nEls: Verify the result.",
+                            "truncated": False,
+                            "authoritative": False,
+                        },
+                    },
+                },
+            }],
+        }
+
+        self.assertEqual(server_runtime._learning_register_job(job), 1)
+        mentions = server_runtime.IDENTITY_STORE.list_mentions(
+            source_kind="ingest_artifact",
+            source_ref=artifact_id,
+            limit=20,
+        )
+        self.assertEqual(
+            {item["raw_text"] for item in mentions},
+            {"Thor", "Els"},
+        )
+        self.assertTrue(all(item["status"] == "unresolved" for item in mentions))
+        self.assertTrue(all(
+            item["provenance"]["origin"] == "structured_content_extraction"
+            for item in mentions
+        ))
 
     def test_learning_candidate_review_and_context_api(self):
         status, source = self.request("POST", "/api/learning/sources", {

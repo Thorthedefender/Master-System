@@ -2195,6 +2195,13 @@ def _learning_register_job_isolated(job: dict) -> dict:
     errors = []
     workflow_sync_errors = []
     for artifact in artifacts:
+        workflow = (
+            artifact.get("workflow")
+            if isinstance(artifact.get("workflow"), dict)
+            else {}
+        )
+        if str(workflow.get("work_state") or "") == "dead_letter":
+            continue
         artifact_id = str(artifact.get("id") or "").strip()
         single = dict(job)
         single["artifacts"] = [artifact]

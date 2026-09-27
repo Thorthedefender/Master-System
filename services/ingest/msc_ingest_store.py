@@ -1293,18 +1293,38 @@ class IngestStore:
         queue_projection: bool = True,
     ) -> dict[str, Any]:
         now = utc_now()
+        normalized_json = json.dumps(metadata or {}, sort_keys=True)
         with self.connect() as c:
-            row = c.execute(
-                "SELECT job_id FROM artifacts WHERE id=?",
+            current_row = c.execute(
+                "SELECT * FROM artifacts WHERE id=?",
                 (artifact_id,),
             ).fetchone()
-            if row is None:
+            if current_row is None:
                 raise KeyError(artifact_id)
+            job_id = str(current_row["job_id"])
+            try:
+                current_metadata = json.loads(
+                    current_row["metadata_json"] or "{}"
+                )
+            except json.JSONDecodeError:
+                current_metadata = {}
+            current_json = json.dumps(
+                current_metadata
+                if isinstance(current_metadata, dict)
+                else {},
+                sort_keys=True,
+            )
+            if current_json == normalized_json:
+                result = self._row(current_row)
+                if result is None:
+                    raise KeyError(artifact_id)
+                result["metadata_changed"] = False
+                return result
+
             c.execute(
                 "UPDATE artifacts SET metadata_json=?, updated_at=? WHERE id=?",
-                (json.dumps(metadata or {}, sort_keys=True), now, artifact_id),
+                (normalized_json, now, artifact_id),
             )
-            job_id = str(row["job_id"])
             updated = c.execute(
                 "SELECT * FROM artifacts WHERE id=?",
                 (artifact_id,),
@@ -1318,6 +1338,7 @@ class IngestStore:
         result = self._row(updated)
         if result is None:
             raise KeyError(artifact_id)
+        result["metadata_changed"] = True
         workflow = self.workflow_for_artifact(artifact_id)
         if workflow and workflow.get("work_state") == "completed":
             self.request_artifact_recycle(

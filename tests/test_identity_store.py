@@ -270,7 +270,10 @@ class HumanIdentityStoreTests(unittest.TestCase):
                 ).fetchall()
             ]
         self.assertTrue(
-            any(item["event_type"] == "AUTO_RESOLVE_REPLAY" for item in events)
+            any(
+                item["event_type"] == "AUTO_RESOLVE_REFERENCE_UPDATE"
+                for item in events
+            )
         )
 
     def test_alias_creation_immediately_reconciles_matching_unresolved_ingest_mentions(self):

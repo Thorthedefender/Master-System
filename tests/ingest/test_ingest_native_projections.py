@@ -56,6 +56,14 @@ class NativeIngestProjectionTests(unittest.TestCase):
                 status="source_registered",
                 detail={"source_id": "learn-src-test"},
             )
+            fingerprint = store.artifact_state("art-native")["evidence"]["fingerprint"]
+            store.record_projection(
+                "art-native",
+                "memory_provenance",
+                "stored",
+                fingerprint=fingerprint,
+                detail={"memory_id": "memory-test"},
+            )
 
             state = store.artifact_state("art-native")
             self.assertTrue(state["core_projection_complete"])

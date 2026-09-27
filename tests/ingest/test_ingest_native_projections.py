@@ -96,6 +96,74 @@ class NativeIngestProjectionTests(unittest.TestCase):
                 "pending_content_analysis",
             )
 
+    def test_coverage_is_scoped_to_requested_artifact_ids(self):
+        with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:
+            store = IngestProjectionStore(Path(td) / "ingest-projections.sqlite3")
+            job = {
+                "id": "ing-coverage",
+                "source_name": "coverage.zip",
+                "source_sha256": "a" * 64,
+                "source_project": "Learning Thor",
+            }
+
+            def artifact(artifact_id):
+                return {
+                    "id": artifact_id,
+                    "job_id": "ing-coverage",
+                    "relative_path": artifact_id + ".txt",
+                    "sha256": ("b" if artifact_id == "art-complete" else "c") * 64,
+                    "media_type": "text/plain",
+                    "domain": "knowledge",
+                    "artifact_type": "document",
+                    "status": "APPROVED",
+                    "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                    "people": [],
+                    "related_person_refs": [],
+                    "metadata": {},
+                }
+
+            complete = artifact("art-complete")
+            store.register_evidence(job, complete)
+            store.mark_learning(job, complete, status="source_registered")
+            fingerprint = store.artifact_state("art-complete")["evidence"]["fingerprint"]
+            store.record_projection(
+                "art-complete",
+                "memory_provenance",
+                "stored",
+                fingerprint=fingerprint,
+            )
+
+            failed = artifact("art-failed")
+            store.register_evidence(job, failed)
+            store.mark_learning(job, failed, status="failed")
+
+            retired = artifact("art-retired")
+            store.register_evidence(job, retired)
+            store.mark_learning(job, retired, status="rejected")
+
+            coverage = store.coverage([
+                "art-complete",
+                "art-failed",
+                "art-retired",
+                "art-missing",
+            ])
+            self.assertFalse(coverage["ok"])
+            self.assertEqual(coverage["artifacts_requested"], 4)
+            self.assertEqual(coverage["evidence_present"], 3)
+            self.assertEqual(coverage["core_complete"], 1)
+            self.assertEqual(coverage["retired"], 1)
+            self.assertEqual(coverage["core_incomplete"], 1)
+            self.assertEqual(coverage["missing"], 1)
+            self.assertEqual(coverage["missing_ids"], ["art-missing"])
+            self.assertEqual(
+                coverage["core_failures"],
+                [{
+                    "artifact_id": "art-failed",
+                    "destination": "learning",
+                    "status": "failed",
+                }],
+            )
+
     def test_identity_projection_requires_resolved_canonical_mentions(self):
         with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:
             store = IngestProjectionStore(Path(td) / "ingest-projections.sqlite3")

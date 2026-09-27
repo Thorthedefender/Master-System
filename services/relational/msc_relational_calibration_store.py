@@ -29,6 +29,7 @@ from services.storage.msc_ingest_candidates import (
     ingest_candidate_counts,
     list_ingest_candidates,
     register_ingest_candidate as register_native_ingest_candidate,
+    retire_ingest_candidate as retire_native_ingest_candidate,
     review_ingest_candidate as review_native_ingest_candidate,
     set_ingest_candidate_status as set_native_ingest_candidate_status,
 )
@@ -681,6 +682,22 @@ class RelationalCalibrationStore:
             self.connect,
             candidate_id,
             action,
+            reviewer=reviewer,
+            note=note,
+        )
+
+    def retire_ingest_candidate(
+        self,
+        artifact_id: str,
+        source_state: str,
+        *,
+        reviewer: str = "ingest",
+        note: str = "",
+    ) -> dict[str, Any] | None:
+        return retire_native_ingest_candidate(
+            self.connect,
+            artifact_id,
+            source_state,
             reviewer=reviewer,
             note=note,
         )

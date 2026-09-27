@@ -474,9 +474,8 @@ def _learning_register_job(job: dict, *, stats: dict[str, int] | None = None) ->
         registered += 1
     return registered
 
-def _capture_ingest_sources(route: str, payload: dict) -> int:
-    """Project completed ingest responses into Learning source provenance."""
-    registered = 0
+def _completed_ingest_jobs(route: str, payload: dict) -> list[dict]:
+    """Resolve completed ingest response shapes into full job records."""
     route = str(route or "").rstrip("/") or "/"
 
     if route == "/api/ingest/upload" or (
@@ -484,9 +483,7 @@ def _capture_ingest_sources(route: str, payload: dict) -> int:
         and route.endswith("/finalize")
     ):
         job = payload.get("job")
-        if isinstance(job, dict):
-            registered += _learning_register_job(job)
-        return registered
+        return [job] if isinstance(job, dict) else []
 
     processed = None
     if route == "/api/ingest/scan":
@@ -494,27 +491,114 @@ def _capture_ingest_sources(route: str, payload: dict) -> int:
     elif route.startswith("/api/ingest/scan-tasks/"):
         task = payload.get("task") if isinstance(payload.get("task"), dict) else {}
         if str(task.get("status") or "").lower() != "completed":
-            return registered
+            return []
         result = task.get("result") if isinstance(task.get("result"), dict) else {}
         processed = result.get("processed")
 
+    jobs: list[dict] = []
     if isinstance(processed, list):
+        seen: set[str] = set()
         for item in processed:
             if not isinstance(item, dict):
                 continue
             job_id = str(item.get("job_id") or "")
-            if not job_id:
+            if not job_id or job_id in seen:
                 continue
+            seen.add(job_id)
             status, detail = _json_get(
                 cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
                 timeout=6.0,
             )
             if status == 200 and isinstance(detail.get("job"), dict):
-                registered += _learning_register_job(detail["job"])
+                jobs.append(detail["job"])
+    return jobs
+
+
+def _capture_ingest_sources(route: str, payload: dict) -> int:
+    """Project completed ingest responses into Learning source provenance."""
+    registered = 0
+    for job in _completed_ingest_jobs(route, payload):
+        registered += _learning_register_job(job)
     return registered
 
 
+def _notify_ingest_job(job: dict, payload: dict | None = None) -> bool:
+    payload = payload if isinstance(payload, dict) else {}
+    job_id = str(job.get("id") or "")
+    disposition = str(job.get("disposition") or "").upper()
+    summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+    if not summary and isinstance(job.get("summary_json"), dict):
+        summary = job.get("summary_json")
+    source_name = str(
+        job.get("source_name")
+        or payload.get("filename")
+        or "Ingest source"
+    )
+    if not job_id:
+        return False
+
+    if disposition == "REVIEW_REQUIRED":
+        count = summary.get("review_required_count")
+        body = f"{source_name} requires owner review" + (
+            f" for {count} artifact(s)." if count is not None else "."
+        )
+        notification_router().emit(
+            event_type="ingest.review_required",
+            severity="attention",
+            title="Ingest review required",
+            body=body,
+            entity_ref=f"job:{job_id}",
+            payload={
+                "job_id": job_id,
+                "source_name": source_name,
+                "disposition": disposition,
+            },
+            dedupe_key=f"ingest.job.{job_id}",
+            dedupe_value=disposition,
+        )
+        return True
+
+    if disposition == "QUARANTINE":
+        count = summary.get("quarantine_count")
+        body = f"{source_name} was quarantined" + (
+            f" with {count} artifact(s)." if count is not None else "."
+        )
+        notification_router().emit(
+            event_type="ingest.quarantined",
+            severity="warning",
+            title="Ingest item quarantined",
+            body=body,
+            entity_ref=f"job:{job_id}",
+            payload={
+                "job_id": job_id,
+                "source_name": source_name,
+                "disposition": disposition,
+            },
+            dedupe_key=f"ingest.job.{job_id}",
+            dedupe_value=disposition,
+        )
+        return True
+    return False
+
+
+def _handle_ingest_completion_async(route: str, payload: dict) -> None:
+    def worker() -> None:
+        try:
+            for job in _completed_ingest_jobs(route, payload):
+                _learning_register_job(job)
+                _notify_ingest_job(job, payload)
+        except Exception as exc:
+            print(f"[ingest-completion] projection failed: {exc}", flush=True)
+
+    threading.Thread(
+        target=worker,
+        name="msc-ingest-completion-projection",
+        daemon=True,
+    ).start()
+
+
 def _capture_ingest_sources_async(route: str, payload: dict) -> None:
+    """Backward-compatible Learning-only async capture helper."""
     def worker() -> None:
         try:
             _capture_ingest_sources(route, payload)
@@ -1255,63 +1339,16 @@ class H(cognitive.H):
             return self.json(status, payload)
         return self.json(404, {"ok": False, "error": "connector_admin_route_not_found"})
 
-    def _maybe_notify_proxy_response(self, status: int, content_type: str | None, raw: bytes) -> None:
-        if self.command != "POST" or not (200 <= int(status) < 300):
-            return
-        route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-        if route != "/api/ingest/upload" or "json" not in str(content_type or "application/json").lower():
-            return
-        try:
-            payload = json.loads(raw.decode("utf-8"))
-            job = payload.get("job") or {}
-            job_id = str(job.get("id") or "")
-            disposition = str(job.get("disposition") or "").upper()
-            summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
-            if not summary and isinstance(job.get("summary_json"), dict):
-                summary = job.get("summary_json")
-            source_name = str(job.get("source_name") or payload.get("filename") or "Ingest upload")
-            if not job_id:
-                return
-            if disposition == "REVIEW_REQUIRED":
-                count = summary.get("review_required_count")
-                body = f"{source_name} requires owner review" + (f" for {count} artifact(s)." if count is not None else ".")
-                _emit_async(
-                    event_type="ingest.review_required",
-                    severity="attention",
-                    title="Ingest review required",
-                    body=body,
-                    entity_ref=f"job:{job_id}",
-                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
-                    dedupe_key=f"ingest.job.{job_id}",
-                    dedupe_value=disposition,
-                )
-            elif disposition == "QUARANTINE":
-                count = summary.get("quarantine_count")
-                body = f"{source_name} was quarantined" + (f" with {count} artifact(s)." if count is not None else ".")
-                _emit_async(
-                    event_type="ingest.quarantined",
-                    severity="warning",
-                    title="Ingest item quarantined",
-                    body=body,
-                    entity_ref=f"job:{job_id}",
-                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
-                    dedupe_key=f"ingest.job.{job_id}",
-                    dedupe_value=disposition,
-                )
-        except Exception as exc:
-            print(f"[notification-fabric] ingest event parse failed: {exc}", flush=True)
-
     def _relay(self, status: int, content_type: str | None, raw: bytes) -> None:
-        self._maybe_notify_proxy_response(status, content_type, raw)
         if 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
             route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
             if _ingest_response_may_complete_sources(self.command, route):
                 try:
                     payload = json.loads(raw.decode("utf-8"))
                     if isinstance(payload, dict):
-                        _capture_ingest_sources_async(route, payload)
+                        _handle_ingest_completion_async(route, payload)
                 except Exception as exc:
-                    print(f"[learning-fabric] ingest response parse failed: {exc}", flush=True)
+                    print(f"[ingest-completion] response parse failed: {exc}", flush=True)
         return super()._relay(status, content_type, raw)
 
     def do_GET(self) -> None:

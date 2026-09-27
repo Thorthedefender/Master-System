@@ -17,6 +17,7 @@ from typing import Any
 
 DERIVATION_TYPES = {"observed", "extracted", "inferred", "self_supplied", "documented"}
 REVIEW_STATES = {"pending", "approved", "rejected", "outdated"}
+SOURCE_STATUSES = {"registered", "superseded", "rejected"}
 
 
 def now() -> str:
@@ -128,15 +129,19 @@ class LearningFabricStore:
         authorization_scope: str = "owner",
         metadata: dict[str, Any] | None = None,
         related_person_ids: list[str] | None = None,
+        status: str = "registered",
     ) -> dict[str, Any]:
         source_kind = str(source_kind or "").strip().lower()
         source_ref = str(source_ref or "").strip()
         modality = str(modality or "").strip().lower()
         authorization_scope = str(authorization_scope or "").strip().lower()
+        status = str(status or "").strip().lower()
         if not source_kind or not source_ref or not modality:
             raise ValueError("source_kind, source_ref, and modality are required")
         if not authorization_scope:
             raise ValueError("authorization_scope is required")
+        if status not in SOURCE_STATUSES:
+            raise ValueError("unsupported source status")
         related_people = sorted(set(
             str(value).strip()
             for value in (related_person_ids or [])
@@ -155,11 +160,11 @@ class LearningFabricStore:
                 c.execute(
                     """
                     UPDATE sources SET person_id=?, modality=?, content_sha256=?,
-                        authorization_scope=?, metadata_json=?, updated_at=?
+                        authorization_scope=?, status=?, metadata_json=?, updated_at=?
                     WHERE source_id=?
                     """,
                     (
-                        person_id, modality, content_sha256, authorization_scope,
+                        person_id, modality, content_sha256, authorization_scope, status,
                         json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
                         ts, existing["source_id"],
                     ),
@@ -185,7 +190,7 @@ class LearningFabricStore:
                 """,
                 (
                     source_id, source_kind, source_ref, person_id, modality,
-                    content_sha256, authorization_scope, "registered",
+                    content_sha256, authorization_scope, status,
                     json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
                     ts, ts,
                 ),
@@ -198,6 +203,50 @@ class LearningFabricStore:
             row = c.execute("SELECT * FROM sources WHERE source_id=?", (source_id,)).fetchone()
         item = self._source_row(row) or {}
         item["related_person_ids"] = related_people
+        return item
+
+    def set_source_status(
+        self,
+        source_kind: str,
+        source_ref: str,
+        status: str,
+        *,
+        metadata_patch: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        source_kind = str(source_kind or "").strip().lower()
+        source_ref = str(source_ref or "").strip()
+        status = str(status or "").strip().lower()
+        if status not in SOURCE_STATUSES:
+            raise ValueError("unsupported source status")
+        if not source_kind or not source_ref:
+            raise ValueError("source_kind and source_ref are required")
+        ts = now()
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM sources WHERE source_kind=? AND source_ref=?",
+                (source_kind, source_ref),
+            ).fetchone()
+            if row is None:
+                return None
+            metadata = self._decode_json(row["metadata_json"])
+            if not isinstance(metadata, dict):
+                metadata = {}
+            if metadata_patch:
+                metadata.update(metadata_patch)
+            c.execute(
+                "UPDATE sources SET status=?, metadata_json=?, updated_at=? WHERE source_id=?",
+                (
+                    status,
+                    json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    ts,
+                    row["source_id"],
+                ),
+            )
+            updated = c.execute(
+                "SELECT * FROM sources WHERE source_id=?",
+                (row["source_id"],),
+            ).fetchone()
+        item = self._source_row(updated) or {}
         return item
 
     def add_observation(
@@ -290,7 +339,7 @@ class LearningFabricStore:
                    s.content_sha256, s.authorization_scope
             FROM observations o
             JOIN sources s ON s.source_id=o.source_id
-            WHERE o.review_state='approved'
+            WHERE o.review_state='approved' AND s.status='registered'
         """
         args: list[Any] = []
         if person_id:
@@ -350,6 +399,9 @@ class LearningFabricStore:
             ).fetchall()]
             summary = {
                 "sources": int(c.execute("SELECT COUNT(*) FROM sources").fetchone()[0]),
+                "active_sources": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='registered'").fetchone()[0]),
+                "superseded_sources": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='superseded'").fetchone()[0]),
+                "rejected_sources": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='rejected'").fetchone()[0]),
                 "observations": int(c.execute("SELECT COUNT(*) FROM observations").fetchone()[0]),
                 "pending": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='pending'").fetchone()[0]),
                 "approved": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='approved'").fetchone()[0]),

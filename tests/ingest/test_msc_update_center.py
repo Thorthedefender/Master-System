@@ -141,7 +141,8 @@ class UpdateCenterTests(unittest.TestCase):
             encoding="utf-8",
         )
         (server_integrated.UPDATE_STATE_DIR / "prebuild.log").write_text(
-            "step one\nstep two\nERROR: python import failed\n",
+            "step one\nMSC_CONNECTOR_INTERNAL_TOKEN: super-secret-value\n"
+            "ERROR: python import failed\n",
             encoding="utf-8",
         )
         payload = server_integrated._update_status_payload()
@@ -151,6 +152,14 @@ class UpdateCenterTests(unittest.TestCase):
         )
         self.assertIn(
             "ERROR: python import failed",
+            payload["runtime"]["prebuild_log_tail"],
+        )
+        self.assertNotIn(
+            "super-secret-value",
+            payload["runtime"]["prebuild_log_tail"],
+        )
+        self.assertIn(
+            "[REDACTED]",
             payload["runtime"]["prebuild_log_tail"],
         )
 

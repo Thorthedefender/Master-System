@@ -110,9 +110,9 @@ POST /api/ingest/upload?filename=<original-name>
 Content-Type: application/octet-stream
 ```
 
-The default browser-upload limit is 64 MiB per file and is controlled by both `MASTER_INGEST_PROXY_MAX_BODY` and `MSC_INGEST_MAX_UPLOAD_BYTES`.
+The browser ingest path now has a separate streamed upload allowance. On the Unraid/runtime deployment the default is 8 GiB per file and the relevant caps are `MASTER_INGEST_UPLOAD_MAX_BODY`, `MSC_CONNECTOR_MAX_UPLOAD_BODY`, and `MSC_INGEST_MAX_UPLOAD_BYTES`. `MASTER_INGEST_PROXY_MAX_BODY` remains the smaller cap for ordinary non-upload mutations.
 
-The first implementation buffers the proxied request body in the Master process, so this limit is intentionally conservative. A later large-export layer should replace that hop with streaming rather than simply raising the limit indefinitely.
+Upload bytes are streamed hop-by-hop through the Secure Connector and Master into ingest-owned temporary storage instead of being buffered as one request body in RAM. The ingest node still applies its independent source, archive-member, unpacked-size, and storage-preflight limits before staging.
 
 Upload processing is deliberately not a bypass:
 

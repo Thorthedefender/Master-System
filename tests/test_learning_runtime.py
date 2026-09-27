@@ -89,6 +89,59 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
 
+    def test_folder_batch_finalize_capture_registers_learning_provenance(self):
+        job = {
+            "id": "ing-folder-package",
+            "artifacts": [{
+                "id": "art-folder-screenshot",
+                "relative_path": "MSC_Learning_Thor_Ingest/raw_project/Source Screenshots/15621.jpg",
+                "sha256": "d" * 64,
+                "media_type": "image/jpeg",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "related_person_refs": ["Thor", "Els"],
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "package_version": "MSC-LT-INGEST-1.0",
+                        "project_scoped": True,
+                        "artifact_class": "RAW_SCREENSHOT",
+                    },
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/jpeg",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                        "layers": {
+                            "original_asset": "staged/source-archive",
+                            "embeddings_or_features": "pending_model",
+                        },
+                    },
+                },
+            }],
+        }
+        route = "/api/ingest/folder-batches/fld_0123456789abcdef0123456789abcdef/finalize"
+        self.assertTrue(server_runtime._is_folder_batch_finalize_route(route))
+        registered = server_runtime._capture_ingest_sources(route, {"job": job})
+        self.assertEqual(registered, 1)
+
+        state = server_runtime.LEARNING_STORE.state()
+        captured = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-folder-screenshot"
+        )
+        self.assertEqual(captured["modality"], "image")
+        self.assertEqual(captured["related_person_ids"], ["Thor", "Els"])
+        self.assertEqual(captured["metadata"]["identity_link_status"], "multi_person")
+        self.assertTrue(captured["metadata"]["package"]["trusted_package_manifest"])
+
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {
             "id": "ing-example",

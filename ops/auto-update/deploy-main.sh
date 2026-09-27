@@ -6,6 +6,13 @@ TARGET_SHA="${GITHUB_SHA:-}"
 VALIDATE_ONLY=false
 EXERCISE_ROLLBACK=false
 RECOVER_UNHEALTHY="${MSC_UPDATE_RECOVER_UNHEALTHY:-false}"
+# The pull checker from an older deployed runtime exports MSC_UPDATE_LOCK_HELD=1
+# before loading this deployment engine from the newly approved commit. Treat
+# that inherited lock as an intentional pull-safety-net recovery context unless
+# the operator explicitly set MSC_UPDATE_RECOVER_UNHEALTHY.
+if [[ "${MSC_UPDATE_LOCK_HELD:-}" == "1" && -z "${MSC_UPDATE_RECOVER_UNHEALTHY+x}" ]]; then
+  RECOVER_UNHEALTHY=true
+fi
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

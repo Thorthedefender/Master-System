@@ -247,7 +247,39 @@ class SystemRegistry:
                 (artifact_id, sha256),
             ).fetchone()
             if existing is not None:
-                return self._row(existing) or {}
+                lifecycle_status = str(existing["status"] or "pending_owner_review")
+                effective_observation_id = (
+                    observation_id
+                    if lifecycle_status == "pending_owner_review"
+                    else str(existing["learning_observation_id"] or observation_id)
+                )
+                refreshed_provenance = dict(provenance)
+                refreshed_provenance["learning_observation_id"] = effective_observation_id
+                c.execute(
+                    """
+                    UPDATE system_definitions
+                    SET stable_key=?, title=?, system_kind=?, source_project=?,
+                        relative_path=?, learning_observation_id=?,
+                        definition_json=?, provenance_json=?, updated_at=CURRENT_TIMESTAMP
+                    WHERE system_id=?
+                    """,
+                    (
+                        stable_key,
+                        title,
+                        kind,
+                        project,
+                        relative_path,
+                        effective_observation_id,
+                        json.dumps(definition, sort_keys=True, default=str),
+                        json.dumps(refreshed_provenance, sort_keys=True, default=str),
+                        existing["system_id"],
+                    ),
+                )
+                refreshed = c.execute(
+                    "SELECT * FROM system_definitions WHERE system_id=?",
+                    (existing["system_id"],),
+                ).fetchone()
+                return self._row(refreshed) or {}
 
             system_id = "system-" + uuid.uuid4().hex
             c.execute(

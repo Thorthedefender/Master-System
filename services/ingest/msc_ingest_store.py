@@ -495,6 +495,34 @@ class IngestStore:
             self.event(job_id=job_id, event_type="JOB_STATUS_CHANGED", detail={"status": status, "note": note})
         return changed
 
+    def update_artifact_metadata(
+        self,
+        artifact_id: str,
+        metadata: dict[str, Any],
+        *,
+        event_type: str = "ARTIFACT_METADATA_UPDATED",
+        detail: Optional[dict[str, Any]] = None,
+    ) -> bool:
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute("SELECT job_id FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+            if not row:
+                return False
+            cur = c.execute(
+                "UPDATE artifacts SET metadata_json=?, updated_at=? WHERE id=?",
+                (json.dumps(metadata or {}, sort_keys=True), now, artifact_id),
+            )
+            changed = cur.rowcount > 0
+            job_id = str(row["job_id"])
+        if changed:
+            self.event(
+                job_id=job_id,
+                artifact_id=artifact_id,
+                event_type=event_type,
+                detail=detail or {},
+            )
+        return changed
+
     def update_artifact_status(
         self,
         artifact_id: str,

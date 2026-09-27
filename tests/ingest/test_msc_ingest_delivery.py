@@ -3,6 +3,7 @@ import hashlib
 import os
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -131,6 +132,53 @@ class IngestDeliveryTests(unittest.TestCase):
             events = store.list_events(job_id="ing_delivery_test")
             delivered = [x for x in events if x["event_type"] == "ARTIFACT_DELIVERED"]
             self.assertEqual(len(delivered), 1)
+
+    def test_concurrent_dispatch_claim_prevents_duplicate_send(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            os.environ["MSC_INGEST_GROWTH_URL"] = "http://growth.internal/api/import"
+            started = threading.Event()
+            release = threading.Event()
+            calls = []
+            results = {}
+
+            def transport(url, payload, timeout):
+                calls.append((url, payload, timeout))
+                started.set()
+                if not release.wait(timeout=2):
+                    raise TimeoutError("test transport release timed out")
+                return {"ok": True, "receipt_id": "receipt-concurrent"}
+
+            first_delivery = IngestDelivery(store, transport=transport)
+            second_delivery = IngestDelivery(store, transport=transport)
+
+            def first_worker():
+                results["first"] = first_delivery.dispatch(envelope)
+
+            thread = threading.Thread(target=first_worker)
+            thread.start()
+            self.assertTrue(started.wait(timeout=2))
+
+            second = second_delivery.dispatch(envelope)
+            self.assertFalse(second["ok"])
+            self.assertTrue(second["deferred"])
+            self.assertTrue(second["retryable"])
+            self.assertEqual(len(calls), 1)
+
+            release.set()
+            thread.join(timeout=3)
+            self.assertFalse(thread.is_alive())
+            self.assertTrue(results["first"]["ok"])
+
+            third = second_delivery.dispatch(envelope)
+            self.assertTrue(third["ok"])
+            self.assertTrue(third["deduplicated"])
+            self.assertEqual(len(calls), 1)
+            with store.connect() as c:
+                self.assertEqual(
+                    c.execute("SELECT COUNT(*) FROM delivery_claims").fetchone()[0],
+                    0,
+                )
 
     def test_post_approval_metadata_revision_creates_new_delivery_revision(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-delivery-") as td:

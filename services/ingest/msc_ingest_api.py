@@ -954,6 +954,130 @@ class Handler(runtime.Handler):
             },
         )
 
+    def _artifact_review_update(
+        self,
+        artifact_id: str,
+        body: dict[str, Any],
+    ) -> None:
+        try:
+            artifact = REVIEW.get_artifact(artifact_id)
+            if not artifact:
+                raise KeyError(artifact_id)
+            actor = str(body.get("actor") or "control-center")
+            note = str(body.get("note") or "owner corrected ingest review metadata")
+            destination = str(body.get("destination") or "").strip().lower()
+            person_ref = body.get("person_ref")
+            if destination:
+                REVIEW.decide_destination(
+                    artifact_id,
+                    destination=destination,
+                    person_ref=person_ref,
+                    actor=actor,
+                    note=note,
+                )
+
+            artifact_type = str(body.get("artifact_type") or "").strip()
+            if artifact_type:
+                if len(artifact_type) > 120:
+                    raise ValueError("artifact type is too long")
+                if not all(
+                    ch.isalnum() or ch in {"_", "-", ".", "/"}
+                    for ch in artifact_type
+                ):
+                    raise ValueError(
+                        "artifact type may contain letters, numbers, _, -, ., and /"
+                    )
+                current = REVIEW.get_artifact(artifact_id) or artifact
+                metadata = (
+                    dict(current.get("metadata"))
+                    if isinstance(current.get("metadata"), dict)
+                    else {}
+                )
+                owner_review = (
+                    dict(metadata.get("owner_review"))
+                    if isinstance(metadata.get("owner_review"), dict)
+                    else {}
+                )
+                owner_review["artifact_type_override"] = artifact_type
+                owner_review["artifact_type_override_actor"] = actor
+                owner_review["artifact_type_override_note"] = note
+                metadata["owner_review"] = owner_review
+                runtime.STORE.replace_artifact_metadata(
+                    artifact_id,
+                    metadata,
+                    note="owner corrected artifact type",
+                )
+
+            if "source_project" in body:
+                current = REVIEW.get_artifact(artifact_id) or artifact
+                runtime.STORE.update_job_project(
+                    str(current.get("job_id") or ""),
+                    body.get("source_project"),
+                    note=note,
+                )
+
+            reanalyzed = False
+            if bool(body.get("reanalyze")):
+                _reanalyze_artifact(artifact_id)
+                reanalyzed = True
+
+            approval = None
+            handoff = None
+            if bool(body.get("approve")):
+                approval = REVIEW.decide(
+                    artifact_id,
+                    action="APPROVE",
+                    person_ref=person_ref,
+                    actor=actor,
+                    note=note,
+                )
+                promotion = _promotion_envelope(artifact_id)
+                handoff = _automatic_handoff_after_approval(promotion)
+            else:
+                promotion = _promotion_envelope(artifact_id)
+
+            updated = REVIEW.get_artifact(artifact_id)
+            job = runtime.STORE.get_job(
+                str((updated or artifact).get("job_id") or ""),
+                include_artifacts=True,
+            )
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "artifact": updated,
+                    "job": job,
+                    "reanalyzed": reanalyzed,
+                    "approval": approval,
+                    "promotion": promotion,
+                    "handoff": handoff,
+                    "workflow": runtime.STORE.workflow_for_artifact(artifact_id),
+                },
+            )
+        except KeyError:
+            self._send(
+                HTTPStatus.NOT_FOUND,
+                {"ok": False, "error": "artifact_not_found"},
+            )
+        except (TypeError, ValueError) as exc:
+            self._send(
+                HTTPStatus.CONFLICT,
+                {
+                    "ok": False,
+                    "error": "artifact_review_update_rejected",
+                    "detail": str(exc),
+                },
+            )
+        except Exception as exc:
+            self._send(
+                HTTPStatus.UNPROCESSABLE_ENTITY,
+                {
+                    "ok": False,
+                    "error": "artifact_review_update_failed",
+                    "detail": str(exc),
+                },
+            )
+
     def _artifact_people(self, artifact_id: str, body: dict[str, Any]) -> None:
         people = body.get("people")
         if not isinstance(people, list):
@@ -1360,6 +1484,14 @@ class Handler(runtime.Handler):
                             "detail": str(exc),
                         },
                     )
+                return
+            if action == "review-update":
+                try:
+                    body = runtime._json_body(self)
+                except (ValueError, json.JSONDecodeError) as exc:
+                    self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": str(exc)})
+                    return
+                self._artifact_review_update(parts[3], body)
                 return
             if action == "people":
                 try:

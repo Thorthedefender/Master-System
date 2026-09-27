@@ -92,21 +92,10 @@ def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
 
 
 def _artifact_recycle_signature(artifact: dict[str, Any]) -> str:
-    metadata = (
-        artifact.get("metadata")
-        if isinstance(artifact.get("metadata"), dict)
-        else {}
-    )
-    return runtime.STORE._delta_hash(
-        {
-            "sha256": artifact.get("sha256"),
-            "effective_domain": artifact.get("effective_domain") or artifact.get("domain"),
-            "effective_route": artifact.get("effective_route") or artifact.get("proposed_route"),
-            "effective_person_ref": artifact.get("effective_person_ref"),
-            "people": artifact.get("people") or [],
-            "content_analysis": metadata.get("content_analysis") or {},
-        }
-    )
+    artifact_id = str(artifact.get("id") or "").strip()
+    if not artifact_id:
+        raise ValueError("artifact_id is required")
+    return runtime.STORE.artifact_recycle_signature(artifact_id)
 
 
 def _recycle_artifact(

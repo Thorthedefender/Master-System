@@ -86,4 +86,28 @@ For the Learning Thor acceptance corpus verify all of the following:
 13. Successful delivery produces receipts and removes the exact delivered envelope from pending-ready.
 14. `GET /api/native-ingest/acceptance` reports no missing/failed core native projections and reconciles the intake counts end to end.
 
+## Cross-store acceptance command
+
+After the final owner reviews for the clean Learning Thor run:
+
+\`\`\`bash
+./ingest-acceptance.sh "Learning Thor"
+\`\`\`
+
+This check is native-first. It reads the latest Learning Thor ingest job plus the
+Master-owned native projection, Learning, and Memory databases. It fails if an
+artifact is missing native Evidence, a registered Learning source, or active
+provenance Memory.
+
+An unconfigured optional external adapter is reported as attention, not as a
+native failure. For a test where external delivery was intentionally configured,
+use:
+
+\`\`\`bash
+./ingest-acceptance.sh --project "Learning Thor" --require-external --require-receipts
+\`\`\`
+
+Any external attempt that claims \`DELIVERED\` must have a receipt id even when
+external delivery is not required for native completion.
+
 The reset is a recovery operation, not a substitute for fixing an ingest defect. If the clean corpus still stalls, the pipeline must be repaired before proceeding with downstream feature work.

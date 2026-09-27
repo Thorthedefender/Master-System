@@ -517,6 +517,34 @@ def _manifest_source_project(manifest: Optional[dict[str, Any]]) -> Optional[str
     return str(value)[:200]
 
 
+def _manifest_package_summary(manifest: Optional[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    if not manifest:
+        return None
+    package = manifest.get("package")
+    if not isinstance(package, dict):
+        return None
+    defaults = manifest.get("defaults")
+    trusted = bool(
+        isinstance(defaults, dict)
+        and defaults.get("trusted_package_manifest")
+    )
+    return {
+        "kind": package.get("kind"),
+        "version": package.get("version"),
+        "trusted_package_manifest": trusted,
+        "raw_project_file_count": int(package.get("raw_project_file_count") or 0),
+        "raw_screenshot_count": int(package.get("raw_screenshot_count") or 0),
+        "historical_raw_screenshot_pixels_present": bool(
+            package.get("historical_raw_screenshot_pixels_present")
+        ),
+        "metadata_only_member_count": len(
+            package.get("metadata_only_members")
+            if isinstance(package.get("metadata_only_members"), list)
+            else []
+        ),
+    }
+
+
 def _stream_to_work(
     stream: BinaryIO,
     work_target: Path,
@@ -1120,6 +1148,7 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             summary={
                 **summary,
                 "source_archive": str(archive_target),
+                "package": _manifest_package_summary(manifest),
                 "authoritative_write_performed": False,
                 "decryption": {
                     "required": bool(preflight.get("decryption", {}).get("required")),

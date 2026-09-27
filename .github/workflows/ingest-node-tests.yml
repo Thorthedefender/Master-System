@@ -103,6 +103,7 @@ jobs:
           bash -n deploy/unraid/reset-ingest.sh
           bash -n deploy/unraid/ingest-reset.sh
           bash -n deploy/unraid/ingest-acceptance.sh
+          bash -n deploy/unraid/learning-thor-corpus-preflight.sh
           bash -n deploy/unraid/update-check.sh
           bash -n deploy/unraid/updater-bootstrap.sh
           bash -n deploy/unraid/connector-admin.sh

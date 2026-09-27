@@ -68,8 +68,8 @@ class IngestPeopleTests(unittest.TestCase):
             self.assertFalse(snapshot["authoritative_writes"])
             self.assertEqual(snapshot["summary"]["people_known"], 2)
             self.assertEqual(snapshot["summary"]["artifacts_total"], 3)
-            self.assertEqual(snapshot["summary"]["artifacts_returned"], 3)
-            self.assertFalse(snapshot["summary"]["inventory_truncated"])
+            self.assertEqual(snapshot["artifacts_returned"], 3)
+            self.assertTrue(snapshot["complete"])
             self.assertEqual(
                 set(snapshot["artifact_ids"]),
                 {"art_people_a", "art_people_b", "art_people_c"},
@@ -85,27 +85,55 @@ class IngestPeopleTests(unittest.TestCase):
             self.assertEqual(bob_route["effective_route"], "knowledge/bob")
             self.assertTrue(bob_route["needs_review"])
 
-            limited = routing_snapshot(store, limit=2)
+            limited = routing_snapshot(store, limit=2, offset=0)
             self.assertEqual(limited["summary"]["artifacts_total"], 3)
-            self.assertEqual(limited["summary"]["artifacts_returned"], 2)
-            self.assertTrue(limited["summary"]["inventory_truncated"])
-            self.assertEqual(len(limited["artifact_ids"]), 2)
+            self.assertEqual(limited["total"], 3)
+            self.assertEqual(limited["artifacts_returned"], 2)
+            self.assertEqual(limited["next_offset"], 2)
+            self.assertFalse(limited["complete"])
 
-            first_page = store.artifact_inventory(limit=2, offset=0)
-            self.assertEqual(first_page["total"], 3)
-            self.assertEqual(len(first_page["artifact_ids"]), 2)
-            self.assertEqual(first_page["next_offset"], 2)
-            self.assertFalse(first_page["complete"])
-            second_page = store.artifact_inventory(
+            second_page = routing_snapshot(
+                store,
                 limit=2,
-                offset=first_page["next_offset"],
+                offset=limited["next_offset"],
             )
-            self.assertEqual(len(second_page["artifact_ids"]), 1)
+            self.assertEqual(second_page["artifacts_returned"], 1)
             self.assertIsNone(second_page["next_offset"])
             self.assertTrue(second_page["complete"])
             self.assertEqual(
-                set(first_page["artifact_ids"] + second_page["artifact_ids"]),
+                set(limited["artifact_ids"] + second_page["artifact_ids"]),
                 {"art_people_a", "art_people_b", "art_people_c"},
+            )
+
+            bob_only = routing_snapshot(
+                store,
+                person_ref="bob",
+                limit=1,
+                offset=0,
+            )
+            self.assertEqual(bob_only["total"], 1)
+            self.assertEqual(
+                bob_only["people"][0]["person_ref"],
+                "bob",
+            )
+
+            review.decide(
+                "art_people_a",
+                action="reroute",
+                route="knowledge/unassigned",
+                person_ref="",
+                actor="control-center",
+            )
+            unassigned = routing_snapshot(
+                store,
+                person_ref="",
+                limit=10,
+                offset=0,
+            )
+            self.assertEqual(unassigned["total"], 2)
+            self.assertEqual(
+                {item["artifact_id"] for item in unassigned["people"][0]["routes"]},
+                {"art_people_a", "art_people_c"},
             )
 
 

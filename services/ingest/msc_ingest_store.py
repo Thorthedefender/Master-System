@@ -150,6 +150,7 @@ class IngestStore:
 
                     CREATE TABLE IF NOT EXISTS projection_outbox (
                         job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+                        generation INTEGER NOT NULL DEFAULT 1,
                         reason TEXT NOT NULL DEFAULT '',
                         status TEXT NOT NULL DEFAULT 'pending',
                         attempts INTEGER NOT NULL DEFAULT 0,
@@ -196,6 +197,44 @@ class IngestStore:
                     """,
                     (now, now, now),
                 )
+                outbox_columns = {
+                    str(row["name"])
+                    for row in c.execute(
+                        "PRAGMA table_info(projection_outbox)"
+                    ).fetchall()
+                }
+                if "generation" not in outbox_columns:
+                    c.execute(
+                        """
+                        ALTER TABLE projection_outbox
+                        ADD COLUMN generation INTEGER NOT NULL DEFAULT 1
+                        """
+                    )
+                # Upgrades must not leave preexisting APPROVED/AUTO_STAGE
+                # artifacts permanently active just because they predate the
+                # projection outbox. Existing outbox rows are left untouched.
+                c.execute(
+                    """
+                    INSERT OR IGNORE INTO projection_outbox(
+                        job_id,generation,reason,status,attempts,max_attempts,
+                        next_attempt_at,last_error,created_at,updated_at,delivered_at
+                    )
+                    SELECT DISTINCT
+                        a.job_id,1,'startup migration: project existing ingest work',
+                        'pending',0,12,?,'',?,?,NULL
+                    FROM artifacts a
+                    JOIN artifact_workflow w ON w.artifact_id=a.id
+                    WHERE w.work_state='active'
+                      AND (
+                        a.status='APPROVED'
+                        OR (
+                            a.status='STAGED'
+                            AND a.disposition='AUTO_STAGE'
+                        )
+                      )
+                    """,
+                    (now, now, now),
+                )
 
     @staticmethod
     def _row(row: Optional[sqlite3.Row]) -> Optional[dict[str, Any]]:
@@ -235,6 +274,59 @@ class IngestStore:
             separators=(",", ":"),
         ).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
+
+    def artifact_recycle_signature(self, artifact_id: str) -> str:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT sha256,proposed_route,person_ref,metadata_json
+                FROM artifacts
+                WHERE id=?
+                """,
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            latest_decision = None
+            decision_table = c.execute(
+                """
+                SELECT 1 FROM sqlite_master
+                WHERE type='table' AND name='artifact_decisions'
+                """
+            ).fetchone()
+            if decision_table is not None:
+                decision = c.execute(
+                    """
+                    SELECT action,route,person_ref
+                    FROM artifact_decisions
+                    WHERE artifact_id=?
+                    ORDER BY seq DESC
+                    LIMIT 1
+                    """,
+                    (artifact_id,),
+                ).fetchone()
+                if decision is not None:
+                    latest_decision = dict(decision)
+        try:
+            metadata = json.loads(row["metadata_json"] or "{}")
+        except json.JSONDecodeError:
+            metadata = {}
+        if not isinstance(metadata, dict):
+            metadata = {}
+        people = self.artifact_people(artifact_id)
+        return self._delta_hash(
+            {
+                "sha256": row["sha256"],
+                "classification_route": row["proposed_route"],
+                "classification_person_ref": row["person_ref"],
+                "latest_decision": latest_decision,
+                "people": people,
+                "content_analysis": metadata.get("content_analysis") or {},
+            }
+        )
 
     def workflow_for_artifact(self, artifact_id: str) -> Optional[dict[str, Any]]:
         artifact_id = str(artifact_id or "").strip()
@@ -790,7 +882,7 @@ class IngestStore:
             self.request_artifact_recycle(
                 artifact_id,
                 reason="artifact people assignment changed after completed projection",
-                delta_hash=self._delta_hash(normalized),
+                delta_hash=self.artifact_recycle_signature(artifact_id),
             )
         self.queue_projection_job(
             str(job_id),
@@ -1046,7 +1138,7 @@ class IngestStore:
             self.request_artifact_recycle(
                 artifact_id,
                 reason="artifact metadata changed after completed projection",
-                delta_hash=self._delta_hash(metadata or {}),
+                delta_hash=self.artifact_recycle_signature(artifact_id),
             )
         self.queue_projection_job(
             job_id,
@@ -1392,10 +1484,11 @@ class IngestStore:
             c.execute(
                 """
                 INSERT INTO projection_outbox(
-                    job_id,reason,status,attempts,max_attempts,next_attempt_at,
-                    last_error,created_at,updated_at,delivered_at
-                ) VALUES(?,?,'pending',0,?,?,'',?,?,NULL)
+                    job_id,generation,reason,status,attempts,max_attempts,
+                    next_attempt_at,last_error,created_at,updated_at,delivered_at
+                ) VALUES(?,1,?,'pending',0,?,?,'',?,?,NULL)
                 ON CONFLICT(job_id) DO UPDATE SET
+                    generation=projection_outbox.generation+1,
                     reason=excluded.reason,
                     status='pending',
                     attempts=0,
@@ -1421,7 +1514,10 @@ class IngestStore:
         self.event(
             job_id=job_id,
             event_type="MASTER_PROJECTION_QUEUED",
-            detail={"reason": str(reason or "")[:500]},
+            detail={
+                "reason": str(reason or "")[:500],
+                "generation": int(row["generation"] or 1),
+            },
         )
         return dict(row)
 
@@ -1448,6 +1544,7 @@ class IngestStore:
         self,
         job_id: str,
         *,
+        generation: int,
         ok: bool,
         error: str = "",
     ) -> dict[str, Any]:
@@ -1463,6 +1560,13 @@ class IngestStore:
             ).fetchone()
             if row is None:
                 raise KeyError(job_id)
+            current_generation = int(row["generation"] or 1)
+            dispatched_generation = int(generation)
+            if current_generation != dispatched_generation:
+                result = dict(row)
+                result["acknowledgement_ignored"] = True
+                result["ignored_generation"] = dispatched_generation
+                return result
             attempts = int(row["attempts"] or 0) + 1
             max_attempts = max(1, int(row["max_attempts"] or 12))
             if ok:
@@ -1489,7 +1593,7 @@ class IngestStore:
                 UPDATE projection_outbox
                 SET status=?,attempts=?,next_attempt_at=?,last_error=?,
                     delivered_at=?,updated_at=?
-                WHERE job_id=?
+                WHERE job_id=? AND generation=?
                 """,
                 (
                     status,
@@ -1499,6 +1603,7 @@ class IngestStore:
                     delivered_at,
                     now,
                     job_id,
+                    dispatched_generation,
                 ),
             )
             if status == "dead_letter":
@@ -1539,6 +1644,7 @@ class IngestStore:
                 "max_attempts": max_attempts,
                 "error": last_error,
                 "next_attempt_at": next_attempt_at,
+                "generation": dispatched_generation,
             },
         )
         return dict(updated)

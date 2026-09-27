@@ -95,6 +95,48 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertEqual(state["summary"]["active_sources"], 0)
         self.assertEqual(state["summary"]["superseded_sources"], 1)
 
+    def test_extracted_candidate_registration_is_idempotent_and_preserves_review(self):
+        source = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-config",
+            modality="text",
+            content_sha256="c" * 64,
+            metadata={"relative_path": "engine-config.json"},
+        )
+        first = self.store.register_candidate_observation(
+            candidate_key="ingest-content:art-config:" + ("c" * 64),
+            source_id=source["source_id"],
+            feature_type="artifact.content_structure",
+            value={"system_definition_candidate": True},
+            confidence=0.99,
+            derivation_type="extracted",
+            extractor="msc-ingest-content-analysis-v1",
+        )
+        self.assertFalse(first["deduplicated"])
+        self.assertEqual(first["review_state"], "pending")
+
+        approved = self.store.review_observation(
+            first["observation_id"],
+            "approved",
+            "owner-admin",
+            "content structure verified",
+        )
+        self.assertEqual(approved["review_state"], "approved")
+
+        second = self.store.register_candidate_observation(
+            candidate_key="ingest-content:art-config:" + ("c" * 64),
+            source_id=source["source_id"],
+            feature_type="artifact.content_structure",
+            value={"system_definition_candidate": True},
+            confidence=0.99,
+            derivation_type="extracted",
+            extractor="msc-ingest-content-analysis-v1",
+        )
+        self.assertTrue(second["deduplicated"])
+        self.assertEqual(second["observation_id"], first["observation_id"])
+        self.assertEqual(second["review_state"], "approved")
+        self.assertEqual(self.store.state()["summary"]["observations"], 1)
+
     def test_source_registration_is_idempotent_by_kind_and_reference(self):
         first = self.store.register_source(
             source_kind="ingest_artifact",

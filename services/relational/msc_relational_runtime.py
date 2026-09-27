@@ -187,9 +187,16 @@ class StageResult:
 
 
 class RelationalRuntimeController:
-    def __init__(self, store: RelationalCalibrationStore, *, historian: Any | None = None):
+    def __init__(
+        self,
+        store: RelationalCalibrationStore,
+        *,
+        historian: Any | None = None,
+        growth: Any | None = None,
+    ):
         self.store = store
         self.historian = historian
+        self.growth = growth
         self._init_tables()
 
     def _init_tables(self) -> None:
@@ -777,6 +784,13 @@ class RelationalRuntimeController:
             if self.historian is not None
             else None
         )
+        growth_state = (
+            self.growth.state(relation_id, limit=500)
+            if self.growth is not None
+            else None
+        )
+        generated_growth = None
+        selected_growth = None
         analytic_results: list[StageResult] = []
         for ordinal, stage in enumerate(ANALYTIC_STAGES, start=1):
             if stage == "INGEST_NEW_OR_DIRTY_SOURCE":
@@ -835,17 +849,65 @@ class RelationalRuntimeController:
                 status = "PASS"
                 detail = {"feature_count": len(FEATURE_REGISTRY)}
             elif stage == "RUN_SIRIUS_SUSTAINABILITY":
-                status = "PARTIAL"
+                status = "PASS" if growth_state is not None else "PARTIAL"
                 detail = {
                     "relationship_probing_forbidden": True,
                     "independent_actor_benefit_required": True,
+                    "automatic_execution": False,
+                    "growth_summary": (
+                        (growth_state or {}).get("summary")
+                        if growth_state is not None
+                        else None
+                    ),
                 }
             elif stage == "GENERATE_GROWTH_CANDIDATES":
-                status = "PARTIAL"
-                detail = {"reason": "candidate-generation engine integration pending"}
+                if self.growth is None:
+                    status = "PARTIAL"
+                    detail = {"reason": "growth engine unavailable"}
+                else:
+                    generated_growth = self.growth.generate_from_opportunities(
+                        relation_id,
+                        actor="relational-runtime",
+                    )
+                    generated_count = len(generated_growth.get("generated") or [])
+                    skipped_count = len(generated_growth.get("skipped") or [])
+                    status = (
+                        "PASS"
+                        if generated_count and not skipped_count
+                        else "PARTIAL"
+                        if generated_count or skipped_count
+                        else "NO_OP"
+                    )
+                    detail = {
+                        "generated": generated_count,
+                        "skipped": skipped_count,
+                        "invented_scores": False,
+                    }
             elif stage == "SCORE_AND_SELECT_OBJECTIVE":
-                status = "NO_OP"
-                detail = {"reason": "no committed growth candidates"}
+                if self.growth is None:
+                    status = "PARTIAL"
+                    detail = {"reason": "growth engine unavailable"}
+                else:
+                    candidate_ids = [
+                        item["candidate_id"]
+                        for item in (generated_growth or {}).get("generated", [])
+                        if item.get("candidate_id")
+                    ]
+                    selected_growth = self.growth.compete(
+                        relation_id,
+                        candidate_ids=candidate_ids or None,
+                        actor="relational-runtime",
+                    )
+                    status = "PASS" if selected_growth.get("selected") else "NO_OP"
+                    detail = {
+                        "selected_candidate_id": (
+                            (selected_growth.get("selected") or {}).get("candidate_id")
+                        ),
+                        "owner_review_required": bool(
+                            selected_growth.get("owner_review_required")
+                        ),
+                        "automatic_execution": False,
+                    }
             elif stage in {"RENDER_CANONICAL_DASHBOARD", "RENDER_MORNING_OPERATING_BRIEF"}:
                 status = "PASS"
                 detail = {"presentation_only": True}

@@ -11,6 +11,7 @@ from services.learning.msc_learning_store import LearningFabricStore
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
+from services.identity.msc_identity_store import HumanIdentityStore
 
 
 class LearningRuntimeApiTests(unittest.TestCase):
@@ -19,6 +20,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.original_store = server_runtime.LEARNING_STORE
         cls.original_projection_store = server_runtime.INGEST_PROJECTION_STORE
         cls.original_memory_store = server_runtime.cognitive.integrated.MEMORY_STORE
+        cls.original_identity_store = server_runtime.IDENTITY_STORE
         cls.temp = tempfile.TemporaryDirectory()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -39,6 +41,9 @@ class LearningRuntimeApiTests(unittest.TestCase):
             Path(self.temp.name) / f"{self._testMethodName}-memory.sqlite3",
             fabric,
         )
+        server_runtime.IDENTITY_STORE = HumanIdentityStore(
+            Path(self.temp.name) / f"{self._testMethodName}-identity.sqlite3"
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -48,6 +53,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.LEARNING_STORE = cls.original_store
         server_runtime.INGEST_PROJECTION_STORE = cls.original_projection_store
         server_runtime.cognitive.integrated.MEMORY_STORE = cls.original_memory_store
+        server_runtime.IDENTITY_STORE = cls.original_identity_store
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):
@@ -122,7 +128,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 "artifact_type": "engine_configuration",
                 "person_ref": None,
                 "people": [{
-                    "person_ref": "thor",
+                    "person_ref": "person-thor",
                     "relationship_role": "author",
                     "confidence": 1.0,
                     "source": "owner_review",
@@ -160,6 +166,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 },
             }],
         }
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor Example",
+            "self",
+            person_id="person-thor",
+        )
         registered = server_runtime._learning_register_job(job)
         self.assertEqual(registered, 1)
 

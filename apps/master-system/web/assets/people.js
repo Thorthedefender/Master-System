@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={identity:{people:[],summary:{},mentions:[]},mentionInventory:null,routing:{summary:{}},selectedRouting:null,selected:null,access:null};
+  let state={identity:{people:[],summary:{},mentions:[]},mentionInventory:null,routing:{summary:{}},selectedRouting:null,selected:null,access:null,pendingMentionCreate:null};
 
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});
@@ -93,12 +93,36 @@
     const canCorrect=Boolean(access.self_access)||permissions.has('correct')||permissions.has('administer');
     root.innerHTML=rows.length?rows.map(a=>{
       let actions='';
+      let correction='';
       if(a.review_state==='pending'&&canValidate){
-        actions='<div class="actions"><button class="btn" data-review="confirmed" data-id="'+esc(a.assertion_id)+'">Confirm</button><button class="btn" data-review="partial" data-id="'+esc(a.assertion_id)+'">Partially true</button>'+(canCorrect?'<button class="btn" data-review="corrected" data-id="'+esc(a.assertion_id)+'">Correct</button>':'')+'<button class="btn" data-review="outdated" data-id="'+esc(a.assertion_id)+'">Outdated</button><button class="btn" data-review="rejected" data-id="'+esc(a.assertion_id)+'">Reject</button></div>';
+        actions='<div class="actions"><button class="btn" data-review="confirmed" data-id="'+esc(a.assertion_id)+'">Confirm</button><button class="btn" data-review="partial" data-id="'+esc(a.assertion_id)+'">Partially true</button>'+(canCorrect?'<button class="btn" data-open-correction="'+esc(a.assertion_id)+'">Correct</button>':'')+'<button class="btn" data-review="outdated" data-id="'+esc(a.assertion_id)+'">Outdated</button><button class="btn" data-review="rejected" data-id="'+esc(a.assertion_id)+'">Reject</button></div>';
+        if(canCorrect){
+          correction='<div class="field section" data-correction-panel="'+esc(a.assertion_id)+'" hidden><label>Corrected value</label><textarea data-correction-value="'+esc(a.assertion_id)+'" placeholder="What should this say instead?">'+esc(valueText(a.value))+'</textarea><div class="actions"><button class="btn primary" data-save-correction="'+esc(a.assertion_id)+'">Save correction</button><button class="btn" data-cancel-correction="'+esc(a.assertion_id)+'">Cancel</button></div></div>';
+        }
       }
-      return `<div class="assertion ${esc(a.review_state)}"><strong>${esc(a.subject_key)}</strong><span>${esc(valueText(a.value))}</span><small>${esc(a.evidence_class)} · ${esc(a.review_state)} · confidence ${esc(a.confidence)} · source ${esc(a.source_actor)}</small><small>${a.source_ref?'ref '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''}</small>${actions}</div>`;
+      return `<div class="assertion ${esc(a.review_state)}"><strong>${esc(a.subject_key)}</strong><span>${esc(valueText(a.value))}</span><small>${esc(a.evidence_class)} · ${esc(a.review_state)} · confidence ${esc(a.confidence)} · source ${esc(a.source_actor)}</small><small>${a.source_ref?'ref '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''}</small>${actions}${correction}</div>`;
     }).join(''):'<div class="notice">No assertions for this person yet.</div>';
     root.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
+    root.querySelectorAll('[data-open-correction]').forEach(b=>b.onclick=()=>openCorrection(b.dataset.openCorrection));
+    root.querySelectorAll('[data-save-correction]').forEach(b=>b.onclick=()=>saveCorrection(b.dataset.saveCorrection));
+    root.querySelectorAll('[data-cancel-correction]').forEach(b=>b.onclick=()=>closeCorrection(b.dataset.cancelCorrection));
+  }
+
+  function openCorrection(id){
+    const panel=document.querySelector('[data-correction-panel="'+CSS.escape(id)+'"]');
+    if(!panel)return;
+    panel.hidden=false;
+    panel.querySelector('textarea')?.focus();
+  }
+  function closeCorrection(id){
+    const panel=document.querySelector('[data-correction-panel="'+CSS.escape(id)+'"]');
+    if(panel)panel.hidden=true;
+  }
+  async function saveCorrection(id){
+    const input=document.querySelector('[data-correction-value="'+CSS.escape(id)+'"]');
+    const value=String(input?.value||'').trim();
+    if(!value){$('status').textContent='Enter the corrected value first.';return}
+    await review(id,'corrected',{corrected_value:value,note:'Owner correction from People evidence review'});
   }
   function renderRelationships(rows){
     const root=$('relationships');
@@ -279,11 +303,38 @@
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Human Identity unavailable: '+e.message}
   }
   async function createPerson(){
+    const displayName=$('new-name').value.trim();
+    if(!displayName){$('status').textContent='Enter a display name first.';return}
     try{
-      const body={display_name:$('new-name').value,relationship_role:$('new-role').value,authority_mode:$('new-authority').value};
+      const body={
+        display_name:displayName,
+        relationship_role:$('new-role').value,
+        authority_mode:$('new-authority').value
+      };
       if($('new-id').value.trim())body.person_id=$('new-id').value.trim();
-      const d=await req('/api/identity/people',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-      $('new-name').value='';$('new-id').value='';state.selected=d.person.person_id;await refresh();
+      let d;
+      if(state.pendingMentionCreate){
+        body.actor='owner-admin';
+        body.note='Canonical person created from unresolved ingest mention';
+        d=await req(
+          '/api/identity/mentions/'+encodeURIComponent(state.pendingMentionCreate)+'/create',
+          {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}
+        );
+        state.selected=d.person?.person?.person_id||d.mention?.resolved_person_id||null;
+        state.pendingMentionCreate=null;
+      }else{
+        d=await req('/api/identity/people',{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(body)
+        });
+        state.selected=d.person.person_id;
+      }
+      $('new-name').value='';
+      $('new-id').value='';
+      $('create-person').textContent='Create person';
+      await refresh();
+      $('status').textContent='Canonical person saved.';
     }catch(e){$('status').textContent='Create person failed: '+e.message}
   }
   async function addAlias(){
@@ -333,26 +384,16 @@
     }catch(e){$('status').textContent='Exact-group mention resolution failed: '+e.message}
   }
 
-  async function createPersonFromMention(mentionId,rawName){
-    const displayName=window.prompt('Canonical display name for this person',rawName||'');
-    if(displayName===null)return;
-    if(!displayName.trim()){$('status').textContent='A display name is required.';return}
-    try{
-      const result=await req('/api/identity/mentions/'+encodeURIComponent(mentionId)+'/create',{
-        method:'POST',headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({
-          display_name:displayName.trim(),
-          relationship_role:'household_member',
-          authority_mode:'self_controlled',
-          actor:'owner-admin',
-          note:'Canonical person created from unresolved ingest mention'
-        })
-      });
-      const personId=result.person?.person?.person_id||result.mention?.resolved_person_id||null;
-      if(personId)state.selected=personId;
-      await refresh();
-      $('status').textContent='Canonical person created and ingest mention resolved.';
-    }catch(e){$('status').textContent='Create person from mention failed: '+e.message}
+  function createPersonFromMention(mentionId,rawName){
+    state.pendingMentionCreate=mentionId;
+    $('new-name').value=String(rawName||'').trim();
+    $('new-role').value='household_member';
+    $('new-authority').value='self_controlled';
+    $('new-id').value='';
+    $('create-person').textContent='Create person + resolve mention';
+    $('status').textContent='Review the prefilled person details, then create the canonical identity.';
+    $('new-name').closest('.card')?.scrollIntoView({behavior:'smooth',block:'start'});
+    $('new-name').focus();
   }
 
   async function rejectMention(mentionId){
@@ -374,17 +415,23 @@
       $('assert-key').value='';$('assert-value').value='';$('assert-ref').value='';await refresh();
     }catch(e){$('status').textContent='Add assertion failed: '+e.message}
   }
-  async function review(id,action){
+  async function review(id,action,extra={}){
     try{
-      const body={action,reviewer:state.identity.session_actor?.person_id||'local-dev',note:''};
-      if(action==='corrected'){
-        const raw=window.prompt('What should this say instead?');
-        if(raw===null)return;
-        body.corrected_value=raw.trim();
-      }
-      if(action==='partial')body.note=window.prompt('Optional context for what is partially true','')||'';
-      await req('/api/identity/assertions/'+encodeURIComponent(id)+'/review',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+      const body={
+        action,
+        reviewer:state.identity.session_actor?.person_id||'local-dev',
+        note:action==='partial'
+          ? 'Owner marked this evidence partially true'
+          : 'Owner decision from People evidence review',
+        ...extra
+      };
+      await req('/api/identity/assertions/'+encodeURIComponent(id)+'/review',{
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body:JSON.stringify(body)
+      });
       await refresh();
+      $('status').textContent='Evidence review saved.';
     }catch(e){$('status').textContent='Review failed: '+e.message}
   }
   $('refresh').onclick=refresh;$('create-person').onclick=createPerson;$('add-alias').onclick=addAlias;$('add-assertion').onclick=addAssertion;$('add-relationship').onclick=addRelationship;$('routing-more').onclick=loadMoreRouting;$('mentions-more').onclick=loadMoreMentions;refresh();

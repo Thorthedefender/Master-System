@@ -204,6 +204,55 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertEqual(summary["training_candidates"], 1)
         self.assertEqual(summary["training_blocked"], 1)
 
+    def test_observation_inventory_supports_stable_paging(self):
+        source = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-paged",
+            modality="text",
+            content_sha256="e" * 64,
+            metadata={"relative_path": "paged.txt"},
+        )
+        created = []
+        for index in range(5):
+            item = self.store.add_observation(
+                source_id=source["source_id"],
+                feature_type=f"paged.feature.{index}",
+                value={"index": index},
+                confidence=1.0,
+                derivation_type="extracted",
+                extractor="test",
+                review_state="approved",
+            )
+            created.append(item["observation_id"])
+
+        page1 = self.store.list_observations(
+            review_state="approved",
+            source_kind="ingest_artifact",
+            limit=2,
+            offset=0,
+        )
+        page2 = self.store.list_observations(
+            review_state="approved",
+            source_kind="ingest_artifact",
+            limit=2,
+            offset=2,
+        )
+        page3 = self.store.list_observations(
+            review_state="approved",
+            source_kind="ingest_artifact",
+            limit=2,
+            offset=4,
+        )
+        ids = [
+            item["observation_id"]
+            for item in [*page1, *page2, *page3]
+        ]
+        self.assertEqual(len(page1), 2)
+        self.assertEqual(len(page2), 2)
+        self.assertEqual(len(page3), 1)
+        self.assertEqual(set(ids), set(created))
+        self.assertEqual(len(ids), len(set(ids)))
+
     def test_source_registration_is_idempotent_by_kind_and_reference(self):
         first = self.store.register_source(
             source_kind="ingest_artifact",

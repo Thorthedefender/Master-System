@@ -19,6 +19,10 @@ class UploadTooLarge(UploadError):
     pass
 
 
+class UploadStorageInsufficient(UploadError):
+    pass
+
+
 _BATCH_ID_RE = re.compile(r"^fld_[a-f0-9]{32}$")
 _BATCH_META = "batch.json"
 
@@ -259,6 +263,33 @@ def _receive_folder_batch_file(
     }
 
 
+def _folder_finalize_storage_state(
+    runtime: Any,
+    root: Path,
+    *,
+    unpacked_bytes: int,
+    member_count: int,
+) -> dict[str, Any]:
+    """Estimate free space required before duplicating a folder into its ZIP."""
+    unpacked = max(0, int(unpacked_bytes))
+    members = max(0, int(member_count))
+    zip_overhead = max(1024 * 1024, members * 512)
+    archive_estimate = unpacked + zip_overhead
+    margin = float(getattr(runtime, "PREFLIGHT_STORAGE_MARGIN", 1.1))
+    downstream_required = int((archive_estimate + unpacked) * max(1.0, margin))
+    required_free = archive_estimate + downstream_required
+    usage = shutil.disk_usage(root)
+    free = int(usage.free)
+    return {
+        "free_bytes": free,
+        "archive_estimate_bytes": archive_estimate,
+        "downstream_required_bytes": downstream_required,
+        "required_free_bytes": required_free,
+        "sufficient": free >= required_free,
+        "margin": margin,
+    }
+
+
 def _deterministic_folder_archive(
     root: Path,
     *,
@@ -305,7 +336,21 @@ def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
             f"folder batch byte count mismatch: {actual_bytes} of {expected_bytes} bytes received"
         )
 
+    storage = _folder_finalize_storage_state(
+        runtime,
+        root,
+        unpacked_bytes=actual_bytes,
+        member_count=len(files),
+    )
+    if not storage["sufficient"]:
+        raise UploadStorageInsufficient(
+            "insufficient ingest storage to assemble folder archive and preserve "
+            f"staging/source copies: free={storage['free_bytes']} "
+            f"required={storage['required_free_bytes']}"
+        )
+
     metadata["state"] = "FINALIZING"
+    metadata["storage_preflight"] = storage
     _write_batch_meta(root, metadata)
     archive = _deterministic_folder_archive(
         root,
@@ -340,6 +385,7 @@ def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
         "batch_id": batch_id,
         "file_count": len(files),
         "size_bytes": actual_bytes,
+        "storage_preflight": storage,
         "deduplicated": bool(result["deduplicated"]),
         "job": job,
         "authoritative_write_performed": False,

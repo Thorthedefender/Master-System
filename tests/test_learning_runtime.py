@@ -736,6 +736,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
             ],
         }
         original = server_runtime._learning_register_job
+        original_state = server_runtime.INGEST_PROJECTION_STORE.artifact_state
         attempted = []
 
         def fake_register(single_job):
@@ -745,11 +746,20 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 raise ValueError("synthetic projection failure")
             return 1
 
+        def fake_state(artifact_id):
+            return {
+                "core_projection_complete": True,
+                "retired": False,
+                "core_projection_status": {},
+            }
+
         server_runtime._learning_register_job = fake_register
+        server_runtime.INGEST_PROJECTION_STORE.artifact_state = fake_state
         try:
             result = server_runtime._learning_register_job_isolated(job)
         finally:
             server_runtime._learning_register_job = original
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state = original_state
 
         self.assertEqual(
             attempted,
@@ -759,6 +769,51 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(result["registered"], 2)
         self.assertEqual(len(result["errors"]), 1)
         self.assertEqual(result["errors"][0]["artifact_id"], "art-bad")
+
+    def test_isolated_ingest_projection_reports_inner_caught_native_failure(self):
+        job = {
+            "id": "ing-inner-failure",
+            "artifacts": [{
+                "id": "art-inner-failure",
+                "relative_path": "inner.md",
+            }],
+        }
+        original = server_runtime._learning_register_job
+        original_state = server_runtime.INGEST_PROJECTION_STORE.artifact_state
+
+        server_runtime._learning_register_job = lambda _job: 0
+        server_runtime.INGEST_PROJECTION_STORE.artifact_state = lambda _artifact_id: {
+            "core_projection_complete": False,
+            "retired": False,
+            "core_projection_status": {
+                "evidence": {"expected": "stored", "actual": "stored", "ok": True},
+                "learning": {
+                    "expected": "source_registered",
+                    "actual": "source_registered",
+                    "ok": True,
+                },
+                "memory_provenance": {
+                    "expected": "stored",
+                    "actual": "failed",
+                    "ok": False,
+                },
+            },
+        }
+        try:
+            result = server_runtime._learning_register_job_isolated(job)
+        finally:
+            server_runtime._learning_register_job = original
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state = original_state
+
+        self.assertEqual(result["registered"], 0)
+        self.assertEqual(len(result["errors"]), 1)
+        failure = result["errors"][0]
+        self.assertEqual(failure["artifact_id"], "art-inner-failure")
+        self.assertEqual(failure["error"], "native_core_projection_incomplete")
+        self.assertEqual(
+            failure["destinations"]["memory_provenance"]["actual"],
+            "failed",
+        )
 
     def test_rejected_approved_learning_archives_materialized_memory(self):
         source = server_runtime.LEARNING_STORE.register_source(

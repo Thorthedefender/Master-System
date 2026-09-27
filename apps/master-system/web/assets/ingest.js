@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
     mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
-    selectedJob: null, selectedArtifact: null
+    selectedJob: null, selectedArtifact: null, nativeProjection: null
   };
 
   function setStatus(text) { $('status').textContent = text; }
@@ -282,9 +282,12 @@
 
   async function selectArtifact(id) {
     let a = state.selectedJob?.artifacts?.find(x => x.id === id); if (!a) return;
+    state.nativeProjection = null;
     if (state.mode === 'live') {
       try { a = (await request(`${API}/artifacts/${encodeURIComponent(id)}`)).artifact || a; }
       catch (e) { setStatus(`Artifact detail failed: ${e.message}`); }
+      try { state.nativeProjection = await request(`/api/native-ingest/projections?artifact_id=${encodeURIComponent(id)}`); }
+      catch (_) { state.nativeProjection = null; }
     }
     state.selectedArtifact = a; renderJob(); renderArtifact(); renderHandoff(); renderDeliveries();
   }

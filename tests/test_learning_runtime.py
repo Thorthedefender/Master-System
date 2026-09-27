@@ -90,6 +90,29 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
 
+    def test_data_readiness_separates_active_and_superseded_learning_sources(self):
+        server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-retired",
+            modality="image",
+            content_sha256="e" * 64,
+            status="superseded",
+        )
+        server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-active",
+            modality="text",
+            content_sha256="f" * 64,
+            status="registered",
+        )
+        with patch.object(server_runtime, "_json_get", return_value=(503, {})):
+            readiness = server_runtime.data_readiness()
+        learning = readiness["learning"]
+        self.assertEqual(learning["sources_total"], 2)
+        self.assertEqual(learning["sources_active"], 1)
+        self.assertEqual(learning["sources_superseded"], 1)
+        self.assertTrue(learning["retrieval_requires_active_source"])
+
     def test_learning_bootstrap_sync_retries_until_ingest_is_available(self):
         stop = threading.Event()
         with patch.object(

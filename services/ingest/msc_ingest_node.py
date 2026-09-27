@@ -1330,7 +1330,10 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "ok": True,
                     "schema": "MSC-INGEST-WORKFLOW-1.0",
-                    "summary": STORE.workflow_counts(),
+                    "summary": {
+                        **STORE.workflow_counts(),
+                        **STORE.projection_outbox_counts(),
+                    },
                     **inventory,
                 },
             )

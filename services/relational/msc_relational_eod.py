@@ -37,11 +37,13 @@ class RelationalEODCoordinator:
         runtime: Any,
         growth: Any | None = None,
         calibration: Any | None = None,
+        overlay: Any | None = None,
     ):
         self.store = store
         self.runtime = runtime
         self.growth = growth
         self.calibration = calibration
+        self.overlay = overlay
         self._init_tables()
 
     def _init_tables(self) -> None:
@@ -282,8 +284,12 @@ class RelationalEODCoordinator:
             else None
         )
         overlay = dict(live_calibration_overlay or {})
+        if self.overlay is not None:
+            persisted_overlay = self.overlay.state(relation_id, limit=500)
+            overlay.setdefault("persisted_overlay", persisted_overlay)
         overlay.setdefault("promoted_profile", calibration_state)
         overlay["simulation_output_promotes_wall"] = False
+        overlay["operational_wall_equals_calibration_overlay"] = False
 
         primitive_close = self.store.close_eod(
             relation_id=relation_id,

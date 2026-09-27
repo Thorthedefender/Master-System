@@ -63,6 +63,7 @@
       "statuses": [
         "DELIVERED",
         "PARTIAL",
+        "IN_PROGRESS",
         "BLOCKED",
         "APPROVED_NOT_DELIVERED",
         "NO_AUTO_STAGE"
@@ -95,6 +96,8 @@
       "job_level_transport_failure_stops_active_projection_work_only": true,
       "owner_visible_retry": true,
       "projection_ack_requires_native_projection_and_workflow_sync": true,
+      "retry_reopens_failed_work_before_publishing_generation": true,
+      "retry_queue_failure_restores_only_unchanged_reopened_work": true,
       "operator_polling_not_required": true
     },
     "acceptance_api": "/api/native-ingest/acceptance",
@@ -110,6 +113,8 @@
       "bounded_recycle": true,
       "recycle_noop_detection": true,
       "dead_letter_escape": true,
+      "terminal_states_require_explicit_recovery": true,
+      "recycle_projection_published_after_final_recycle_state": true,
       "one_bad_artifact_blocks_only_itself": true,
       "pageable_without_hidden_ui_cap": true
     },

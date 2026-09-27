@@ -170,6 +170,30 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(incomplete["jobs_captured"], 0)
         self.assertEqual(len(incomplete["errors"]), 1)
 
+    def test_unchanged_reanalysis_mutation_does_not_reproject(self):
+        payload = {
+            "artifact": {
+                "id": "artifact-unchanged",
+                "job_id": "job-unchanged",
+                "metadata_changed": False,
+            },
+            "workflow": {
+                "work_state": "completed",
+                "stage": "verified",
+            },
+        }
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            side_effect=AssertionError(
+                "unchanged reanalysis must not fetch or reproject"
+            ),
+        ):
+            self.assertEqual(
+                server_runtime._capture_ingest_artifact_mutation(payload),
+                0,
+            )
+
     def test_dead_letter_ingest_mutations_and_job_capture_do_not_reproject(self):
         payload = {
             "workflow": {

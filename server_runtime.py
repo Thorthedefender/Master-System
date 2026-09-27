@@ -292,6 +292,33 @@ def _json_post(
         return 0, {"ok": False, "error": "unavailable", "detail": str(exc)}
 
 
+def _json_delete(
+    url: str,
+    timeout: float = 4.0,
+) -> tuple[int, dict]:
+    request = urllib.request.Request(
+        url,
+        method="DELETE",
+        headers={
+            "Accept": "application/json",
+            "User-Agent": "MSC-Master/ingest-workflow",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return int(response.status), json.loads(
+                response.read().decode("utf-8") or "{}"
+            )
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8") or "{}")
+        except Exception:
+            body = {"ok": False, "error": "http_error", "status": exc.code}
+        return int(exc.code), body
+    except Exception as exc:
+        return 0, {"ok": False, "error": "unavailable", "detail": str(exc)}
+
+
 def data_readiness() -> dict:
     """Describe whether MSC is empty because data is absent or because a service is broken."""
     master = cognitive.integrated.master
@@ -3360,6 +3387,31 @@ def _system_registry_activation(
         note=note,
     )
     integrations: list[dict] = []
+    adapter_id = _system_adapter_id(str(item.get("system_id") or ""))
+    if not active:
+        status, payload = _json_delete(
+            cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+            + "/api/ingest/adapters/"
+            + urllib.parse.quote(adapter_id, safe=""),
+            timeout=8.0,
+        )
+        integrations.append(
+            {
+                "target": "ingest",
+                "status": (
+                    "disabled"
+                    if status == 200 and isinstance(payload, dict)
+                    and payload.get("ok")
+                    else "not_registered"
+                    if status == 404
+                    else "disable_failed"
+                ),
+                "http_status": status,
+                "error": None
+                if status in {200, 404}
+                else payload,
+            }
+        )
     if active and "cognitive_fabrics" in item.get("activation_targets", []):
         cognitive.integrated.FABRIC_STORE.pulse(
             "system-registry",
@@ -3399,9 +3451,6 @@ def _system_registry_activation(
     if active and "ingest" in item.get("activation_targets", []):
         endpoint = str(item.get("executable_endpoint") or "").strip()
         if endpoint:
-            adapter_id = _system_adapter_id(
-                str(item.get("system_id") or "")
-            )
             system_route = "system/" + adapter_id
             status, payload = _json_post(
                 cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",

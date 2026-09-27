@@ -30,8 +30,18 @@
     return el;
   }
 
-  function currentProject() {
-    return String(projectInput?.value || '').trim();
+  function inferredProject(file, relativePath='') {
+    const explicit = String(projectInput?.value || '').trim();
+    if (explicit) return explicit;
+    const path = String(relativePath || file?.webkitRelativePath || file?.name || '').trim();
+    const parts = path.split('/').filter(Boolean);
+    if (parts.length > 1) return parts[0];
+    const name = String(file?.name || parts[0] || 'Browser Upload');
+    return name.replace(/\.[^.]+$/, '').trim() || 'Browser Upload';
+  }
+
+  function currentProject(fallback='') {
+    return String(projectInput?.value || fallback || '').trim();
   }
 
   function sendUpload(file, relativePath, state, batchId = '') {
@@ -39,7 +49,7 @@
       const xhr = new XMLHttpRequest();
       let url = `/api/ingest/upload?filename=${encodeURIComponent(file.name)}&relative_path=${encodeURIComponent(relativePath)}`;
       if (batchId) url += `&batch_id=${encodeURIComponent(batchId)}`;
-      const sourceProject = currentProject();
+      const sourceProject = inferredProject(file, relativePath);
       if (sourceProject) url += `&source_project=${encodeURIComponent(sourceProject)}`;
       xhr.open('POST', url);
       xhr.setRequestHeader('Content-Type', 'application/octet-stream');
@@ -90,7 +100,7 @@
       root_name: rootName,
       expected_files: queue.length,
       expected_bytes: queue.reduce((total, file) => total + Number(file.size || 0), 0),
-      source_project: currentProject() || null,
+      source_project: currentProject(rootName) || rootName,
     });
   }
 

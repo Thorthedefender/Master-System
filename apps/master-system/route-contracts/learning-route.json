@@ -22,6 +22,8 @@
     "pending_review_pageable": true,
     "training_review_pageable": true,
     "manual_candidate_entry_advanced_only": true,
+    "approved_context_person_selector": "Human Identity display-name selector",
+    "raw_person_id_entry_required_for_normal_use": false,
     "ingest_sync_is_repair_not_normal_workflow": true,
     "system_registry_api": "/api/systems",
     "system_registry_store": "services/system/msc_system_registry.py"

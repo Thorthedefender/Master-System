@@ -943,6 +943,22 @@ class LearningRuntimeApiTests(unittest.TestCase):
             captured["metadata"]["identity_link_status"],
             "needs_identity_review",
         )
+        self.assertEqual(
+            captured["metadata"]["raw_person_mentions"],
+            ["example"],
+        )
+        mention = next(
+            item
+            for item in server_runtime.IDENTITY_STORE.list_mentions(limit=20)
+            if item["source_ref"] == "art-example"
+        )
+        self.assertEqual(mention["raw_text"], "example")
+        self.assertEqual(mention["relationship_role"], "subject")
+        self.assertEqual(mention["status"], "unresolved")
+        self.assertEqual(
+            mention["provenance"]["origin"],
+            "classifier_person_ref",
+        )
 
 
 if __name__ == "__main__":

@@ -202,7 +202,26 @@ def data_readiness() -> dict:
         "identity_people": int((identity_state.get("summary") or {}).get("people") or 0),
         "identity_assertions": int((identity_state.get("summary") or {}).get("assertions") or 0),
         "learning_sources": int((learning_state.get("summary") or {}).get("sources") or 0),
+        "learning_sources_active": int(
+            (learning_state.get("summary") or {}).get(
+                "sources_registered",
+                (learning_state.get("summary") or {}).get("sources") or 0,
+            )
+        ),
+        "learning_sources_superseded": int((learning_state.get("summary") or {}).get("sources_superseded") or 0),
         "learning_observations": int((learning_state.get("summary") or {}).get("observations") or 0),
+        "learning_pending_active": int(
+            (learning_state.get("summary") or {}).get(
+                "pending_active",
+                (learning_state.get("summary") or {}).get("pending") or 0,
+            )
+        ),
+        "learning_approved_active": int(
+            (learning_state.get("summary") or {}).get(
+                "approved_active",
+                (learning_state.get("summary") or {}).get("approved") or 0,
+            )
+        ),
         "medical_events": int((medical_state.get("summary") or {}).get("events") or 0),
         "medical_people": int((medical_state.get("summary") or {}).get("people") or 0),
         "generation_jobs": int((generation_state.get("summary") or {}).get("jobs") or 0),
@@ -219,6 +238,8 @@ def data_readiness() -> dict:
         reasons.append("The authoritative Human Identity store is initialized but has no people yet.")
     if counts["people_known"] == 0:
         reasons.append("The transitional ingest routing inventory has no person references yet.")
+    if counts["learning_sources"] and counts["learning_sources_active"] == 0:
+        reasons.append("Learning provenance exists, but all registered ingest sources are retired/superseded and none are active for retrieval.")
     if (master.ROOT / ".test-runtime3" / "master.db").is_file():
         reasons.append("A repository test-runtime database exists, but production does not auto-import test fixtures.")
     if people_status != 200:
@@ -245,8 +266,13 @@ def data_readiness() -> dict:
         },
         "learning": {
             "schema": learning_state.get("schema"),
-            "sources": counts["learning_sources"],
-            "observations": counts["learning_observations"],
+            "sources_total": counts["learning_sources"],
+            "sources_active": counts["learning_sources_active"],
+            "sources_superseded": counts["learning_sources_superseded"],
+            "observations_total": counts["learning_observations"],
+            "pending_active": counts["learning_pending_active"],
+            "approved_active": counts["learning_approved_active"],
+            "retrieval_requires_active_source": True,
             "automatic_authoritative_promotion": False,
         },
         "medical": {

@@ -1694,6 +1694,112 @@ def _reproject_ingest_artifact(artifact_id: str) -> int:
     return _learning_register_job(projected)
 
 
+def _reproject_ingest_updates(updated: list[dict]) -> dict:
+    """Reproject batch reanalysis results while fetching each source job once."""
+    grouped: dict[str, set[str]] = {}
+    fallback: set[str] = set()
+    refs: set[str] = set()
+    for item in updated:
+        if not isinstance(item, dict):
+            continue
+        artifact_id = str(item.get("artifact_id") or "").strip()
+        if not artifact_id:
+            continue
+        refs.add(artifact_id)
+        job_id = str(item.get("job_id") or "").strip()
+        if job_id:
+            grouped.setdefault(job_id, set()).add(artifact_id)
+        else:
+            fallback.add(artifact_id)
+
+    projected = 0
+    errors: list[dict] = []
+    base = cognitive.integrated.INGEST_UPSTREAM
+    for job_id, artifact_ids in grouped.items():
+        status, detail = _json_get(
+            base + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+            timeout=8.0,
+        )
+        job = detail.get("job") if isinstance(detail, dict) else None
+        if status != 200 or not isinstance(job, dict):
+            errors.append({
+                "job_id": job_id,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "ingest_job_unavailable_for_reprojection",
+                "status": status,
+            })
+            continue
+        selected = [
+            artifact
+            for artifact in (job.get("artifacts") or [])
+            if isinstance(artifact, dict)
+            and str(artifact.get("id") or "").strip() in artifact_ids
+        ]
+        selected_ids = {
+            str(artifact.get("id") or "").strip()
+            for artifact in selected
+        }
+        missing = sorted(artifact_ids - selected_ids)
+        if missing:
+            errors.append({
+                "job_id": job_id,
+                "artifact_ids": missing,
+                "error": "reanalyzed_artifacts_missing_from_job",
+            })
+        if selected:
+            projected_job = dict(job)
+            projected_job["artifacts"] = selected
+            outcome = _learning_register_job_isolated(projected_job)
+            projected += int(outcome.get("registered") or 0)
+            for error in outcome.get("errors") or []:
+                errors.append({"job_id": job_id, **error})
+
+    for artifact_id in sorted(fallback):
+        try:
+            count = _reproject_ingest_artifact(artifact_id)
+            projected += int(count or 0)
+            if not count:
+                errors.append({
+                    "artifact_id": artifact_id,
+                    "error": "artifact_reprojection_unavailable",
+                })
+        except Exception as exc:
+            errors.append({
+                "artifact_id": artifact_id,
+                "error": str(exc),
+            })
+
+    return {
+        "ok": not bool(errors),
+        "attempted": len(refs),
+        "projected": projected,
+        "jobs_fetched": len(grouped),
+        "fallback_artifacts": len(fallback),
+        "errors": errors,
+    }
+
+
+def _reproject_ingest_updates_async(updated: list[dict]) -> None:
+    rows = [dict(item) for item in updated if isinstance(item, dict)]
+    if not rows:
+        return
+
+    def worker() -> None:
+        result = _reproject_ingest_updates(rows)
+        if result.get("errors"):
+            print(
+                "[learning-fabric] batch reanalysis reprojection completed "
+                f"with {len(result['errors'])} error(s)",
+                flush=True,
+            )
+
+    threading.Thread(
+        target=worker,
+        name="msc-ingest-batch-reprojection",
+        daemon=True,
+    ).start()
+
+
 def _reproject_ingest_artifacts_async(artifact_ids: list[str]) -> None:
     refs = sorted({
         str(value or "").strip()
@@ -3889,13 +3995,9 @@ class H(cognitive.H):
                     elif self.command == "POST" and _is_ingest_artifact_mutation_route(route):
                         _capture_ingest_artifact_mutation_async(payload)
                     elif self.command == "POST" and route == "/api/ingest/reanalyze":
-                        artifact_ids = [
-                            str(item.get("artifact_id") or "")
-                            for item in (payload.get("updated") or [])
-                            if isinstance(item, dict)
-                            and str(item.get("artifact_id") or "").strip()
-                        ]
-                        _reproject_ingest_artifacts_async(artifact_ids)
+                        _reproject_ingest_updates_async(
+                            payload.get("updated") or []
+                        )
                     elif self.command == "GET" and _is_scan_task_route(route):
                         _capture_completed_scan_task_async(payload)
             except Exception as exc:

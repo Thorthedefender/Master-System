@@ -12,6 +12,164 @@
   let selected=null;
   let autoTimer=setInterval(()=>refresh({quiet:true}),4000);
 
+  const GRAPH_WIDTH=1400,GRAPH_HEIGHT=800,NODE_WIDTH=168,NODE_HEIGHT=62;
+  const GRAPH_LAYOUT_KEY='msc.fabric.layout.v1';
+  let graphView={x:0,y:0,scale:1};
+  let graphPositions=new Map();
+  let graphPointer=null;
+
+  function loadGraphLayout(){
+    try{
+      const raw=JSON.parse(localStorage.getItem(GRAPH_LAYOUT_KEY)||'{}');
+      graphPositions=new Map(Object.entries(raw).map(([id,p])=>[id,{x:Number(p.x)||0,y:Number(p.y)||0}]));
+    }catch(_){graphPositions=new Map()}
+  }
+  function saveGraphLayout(){
+    try{localStorage.setItem(GRAPH_LAYOUT_KEY,JSON.stringify(Object.fromEntries(graphPositions)))}catch(_){}
+  }
+  function defaultGraphPosition(node,index,nodes){
+    const categories=[...new Set(nodes.map(x=>x.category))];
+    const ci=Math.max(0,categories.indexOf(node.category));
+    const same=nodes.filter(x=>x.category===node.category);
+    const ri=Math.max(0,same.findIndex(x=>x.fabric_id===node.fabric_id));
+    const bandWidth=(GRAPH_WIDTH-120)/Math.max(1,categories.length);
+    const x=60+ci*bandWidth+Math.max(0,(bandWidth-NODE_WIDTH)/2);
+    const gap=Math.max(84,(GRAPH_HEIGHT-110)/Math.max(1,same.length));
+    const y=55+ri*gap;
+    return {x:Math.min(GRAPH_WIDTH-NODE_WIDTH-30,x),y:Math.min(GRAPH_HEIGHT-NODE_HEIGHT-30,y)};
+  }
+  function ensureGraphPositions(nodes){
+    nodes.forEach((node,index)=>{
+      if(!graphPositions.has(node.fabric_id))graphPositions.set(node.fabric_id,defaultGraphPosition(node,index,nodes));
+    });
+  }
+  function applyGraphTransform(){
+    const world=$('graph-world');if(!world)return;
+    world.setAttribute('transform',`translate(${graphView.x} ${graphView.y}) scale(${graphView.scale})`);
+    if($('graph-zoom'))$('graph-zoom').textContent=`${Math.round(graphView.scale*100)}%`;
+  }
+  function svgPoint(event){
+    const svg=$('fabric-graph');
+    if(!svg||!svg.createSVGPoint)return{x:0,y:0};
+    const point=svg.createSVGPoint();point.x=event.clientX;point.y=event.clientY;
+    const matrix=svg.getScreenCTM();if(!matrix)return{x:0,y:0};
+    const p=point.matrixTransform(matrix.inverse());
+    return{x:p.x,y:p.y};
+  }
+  function worldPoint(event){
+    const p=svgPoint(event);
+    return{x:(p.x-graphView.x)/graphView.scale,y:(p.y-graphView.y)/graphView.scale};
+  }
+  function updateGraphGeometry(){
+    const visible=new Set(filteredNodes().map(x=>x.fabric_id));
+    document.querySelectorAll('#graph-nodes [data-fabric]').forEach(group=>{
+      const p=graphPositions.get(group.dataset.fabric);if(!p)return;
+      group.setAttribute('transform',`translate(${p.x} ${p.y})`);
+    });
+    document.querySelectorAll('#graph-edges [data-source][data-target]').forEach(line=>{
+      if(!visible.has(line.dataset.source)||!visible.has(line.dataset.target))return;
+      const a=graphPositions.get(line.dataset.source),b=graphPositions.get(line.dataset.target);
+      if(!a||!b)return;
+      line.setAttribute('x1',a.x+NODE_WIDTH/2);line.setAttribute('y1',a.y+NODE_HEIGHT/2);
+      line.setAttribute('x2',b.x+NODE_WIDTH/2);line.setAttribute('y2',b.y+NODE_HEIGHT/2);
+    });
+  }
+  function renderGraph(){
+    const nodes=filteredNodes();
+    const visible=new Set(nodes.map(x=>x.fabric_id));
+    ensureGraphPositions(state?.nodes||[]);
+    const edges=(state?.edges||[]).filter(edge=>visible.has(edge.source)&&visible.has(edge.target));
+    $('graph-empty')?.classList.toggle('show',nodes.length===0);
+    const edgeRoot=$('graph-edges'),nodeRoot=$('graph-nodes');
+    if(!edgeRoot||!nodeRoot)return;
+    edgeRoot.innerHTML=edges.map(edge=>{
+      const uses=Number(edge.uses||0),weight=Number(edge.weight||0);
+      const a=nodeById(edge.source),b=nodeById(edge.target);
+      const hot=Number(a?.activation||0)>=0.18||Number(b?.activation||0)>=0.18;
+      const width=Math.min(5,1+weight*1.15+Math.log10(uses+1)*.45);
+      return `<line class="fabric-graph-edge${hot?' hot':''}" data-source="${esc(edge.source)}" data-target="${esc(edge.target)}" stroke-width="${width.toFixed(2)}"><title>${esc(edge.source)} → ${esc(edge.target)} · ${esc(edge.kind)} · weight ${weight.toFixed(2)} · ${uses} uses</title></line>`;
+    }).join('');
+    nodeRoot.innerHTML=nodes.map(node=>{
+      const activation=Number(node.activation||0),hot=activation>=0.18?' hot':'',sel=node.fabric_id===selected?' selected':'';
+      return `<g class="fabric-graph-node${hot}${sel}" data-fabric="${esc(node.fabric_id)}" tabindex="0"><rect width="${NODE_WIDTH}" height="${NODE_HEIGHT}" rx="12"></rect><text x="12" y="23">${esc(node.title)}</text><text class="node-sub" x="12" y="42">${esc(node.category)} · ${esc(node.fabric_id)}</text><text class="node-activation" x="${NODE_WIDTH-12}" y="54" text-anchor="end">${pct(activation)}</text></g>`;
+    }).join('');
+    updateGraphGeometry();
+    applyGraphTransform();
+    nodeRoot.querySelectorAll('[data-fabric]').forEach(group=>{
+      group.onpointerdown=e=>{
+        e.stopPropagation();
+        const id=group.dataset.fabric,p=worldPoint(e),pos=graphPositions.get(id)||{x:0,y:0};
+        graphPointer={mode:'node',id,pointerId:e.pointerId,offsetX:p.x-pos.x,offsetY:p.y-pos.y,startX:p.x,startY:p.y,moved:false};
+        group.classList.add('dragging');
+        group.setPointerCapture?.(e.pointerId);
+      };
+      group.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openDrawer(group.dataset.fabric)}};
+    });
+  }
+  function fitGraph(){
+    const nodes=filteredNodes();if(!nodes.length)return;
+    ensureGraphPositions(state?.nodes||[]);
+    const points=nodes.map(n=>graphPositions.get(n.fabric_id)).filter(Boolean);
+    const minX=Math.min(...points.map(p=>p.x)),minY=Math.min(...points.map(p=>p.y));
+    const maxX=Math.max(...points.map(p=>p.x+NODE_WIDTH)),maxY=Math.max(...points.map(p=>p.y+NODE_HEIGHT));
+    const width=Math.max(1,maxX-minX),height=Math.max(1,maxY-minY),pad=70;
+    const scale=Math.min(1.6,(GRAPH_WIDTH-pad*2)/width,(GRAPH_HEIGHT-pad*2)/height);
+    graphView.scale=Math.max(.28,scale);
+    graphView.x=(GRAPH_WIDTH-width*graphView.scale)/2-minX*graphView.scale;
+    graphView.y=(GRAPH_HEIGHT-height*graphView.scale)/2-minY*graphView.scale;
+    applyGraphTransform();
+  }
+  function resetGraphLayout(){
+    graphPositions.clear();graphView={x:0,y:0,scale:1};ensureGraphPositions(state?.nodes||[]);saveGraphLayout();renderGraph();fitGraph();
+  }
+  function centerSelected(){
+    if(!selected)return;
+    const p=graphPositions.get(selected);if(!p)return;
+    graphView.x=GRAPH_WIDTH/2-(p.x+NODE_WIDTH/2)*graphView.scale;
+    graphView.y=GRAPH_HEIGHT/2-(p.y+NODE_HEIGHT/2)*graphView.scale;
+    applyGraphTransform();
+  }
+  function initGraphInteractions(){
+    loadGraphLayout();
+    const svg=$('fabric-graph');if(!svg)return;
+    svg.onpointerdown=e=>{
+      if(e.target.closest?.('.fabric-graph-node'))return;
+      const p=svgPoint(e);
+      graphPointer={mode:'pan',pointerId:e.pointerId,startX:p.x,startY:p.y,viewX:graphView.x,viewY:graphView.y};
+      svg.setPointerCapture?.(e.pointerId);
+    };
+    svg.onpointermove=e=>{
+      if(!graphPointer||graphPointer.pointerId!==e.pointerId)return;
+      if(graphPointer.mode==='node'){
+        const p=worldPoint(e);
+        const next={x:p.x-graphPointer.offsetX,y:p.y-graphPointer.offsetY};
+        graphPointer.moved=graphPointer.moved||Math.hypot(p.x-graphPointer.startX,p.y-graphPointer.startY)>3;
+        graphPositions.set(graphPointer.id,next);updateGraphGeometry();
+      }else{
+        const p=svgPoint(e);
+        graphView.x=graphPointer.viewX+(p.x-graphPointer.startX);
+        graphView.y=graphPointer.viewY+(p.y-graphPointer.startY);
+        applyGraphTransform();
+      }
+    };
+    const finish=e=>{
+      if(!graphPointer||graphPointer.pointerId!==e.pointerId)return;
+      const pointer=graphPointer;graphPointer=null;
+      if(pointer.mode==='node'){
+        document.querySelector(`#graph-nodes [data-fabric="${CSS.escape(pointer.id)}"]`)?.classList.remove('dragging');
+        saveGraphLayout();
+        if(!pointer.moved)openDrawer(pointer.id);
+      }
+    };
+    svg.onpointerup=finish;svg.onpointercancel=finish;
+    svg.onwheel=e=>{
+      e.preventDefault();
+      const p=svgPoint(e),before={x:(p.x-graphView.x)/graphView.scale,y:(p.y-graphView.y)/graphView.scale};
+      const factor=e.deltaY<0?1.12:.89,newScale=Math.max(.24,Math.min(2.5,graphView.scale*factor));
+      graphView.x=p.x-before.x*newScale;graphView.y=p.y-before.y*newScale;graphView.scale=newScale;applyGraphTransform();
+    };
+  }
+
   function setMessage(text,tone='') { const el=$('message'); el.textContent=text; el.className=`notice ${tone}`.trim(); }
   function setStatus(text,tone='good') { const el=$('fabric-status'); el.textContent=text; el.className=`pill ${tone}`; }
   function metric(id,value,tone='') { const el=$(id); el.textContent=value; el.className=`value ${tone}`.trim(); }
@@ -66,7 +224,7 @@
   }
 
   function render(){
-    renderMetrics(); renderNodes(); renderConnections(); renderEvents();
+    renderMetrics(); renderNodes(); renderGraph(); renderConnections(); renderEvents();
     $('last-refresh').textContent=new Date().toLocaleTimeString();
     if(selected) openDrawer(selected,false);
   }
@@ -95,9 +253,10 @@
       return `<div class="connection"><strong>${outgoing?'→':'←'} ${esc(outgoing?edge.target:edge.source)}</strong><span>${esc(edge.kind)} · ${esc(edge.uses)} uses</span><b>${Number(edge.weight).toFixed(2)}</b></div>`;
     }).join(''):'<div class="notice">No connected pathways.</div>';
     $('pulse-target').innerHTML=(state.nodes||[]).filter(x=>x.fabric_id!==id).map(x=>`<option value="${esc(x.fabric_id)}">${esc(x.title)}</option>`).join('');
+    renderGraph();
     if(show){$('drawer').classList.add('open');$('drawer-backdrop').classList.add('open');$('drawer').setAttribute('aria-hidden','false');}
   }
-  function closeDrawer(){selected=null;$('drawer').classList.remove('open');$('drawer-backdrop').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');}
+  function closeDrawer(){selected=null;$('drawer').classList.remove('open');$('drawer-backdrop').classList.remove('open');$('drawer').setAttribute('aria-hidden','true');renderGraph();}
 
   async function learn(){
     const subject=$('learn-subject').value.trim(),content=$('learn-content').value.trim(),tags=$('learn-tags').value.split(',').map(x=>x.trim()).filter(Boolean),importance=Number($('learn-importance').value);
@@ -134,10 +293,12 @@
     try{await post('/api/fabric/reset-activation',{});await refresh({quiet:true});setMessage('Activation cleared. Durable memories and learned edge weights were preserved.','good');}catch(error){setMessage(`Reset failed: ${error.message}`,'bad');}
   }
 
-  document.querySelectorAll('#categories button').forEach(button=>button.onclick=()=>{document.querySelectorAll('#categories button').forEach(x=>x.classList.remove('active'));button.classList.add('active');category=button.dataset.category;renderNodes();});
-  $('search').oninput=e=>{search=e.target.value;renderNodes();};
+  document.querySelectorAll('#categories button').forEach(button=>button.onclick=()=>{document.querySelectorAll('#categories button').forEach(x=>x.classList.remove('active'));button.classList.add('active');category=button.dataset.category;renderNodes();renderGraph();fitGraph();});
+  $('search').oninput=e=>{search=e.target.value;renderNodes();renderGraph();};
   $('refresh').onclick=()=>refresh(); $('learn-submit').onclick=learn; $('reason-submit').onclick=reason; $('pulse-submit').onclick=pulse; $('reset').onclick=resetActivation;
+  $('graph-fit').onclick=fitGraph;$('graph-reset').onclick=resetGraphLayout;$('graph-center-selected').onclick=centerSelected;
   $('drawer-close').onclick=closeDrawer; $('drawer-backdrop').onclick=closeDrawer; document.addEventListener('keydown',e=>{if(e.key==='Escape')closeDrawer();});
   $('auto').onclick=()=>{if(autoTimer){clearInterval(autoTimer);autoTimer=null;$('auto').textContent='Auto: off';}else{autoTimer=setInterval(()=>refresh({quiet:true}),4000);$('auto').textContent='Auto: on';}};
-  refresh();
+  initGraphInteractions();
+  refresh().then(()=>{ensureGraphPositions(state?.nodes||[]);renderGraph();fitGraph();});
 })();

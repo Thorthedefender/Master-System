@@ -111,7 +111,7 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                         "person_ref": "alice",
                         "confidence": 0.99,
                         "proposed_route": "growth/alice",
-                        "disposition": "REVIEW_REQUIRED",
+                        "disposition": "AUTO_STAGE",
                         "status": "STAGED",
                         "staged_path": str(staged),
                         "reason": "adapter retry regression",
@@ -120,14 +120,14 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                     runtime.STORE.finish_job(
                         "adapter-retry-job",
                         status="STAGED",
-                        disposition="REVIEW_REQUIRED",
+                        disposition="AUTO_STAGE",
                         summary={"authoritative_write_performed": False},
                     )
-                    api.REVIEW.decide(
-                        "adapter-retry-artifact",
-                        action="approve",
-                        actor="owner-test",
+                    blocked = api.auto_resolve_job(
+                        runtime.STORE,
+                        "adapter-retry-job",
                     )
+                    assert blocked["handoff"]["status"] == "BLOCKED", blocked
                     api.DELIVERY.transport = lambda *_args: {
                         "ok": True,
                         "receipt_id": "adapter-retry-receipt",
@@ -168,6 +168,17 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                         x for x in attempts if x["status"] == "DELIVERED"
                     )
                     assert delivered["adapter_id"] == "growth-specialist", delivered
+
+                    while time.time() < deadline:
+                        handoff = (
+                            runtime.STORE.get_job("adapter-retry-job") or {}
+                        ).get("summary", {}).get("handoff", {})
+                        if handoff.get("status") == "DELIVERED":
+                            break
+                        time.sleep(0.02)
+                    assert handoff["status"] == "DELIVERED", handoff
+                    assert handoff["delivered_count"] == 1, handoff
+                    assert handoff["blocked_count"] == 0, handoff
 
                     raw2 = b'{"growth": true, "person": "alice", "new": true}'
                     staged2 = runtime.STAGE_DIR / "adapter-ready-growth.json"

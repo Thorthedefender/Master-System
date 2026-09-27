@@ -41,7 +41,14 @@ def table_exists(c: sqlite3.Connection, table: str) -> bool:
 
 
 def learning_ingest_counts(db_path: Path) -> dict[str, int]:
-    counts = {"sources": 0, "source_people": 0, "observations": 0, "reviews": 0}
+    counts = {
+        "sources": 0,
+        "source_people": 0,
+        "observations": 0,
+        "reviews": 0,
+        "training_candidates": 0,
+        "training_reviews": 0,
+    }
     if not db_path.is_file():
         return counts
     c = sqlite3.connect(db_path)
@@ -85,6 +92,40 @@ def learning_ingest_counts(db_path: Path) -> dict[str, int]:
                 c.execute(
                     """
                     SELECT COUNT(*) FROM observation_reviews
+                    WHERE observation_id IN (
+                        SELECT observation_id FROM observations
+                        WHERE source_id IN (
+                            SELECT source_id FROM sources
+                            WHERE source_kind='ingest_artifact'
+                        )
+                    )
+                    """
+                ).fetchone()[0]
+            )
+        if table_exists(c, "training_candidates") and table_exists(c, "observations"):
+            counts["training_candidates"] = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM training_candidates
+                    WHERE observation_id IN (
+                        SELECT observation_id FROM observations
+                        WHERE source_id IN (
+                            SELECT source_id FROM sources
+                            WHERE source_kind='ingest_artifact'
+                        )
+                    )
+                    """
+                ).fetchone()[0]
+            )
+        if (
+            table_exists(c, "training_candidate_reviews")
+            and table_exists(c, "training_candidates")
+            and table_exists(c, "observations")
+        ):
+            counts["training_reviews"] = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM training_candidate_reviews
                     WHERE observation_id IN (
                         SELECT observation_id FROM observations
                         WHERE source_id IN (
@@ -335,7 +376,14 @@ def apply_reset(plan: dict[str, Any]) -> dict[str, Any]:
 
     learning_db = Path(plan["learning"]["database"])
     learning_backup = None
-    purged = {"sources": 0, "source_people": 0, "observations": 0, "reviews": 0}
+    purged = {
+        "sources": 0,
+        "source_people": 0,
+        "observations": 0,
+        "reviews": 0,
+        "training_candidates": 0,
+        "training_reviews": 0,
+    }
     if learning_db.is_file():
         learning_backup = quarantine / "learning-fabric.pre-reset.sqlite3"
         backup_sqlite(learning_db, learning_backup)

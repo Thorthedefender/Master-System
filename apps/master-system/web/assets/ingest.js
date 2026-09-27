@@ -1115,9 +1115,10 @@
     try{
       const result=await post(API+'/reanalyze',{job_id:jobId,limit:0});
       const updated=Number(result.updated_count||0);
+      const unchanged=Number(result.unchanged_count||0);
       const errors=(result.errors||[]).length;
       const candidates=(result.updated||[]).filter(x=>x.review_candidate_text_extracted).length;
-      setStatus('Staged reanalysis complete · '+updated+' updated · '+candidates+' document candidate(s) extracted · '+errors+' error(s). Reprojecting updated artifacts into native fabrics…');
+      setStatus('Staged reanalysis complete · '+updated+' changed · '+unchanged+' unchanged · '+candidates+' new/changed document candidate(s) · '+errors+' error(s). Only changed artifacts are reprojected.');
       await new Promise(resolve=>setTimeout(resolve,350));
       await refresh();
     }catch(e){

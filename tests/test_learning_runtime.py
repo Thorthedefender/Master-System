@@ -843,6 +843,54 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(source["status"], "rejected")
 
+    def test_learning_sync_ingest_pages_every_job_when_unbounded(self):
+        original_get = server_runtime._json_get
+        original_project = server_runtime._learning_register_job_isolated
+        projected = []
+
+        def fake_get(url, timeout=4.0):
+            if "/api/ingest/jobs?" in url:
+                if "offset=0" in url:
+                    return 200, {
+                        "ok": True,
+                        "total": 2,
+                        "jobs": [{"id": "ing-page-a"}],
+                        "next_offset": 1,
+                        "complete": False,
+                    }
+                if "offset=1" in url:
+                    return 200, {
+                        "ok": True,
+                        "total": 2,
+                        "jobs": [{"id": "ing-page-b"}],
+                        "next_offset": None,
+                        "complete": True,
+                    }
+            if "/api/ingest/jobs/ing-page-a" in url:
+                return 200, {"ok": True, "job": {"id": "ing-page-a", "artifacts": []}}
+            if "/api/ingest/jobs/ing-page-b" in url:
+                return 200, {"ok": True, "job": {"id": "ing-page-b", "artifacts": []}}
+            return 404, {"ok": False}
+
+        def fake_project(job):
+            projected.append(job["id"])
+            return {"attempted": 0, "registered": 0, "errors": []}
+
+        server_runtime._json_get = fake_get
+        server_runtime._learning_register_job_isolated = fake_project
+        try:
+            result = server_runtime.learning_sync_ingest(limit=0)
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._learning_register_job_isolated = original_project
+
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["inventory_complete"])
+        self.assertEqual(result["jobs_seen"], 2)
+        self.assertEqual(result["jobs_available"], 2)
+        self.assertEqual(result["jobs_inspected"], 2)
+        self.assertEqual(projected, ["ing-page-a", "ing-page-b"])
+
     def test_learning_sync_ingest_reports_partial_projection_failure(self):
         original_get = server_runtime._json_get
         original_project = server_runtime._learning_register_job_isolated

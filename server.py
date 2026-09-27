@@ -449,6 +449,100 @@ def api(method,path,body):
         if method=='POST':
             if body.get('action') not in {'approve','reject','defer'}: return 400,{'error':'action must be approve, reject, or defer'}
             i=str(uuid.uuid4()); write('INSERT INTO decisions VALUES (?,?,?,?,?)',(i,now(),body['action'],str(body.get('target',''))[:240],str(body.get('note',''))[:2000])); return 201,{'ok':True,'item':one('SELECT * FROM decisions WHERE id=?',(i,))}
+    proposal_decision=re.match(r'^/api/master/proposals/([^/]+)/decision        if method=='POST':
+            title=str(body.get('title','')).strip(); summary=str(body.get('summary','')).strip()
+            if not title or not summary:return 400,{'error':'title and summary are required'}
+            i=str(uuid.uuid4()); write('INSERT INTO proposals VALUES (?,?,?,?,?,?,?)',(i,now(),title[:200],summary[:5000],'draft',str(body.get('risk','unknown'))[:40],str(body.get('target',''))[:240])); return 201,{'ok':True,'item':one('SELECT * FROM proposals WHERE id=?',(i,))}
+    if path=='/api/master/tasks':
+        if method=='GET': return 200,{'items':q('SELECT * FROM tasks ORDER BY created_at DESC')}
+        title=str(body.get('title','')).strip()
+        if not title:return 400,{'error':'title required'}
+        i=str(uuid.uuid4()); write('INSERT INTO tasks VALUES (?,?,?,?,?,?,?)',(i,now(),title[:240],str(body.get('area','general'))[:80],str(body.get('status','todo'))[:40],str(body.get('priority','normal'))[:30],str(body.get('source','manual'))[:80])); return 201,{'ok':True,'item':one('SELECT * FROM tasks WHERE id=?',(i,))}
+    if path=='/api/master/notes':
+        if method=='GET': return 200,{'items':q('SELECT * FROM notes ORDER BY created_at DESC')}
+        if not body.get('title') or not body.get('body'):return 400,{'error':'title and body required'}
+        i=str(uuid.uuid4()); write('INSERT INTO notes VALUES (?,?,?,?,?)',(i,now(),str(body.get('area','general'))[:80],str(body['title'])[:200],str(body['body'])[:10000])); return 201,{'ok':True,'item':one('SELECT * FROM notes WHERE id=?',(i,))}
+    if path=='/api/master/runs':
+        if method=='GET': return 200,{'items':q('SELECT * FROM runs ORDER BY created_at DESC')}
+        return 403,{'ok':False,'error':'execution is disabled; use proposals and owner decisions'}
+    if path=='/api/master/settings':
+        if method=='GET': return 200,{'items':q('SELECT * FROM settings ORDER BY key')}
+        for k,v in (body or {}).items(): write('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',(str(k),json.dumps(v)))
+        return 200,{'ok':True}
+    if path=='/api/master/backup':
+        if method!='POST': return 405,{'error':'POST required'}
+        backup_dir=STATE_DIR/'backups'; backup_dir.mkdir(exist_ok=True); stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S'); dest=backup_dir/f'master-state-{stamp}.db'; shutil.copy2(DB,dest)
+        return 201,{'ok':True,'backup':str(dest.relative_to(STATE_DIR)).replace('\\','/'),'size':dest.stat().st_size}
+    if path=='/api/master/files':
+        qs=parse_qs(urlparse(path+'?').query)
+    m=re.match(r'^/api/master/file\?path=(.*)$',path)
+    return 404,{'ok':False,'error':'not found'}
+
+# Backward-compatible API helper used by the repository smoke tests.
+def api_payload(path, method, body=None):
+    return api(method, path, body or {})
+
+HTML='''<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Master System</title><link rel="stylesheet" href="/assets/master.css"></head><body><div id="app"></div><script src="/assets/master.js"></script></body></html>'''
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self,fmt,*args): print('[master]',fmt%args)
+    def json(self,status,obj):
+        raw=json.dumps(obj,indent=2,default=str).encode(); self.send_response(status); self.send_header('Content-Type','application/json'); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def page(self):
+        raw=HTML.encode(); self.send_response(200); self.send_header('Content-Type','text/html; charset=utf-8'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw)
+    def do_GET(self):
+        u=urlparse(self.path)
+        if u.path.startswith('/api/'):
+            status,p=api('GET',u.path,{}); return self.json(status,p)
+        if u.path.startswith('/assets/'):
+            # Serve only the known Master web asset directory. Do not resolve the
+            # request against a relative string because Docker/runtime cwd changes
+            # can make an otherwise valid asset appear to be missing.
+            rel = u.path[len('/assets/'):].lstrip('/')
+            p = (ASSETS / rel).resolve()
+            if ASSETS.resolve() in p.parents and p.is_file():
+                raw=p.read_bytes()
+                types={'.css':'text/css; charset=utf-8','.js':'application/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.ico':'image/x-icon','.svg':'image/svg+xml'}
+                ct=types.get(p.suffix.lower(),'application/octet-stream')
+                self.send_response(200); self.send_header('Content-Type',ct); self.send_header('Cache-Control','no-store'); self.send_header('Content-Length',str(len(raw))); self.end_headers(); self.wfile.write(raw); return
+            self.send_error(404)
+            return
+        if u.path=='/' or u.path.startswith('/master'): return self.page()
+        self.send_error(404)
+    def do_POST(self):
+        u=urlparse(self.path); n=int(self.headers.get('Content-Length','0'))
+        if n>MAX_BODY:return self.json(413,{'error':'payload too large'})
+        try: body=json.loads(self.rfile.read(n) or b'{}')
+        except Exception:return self.json(400,{'error':'invalid JSON'})
+        status,p=api('POST',u.path,body); self.json(status,p)
+
+if __name__=='__main__':
+    host=os.environ.get('MASTER_HOST','0.0.0.0'); port=int(os.environ.get('MASTER_PORT','8000')); print(f'Master System: http://{host}:{port}/master'); ThreadingHTTPServer((host,port),H).serve_forever()
+,path)
+    if proposal_decision:
+        if method!='POST': return 405,{'error':'POST required'}
+        proposal_id=proposal_decision.group(1)
+        proposal=one('SELECT * FROM proposals WHERE id=?',(proposal_id,))
+        if not proposal:return 404,{'error':'proposal not found'}
+        action=str(body.get('action','')).strip().lower()
+        if action not in {'approve','reject','defer'}:
+            return 400,{'error':'action must be approve, reject, or defer'}
+        if proposal.get('status') in {'rejected','completed'}:
+            return 409,{'error':f"proposal is terminal: {proposal.get('status')}"}
+        status={'approve':'approved','reject':'rejected','defer':'deferred'}[action]
+        write('UPDATE proposals SET status=? WHERE id=?',(status,proposal_id))
+        decision_id=str(uuid.uuid4())
+        note=str(body.get('note',''))[:2000]
+        write(
+            'INSERT INTO decisions VALUES (?,?,?,?,?)',
+            (decision_id,now(),action,f"proposal:{proposal_id}",note)
+        )
+        return 200,{
+            'ok':True,
+            'item':one('SELECT * FROM proposals WHERE id=?',(proposal_id,)),
+            'decision':one('SELECT * FROM decisions WHERE id=?',(decision_id,)),
+            'execution_performed':False
+        }
     if path=='/api/master/proposals':
         if method=='GET': return 200,{'items':q('SELECT * FROM proposals ORDER BY created_at DESC')}
         if method=='POST':

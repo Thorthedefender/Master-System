@@ -498,6 +498,46 @@ def learning_sync_ingest(limit: int = 200) -> dict:
     }
 
 
+def _learning_bootstrap_sync(
+    stop: threading.Event,
+    *,
+    attempts: int | None = None,
+    delay_seconds: float | None = None,
+) -> dict:
+    """Reconcile existing ingest provenance into Learning once services are available."""
+    enabled = os.environ.get("MSC_LEARNING_BOOTSTRAP_SYNC", "true").strip().lower() in {"1", "true", "yes", "on"}
+    if not enabled:
+        return {"ok": True, "skipped": True, "reason": "disabled"}
+    attempts = max(1, int(attempts if attempts is not None else os.environ.get("MSC_LEARNING_BOOTSTRAP_SYNC_ATTEMPTS", "12")))
+    delay_seconds = max(
+        0.01,
+        float(delay_seconds if delay_seconds is not None else os.environ.get("MSC_LEARNING_BOOTSTRAP_SYNC_DELAY_SECONDS", "2")),
+    )
+    last: dict = {"ok": False, "error": "not_started"}
+    for attempt in range(1, attempts + 1):
+        if stop.is_set():
+            return {"ok": False, "stopped": True, "attempt": attempt - 1, "last": last}
+        try:
+            last = learning_sync_ingest(limit=500)
+        except Exception as exc:
+            last = {"ok": False, "error": "bootstrap_sync_exception", "detail": str(exc)}
+        if last.get("ok"):
+            print(
+                "[learning-fabric] startup ingest provenance reconciliation complete "
+                f"after {attempt} attempt(s): {last.get('sources_registered', 0)} source registration(s)",
+                flush=True,
+            )
+            return {**last, "attempt": attempt}
+        if attempt < attempts and stop.wait(delay_seconds):
+            return {"ok": False, "stopped": True, "attempt": attempt, "last": last}
+    print(
+        "[learning-fabric] startup ingest provenance reconciliation did not complete: "
+        + str(last.get("error") or last),
+        flush=True,
+    )
+    return {**last, "attempt": attempts}
+
+
 def notification_router() -> NotificationRouter:
     global _NOTIFICATION_ROUTER
     if _NOTIFICATION_ROUTER is None:
@@ -1447,6 +1487,13 @@ if __name__ == "__main__":
     stop = threading.Event()
     monitor = threading.Thread(target=_host_notification_monitor, args=(stop,), name="msc-host-notification-monitor", daemon=True)
     monitor.start()
+    learning_reconcile = threading.Thread(
+        target=_learning_bootstrap_sync,
+        args=(stop,),
+        name="msc-learning-bootstrap-sync",
+        daemon=True,
+    )
+    learning_reconcile.start()
     try:
         ThreadingHTTPServer((host, port), H).serve_forever()
     finally:

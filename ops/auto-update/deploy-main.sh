@@ -372,8 +372,10 @@ prebuild_target(){
 echo "Prebuilding approved target before touching the live deployment checkout..."
 if ! prebuild_target; then
   PREBUILD_DETAIL="approved target failed during ${PREBUILD_FAILURE_PHASE:-prebuild}; live checkout and running containers were not changed"
-  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "PREBUILD_FAILED" "${PREBUILD_FAILURE_PHASE:-prebuild}" "$PREBUILD_DETAIL"
+  printf '%s\n' "$TARGET" >"$FAILED_TARGET_FILE"
+  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "PREBUILD_FAILED" "${PREBUILD_FAILURE_PHASE:-prebuild}" "$PREBUILD_DETAIL" "$TARGET" "$PREVIOUS_SHA"
   echo "Deployment refused: $PREBUILD_DETAIL." >&2
+  echo "Target $TARGET is quarantined from automatic retry until deploy-approved changes or an explicit retry is requested." >&2
   echo "Prebuild log: $PREBUILD_LOG" >&2
   tail -n 80 "$PREBUILD_LOG" >&2 || true
   exit 1

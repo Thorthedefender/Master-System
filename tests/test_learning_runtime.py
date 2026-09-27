@@ -422,6 +422,16 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
 
     def test_post_approval_people_edit_refreshes_learning_memory_and_identity_projection(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor",
+            "household_member",
+            person_id="thor",
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Els",
+            "household_member",
+            person_id="els",
+        )
         base_job = {
             "id": "ing-people-refresh",
             "source_name": "conversation.png",
@@ -769,6 +779,26 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
 
     def test_folder_batch_finalize_capture_registers_learning_provenance(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor Example",
+            "household_member",
+            person_id="person-thor",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-thor",
+            "Thor",
+            source="owner_declared",
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Els Example",
+            "household_member",
+            person_id="person-els",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-els",
+            "Els",
+            source="owner_declared",
+        )
         prior = server_runtime.LEARNING_STORE.register_source(
             source_kind="ingest_artifact",
             source_ref="art-old-screenshot",
@@ -841,8 +871,18 @@ class LearningRuntimeApiTests(unittest.TestCase):
             if item["source_ref"] == "art-folder-screenshot"
         )
         self.assertEqual(captured["modality"], "image")
-        self.assertEqual(set(captured["related_person_ids"]), {"Thor", "Els"})
-        self.assertEqual(captured["metadata"]["identity_link_status"], "multi_person")
+        self.assertEqual(
+            set(captured["related_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+        self.assertEqual(
+            captured["metadata"]["identity_link_status"],
+            "multi_person_resolved",
+        )
+        self.assertEqual(
+            set(captured["metadata"]["raw_related_person_refs"]),
+            {"Thor", "Els"},
+        )
         self.assertTrue(captured["metadata"]["package"]["trusted_package_manifest"])
 
         old_source = next(
@@ -899,7 +939,10 @@ class LearningRuntimeApiTests(unittest.TestCase):
         captured = next(x for x in state["sources"] if x["source_ref"] == "art-example")
         self.assertEqual(captured["modality"], "audio")
         self.assertEqual(captured["metadata"]["model_required"], True)
-        self.assertEqual(captured["metadata"]["identity_link_status"], "unverified")
+        self.assertEqual(
+            captured["metadata"]["identity_link_status"],
+            "needs_identity_review",
+        )
 
 
 if __name__ == "__main__":

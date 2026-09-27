@@ -37,6 +37,7 @@ from services.relational.msc_relational_runtime import RelationalRuntimeControll
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
+from services.relational.msc_relational_eod import RelationalEODCoordinator
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -125,6 +126,12 @@ RELATIONAL_RUNTIME = RelationalRuntimeController(
     growth=RELATIONAL_GROWTH,
 )
 RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
+RELATIONAL_EOD = RelationalEODCoordinator(
+    RELATIONAL_STORE,
+    runtime=RELATIONAL_RUNTIME,
+    growth=RELATIONAL_GROWTH,
+    calibration=RELATIONAL_CALIBRATION,
+)
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -2905,13 +2912,21 @@ class H(cognitive.H):
                 return self.json(201, {"ok": True, "exposure": item})
 
             if route == "/api/relational/eod":
-                item = RELATIONAL_STORE.close_eod(
+                item = RELATIONAL_EOD.close_day(
                     relation_id=body.get("relation_id"),
                     close_date=body.get("close_date"),
                     snapshot_id=body.get("snapshot_id"),
                     source_horizon=body.get("source_horizon"),
                     summary=body.get("summary") or "",
-                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    weekly_goal_state=body.get("weekly_goal_state") if isinstance(body.get("weekly_goal_state"), dict) else {},
+                    feature_outputs=body.get("feature_outputs") if isinstance(body.get("feature_outputs"), dict) else {},
+                    dc_obs10=body.get("dc_obs10"),
+                    live_calibration_overlay=body.get("live_calibration_overlay") if isinstance(body.get("live_calibration_overlay"), dict) else {},
+                    floor_ratchet_decisions=body.get("floor_ratchet_decisions") if isinstance(body.get("floor_ratchet_decisions"), list) else [],
+                    frontier_updates=body.get("frontier_updates") if isinstance(body.get("frontier_updates"), list) else [],
+                    calibration_candidates=body.get("calibration_candidates") if isinstance(body.get("calibration_candidates"), list) else [],
+                    unresolved_items=body.get("unresolved_items") if isinstance(body.get("unresolved_items"), list) else [],
+                    open_cross_day_branches=body.get("open_cross_day_branches") if isinstance(body.get("open_cross_day_branches"), list) else [],
                     actor=actor,
                 )
                 return self.json(201, {"ok": True, "close": item})
@@ -3609,6 +3624,16 @@ class H(cognitive.H):
             try:
                 limit = int((query.get("limit") or ["100"])[0])
                 return self.json(200, RELATIONAL_GROWTH.state(relation_id, limit=limit))
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/eod":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["30"])[0])
+                return self.json(200, RELATIONAL_EOD.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
         if parsed.path == "/api/relational/replay":

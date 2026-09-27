@@ -10,17 +10,18 @@
   function jsonOrText(raw){const text=String(raw||'').trim();if(!text)return '';try{return JSON.parse(text)}catch(_){return text}}
   function render(){
     const s=state.summary||{};
-    $('m-sources').textContent=s.sources??0;$('m-observations').textContent=s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-reviews').textContent=s.reviews??0;
-    $('sources').innerHTML=state.sources.length?state.sources.map(x=>`<div class="source"><strong>${esc(x.metadata?.relative_path||x.source_ref)}</strong><span>${esc(x.modality)} · ${esc(x.person_id||'unassigned')} · ${esc(x.metadata?.extraction_status||'registered')}</span><small>${esc(x.source_kind)} · ${esc(x.authorization_scope)} · ${esc(x.metadata?.media_type||'')}</small><small class="mono">${esc(x.source_id)}</small></div>`).join(''):'<div class="notice">No learning sources yet. Ingest an asset through MSC to register its provenance here.</div>';
-    $('obs-source').innerHTML=state.sources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
-    $('add-observation').disabled=!state.sources.length;
+    const activeSources=state.sources.filter(x=>String(x.status||'registered')==='registered');
+    $('m-sources').textContent=s.sources_registered!==undefined?`${s.sources_registered}/${s.sources??s.sources_registered}`:(s.sources??0);$('m-observations').textContent=s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-reviews').textContent=s.reviews??0;
+    $('sources').innerHTML=state.sources.length?state.sources.map(x=>`<div class="source"><strong>${esc(x.metadata?.relative_path||x.source_ref)}</strong><span>${esc(x.modality)} · ${esc(x.person_id||'unassigned')} · source ${esc(x.status||'registered')} · extraction ${esc(x.metadata?.extraction_status||'unknown')}</span><small>${esc(x.source_kind)} · ${esc(x.authorization_scope)} · ${esc(x.metadata?.media_type||'')}</small><small class="mono">${esc(x.source_id)}</small></div>`).join(''):'<div class="notice">No learning sources yet. Ingest an asset through MSC to register its provenance here.</div>';
+    $('obs-source').innerHTML=activeSources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
+    $('add-observation').disabled=!activeSources.length;
     $('observations').innerHTML=state.observations.length?state.observations.map(x=>`<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><span>${esc(typeof x.value==='string'?x.value:JSON.stringify(x.value))}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · ${esc(x.review_state)}</small><small class="mono">${esc(x.source_id)}</small>${x.review_state==='pending'?'<div class="actions"><button class="btn primary" data-review="approved" data-id="'+esc(x.observation_id)+'">Approve</button><button class="btn" data-review="rejected" data-id="'+esc(x.observation_id)+'">Reject</button><button class="btn" data-review="outdated" data-id="'+esc(x.observation_id)+'">Outdated</button></div>':''}</div>`).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
   }
   async function refresh(){
     $('status').textContent='Refreshing Learning Fabric…';
     try{
-      const x=await req('/api/learning/state?limit=200');state.sources=x.sources||[];state.observations=x.observations||[];state.summary=x.summary||{};render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live. Only approved observations enter retrieval context.';
+      const x=await req('/api/learning/state?limit=200');state.sources=x.sources||[];state.observations=x.observations||[];state.summary=x.summary||{};render();$('mode').textContent='LIVE · REVIEW GATED';const retired=Number(state.summary?.sources_superseded||0);$('status').textContent='Learning Fabric live. Only approved observations from active sources enter retrieval context.'+(retired?` ${retired} superseded source(s) retained for provenance history.`:'');
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Learning Fabric unavailable: '+e.message}
   }
   async function syncIngest(){

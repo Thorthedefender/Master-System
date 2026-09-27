@@ -976,6 +976,13 @@ class HumanIdentityStore:
             resolved_mentions = int(c.execute(
                 "SELECT COUNT(*) FROM person_mentions WHERE status='resolved'"
             ).fetchone()[0])
+            ingest_unresolved_mentions = int(c.execute(
+                """
+                SELECT COUNT(*) FROM person_mentions
+                WHERE source_kind='ingest_artifact'
+                  AND status='unresolved'
+                """
+            ).fetchone()[0])
         return {
             "ok": True,
             "schema": "MSC-HUMAN-IDENTITY-1.0",
@@ -991,6 +998,7 @@ class HumanIdentityStore:
                 "mentions": mentions,
                 "unresolved_mentions": unresolved_mentions,
                 "resolved_mentions": resolved_mentions,
+                "ingest_unresolved_mentions": ingest_unresolved_mentions,
             },
             "people": people,
             "mentions": self.list_mentions(limit=200),

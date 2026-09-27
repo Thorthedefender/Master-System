@@ -619,6 +619,13 @@ def _record_staged_artifact(
             winner_artifact_id=artifact_id,
             winner_job_id=job_id,
         )
+        if superseded:
+            artifact_metadata["superseded_prior_artifact_ids"] = list(superseded)
+            artifact = STORE.replace_artifact_metadata(
+                artifact_id,
+                artifact_metadata,
+                note="trusted package supersession lineage",
+            )
     STORE.event(
         job_id=job_id,
         artifact_id=artifact_id,

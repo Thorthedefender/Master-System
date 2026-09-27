@@ -8,6 +8,7 @@ host-local token but never opens the Connector database directly.
 """
 from __future__ import annotations
 
+import hmac
 import html
 import json
 import os
@@ -2494,6 +2495,63 @@ def _reproject_identity_reference_async(reference: str) -> None:
     _reproject_ingest_artifacts_async(artifact_ids)
 
 
+def capture_ingest_jobs(job_ids: list[str]) -> dict:
+    refs = []
+    seen = set()
+    for raw in job_ids or []:
+        job_id = str(raw or "").strip()
+        if not job_id or job_id in seen:
+            continue
+        seen.add(job_id)
+        refs.append(job_id)
+        if len(refs) > 100:
+            raise ValueError("at most 100 ingest jobs may be captured per request")
+
+    projected = 0
+    errors: list[dict] = []
+    base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    for job_id in refs:
+        status, detail = _json_get(
+            base
+            + "/api/ingest/jobs/"
+            + urllib.parse.quote(job_id, safe=""),
+            timeout=8.0,
+        )
+        job = detail.get("job") if isinstance(detail, dict) else None
+        if status != 200 or not isinstance(job, dict):
+            errors.append(
+                {
+                    "job_id": job_id,
+                    "error": "ingest_job_unavailable_for_capture",
+                    "status": status,
+                }
+            )
+            continue
+        outcome = _learning_register_job_isolated(job)
+        projected += int(outcome.get("registered") or 0)
+        for error in outcome.get("errors") or []:
+            errors.append({"job_id": job_id, **error})
+        for error in outcome.get("workflow_sync_errors") or []:
+            errors.append({"job_id": job_id, **error})
+        try:
+            _notify_ingest_job(job)
+        except Exception:
+            pass
+
+    return {
+        "ok": not bool(errors),
+        "schema": "MSC-INGEST-MASTER-CAPTURE-1.0",
+        "jobs_requested": len(refs),
+        "jobs_captured": len(refs) - len({
+            str(item.get("job_id") or "")
+            for item in errors
+            if item.get("job_id")
+        }),
+        "artifact_projection_successes": projected,
+        "errors": errors,
+    }
+
+
 def _capture_ingest_sources(route: str, payload: dict) -> int:
     """Project completed ingest jobs into Learning Fabric provenance."""
     registered = 0
@@ -3303,6 +3361,14 @@ class H(cognitive.H):
 
     def _actor_person_id(self) -> str:
         return self.headers.get("X-MSC-Person-ID", "").strip()
+
+    def _ingest_callback_allowed(self) -> bool:
+        expected = os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")
+        supplied = self.headers.get("X-MSC-Internal-Token", "")
+        return bool(expected) and bool(supplied) and hmac.compare_digest(
+            expected,
+            supplied,
+        )
 
     def _identity_mutation_allowed(self) -> bool:
         if not self._person_auth_required():
@@ -5323,6 +5389,28 @@ class H(cognitive.H):
             return self._connector_admin_post(route)
         if route.startswith("/api/identity/"):
             return self._identity_post(route)
+        if route == "/api/native-ingest/capture":
+            if not self._ingest_callback_allowed():
+                return self.json(
+                    403,
+                    {"ok": False, "error": "ingest_internal_token_required"},
+                )
+            try:
+                body = self._body_json()
+                job_ids = body.get("job_ids")
+                if not isinstance(job_ids, list):
+                    raise ValueError("job_ids must be a list")
+                result = capture_ingest_jobs(job_ids)
+                return self.json(200 if result.get("ok") else 503, result)
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_native_ingest_capture_request",
+                        "detail": str(exc),
+                    },
+                )
         if route == "/api/native-ingest/reconcile":
             if not self._learning_mutation_allowed():
                 return self._learning_denied()

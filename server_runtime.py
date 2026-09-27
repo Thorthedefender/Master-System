@@ -370,6 +370,15 @@ def _learning_register_job(job: dict) -> int:
         related_people = metadata.get("related_person_refs")
         if not isinstance(related_people, list):
             related_people = package.get("related_person_refs") if isinstance(package.get("related_person_refs"), list) else []
+        artifact_status = str(artifact.get("status") or "").upper()
+        artifact_disposition = str(artifact.get("disposition") or "").upper()
+        source_status = (
+            "superseded"
+            if artifact_status == "SUPERSEDED" or artifact_disposition.startswith("SUPERSEDED")
+            else "rejected"
+            if artifact_status == "REJECTED" or artifact_disposition == "REJECTED"
+            else "registered"
+        )
         LEARNING_STORE.register_source(
             source_kind="ingest_artifact",
             source_ref=artifact_id,
@@ -378,6 +387,7 @@ def _learning_register_job(job: dict) -> int:
             related_person_ids=related_people,
             content_sha256=artifact.get("sha256"),
             authorization_scope="owner",
+            status=source_status,
             metadata={
                 "job_id": job_id or artifact.get("job_id"),
                 "relative_path": artifact.get("relative_path"),
@@ -385,6 +395,7 @@ def _learning_register_job(job: dict) -> int:
                 "artifact_type": artifact.get("artifact_type"),
                 "media_type": multimodal.get("media_type") or artifact.get("media_type"),
                 "classification_confidence": artifact.get("confidence"),
+                "ingest_status": artifact_status,
                 "disposition": artifact.get("disposition"),
                 "proposed_route": artifact.get("proposed_route"),
                 "extraction_status": extraction.get("status"),
@@ -400,6 +411,16 @@ def _learning_register_job(job: dict) -> int:
                 "package": package,
             },
         )
+        if (
+            source_status == "registered"
+            and package.get("trusted_package_manifest")
+            and artifact.get("sha256")
+        ):
+            LEARNING_STORE.supersede_sources_by_sha(
+                str(artifact["sha256"]),
+                winner_source_ref=artifact_id,
+                source_kind="ingest_artifact",
+            )
         registered += 1
     return registered
 

@@ -9,6 +9,82 @@ from msc_ingest_store import IngestStore, utc_now
 
 _ALLOWED_ACTIONS = {"APPROVE", "REROUTE", "REJECT"}
 
+_ROUTING_DESTINATIONS = {
+    "knowledge": {"label": "Knowledge", "person_scoped": True},
+    "timeline": {"label": "Timeline / events", "person_scoped": True},
+    "person": {"label": "People / identity", "person_scoped": True},
+    "financial": {"label": "Financial review", "person_scoped": True, "candidate": True},
+    "medical": {"label": "Medical review", "person_scoped": True, "candidate": True},
+    "calendar": {"label": "Calendar review", "person_scoped": True, "candidate": True},
+    "relational": {"label": "Relational review", "person_scoped": True, "candidate": True},
+    "calibration": {"label": "Calibration review", "person_scoped": False, "candidate": True},
+    "growth": {"label": "Growth / learning", "person_scoped": True},
+    "multimodal": {"label": "Media analysis", "person_scoped": True},
+    "unclassified": {"label": "Needs classification", "person_scoped": False},
+}
+
+
+def routing_options() -> list[dict[str, Any]]:
+    return [
+        {"destination": key, **value}
+        for key, value in _ROUTING_DESTINATIONS.items()
+    ]
+
+
+def route_for_destination(
+    destination: str,
+    person_ref: Optional[str] = None,
+) -> str:
+    destination = str(destination or "").strip().lower()
+    if destination not in _ROUTING_DESTINATIONS:
+        raise ValueError("unsupported ingest destination")
+    person_ref = normalize_person_ref(person_ref)
+    if destination == "unclassified":
+        return "review/unclassified"
+    if destination == "calibration":
+        return "calibration/candidates"
+    suffix = person_ref or "unassigned"
+    if _ROUTING_DESTINATIONS[destination].get("candidate"):
+        return f"{destination}/candidates/{suffix}"
+    return f"{destination}/{suffix}"
+
+
+def effective_domain_for_route(route: str, fallback: str = "unclassified") -> str:
+    parts = [
+        part.strip().lower()
+        for part in str(route or "").replace("\\", "/").split("/")
+        if part.strip()
+    ]
+    if not parts:
+        return str(fallback or "unclassified").strip().lower() or "unclassified"
+    first = parts[0]
+    if first == "review":
+        return "unclassified"
+    return first if first in _ROUTING_DESTINATIONS else (
+        str(fallback or "unclassified").strip().lower() or "unclassified"
+    )
+
+
+def artifact_type_for_domain(domain: str, fallback: str) -> str:
+    domain = str(domain or "").strip().lower()
+    if domain in {"financial", "medical", "calendar", "relational"}:
+        return f"{domain}_candidate"
+    if domain == "calibration":
+        return "calibration_candidate"
+    if domain == "growth":
+        return "growth_data"
+    if domain == "timeline":
+        return "timeline_or_event_data"
+    if domain == "knowledge":
+        return "knowledge_artifact"
+    if domain == "person":
+        return "person_artifact"
+    if domain == "multimodal":
+        return str(fallback or "media_artifact")
+    if domain == "unclassified":
+        return "unknown_artifact"
+    return str(fallback or "unknown_artifact")
+
 
 def normalize_route(value: str) -> str:
     raw = str(value or "").strip().replace("\\", "/")
@@ -119,6 +195,8 @@ class IngestReview:
             for item in people
             if str(item.get("person_ref") or "").strip()
         })
+        artifact["classification_domain"] = artifact.get("domain")
+        artifact["classification_artifact_type"] = artifact.get("artifact_type")
         artifact["effective_route"] = (
             latest.get("route") if latest and latest.get("route") else artifact["proposed_route"]
         )
@@ -127,8 +205,46 @@ class IngestReview:
             or artifact.get("person_ref")
             or self._primary_person(people)
         )
+        artifact["effective_domain"] = effective_domain_for_route(
+            artifact["effective_route"],
+            str(artifact.get("domain") or "unclassified"),
+        )
+        artifact["effective_artifact_type"] = artifact_type_for_domain(
+            artifact["effective_domain"],
+            str(artifact.get("artifact_type") or "unknown_artifact"),
+        )
         artifact["authoritative_write_performed"] = False
         return artifact
+
+    def enrich_job(self, job: dict[str, Any]) -> dict[str, Any]:
+        enriched = dict(job or {})
+        artifacts = []
+        for raw in job.get("artifacts") or []:
+            if not isinstance(raw, dict):
+                continue
+            artifact_id = str(raw.get("id") or "").strip()
+            item = self.get_artifact(artifact_id) if artifact_id else None
+            artifacts.append(item or dict(raw))
+        enriched["artifacts"] = artifacts
+        return enriched
+
+    def decide_destination(
+        self,
+        artifact_id: str,
+        *,
+        destination: str,
+        person_ref: Optional[str] = None,
+        actor: str = "operator",
+        note: str = "",
+    ) -> dict[str, Any]:
+        return self.decide(
+            artifact_id,
+            action="REROUTE",
+            route=route_for_destination(destination, person_ref),
+            person_ref=person_ref,
+            actor=actor,
+            note=note,
+        )
 
     def list_decisions(self, artifact_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 500))
@@ -192,9 +308,6 @@ class IngestReview:
                 raise ValueError(
                     "superseded artifacts are terminal; review the trusted replacement artifact instead"
                 )
-            if artifact["status"] == "APPROVED" and action == "REROUTE":
-                raise ValueError("approved artifacts cannot be rerouted; reject or re-ingest")
-
             if action == "REROUTE":
                 effective_route = normalize_route(route or "")
                 effective_person = (

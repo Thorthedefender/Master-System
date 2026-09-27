@@ -21,6 +21,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.original_store = server_runtime.LEARNING_STORE
         cls.original_projection_store = server_runtime.INGEST_PROJECTION_STORE
         cls.original_memory_store = server_runtime.cognitive.integrated.MEMORY_STORE
+        cls.original_fabric_store = server_runtime.cognitive.integrated.FABRIC_STORE
         cls.original_identity_store = server_runtime.IDENTITY_STORE
         cls.original_system_registry = server_runtime.SYSTEM_REGISTRY
         cls.temp = tempfile.TemporaryDirectory()
@@ -39,6 +40,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         fabric = ExpandedCognitiveFabricStore(
             Path(self.temp.name) / f"{self._testMethodName}-fabric.sqlite3"
         )
+        server_runtime.cognitive.integrated.FABRIC_STORE = fabric
         server_runtime.cognitive.integrated.MEMORY_STORE = MemoryFabricStore(
             Path(self.temp.name) / f"{self._testMethodName}-memory.sqlite3",
             fabric,
@@ -58,6 +60,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.LEARNING_STORE = cls.original_store
         server_runtime.INGEST_PROJECTION_STORE = cls.original_projection_store
         server_runtime.cognitive.integrated.MEMORY_STORE = cls.original_memory_store
+        server_runtime.cognitive.integrated.FABRIC_STORE = cls.original_fabric_store
         server_runtime.IDENTITY_STORE = cls.original_identity_store
         server_runtime.SYSTEM_REGISTRY = cls.original_system_registry
         cls.temp.cleanup()
@@ -373,6 +376,48 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(
             len(identity_projection["detail"]["unresolved_mentions"]),
+            1,
+        )
+
+        fabric = server_runtime.cognitive.integrated.FABRIC_STORE.snapshot(
+            event_limit=20,
+            memory_limit=1,
+        )
+        lineage = [
+            item
+            for item in fabric["events"]
+            if item["event_type"] == "SIGNAL"
+            and item["payload"].get("kind") in {
+                "native-ingest-job",
+                "identity-attribution",
+                "learning-source-registration",
+                "evidence-indexed",
+            }
+        ]
+        kinds = {item["payload"].get("kind") for item in lineage}
+        self.assertEqual(
+            kinds,
+            {
+                "native-ingest-job",
+                "identity-attribution",
+                "learning-source-registration",
+                "evidence-indexed",
+            },
+        )
+        ingest_event = next(
+            item for item in lineage
+            if item["payload"].get("kind") == "native-ingest-job"
+        )
+        self.assertEqual(
+            ingest_event["payload"]["job_id"],
+            "ing-identity-mentions",
+        )
+        self.assertEqual(
+            ingest_event["payload"]["artifact_count"],
+            1,
+        )
+        self.assertEqual(
+            ingest_event["payload"]["unresolved_identity_mentions"],
             1,
         )
 

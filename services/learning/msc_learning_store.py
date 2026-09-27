@@ -236,6 +236,51 @@ class LearningFabricStore:
                 )
         return [str(row["source_ref"]) for row in rows]
 
+    def reconcile_trusted_ingest_sha(self, content_sha256: str) -> list[str]:
+        """Retire active non-trusted ingest sources when trusted same-byte provenance exists.
+
+        This is intentionally order-independent: a late stale capture is retired
+        immediately if a trusted source for the same bytes is already registered.
+        Trusted sources do not supersede other trusted sources because a curated
+        package may intentionally contain byte-identical files at distinct paths.
+        """
+        content_sha256 = str(content_sha256 or "").strip().lower()
+        if not content_sha256:
+            return []
+        ts = now()
+        retired: list[str] = []
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT source_id, source_ref, status, metadata_json
+                FROM sources
+                WHERE source_kind='ingest_artifact' AND content_sha256=?
+                """,
+                (content_sha256,),
+            ).fetchall()
+            trusted_active = []
+            decoded: list[tuple[sqlite3.Row, dict[str, Any]]] = []
+            for row in rows:
+                metadata = self._decode_json(row["metadata_json"])
+                metadata = metadata if isinstance(metadata, dict) else {}
+                package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+                decoded.append((row, package))
+                if row["status"] == "registered" and package.get("trusted_package_manifest"):
+                    trusted_active.append(str(row["source_ref"]))
+            if not trusted_active:
+                return []
+            for row, package in decoded:
+                if row["status"] != "registered":
+                    continue
+                if package.get("trusted_package_manifest"):
+                    continue
+                c.execute(
+                    "UPDATE sources SET status='superseded',updated_at=? WHERE source_id=?",
+                    (ts, row["source_id"]),
+                )
+                retired.append(str(row["source_ref"]))
+        return retired
+
     def add_observation(
         self,
         *,

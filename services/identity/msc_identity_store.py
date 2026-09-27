@@ -636,6 +636,134 @@ class HumanIdentityStore:
             ).fetchone()
         return self._mention_row(updated) or {}
 
+    def create_person_from_mention(
+        self,
+        mention_id: str,
+        *,
+        actor: str,
+        display_name: str | None = None,
+        relationship_role: str = "household_member",
+        authority_mode: str = "self_controlled",
+        person_id: str | None = None,
+        note: str = "",
+    ) -> dict[str, Any]:
+        """Create one canonical person from an unresolved mention and resolve it atomically."""
+        actor = str(actor or "").strip()
+        relationship_role = str(relationship_role or "").strip().lower()
+        authority_mode = str(authority_mode or "self_controlled").strip().lower()
+        if not actor:
+            raise ValueError("actor is required")
+        if not relationship_role:
+            raise ValueError("relationship_role is required")
+        if authority_mode not in AUTHORITY_MODES:
+            raise ValueError("unsupported authority_mode")
+
+        ts = now()
+        with self.connect() as c:
+            mention = c.execute(
+                "SELECT * FROM person_mentions WHERE mention_id=?",
+                (mention_id,),
+            ).fetchone()
+            if mention is None:
+                raise KeyError(mention_id)
+            if str(mention["status"] or "") != "unresolved":
+                raise ValueError("only unresolved mentions can create a canonical person")
+
+            chosen_name = str(display_name or mention["raw_text"] or "").strip()
+            if not chosen_name:
+                raise ValueError("display_name is required")
+            pid = str(person_id or f"person-{uuid.uuid4().hex[:16]}").strip()
+            if not pid or len(pid) > 120:
+                raise ValueError("invalid person_id")
+            if c.execute(
+                "SELECT 1 FROM people WHERE person_id=?",
+                (pid,),
+            ).fetchone() is not None:
+                raise ValueError("person_id already exists")
+
+            c.execute(
+                """
+                INSERT INTO people(
+                    person_id,display_name,relationship_role,authority_mode,
+                    status,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (
+                    pid,
+                    chosen_name[:200],
+                    relationship_role[:80],
+                    authority_mode,
+                    "active",
+                    ts,
+                    ts,
+                ),
+            )
+            c.execute(
+                """
+                INSERT INTO person_status_events(
+                    status_event_id,person_id,status,actor,note,created_at
+                ) VALUES(?,?,?,?,?,?)
+                """,
+                (
+                    f"person-status-{uuid.uuid4().hex}",
+                    pid,
+                    "active",
+                    actor[:200],
+                    (
+                        str(note or "").strip()
+                        or f"Created from unresolved mention {mention_id}"
+                    )[:4000],
+                    ts,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE person_mentions
+                SET status='resolved',resolved_person_id=?,
+                    resolution_basis='owner_created_person',updated_at=?
+                WHERE mention_id=?
+                """,
+                (pid, ts, mention_id),
+            )
+            c.execute(
+                """
+                INSERT INTO person_mention_events(
+                    event_id,mention_id,event_type,actor,note,payload_json,created_at
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (
+                    f"mention-event-{uuid.uuid4().hex}",
+                    mention_id,
+                    "CREATE_PERSON_AND_RESOLVE",
+                    actor[:200],
+                    str(note or "")[:4000],
+                    json.dumps(
+                        {
+                            "person_id": pid,
+                            "display_name": chosen_name[:200],
+                            "relationship_role": relationship_role[:80],
+                            "authority_mode": authority_mode,
+                        },
+                        sort_keys=True,
+                    ),
+                    ts,
+                ),
+            )
+            updated_mention = c.execute(
+                "SELECT * FROM person_mentions WHERE mention_id=?",
+                (mention_id,),
+            ).fetchone()
+
+        # Re-evaluate other unresolved exact references only after the explicit
+        # owner-created canonical record exists. Ambiguous references stay
+        # unresolved because resolve_reference() never chooses among duplicates.
+        self.reconcile_mentions_for_reference(chosen_name, actor=actor)
+        self.reconcile_mentions_for_reference(pid, actor=actor)
+        return {
+            "person": self.get_person(pid),
+            "mention": self._mention_row(updated_mention) or {},
+        }
+
     def reject_mention(
         self,
         mention_id: str,

@@ -461,6 +461,7 @@ class LearningFabricStore:
                 "sources_superseded": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='superseded'").fetchone()[0]),
                 "sources_rejected": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='rejected'").fetchone()[0]),
                 "observations": int(c.execute("SELECT COUNT(*) FROM observations").fetchone()[0]),
+                "observations_active": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state IN ('pending','approved')").fetchone()[0]),
                 "pending": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='pending'").fetchone()[0]),
                 "approved": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='approved'").fetchone()[0]),
                 "rejected": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='rejected'").fetchone()[0]),

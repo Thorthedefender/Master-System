@@ -299,16 +299,27 @@ if $EXERCISE_ROLLBACK && [[ "$TARGET" == "$PREVIOUS_SHA" ]]; then
   exit 1
 fi
 
+PREBUILD_LOG="$STATE_ROOT/prebuild.log"
+PREBUILD_FAILURE_PHASE=""
+
 prebuild_target(){
   local build_root
   build_root="$(mktemp -d "$STATE_ROOT/prebuild.XXXXXX")"
-  if ! git_root archive "$TARGET" | tar -x -C "$build_root"; then
+  : >"$PREBUILD_LOG"
+  if ! git_root archive "$TARGET" | tar -x -C "$build_root" 2>>"$PREBUILD_LOG"; then
+    PREBUILD_FAILURE_PHASE="archive"
     rm -rf "$build_root"
     return 1
   fi
   local staged_compose="$build_root/deploy/unraid/compose.yml"
   local staged=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$staged_compose")
-  if ! "${staged[@]}" config >/dev/null || ! "${staged[@]}" build; then
+  if ! "${staged[@]}" config >>"$PREBUILD_LOG" 2>&1; then
+    PREBUILD_FAILURE_PHASE="compose_config"
+    rm -rf "$build_root"
+    return 1
+  fi
+  if ! "${staged[@]}" build --progress plain >>"$PREBUILD_LOG" 2>&1; then
+    PREBUILD_FAILURE_PHASE="image_build"
     rm -rf "$build_root"
     return 1
   fi
@@ -317,8 +328,11 @@ prebuild_target(){
 
 echo "Prebuilding approved target before touching the live deployment checkout..."
 if ! prebuild_target; then
-  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "PREBUILD_FAILED" "prebuild" "approved target failed compose validation or image build before live checkout changed"
-  echo "Deployment refused: approved target failed to build; live checkout and running containers were not changed." >&2
+  PREBUILD_DETAIL="approved target failed during ${PREBUILD_FAILURE_PHASE:-prebuild}; live checkout and running containers were not changed"
+  write_state "$PREVIOUS_SHA" "$COMPOSE_FILE" "PREBUILD_FAILED" "${PREBUILD_FAILURE_PHASE:-prebuild}" "$PREBUILD_DETAIL"
+  echo "Deployment refused: $PREBUILD_DETAIL." >&2
+  echo "Prebuild log: $PREBUILD_LOG" >&2
+  tail -n 80 "$PREBUILD_LOG" >&2 || true
   exit 1
 fi
 

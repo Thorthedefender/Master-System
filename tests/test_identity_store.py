@@ -222,6 +222,57 @@ class HumanIdentityStoreTests(unittest.TestCase):
         person = self.store.get_person("person-els")
         self.assertEqual(person["aliases"][0]["alias"], "Els")
 
+    def test_unresolved_ingest_mention_can_auto_resolve_after_alias_is_added(self):
+        mention = self.store.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-late-alias",
+            relationship_role="participant",
+            confidence=0.9,
+        )
+        self.assertEqual(mention["status"], "unresolved")
+
+        self.store.create_person(
+            "Elizabeth Example",
+            "household_member",
+            person_id="person-els-late",
+        )
+        self.store.add_alias(
+            "person-els-late",
+            "Els",
+            source="owner_declared",
+        )
+
+        replayed = self.store.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-late-alias",
+            relationship_role="participant",
+            confidence=0.9,
+        )
+        self.assertEqual(replayed["mention_id"], mention["mention_id"])
+        self.assertEqual(replayed["status"], "resolved")
+        self.assertEqual(
+            replayed["resolved_person_id"],
+            "person-els-late",
+        )
+
+        with self.store.connect() as c:
+            events = [
+                dict(row)
+                for row in c.execute(
+                    """
+                    SELECT * FROM person_mention_events
+                    WHERE mention_id=?
+                    ORDER BY created_at,event_id
+                    """,
+                    (mention["mention_id"],),
+                ).fetchall()
+            ]
+        self.assertTrue(
+            any(item["event_type"] == "AUTO_RESOLVE_REPLAY" for item in events)
+        )
+
     def test_ambiguous_exact_alias_stays_unresolved(self):
         self.store.create_person(
             "Person One",

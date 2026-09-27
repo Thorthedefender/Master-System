@@ -528,12 +528,17 @@ def _learning_register_job(job: dict) -> int:
                     "superseded_by_job_id": job_id or artifact.get("job_id"),
                 },
             )
+            prior_state = INGEST_PROJECTION_STORE.artifact_state(old_ref)
+            prior_evidence = prior_state.get("evidence") if isinstance(prior_state, dict) else None
             INGEST_PROJECTION_STORE.record_projection(
                 old_ref,
                 "learning",
                 "superseded",
-                fingerprint=INGEST_PROJECTION_STORE.artifact_state(old_ref).get("evidence", {}).get("fingerprint", "")
-                or ("superseded:" + artifact_id),
+                fingerprint=(
+                    prior_evidence.get("fingerprint")
+                    if isinstance(prior_evidence, dict) and prior_evidence.get("fingerprint")
+                    else "superseded:" + artifact_id
+                ),
                 detail={
                     "superseded_by_artifact_id": artifact_id,
                     "superseded_by_job_id": job_id or artifact.get("job_id"),

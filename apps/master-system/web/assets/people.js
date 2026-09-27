@@ -38,7 +38,7 @@
   }
   function renderPeople(){
     const root=$('people-grid'),rows=state.identity.people||[];
-    root.innerHTML=rows.length?rows.map(p=>`<button class="person-card${p.person_id===state.selected?' active':''}" data-person="${esc(p.person_id)}"><strong>${esc(p.display_name)}</strong><span>${esc(String(p.relationship_role||'person').replaceAll('_',' '))} · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))}</span><small>${p.assertion_count||0} evidence item(s) · ${p.pending_review||0} pending</small></button>`).join(''):'<div class="notice">No authoritative people yet. Create the first identity record here.</div>';
+    root.innerHTML=rows.length?rows.map(p=>`<button class="person-card${p.person_id===state.selected?' active':''}" data-person="${esc(p.person_id)}"><strong>${esc(p.display_name)}</strong><span>${esc(String(p.relationship_role||'person').replaceAll('_',' '))} · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))}</span><small>${p.assertion_count||0} evidence item(s) · ${p.pending_review||0} pending</small></button>`).join(''):'<div class="notice">No confirmed people yet. Use the discovered-from-ingest candidates above instead of retyping names by hand.</div>';
     root.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>selectPerson(b.dataset.person));
     populateRelationshipTargets();
   }
@@ -304,7 +304,7 @@
       if(!state.selected&&identity.people.length)state.selected=identity.people[0].person_id;
       renderMetrics();renderPeople();renderMentions();
       if(state.selected)await selectPerson(state.selected);else{$('profile').innerHTML='<div class="notice">No person selected.</div>';$('assertions').innerHTML='<div class="notice">No person selected.</div>';$('relationships').innerHTML='<div class="notice">No person selected.</div>';$('routing').innerHTML='<div class="notice">Create or select a person to inspect routing overlays.</div>';populateRelationshipTargets()}
-      $('mode').textContent='LIVE · IDENTITY';$('status').textContent=routing.ok===false?'Human Identity live. Ingest routing counts unavailable: '+routing.error:'Human Identity loaded · ingest routing counts are exact and selected-person artifacts load on demand.';
+      $('mode').textContent='LIVE · IDENTITY';$('status').textContent=routing.ok===false?'Human Identity live. Ingest routing counts unavailable: '+routing.error:'Human Identity loaded · '+(identity.summary?.people||0)+' confirmed people · '+(identity.summary?.unresolved_mentions||0)+' discovered names need resolution.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Human Identity unavailable: '+e.message}
   }
   async function createPerson(){

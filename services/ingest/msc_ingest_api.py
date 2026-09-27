@@ -15,6 +15,7 @@ from msc_ingest_upload import (
     UploadError,
     UploadTooLarge,
     abort_folder_batch,
+    cleanup_stale_folder_batches,
     finalize_folder_batch,
     receive_upload,
     start_folder_batch,
@@ -497,6 +498,17 @@ def main() -> None:
             )
     except Exception as exc:
         print(f"MSC ingest startup cleanup failed safely: {exc}", flush=True)
+
+    try:
+        batches = cleanup_stale_folder_batches(runtime)
+        if batches.get("removed"):
+            print(
+                "MSC ingest folder-batch cleanup: "
+                f"{batches.get('removed', 0)} stale batch(es) removed",
+                flush=True,
+            )
+    except Exception as exc:
+        print(f"MSC ingest folder-batch cleanup failed safely: {exc}", flush=True)
 
     scanner = runtime.ScannerThread()
     scanner.start()

@@ -1707,10 +1707,11 @@ class IngestStore:
         return dict(updated)
 
     def projection_outbox_retry(self, job_id: str) -> dict[str, Any]:
-        queued = self.queue_projection_job(
-            job_id,
-            reason="owner requested projection retry",
-        )
+        # Reopen stopped artifact workflows before publishing a new outbox
+        # generation. If the job becomes visible first, the projection worker
+        # can fetch it while every failed artifact still looks dead-lettered,
+        # skip those artifacts, acknowledge the generation as delivered, and
+        # leave the subsequently reopened workflows stranded with no handoff.
         now = utc_now()
         with self.connect() as c:
             rows = c.execute(
@@ -1737,6 +1738,10 @@ class IngestStore:
                     """,
                     (stage, work_state, now, row["id"]),
                 )
+        queued = self.queue_projection_job(
+            job_id,
+            reason="owner requested projection retry",
+        )
         self.event(
             job_id=job_id,
             event_type="MASTER_PROJECTION_RETRY_REQUESTED",

@@ -157,6 +157,10 @@ class MemoryFabricTests(unittest.TestCase):
         self.assertTrue(backup["verified"], backup)
         self.assertEqual(backup["source_memory_count"], 1)
         self.assertEqual(backup["backup_memory_count"], 1)
+        self.assertTrue(backup["counts_match"])
+        self.assertEqual(backup["source_counts"], backup["backup_counts"])
+        self.assertEqual(backup["content_hash_mismatches"], [])
+        self.assertGreaterEqual(backup["backup_counts"]["events"], 1)
         self.assertEqual(len(backup["sha256"]), 64)
 
         backup_path = Path(backup["backup_path"])

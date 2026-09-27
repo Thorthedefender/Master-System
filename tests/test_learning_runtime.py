@@ -381,6 +381,114 @@ class LearningRuntimeApiTests(unittest.TestCase):
             reroute_back_projections["medical_candidate"],
             "outdated",
         )
+        financial_projection = next(
+            item for item in reroute_back_state["projections"]
+            if item["destination"] == "financial_candidate"
+        )
+        self.assertEqual(
+            financial_projection["fingerprint"],
+            reroute_back_state["evidence"]["fingerprint"],
+        )
+
+        owner_reviewed = {
+            "id": "job-owner-reviewed-reroute",
+            "source_name": "owner-reviewed.json",
+            "source_sha256": "e" * 64,
+            "source_project": "Generic Import",
+            "artifacts": [{
+                "id": "art-owner-reviewed-reroute",
+                "job_id": "job-owner-reviewed-reroute",
+                "relative_path": "people/alice/owner-reviewed.json",
+                "sha256": "f" * 64,
+                "media_type": "application/json",
+                "domain": "financial",
+                "artifact_type": "financial_candidate",
+                "person_ref": "alice",
+                "confidence": 0.95,
+                "status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+                "proposed_route": "financial/candidates/alice",
+                "metadata": {},
+            }],
+        }
+        server_runtime._learning_register_job(owner_reviewed)
+        candidate = next(
+            item
+            for item in server_runtime.FINANCIAL_STORE.state()["ingest_candidates"]
+            if item["artifact_id"] == "art-owner-reviewed-reroute"
+        )
+        status, reviewed = self.request(
+            "POST",
+            f"/api/financial/ingest-candidates/{candidate['candidate_id']}/review",
+            {
+                "action": "approve",
+                "actor": "owner-admin",
+                "note": "preserve this owner decision",
+            },
+        )
+        self.assertEqual(status, 200, reviewed)
+        self.assertEqual(reviewed["candidate"]["status"], "approved")
+        self.assertEqual(reviewed["candidate"]["reviewed_by"], "owner-admin")
+
+        owner_reviewed["artifacts"][0]["domain"] = "medical"
+        owner_reviewed["artifacts"][0]["artifact_type"] = "medical_candidate"
+        owner_reviewed["artifacts"][0]["proposed_route"] = "medical/candidates/alice"
+        server_runtime._learning_register_job(owner_reviewed)
+
+        with server_runtime.FINANCIAL_STORE.connect() as con:
+            retired = con.execute(
+                """
+                SELECT status,reviewed_by,review_note,source_state
+                FROM ingest_artifact_candidates
+                WHERE artifact_id=?
+                """,
+                ("art-owner-reviewed-reroute",),
+            ).fetchone()
+        self.assertEqual(retired["status"], "approved")
+        self.assertEqual(retired["reviewed_by"], "owner-admin")
+        self.assertEqual(retired["review_note"], "preserve this owner decision")
+        self.assertEqual(retired["source_state"], "rerouted")
+
+        owner_reviewed["artifacts"][0]["domain"] = "financial"
+        owner_reviewed["artifacts"][0]["artifact_type"] = "financial_candidate"
+        owner_reviewed["artifacts"][0]["proposed_route"] = "financial/candidates/alice"
+        server_runtime._learning_register_job(owner_reviewed)
+
+        with server_runtime.FINANCIAL_STORE.connect() as con:
+            reactivated = con.execute(
+                """
+                SELECT status,reviewed_by,review_note,source_state
+                FROM ingest_artifact_candidates
+                WHERE artifact_id=?
+                """,
+                ("art-owner-reviewed-reroute",),
+            ).fetchone()
+        self.assertEqual(reactivated["status"], "approved")
+        self.assertEqual(reactivated["reviewed_by"], "owner-admin")
+        self.assertEqual(
+            reactivated["review_note"],
+            "preserve this owner decision",
+        )
+        self.assertEqual(reactivated["source_state"], "active")
+        owner_state = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-owner-reviewed-reroute"
+        )
+        owner_projections = {
+            item["destination"]: item
+            for item in owner_state["projections"]
+        }
+        self.assertEqual(
+            owner_projections["financial_candidate"]["status"],
+            "candidate_approved",
+        )
+        self.assertEqual(
+            owner_projections["financial_candidate"]["fingerprint"],
+            owner_state["evidence"]["fingerprint"],
+        )
+        self.assertEqual(
+            owner_projections["medical_candidate"]["status"],
+            "outdated",
+        )
 
         self.assertEqual(
             server_runtime.FINANCIAL_STORE.state()["summary"]["transactions"],

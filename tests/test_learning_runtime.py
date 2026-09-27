@@ -1612,6 +1612,38 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(blocked_check["status"], "fail")
 
+        def fake_without_workflow(url, timeout=4.0):
+            status, payload = fake_get(url, timeout)
+            if url.endswith("/api/ingest/summary") and status == 200:
+                payload = dict(payload)
+                queue = {
+                    key: value
+                    for key, value in (payload.get("queue") or {}).items()
+                    if not str(key).startswith("work_")
+                }
+                payload["queue"] = queue
+            return status, payload
+
+        server_runtime._json_get = fake_without_workflow
+        try:
+            unavailable = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(unavailable["ok"])
+        self.assertEqual(unavailable["status"], "BLOCKED")
+        self.assertIn(
+            "ingest_workflow_state_unavailable",
+            unavailable["blockers"],
+        )
+        unavailable_check = next(
+            item for item in unavailable["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(unavailable_check["status"], "fail")
+        self.assertFalse(
+            unavailable_check["detail"]["reporting_available"]
+        )
+
         # A stale native artifact must not be allowed to mask a missing
         # projection from the current ingest inventory.
         stale_job = dict(job)

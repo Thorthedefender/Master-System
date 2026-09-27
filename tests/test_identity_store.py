@@ -222,6 +222,33 @@ class HumanIdentityStoreTests(unittest.TestCase):
         person = self.store.get_person("person-els")
         self.assertEqual(person["aliases"][0]["alias"], "Els")
 
+    def test_ingest_artifact_refs_for_normalized_mention_is_direct_and_complete(self):
+        first = self.store.register_mention(
+            "Historical Alias",
+            source_kind="ingest_artifact",
+            source_ref="artifact-a",
+            relationship_role="participant",
+            confidence=0.8,
+        )
+        self.store.register_mention(
+            "Historical Alias",
+            source_kind="ingest_artifact",
+            source_ref="artifact-b",
+            relationship_role="mentioned",
+            confidence=0.7,
+        )
+        self.store.register_mention(
+            "Historical Alias",
+            source_kind="manual",
+            source_ref="manual-note",
+            relationship_role="mentioned",
+            confidence=1.0,
+        )
+        refs = self.store.ingest_artifact_refs_for_normalized_mention(
+            first["normalized_text"]
+        )
+        self.assertEqual(refs, ["artifact-a", "artifact-b"])
+
     def test_create_person_from_mention_is_atomic_and_reconciles_exact_references(self):
         first = self.store.register_mention(
             "Jamie Historical",

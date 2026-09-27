@@ -110,7 +110,6 @@ mkdir -p \
   "$MSC_DATA_ROOT/master" \
   "$MSC_DATA_ROOT/update-state" \
   "$MSC_DATA_ROOT/update-cache" \
-  "$MSC_DATA_ROOT/ingest/staging" \
   "$MSC_DATA_ROOT/ingest/data" \
   "$MSC_DATA_ROOT/receipt-sandbox" \
   "$MSC_DATA_ROOT/connector" \
@@ -123,7 +122,7 @@ mkdir -p \
 # Runtime services use fixed non-root UIDs inside their containers. Prepare
 # the host bind mounts with matching ownership so a clean first install does
 # not require manual chown repair before readiness can pass.
-chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/staging" "$MSC_DATA_ROOT/ingest/data"
+chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/data"
 chown -R 10002:10002 "$MSC_DATA_ROOT/receipt-sandbox"
 chown -R 11001:11001 "$MSC_DATA_ROOT/connector"
 chmod 700 "$MSC_DATA_ROOT/connector"

@@ -230,6 +230,7 @@
     const x = String(value || '');
     if (x.includes('APPROVED') || x === 'AUTO_STAGE' || x === 'DELIVERED') return 'good';
     if (x === 'QUARANTINE' || x === 'REJECTED' || x === 'FAILED') return 'bad';
+    if (x.includes('SUPERSEDED')) return '';
     return 'warn';
   }
 
@@ -240,7 +241,9 @@
       const row = document.createElement('button');
       row.className = `queue-row${state.selectedJob?.id===job.id?' active':''}`;
       const count = job.artifact_count ?? job.artifacts?.length ?? job.summary?.artifact_count ?? 0;
-      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
+      const retired = Number(job.summary?.superseded_prior_artifact_count || job.summary?.superseded_count || 0);
+      const retiredText = retired ? ` · retired ${retired} stale` : '';
+      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}${esc(retiredText)}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
       row.onclick = () => selectJob(job.id);
       root.appendChild(row);
     }
@@ -264,9 +267,27 @@
     $('job-title').textContent = job?.source_name || 'Nothing selected';
     $('open-job-node').hidden = !job;
     $('open-job-node').href = job ? `/master/node?node=job&id=${encodeURIComponent(job.id)}` : '/master/node?node=ingest';
-    $('job-inspector').innerHTML = job ? [
-      ['Project',job.source_project || '—'],['Job ID',job.id],['Status',job.status],['Disposition',job.disposition],['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
-    ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') : '';
+    const summary=job?.summary||{};
+    const trusted=summary.trusted_package||{};
+    const outcome=[
+      summary.approved_count!==undefined?`approved ${summary.approved_count}`:null,
+      summary.review_required_count!==undefined?`review ${summary.review_required_count}`:null,
+      summary.quarantine_count!==undefined?`quarantine ${summary.quarantine_count}`:null,
+      summary.superseded_count!==undefined?`superseded ${summary.superseded_count}`:null
+    ].filter(Boolean).join(' · ');
+    const rows = job ? [
+      ['Project',job.source_project || '—'],
+      ['Job ID',job.id],
+      ['Status',job.status],
+      ['Disposition',job.disposition],
+      ['Outcome',outcome || '—'],
+      ['Trusted package',trusted.kind ? `${esc(trusted.kind)} · ${esc(trusted.version || 'version unknown')}` : '—'],
+      ['Manifest files',trusted.raw_project_file_count ?? '—'],
+      ['Manifest screenshots',trusted.raw_screenshot_count ?? '—'],
+      ['Prior stale artifacts retired',summary.superseded_prior_artifact_count ?? 0],
+      ['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
+    ] : [];
+    $('job-inspector').innerHTML = rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('');
     const root = $('artifacts'); root.innerHTML='';
     for (const a of job?.artifacts || []) {
       const row=document.createElement('button'); row.className=`artifact-row${state.selectedArtifact?.id===a.id?' active':''}`;

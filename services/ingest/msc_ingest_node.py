@@ -405,6 +405,34 @@ def _is_zip_symlink(info: zipfile.ZipInfo) -> bool:
     return mode == stat.S_IFLNK
 
 
+def _manifest_artifact_index(manifest: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    cached = manifest.get("_artifact_index")
+    if isinstance(cached, dict):
+        return cached
+
+    index: dict[str, dict[str, Any]] = {}
+    for item in manifest.get("artifacts") or []:
+        if not isinstance(item, dict):
+            continue
+        item_path = item.get("path")
+        if not isinstance(item_path, str):
+            continue
+        normalized = item_path.replace("\\", "/").strip("/")
+        if normalized:
+            index[normalized] = item
+    manifest["_artifact_index"] = index
+    return index
+
+
+def _persistable_manifest(manifest: dict[str, Any]) -> dict[str, Any]:
+    """Return manifest data without private runtime-only acceleration state."""
+    return {
+        key: value
+        for key, value in manifest.items()
+        if not str(key).startswith("_")
+    }
+
+
 def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> dict[str, Any]:
     if not manifest:
         return {}
@@ -417,13 +445,10 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
     if manifest.get("person_ref") and "person_ref" not in hints:
         hints["person_ref"] = manifest["person_ref"]
 
-    for item in manifest.get("artifacts") or []:
-        if not isinstance(item, dict):
-            continue
-        item_path = item.get("path")
-        if isinstance(item_path, str) and item_path.replace("\\", "/").strip("/") == relative_path:
-            hints.update(item)
-            break
+    normalized = str(relative_path or "").replace("\\", "/").strip("/")
+    item = _manifest_artifact_index(manifest).get(normalized)
+    if isinstance(item, dict):
+        hints.update(item)
     return hints
 
 
@@ -1084,7 +1109,8 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
 
         if manifest:
             (job_root / "resolved-manifest.json").write_text(
-                json.dumps(manifest, indent=2, sort_keys=True), encoding="utf-8"
+                json.dumps(_persistable_manifest(manifest), indent=2, sort_keys=True),
+                encoding="utf-8",
             )
 
         STORE.finish_job(

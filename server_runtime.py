@@ -404,27 +404,43 @@ def _learning_register_job(job: dict) -> int:
     return registered
 
 
+def _is_folder_batch_finalize_route(route: str) -> bool:
+    parts = [part for part in str(route or "").strip("/").split("/") if part]
+    return (
+        len(parts) == 5
+        and parts[:3] == ["api", "ingest", "folder-batches"]
+        and parts[4] == "finalize"
+    )
+
+
+def _capture_ingest_sources(route: str, payload: dict) -> int:
+    """Project completed ingest jobs into Learning Fabric provenance."""
+    registered = 0
+    if route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route):
+        job = payload.get("job")
+        if isinstance(job, dict):
+            registered += _learning_register_job(job)
+        return registered
+    if route == "/api/ingest/scan":
+        for item in payload.get("processed") or []:
+            if not isinstance(item, dict):
+                continue
+            job_id = str(item.get("job_id") or "")
+            if not job_id:
+                continue
+            status, detail = _json_get(
+                cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
+                timeout=6.0,
+            )
+            if status == 200 and isinstance(detail.get("job"), dict):
+                registered += _learning_register_job(detail["job"])
+    return registered
+
+
 def _capture_ingest_sources_async(route: str, payload: dict) -> None:
     def worker() -> None:
         try:
-            if route == "/api/ingest/upload":
-                job = payload.get("job")
-                if isinstance(job, dict):
-                    _learning_register_job(job)
-                return
-            if route == "/api/ingest/scan":
-                for item in payload.get("processed") or []:
-                    if not isinstance(item, dict):
-                        continue
-                    job_id = str(item.get("job_id") or "")
-                    if not job_id:
-                        continue
-                    status, detail = _json_get(
-                        cognitive.integrated.INGEST_UPSTREAM + "/api/ingest/jobs/" + urllib.parse.quote(job_id, safe=""),
-                        timeout=6.0,
-                    )
-                    if status == 200 and isinstance(detail.get("job"), dict):
-                        _learning_register_job(detail["job"])
+            _capture_ingest_sources(route, payload)
         except Exception as exc:
             print(f"[learning-fabric] ingest source capture failed: {exc}", flush=True)
 
@@ -1189,7 +1205,7 @@ class H(cognitive.H):
         self._maybe_notify_proxy_response(status, content_type, raw)
         if self.command == "POST" and 200 <= int(status) < 300 and "json" in str(content_type or "application/json").lower():
             route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-            if route in {"/api/ingest/upload", "/api/ingest/scan"}:
+            if route in {"/api/ingest/upload", "/api/ingest/scan"} or _is_folder_batch_finalize_route(route):
                 try:
                     payload = json.loads(raw.decode("utf-8"))
                     if isinstance(payload, dict):

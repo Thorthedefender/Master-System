@@ -91,12 +91,16 @@
     const deployFailure=String(runtime.deployment_failure_phase||'').trim();
     const deployDetail=String(runtime.deployment_detail||'').trim();
     const prebuildTail=String(runtime.prebuild_log_tail||'').trim();
+    const deployTail=String(runtime.deploy_failure_log_tail||'').trim();
     const prebuildSummary=prebuildTail
       ? prebuildTail.split('\n').slice(-8).join(' | ').slice(-1800)
       : '';
+    const deploySummary=deployTail
+      ? deployTail.split('\n').slice(-12).join(' | ').slice(-2600)
+      : '';
     $('runtime-detail').textContent = data.state_connected
       ? (deployFailure
-          ? `Deploy ${deploymentState||'ERROR'} · phase ${deployFailure} · ${deployDetail||'no detail published'}${prebuildSummary?' · build: '+prebuildSummary:''} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`
+          ? `Deploy ${deploymentState||'ERROR'} · phase ${deployFailure} · attempted ${short(runtime.deployment_attempted_sha)||'—'} · rollback ${short(runtime.deployment_rollback_sha)||short(runtime.deployed_sha)||'—'} · ${deployDetail||'no detail published'}${prebuildSummary?' · build: '+prebuildSummary:''}${deploySummary?' · runtime: '+deploySummary:''} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`
           : `Channel ${data.channel || 'deploy-approved'} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`)
       : 'Waiting for Tower updater state to be mounted into MSC.';
 

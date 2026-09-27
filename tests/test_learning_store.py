@@ -73,11 +73,9 @@ class LearningFabricStoreTests(unittest.TestCase):
             modality="image",
             person_id="person-example",
             content_sha256="d" * 64,
+            metadata={"package": {"trusted_package_manifest": True}},
         )
-        retired = self.store.supersede_sources_by_sha(
-            "d" * 64,
-            winner_source_ref="art-trusted",
-        )
+        retired = self.store.reconcile_trusted_ingest_sha("d" * 64)
         self.assertEqual(retired, ["art-stale"])
 
         state = self.store.state()
@@ -93,6 +91,19 @@ class LearningFabricStoreTests(unittest.TestCase):
             self.store.context(person_id="person-example")["policy"]["active_sources_only"]
         )
         self.assertEqual(winner["status"], "registered")
+
+        late_stale = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-late-stale",
+            modality="image",
+            content_sha256="d" * 64,
+        )
+        self.assertEqual(late_stale["status"], "registered")
+        late_retired = self.store.reconcile_trusted_ingest_sha("d" * 64)
+        self.assertEqual(late_retired, ["art-late-stale"])
+        refreshed = self.store.state()
+        late = next(x for x in refreshed["sources"] if x["source_ref"] == "art-late-stale")
+        self.assertEqual(late["status"], "superseded")
 
     def test_source_registration_is_idempotent_by_kind_and_reference(self):
         first = self.store.register_source(

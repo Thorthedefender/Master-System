@@ -700,6 +700,13 @@ class IngestStore:
             },
         )
         self.reconcile_job(job_id)
+        workflow = self.workflow_for_artifact(artifact_id)
+        if workflow and workflow.get("work_state") == "completed":
+            self.request_artifact_recycle(
+                artifact_id,
+                reason="artifact people assignment changed after completed projection",
+                delta_hash=self._delta_hash(normalized),
+            )
         return self.artifact_people(artifact_id)
 
     def job_by_sha(self, sha256: str) -> Optional[dict[str, Any]]:
@@ -945,6 +952,13 @@ class IngestStore:
         result = self._row(updated)
         if result is None:
             raise KeyError(artifact_id)
+        workflow = self.workflow_for_artifact(artifact_id)
+        if workflow and workflow.get("work_state") == "completed":
+            self.request_artifact_recycle(
+                artifact_id,
+                reason="artifact metadata changed after completed projection",
+                delta_hash=self._delta_hash(metadata or {}),
+            )
         return result
 
     def supersede_unresolved_by_sha(
@@ -1194,6 +1208,9 @@ class IngestStore:
         result = self.get_job(job_id, include_artifacts=True)
         if result is None:
             raise KeyError(job_id)
+        for artifact in result.get("artifacts") or []:
+            if isinstance(artifact, dict) and artifact.get("id"):
+                self.reconcile_artifact_workflow(str(artifact["id"]))
         return result
 
     def reconcile_all_jobs(self) -> int:
@@ -1248,6 +1265,8 @@ class IngestStore:
                 event_type="ARTIFACT_STATUS_CHANGED",
                 detail={"status": status, "disposition": disposition, "note": note},
             )
+            self.reconcile_artifact_workflow(artifact_id)
+            self.reconcile_job(str(job_id))
         return changed
 
     def event(

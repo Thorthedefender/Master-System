@@ -239,6 +239,46 @@ class MemoryFabricStore:
             row = con.execute("SELECT * FROM memories WHERE memory_id=?", (str(memory_id),)).fetchone()
         return self._record(row) if row else None
 
+    def by_source_refs(
+        self,
+        source_kind: str,
+        source_refs: Iterable[str],
+        *,
+        kind: str | None = None,
+        include_archived: bool = False,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Return bounded Memory records materialized from exact source references."""
+        source_kind = str(source_kind or "").strip()
+        refs = sorted({
+            str(value or "").strip()
+            for value in source_refs
+            if str(value or "").strip()
+        })[:800]
+        if not source_kind or not refs:
+            return []
+        if kind is not None:
+            kind = str(kind or "").strip().lower()
+            if kind not in MEMORY_KINDS:
+                raise ValueError(f"kind must be one of: {', '.join(sorted(MEMORY_KINDS))}")
+        limit = max(1, min(int(limit), 800))
+        placeholders = ",".join("?" for _ in refs)
+        sql = (
+            "SELECT * FROM memories "
+            f"WHERE source_kind=? AND source_ref IN ({placeholders})"
+        )
+        params: list[Any] = [source_kind, *refs]
+        if kind is not None:
+            sql += " AND kind=?"
+            params.append(kind)
+        if not include_archived:
+            sql += " AND status='active'"
+        sql += " ORDER BY updated_at DESC,memory_id DESC LIMIT ?"
+        params.append(limit)
+        with self._lock, self._connect() as con:
+            rows = con.execute(sql, params).fetchall()
+        return [self._record(row) for row in rows]
+
     def upsert_provenance(
         self,
         *,

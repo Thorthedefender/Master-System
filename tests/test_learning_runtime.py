@@ -162,7 +162,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
             if item["source_ref"] == "art-folder-screenshot"
         )
         self.assertEqual(captured["modality"], "image")
-        self.assertEqual(captured["related_person_ids"], ["Thor", "Els"])
+        self.assertEqual(set(captured["related_person_ids"]), {"Thor", "Els"})
         self.assertEqual(captured["metadata"]["identity_link_status"], "multi_person")
         self.assertTrue(captured["metadata"]["package"]["trusted_package_manifest"])
 

@@ -32,6 +32,7 @@ from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -46,6 +47,7 @@ GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "gener
 MIGRATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "migrations" / "index.html"
 FINANCIAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "financial" / "index.html"
 CALENDAR_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "calendar" / "index.html"
+RELATIONAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "relational" / "index.html"
 
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
@@ -94,6 +96,7 @@ CANONICAL_PAGES = {
     "/master/migrations": (MIGRATIONS_PAGE, []),
     "/master/financial": (FINANCIAL_PAGE, []),
     "/master/calendar": (CALENDAR_PAGE, []),
+    "/master/relational": (RELATIONAL_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
@@ -104,6 +107,7 @@ INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STAT
 SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
+RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -119,6 +123,7 @@ def storage_health_state() -> dict:
         "system_registry": SYSTEM_REGISTRY.db_path,
         "financial": FINANCIAL_STORE.db_path,
         "calendar": CALENDAR_STORE.db_path,
+        "relational_calibration": RELATIONAL_STORE.db_path,
         "memory": cognitive.integrated.MEMORY_STORE.db_path,
         "world": cognitive.integrated.WORLD_STORE.db_path,
         "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,
@@ -256,6 +261,7 @@ def data_readiness() -> dict:
     generation_state = GENERATION_STORE.state(limit=1)
     financial_state = FINANCIAL_STORE.state(limit=1)
     calendar_state = CALENDAR_STORE.state(limit=1)
+    relational_state = RELATIONAL_STORE.state(limit=1)
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -276,6 +282,8 @@ def data_readiness() -> dict:
         "financial_transactions": int((financial_state.get("summary") or {}).get("transactions") or 0),
         "calendar_events": int((calendar_state.get("summary") or {}).get("events") or 0),
         "calendar_candidates": int((calendar_state.get("summary") or {}).get("pending_candidates") or 0),
+        "relational_relations": int((relational_state.get("summary") or {}).get("relations") or 0),
+        "relational_events": int((relational_state.get("summary") or {}).get("events") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,

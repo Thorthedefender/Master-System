@@ -5217,6 +5217,9 @@ class H(cognitive.H):
                 review_state = str(
                     (query.get("review_state") or [""])[0]
                 ).strip() or None
+                training_status = str(
+                    (query.get("training_status") or [""])[0]
+                ).strip() or None
                 source_kind = str(
                     (query.get("source_kind") or [""])[0]
                 ).strip() or None
@@ -5225,6 +5228,7 @@ class H(cognitive.H):
                 ).strip() or None
                 inventory = LEARNING_STORE.observation_inventory(
                     review_state=review_state,
+                    training_status=training_status,
                     source_kind=source_kind,
                     source_id=source_id,
                     limit=limit,

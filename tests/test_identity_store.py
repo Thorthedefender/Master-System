@@ -222,6 +222,81 @@ class HumanIdentityStoreTests(unittest.TestCase):
         person = self.store.get_person("person-els")
         self.assertEqual(person["aliases"][0]["alias"], "Els")
 
+    def test_create_person_from_mention_is_atomic_and_reconciles_exact_references(self):
+        first = self.store.register_mention(
+            "Jamie Historical",
+            source_kind="ingest_artifact",
+            source_ref="art-jamie-1",
+            relationship_role="participant",
+            confidence=0.8,
+            provenance={"relative_path": "chat-1.png"},
+        )
+        second = self.store.register_mention(
+            "Jamie Historical",
+            source_kind="ingest_artifact",
+            source_ref="art-jamie-2",
+            relationship_role="mentioned",
+            confidence=0.7,
+            provenance={"relative_path": "chat-2.png"},
+        )
+        self.assertEqual(first["status"], "unresolved")
+        self.assertEqual(second["status"], "unresolved")
+
+        created = self.store.create_person_from_mention(
+            first["mention_id"],
+            actor="owner-admin",
+            person_id="person-jamie",
+            display_name="Jamie Historical",
+            relationship_role="household_member",
+            note="owner created canonical identity from historical ingest",
+        )
+        self.assertEqual(
+            created["person"]["person"]["person_id"],
+            "person-jamie",
+        )
+        self.assertEqual(created["mention"]["status"], "resolved")
+        self.assertEqual(
+            created["mention"]["resolved_person_id"],
+            "person-jamie",
+        )
+        self.assertEqual(
+            created["mention"]["resolution_basis"],
+            "owner_created_person",
+        )
+
+        mentions = {
+            item["mention_id"]: item
+            for item in self.store.list_mentions(limit=20)
+        }
+        self.assertEqual(
+            mentions[second["mention_id"]]["resolved_person_id"],
+            "person-jamie",
+        )
+        self.assertEqual(
+            mentions[second["mention_id"]]["resolution_basis"],
+            "auto_reconcile_exact",
+        )
+
+        with self.store.connect() as con:
+            event = con.execute(
+                """
+                SELECT event_type,payload_json
+                FROM person_mention_events
+                WHERE mention_id=? AND event_type='CREATE_PERSON_AND_RESOLVE'
+                """,
+                (first["mention_id"],),
+            ).fetchone()
+        self.assertIsNotNone(event)
+        self.assertIn("person-jamie", event["payload_json"])
+
+        with self.assertRaises(ValueError):
+            self.store.create_person_from_mention(
+                first["mention_id"],
+                actor="owner-admin",
+                person_id="person-jamie-duplicate",
+            )
+        self.assertEqual(self.store.state()["summary"]["people"], 1)
+
     def test_unresolved_ingest_mention_can_auto_resolve_after_alias_is_added(self):
         mention = self.store.register_mention(
             "Els",

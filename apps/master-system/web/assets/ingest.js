@@ -622,8 +622,13 @@
       renderAdapters();
       const saved=result.adapter||state.adapters.find(a=>a.adapter_id===adapterId);
       state.selectedAdapter=saved||null;
-      $('adapter-editor-status').textContent='Saved '+(saved?.title||adapterId)+'. MSC will use these destination choices for future approved handoffs.';
-      setStatus('Adapter registry updated · '+(saved?.title||adapterId)+'.');
+      const resumed=Boolean(result.handoff_retry_scheduled);
+      $('adapter-editor-status').textContent='Saved '+(saved?.title||adapterId)+'. '+(
+        resumed
+          ? 'MSC is automatically checking already-approved work for this destination now.'
+          : 'MSC will use these destination choices for future approved handoffs.'
+      );
+      setStatus('Adapter registry updated · '+(saved?.title||adapterId)+(resumed?' · approved backlog resume started.':'.'));
       await refresh();
       openAdapterEditor(adapterId);
     }catch(e){

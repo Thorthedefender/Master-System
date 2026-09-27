@@ -387,25 +387,43 @@ class IngestStore:
         delta_hash: str | None = None,
         max_recycles: int | None = None,
     ) -> dict[str, Any]:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
         current = self.workflow_for_artifact(artifact_id)
         if current is None:
             current = self.reconcile_artifact_workflow(artifact_id)
         if current is None:
             raise KeyError(artifact_id)
-        if str(current.get("work_state") or "") == "retired":
-            raise ValueError("retired artifacts cannot be recycled")
 
-        requested_max = (
-            int(max_recycles)
-            if max_recycles is not None
-            else int(current.get("max_recycles") or 3)
-        )
-        requested_max = max(1, min(requested_max, 20))
         normalized_delta = str(delta_hash or "").strip() or None
-        prior_delta = str(current.get("last_delta_hash") or "").strip() or None
-        if normalized_delta and prior_delta == normalized_delta:
-            now = utc_now()
-            with self.connect() as c:
+        now = utc_now()
+        outcome = ""
+        with self.connect() as c:
+            # Serialize recycle decisions so two concurrent requests cannot
+            # both consume the same final safety-bound slot.
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            current = dict(row)
+            if str(current.get("work_state") or "") == "retired":
+                raise ValueError("retired artifacts cannot be recycled")
+
+            requested_max = (
+                int(max_recycles)
+                if max_recycles is not None
+                else int(current.get("max_recycles") or 3)
+            )
+            requested_max = max(1, min(requested_max, 20))
+            prior_delta = (
+                str(current.get("last_delta_hash") or "").strip() or None
+            )
+
+            if normalized_delta and prior_delta == normalized_delta:
                 c.execute(
                     """
                     UPDATE artifact_workflow
@@ -414,12 +432,61 @@ class IngestStore:
                     """,
                     (requested_max, now, artifact_id),
                 )
-                row = c.execute(
-                    "SELECT * FROM artifact_workflow WHERE artifact_id=?",
-                    (artifact_id,),
-                ).fetchone()
+                outcome = "no_new_delta"
+            elif int(current.get("recycle_count") or 0) >= requested_max:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage='recycle_limit_reached',
+                        work_state='dead_letter',
+                        max_recycles=?,
+                        last_delta_hash=COALESCE(?,last_delta_hash),
+                        blocked_reason='recycle safety bound reached',
+                        last_error=?,
+                        completed_at=NULL,
+                        retired_at=NULL,
+                        updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        requested_max,
+                        normalized_delta,
+                        str(reason or "")[:4000],
+                        now,
+                        artifact_id,
+                    ),
+                )
+                outcome = "recycle_limit_reached"
+            else:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage='recycle_pending',work_state='active',
+                        pass_no=pass_no+1,
+                        recycle_count=recycle_count+1,
+                        max_recycles=?,last_delta_hash=?,no_op_count=0,
+                        blocked_reason='',last_error='',completed_at=NULL,
+                        retired_at=NULL,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        requested_max,
+                        normalized_delta,
+                        now,
+                        artifact_id,
+                    ),
+                )
+                outcome = "new_delta"
+
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            result = dict(row)
+
+        if outcome == "no_new_delta":
             self.event(
-                job_id=current.get("job_id"),
+                job_id=result.get("job_id"),
                 artifact_id=artifact_id,
                 event_type="ARTIFACT_RECYCLE_NOOP",
                 detail={
@@ -429,63 +496,42 @@ class IngestStore:
                     "looplock_prevented": True,
                 },
             )
-            result = dict(row)
             result["recycle_started"] = False
-            result["recycle_reason"] = "no_new_delta"
+            result["recycle_reason"] = outcome
             return result
 
-        recycle_count = int(current.get("recycle_count") or 0)
-        if recycle_count >= requested_max:
-            result = self.transition_artifact_workflow(
-                artifact_id,
-                stage="recycle_limit_reached",
-                work_state="dead_letter",
-                reason="recycle safety bound reached",
-                error=str(reason or "")[:4000],
-                delta_hash=normalized_delta,
+        if outcome == "recycle_limit_reached":
+            self.event(
+                job_id=result.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_WORKFLOW_TRANSITION",
+                detail={
+                    "stage": "recycle_limit_reached",
+                    "work_state": "dead_letter",
+                    "reason": "recycle safety bound reached",
+                    "error": str(reason or "")[:4000],
+                    "delta_hash": normalized_delta,
+                    "looplock_prevented": True,
+                },
             )
             result["recycle_started"] = False
-            result["recycle_reason"] = "recycle_limit_reached"
+            result["recycle_reason"] = outcome
             return result
 
-        now = utc_now()
-        with self.connect() as c:
-            c.execute(
-                """
-                UPDATE artifact_workflow
-                SET stage='recycle_pending',work_state='active',
-                    pass_no=pass_no+1,recycle_count=recycle_count+1,
-                    max_recycles=?,last_delta_hash=?,no_op_count=0,
-                    blocked_reason='',last_error='',completed_at=NULL,
-                    retired_at=NULL,updated_at=?
-                WHERE artifact_id=?
-                """,
-                (
-                    requested_max,
-                    normalized_delta,
-                    now,
-                    artifact_id,
-                ),
-            )
-            row = c.execute(
-                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
-                (artifact_id,),
-            ).fetchone()
         self.event(
-            job_id=current.get("job_id"),
+            job_id=result.get("job_id"),
             artifact_id=artifact_id,
             event_type="ARTIFACT_RECYCLE_STARTED",
             detail={
                 "reason": str(reason or "")[:4000],
                 "delta_hash": normalized_delta,
-                "recycle_count": int(row["recycle_count"]),
-                "max_recycles": int(row["max_recycles"]),
-                "pass_no": int(row["pass_no"]),
+                "recycle_count": int(result["recycle_count"]),
+                "max_recycles": int(result["max_recycles"]),
+                "pass_no": int(result["pass_no"]),
             },
         )
-        result = dict(row)
         result["recycle_started"] = True
-        result["recycle_reason"] = "new_delta"
+        result["recycle_reason"] = outcome
         return result
 
     def workflow_inventory(

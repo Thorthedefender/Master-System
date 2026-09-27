@@ -204,6 +204,36 @@ class LearningRuntimeApiTests(unittest.TestCase):
             0,
         )
 
+    def test_ingest_completion_failures_are_isolated_per_projection(self):
+        jobs = [
+            {"id": "ing-a", "disposition": "REVIEW_REQUIRED", "summary": {}},
+            {"id": "ing-b", "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT", "summary": {}},
+        ]
+        notified = []
+
+        def learning(job):
+            if job["id"] == "ing-a":
+                raise RuntimeError("learning unavailable")
+            return 2
+
+        def notify(job, payload=None):
+            notified.append(job["id"])
+            if job["id"] == "ing-b":
+                raise RuntimeError("notifications unavailable")
+            return True
+
+        with patch.object(server_runtime, "_completed_ingest_jobs", return_value=jobs), \
+             patch.object(server_runtime, "_learning_register_job", side_effect=learning), \
+             patch.object(server_runtime, "_notify_ingest_job", side_effect=notify):
+            stats = server_runtime._process_ingest_completion("/api/ingest/upload", {})
+
+        self.assertEqual(stats["jobs"], 2)
+        self.assertEqual(stats["learning_sources_registered"], 2)
+        self.assertEqual(stats["learning_errors"], 1)
+        self.assertEqual(stats["notifications_emitted"], 1)
+        self.assertEqual(stats["notification_errors"], 1)
+        self.assertEqual(notified, ["ing-a", "ing-b"])
+
     def test_ingest_completion_notification_semantics_are_consistent(self):
         class Recorder:
             def __init__(self):

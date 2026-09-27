@@ -614,6 +614,10 @@ def _record_staged_artifact(
             "canonical_reference_paths", "canonical_decode_available", "project_scoped",
         )
         package_metadata = {key: hints.get(key) for key in package_keys if key in hints}
+        if hints.get("expected_sha256"):
+            package_metadata["manifest_sha256_verified"] = True
+        if hints.get("manifest_size_bytes") is not None:
+            package_metadata["manifest_size_verified"] = True
         if package_metadata:
             artifact_metadata["package"] = package_metadata
             artifact_metadata["related_person_refs"] = list(hints.get("related_person_refs") or [])
@@ -795,6 +799,17 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
         len(artifact.get("_superseded_prior_artifacts") or [])
         for artifact in artifacts
     )
+    trusted_manifest_verified_count = sum(
+        1
+        for artifact in artifacts
+        if ((artifact.get("metadata") or {}).get("package") or {}).get("manifest_sha256_verified")
+        and ((artifact.get("metadata") or {}).get("package") or {}).get("manifest_size_verified")
+    )
+    canonical_reference_artifact_count = sum(
+        1
+        for artifact in artifacts
+        if ((artifact.get("metadata") or {}).get("package") or {}).get("canonical_decode_available")
+    )
     summary = {
         "artifact_count": len(artifacts),
         "domain_counts": domain_counts,
@@ -804,6 +819,8 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
         "review_required_count": dispositions.count("REVIEW_REQUIRED"),
         "quarantine_count": dispositions.count("QUARANTINE"),
         "superseded_prior_artifact_count": superseded_prior_artifact_count,
+        "trusted_manifest_verified_count": trusted_manifest_verified_count,
+        "canonical_reference_artifact_count": canonical_reference_artifact_count,
     }
     return job_disposition, summary
 

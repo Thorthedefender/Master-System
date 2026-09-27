@@ -1145,6 +1145,7 @@ def start_scan_task(source_name: str | None = None) -> dict[str, Any]:
 
 def _dispatch_master_projection(item: dict[str, Any]) -> bool:
     job_id = str(item.get("job_id") or "").strip()
+    generation = int(item.get("generation") or 1)
     if not job_id:
         return False
     if not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
@@ -1176,6 +1177,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
             ok = 200 <= int(response.status) < 300 and bool(body.get("ok"))
             STORE.record_projection_outbox_attempt(
                 job_id,
+                generation=generation,
                 ok=ok,
                 error="" if ok else json.dumps(body, sort_keys=True)[:4000],
             )
@@ -1187,6 +1189,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
             detail = str(exc)
         STORE.record_projection_outbox_attempt(
             job_id,
+            generation=generation,
             ok=False,
             error=f"HTTP {exc.code}: {detail}"[:4000],
         )
@@ -1194,6 +1197,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
     except Exception as exc:
         STORE.record_projection_outbox_attempt(
             job_id,
+            generation=generation,
             ok=False,
             error=str(exc),
         )

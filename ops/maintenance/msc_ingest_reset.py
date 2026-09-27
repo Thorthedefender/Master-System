@@ -171,7 +171,12 @@ def _clear_dir(path: Path) -> None:
 
 def purge_ingest_derived_learning(learning_db: Path) -> dict[str, int]:
     if not learning_db.is_file():
-        return {"sources_deleted": 0, "observations_deleted": 0}
+        return {
+            "sources_deleted": 0,
+            "source_people_deleted": 0,
+            "observations_deleted": 0,
+            "reviews_deleted": 0,
+        }
 
     with sqlite3.connect(learning_db) as con:
         con.execute("PRAGMA foreign_keys=ON")
@@ -181,18 +186,55 @@ def purge_ingest_derived_learning(learning_db: Path) -> dict[str, int]:
                 "SELECT source_id FROM sources WHERE source_kind='ingest_artifact'"
             ).fetchall()
         ]
-        observations = 0
-        if source_ids:
-            placeholders = ",".join("?" for _ in source_ids)
-            observations = int(
+        if not source_ids:
+            return {
+                "sources_deleted": 0,
+                "source_people_deleted": 0,
+                "observations_deleted": 0,
+                "reviews_deleted": 0,
+            }
+
+        source_placeholders = ",".join("?" for _ in source_ids)
+        observation_ids = [
+            str(row[0])
+            for row in con.execute(
+                f"SELECT observation_id FROM observations WHERE source_id IN ({source_placeholders})",
+                tuple(source_ids),
+            ).fetchall()
+        ]
+
+        reviews_deleted = 0
+        if observation_ids:
+            observation_placeholders = ",".join("?" for _ in observation_ids)
+            reviews_deleted = int(
                 con.execute(
-                    f"SELECT COUNT(*) FROM observations WHERE source_id IN ({placeholders})",
-                    tuple(source_ids),
-                ).fetchone()[0]
+                    f"DELETE FROM observation_reviews WHERE observation_id IN ({observation_placeholders})",
+                    tuple(observation_ids),
+                ).rowcount
+                or 0
             )
-        deleted = con.execute(
-            "DELETE FROM sources WHERE source_kind='ingest_artifact'"
-        ).rowcount
+
+        observations_deleted = int(
+            con.execute(
+                f"DELETE FROM observations WHERE source_id IN ({source_placeholders})",
+                tuple(source_ids),
+            ).rowcount
+            or 0
+        )
+        source_people_deleted = int(
+            con.execute(
+                f"DELETE FROM source_people WHERE source_id IN ({source_placeholders})",
+                tuple(source_ids),
+            ).rowcount
+            or 0
+        )
+        sources_deleted = int(
+            con.execute(
+                f"DELETE FROM sources WHERE source_id IN ({source_placeholders})",
+                tuple(source_ids),
+            ).rowcount
+            or 0
+        )
         con.commit()
         try:
             con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
@@ -200,8 +242,10 @@ def purge_ingest_derived_learning(learning_db: Path) -> dict[str, int]:
         except sqlite3.Error:
             pass
     return {
-        "sources_deleted": int(deleted if deleted is not None else len(source_ids)),
-        "observations_deleted": observations,
+        "sources_deleted": sources_deleted,
+        "source_people_deleted": source_people_deleted,
+        "observations_deleted": observations_deleted,
+        "reviews_deleted": reviews_deleted,
     }
 
 

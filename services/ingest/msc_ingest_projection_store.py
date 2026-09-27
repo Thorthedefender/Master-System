@@ -284,11 +284,25 @@ class IngestProjectionStore:
                 detail={},
             )
 
-        if _system_candidate(
+        metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
+        content_analysis = (
+            metadata.get("content_analysis")
+            if isinstance(metadata.get("content_analysis"), dict)
+            else {}
+        )
+        system_candidate = bool(content_analysis.get("system_definition_candidate")) or _system_candidate(
             str(artifact.get("relative_path") or ""),
             str(artifact.get("artifact_type") or ""),
             str(artifact.get("domain") or ""),
-        ):
+        )
+        if system_candidate:
+            analysis_status = str(content_analysis.get("status") or "pending_content_analysis")
+            if analysis_status in {"parsed", "parsed_sample", "structure_profiled", "profiled"}:
+                registry_status = "candidate_ready_for_owner_review"
+            elif analysis_status in {"parse_failed_profiled", "analysis_failed"}:
+                registry_status = "analysis_failed"
+            else:
+                registry_status = "pending_content_analysis"
             with self.connect() as c:
                 c.execute(
                     """
@@ -313,18 +327,22 @@ class IngestProjectionStore:
                         str(artifact.get("relative_path") or ""),
                         str(artifact.get("artifact_type") or ""),
                         str(artifact.get("domain") or ""),
-                        "pending_content_analysis",
-                        json.dumps(artifact.get("metadata") or {}, sort_keys=True, default=str),
+                        registry_status,
+                        json.dumps(metadata, sort_keys=True, default=str),
                     ),
                 )
             self.record_projection(
                 artifact_id,
                 "system_registry",
-                "pending_content_analysis",
+                registry_status,
                 fingerprint=fingerprint,
                 detail={
                     "reason": "engine/config/build-like artifact detected",
-                    "content_analysis_completed": False,
+                    "content_analysis_status": analysis_status,
+                    "content_analysis_completed": registry_status == "candidate_ready_for_owner_review",
+                    "parser": content_analysis.get("parser"),
+                    "system_signals": content_analysis.get("system_signals") or [],
+                    "owner_review_required": True,
                 },
             )
 

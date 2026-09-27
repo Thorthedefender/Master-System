@@ -419,6 +419,31 @@ class IngestProjectionStore:
         limit = max(1, min(int(limit), 1000))
         with self.connect() as c:
             total = int(c.execute("SELECT COUNT(*) FROM ingest_evidence").fetchone()[0])
+            core_complete = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM ingest_evidence e
+                    WHERE EXISTS(
+                        SELECT 1 FROM ingest_projections p
+                        WHERE p.artifact_id=e.artifact_id
+                          AND p.destination='evidence'
+                          AND p.status='stored'
+                    )
+                    AND EXISTS(
+                        SELECT 1 FROM ingest_projections p
+                        WHERE p.artifact_id=e.artifact_id
+                          AND p.destination='learning'
+                          AND p.status='source_registered'
+                    )
+                    AND EXISTS(
+                        SELECT 1 FROM ingest_projections p
+                        WHERE p.artifact_id=e.artifact_id
+                          AND p.destination='memory_provenance'
+                          AND p.status='stored'
+                    )
+                    """
+                ).fetchone()[0]
+            )
             rows = c.execute(
                 """
                 SELECT artifact_id,destination,status,fingerprint,detail_json,
@@ -448,6 +473,8 @@ class IngestProjectionStore:
             "schema": SCHEMA,
             "summary": {
                 "artifacts": total,
+                "core_complete": core_complete,
+                "core_incomplete": max(0, total - core_complete),
                 "system_candidates": systems,
                 "by_destination": [
                     {

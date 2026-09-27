@@ -125,6 +125,19 @@ class IngestReviewApiTests(unittest.TestCase):
 
                     detail = get("/api/ingest/artifacts/art_api_growth")
                     assert len(detail["artifact"]["latest_decision"]["decision_id"]) > 10
+
+                    api.DELIVERY._insert_attempt(
+                        envelope,
+                        adapter_id="growth-engine",
+                        endpoint="http://growth.invalid/import",
+                        status="DELIVERED",
+                        receipt_id="receipt-api-test",
+                        response={"ok": True, "receipt_id": "receipt-api-test"},
+                    )
+                    after_delivery = get("/api/ingest/ready")
+                    assert after_delivery["ok"], after_delivery
+                    assert after_delivery["envelopes"] == [], after_delivery
+                    assert api.DELIVERY.is_delivered(envelope) is True
                     print("MSC_INGEST_REVIEW_API_PASS")
                 finally:
                     server.shutdown()

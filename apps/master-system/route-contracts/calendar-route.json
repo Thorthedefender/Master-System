@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/calendar",
+  "title": "MSC Calendar Node",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "person_scoped_temporal_commitments",
+  "parent_route": "/master/dashboard",
+  "runtime": {
+    "storage": "Master-owned SQLite calendar-node database",
+    "client": "apps/master-system/web/assets/calendar.js",
+    "api": [
+      "GET /api/calendar/state",
+      "GET /api/calendar/timeline",
+      "POST /api/calendar/calendars",
+      "POST /api/calendar/events",
+      "POST /api/calendar/candidates",
+      "POST /api/calendar/candidates/<id>/review",
+      "POST /api/calendar/events/<id>/reminders",
+      "POST /api/calendar/events/<id>/dependencies"
+    ]
+  },
+  "canonical_objects": [
+    "Calendar",
+    "Event",
+    "Appointment",
+    "Meeting",
+    "Task",
+    "Deadline",
+    "Availability",
+    "Travel",
+    "Commitment",
+    "Reminder",
+    "Participant",
+    "Dependency"
+  ],
+  "invariants": [
+    "extracted dates enter calendar candidates instead of silently creating events",
+    "candidate approval requires explicit owner review and a canonical Human Identity person",
+    "durable events preserve source provenance",
+    "event corrections use supersession rather than destructive overwrite",
+    "participants reminders and dependencies are explicit records",
+    "no automatic Google Apple Outlook or invitation action is implemented"
+  ],
+  "planned_next": [
+    "ingest-to-calendar candidate extraction",
+    "financial obligation to calendar candidate projection",
+    "recurrence normalization",
+    "travel-time and availability proposals",
+    "external calendar connectors behind explicit action approval"
+  ],
+  "public_facing": false
+}

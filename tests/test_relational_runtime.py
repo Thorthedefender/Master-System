@@ -1,0 +1,266 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+import server_runtime
+from services.identity.msc_identity_store import HumanIdentityStore
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+
+
+class RelationalRuntimeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.original_relational = server_runtime.RELATIONAL_STORE
+        cls.original_identity = server_runtime.IDENTITY_STORE
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
+        cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
+        cls.thread.start()
+        cls.host, cls.port = cls.server.server_address
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+        cls.thread.join(timeout=3)
+        server_runtime.RELATIONAL_STORE = cls.original_relational
+        server_runtime.IDENTITY_STORE = cls.original_identity
+        cls.temp.cleanup()
+
+    def setUp(self):
+        root = Path(self.temp.name) / self._testMethodName
+        root.mkdir(parents=True, exist_ok=True)
+        server_runtime.RELATIONAL_STORE = RelationalCalibrationStore(
+            root / "relational.sqlite3"
+        )
+        server_runtime.IDENTITY_STORE = HumanIdentityStore(root / "identity.sqlite3")
+        server_runtime.IDENTITY_STORE.create_person(
+            "Owner Example", "self", person_id="person-owner"
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Other Example", "friend", person_id="person-other"
+        )
+
+    def request(self, method, path, body=None):
+        conn = http.client.HTTPConnection(self.host, self.port, timeout=5)
+        raw = None if body is None else json.dumps(body).encode("utf-8")
+        headers = {"Content-Type": "application/json"} if raw is not None else {}
+        conn.request(method, path, body=raw, headers=headers)
+        response = conn.getresponse()
+        payload = json.loads(response.read().decode("utf-8") or "{}")
+        conn.close()
+        return response.status, payload
+
+    def create_relation(self):
+        status, payload = self.request(
+            "POST",
+            "/api/relational/relations",
+            {
+                "person_a_id": "person-owner",
+                "person_b_id": "person-other",
+                "label": "Owner ↔ Other",
+                "model_epoch": "epoch-runtime",
+            },
+        )
+        self.assertEqual(status, 201, payload)
+        return payload["relation"]
+
+    def test_runtime_records_bitemporal_event_and_replays_without_reinference(self):
+        relation = self.create_relation()
+        status, event_payload = self.request(
+            "POST",
+            "/api/relational/events",
+            {
+                "relation_id": relation["relation_id"],
+                "source_kind": "ingest_artifact",
+                "source_ref": "art-runtime-rel-1",
+                "source_revision_id": "sha-runtime-1",
+                "evidence_unit_id": "message-runtime-1",
+                "event_time": "2026-09-27T08:00:00-05:00",
+                "available_to_engine_at": "2026-09-27T08:05:00-05:00",
+                "source_tier": "tier1",
+                "modality": "telegram_screenshot",
+                "channel": "direct_dm",
+                "actor_person_id": "person-other",
+                "target_person_id": "person-owner",
+                "summary": "Observed reply from direct source.",
+                "coverage": {"reply_target_visible": True},
+            },
+        )
+        self.assertEqual(status, 201, event_payload)
+        event = event_payload["event"]
+        self.assertEqual(
+            event["available_to_engine_at"], "2026-09-27T08:05:00-05:00"
+        )
+
+        status, decision_payload = self.request(
+            "POST",
+            "/api/relational/decisions",
+            {
+                "relation_id": relation["relation_id"],
+                "event_id": event["event_id"],
+                "engine": "temporal",
+                "decision_kind": "view_reply_timing",
+                "decision": {"class": "direct_observed"},
+                "confidence": 1.0,
+                "source_tier": "tier1",
+                "model_epoch": "epoch-runtime",
+            },
+        )
+        self.assertEqual(status, 201, decision_payload)
+
+        status, replay = self.request(
+            "GET",
+            "/api/relational/replay?relation_id=" + relation["relation_id"],
+        )
+        self.assertEqual(status, 200, replay)
+        self.assertFalse(replay["reinference"])
+        self.assertFalse(replay["recalibration"])
+        self.assertEqual(len(replay["events"]), 1)
+        self.assertEqual(len(replay["decisions"]), 1)
+
+    def test_runtime_requires_canonical_people_for_relation(self):
+        status, payload = self.request(
+            "POST",
+            "/api/relational/relations",
+            {
+                "person_a_id": "person-owner",
+                "person_b_id": "person-missing",
+            },
+        )
+        self.assertEqual(status, 404, payload)
+        self.assertEqual(
+            payload["error"], "relational_identity_or_entity_not_found"
+        )
+
+    def test_gate_and_evidence_hard_calibration_boundary(self):
+        relation = self.create_relation()
+        status, event_payload = self.request(
+            "POST",
+            "/api/relational/events",
+            {
+                "relation_id": relation["relation_id"],
+                "source_kind": "manual",
+                "source_ref": "boundary-source",
+                "source_revision_id": "v1",
+                "evidence_unit_id": "boundary-1",
+                "event_time": "2026-09-27T09:00:00-05:00",
+                "available_to_engine_at": "2026-09-27T09:00:00-05:00",
+                "source_tier": "tier1",
+                "modality": "owner_reviewed_source",
+                "summary": "Explicit boundary source.",
+            },
+        )
+        self.assertEqual(status, 201, event_payload)
+        event_id = event_payload["event"]["event_id"]
+
+        status, gate_payload = self.request(
+            "POST",
+            "/api/relational/gates",
+            {
+                "relation_id": relation["relation_id"],
+                "gate_key": "physical_contact",
+                "direction": "person-other->person-owner",
+                "gate_type": "hard_boundary",
+                "state": "closed",
+                "consent_required": True,
+                "source_event_id": event_id,
+                "confidence": 1.0,
+                "note": "Explicit boundary; numeric state cannot override.",
+            },
+        )
+        self.assertEqual(status, 201, gate_payload)
+        self.assertEqual(gate_payload["gate"]["state"], "closed")
+
+        def snapshot(kind, value):
+            status, payload = self.request(
+                "POST",
+                "/api/relational/snapshots",
+                {
+                    "relation_id": relation["relation_id"],
+                    "snapshot_kind": kind,
+                    "as_of_time": "2026-09-27T09:00:00-05:00",
+                    "event_id": event_id,
+                    "model_epoch": "epoch-runtime",
+                    "coordinates": [
+                        {
+                            "node_key": "REL",
+                            "coordinate_key": "formal_selection",
+                            "value": value,
+                            "live_value": value,
+                            "confidence": 1.0,
+                            "observability": "known",
+                            "source_type": "explicit",
+                        }
+                    ],
+                },
+            )
+            self.assertEqual(status, 201, payload)
+            return payload["snapshot"]["snapshot_id"]
+
+        pre = snapshot("pre_event", 0)
+        post = snapshot("post_event", 1)
+
+        status, denied = self.request(
+            "POST",
+            "/api/relational/calibrations",
+            {
+                "relation_id": relation["relation_id"],
+                "event_id": event_id,
+                "pre_snapshot_id": pre,
+                "post_snapshot_id": post,
+                "node_key": "REL",
+                "coordinate_key": "formal_selection",
+                "before": 0,
+                "delta": 1,
+                "after": 1,
+                "confidence": 0.7,
+                "rationale": "Warm interaction only.",
+                "model_epoch": "epoch-runtime",
+                "hard_evidence": False,
+            },
+        )
+        self.assertEqual(status, 400, denied)
+        self.assertEqual(denied["error"], "invalid_relational_request")
+
+        status, allowed = self.request(
+            "POST",
+            "/api/relational/calibrations",
+            {
+                "relation_id": relation["relation_id"],
+                "event_id": event_id,
+                "pre_snapshot_id": pre,
+                "post_snapshot_id": post,
+                "node_key": "REL",
+                "coordinate_key": "formal_selection",
+                "before": 0,
+                "delta": 1,
+                "after": 1,
+                "confidence": 1.0,
+                "rationale": "Explicit evidence-hard source.",
+                "model_epoch": "epoch-runtime",
+                "hard_evidence": True,
+            },
+        )
+        self.assertEqual(status, 201, allowed)
+        self.assertTrue(allowed["calibration"]["hard_evidence"])
+
+    def test_runtime_state_exposes_authority_invariants(self):
+        relation = self.create_relation()
+        status, payload = self.request(
+            "GET",
+            "/api/relational/state?relation_id=" + relation["relation_id"],
+        )
+        self.assertEqual(status, 200, payload)
+        self.assertTrue(payload["invariants"]["raw_source_immutable"])
+        self.assertTrue(payload["invariants"]["boundary_consent_owns_gates"])
+        self.assertTrue(payload["invariants"]["calibration_owns_numeric_magnitude"])
+        self.assertFalse(payload["invariants"]["dashboard_creates_evidence"])
+
+
+if __name__ == "__main__":
+    unittest.main()

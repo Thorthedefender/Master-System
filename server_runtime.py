@@ -5078,6 +5078,37 @@ class H(cognitive.H):
             except ValueError:
                 return self.json(400, {"ok": False, "error": "invalid_learning_limit"})
             return self.json(200, LEARNING_STORE.state(limit=limit))
+        if parsed.path == "/api/learning/observations":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+                offset = int((query.get("offset") or ["0"])[0])
+                review_state = str(
+                    (query.get("review_state") or [""])[0]
+                ).strip() or None
+                source_kind = str(
+                    (query.get("source_kind") or [""])[0]
+                ).strip() or None
+                source_id = str(
+                    (query.get("source_id") or [""])[0]
+                ).strip() or None
+                inventory = LEARNING_STORE.observation_inventory(
+                    review_state=review_state,
+                    source_kind=source_kind,
+                    source_id=source_id,
+                    limit=limit,
+                    offset=offset,
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_learning_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+            return self.json(200, inventory)
         if parsed.path == "/api/learning/context":
             query = urllib.parse.parse_qs(parsed.query)
             person_id = (query.get("person_id") or [None])[0]

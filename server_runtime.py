@@ -2385,6 +2385,126 @@ class H(cognitive.H):
             return True
         return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
 
+    def _calendar_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _calendar_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_calendar_mutation"})
+
+    def _calendar_post(self, route: str) -> None:
+        if not self._calendar_mutation_allowed():
+            return self._calendar_denied()
+        try:
+            body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+            if route == "/api/calendar/calendars":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = CALENDAR_STORE.create_calendar(
+                    person_id=person_id,
+                    name=body.get("name"),
+                    timezone=body.get("timezone"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "calendar": item})
+            if route == "/api/calendar/events":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = CALENDAR_STORE.add_event(
+                    calendar_id=body.get("calendar_id"),
+                    person_id=person_id,
+                    event_kind=body.get("event_kind") or "event",
+                    title=body.get("title"),
+                    description=body.get("description") or "",
+                    start_at=body.get("start_at"),
+                    end_at=body.get("end_at"),
+                    all_day=bool(body.get("all_day", False)),
+                    timezone=body.get("timezone"),
+                    location=body.get("location"),
+                    recurrence_rule=body.get("recurrence_rule"),
+                    status=body.get("status") or "confirmed",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    confidence=float(body.get("confidence", 1.0)),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    supersedes_id=body.get("supersedes_id"),
+                    participants=body.get("participants") if isinstance(body.get("participants"), list) else [],
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "event": item})
+            if route == "/api/calendar/candidates":
+                person_id = str(body.get("person_id") or "").strip() or None
+                if person_id:
+                    self._require_identity_person(person_id)
+                item = CALENDAR_STORE.register_candidate(
+                    person_id=person_id,
+                    event_kind=body.get("event_kind") or "event",
+                    title=body.get("title"),
+                    start_at=body.get("start_at"),
+                    end_at=body.get("end_at"),
+                    all_day=bool(body.get("all_day", False)),
+                    timezone=body.get("timezone"),
+                    location=body.get("location"),
+                    recurrence_rule=body.get("recurrence_rule"),
+                    confidence=float(body.get("confidence", 0.7)),
+                    source_kind=body.get("source_kind") or "manual_candidate",
+                    source_ref=body.get("source_ref") or ("manual-candidate:" + __import__("uuid").uuid4().hex),
+                    source_sha256=body.get("source_sha256"),
+                    payload=body.get("payload") if isinstance(body.get("payload"), dict) else {},
+                )
+                return self.json(201, {"ok": True, "candidate": item})
+            candidate_prefix = "/api/calendar/candidates/"
+            if route.startswith(candidate_prefix) and route.endswith("/review"):
+                candidate_id = route[len(candidate_prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                person_id = str(body.get("person_id") or "").strip() or None
+                if person_id:
+                    self._require_identity_person(person_id)
+                item = CALENDAR_STORE.review_candidate(
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=actor,
+                    calendar_id=body.get("calendar_id"),
+                    person_id=person_id,
+                    note=body.get("note") or "",
+                )
+                return self.json(200, {"ok": True, "candidate": item})
+            event_prefix = "/api/calendar/events/"
+            if route.startswith(event_prefix) and route.endswith("/reminders"):
+                event_id = route[len(event_prefix):-len("/reminders")].strip("/")
+                if not event_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                item = CALENDAR_STORE.add_reminder(
+                    event_id,
+                    minutes_before=int(body.get("minutes_before", 0)),
+                    method=body.get("method") or "notification",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "reminder": item})
+            if route.startswith(event_prefix) and route.endswith("/dependencies"):
+                event_id = route[len(event_prefix):-len("/dependencies")].strip("/")
+                if not event_id:
+                    return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+                item = CALENDAR_STORE.add_dependency(
+                    event_id,
+                    body.get("depends_on_event_id"),
+                    relation=body.get("relation") or "depends_on",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "dependency": item})
+            return self.json(404, {"ok": False, "error": "calendar_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "calendar_identity_or_entity_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_calendar_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "calendar_runtime_error", "detail": str(exc)})
+
     def _financial_mutation_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True
@@ -2878,6 +2998,43 @@ class H(cognitive.H):
             return self.json(200, LEARNING_STORE.context(person_id=person_id, limit=limit))
         if parsed.path == "/api/medical/state":
             return self.json(200, MEDICAL_STORE.state())
+        if parsed.path == "/api/calendar/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip() or None
+            if person_id:
+                try:
+                    self._require_identity_person(person_id)
+                except KeyError:
+                    return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_calendar_limit"})
+            return self.json(200, CALENDAR_STORE.state(person_id=person_id, limit=limit))
+        if parsed.path == "/api/calendar/timeline":
+            query = urllib.parse.parse_qs(parsed.query)
+            person_id = str((query.get("person_id") or [""])[0]).strip()
+            if not person_id:
+                return self.json(400, {"ok": False, "error": "person_id_required"})
+            try:
+                self._require_identity_person(person_id)
+                limit = int((query.get("limit") or ["300"])[0])
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_calendar_limit"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "events": CALENDAR_STORE.timeline(
+                        person_id=person_id,
+                        start_at=(query.get("start_at") or [None])[0],
+                        end_at=(query.get("end_at") or [None])[0],
+                        limit=limit,
+                    ),
+                },
+            )
         if parsed.path == "/api/financial/state":
             query = urllib.parse.parse_qs(parsed.query)
             person_id = str((query.get("person_id") or [""])[0]).strip() or None
@@ -2991,6 +3148,8 @@ class H(cognitive.H):
             return self._medical_post(route)
         if route.startswith("/api/financial/"):
             return self._financial_post(route)
+        if route.startswith("/api/calendar/"):
+            return self._calendar_post(route)
         if route.startswith("/api/generation/"):
             return self._generation_post(route)
         if route.startswith("/api/migrations/"):

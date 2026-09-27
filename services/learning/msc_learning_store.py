@@ -606,6 +606,7 @@ class LearningFabricStore:
         *,
         review_state: str | None = None,
         source_kind: str | None = None,
+        source_id: str | None = None,
         limit: int = 1000,
     ) -> list[dict[str, Any]]:
         limit = max(1, min(int(limit), 10000))
@@ -617,6 +618,9 @@ class LearningFabricStore:
         if source_kind:
             clauses.append("s.source_kind=?")
             args.append(str(source_kind).strip().lower())
+        if source_id:
+            clauses.append("o.source_id=?")
+            args.append(str(source_id).strip())
         where = (" WHERE " + " AND ".join(clauses)) if clauses else ""
         with self.connect() as c:
             rows = c.execute(

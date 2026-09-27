@@ -2253,6 +2253,8 @@ class H(cognitive.H):
                 return self.json(200, access)
             except KeyError:
                 return self.json(404, {"ok": False, "error": "identity_person_not_found"})
+        if parsed.path == "/api/native-ingest/acceptance":
+            return self.json(200, ingest_acceptance_state())
         if parsed.path == "/api/native-ingest/projections":
             query = urllib.parse.parse_qs(parsed.query)
             artifact_id = str((query.get("artifact_id") or [""])[0]).strip()

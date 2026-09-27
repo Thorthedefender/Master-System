@@ -205,6 +205,118 @@ class LearningRuntimeApiTests(unittest.TestCase):
             "art-native-runtime",
         )
 
+    def test_post_approval_people_edit_refreshes_learning_memory_and_identity_projection(self):
+        base_job = {
+            "id": "ing-people-refresh",
+            "source_name": "conversation.png",
+            "source_sha256": "1" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-people-refresh",
+                "job_id": "ing-people-refresh",
+                "relative_path": "Source Screenshots/conversation.png",
+                "sha256": "2" * 64,
+                "media_type": "image/png",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "people": [{
+                    "person_ref": "thor",
+                    "relationship_role": "participant",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                }],
+                "related_person_refs": ["thor"],
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/png",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                    }
+                },
+            }],
+        }
+        self.assertEqual(server_runtime._learning_register_job(base_job), 1)
+
+        revised_artifact = dict(base_job["artifacts"][0])
+        revised_artifact["people"] = [
+            {
+                "person_ref": "thor",
+                "relationship_role": "participant",
+                "confidence": 1.0,
+                "source": "owner_review",
+            },
+            {
+                "person_ref": "els",
+                "relationship_role": "participant",
+                "confidence": 1.0,
+                "source": "owner_review",
+            },
+        ]
+        revised_artifact["related_person_refs"] = ["thor", "els"]
+        payload = {"ok": True, "artifact": revised_artifact}
+
+        original_get = server_runtime._json_get
+        server_runtime._json_get = lambda *_args, **_kwargs: (
+            200,
+            {
+                "ok": True,
+                "job": {
+                    "id": "ing-people-refresh",
+                    "source_name": "conversation.png",
+                    "source_sha256": "1" * 64,
+                    "source_project": "Learning Thor",
+                    "artifacts": [],
+                },
+            },
+        )
+        try:
+            self.assertEqual(
+                server_runtime._capture_ingest_artifact_mutation(payload),
+                1,
+            )
+        finally:
+            server_runtime._json_get = original_get
+
+        learning = server_runtime.LEARNING_STORE.state()
+        source = next(
+            item for item in learning["sources"]
+            if item["source_ref"] == "art-people-refresh"
+        )
+        self.assertEqual(
+            set(source["related_person_ids"]),
+            {"thor", "els"},
+        )
+
+        ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-people-refresh"
+        )
+        identity = next(
+            item for item in ledger["projections"]
+            if item["destination"] == "identity_context"
+        )
+        self.assertEqual(
+            set(identity["detail"]["person_refs"]),
+            {"thor", "els"},
+        )
+
+        recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
+            query="art-people-refresh els thor",
+            kinds=["provenance"],
+            touch=False,
+        )
+        self.assertEqual(recalled["count"], 1)
+        self.assertIn("els", recalled["items"][0]["content"])
+        self.assertIn("thor", recalled["items"][0]["content"])
+
     def test_completed_async_scan_task_notifies_review_outcomes(self):
         review_job = {
             "id": "ing-review-scan",

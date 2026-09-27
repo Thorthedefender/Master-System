@@ -15,7 +15,7 @@ import androidx.window.layout.WindowInfoTracker;
 import androidx.window.layout.WindowLayoutInfo;
 
 import java.util.List;
-import java.util.function.Consumer;
+import androidx.core.util.Consumer;
 
 final class MscFoldLayoutController implements Consumer<WindowLayoutInfo> {
     private final Activity activity;

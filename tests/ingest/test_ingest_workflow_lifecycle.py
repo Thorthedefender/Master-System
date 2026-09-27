@@ -117,6 +117,41 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
             0,
         )
 
+    def test_stale_transition_cannot_reopen_terminal_workflow(self):
+        self.add_artifact(
+            disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+            status="APPROVED",
+        )
+        stopped = self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="projection_handoff_stopped",
+            work_state="dead_letter",
+            reason="retry budget exhausted",
+        )
+        self.assertEqual(stopped["work_state"], "dead_letter")
+
+        stale = self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="verified",
+            work_state="completed",
+            reason="stale Master callback",
+        )
+        self.assertTrue(stale["transition_ignored"])
+        self.assertEqual(stale["work_state"], "dead_letter")
+        self.assertEqual(stale["stage"], "projection_handoff_stopped")
+
+        self.store.projection_outbox_retry("job-workflow")
+        reopened = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(reopened["work_state"], "active")
+
+        completed = self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="verified",
+            work_state="completed",
+        )
+        self.assertEqual(completed["work_state"], "completed")
+        self.assertFalse(completed.get("transition_ignored", False))
+
     def test_recycle_is_bounded_and_identical_delta_stops_without_looping(self):
         self.add_artifact(disposition="AUTO_STAGE")
         first = self.store.request_artifact_recycle(

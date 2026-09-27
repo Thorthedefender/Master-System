@@ -87,6 +87,12 @@ class LearningThorPackageTests(unittest.TestCase):
 
         self.assertIsNotNone(manifest)
         self.assertEqual(manifest["source_project"], "Learning Thor")
+        metadata_only = manifest["package"]["metadata_only_members"]
+        self.assertEqual(len(metadata_only), 1)
+        self.assertTrue(metadata_only[0]["path"].endswith("01_FILE_MANIFEST.jsonl"))
+        self.assertEqual(metadata_only[0]["role"], "trusted_package_manifest")
+        self.assertEqual(len(metadata_only[0]["sha256"]), 64)
+        self.assertGreater(metadata_only[0]["size_bytes"], 0)
         screenshot = next(
             item for item in manifest["artifacts"]
             if item.get("artifact_class") == "RAW_SCREENSHOT"

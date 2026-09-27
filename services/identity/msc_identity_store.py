@@ -918,6 +918,31 @@ class HumanIdentityStore:
             ).fetchone()
         return self._mention_row(updated) or {}
 
+    def ingest_artifact_refs_for_normalized_mention(
+        self,
+        normalized_text: str,
+    ) -> list[str]:
+        normalized_text = str(normalized_text or "").strip()
+        if not normalized_text:
+            return []
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT DISTINCT source_ref
+                FROM person_mentions
+                WHERE source_kind='ingest_artifact'
+                  AND normalized_text=?
+                  AND source_ref!=''
+                ORDER BY source_ref
+                """,
+                (normalized_text,),
+            ).fetchall()
+        return [
+            str(row["source_ref"])
+            for row in rows
+            if str(row["source_ref"] or "").strip()
+        ]
+
     def list_mentions(
         self,
         *,

@@ -13,6 +13,7 @@ from msc_ingest_people import routing_snapshot
 from msc_ingest_review import IngestReview
 from msc_ingest_upload import (
     UploadError,
+    UploadStorageInsufficient,
     UploadTooLarge,
     abort_folder_batch,
     finalize_folder_batch,
@@ -387,6 +388,11 @@ class Handler(runtime.Handler):
                 self._send(
                     HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                     {"ok": False, "error": "folder_batch_too_large", "detail": str(exc)},
+                )
+            except UploadStorageInsufficient as exc:
+                self._send(
+                    HTTPStatus.INSUFFICIENT_STORAGE,
+                    {"ok": False, "error": "folder_batch_storage_insufficient", "detail": str(exc)},
                 )
             except UploadError as exc:
                 self._send(

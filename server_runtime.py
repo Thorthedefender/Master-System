@@ -2378,21 +2378,30 @@ def archive_materialized_learning_source(
     source_id = str(source_id or "").strip()
     if not source_id:
         return {"ok": True, "observations_seen": 0, "archived": 0}
-    rows = LEARNING_STORE.list_observations(
-        source_id=source_id,
-        limit=10000,
-    )
+    offset = 0
+    page_size = 1000
     archived = 0
-    for observation in rows:
-        result = archive_materialized_learning_observation(
-            observation.get("observation_id"),
-            reason=reason,
+    while True:
+        rows = LEARNING_STORE.list_observations(
+            source_id=source_id,
+            limit=page_size,
+            offset=offset,
         )
-        archived += int(result.get("archived") or 0)
+        if not rows:
+            break
+        for observation in rows:
+            result = archive_materialized_learning_observation(
+                observation.get("observation_id"),
+                reason=reason,
+            )
+            archived += int(result.get("archived") or 0)
+        offset += len(rows)
+        if len(rows) < page_size:
+            break
     return {
         "ok": True,
         "source_id": source_id,
-        "observations_seen": len(rows),
+        "observations_seen": offset,
         "archived": archived,
         "reason": str(reason or "")[:300],
     }
@@ -2518,32 +2527,60 @@ def materialize_approved_learning_observation(
     }
 
 
-def materialize_approved_learning(limit: int = 10000) -> dict:
-    rows = LEARNING_STORE.list_observations(
-        review_state="approved",
-        source_kind="ingest_artifact",
-        limit=limit,
-    )
+def materialize_approved_learning(limit: int = 0) -> dict:
+    requested_limit = int(limit)
+    if requested_limit < 0:
+        raise ValueError("limit must be zero or greater")
+    remaining = requested_limit if requested_limit > 0 else None
+    page_size = 1000
+    offset = 0
     materialized = 0
     deduplicated = 0
     errors = []
-    for observation in rows:
-        try:
-            result = materialize_approved_learning_observation(observation)
-            if result.get("materialized"):
-                materialized += 1
-            if result.get("deduplicated"):
-                deduplicated += 1
-        except Exception as exc:
-            errors.append(
-                {
-                    "observation_id": observation.get("observation_id"),
-                    "error": str(exc),
-                }
-            )
+    inventory_complete = False
+
+    while remaining is None or remaining > 0:
+        request_limit = (
+            page_size
+            if remaining is None
+            else min(page_size, remaining)
+        )
+        rows = LEARNING_STORE.list_observations(
+            review_state="approved",
+            source_kind="ingest_artifact",
+            limit=request_limit,
+            offset=offset,
+        )
+        if not rows:
+            inventory_complete = True
+            break
+        for observation in rows:
+            try:
+                result = materialize_approved_learning_observation(observation)
+                if result.get("materialized"):
+                    materialized += 1
+                if result.get("deduplicated"):
+                    deduplicated += 1
+            except Exception as exc:
+                errors.append(
+                    {
+                        "observation_id": observation.get("observation_id"),
+                        "error": str(exc),
+                    }
+                )
+        offset += len(rows)
+        if remaining is not None:
+            remaining -= len(rows)
+        if len(rows) < request_limit:
+            inventory_complete = True
+            break
+
     return {
         "ok": not bool(errors),
-        "observations_seen": len(rows),
+        "requested_limit": requested_limit,
+        "unbounded": requested_limit == 0,
+        "inventory_complete": inventory_complete,
+        "observations_seen": offset,
         "materialized": materialized,
         "deduplicated": deduplicated,
         "errors": errors,
@@ -2692,7 +2729,7 @@ def native_ingest_reconcile(limit: int = 0) -> dict:
     """Idempotently repair native ingest projections and report residual gaps."""
     before = INGEST_PROJECTION_STORE.state(limit=1)
     result = learning_sync_ingest(limit)
-    approved_materialization = materialize_approved_learning(limit=10000)
+    approved_materialization = materialize_approved_learning(limit=0)
     after = INGEST_PROJECTION_STORE.state(limit=1)
     before_summary = (
         before.get("summary") if isinstance(before.get("summary"), dict) else {}

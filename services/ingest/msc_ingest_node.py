@@ -866,6 +866,10 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                     summary={**prior_summary, **summary},
                 )
                 auto_resolve_job(STORE, job_id)
+                STORE.queue_projection_job(
+                    job_id,
+                    reason="new logical path added to existing ingest source",
+                )
                 STORE.event(
                     job_id=job_id,
                     artifact_id=added[0]["id"] if added else None,
@@ -880,6 +884,10 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
         # the deterministic auto-router. This is idempotent after a receipt and
         # leaves human-reviewed/review-gated artifacts untouched.
         auto_resolve_job(STORE, existing["id"])
+        STORE.queue_projection_job(
+            existing["id"],
+            reason="deduplicated ingest source revisited",
+        )
         refreshed = STORE.get_job(existing["id"]) or existing
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)
@@ -964,6 +972,10 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             },
         )
         auto_resolve_job(STORE, job_id)
+        STORE.queue_projection_job(
+            job_id,
+            reason="ingest source processing completed",
+        )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:
         STORE.finish_job(

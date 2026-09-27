@@ -74,10 +74,11 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, workflow, routing, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
+    const [summary, jobs, workflow, workflowJobs, routing, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
       request(`${API}/workflow?limit=100`),
+      request(`${API}/workflow-jobs?limit=100`),
       request(`${API}/routing-options`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
@@ -93,17 +94,9 @@
     state.workflowHistory = false;
     state.routingOptions = routing.destinations || [];
     const activeByJob = new Map();
-    for(const item of workflow.items || []){
-      const id=String(item.job_id||'').trim(); if(!id)continue;
-      const current=activeByJob.get(id)||{
-        id,source_name:item.source_name||id,source_project:item.source_project||null,
-        status:'WORKING',disposition:'ACTIVE_WORK',artifact_count:0,summary:{artifact_count:0,workflow_states:{}}
-      };
-      current.artifact_count+=1;
-      current.summary.artifact_count=current.artifact_count;
-      const key=String(item.work_state||'active');
-      current.summary.workflow_states[key]=(current.summary.workflow_states[key]||0)+1;
-      activeByJob.set(id,current);
+    for(const job of workflowJobs.jobs || []){
+      const id=String(job.id||'').trim(); if(!id)continue;
+      activeByJob.set(id,job);
     }
     for(const job of state.allJobs){
       if(['PROCESSING','FAILED'].includes(String(job.status||'')) && !activeByJob.has(job.id))activeByJob.set(job.id,job);

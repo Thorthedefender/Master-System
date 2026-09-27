@@ -86,6 +86,8 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertEqual(by_ref["art-trusted"]["status"], "registered")
         self.assertEqual(state["summary"]["sources_registered"], 1)
         self.assertEqual(state["summary"]["sources_superseded"], 1)
+        self.assertEqual(state["summary"]["approved"], 1)
+        self.assertEqual(state["summary"]["approved_active"], 0)
         self.assertEqual(self.store.context(person_id="person-example")["count"], 0)
         self.assertTrue(
             self.store.context(person_id="person-example")["policy"]["active_sources_only"]

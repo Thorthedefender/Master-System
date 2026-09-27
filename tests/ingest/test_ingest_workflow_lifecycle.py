@@ -1,4 +1,5 @@
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 
@@ -158,6 +159,51 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(stopped["recycle_reason"], "recycle_limit_reached")
         self.assertEqual(stopped["work_state"], "dead_letter")
         self.assertEqual(stopped["stage"], "recycle_limit_reached")
+
+    def test_concurrent_recycle_requests_cannot_exceed_safety_bound(self):
+        self.add_artifact(disposition="AUTO_STAGE")
+        barrier = threading.Barrier(3)
+        results = []
+        errors = []
+
+        def worker(delta):
+            try:
+                barrier.wait()
+                results.append(
+                    self.store.request_artifact_recycle(
+                        "artifact-workflow",
+                        reason="concurrent request",
+                        delta_hash=delta,
+                        max_recycles=1,
+                    )
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [
+            threading.Thread(target=worker, args=("delta-a",)),
+            threading.Thread(target=worker, args=("delta-b",)),
+        ]
+        for thread in threads:
+            thread.start()
+        barrier.wait()
+        for thread in threads:
+            thread.join(timeout=5)
+
+        self.assertEqual(errors, [])
+        self.assertEqual(len(results), 2)
+        self.assertEqual(
+            len([item for item in results if item["recycle_started"]]),
+            1,
+        )
+        final = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(final["recycle_count"], 1)
+        self.assertLessEqual(
+            final["recycle_count"],
+            final["max_recycles"],
+        )
+        self.assertEqual(final["work_state"], "dead_letter")
+        self.assertEqual(final["stage"], "recycle_limit_reached")
 
     def test_completed_artifact_reopens_when_people_assignment_changes(self):
         self.add_artifact(status="APPROVED", disposition="APPROVED_FOR_DOWNSTREAM_IMPORT")

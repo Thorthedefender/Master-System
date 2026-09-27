@@ -267,14 +267,24 @@ class IngestProjectionStore:
             if isinstance(item, dict)
             and str(item.get("status") or "") == "unresolved"
         ]
+        rejected_mentions = [
+            item
+            for item in mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "rejected"
+        ]
         if resolved_person_ids and unresolved_mentions:
             identity_status = "linked_with_unresolved_mentions"
         elif resolved_person_ids:
             identity_status = "linked"
         elif unresolved_mentions:
             identity_status = "needs_identity_review"
-        elif person_refs:
-            identity_status = "linked"
+        elif mentions and rejected_mentions:
+            identity_status = "mentions_rejected"
+        elif person_refs and not mentions:
+            # Legacy/manual rows may predate first-class mention registration.
+            # Raw references never count as canonical links once mentions exist.
+            identity_status = "raw_reference_only"
         else:
             identity_status = "unassigned"
         self.record_projection(
@@ -292,6 +302,14 @@ class IngestProjectionStore:
                         "relationship_role": item.get("relationship_role"),
                     }
                     for item in unresolved_mentions
+                ],
+                "rejected_mentions": [
+                    {
+                        "mention_id": item.get("mention_id"),
+                        "raw_text": item.get("raw_text"),
+                        "relationship_role": item.get("relationship_role"),
+                    }
+                    for item in rejected_mentions
                 ],
                 "relationships": people,
                 "mentions": mentions,

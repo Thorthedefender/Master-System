@@ -124,6 +124,82 @@ class IngestReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.decide("art_calibration", action="approve")
 
+    def test_superseded_artifact_is_terminal_and_cannot_be_resurrected(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            root = Path(td)
+            store, review = self._build_store(root)
+
+            replacement_job = "ing_trusted_replacement"
+            store.create_job(
+                job_id=replacement_job,
+                source_name="trusted-package.zip",
+                source_path="/drop/trusted-package.zip",
+                source_sha256="c" * 64,
+                size_bytes=2048,
+                source_project="Learning Thor",
+            )
+            store.add_artifact(
+                {
+                    "id": "art_trusted",
+                    "job_id": replacement_job,
+                    "relative_path": "raw_project/calibration/new.json",
+                    "sha256": "b" * 64,
+                    "size_bytes": 128,
+                    "media_type": "application/json",
+                    "artifact_type": "knowledge_artifact",
+                    "domain": "knowledge",
+                    "person_ref": None,
+                    "confidence": 0.99,
+                    "proposed_route": "knowledge/learning-thor/current",
+                    "disposition": "AUTO_STAGE",
+                    "status": "STAGED",
+                    "staged_path": "/data/staged/ing_trusted/routes/knowledge/new.json",
+                    "reason": "trusted package provenance",
+                    "metadata": {
+                        "package": {
+                            "trusted_package_manifest": True,
+                            "package_version": "MSC-LT-INGEST-1.0",
+                        }
+                    },
+                }
+            )
+
+            superseded = store.supersede_unresolved_by_sha(
+                "b" * 64,
+                winner_artifact_id="art_trusted",
+                winner_job_id=replacement_job,
+            )
+            self.assertEqual(superseded, ["art_calibration"])
+
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(artifact["status"], "SUPERSEDED")
+            self.assertEqual(
+                artifact["disposition"],
+                "SUPERSEDED_BY_TRUSTED_PACKAGE",
+            )
+
+            for action in ("approve", "reroute", "reject"):
+                with self.assertRaisesRegex(ValueError, "superseded artifacts are terminal"):
+                    review.decide(
+                        "art_calibration",
+                        action=action,
+                        route="people/bob/revived" if action == "reroute" else None,
+                    )
+
+            old_job = store.get_job("ing_review_test")
+            self.assertEqual(old_job["status"], "SUPERSEDED")
+            self.assertEqual(
+                old_job["disposition"],
+                "SUPERSEDED_BY_TRUSTED_PACKAGE",
+            )
+            self.assertEqual(old_job["summary"]["review_required_count"], 0)
+            self.assertEqual(old_job["summary"]["superseded_count"], 1)
+
+            events = store.list_events(job_id="ing_review_test")
+            self.assertTrue(
+                any(event["event_type"] == "JOB_STATE_RECONCILED" for event in events)
+            )
+
     def test_unsafe_reroute_is_rejected(self):
         self.assertEqual(normalize_route("people/alice/growth"), "people/alice/growth")
         with self.assertRaises(ValueError):

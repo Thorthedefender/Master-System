@@ -207,6 +207,55 @@ def ingest_candidate_counts(connect: Callable[[], Any]) -> dict[str, int]:
     }
 
 
+def set_ingest_candidate_status(
+    connect: Callable[[], Any],
+    artifact_id: str,
+    status: str,
+    *,
+    reviewer: str = "ingest",
+    note: str = "",
+) -> dict[str, Any] | None:
+    artifact_id = str(artifact_id or "").strip()
+    status = str(status or "").strip().lower()
+    if status not in {"pending", "approved", "rejected", "outdated"}:
+        raise ValueError("unsupported ingest candidate status")
+    if not artifact_id:
+        raise ValueError("artifact_id is required")
+    ts = utc_now()
+    with connect() as c:
+        row = c.execute(
+            """
+            SELECT * FROM ingest_artifact_candidates
+            WHERE artifact_id=?
+            """,
+            (artifact_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        c.execute(
+            """
+            UPDATE ingest_artifact_candidates
+            SET status=?,reviewed_by=?,review_note=?,updated_at=?
+            WHERE artifact_id=?
+            """,
+            (
+                status,
+                str(reviewer or "ingest")[:200],
+                str(note or "")[:4000],
+                ts,
+                artifact_id,
+            ),
+        )
+        updated = c.execute(
+            """
+            SELECT * FROM ingest_artifact_candidates
+            WHERE artifact_id=?
+            """,
+            (artifact_id,),
+        ).fetchone()
+    return _row(updated)
+
+
 def review_ingest_candidate(
     connect: Callable[[], Any],
     candidate_id: str,

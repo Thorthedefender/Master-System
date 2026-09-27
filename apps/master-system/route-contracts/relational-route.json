@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0.0",
+  "route": "/master/relational",
+  "title": "MSC Relational Calibration Node",
+  "status": "implemented_guarded",
+  "visibility": "private_owner_developer_only",
+  "scope": "bitemporal_relational_evidence_calibration_boundaries_forecasts",
+  "parent_route": "/master/dashboard",
+  "runtime": {
+    "storage": "Master-owned SQLite relational-calibration database",
+    "client": "apps/master-system/web/assets/relational.js",
+    "architecture": "MSC-RC7-GENERIC-1.0",
+    "api": [
+      "GET /api/relational/state",
+      "GET /api/relational/replay",
+      "GET /api/relational/snapshots/<id>",
+      "POST /api/relational/relations",
+      "POST /api/relational/events",
+      "POST /api/relational/transactions",
+      "POST /api/relational/transactions/<id>/{validate|commit|abort}",
+      "POST /api/relational/decisions",
+      "POST /api/relational/actions",
+      "POST /api/relational/gates",
+      "POST /api/relational/snapshots",
+      "POST /api/relational/calibrations",
+      "POST /api/relational/context",
+      "POST /api/relational/telemetry",
+      "POST /api/relational/forecasts",
+      "POST /api/relational/forecasts/<id>/resolve",
+      "POST /api/relational/exposures",
+      "POST /api/relational/eod"
+    ]
+  },
+  "learning_thor_mapping": {
+    "Evidence Engine": "Ingest/Provenance + relational evidence events",
+    "Relationship State Engine": "relational snapshots and coordinates",
+    "Action Sensor Engine": "action observations",
+    "Boundary & Consent Engine": "versioned gates with exclusive authority",
+    "Temporal Engine": "event_time/available_to_engine_at/ingested_at + concurrency",
+    "Historian / Pattern Engine": "replay + Memory/World evidence integration",
+    "Context / Manual Engine": "context records",
+    "Thor Engine": "actor telemetry isolated from counterpart state",
+    "Calibration Engine": "calibration decisions + floors/live/upper bands",
+    "Forecast Engine": "frozen forecasts with evidence cutoffs",
+    "Growth Learning Engine": "prediction error routed to Learning/Brain in later integration",
+    "EOD Reconciliation Engine": "immutable EOD closes"
+  },
+  "invariants": [
+    "raw source evidence is immutable and referenced by provenance",
+    "derived decisions are versioned separately from source evidence",
+    "replay reuses accepted decisions and does not silently reinfer or recalibrate",
+    "boundary and consent gates have a separate authority from numeric calibration",
+    "actor internal telemetry cannot silently move counterpart relational state",
+    "missing observation is not evidence of inactivity",
+    "timing and UI metadata do not change consent",
+    "formal selection enactment and consent are evidence-hard fields",
+    "forecasts cannot consume evidence that became available after their cutoff",
+    "EOD closes freeze their referenced snapshot",
+    "dashboard output never becomes evidence"
+  ],
+  "public_facing": false
+}

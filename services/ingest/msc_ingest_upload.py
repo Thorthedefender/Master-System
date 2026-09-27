@@ -138,6 +138,7 @@ def start_folder_batch(
     root_name: str,
     expected_files: int,
     expected_bytes: int,
+    source_project: str | None = None,
 ) -> dict[str, Any]:
     expected_files = int(expected_files)
     expected_bytes = int(expected_bytes)
@@ -167,6 +168,7 @@ def start_folder_batch(
         "root_name": safe_root_name,
         "expected_files": expected_files,
         "expected_bytes": expected_bytes,
+        "source_project": str(source_project or "").strip()[:200] or None,
         "state": "RECEIVING",
         "created_at_epoch": time.time(),
     }
@@ -359,7 +361,11 @@ def finalize_folder_batch(runtime: Any, batch_id: str) -> dict[str, Any]:
     )
 
     try:
-        result = runtime.process_source(archive, assume_settled=True)
+        result = runtime.process_source(
+            archive,
+            assume_settled=True,
+            source_project=metadata.get("source_project"),
+        )
         job = result["job"]
         runtime.STORE.event(
             job_id=job["id"],
@@ -400,6 +406,7 @@ def receive_upload(
     filename: str,
     relative_path: str = "",
     batch_id: str = "",
+    source_project: str | None = None,
 ) -> dict[str, Any]:
     """Receive one browser upload into ingest-owned temporary storage.
 
@@ -440,6 +447,7 @@ def receive_upload(
             target,
             assume_settled=True,
             relative_path=safe_relative_path,
+            source_project=source_project,
         )
         job = result["job"]
         runtime.STORE.event(

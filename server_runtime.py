@@ -2021,6 +2021,26 @@ class H(cognitive.H):
             except ValueError:
                 return self.json(400, {"ok": False, "error": "invalid_projection_limit"})
             return self.json(200, INGEST_PROJECTION_STORE.state(limit=limit))
+        if parsed.path == "/api/systems/state":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_system_registry_limit"})
+            return self.json(200, SYSTEM_REGISTRY.state(limit=limit))
+        if parsed.path.startswith("/api/systems/"):
+            system_id = urllib.parse.unquote(
+                parsed.path[len("/api/systems/"):]
+            ).strip("/")
+            if not system_id:
+                return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+            try:
+                return self.json(
+                    200,
+                    {"ok": True, "system": SYSTEM_REGISTRY.get(system_id)},
+                )
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
         if parsed.path == "/api/learning/state":
             query = urllib.parse.parse_qs(parsed.query)
             try:

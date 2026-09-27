@@ -733,6 +733,29 @@ def _learning_register_job(job: dict) -> int:
                                 "training_execution_performed": False,
                             },
                         )
+                        registry_candidate = SYSTEM_REGISTRY.register_candidate(
+                            source_project=job.get("source_project"),
+                            source_artifact_id=artifact_id,
+                            source_sha256=str(artifact.get("sha256") or ""),
+                            relative_path=str(artifact.get("relative_path") or ""),
+                            learning_observation_id=system_candidate_id,
+                            content_analysis=content_analysis,
+                        )
+                        INGEST_PROJECTION_STORE.record_projection(
+                            artifact_id,
+                            "system_registry",
+                            "candidate_ready_for_owner_review",
+                            fingerprint=projection_fingerprint or ("system:" + artifact_id),
+                            detail={
+                                "system_id": registry_candidate.get("system_id"),
+                                "system_kind": registry_candidate.get("system_kind"),
+                                "title": registry_candidate.get("title"),
+                                "learning_observation_id": system_candidate_id,
+                                "owner_review_required": True,
+                                "raw_source_embedded": False,
+                                "secret_values_embedded": False,
+                            },
+                        )
                         candidate_ids.append(system_candidate_id)
             INGEST_PROJECTION_STORE.mark_learning(
                 job,

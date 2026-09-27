@@ -22,10 +22,29 @@
     renderEntities();renderRelations();renderPredictions();renderEvents();
   }
 
-  function stateHtml(state){const entries=Object.entries(state||{});return `<div class="state-row">${entries.slice(0,12).map(([k,v])=>`<b>${esc(k)}=${esc(typeof v==='object'?JSON.stringify(v):v)}</b>`).join('')}</div>`;}
+  function humanStateValue(value){
+    if(value===null||value===undefined)return '';
+    if(typeof value==='string'||typeof value==='number'||typeof value==='boolean')return String(value);
+    if(Array.isArray(value))return value.slice(0,8).map(humanStateValue).filter(Boolean).join(', ');
+    if(typeof value==='object')return Object.entries(value).slice(0,6).map(([k,v])=>String(k).replaceAll('_',' ')+' '+humanStateValue(v)).join(' · ');
+    return String(value);
+  }
+  function stateHtml(state){
+    const hidden=new Set(['extracted_text','artifact_id','job_id','sha256']);
+    const entries=Object.entries(state||{}).filter(([k])=>!hidden.has(k));
+    return `<div class="state-row">${entries.slice(0,10).map(([k,v])=>`<b>${esc(String(k).replaceAll('_',' '))}: ${esc(humanStateValue(v))}</b>`).join('')}</div>`;
+  }
   function renderEntities(){
     const rows=model?.entities||[];
-    $('entities').innerHTML=rows.length?rows.map(e=>`<article class="entity" data-entity="${esc(e.entity_id)}"><span class="entity-kind">${esc(e.kind)}</span><strong>${esc(e.name)}</strong><span>${esc(e.entity_id.slice(0,12))} · confidence ${Math.round(Number(e.confidence||0)*100)}%</span>${stateHtml(e.state)}<small>${esc(stamp(e.updated_at))}</small></article>`).join(''):'<div class="notice">No world entities yet.</div>';
+    $('entities').innerHTML=rows.length?rows.map(e=>{
+      const source=e.kind==='source_artifact'&&e.state?.extracted_text
+        ? '<span>'+esc(String(e.state.extracted_text).slice(0,500))+(String(e.state.extracted_text).length>500?'…':'')+'</span>'
+        : '';
+      const context=e.kind==='source_artifact'
+        ? '<small>'+esc(e.state?.source_project||'ingest')+' · '+esc(e.state?.relative_path||e.name)+'</small>'
+        : '';
+      return `<article class="entity" data-entity="${esc(e.entity_id)}"><span class="entity-kind">${esc(String(e.kind||'entity').replaceAll('_',' '))}</span><strong>${esc(e.name)}</strong>${context}${source}${stateHtml(e.state)}<small>confidence ${Math.round(Number(e.confidence||0)*100)}% · ${esc(stamp(e.updated_at))}</small></article>`;
+    }).join(''):'<div class="notice">No world entities yet.</div>';
     document.querySelectorAll('[data-entity]').forEach(el=>el.onclick=()=>{const id=el.dataset.entity;$('rel-source').value=id;$('sim-entity').value=id;setMessage(`Selected entity ${id.slice(0,12)} for relationship/simulation input.`,'good');});
   }
   function renderRelations(){

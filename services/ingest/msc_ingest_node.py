@@ -1364,6 +1364,38 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/ingest/workflow-jobs":
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                include_history = str(
+                    query.get("include_history", ["0"])[0]
+                ).strip().lower() in {"1", "true", "yes", "on"}
+                inventory = STORE.workflow_job_inventory(
+                    include_history=include_history,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_workflow_job_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-WORKFLOW-JOBS-1.0",
+                    **inventory,
+                },
+            )
+            return
+
         if path.startswith("/api/ingest/workflow/artifacts/"):
             artifact_id = path.rsplit("/", 1)[-1]
             workflow = STORE.workflow_for_artifact(artifact_id)

@@ -621,13 +621,16 @@ class IngestDelivery:
             problems.append("staged_path is required")
 
         adapter = self.select_adapter(envelope)
-        if adapter.adapter_id in {"person-store", "growth-engine"}:
-            if not approval.get("effective_person_ref"):
-                problems.append(
-                    f"{adapter.adapter_id} requires effective_person_ref"
-                )
+        domain = str(artifact.get("domain") or "").strip().lower()
+        if domain in {"person", "growth"} and not approval.get(
+            "effective_person_ref"
+        ):
+            problems.append(
+                f"{domain} artifacts require effective_person_ref "
+                "regardless of adapter mapping"
+            )
         if (
-            adapter.adapter_id == "knowledge-fabric"
+            domain in {"knowledge", "timeline"}
             and not approval.get("effective_person_ref")
         ):
             metadata = (
@@ -645,8 +648,9 @@ class IngestDelivery:
                 isinstance(related, list) and related
             ) and not package.get("project_scoped"):
                 problems.append(
-                    "knowledge-fabric requires a primary person or "
-                    "project-scoped related-person provenance"
+                    "knowledge/timeline artifacts require a primary person or "
+                    "project-scoped related-person provenance regardless of "
+                    "adapter mapping"
                 )
         return adapter, problems
 

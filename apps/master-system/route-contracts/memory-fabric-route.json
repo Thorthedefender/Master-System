@@ -24,7 +24,7 @@
     "archive": "soft archive only; no hard-delete API",
     "content_integrity": "SHA-256 stored per memory record; legacy rows are backfilled on schema upgrade",
     "database_health": "SQLite quick/integrity check + foreign_key_check + optional full content hash verification",
-    "backup": "online SQLite backup into Master-owned backups/memory with quick_check, FK verification, row-count verification and SHA-256 metadata"
+    "backup": "online SQLite backup into Master-owned backups/memory with quick_check, FK verification, all Memory table-count reconciliation, copied content-hash verification and SHA-256 file metadata"
   },
   "api": [
     "GET /api/memory/state",

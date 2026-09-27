@@ -27,7 +27,18 @@
       "POST /api/ingest/upload",
       "POST /api/ingest/scan",
       "POST /api/ingest/folder-batches/<folder-batch-id>/finalize"
-    ]
+    ],
+    "startup_ingest_reconciliation": {
+      "enabled_by_default": true,
+      "env_enabled": "MSC_LEARNING_BOOTSTRAP_SYNC",
+      "attempts_env": "MSC_LEARNING_BOOTSTRAP_SYNC_ATTEMPTS",
+      "delay_seconds_env": "MSC_LEARNING_BOOTSTRAP_SYNC_DELAY_SECONDS",
+      "default_attempts": 12,
+      "default_delay_seconds": 2,
+      "limit_jobs": 500,
+      "behavior": "retry until ingest inventory is reachable, then project current ingest source lifecycle into Learning provenance",
+      "automatic_authoritative_promotion": false
+    }
   },
   "source_flow": [
     "Ingest preserves source bytes and emits modality/extraction metadata",

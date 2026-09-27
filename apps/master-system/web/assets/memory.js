@@ -24,7 +24,12 @@
   function memoryCard(item,{selectable=false,score=false}={}){
     const checked=selected.has(item.memory_id)?'checked':'';
     const selector=selectable?`<label class="select-row"><input type="checkbox" data-select="${esc(item.memory_id)}" ${checked}> <span>Select for consolidation</span></label>`:'';
-    return `<article class="memory-card" data-memory="${esc(item.memory_id)}"><div class="memory-head"><div><strong>${esc(item.subject)}</strong><span>${esc(item.content.slice(0,220))}${item.content.length>220?'…':''}</span></div><span class="kind-pill">${esc(item.kind)}</span></div>${tagsHtml(item.tags)}<small>${esc(stamp(item.updated_at))} · confidence ${esc(pct(item.confidence))} · salience ${esc(pct(item.salience))}${score?` · <span class="score">score ${Number(item.retrieval_score||0).toFixed(3)}</span>`:''}</small>${selector}</article>`;
+    const sourceLabel=item.source_kind==='ingest_artifact_content'
+      ? 'EXTRACTED SOURCE'
+      : item.source_kind==='ingest_artifact'&&item.kind==='provenance'
+      ? 'PROVENANCE'
+      : String(item.kind||'memory').toUpperCase();
+    return `<article class="memory-card" data-memory="${esc(item.memory_id)}"><div class="memory-head"><div><strong>${esc(item.subject)}</strong><span>${esc(item.content.slice(0,320))}${item.content.length>320?'…':''}</span></div><span class="kind-pill">${esc(sourceLabel)}</span></div>${tagsHtml(item.tags)}<small>${esc(stamp(item.updated_at))} · confidence ${esc(pct(item.confidence))} · salience ${esc(pct(item.salience))}${score?` · <span class="score">score ${Number(item.retrieval_score||0).toFixed(3)}</span>`:''}</small>${selector}</article>`;
   }
 
   function renderHealth(health){

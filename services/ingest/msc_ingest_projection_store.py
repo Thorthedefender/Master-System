@@ -431,11 +431,12 @@ class IngestProjectionStore:
             for item in projection_rows
         }
         required = {"evidence", "learning", "memory_provenance"}
+        retired = by_destination.get("learning") in {"superseded", "rejected"}
         complete = required.issubset(by_destination) and all(
             by_destination[destination]
             not in {"failed", "blocked", "pending_content_analysis"}
             for destination in required
-        )
+        ) and not retired
         return {
             "ok": True,
             "schema": SCHEMA,
@@ -445,6 +446,8 @@ class IngestProjectionStore:
             "system_candidate": system_item,
             "required_core_destinations": sorted(required),
             "core_projection_complete": complete,
+            "retired": retired,
+            "terminal": complete or retired,
         }
 
     def state(self, limit: int = 100) -> dict[str, Any]:
@@ -472,6 +475,19 @@ class IngestProjectionStore:
                         WHERE p.artifact_id=e.artifact_id
                           AND p.destination='memory_provenance'
                           AND p.status='stored'
+                    )
+                    """
+                ).fetchone()[0]
+            )
+            retired = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM ingest_evidence e
+                    WHERE EXISTS(
+                        SELECT 1 FROM ingest_projections p
+                        WHERE p.artifact_id=e.artifact_id
+                          AND p.destination='learning'
+                          AND p.status IN ('superseded','rejected')
                     )
                     """
                 ).fetchone()[0]
@@ -506,7 +522,8 @@ class IngestProjectionStore:
             "summary": {
                 "artifacts": total,
                 "core_complete": core_complete,
-                "core_incomplete": max(0, total - core_complete),
+                "retired": retired,
+                "core_incomplete": max(0, total - core_complete - retired),
                 "system_candidates": systems,
                 "by_destination": [
                     {

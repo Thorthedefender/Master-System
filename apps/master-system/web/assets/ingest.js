@@ -409,6 +409,53 @@
     });
   }
 
+  function adapterDomainCatalog() {
+    const known=[...(state.routingOptions||[])];
+    if(!known.some(x=>x.destination==='archive')){
+      known.push({destination:'archive',label:'Project archive',person_scoped:false});
+    }
+    return known.filter(x=>x.destination!=='unclassified');
+  }
+
+  function renderAdapterDomainChoices(selected=[]) {
+    const root=$('adapter-domain-options');if(!root)return;
+    const selectedSet=new Set(selected||[]);
+    root.innerHTML=adapterDomainCatalog().map(item=>
+      '<label class="choice"><input type="checkbox" data-adapter-domain="'+esc(item.destination)+'" '+(selectedSet.has(item.destination)?'checked':'')+'> '+esc(item.label||item.destination)+'</label>'
+    ).join('');
+  }
+
+  function selectedAdapterDomains() {
+    return Array.from(document.querySelectorAll('[data-adapter-domain]:checked'))
+      .map(input=>input.dataset.adapterDomain)
+      .filter(Boolean);
+  }
+
+  function defaultAdapterRoutes(domains) {
+    const routes=[];
+    for(const domain of domains){
+      if(['financial','medical','calendar','relational'].includes(domain)){
+        routes.push(domain+'/candidates');
+      }else if(domain==='calibration'){
+        routes.push('calibration/candidates');
+      }else if(domain==='person'){
+        routes.push('person','people');
+      }else if(domain==='archive'){
+        routes.push('archive','project');
+      }else{
+        routes.push(domain);
+      }
+    }
+    return Array.from(new Set(routes));
+  }
+
+  function adapterSlug(value) {
+    return String(value||'').trim().toLowerCase()
+      .replace(/[^a-z0-9]+/g,'-')
+      .replace(/^-+|-+$/g,'')
+      .slice(0,64);
+  }
+
   function openAdapterEditor(adapterId=null) {
     const item=adapterId?state.adapters.find(a=>a.adapter_id===adapterId):null;
     state.selectedAdapter=item||null;
@@ -421,15 +468,16 @@
     $('adapter-endpoint').value=inheritedEndpoint?'':(item?.endpoint||'');
     $('adapter-endpoint').placeholder=inheritedEndpoint&&item?.endpoint
       ? 'Inherited from environment · '+item.endpoint
-      : 'https://destination.example/api/import';
+      : 'http://service.internal/ingest';
+    renderAdapterDomainChoices(item?.domains||[]);
     $('adapter-domains').value=(item?.domains||[]).join(', ');
     $('adapter-routes').value=(item?.route_prefixes||[]).join(', ');
     $('adapter-description').value=item?.description||'';
     $('adapter-enabled').checked=item?.enabled!==false;
     $('adapter-disable').hidden=!item || item.adapter_id==='calibration-candidate-registry';
     $('adapter-editor-status').textContent=item?.endpoint_source==='environment'
-      ? 'This lane currently inherits its endpoint from the environment. Saving an endpoint here creates a persistent registry override.'
-      : 'Registry changes affect future validation/dispatch immediately; prior receipts remain immutable.';
+      ? 'This lane currently inherits its destination URL from deployment settings. Entering a URL here creates a persistent override.'
+      : 'Choose what this service handles. Normal route mappings are generated automatically.';
     $('adapter-editor').scrollIntoView({behavior:'smooth',block:'nearest'});
   }
 
@@ -444,14 +492,20 @@
 
   async function saveAdapter() {
     if(state.mode!=='live'){setStatus('Adapter changes require the live ingest API.');return}
-    const adapterId=String($('adapter-id').value||'').trim().toLowerCase();
-    if(!adapterId){$('adapter-editor-status').textContent='Adapter ID is required.';return}
+    const title=String($('adapter-title').value||'').trim();
+    const existingId=String($('adapter-id').value||'').trim().toLowerCase();
+    const adapterId=existingId || adapterSlug(title);
+    const domains=selectedAdapterDomains();
+    const advancedRoutes=csvList($('adapter-routes').value);
+    const routes=advancedRoutes.length?advancedRoutes:defaultAdapterRoutes(domains);
+    if(!adapterId){$('adapter-editor-status').textContent='Give this destination a display name first.';return}
+    if(!domains.length && !routes.length){$('adapter-editor-status').textContent='Choose at least one destination type.';return}
     const body={
       adapter_id:adapterId,
-      title:String($('adapter-title').value||adapterId).trim(),
+      title:title||adapterId,
       endpoint:String($('adapter-endpoint').value||'').trim(),
-      domains:csvList($('adapter-domains').value),
-      route_prefixes:csvList($('adapter-routes').value),
+      domains,
+      route_prefixes:routes,
       description:String($('adapter-description').value||'').trim(),
       enabled:Boolean($('adapter-enabled').checked)
     };
@@ -462,8 +516,8 @@
       renderAdapters();
       const saved=result.adapter||state.adapters.find(a=>a.adapter_id===adapterId);
       state.selectedAdapter=saved||null;
-      $('adapter-editor-status').textContent='Saved '+adapterId+'. Ready-queue mappings will be recalculated on refresh.';
-      setStatus('Adapter registry updated · '+adapterId+'.');
+      $('adapter-editor-status').textContent='Saved '+(saved?.title||adapterId)+'. MSC will use these destination choices for future approved handoffs.';
+      setStatus('Adapter registry updated · '+(saved?.title||adapterId)+'.');
       await refresh();
       openAdapterEditor(adapterId);
     }catch(e){

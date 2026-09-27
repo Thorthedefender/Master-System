@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Master System — Relational Calibration</title>
+<link rel="stylesheet" href="/assets/master.css">
+<style>
+.rel-hero{display:flex;justify-content:space-between;gap:20px;align-items:flex-end}.rel-hero p{max-width:900px}
+.rel-metrics{grid-template-columns:repeat(4,1fr)}.rel-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.rel-list{display:grid;gap:8px}.rel-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0a1320}
+.rel-item strong,.rel-item span,.rel-item small{display:block}.rel-item span,.rel-item small{color:var(--muted)}
+.rel-item.active{border-color:#285c43}.rel-item.closed{border-color:#6d3131}.rel-item.conditional{border-color:#6b5727}
+.field{display:grid;gap:5px;margin-top:9px}.field-row{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.field input,.field select,.field textarea{width:100%;box-sizing:border-box;background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:9px 10px}
+.field label{color:var(--muted);font-size:.78rem}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.76rem}
+.coord-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.coord{border:1px solid var(--line);border-radius:10px;padding:10px;background:#08101b}
+@media(max-width:900px){.rel-hero{display:block}.rel-grid,.field-row,.coord-grid{grid-template-columns:1fr}.rel-metrics{grid-template-columns:repeat(2,1fr)}}
+</style>
+</head>
+<body>
+<main class="shell" data-route="/master/relational">
+<header class="top"><a class="brand" href="/master/dashboard">MASTER SYSTEM<small>Relational Calibration · RC7 evidence · gates · calibration · replay</small></a><div class="pill" id="mode">CONNECTING</div></header>
+<nav class="mainnav"></nav>
+
+<section class="hero"><div class="rel-hero"><div><span class="label">Observed interaction state · evidence governed</span><h1>Separate what happened,<br>what it may mean, and what is allowed.</h1><p>The Relational Calibration Node generalizes Learning Thor's accepted RC7 architecture. Source evidence stays immutable; interpretations and calibration are versioned; boundaries and consent remain independent authority; actor-internal activation cannot silently move another person's relational state; replay reuses accepted historical decisions instead of reinferring history.</p></div><div class="actions"><button class="btn primary" id="refresh">Refresh</button><a class="btn" href="/master/ingest">Evidence</a><a class="btn" href="/master/learning">Learning</a></div></div></section>
+
+<section class="section card"><div class="section-head"><div><div class="label">Relation scope</div><h2>Canonical person pair</h2></div><select id="relation"></select></div><p class="micro">Relations are canonical Human Identity pairs. The engine is person/dyad neutral; no Thor/Els names are hard-coded into its state model.</p></section>
+
+<section class="grid rel-metrics">
+<div class="card"><div class="label">Relations</div><div class="value" id="m-relations">—</div></div>
+<div class="card"><div class="label">Evidence events</div><div class="value" id="m-events">—</div></div>
+<div class="card"><div class="label">Active gates</div><div class="value" id="m-gates">—</div></div>
+<div class="card"><div class="label">Frozen EOD closes</div><div class="value" id="m-eod">—</div></div>
+</section>
+
+<section class="section rel-grid">
+<div class="card"><div class="label">Evidence timeline</div><h2>Bitemporal source anchors</h2><div class="rel-list" id="events"></div></div>
+<div class="card"><div class="label">Boundary / consent authority</div><h2>Active gates</h2><div class="rel-list" id="gates"></div></div>
+</section>
+
+<section class="section rel-grid">
+<div class="card"><div class="label">State</div><h2>Snapshots · floors · uncertainty</h2><div class="rel-list" id="snapshots"></div></div>
+<div class="card"><div class="label">Forecast</div><h2>Frozen claims + calibration error</h2><div class="rel-list" id="forecasts"></div></div>
+</section>
+
+<section class="section card"><div class="label">Architecture</div><h2>Canonical coordinate schema</h2><div class="coord-grid" id="coordinates"></div></section>
+
+<section class="section rel-grid">
+<div class="card"><div class="label">Create relation</div><h2>Bind two canonical people</h2>
+<div class="field-row"><div class="field"><label>Person A</label><select id="person-a"></select></div><div class="field"><label>Person B</label><select id="person-b"></select></div></div>
+<div class="field"><label>Label</label><input id="relation-label" placeholder="Optional display label"></div>
+<div class="actions section"><button class="btn primary" id="relation-add">Create relation</button></div><div class="notice" id="relation-result">Ready.</div></div>
+
+<div class="card"><div class="label">Boundary authority</div><h2>Version an explicit gate</h2>
+<div class="field"><label>Gate key</label><input id="gate-key" placeholder="room_sharing, messaging, sober_physical_affection…"></div>
+<div class="field-row"><div class="field"><label>Type</label><select id="gate-type"><option>hard_boundary</option><option>contextual_gate</option><option>permission</option><option>preference</option><option>unknown</option></select></div><div class="field"><label>State</label><select id="gate-state"><option>unknown</option><option>open</option><option>closed</option><option>conditional</option><option>satisfied</option></select></div></div>
+<div class="field-row"><div class="field"><label>Direction</label><input id="gate-direction" value="mutual"></div><div class="field"><label>Confidence 0–1</label><input id="gate-confidence" type="number" min="0" max="1" step="0.05" value="1"></div></div>
+<div class="field"><label>Note / exact constraint</label><textarea id="gate-note" placeholder="Preserve the source-grounded boundary; do not infer broader permission."></textarea></div>
+<div class="actions section"><button class="btn primary" id="gate-add">Version gate</button></div><div class="notice" id="gate-result">Only the Boundary/Consent authority can mutate gates.</div></div>
+</section>
+
+<section class="section"><div class="notice"><b>RC7 authority laws:</b> dashboard output is not evidence; missing observation is not inactivity; timing never changes consent; calibration owns numeric magnitude; boundary/consent owns gates; replay does not reinfer or recalibrate; explicit gates override numeric state.</div></section>
+<footer><span id="message">Loading Relational Calibration Node…</span> · provenance first · replayable · evidence-hard gates</footer>
+</main>
+<script src="/assets/relational.js"></script>
+</body>
+</html>

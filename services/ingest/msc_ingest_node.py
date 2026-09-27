@@ -638,6 +638,7 @@ def _record_staged_artifact(
             "superseded_prior_artifacts": superseded,
         },
     )
+    artifact["_superseded_prior_artifacts"] = superseded
     return artifact
 
 
@@ -764,6 +765,10 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
         modality = ((artifact.get("metadata") or {}).get("multimodal") or {}).get("modality") or "unknown"
         modality_counts[modality] = modality_counts.get(modality, 0) + 1
 
+    superseded_prior_artifact_count = sum(
+        len(artifact.get("_superseded_prior_artifacts") or [])
+        for artifact in artifacts
+    )
     summary = {
         "artifact_count": len(artifacts),
         "domain_counts": domain_counts,
@@ -772,6 +777,7 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
         "auto_stage_count": dispositions.count("AUTO_STAGE"),
         "review_required_count": dispositions.count("REVIEW_REQUIRED"),
         "quarantine_count": dispositions.count("QUARANTINE"),
+        "superseded_prior_artifact_count": superseded_prior_artifact_count,
     }
     return job_disposition, summary
 
@@ -900,6 +906,34 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             raise ValueError("source contained no ingestible artifacts")
 
         disposition, summary = _summarize_artifacts(artifacts)
+        package = manifest.get("package") if isinstance(manifest, dict) and isinstance(manifest.get("package"), dict) else {}
+        trusted_package = bool(
+            isinstance(manifest, dict)
+            and (
+                (isinstance(manifest.get("defaults"), dict) and manifest["defaults"].get("trusted_package_manifest"))
+                or package
+            )
+        )
+        if trusted_package:
+            summary["trusted_package"] = {
+                "kind": package.get("kind"),
+                "version": package.get("version"),
+                "manifest_member": package.get("manifest_member"),
+                "raw_project_file_count": package.get("raw_project_file_count"),
+                "raw_screenshot_count": package.get("raw_screenshot_count"),
+            }
+        if summary.get("superseded_prior_artifact_count"):
+            STORE.event(
+                job_id=job_id,
+                event_type="TRUSTED_PACKAGE_RECONCILED",
+                detail={
+                    "source_project": _manifest_source_project(manifest),
+                    "package_kind": package.get("kind"),
+                    "package_version": package.get("version"),
+                    "superseded_prior_artifact_count": summary["superseded_prior_artifact_count"],
+                    "authoritative_write_performed": False,
+                },
+            )
 
         _assert_source_unchanged(source, source_signature, "artifact staging")
         archive_dir = SOURCE_ARCHIVE_DIR / job_id

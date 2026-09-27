@@ -768,6 +768,40 @@ def _learning_register_job(job: dict) -> int:
                 )
         artifact["identity_mentions"] = identity_mentions
 
+        canonical_person_ids = sorted({
+            str(item.get("resolved_person_id") or "").strip()
+            for item in identity_mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "resolved"
+            and str(item.get("resolved_person_id") or "").strip()
+        })
+        canonical_subject_ids = sorted({
+            str(item.get("resolved_person_id") or "").strip()
+            for item in identity_mentions
+            if isinstance(item, dict)
+            and str(item.get("status") or "") == "resolved"
+            and str(item.get("relationship_role") or "").lower() == "subject"
+            and str(item.get("resolved_person_id") or "").strip()
+        })
+        effective_reference = str(
+            artifact.get("effective_person_ref")
+            or artifact.get("person_ref")
+            or ""
+        ).strip()
+        effective_resolution = (
+            IDENTITY_STORE.resolve_reference(effective_reference)
+            if effective_reference
+            else {"status": "unresolved", "person_id": None}
+        )
+        canonical_primary_person_id = (
+            str(effective_resolution.get("person_id") or "").strip()
+            if effective_resolution.get("status") == "resolved"
+            else canonical_subject_ids[0] if len(canonical_subject_ids) == 1
+            else None
+        )
+        artifact["canonical_person_ids"] = canonical_person_ids
+        artifact["canonical_primary_person_id"] = canonical_primary_person_id
+
         # Master-owned evidence/projection state never depends on an external
         # adapter being configured.
         native_state = INGEST_PROJECTION_STORE.register_evidence(job, artifact)
@@ -824,7 +858,7 @@ def _learning_register_job(job: dict) -> int:
                     str(artifact.get("artifact_type") or ""),
                     *(content_analysis.get("system_signals") or []),
                 ],
-                person_ref=artifact.get("effective_person_ref") or artifact.get("person_ref"),
+                person_ref=canonical_primary_person_id,
                 importance=0.78,
                 confidence=1.0,
             )
@@ -862,8 +896,8 @@ def _learning_register_job(job: dict) -> int:
                 source_kind="ingest_artifact",
                 source_ref=artifact_id,
                 modality=modality,
-                person_id=artifact.get("effective_person_ref") or artifact.get("person_ref"),
-                related_person_ids=related_people_list,
+                person_id=canonical_primary_person_id,
+                related_person_ids=canonical_person_ids,
                 content_sha256=artifact.get("sha256"),
                 authorization_scope="owner",
                 status=source_status,
@@ -883,13 +917,14 @@ def _learning_register_job(job: dict) -> int:
                     "planned_features": extraction.get("planned_features") or [],
                     "layers": multimodal.get("layers") if isinstance(multimodal.get("layers"), dict) else {},
                     "identity_link_status": (
-                        "verified_or_owner_linked" if people_links
-                        else "unverified" if artifact.get("person_ref")
-                        else "multi_person" if related_people_list
+                        "resolved" if canonical_primary_person_id
+                        else "multi_person_resolved" if canonical_person_ids
+                        else "needs_identity_review" if identity_mentions
                         else "unassigned"
                     ),
                     "artifact_people": people_links,
-                    "related_person_ids": related_people_list,
+                    "related_person_ids": canonical_person_ids,
+                    "raw_related_person_refs": related_people_list,
                     "raw_person_mentions": raw_mention_refs,
                     "identity_mentions": identity_mentions,
                     "package": package,

@@ -450,9 +450,15 @@
     const projections=native?.projections || [];
     const nativeRows=projections.length?projections.map(p=>{
       const status=String(p.status||'unknown');
-      const cls=['failed','blocked'].includes(status)?'bad':(status.startsWith('pending')||status==='unassigned'?'warn':'good');
+      const cls=['failed','blocked','analysis_failed'].includes(status)?'bad':(status.startsWith('pending')||status==='unassigned'||status.includes('owner_review')?'warn':'good');
+      const candidateIds=Array.isArray(p.detail?.candidate_observation_ids)?p.detail.candidate_observation_ids.filter(Boolean):[];
       const detail=p.detail?.project || (p.detail?.person_refs||[]).join(', ') || p.detail?.reason || '';
-      return `<div class="item"><strong class="${cls}">${esc(p.destination)} · ${esc(status)}</strong><span>${esc(detail)}</span></div>`;
+      const reviewLink=candidateIds.length
+        ? `<small><a href="/master/learning">Review ${candidateIds.length} Learning candidate(s) →</a></small>`
+        : (p.destination==='system_registry' && status.includes('owner_review')
+            ? '<small><a href="/master/learning">Review parsed system candidate →</a></small>'
+            : '');
+      return `<div class="item"><strong class="${cls}">${esc(p.destination)} · ${esc(status)}</strong><span>${esc(detail)}</span>${reviewLink}</div>`;
     }).join(''):'<div class="notice">Native projection state has not been recorded yet.</div>';
 
     if (!promotion) {

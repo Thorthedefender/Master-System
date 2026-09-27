@@ -96,76 +96,156 @@ def _reanalyze_batch(
     job_id: str | None = None,
     limit: int = 1000,
 ) -> dict[str, Any]:
-    limit = max(1, min(int(limit), 5000))
-    artifacts: list[dict[str, Any]] = []
+    requested_limit = int(limit)
+    if requested_limit < 0:
+        raise ValueError("limit must be zero or greater")
+    remaining = requested_limit if requested_limit > 0 else None
+    updated = []
+    skipped = []
+    errors = []
+    attempted = 0
+    jobs_scanned = 0
+    inventory_complete = True
+
+    def process_artifacts(items: list[dict[str, Any]]) -> None:
+        nonlocal remaining, attempted
+        for artifact in items:
+            if remaining is not None and remaining <= 0:
+                return
+            if not isinstance(artifact, dict):
+                continue
+            artifact_id = str(artifact.get("id") or "").strip()
+            if not artifact_id:
+                continue
+            attempted += 1
+            if remaining is not None:
+                remaining -= 1
+            if str(artifact.get("status") or "").upper() == "SUPERSEDED":
+                skipped.append(
+                    {"artifact_id": artifact_id, "reason": "superseded"}
+                )
+                continue
+            try:
+                revised = _reanalyze_artifact(artifact_id)
+                analysis = (
+                    (revised.get("metadata") or {}).get("content_analysis")
+                    if isinstance(revised.get("metadata"), dict)
+                    else {}
+                )
+                updated.append(
+                    {
+                        "artifact_id": artifact_id,
+                        "job_id": revised.get("job_id"),
+                        "relative_path": revised.get("relative_path"),
+                        "status": analysis.get("status")
+                        if isinstance(analysis, dict) else None,
+                        "review_candidate_text_extracted": bool(
+                            isinstance(analysis, dict)
+                            and analysis.get("review_candidate_text_extracted")
+                        ),
+                    }
+                )
+            except Exception as exc:
+                errors.append(
+                    {
+                        "artifact_id": artifact_id,
+                        "relative_path": artifact.get("relative_path"),
+                        "error": str(exc),
+                    }
+                )
+
     if job_id:
         job = runtime.STORE.get_job(str(job_id).strip(), include_artifacts=True)
         if not job:
             raise KeyError(job_id)
+        jobs_scanned = 1
         artifacts = [
             item for item in (job.get("artifacts") or [])
             if isinstance(item, dict)
         ]
+        process_artifacts(artifacts)
+        inventory_complete = (
+            requested_limit == 0 or attempted >= len(artifacts)
+        )
     else:
-        for row in runtime.STORE.list_jobs(limit=500):
-            detail = runtime.STORE.get_job(
-                str(row.get("id") or ""),
-                include_artifacts=True,
-            )
-            if not isinstance(detail, dict):
-                continue
-            artifacts.extend(
-                item for item in (detail.get("artifacts") or [])
-                if isinstance(item, dict)
-            )
-            if len(artifacts) >= limit:
+        offset = 0
+        seen_offsets: set[int] = set()
+        while remaining is None or remaining > 0:
+            if offset in seen_offsets:
+                inventory_complete = False
+                errors.append({
+                    "error": "job_inventory_pagination_stalled",
+                    "offset": offset,
+                })
                 break
-    artifacts = artifacts[:limit]
-    updated = []
-    skipped = []
-    errors = []
-    for artifact in artifacts:
-        artifact_id = str(artifact.get("id") or "").strip()
-        if not artifact_id:
-            continue
-        if str(artifact.get("status") or "").upper() == "SUPERSEDED":
-            skipped.append(
-                {"artifact_id": artifact_id, "reason": "superseded"}
-            )
-            continue
-        try:
-            revised = _reanalyze_artifact(artifact_id)
-            analysis = (
-                (revised.get("metadata") or {}).get("content_analysis")
-                if isinstance(revised.get("metadata"), dict)
-                else {}
-            )
-            updated.append(
-                {
-                    "artifact_id": artifact_id,
-                    "job_id": revised.get("job_id"),
-                    "relative_path": revised.get("relative_path"),
-                    "status": analysis.get("status")
-                    if isinstance(analysis, dict) else None,
-                    "review_candidate_text_extracted": bool(
-                        isinstance(analysis, dict)
-                        and analysis.get("review_candidate_text_extracted")
-                    ),
-                }
-            )
-        except Exception as exc:
-            errors.append(
-                {
-                    "artifact_id": artifact_id,
-                    "relative_path": artifact.get("relative_path"),
-                    "error": str(exc),
-                }
-            )
+            seen_offsets.add(offset)
+            page = runtime.STORE.job_inventory(limit=500, offset=offset)
+            jobs = [
+                row for row in (page.get("jobs") or [])
+                if isinstance(row, dict)
+            ]
+            if not jobs:
+                inventory_complete = bool(page.get("complete"))
+                if not inventory_complete:
+                    errors.append({
+                        "error": "job_inventory_incomplete",
+                        "offset": offset,
+                    })
+                break
+            for row in jobs:
+                if remaining is not None and remaining <= 0:
+                    inventory_complete = False
+                    break
+                detail = runtime.STORE.get_job(
+                    str(row.get("id") or ""),
+                    include_artifacts=True,
+                )
+                if not isinstance(detail, dict):
+                    errors.append({
+                        "job_id": row.get("id"),
+                        "error": "job_unavailable_for_reanalysis",
+                    })
+                    continue
+                jobs_scanned += 1
+                process_artifacts([
+                    item for item in (detail.get("artifacts") or [])
+                    if isinstance(item, dict)
+                ])
+            if remaining is not None and remaining <= 0:
+                inventory_complete = False
+                break
+            next_offset = page.get("next_offset")
+            if next_offset is None:
+                inventory_complete = bool(page.get("complete", True))
+                break
+            try:
+                next_offset = int(next_offset)
+            except (TypeError, ValueError):
+                inventory_complete = False
+                errors.append({
+                    "error": "invalid_job_inventory_next_offset",
+                    "next_offset": next_offset,
+                })
+                break
+            if next_offset <= offset:
+                inventory_complete = False
+                errors.append({
+                    "error": "job_inventory_pagination_stalled",
+                    "offset": offset,
+                    "next_offset": next_offset,
+                })
+                break
+            offset = next_offset
+
     return {
         "ok": not bool(errors),
         "schema": "MSC-INGEST-REANALYZE-1.0",
         "job_id": str(job_id).strip() if job_id else None,
-        "attempted": len(artifacts),
+        "requested_limit": requested_limit,
+        "unbounded": requested_limit == 0,
+        "jobs_scanned": jobs_scanned,
+        "inventory_complete": inventory_complete,
+        "attempted": attempted,
         "updated": updated,
         "updated_count": len(updated),
         "skipped": skipped,

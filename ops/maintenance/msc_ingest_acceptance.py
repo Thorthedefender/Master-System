@@ -235,6 +235,53 @@ def _workflow_state(
     }
 
 
+def _native_candidate_review_state(
+    master_root: Path,
+    artifact_ids: set[str],
+) -> dict[str, Any]:
+    domains = {
+        "financial": master_root / "financial-node.sqlite3",
+        "medical": master_root / "medical-node.sqlite3",
+        "calendar": master_root / "calendar-node.sqlite3",
+        "relational": master_root / "relational-calibration.sqlite3",
+    }
+    pending_by_domain: dict[str, int] = {}
+    pending_ids_by_domain: dict[str, set[str]] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
+
+    for domain, db_path in domains.items():
+        pending_ids: set[str] = set()
+        if db_path.is_file() and sorted_ids:
+            with sqlite3.connect(db_path) as con:
+                con.row_factory = sqlite3.Row
+                if _table_exists(con, "ingest_artifact_candidates"):
+                    for start in range(0, len(sorted_ids), chunk_size):
+                        chunk = sorted_ids[start:start + chunk_size]
+                        placeholders = ",".join("?" for _ in chunk)
+                        rows = con.execute(
+                            f"""
+                            SELECT artifact_id
+                            FROM ingest_artifact_candidates
+                            WHERE artifact_id IN ({placeholders})
+                              AND source_state='active'
+                              AND status='pending'
+                            """,
+                            tuple(chunk),
+                        ).fetchall()
+                        pending_ids.update(
+                            str(row["artifact_id"]) for row in rows
+                        )
+        pending_ids_by_domain[domain] = pending_ids
+        pending_by_domain[domain] = len(pending_ids)
+
+    return {
+        "pending": sum(pending_by_domain.values()),
+        "pending_by_domain": pending_by_domain,
+        "pending_ids_by_domain": pending_ids_by_domain,
+    }
+
+
 def _external_state(
     con: sqlite3.Connection,
     job_id: str,
@@ -306,7 +353,8 @@ def inspect_latest_project(
     ingest_db = data_root / "ingest" / "data" / "ingest.sqlite3"
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
     memory_db = data_root / "master" / "memory-fabric.sqlite3"
-    projection_db = data_root / "master" / "ingest-projections.sqlite3"
+    master_root = data_root / "master"
+    projection_db = master_root / "ingest-projections.sqlite3"
     sandbox_db = data_root / "receipt-sandbox" / "receipts.sqlite3"
 
     failures: list[str] = []
@@ -388,6 +436,10 @@ def inspect_latest_project(
     learning = _learning_source_state(learning_db, job_id, artifact_ids)
     memory = _memory_state(memory_db, artifact_ids)
     native = _projection_state(projection_db, artifact_ids)
+    native_review = _native_candidate_review_state(
+        master_root,
+        artifact_ids,
+    )
     receipt_count = _receipt_count(sandbox_db, job_id)
 
     if allow_auto_stage:
@@ -518,6 +570,10 @@ def inspect_latest_project(
         failures.append(
             f"{external['delivered_without_receipt']} delivered external handoff(s) have no receipt id"
         )
+    if native_review["pending"]:
+        attention.append(
+            f"{native_review['pending']} native domain candidate(s) still require owner review"
+        )
     if external["unconfigured"]:
         attention.append(
             f"{external['unconfigured']} optional external handoff(s) are not configured"
@@ -570,6 +626,12 @@ def inspect_latest_project(
             "workflow_dead_letter": len(workflow_dead_letter_ids),
             "native_evidence": len(native_evidence_ids),
             "native_core_complete": len(native_complete_ids),
+            "native_domain_candidates_pending": int(
+                native_review["pending"]
+            ),
+            "native_domain_candidates_pending_by_domain": dict(
+                native_review["pending_by_domain"]
+            ),
             "learning_sources": learning_total,
             "learning_active_sources": learning_active,
             "memory_provenance": memory_total,

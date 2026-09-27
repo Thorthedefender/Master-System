@@ -241,6 +241,7 @@
       ['Native complete',c.native_core_complete],
       ['Native incomplete',c.native_core_incomplete],
       ['Missing native',c.native_missing],
+      ['Inventory unverified',c.inventory_unverified],
       ['Routing review',c.review_required],
       ['Learning review',c.learning_pending],
       ['Identity review',c.identity_mentions_unresolved],

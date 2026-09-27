@@ -143,6 +143,7 @@ def _reanalyze_batch(
             updated.append(
                 {
                     "artifact_id": artifact_id,
+                    "job_id": revised.get("job_id"),
                     "relative_path": revised.get("relative_path"),
                     "status": analysis.get("status")
                     if isinstance(analysis, dict) else None,

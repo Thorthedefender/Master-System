@@ -81,6 +81,16 @@ class LearningFabricStore:
                     ON observations(source_id, created_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_learning_observation_review
                     ON observations(review_state, created_at DESC);
+                CREATE TABLE IF NOT EXISTS observation_candidate_keys (
+                    candidate_key TEXT PRIMARY KEY,
+                    observation_id TEXT NOT NULL UNIQUE,
+                    source_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE CASCADE,
+                    FOREIGN KEY(source_id) REFERENCES sources(source_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_learning_candidate_source
+                    ON observation_candidate_keys(source_id, created_at DESC);
                 CREATE TABLE IF NOT EXISTS observation_reviews (
                     review_id TEXT PRIMARY KEY,
                     observation_id TEXT NOT NULL,
@@ -297,6 +307,99 @@ class LearningFabricStore:
             )
             row = c.execute("SELECT * FROM observations WHERE observation_id=?", (observation_id,)).fetchone()
         return self._observation_row(row) or {}
+
+    def register_candidate_observation(
+        self,
+        *,
+        candidate_key: str,
+        source_id: str,
+        feature_type: str,
+        value: Any,
+        confidence: float,
+        derivation_type: str,
+        extractor: str,
+    ) -> dict[str, Any]:
+        """Idempotently register a pending derived candidate.
+
+        Re-projecting the same artifact must not duplicate owner-review work.
+        Once a candidate exists its review state is never overwritten here.
+        """
+        candidate_key = str(candidate_key or "").strip()
+        feature_type = str(feature_type or "").strip()
+        derivation_type = str(derivation_type or "").strip().lower()
+        extractor = str(extractor or "").strip()
+        confidence = float(confidence)
+        if not candidate_key or len(candidate_key) > 500:
+            raise ValueError("candidate_key is required and must be <= 500 characters")
+        if not feature_type or not extractor:
+            raise ValueError("feature_type and extractor are required")
+        if derivation_type not in DERIVATION_TYPES:
+            raise ValueError("unsupported derivation_type")
+        if confidence < 0 or confidence > 1:
+            raise ValueError("confidence must be between 0 and 1")
+
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT o.* FROM observation_candidate_keys k
+                JOIN observations o ON o.observation_id=k.observation_id
+                WHERE k.candidate_key=?
+                """,
+                (candidate_key,),
+            ).fetchone()
+            if existing is not None:
+                item = self._observation_row(existing) or {}
+                item["candidate_key"] = candidate_key
+                item["deduplicated"] = True
+                return item
+
+            source = c.execute(
+                "SELECT status FROM sources WHERE source_id=?",
+                (source_id,),
+            ).fetchone()
+            if source is None:
+                raise KeyError(source_id)
+            if str(source["status"] or "") != "registered":
+                raise ValueError("observations require an active registered source")
+
+            observation_id = f"learn-obs-{uuid.uuid4().hex}"
+            ts = now()
+            c.execute(
+                """
+                INSERT INTO observations(
+                    observation_id,source_id,feature_type,value_json,confidence,
+                    derivation_type,extractor,review_state,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    observation_id,
+                    source_id,
+                    feature_type,
+                    json.dumps(value, ensure_ascii=False, sort_keys=True),
+                    confidence,
+                    derivation_type,
+                    extractor,
+                    "pending",
+                    ts,
+                    ts,
+                ),
+            )
+            c.execute(
+                """
+                INSERT INTO observation_candidate_keys(
+                    candidate_key,observation_id,source_id,created_at
+                ) VALUES(?,?,?,?)
+                """,
+                (candidate_key, observation_id, source_id, ts),
+            )
+            row = c.execute(
+                "SELECT * FROM observations WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+        item = self._observation_row(row) or {}
+        item["candidate_key"] = candidate_key
+        item["deduplicated"] = False
+        return item
 
     def review_observation(self, observation_id: str, action: str, reviewer: str, note: str = "") -> dict[str, Any]:
         action = str(action or "").strip().lower()

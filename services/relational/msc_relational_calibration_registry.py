@@ -79,10 +79,12 @@ class RelationalCalibrationRegistry:
 
     @staticmethod
     def _validate_lattice(items: list[dict[str, Any]], prefix: str) -> None:
-        if not items:
-            raise ValueError(f"{prefix} lattice is required")
+        if not isinstance(items, list) or len(items) != 10:
+            raise ValueError(f"{prefix} lattice must contain exactly 10 rung priors")
         lows, centers, highs = [], [], []
         for index, item in enumerate(items, start=1):
+            if str(item.get("level") or "") != f"{prefix}{index}":
+                raise ValueError(f"{prefix} lattice must be ordered {prefix}1..{prefix}10")
             low = float(item["low"])
             central = float(item["central"])
             high = float(item["high"])
@@ -331,7 +333,7 @@ class RelationalCalibrationRegistry:
         horizon = int(profile["evidence_horizon_sequence"])
         fingerprint = self.evidence_fingerprint(
             relation_id,
-            through_sequence=horizon if horizon > 0 else None,
+            through_sequence=horizon,
         )
         # Profile identity is included so a semantic/calibration version change
         # deterministically produces a new seed even when evidence is unchanged.

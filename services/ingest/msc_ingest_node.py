@@ -895,15 +895,11 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 if decryption.get("secret_loaded"):
                     DECRYPTION_SECRETS.clear(source.name)
                 return {"deduplicated": False, "job": STORE.get_job(job_id)}
-        # Exact-source dedupe preserves the existing artifact rows, but must
-        # still retry unresolved handoff for artifacts previously approved by
-        # the deterministic auto-router. This is idempotent after a receipt and
-        # leaves human-reviewed/review-gated artifacts untouched.
-        auto_resolve_job(STORE, existing["id"])
-        STORE.queue_projection_job(
-            existing["id"],
-            reason="deduplicated ingest source revisited",
-        )
+        # An exact immutable-source revisit is a true no-op. Projection retries
+        # already run through the bounded outbox/backoff path, and terminal
+        # dead-letter recovery is explicit. Re-queuing or re-running automatic
+        # delivery here would reset retry budgets on every scanner pass and can
+        # turn an unchanged file left in /drop into an unbounded retry loop.
         refreshed = STORE.get_job(existing["id"]) or existing
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)

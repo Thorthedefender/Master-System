@@ -832,6 +832,7 @@ def process_source(
     source_project: Optional[str] = None,
 ) -> dict[str, Any]:
     stat_result = source.stat()
+    requested_project = str(source_project or "").strip()[:200] or None
     if not source.is_file():
         raise ValueError("source must be a regular file")
     source_signature = _source_signature(source)
@@ -846,6 +847,12 @@ def process_source(
         source_sha = sha256_file(source)
         existing = STORE.job_by_sha(source_sha)
         if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
+            if requested_project and requested_project != existing.get("source_project"):
+                existing = STORE.update_job_project(
+                    existing["id"],
+                    requested_project,
+                    note="owner supplied project on repeated encrypted source intake",
+                )
             return {"deduplicated": True, "job": existing}
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
@@ -855,9 +862,19 @@ def process_source(
         raise ValueError("preflight blocked: " + "; ".join(preflight["blockers"]))
 
     source_sha = sha256_file(source)
-    requested_project = str(source_project or "").strip()[:200] or None
     _assert_source_unchanged(source, source_signature, "source hashing")
     existing = STORE.job_by_sha(source_sha)
+    if (
+        existing
+        and existing.get("status") not in {"FAILED", "PROCESSING"}
+        and requested_project
+        and requested_project != existing.get("source_project")
+    ):
+        existing = STORE.update_job_project(
+            existing["id"],
+            requested_project,
+            note="owner supplied project on repeated source intake",
+        )
     if existing and existing.get("status") not in {"FAILED", "PROCESSING"}:
         # Folder uploads may contain byte-identical files at different logical
         # paths. Preserve that path context as a distinct artifact while still
@@ -912,14 +929,7 @@ def process_source(
         # dead-letter recovery is explicit. Re-queuing or re-running automatic
         # delivery here would reset retry budgets on every scanner pass and can
         # turn an unchanged file left in /drop into an unbounded retry loop.
-        if requested_project and requested_project != existing.get("source_project"):
-            refreshed = STORE.update_job_project(
-                existing["id"],
-                requested_project,
-                note="owner supplied project on repeated source intake",
-            )
-        else:
-            refreshed = STORE.get_job(existing["id"]) or existing
+        refreshed = STORE.get_job(existing["id"]) or existing
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)
         return {"deduplicated": True, "job": refreshed}

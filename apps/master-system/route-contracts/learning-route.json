@@ -26,7 +26,8 @@
     "ingest_capture_routes": [
       "POST /api/ingest/upload",
       "POST /api/ingest/scan",
-      "POST /api/ingest/folder-batches/<folder-batch-id>/finalize"
+      "POST /api/ingest/folder-batches/<folder-batch-id>/finalize",
+      "GET /api/ingest/scan-tasks/<scan-task-id> when status=completed"
     ],
     "startup_ingest_reconciliation": {
       "enabled_by_default": true,
@@ -38,11 +39,18 @@
       "limit_jobs": 500,
       "behavior": "retry until ingest inventory is reachable, then project current ingest source lifecycle into Learning provenance",
       "automatic_authoritative_promotion": false
+    },
+    "async_scan_capture": {
+      "accepted_task_response_registers_sources": false,
+      "completed_task_poll_registers_sources": true,
+      "normalization": "completed task.result is processed as /api/ingest/scan result",
+      "registration_idempotent": true
     }
   },
   "source_flow": [
     "Ingest preserves source bytes and emits modality/extraction metadata",
     "Master registers standalone uploads, watched-drop scans, and finalized folder batches as Learning Fabric sources by reference",
+    "Completed asynchronous watched-drop scan task results are captured into Learning provenance when the Control Center observes task completion",
     "Ingest artifact lifecycle projects into Learning source lifecycle as registered, superseded, or rejected",
     "Trusted package artifacts retire already-registered identical-byte stale ingest sources deterministically",
     "Extractors or models add candidate observations with provenance and confidence only to active sources",

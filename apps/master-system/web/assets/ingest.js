@@ -647,7 +647,7 @@
   function dispositionClass(value) {
     const x = String(value || '');
     if (x.includes('APPROVED') || x === 'AUTO_STAGE' || x === 'DELIVERED') return 'good';
-    if (x === 'QUARANTINE' || x === 'REJECTED' || x === 'FAILED') return 'bad';
+    if (x === 'QUARANTINE' || x === 'REJECTED' || x === 'FAILED' || x === 'DEAD_LETTER') return 'bad';
     return 'warn';
   }
 

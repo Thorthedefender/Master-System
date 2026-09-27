@@ -319,7 +319,11 @@ class MemoryFabricStore:
                         now,
                     ),
                 )
-                result = self.get(memory_id)
+                current = con.execute(
+                    "SELECT * FROM memories WHERE memory_id=?",
+                    (memory_id,),
+                ).fetchone()
+                result = self._record(current)
                 deduplicated = True
             else:
                 memory_id = str(uuid.uuid4())
@@ -364,7 +368,11 @@ class MemoryFabricStore:
                         now,
                     ),
                 )
-                result = self.get(memory_id)
+                current = con.execute(
+                    "SELECT * FROM memories WHERE memory_id=?",
+                    (memory_id,),
+                ).fetchone()
+                result = self._record(current)
                 deduplicated = False
 
         self._pulse(

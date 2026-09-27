@@ -557,9 +557,15 @@ class IngestReview:
                 return None
             return self._promotion_envelope_from_row(c, row)
 
-    def ready_for_promotion(self, *, limit: int = 100) -> list[dict[str, Any]]:
+    def ready_for_promotion(
+        self,
+        *,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
         """Return immutable handoff envelopes; this method performs no import."""
         limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
         with self.store.connect() as c:
             rows = c.execute(
                 """
@@ -572,9 +578,9 @@ class IngestReview:
                 JOIN jobs j ON j.id = a.job_id
                 WHERE a.status='APPROVED'
                 ORDER BY a.updated_at, a.id
-                LIMIT ?
+                LIMIT ? OFFSET ?
                 """,
-                (limit,),
+                (limit, offset),
             ).fetchall()
             envelopes = [
                 envelope

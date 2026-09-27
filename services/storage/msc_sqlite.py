@@ -50,6 +50,7 @@ def sqlite_health(db_path: str | Path) -> dict[str, Any]:
         con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=10.0)
         con.row_factory = sqlite3.Row
         con.execute(f"PRAGMA busy_timeout={DEFAULT_BUSY_TIMEOUT_MS}")
+        con.execute("PRAGMA foreign_keys=ON")
         quick = [str(row[0]) for row in con.execute("PRAGMA quick_check").fetchall()]
         journal_mode = str(con.execute("PRAGMA journal_mode").fetchone()[0]).lower()
         synchronous = int(con.execute("PRAGMA synchronous").fetchone()[0])

@@ -38,6 +38,46 @@ def ensure_ingest_candidate_schema(connect: Callable[[], Any]) -> None:
                 ON ingest_artifact_candidates(person_id,status,updated_at DESC);
             """
         )
+        columns = {
+            str(row["name"])
+            for row in c.execute(
+                "PRAGMA table_info(ingest_artifact_candidates)"
+            ).fetchall()
+        }
+        if "source_state" not in columns:
+            c.execute(
+                """
+                ALTER TABLE ingest_artifact_candidates
+                ADD COLUMN source_state TEXT NOT NULL DEFAULT 'active'
+                """
+            )
+        if "source_state_note" not in columns:
+            c.execute(
+                """
+                ALTER TABLE ingest_artifact_candidates
+                ADD COLUMN source_state_note TEXT NOT NULL DEFAULT ''
+                """
+            )
+        if "source_state_updated_at" not in columns:
+            c.execute(
+                """
+                ALTER TABLE ingest_artifact_candidates
+                ADD COLUMN source_state_updated_at TEXT
+                """
+            )
+        c.execute(
+            """
+            UPDATE ingest_artifact_candidates
+            SET source_state_updated_at=COALESCE(source_state_updated_at,updated_at)
+            WHERE source_state_updated_at IS NULL
+            """
+        )
+        c.execute(
+            """
+            CREATE INDEX IF NOT EXISTS idx_ingest_candidate_source_state
+            ON ingest_artifact_candidates(source_state,status,updated_at DESC)
+            """
+        )
 
 
 def _row(row: Any) -> dict[str, Any]:
@@ -90,19 +130,15 @@ def register_ingest_candidate(
         ).fetchone()
         if existing is not None:
             existing_status = str(existing["status"] or "").strip().lower()
-            existing_reviewer = str(existing["reviewed_by"] or "").strip().lower()
-            reopen_automated_outdated = (
-                existing_status == "outdated"
-                and existing_reviewer == "ingest"
-            )
-            if existing_status == "pending" or reopen_automated_outdated:
+            source_state = str(existing["source_state"] or "active").strip().lower()
+            if existing_status == "pending":
                 c.execute(
                     """
                     UPDATE ingest_artifact_candidates
                     SET job_id=?,source_name=?,source_project=?,relative_path=?,
                         artifact_sha256=?,person_id=?,confidence=?,payload_json=?,
-                        status='pending',reviewed_by=NULL,review_note=NULL,
-                        updated_at=?
+                        source_state='active',source_state_note='',
+                        source_state_updated_at=?,updated_at=?
                     WHERE artifact_id=?
                     """,
                     (
@@ -115,6 +151,7 @@ def register_ingest_candidate(
                         confidence,
                         payload_json,
                         ts,
+                        ts,
                         artifact_id,
                     ),
                 )
@@ -125,7 +162,27 @@ def register_ingest_candidate(
                     """,
                     (artifact_id,),
                 ).fetchone()
+            elif source_state != "active":
+                # Preserve the owner's reviewed status/payload. Reactivating a
+                # route must never erase or rewrite an owner decision.
+                c.execute(
+                    """
+                    UPDATE ingest_artifact_candidates
+                    SET source_state='active',source_state_note='',
+                        source_state_updated_at=?,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (ts, ts, artifact_id),
+                )
+                existing = c.execute(
+                    """
+                    SELECT * FROM ingest_artifact_candidates
+                    WHERE artifact_id=?
+                    """,
+                    (artifact_id,),
+                ).fetchone()
             return _row(existing)
+
 
         candidate_id = (
             str(prefix or "candidate").strip().lower().replace("_", "-")
@@ -137,8 +194,9 @@ def register_ingest_candidate(
             INSERT INTO ingest_artifact_candidates(
                 candidate_id,artifact_id,job_id,source_name,source_project,
                 relative_path,artifact_sha256,person_id,confidence,payload_json,
-                status,reviewed_by,review_note,created_at,updated_at
-            ) VALUES(?,?,?,?,?,?,?,?,?,?,'pending',NULL,NULL,?,?)
+                status,reviewed_by,review_note,created_at,updated_at,
+                source_state,source_state_note,source_state_updated_at
+            ) VALUES(?,?,?,?,?,?,?,?,?,?,'pending',NULL,NULL,?,?,'active','',?)
             """,
             (
                 candidate_id,
@@ -151,6 +209,7 @@ def register_ingest_candidate(
                 person_id[:300] if person_id else None,
                 confidence,
                 payload_json,
+                ts,
                 ts,
                 ts,
             ),
@@ -177,7 +236,7 @@ def list_ingest_candidates(
             rows = c.execute(
                 """
                 SELECT * FROM ingest_artifact_candidates
-                WHERE status=?
+                WHERE status=? AND source_state='active'
                 ORDER BY updated_at DESC,candidate_id DESC
                 LIMIT ?
                 """,
@@ -201,17 +260,85 @@ def ingest_candidate_counts(connect: Callable[[], Any]) -> dict[str, int]:
             """
             SELECT status,COUNT(*) AS n
             FROM ingest_artifact_candidates
+            WHERE source_state='active'
             GROUP BY status
             """
         ).fetchall()
+        retired = int(
+            c.execute(
+                """
+                SELECT COUNT(*) FROM ingest_artifact_candidates
+                WHERE source_state!='active'
+                """
+            ).fetchone()[0]
+        )
+        total = int(
+            c.execute(
+                "SELECT COUNT(*) FROM ingest_artifact_candidates"
+            ).fetchone()[0]
+        )
     counts = {str(row["status"]): int(row["n"]) for row in rows}
     return {
-        "total": sum(counts.values()),
+        "total": total,
+        "active": sum(counts.values()),
+        "retired": retired,
         "pending": counts.get("pending", 0),
         "approved": counts.get("approved", 0),
         "rejected": counts.get("rejected", 0),
         "outdated": counts.get("outdated", 0),
     }
+
+
+def retire_ingest_candidate(
+    connect: Callable[[], Any],
+    artifact_id: str,
+    source_state: str,
+    *,
+    reviewer: str = "ingest",
+    note: str = "",
+) -> dict[str, Any] | None:
+    artifact_id = str(artifact_id or "").strip()
+    source_state = str(source_state or "").strip().lower()
+    if source_state not in {"rerouted", "rejected", "superseded"}:
+        raise ValueError("unsupported ingest candidate source state")
+    if not artifact_id:
+        raise ValueError("artifact_id is required")
+    ts = utc_now()
+    with connect() as c:
+        row = c.execute(
+            """
+            SELECT * FROM ingest_artifact_candidates
+            WHERE artifact_id=?
+            """,
+            (artifact_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        c.execute(
+            """
+            UPDATE ingest_artifact_candidates
+            SET source_state=?,source_state_note=?,source_state_updated_at=?,
+                updated_at=?
+            WHERE artifact_id=?
+            """,
+            (
+                source_state,
+                str(note or "")[:4000],
+                ts,
+                ts,
+                artifact_id,
+            ),
+        )
+        updated = c.execute(
+            """
+            SELECT * FROM ingest_artifact_candidates
+            WHERE artifact_id=?
+            """,
+            (artifact_id,),
+        ).fetchone()
+    item = _row(updated)
+    item["source_state_actor"] = str(reviewer or "ingest")[:200]
+    return item
 
 
 def set_ingest_candidate_status(
@@ -289,6 +416,8 @@ def review_ingest_candidate(
         ).fetchone()
         if row is None:
             raise KeyError(candidate_id)
+        if str(row["source_state"] or "active") != "active":
+            raise ValueError("ingest candidate source is not active")
         if str(row["status"]) != "pending":
             return _row(row)
         c.execute(

@@ -2682,7 +2682,7 @@ def _is_ingest_artifact_mutation_route(route: str) -> bool:
         and parts[:3] == ["api", "ingest", "artifacts"]
         and parts[4] in {
             "people", "approve", "reroute", "reject", "decision",
-            "reanalyze", "recycle",
+            "reanalyze", "recycle", "review-update",
         }
     )
 

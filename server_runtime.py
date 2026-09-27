@@ -400,6 +400,103 @@ def data_readiness() -> dict:
     }
 
 
+def _ingest_artifact_inventory(
+    ingest_base: str,
+    *,
+    page_size: int = 5000,
+    max_pages: int = 1000,
+) -> dict:
+    """Fetch an exact artifact-id inventory without a single-response size cap."""
+    page_size = max(1, min(int(page_size), 10000))
+    max_pages = max(1, min(int(max_pages), 1000))
+    artifact_ids: set[str] = set()
+    offset = 0
+    total: int | None = None
+    last_status = 0
+
+    for _page in range(max_pages):
+        last_status, payload = _json_get(
+            ingest_base
+            + "/api/ingest/inventory?limit="
+            + str(page_size)
+            + "&offset="
+            + str(offset),
+            timeout=8.0,
+        )
+        if last_status != 200 or not isinstance(payload, dict):
+            return {
+                "available": False,
+                "complete": False,
+                "http_status": last_status,
+                "total": total,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "inventory_endpoint_unavailable",
+            }
+
+        try:
+            reported_total = max(0, int(payload.get("total") or 0))
+        except (TypeError, ValueError):
+            return {
+                "available": True,
+                "complete": False,
+                "http_status": last_status,
+                "total": total,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "invalid_inventory_total",
+            }
+        total = reported_total if total is None else max(total, reported_total)
+
+        page_ids = payload.get("artifact_ids")
+        if not isinstance(page_ids, list):
+            return {
+                "available": True,
+                "complete": False,
+                "http_status": last_status,
+                "total": total,
+                "artifact_ids": sorted(artifact_ids),
+                "error": "invalid_inventory_page",
+            }
+        for value in page_ids:
+            artifact_id = str(value or "").strip()
+            if artifact_id:
+                artifact_ids.add(artifact_id)
+
+        next_offset = payload.get("next_offset")
+        if next_offset is None:
+            complete = len(artifact_ids) == int(total or 0)
+            return {
+                "available": True,
+                "complete": complete,
+                "http_status": last_status,
+                "total": int(total or 0),
+                "artifact_ids": sorted(artifact_ids),
+                "error": None if complete else "inventory_count_mismatch",
+            }
+        try:
+            next_value = int(next_offset)
+        except (TypeError, ValueError):
+            next_value = -1
+        if next_value <= offset:
+            return {
+                "available": True,
+                "complete": False,
+                "http_status": last_status,
+                "total": int(total or 0),
+                "artifact_ids": sorted(artifact_ids),
+                "error": "inventory_pagination_stalled",
+            }
+        offset = next_value
+
+    return {
+        "available": True,
+        "complete": False,
+        "http_status": last_status,
+        "total": int(total or 0),
+        "artifact_ids": sorted(artifact_ids),
+        "error": "inventory_page_limit_exceeded",
+    }
+
+
 def ingest_acceptance_state() -> dict:
     """Reconcile ingest intake against native MSC projections and review queues."""
     ingest_base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
@@ -415,6 +512,7 @@ def ingest_acceptance_state() -> dict:
         ingest_base + "/api/ingest/ready?limit=10000",
         timeout=6.0,
     )
+    inventory = _ingest_artifact_inventory(ingest_base)
 
     queue = (
         ingest_summary.get("queue")
@@ -435,19 +533,25 @@ def ingest_acceptance_state() -> dict:
     systems = SYSTEM_REGISTRY.state(limit=1)
     system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
 
-    ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
-    routing_ids = (
+    fallback_routing_ids = (
         routing.get("artifact_ids")
         if people_status == 200 and isinstance(routing.get("artifact_ids"), list)
         else None
     )
-    routing_inventory_truncated = bool(
-        routing_summary.get("inventory_truncated")
-    )
+    if inventory.get("available"):
+        routing_ids = list(inventory.get("artifact_ids") or [])
+        ingest_artifacts = int(inventory.get("total") or 0)
+        routing_inventory_truncated = not bool(inventory.get("complete"))
+    else:
+        routing_ids = fallback_routing_ids
+        ingest_artifacts = int(routing_summary.get("artifacts_total") or 0)
+        routing_inventory_truncated = bool(
+            routing_summary.get("inventory_truncated")
+        )
     inventory_unverified = (
         max(0, ingest_artifacts - len(routing_ids))
         if routing_ids is not None
-        else 0
+        else ingest_artifacts
     )
     if routing_ids is not None:
         coverage = INGEST_PROJECTION_STORE.coverage(routing_ids)
@@ -587,6 +691,13 @@ def ingest_acceptance_state() -> dict:
             "detail": {
                 "summary_http_status": summary_status,
                 "routing_http_status": people_status,
+                "inventory_http_status": inventory.get("http_status"),
+                "inventory_endpoint_available": bool(
+                    inventory.get("available")
+                ),
+                "inventory_complete": bool(inventory.get("complete"))
+                if inventory.get("available")
+                else not routing_inventory_truncated,
             },
         },
         {

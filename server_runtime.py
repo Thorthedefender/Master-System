@@ -1158,12 +1158,57 @@ def _project_native_domain_candidate(
 ) -> dict | None:
     """Project classified artifacts into native node candidate queues only."""
     domain = str(artifact.get("domain") or "").strip().lower()
+    artifact_id = str(artifact.get("id") or "").strip()
+    ingest_status = str(artifact.get("status") or "").upper()
+
+    # Rerouting must retire any candidate left behind in a previous native
+    # domain. Otherwise an owner edit can leave the same artifact pending in
+    # two nodes at once.
+    for candidate_domain, candidate_store in _NATIVE_DOMAIN_CANDIDATE_STORES.items():
+        if candidate_domain == domain and ingest_status not in {"REJECTED", "SUPERSEDED"}:
+            continue
+        retired = candidate_store.set_ingest_candidate_status(
+            artifact_id,
+            (
+                "rejected"
+                if ingest_status == "REJECTED"
+                else "outdated"
+            ),
+            reviewer="ingest",
+            note=(
+                "source artifact rejected"
+                if ingest_status == "REJECTED"
+                else "source artifact superseded"
+                if ingest_status == "SUPERSEDED"
+                else f"artifact rerouted to {domain or 'non-native domain'}"
+            ),
+        )
+        if isinstance(retired, dict):
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                candidate_domain + "_candidate",
+                (
+                    "rejected"
+                    if ingest_status == "REJECTED"
+                    else "superseded"
+                    if ingest_status == "SUPERSEDED"
+                    else "outdated"
+                ),
+                fingerprint=(
+                    projection_fingerprint
+                    or (candidate_domain + "_candidate:" + artifact_id)
+                ),
+                detail={
+                    "candidate_id": retired.get("candidate_id"),
+                    "rerouted_to_domain": domain or None,
+                    "authoritative_domain_write_performed": False,
+                },
+            )
+
     store = _NATIVE_DOMAIN_CANDIDATE_STORES.get(domain)
     if store is None:
         return None
 
-    artifact_id = str(artifact.get("id") or "").strip()
-    ingest_status = str(artifact.get("status") or "").upper()
     destination = domain + "_candidate"
     if ingest_status in {"REJECTED", "SUPERSEDED"}:
         candidate = store.set_ingest_candidate_status(

@@ -17,6 +17,7 @@
     "api_prefix": "/api/medical",
     "store": "services/medical/msc_medical_store.py",
     "identity_dependency": "/api/identity",
+    "native_ingest_candidate_review_api": "POST /api/medical/ingest-candidates/<id>/review",
     "server": "server_runtime.py"
   },
   "supported_event_types": [

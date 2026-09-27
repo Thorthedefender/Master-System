@@ -92,6 +92,16 @@ For the Learning Thor acceptance corpus verify all of the following:
 13. Successful delivery produces receipts and removes the exact delivered envelope from pending-ready.
 14. `GET /api/native-ingest/acceptance` reports no missing/failed core native projections and reconciles the intake counts end to end.
 
+## Private Learning Thor corpus preflight
+
+Before the destructive reset, validate the real private ZIP non-destructively:
+
+```bash
+./learning-thor-corpus-preflight.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+```
+
+The wrapper mounts the ZIP and checked-out repository read-only into a one-shot Master container and runs the private golden-corpus parser/routing regression. It does not mutate MSC runtime data and does not replace the post-reset cross-store acceptance.
+
 ## Cross-store acceptance command
 
 After the final owner reviews for the clean Learning Thor run:

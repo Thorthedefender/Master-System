@@ -419,7 +419,7 @@ def _manifest_artifact_index(manifest: dict[str, Any]) -> dict[str, dict[str, An
             continue
         normalized = item_path.replace("\\", "/").strip("/")
         if normalized:
-            index[normalized] = item
+            index.setdefault(normalized, item)
     manifest["_artifact_index"] = index
     return index
 

@@ -157,6 +157,24 @@ def make_learning_db(path: Path) -> None:
                 created_at TEXT NOT NULL,
                 FOREIGN KEY(observation_id) REFERENCES observations(observation_id)
             );
+            CREATE TABLE training_candidates (
+                observation_id TEXT PRIMARY KEY,
+                status TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                metadata_json TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE CASCADE
+            );
+            CREATE TABLE training_candidate_reviews (
+                review_id TEXT PRIMARY KEY,
+                observation_id TEXT NOT NULL,
+                action TEXT NOT NULL,
+                reviewer TEXT NOT NULL,
+                note TEXT,
+                created_at TEXT NOT NULL,
+                FOREIGN KEY(observation_id) REFERENCES training_candidates(observation_id) ON DELETE CASCADE
+            );
             """
         )
         rows = [
@@ -205,6 +223,20 @@ def make_learning_db(path: Path) -> None:
                 ("rev-manual", "obs-manual", "approved", "owner", "", "t"),
             ],
         )
+        c.executemany(
+            "INSERT INTO training_candidates VALUES(?,?,?,?,?,?)",
+            [
+                ("obs-ingest", "approved", "ingest candidate", "{}", "t", "t"),
+                ("obs-manual", "approved", "manual candidate", "{}", "t", "t"),
+            ],
+        )
+        c.executemany(
+            "INSERT INTO training_candidate_reviews VALUES(?,?,?,?,?,?)",
+            [
+                ("train-rev-ingest", "obs-ingest", "approved", "owner", "", "t"),
+                ("train-rev-manual", "obs-manual", "approved", "owner", "", "t"),
+            ],
+        )
         c.commit()
     finally:
         c.close()
@@ -250,6 +282,8 @@ class IngestResetTests(unittest.TestCase):
             plan = reset.build_plan(data_root, quarantine_root, "20260927T030000Z")
             self.assertEqual(plan["learning"]["ingest_derived"]["sources"], 1)
             self.assertEqual(plan["learning"]["ingest_derived"]["observations"], 1)
+            self.assertEqual(plan["learning"]["ingest_derived"]["training_candidates"], 1)
+            self.assertEqual(plan["learning"]["ingest_derived"]["training_reviews"], 1)
             self.assertEqual(plan["memory"]["ingest_derived"]["memories"], 1)
             self.assertEqual(plan["memory"]["ingest_derived"]["links"], 1)
             self.assertEqual(plan["memory"]["ingest_derived"]["events"], 1)
@@ -293,14 +327,24 @@ class IngestResetTests(unittest.TestCase):
                 reviews = c.execute(
                     "SELECT review_id FROM observation_reviews ORDER BY review_id"
                 ).fetchall()
+                training = c.execute(
+                    "SELECT observation_id FROM training_candidates ORDER BY observation_id"
+                ).fetchall()
+                training_reviews = c.execute(
+                    "SELECT review_id FROM training_candidate_reviews ORDER BY review_id"
+                ).fetchall()
             finally:
                 c.close()
             self.assertEqual(sources, [("manual_note", "note-1")])
             self.assertEqual(observations, [("obs-manual",)])
             self.assertEqual(reviews, [("rev-manual",)])
+            self.assertEqual(training, [("obs-manual",)])
+            self.assertEqual(training_reviews, [("train-rev-manual",)])
             self.assertEqual(result["learning_purged"]["sources"], 1)
             self.assertEqual(result["learning_purged"]["observations"], 1)
             self.assertEqual(result["learning_purged"]["reviews"], 1)
+            self.assertEqual(result["learning_purged"]["training_candidates"], 1)
+            self.assertEqual(result["learning_purged"]["training_reviews"], 1)
 
             c = sqlite3.connect(memory)
             try:

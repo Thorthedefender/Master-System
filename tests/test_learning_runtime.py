@@ -204,6 +204,48 @@ class LearningRuntimeApiTests(unittest.TestCase):
             0,
         )
 
+    def test_ingest_completion_notification_semantics_are_consistent(self):
+        class Recorder:
+            def __init__(self):
+                self.calls = []
+
+            def emit(self, **kwargs):
+                self.calls.append(kwargs)
+                return {"ok": True}
+
+        recorder = Recorder()
+        with patch.object(server_runtime, "notification_router", return_value=recorder):
+            review_job = {
+                "id": "ing-review-notice",
+                "source_name": "review.zip",
+                "disposition": "REVIEW_REQUIRED",
+                "summary": {"review_required_count": 3},
+            }
+            quarantine_job = {
+                "id": "ing-quarantine-notice",
+                "source_name": "bad.zip",
+                "disposition": "QUARANTINE",
+                "summary": {"quarantine_count": 2},
+            }
+            approved_job = {
+                "id": "ing-approved-silent",
+                "source_name": "trusted.zip",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "summary": {"approved_count": 10},
+            }
+
+            self.assertTrue(server_runtime._notify_ingest_job(review_job))
+            self.assertTrue(server_runtime._notify_ingest_job(quarantine_job))
+            self.assertFalse(server_runtime._notify_ingest_job(approved_job))
+
+        self.assertEqual(len(recorder.calls), 2)
+        self.assertEqual(recorder.calls[0]["event_type"], "ingest.review_required")
+        self.assertEqual(recorder.calls[0]["dedupe_key"], "ingest.job.ing-review-notice")
+        self.assertIn("3 artifact(s)", recorder.calls[0]["body"])
+        self.assertEqual(recorder.calls[1]["event_type"], "ingest.quarantined")
+        self.assertEqual(recorder.calls[1]["dedupe_key"], "ingest.job.ing-quarantine-notice")
+        self.assertIn("2 artifact(s)", recorder.calls[1]["body"])
+
     def test_folder_finalize_response_projects_ingest_job_into_learning(self):
         job = {
             "id": "ing-folder-finalized",

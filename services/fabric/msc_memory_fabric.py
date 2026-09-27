@@ -280,6 +280,120 @@ class MemoryFabricStore:
             row = con.execute("SELECT * FROM memories WHERE memory_id=?", (str(memory_id),)).fetchone()
         return self._record(row) if row else None
 
+    def get_by_source(self, source_kind: str, source_ref: str) -> list[dict[str, Any]]:
+        source_kind = str(source_kind or "").strip()
+        source_ref = str(source_ref or "").strip()
+        if not source_kind or not source_ref:
+            return []
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM memories
+                WHERE source_kind=? AND source_ref=?
+                ORDER BY created_at ASC, memory_id ASC
+                """,
+                (source_kind, source_ref),
+            ).fetchall()
+        return [self._record(row) for row in rows]
+
+    def encode_source_once(
+        self,
+        *,
+        source_kind: str,
+        source_ref: str,
+        kind: str,
+        subject: str,
+        content: str,
+        tags: Iterable[str] = (),
+        importance: float = 0.5,
+        confidence: float = 0.7,
+        salience: float | None = None,
+        person_ref: str | None = None,
+        session_ref: str | None = None,
+    ) -> dict[str, Any]:
+        """Idempotently project one external evidence record into durable Memory."""
+        source_kind = str(source_kind or "").strip()[:80]
+        source_ref = str(source_ref or "").strip()[:300]
+        if not source_kind or not source_ref:
+            raise ValueError("source_kind and source_ref are required")
+        with self._lock:
+            existing = self.get_by_source(source_kind, source_ref)
+            if existing:
+                return {
+                    "ok": True,
+                    "created": False,
+                    "memory": existing[0],
+                    "duplicates": max(0, len(existing) - 1),
+                }
+            result = self.encode(
+                kind=kind,
+                subject=subject,
+                content=content,
+                tags=tags,
+                importance=importance,
+                confidence=confidence,
+                salience=salience,
+                source_kind=source_kind,
+                source_ref=source_ref,
+                person_ref=person_ref,
+                session_ref=session_ref,
+            )
+            return {"ok": True, "created": True, "memory": result["memory"], "duplicates": 0}
+
+    def archive_by_source(
+        self,
+        source_kind: str,
+        source_ref: str,
+        *,
+        reason: str = "",
+    ) -> dict[str, Any]:
+        """Soft-retire memories projected from evidence that is no longer active."""
+        source_kind = str(source_kind or "").strip()
+        source_ref = str(source_ref or "").strip()
+        if not source_kind or not source_ref:
+            raise ValueError("source_kind and source_ref are required")
+        now = _now()
+        archived: list[str] = []
+        with self._lock, self._connect() as con:
+            rows = con.execute(
+                """
+                SELECT memory_id FROM memories
+                WHERE source_kind=? AND source_ref=? AND status='active'
+                """,
+                (source_kind, source_ref),
+            ).fetchall()
+            archived = [str(row["memory_id"]) for row in rows]
+            if archived:
+                con.executemany(
+                    "UPDATE memories SET status='archived',updated_at=? WHERE memory_id=?",
+                    [(now, memory_id) for memory_id in archived],
+                )
+                for memory_id in archived:
+                    con.execute(
+                        "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                        (
+                            str(uuid.uuid4()),
+                            "SOURCE_RETIRED",
+                            memory_id,
+                            json.dumps(
+                                {
+                                    "source_kind": source_kind,
+                                    "source_ref": source_ref,
+                                    "reason": str(reason or "")[:1000],
+                                },
+                                sort_keys=True,
+                            ),
+                            now,
+                        ),
+                    )
+        return {
+            "ok": True,
+            "source_kind": source_kind,
+            "source_ref": source_ref,
+            "archived": archived,
+            "archived_count": len(archived),
+        }
+
     def recall(
         self,
         *,

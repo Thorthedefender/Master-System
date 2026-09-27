@@ -3219,6 +3219,7 @@ def _system_runtime_item(
     item: dict,
     *,
     adapter_status: dict[str, dict] | None = None,
+    adapter_inventory_available: bool = True,
 ) -> dict:
     result = dict(item or {})
     active = str(result.get("activation_status") or "") == "active"
@@ -3238,6 +3239,8 @@ def _system_runtime_item(
         result["runtime_status"] = "active_definition"
     elif not endpoint:
         result["runtime_status"] = "active_definition_no_endpoint"
+    elif not adapter_inventory_available:
+        result["runtime_status"] = "runtime_verification_unavailable"
     elif (
         isinstance(adapter, dict)
         and bool(adapter.get("enabled"))
@@ -3269,7 +3272,11 @@ def _system_registry_runtime_state(limit: int = 200) -> dict:
         if isinstance(item, dict) and str(item.get("adapter_id") or "")
     }
     systems = [
-        _system_runtime_item(item, adapter_status=adapter_map)
+        _system_runtime_item(
+            item,
+            adapter_status=adapter_map,
+            adapter_inventory_available=status == 200,
+        )
         for item in (state.get("systems") or [])
         if isinstance(item, dict)
     ]

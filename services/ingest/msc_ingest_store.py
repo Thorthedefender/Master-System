@@ -847,21 +847,31 @@ class IngestStore:
                 )
                 if int(raw.get("workflow_" + state) or 0) > 0
             }
+            if include_history:
+                display_status = str(raw["job_status"] or "")
+                display_disposition = str(raw["job_disposition"] or "")
+            elif states.get("dead_letter"):
+                display_status = "STOPPED"
+                display_disposition = "DEAD_LETTER"
+            elif states.get("blocked"):
+                display_status = "BLOCKED"
+                display_disposition = "BLOCKED"
+            elif states.get("review") and not states.get("active"):
+                display_status = "NEEDS REVIEW"
+                display_disposition = "REVIEW_REQUIRED"
+            elif states.get("review"):
+                display_status = "WORKING + REVIEW"
+                display_disposition = "REVIEW_REQUIRED"
+            else:
+                display_status = "WORKING"
+                display_disposition = "ACTIVE_WORK"
             jobs.append(
                 {
                     "id": raw["id"],
                     "source_name": raw["source_name"],
                     "source_project": raw["source_project"],
-                    "status": (
-                        str(raw["job_status"] or "")
-                        if include_history
-                        else "WORKING"
-                    ),
-                    "disposition": (
-                        str(raw["job_disposition"] or "")
-                        if include_history
-                        else "ACTIVE_WORK"
-                    ),
+                    "status": display_status,
+                    "disposition": display_disposition,
                     "job_status": raw["job_status"],
                     "job_disposition": raw["job_disposition"],
                     "artifact_count": int(raw["artifact_count"] or 0),

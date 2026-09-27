@@ -749,16 +749,21 @@
     const filtered=existing.filter(item=>!(item.person_ref===personId && item.relationship_role===role));
     filtered.push({person_ref:personId,relationship_role:role,confidence:1.0,source:'owner_review'});
     try{
-      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+      const peopleResult=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
         actor:'control-center',people:filtered,
         note:`Owner linked ${person?.display_name || personId} as ${role}`
       });
+      let approvalResult=null;
       if(approveAfter && a.status!=='APPROVED'){
-        await post(`${API}/artifacts/${encodeURIComponent(a.id)}/approve`,{
+        approvalResult=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/approve`,{
           actor:'control-center',note:`Approved after people review: ${person?.display_name || personId}`
         });
       }
-      setStatus(approveAfter?'Person relationship saved and artifact approved.':'Person relationship saved. Native MSC projections are being refreshed.');
+      const handoff=(approvalResult||peopleResult).handoff||{};
+      if(handoff.state==='DELIVERED')setStatus(approveAfter?'Person relationship saved, artifact approved, and handoff delivered automatically.':'Person relationship saved and the approved handoff revision delivered automatically.');
+      else if(handoff.state==='IN_PROGRESS')setStatus('Person relationship saved · approved handoff is already in progress.');
+      else if(handoff.state==='WAITING_FOR_ADAPTER')setStatus('Person relationship saved · approved work is waiting for adapter configuration and will resume automatically.');
+      else setStatus(approveAfter?'Person relationship saved and artifact approved.':'Person relationship saved. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
       await selectJob(jobId,a.id);
@@ -775,10 +780,15 @@
       confidence:Number(item.confidence ?? 1),source:item.source || 'owner_review'
     }));
     try{
-      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+      const result=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
         actor:'control-center',people,note:`Owner removed ${personRef} as ${role}`
       });
-      setStatus('Person relationship removed. Native MSC projections are being refreshed.');
+      const handoff=result.handoff||{};
+      setStatus(handoff.state==='DELIVERED'
+        ? 'Person relationship removed and the approved handoff revision delivered automatically.'
+        : handoff.state==='WAITING_FOR_ADAPTER'
+          ? 'Person relationship removed · approved work is waiting for adapter configuration and will resume automatically.'
+          : 'Person relationship removed. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
       await selectJob(jobId,a.id);

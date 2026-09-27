@@ -314,6 +314,41 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources_registered"], 1)
         self.assertEqual(state["sources"][0]["source_ref"], "art-folder-finalized")
 
+    def test_learning_sync_pages_across_ingest_inventory(self):
+        calls = []
+
+        def fake_get(url, timeout=0):
+            calls.append(url)
+            if "/api/ingest/jobs?limit=3&offset=0" in url:
+                return 200, {
+                    "jobs": [{"id": "ing-a"}, {"id": "ing-b"}],
+                    "page": {"next_offset": 2},
+                }
+            if "/api/ingest/jobs?limit=1&offset=2" in url:
+                return 200, {
+                    "jobs": [{"id": "ing-c"}],
+                    "page": {"next_offset": 3},
+                }
+            if url.endswith("/api/ingest/jobs/ing-a"):
+                return 200, {"job": {"id": "ing-a", "artifacts": []}}
+            if url.endswith("/api/ingest/jobs/ing-b"):
+                return 200, {"job": {"id": "ing-b", "artifacts": []}}
+            if url.endswith("/api/ingest/jobs/ing-c"):
+                return 200, {"job": {"id": "ing-c", "artifacts": []}}
+            raise AssertionError(url)
+
+        with patch.object(server_runtime, "_json_get", side_effect=fake_get):
+            result = server_runtime.learning_sync_ingest(limit=3)
+
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["schema"], "MSC-LEARNING-INGEST-SYNC-1.1")
+        self.assertEqual(result["requested_limit"], 3)
+        self.assertEqual(result["jobs_seen"], 3)
+        self.assertEqual(result["jobs_inspected"], 3)
+        self.assertEqual(result["errors"], [])
+        self.assertTrue(any("offset=0" in url for url in calls))
+        self.assertTrue(any("offset=2" in url for url in calls))
+
     def test_completed_async_scan_task_projects_processed_jobs_only_after_completion(self):
         job = {
             "id": "ing-scan-complete",

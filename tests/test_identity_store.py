@@ -222,6 +222,57 @@ class HumanIdentityStoreTests(unittest.TestCase):
         person = self.store.get_person("person-els")
         self.assertEqual(person["aliases"][0]["alias"], "Els")
 
+    def test_mention_inventory_pages_without_hiding_older_identity_work(self):
+        created = []
+        for index in range(5):
+            item = self.store.register_mention(
+                f"Unknown Person {index}",
+                source_kind="ingest_artifact",
+                source_ref=f"artifact-{index}",
+                relationship_role="mentioned",
+                confidence=0.5,
+            )
+            created.append(item["mention_id"])
+
+        page1 = self.store.mention_inventory(
+            status="unresolved",
+            source_kind="ingest_artifact",
+            limit=2,
+            offset=0,
+        )
+        page2 = self.store.mention_inventory(
+            status="unresolved",
+            source_kind="ingest_artifact",
+            limit=2,
+            offset=page1["next_offset"],
+        )
+        page3 = self.store.mention_inventory(
+            status="unresolved",
+            source_kind="ingest_artifact",
+            limit=2,
+            offset=page2["next_offset"],
+        )
+        self.assertEqual(page1["total"], 5)
+        self.assertFalse(page1["complete"])
+        self.assertEqual(page1["next_offset"], 2)
+        self.assertEqual(page2["next_offset"], 4)
+        self.assertTrue(page3["complete"])
+        self.assertIsNone(page3["next_offset"])
+        ids = [
+            item["mention_id"]
+            for page in (page1, page2, page3)
+            for item in page["mentions"]
+        ]
+        self.assertEqual(set(ids), set(created))
+        self.assertEqual(len(ids), len(set(ids)))
+
+        state = self.store.state()
+        self.assertEqual(
+            state["mentions_window"]["total"],
+            5,
+        )
+        self.assertTrue(state["mentions_window"]["complete"])
+
     def test_ingest_artifact_refs_for_normalized_mention_is_direct_and_complete(self):
         first = self.store.register_mention(
             "Historical Alias",

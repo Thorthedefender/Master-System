@@ -31,6 +31,7 @@ from services.migrations.msc_source_discovery import MigrationSourceDiscovery, r
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
+from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
@@ -564,27 +565,6 @@ def ingest_acceptance_state() -> dict:
     identity_summary = identity.get("summary") if isinstance(identity.get("summary"), dict) else {}
     systems = SYSTEM_REGISTRY.state(limit=1)
     system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
-    native_candidate_states = {
-        "financial": FINANCIAL_STORE.state(),
-        "medical": MEDICAL_STORE.state(),
-        "calendar": CALENDAR_STORE.state(),
-        "relational": RELATIONAL_STORE.state(),
-    }
-    native_candidate_pending_by_domain = {
-        domain: int(
-            (
-                state.get("summary")
-                if isinstance(state.get("summary"), dict)
-                else {}
-            ).get("pending_ingest_candidates")
-            or 0
-        )
-        for domain, state in native_candidate_states.items()
-    }
-    native_candidate_pending = sum(
-        native_candidate_pending_by_domain.values()
-    )
-
     fallback_routing_ids = (
         routing.get("artifact_ids")
         if people_status == 200 and isinstance(routing.get("artifact_ids"), list)
@@ -604,6 +584,37 @@ def ingest_acceptance_state() -> dict:
         max(0, ingest_artifacts - len(routing_ids))
         if routing_ids is not None
         else ingest_artifacts
+    )
+    native_candidate_stores = {
+        "financial": FINANCIAL_STORE,
+        "medical": MEDICAL_STORE,
+        "calendar": CALENDAR_STORE,
+        "relational": RELATIONAL_STORE,
+    }
+    if routing_ids is not None:
+        native_candidate_pending_by_domain = {
+            domain: ingest_candidate_counts_for_artifacts(
+                store.connect,
+                routing_ids,
+            )["pending"]
+            for domain, store in native_candidate_stores.items()
+        }
+        native_candidate_inventory_scoped = True
+    else:
+        native_candidate_pending_by_domain = {
+            domain: int(
+                (
+                    store.state().get("summary")
+                    if isinstance(store.state().get("summary"), dict)
+                    else {}
+                ).get("pending_ingest_candidates")
+                or 0
+            )
+            for domain, store in native_candidate_stores.items()
+        }
+        native_candidate_inventory_scoped = False
+    native_candidate_pending = sum(
+        native_candidate_pending_by_domain.values()
     )
     if routing_ids is not None:
         coverage = INGEST_PROJECTION_STORE.coverage(routing_ids)
@@ -877,6 +888,9 @@ def ingest_acceptance_state() -> dict:
                     for domain, count
                     in native_candidate_pending_by_domain.items()
                 },
+                "artifact_inventory_scoped": (
+                    native_candidate_inventory_scoped
+                ),
                 "authoritative_write_performed": False,
             },
         },

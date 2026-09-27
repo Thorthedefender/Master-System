@@ -12,10 +12,7 @@ import uuid
 from typing import Any
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
-from services.relational.msc_relational_simulator import (
-    DEFAULT_S_LATTICE,
-    run_full_simulation,
-)
+from services.relational.msc_relational_simulator import run_full_simulation
 
 
 def _now() -> str:
@@ -102,18 +99,17 @@ class RelationalCalibrationRegistry:
         if not isinstance(payload, dict):
             raise ValueError("calibration payload must be an object")
         normalized = dict(payload)
-        s_lattice = normalized.get("s_lattice") or DEFAULT_S_LATTICE
+        s_lattice = normalized.get("s_lattice")
         if not isinstance(s_lattice, list):
-            raise ValueError("s_lattice must be a list")
+            raise ValueError("relation-specific s_lattice is required")
         self._validate_lattice(s_lattice, "S")
         normalized["s_lattice"] = [dict(item) for item in s_lattice]
 
         r_lattice = normalized.get("r_lattice")
-        if r_lattice is not None:
-            if not isinstance(r_lattice, list):
-                raise ValueError("r_lattice must be a list")
-            self._validate_lattice(r_lattice, "R")
-            normalized["r_lattice"] = [dict(item) for item in r_lattice]
+        if not isinstance(r_lattice, list):
+            raise ValueError("relation-specific r_lattice is required")
+        self._validate_lattice(r_lattice, "R")
+        normalized["r_lattice"] = [dict(item) for item in r_lattice]
 
         for key in ("initiator_alpha", "driver_alpha"):
             value = normalized.get(key)
@@ -126,9 +122,26 @@ class RelationalCalibrationRegistry:
         normalized.setdefault("historical_frontiers", {})
         normalized.setdefault("current_frontiers", {})
         normalized.setdefault("gate_snapshot", {})
-        normalized.setdefault("r_output_beta", [4.0, 4.0])
-        normalized.setdefault("s_output_beta", [2.0, 8.0])
-        normalized.setdefault("t_init_mechanics_beta", {})
+        for envelope_key in ("r_output_triangular", "s_output_triangular"):
+            envelope = normalized.get(envelope_key)
+            if not isinstance(envelope, list) or len(envelope) != 3:
+                raise ValueError(f"{envelope_key}=[low,mode,high] is required")
+            low, mode, high = [float(value) for value in envelope]
+            if not 0 <= low <= mode <= high <= 1:
+                raise ValueError(
+                    f"{envelope_key} must satisfy 0 <= low <= mode <= high <= 1"
+                )
+            normalized[envelope_key] = [low, mode, high]
+        for required in (
+            "initiator_alpha",
+            "driver_alpha",
+            "primary_initiator",
+            "mechanics_beta",
+        ):
+            if required not in normalized:
+                raise ValueError(f"{required} is required")
+        normalized.setdefault("directionality_evidence", {})
+        normalized.setdefault("nt_scenarios", [])
         normalized.setdefault("interpretation", {})
         normalized["simulation_output_is_evidence"] = False
         normalized["simulation_can_promote_profile"] = False
@@ -333,14 +346,17 @@ class RelationalCalibrationRegistry:
             evidence_fingerprint=seed_material,
             s_lattice=payload.get("s_lattice"),
             r_lattice=payload.get("r_lattice"),
+            s_output_triangular=payload.get("s_output_triangular"),
+            r_output_triangular=payload.get("r_output_triangular"),
             initiator_alpha=payload.get("initiator_alpha"),
             driver_alpha=payload.get("driver_alpha"),
-            t_init_mechanics_beta=payload.get("t_init_mechanics_beta"),
-            s_output_beta=payload.get("s_output_beta") or [2.0, 8.0],
-            r_output_beta=payload.get("r_output_beta") or [4.0, 4.0],
+            primary_initiator=payload.get("primary_initiator"),
+            mechanics_beta=payload.get("mechanics_beta"),
             historical_frontiers=payload.get("historical_frontiers"),
             current_frontiers=payload.get("current_frontiers"),
             gate_state=payload.get("gate_snapshot"),
+            directionality_evidence=payload.get("directionality_evidence"),
+            nt_scenarios=payload.get("nt_scenarios"),
             simulation_count=simulation_count,
             test_mode=test_mode,
         )

@@ -289,6 +289,64 @@ def ingest_candidate_counts(connect: Callable[[], Any]) -> dict[str, int]:
     }
 
 
+def ingest_candidate_counts_for_artifacts(
+    connect: Callable[[], Any],
+    artifact_ids: list[str] | tuple[str, ...] | set[str],
+) -> dict[str, int]:
+    ids = sorted({
+        str(value or "").strip()
+        for value in (artifact_ids or [])
+        if str(value or "").strip()
+    })
+    if not ids:
+        return {
+            "total": 0,
+            "active": 0,
+            "retired": 0,
+            "pending": 0,
+            "approved": 0,
+            "rejected": 0,
+            "outdated": 0,
+        }
+
+    counts: dict[str, int] = {}
+    total = 0
+    retired = 0
+    chunk_size = 400
+    with connect() as c:
+        for start in range(0, len(ids), chunk_size):
+            chunk = ids[start:start + chunk_size]
+            placeholders = ",".join("?" for _ in chunk)
+            rows = c.execute(
+                f"""
+                SELECT status,source_state,COUNT(*) AS n
+                FROM ingest_artifact_candidates
+                WHERE artifact_id IN ({placeholders})
+                GROUP BY status,source_state
+                """,
+                tuple(chunk),
+            ).fetchall()
+            for row in rows:
+                n = int(row["n"])
+                total += n
+                if str(row["source_state"] or "active") != "active":
+                    retired += n
+                    continue
+                status = str(row["status"] or "")
+                counts[status] = counts.get(status, 0) + n
+
+    active = sum(counts.values())
+    return {
+        "total": total,
+        "active": active,
+        "retired": retired,
+        "pending": counts.get("pending", 0),
+        "approved": counts.get("approved", 0),
+        "rejected": counts.get("rejected", 0),
+        "outdated": counts.get("outdated", 0),
+    }
+
+
 def retire_ingest_candidate(
     connect: Callable[[], Any],
     artifact_id: str,

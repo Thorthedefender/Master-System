@@ -3,12 +3,14 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 DEPLOY_IF_BEHIND=false
+RETRY_FAILED_TARGET=false
 VALIDATE_ONLY=false
 APPROVED_REF="origin/deploy-approved"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --deploy-if-behind) DEPLOY_IF_BEHIND=true; shift ;;
+    --retry-failed-target) RETRY_FAILED_TARGET=true; shift ;;
     --validate-only) VALIDATE_ONLY=true; shift ;;
     --approved-ref) APPROVED_REF="${2:-}"; shift 2 ;;
     *) echo "Unknown argument: $1" >&2; exit 2 ;;
@@ -34,6 +36,7 @@ configure_git_ssh(){
   fi
 }
 STATE_ROOT="${MSC_UPDATE_STATE_DIR:-${MSC_DATA_ROOT:-/mnt/user/appdata/msc}/update-state}"
+FAILED_TARGET_FILE="$STATE_ROOT/failed-target.sha"
 
 if $VALIDATE_ONLY; then
   echo "Linux pull-checker syntax/preflight loaded successfully."
@@ -118,6 +121,17 @@ fi
 LOCAL_SHA="$(git_root rev-parse HEAD)"
 APPROVED_SHA="$(git_root rev-parse "$APPROVED_REF")"
 
+FAILED_TARGET="$(cat "$FAILED_TARGET_FILE" 2>/dev/null || true)"
+if [[ -n "$FAILED_TARGET" && "$FAILED_TARGET" != "$APPROVED_SHA" ]]; then
+  rm -f "$FAILED_TARGET_FILE"
+  FAILED_TARGET=""
+fi
+if [[ "$FAILED_TARGET" == "$APPROVED_SHA" && "$RETRY_FAILED_TARGET" != "true" ]]; then
+  write_state "FAILED_TARGET_QUARANTINED" "$LOCAL_SHA" "$APPROVED_SHA" false     "This approved target already failed deployment once. Automatic retry is suppressed until deploy-approved changes or an explicit retry is requested."
+  cat "$STATE_ROOT/update-status.json"
+  exit 6
+fi
+
 if [[ "$LOCAL_SHA" == "$APPROVED_SHA" ]]; then
   write_state "CURRENT" "$LOCAL_SHA" "$APPROVED_SHA" false "Local deployment already matches the latest CI-approved commit."
   cat "$STATE_ROOT/update-status.json"
@@ -153,7 +167,11 @@ if ! git_root show "${APPROVED_SHA}:ops/auto-update/deploy-main.sh" >"$TARGET_DE
 fi
 write_state "DEPLOYING" "$LOCAL_SHA" "$APPROVED_SHA" true "Pull safety-net found a newer CI-approved commit and started the approved Linux deployment engine."
 
-if MSC_DEPLOY_ROOT="$ROOT" bash "$TARGET_DEPLOY_SCRIPT" --target-sha "$APPROVED_SHA" --recover-unhealthy; then
+DEPLOY_ARGS=(--target-sha "$APPROVED_SHA" --recover-unhealthy)
+if [[ "$RETRY_FAILED_TARGET" == "true" ]]; then
+  DEPLOY_ARGS+=(--retry-failed-target)
+fi
+if MSC_DEPLOY_ROOT="$ROOT" bash "$TARGET_DEPLOY_SCRIPT" "${DEPLOY_ARGS[@]}"; then
   NEW_SHA="$(git_root rev-parse HEAD)"
   write_state "CURRENT" "$NEW_SHA" "$APPROVED_SHA" true "Pull safety-net deployment completed successfully."
   cat "$STATE_ROOT/update-status.json"

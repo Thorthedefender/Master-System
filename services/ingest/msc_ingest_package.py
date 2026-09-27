@@ -172,6 +172,21 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
         filename = PurePosixPath(project_rel).name
         canonical_refs = refs.get(filename, []) if artifact_class == "RAW_SCREENSHOT" else []
         duplicate_size = int(row.get("duplicate_group_size") or 1)
+        duplicate_paths = [
+            value.strip().replace("\\", "/")
+            for value in str(row.get("duplicate_paths") or "").split("|")
+            if value.strip()
+        ]
+        canonical_duplicate_path = (
+            sorted(set(duplicate_paths), key=lambda value: (value.lower(), value))[0]
+            if duplicate_size > 1 and duplicate_paths
+            else project_rel
+        )
+        evidence_credit = (
+            "eligible_once"
+            if duplicate_size <= 1 or project_rel == canonical_duplicate_path
+            else "zero_additional_credit"
+        )
 
         artifacts.append({
             "path": member_path,
@@ -192,9 +207,11 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
             "related_person_refs": related,
             "expected_sha256": expected_sha,
             "manifest_size_bytes": int(row.get("size_bytes") or info.file_size),
-            "evidence_credit": "zero_additional_credit" if duplicate_size > 1 else "eligible_once",
+            "evidence_credit": evidence_credit,
+            "evidence_group_sha256": expected_sha,
             "duplicate_group_size": duplicate_size,
             "duplicate_paths": str(row.get("duplicate_paths") or ""),
+            "duplicate_group_canonical_path": canonical_duplicate_path,
             "notes": str(row.get("notes") or ""),
             "canonical_reference_paths": canonical_refs,
             "canonical_decode_available": bool(canonical_refs),

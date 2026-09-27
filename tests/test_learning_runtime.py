@@ -89,6 +89,60 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
 
+    def test_completed_async_scan_task_notifies_review_outcomes(self):
+        review_job = {
+            "id": "ing-review-scan",
+            "source_name": "review-item.jpg",
+            "disposition": "REVIEW_REQUIRED",
+            "summary": {"review_required_count": 1},
+            "artifacts": [],
+        }
+        payload = {
+            "task": {
+                "task_id": "scan-review-test",
+                "status": "completed",
+                "result": {
+                    "processed": [{
+                        "job_id": "ing-review-scan",
+                        "source": "review-item.jpg",
+                    }],
+                    "errors": [],
+                    "skipped": [],
+                },
+            }
+        }
+        notice = server_runtime._ingest_job_notification(review_job)
+        self.assertEqual(notice["event_type"], "ingest.review_required")
+        self.assertEqual(notice["dedupe_key"], "ingest.job.ing-review-scan")
+        self.assertIn("1 artifact", notice["body"])
+
+        original_get = server_runtime._json_get
+        original_notify = server_runtime._notify_ingest_job
+        seen = []
+        server_runtime._json_get = lambda *_args, **_kwargs: (
+            200,
+            {"ok": True, "job": review_job},
+        )
+        server_runtime._notify_ingest_job = (
+            lambda job, **kwargs: seen.append((job, kwargs)) or True
+        )
+        try:
+            notified = server_runtime._notify_completed_scan_task(payload)
+        finally:
+            server_runtime._json_get = original_get
+            server_runtime._notify_ingest_job = original_notify
+
+        self.assertEqual(notified, 1)
+        self.assertEqual(len(seen), 1)
+        self.assertEqual(seen[0][0]["id"], "ing-review-scan")
+        self.assertEqual(seen[0][1]["fallback_name"], "review-item.jpg")
+        self.assertEqual(
+            server_runtime._notify_completed_scan_task(
+                {"task": {"status": "running"}}
+            ),
+            0,
+        )
+
     def test_completed_async_scan_task_projects_processed_jobs(self):
         job = {
             "id": "ing-async-scan",

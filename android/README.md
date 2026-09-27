@@ -12,3 +12,19 @@ Internal Android WebView shell for the MSC Control Center.
 ## Internal signing
 
 This private development build uses a repository-stored internal debug signing key so subsequent CI builds can update the same canonical Android package. It is for private MSC development only and must not be reused for a public/production app.
+
+
+## Fold / large-screen behavior
+
+The native shell is adaptive rather than phone-fixed:
+
+- compact windows keep the native chrome above the live MSC web surface;
+- medium and expanded windows move native controls into a side pane;
+- a separating vertical hinge creates two logical panes with the hinge kept clear;
+- a separating horizontal/tabletop fold keeps controls and content on opposite sides of the fold;
+- posture and window class are shown in the native chrome for owner diagnostics;
+- the activity is explicitly resizable and responds to window changes through AndroidX WindowManager.
+
+The Fold layer changes only native chrome/layout. Device enrollment, Android Keystore identity,
+notifications, uploads, WebView session behavior, and verified in-place APK updates keep their
+existing trust and persistence boundaries.

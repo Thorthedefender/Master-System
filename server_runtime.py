@@ -2056,13 +2056,26 @@ def _sync_ingest_workflow_projection(
         work_state = "retired"
         reason = "source artifact is terminal in ingest"
         error = ""
-    elif ingest_status == "APPROVED":
-        if ledger.get("core_projection_complete"):
+    else:
+        projectable_without_more_owner_input = (
+            ingest_status == "APPROVED"
+            or (
+                ingest_status == "STAGED"
+                and disposition == "AUTO_STAGE"
+            )
+        )
+        if (
+            projectable_without_more_owner_input
+            and ledger.get("core_projection_complete")
+        ):
             stage = "verified"
             work_state = "completed"
-            reason = "native Evidence, Learning, and provenance Memory projections verified"
+            reason = (
+                "native Evidence, Learning, and provenance Memory projections "
+                "verified"
+            )
             error = ""
-        else:
+        elif projectable_without_more_owner_input:
             status = (
                 ledger.get("core_projection_status")
                 if isinstance(ledger.get("core_projection_status"), dict)
@@ -2077,17 +2090,19 @@ def _sync_ingest_workflow_projection(
                 stage = "projection_blocked"
                 work_state = "blocked"
                 reason = "one or more native core projections are incomplete"
-                error = json.dumps(failed, sort_keys=True, default=str)[:4000]
+                error = json.dumps(
+                    failed, sort_keys=True, default=str
+                )[:4000]
             else:
                 stage = "native_projection"
                 work_state = "active"
                 reason = "native projection is still in progress"
                 error = ""
-    else:
-        stage = "native_projection"
-        work_state = "active"
-        reason = "native projection registered"
-        error = ""
+        else:
+            stage = "native_projection"
+            work_state = "active"
+            reason = "native projection registered"
+            error = ""
 
     base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
     status, payload = _json_post(

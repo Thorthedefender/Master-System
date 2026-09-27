@@ -80,6 +80,43 @@ class UpdateCenterTests(unittest.TestCase):
         self.assertTrue(payload["safety"]["rollback"])
         self.assertFalse(payload["safety"]["connector_mutation"])
 
+    def test_reports_exact_deployment_failure_phase(self) -> None:
+        (server_integrated.UPDATE_STATE_DIR / "update-status.json").write_text(
+            json.dumps(
+                {
+                    "status": "ERROR",
+                    "local_sha": "old123",
+                    "approved_sha": "new456",
+                    "checked_at_utc": "2026-09-27T12:00:00+00:00",
+                    "detail": "deployment failed",
+                }
+            ),
+            encoding="utf-8",
+        )
+        (server_integrated.UPDATE_STATE_DIR / "deploy-state.json").write_text(
+            json.dumps(
+                {
+                    "deployed_sha": "old123",
+                    "deployed_at_utc": "2026-09-27T12:00:00+00:00",
+                    "status": "ROLLED_BACK",
+                    "failure_phase": "readiness",
+                    "detail": "Unraid post-deploy readiness check failed",
+                }
+            ),
+            encoding="utf-8",
+        )
+        payload = server_integrated._update_status_payload()
+        self.assertEqual(payload["status"], "ERROR")
+        self.assertEqual(payload["runtime"]["deployment_status"], "ROLLED_BACK")
+        self.assertEqual(
+            payload["runtime"]["deployment_failure_phase"],
+            "readiness",
+        )
+        self.assertIn(
+            "readiness",
+            payload["runtime"]["deployment_detail"].lower(),
+        )
+
     def test_reports_connector_continuity_and_backup_safety_gates(self) -> None:
         (server_integrated.UPDATE_STATE_DIR / "connector-continuity.json").write_text(
             json.dumps(

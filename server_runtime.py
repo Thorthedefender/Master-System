@@ -2407,12 +2407,9 @@ def _reproject_identity_reference_async(reference: str) -> None:
     normalized = str(resolution.get("normalized") or "")
     if not normalized:
         return
-    artifact_ids = [
-        str(item.get("source_ref") or "")
-        for item in IDENTITY_STORE.list_mentions(limit=2000)
-        if str(item.get("source_kind") or "") == "ingest_artifact"
-        and str(item.get("normalized_text") or "") == normalized
-    ]
+    artifact_ids = IDENTITY_STORE.ingest_artifact_refs_for_normalized_mention(
+        normalized
+    )
     _reproject_ingest_artifacts_async(artifact_ids)
 
 

@@ -251,6 +251,60 @@ class LearningRuntimeApiTests(unittest.TestCase):
                     1,
                 )
 
+        rerouted = {
+            "id": "job-native-reroute",
+            "source_name": "reroute.json",
+            "source_sha256": "c" * 64,
+            "source_project": "Generic Import",
+            "artifacts": [{
+                "id": "art-native-reroute",
+                "job_id": "job-native-reroute",
+                "relative_path": "people/alice/import.json",
+                "sha256": "d" * 64,
+                "media_type": "application/json",
+                "domain": "financial",
+                "artifact_type": "financial_candidate",
+                "person_ref": "alice",
+                "confidence": 0.9,
+                "status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+                "proposed_route": "financial/candidates/alice",
+                "metadata": {},
+            }],
+        }
+        server_runtime._learning_register_job(rerouted)
+        rerouted["artifacts"][0]["domain"] = "medical"
+        rerouted["artifacts"][0]["artifact_type"] = "medical_candidate"
+        rerouted["artifacts"][0]["proposed_route"] = "medical/candidates/alice"
+        server_runtime._learning_register_job(rerouted)
+
+        financial_pending = {
+            item["artifact_id"]
+            for item in server_runtime.FINANCIAL_STORE.state()["ingest_candidates"]
+        }
+        medical_pending = {
+            item["artifact_id"]
+            for item in server_runtime.MEDICAL_STORE.state()["ingest_candidates"]
+        }
+        self.assertNotIn("art-native-reroute", financial_pending)
+        self.assertIn("art-native-reroute", medical_pending)
+
+        reroute_state = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-native-reroute"
+        )
+        reroute_projections = {
+            item["destination"]: item["status"]
+            for item in reroute_state["projections"]
+        }
+        self.assertEqual(
+            reroute_projections["financial_candidate"],
+            "outdated",
+        )
+        self.assertEqual(
+            reroute_projections["medical_candidate"],
+            "candidate_ready_for_owner_review",
+        )
+
         self.assertEqual(
             server_runtime.FINANCIAL_STORE.state()["summary"]["transactions"],
             0,

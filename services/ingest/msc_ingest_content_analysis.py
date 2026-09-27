@@ -264,12 +264,26 @@ def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[
     people_seen: set[str] = set()
     used = 0
     truncated = False
+    redacted = 0
 
     def add_text(raw: Any) -> None:
-        nonlocal used, truncated
+        nonlocal used, truncated, redacted
         if not isinstance(raw, str):
             return
-        clean = raw.strip()
+        safe_lines = []
+        for raw_line in raw.splitlines() or [raw]:
+            line = raw_line.rstrip()
+            lowered = line.lower()
+            secretish = any(
+                token in lowered
+                and any(mark in line for mark in ("=", ":", "=>"))
+                for token in _SECRET_TOKENS
+            )
+            if secretish:
+                redacted += 1
+                continue
+            safe_lines.append(line)
+        clean = "\n".join(safe_lines).strip()
         if not clean or clean in text_seen:
             return
         addition = len(clean) + (2 if text_values else 0)
@@ -288,7 +302,7 @@ def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[
         used += addition
 
     def add_person(raw: Any, path: tuple[str, ...]) -> None:
-        if not isinstance(raw, str):
+        if len(people) >= MAX_PERSON_CANDIDATES or not isinstance(raw, str):
             return
         clean = " ".join(raw.strip().split())
         normalized = re.sub(r"[^a-z0-9]+", " ", clean.casefold()).strip()
@@ -387,7 +401,7 @@ def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[
             "characters": len(candidate),
             "source_characters": int(source_characters),
             "truncated": bool(truncated),
-            "secret_like_lines_redacted": 0,
+            "secret_like_lines_redacted": redacted,
             "review_state": "candidate_only",
             "authoritative": False,
             "structured_source": True,

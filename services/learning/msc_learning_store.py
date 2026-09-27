@@ -17,6 +17,7 @@ from typing import Any
 
 DERIVATION_TYPES = {"observed", "extracted", "inferred", "self_supplied", "documented"}
 REVIEW_STATES = {"pending", "approved", "rejected", "outdated"}
+SOURCE_STATUSES = {"registered", "superseded", "rejected", "inactive"}
 
 
 def now() -> str:
@@ -155,7 +156,7 @@ class LearningFabricStore:
                 c.execute(
                     """
                     UPDATE sources SET person_id=?, modality=?, content_sha256=?,
-                        authorization_scope=?, metadata_json=?, updated_at=?
+                        authorization_scope=?, status='registered', metadata_json=?, updated_at=?
                     WHERE source_id=?
                     """,
                     (
@@ -198,6 +199,109 @@ class LearningFabricStore:
             row = c.execute("SELECT * FROM sources WHERE source_id=?", (source_id,)).fetchone()
         item = self._source_row(row) or {}
         item["related_person_ids"] = related_people
+        return item
+
+    def retire_source(
+        self,
+        *,
+        source_kind: str,
+        source_ref: str,
+        status: str = "superseded",
+        reason: str = "",
+        replacement_ref: str | None = None,
+        actor: str = "msc-ingest-sync",
+    ) -> dict[str, Any]:
+        source_kind = str(source_kind or "").strip().lower()
+        source_ref = str(source_ref or "").strip()
+        status = str(status or "").strip().lower()
+        if not source_kind or not source_ref:
+            raise ValueError("source_kind and source_ref are required")
+        if status not in SOURCE_STATUSES - {"registered"}:
+            raise ValueError("unsupported retired source status")
+
+        ts = now()
+        reason_text = str(reason or "")[:4000]
+        actor_text = str(actor or "msc-ingest-sync").strip()[:200] or "msc-ingest-sync"
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM sources WHERE source_kind=? AND source_ref=?",
+                (source_kind, source_ref),
+            ).fetchone()
+            if row is None:
+                return {
+                    "found": False,
+                    "source_kind": source_kind,
+                    "source_ref": source_ref,
+                    "status": status,
+                    "observations_outdated": 0,
+                }
+
+            source = self._source_row(row) or {}
+            metadata = source.get("metadata") if isinstance(source.get("metadata"), dict) else {}
+            metadata = dict(metadata)
+            metadata["retirement"] = {
+                "status": status,
+                "reason": reason_text,
+                "replacement_ref": replacement_ref,
+                "actor": actor_text,
+                "retired_at": ts,
+            }
+            c.execute(
+                """
+                UPDATE sources
+                SET status=?, metadata_json=?, updated_at=?
+                WHERE source_id=?
+                """,
+                (
+                    status,
+                    json.dumps(metadata, ensure_ascii=False, sort_keys=True),
+                    ts,
+                    source["source_id"],
+                ),
+            )
+
+            observation_rows = c.execute(
+                """
+                SELECT observation_id
+                FROM observations
+                WHERE source_id=? AND review_state IN ('pending','approved')
+                """,
+                (source["source_id"],),
+            ).fetchall()
+            for observation_row in observation_rows:
+                observation_id = str(observation_row["observation_id"])
+                c.execute(
+                    """
+                    UPDATE observations
+                    SET review_state='outdated', updated_at=?
+                    WHERE observation_id=?
+                    """,
+                    (ts, observation_id),
+                )
+                c.execute(
+                    """
+                    INSERT INTO observation_reviews(
+                        review_id,observation_id,action,reviewer,note,created_at
+                    ) VALUES(?,?,?,?,?,?)
+                    """,
+                    (
+                        f"learn-review-{uuid.uuid4().hex}",
+                        observation_id,
+                        "outdated",
+                        actor_text,
+                        reason_text or f"source {status}",
+                        ts,
+                    ),
+                )
+
+            updated = c.execute(
+                "SELECT * FROM sources WHERE source_id=?",
+                (source["source_id"],),
+            ).fetchone()
+
+        item = self._source_row(updated) or {}
+        item["observations_outdated"] = len(observation_rows)
+        item["found"] = True
         return item
 
     def add_observation(
@@ -291,6 +395,7 @@ class LearningFabricStore:
             FROM observations o
             JOIN sources s ON s.source_id=o.source_id
             WHERE o.review_state='approved'
+              AND s.status='registered'
         """
         args: list[Any] = []
         if person_id:
@@ -350,10 +455,14 @@ class LearningFabricStore:
             ).fetchall()]
             summary = {
                 "sources": int(c.execute("SELECT COUNT(*) FROM sources").fetchone()[0]),
+                "sources_registered": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='registered'").fetchone()[0]),
+                "sources_superseded": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='superseded'").fetchone()[0]),
+                "sources_rejected": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='rejected'").fetchone()[0]),
                 "observations": int(c.execute("SELECT COUNT(*) FROM observations").fetchone()[0]),
                 "pending": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='pending'").fetchone()[0]),
                 "approved": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='approved'").fetchone()[0]),
                 "rejected": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='rejected'").fetchone()[0]),
+                "outdated": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='outdated'").fetchone()[0]),
                 "reviews": int(c.execute("SELECT COUNT(*) FROM observation_reviews").fetchone()[0]),
             }
         return {
@@ -371,5 +480,6 @@ class LearningFabricStore:
                 "automatic_authoritative_promotion": False,
                 "provenance_required": True,
                 "multi_person_sources": True,
+                "superseded_sources_excluded_from_context": True,
             },
         }

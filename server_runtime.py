@@ -231,6 +231,7 @@ def data_readiness() -> dict:
     master = cognitive.integrated.master
     fabric = cognitive.integrated.FABRIC_STORE.snapshot(event_limit=1, memory_limit=1)
     memory = cognitive.integrated.MEMORY_STORE.state(limit=1)
+    memory_health = cognitive.integrated.MEMORY_STORE.health(deep=False)
     world = cognitive.integrated.WORLD_STORE.state(limit=1)
     brain = cognitive.COGNITIVE_RUNTIME.state()
 
@@ -292,6 +293,8 @@ def data_readiness() -> dict:
         reasons.append("A repository test-runtime database exists, but production does not auto-import test fixtures.")
     if people_status != 200:
         reasons.append("Ingest person-routing inventory is unavailable.")
+    if not memory_health.get("ok"):
+        reasons.append("Memory Fabric database health check is failing.")
 
     return {
         "ok": True,
@@ -303,6 +306,14 @@ def data_readiness() -> dict:
         "services": {
             "ingest": {"reachable": ingest_status == 200, "status": ingest_status},
             "people_routing": {"reachable": people_status == 200, "status": people_status, "mode": people.get("mode") if people_status == 200 else None},
+            "memory_database": {
+                "reachable": True,
+                "healthy": bool(memory_health.get("ok")),
+                "status": memory_health.get("status"),
+                "check": memory_health.get("check"),
+                "missing_content_hashes": memory_health.get("missing_content_hashes"),
+                "foreign_key_violations": len(memory_health.get("foreign_key_violations") or []),
+            },
         },
         "identity": {
             "authoritative_person_store": True,

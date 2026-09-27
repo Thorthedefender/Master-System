@@ -69,7 +69,7 @@
       artifact:{relative_path:artifact.relative_path,sha256:artifact.sha256,size_bytes:artifact.size_bytes || 0,staged_path:artifact.staged_path || '/data/staged/fixture',domain:artifact.domain,artifact_type:artifact.artifact_type,classification_person_ref:artifact.person_ref,classification_route:artifact.proposed_route,confidence:artifact.confidence},
       approval:{decision_id:artifact.latest_decision?.decision_id || 'fixture-decision',actor:'fixture',approved_at:artifact.updated_at || 'fixture',effective_route:artifact.effective_route || artifact.proposed_route,effective_person_ref:artifact.effective_person_ref ?? artifact.person_ref},
       authoritative_write_performed:false,
-      adapter: adapter ? {adapter_id:adapter.adapter_id,title:adapter.title,configured:false} : {adapter_id:null,title:'No safe adapter',configured:false}
+      adapter: adapter ? {adapter_id:adapter.adapter_id,title:adapter.title,configured:false} : {adapter_id:null,title:'No optional external adapter',configured:false}
     };
   }
 

@@ -1578,6 +1578,12 @@ class IngestStore:
         now_dt = datetime.now(timezone.utc)
         now = now_dt.isoformat(timespec="seconds")
         with self.connect() as c:
+            # Serialize generation inspection and acknowledgement with queue
+            # mutations. Without this lock, a newer generation can be queued
+            # after the SELECT but before the conditional UPDATE; the stale
+            # UPDATE would affect zero rows while its dead-letter side effects
+            # could still stop artifacts belonging to the newer generation.
+            c.execute("BEGIN IMMEDIATE")
             row = c.execute(
                 "SELECT * FROM projection_outbox WHERE job_id=?",
                 (job_id,),

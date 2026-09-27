@@ -1644,6 +1644,41 @@ class LearningRuntimeApiTests(unittest.TestCase):
             unavailable_check["detail"]["reporting_available"]
         )
 
+        def fake_unverified_inventory(url, timeout=4.0):
+            status, payload = fake_get(url, timeout)
+            if "/api/ingest/people?" in url:
+                payload = {
+                    "ok": True,
+                    "summary": {
+                        "artifacts_total": 1,
+                        "artifacts_returned": 0,
+                        "inventory_truncated": False,
+                        "review_required": 0,
+                    },
+                }
+            return status, payload
+
+        server_runtime._json_get = fake_unverified_inventory
+        try:
+            unverified = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(unverified["ok"])
+        self.assertEqual(unverified["status"], "BLOCKED")
+        self.assertEqual(unverified["counts"]["inventory_unverified"], 1)
+        self.assertIn(
+            "ingest_artifact_inventory_unverified",
+            unverified["blockers"],
+        )
+        unverified_projection = next(
+            item for item in unverified["checks"]
+            if item["name"] == "native_projection"
+        )
+        self.assertEqual(unverified_projection["status"], "fail")
+        self.assertFalse(
+            unverified_projection["detail"]["id_reconciliation"]
+        )
+
         # A stale native artifact must not be allowed to mask a missing
         # projection from the current ingest inventory.
         stale_job = dict(job)

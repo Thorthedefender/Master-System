@@ -1715,6 +1715,7 @@ class IngestStore:
         # skip those artifacts, acknowledge the generation as delivered, and
         # leave the subsequently reopened workflows stranded with no handoff.
         now = utc_now()
+        reopened_ids: list[str] = []
         with self.connect() as c:
             rows = c.execute(
                 """
@@ -1740,10 +1741,46 @@ class IngestStore:
                     """,
                     (stage, work_state, now, row["id"]),
                 )
-        queued = self.queue_projection_job(
-            job_id,
-            reason="owner requested projection retry",
-        )
+                reopened_ids.append(str(row["id"]))
+        try:
+            queued = self.queue_projection_job(
+                job_id,
+                reason="owner requested projection retry",
+            )
+        except Exception as exc:
+            # Do not strand reopened work if the outbox mutation itself fails.
+            # Restore only the artifacts this retry attempt reopened.
+            if reopened_ids:
+                rollback_now = utc_now()
+                placeholders = ",".join("?" for _ in reopened_ids)
+                with self.connect() as c:
+                    c.execute(
+                        f"""
+                        UPDATE artifact_workflow
+                        SET stage='projection_handoff_stopped',
+                            work_state='dead_letter',
+                            blocked_reason='projection retry could not be queued',
+                            last_error=?,completed_at=NULL,retired_at=NULL,
+                            updated_at=?
+                        WHERE job_id=?
+                          AND artifact_id IN ({placeholders})
+                        """,
+                        (
+                            str(exc)[:4000],
+                            rollback_now,
+                            job_id,
+                            *reopened_ids,
+                        ),
+                    )
+            self.event(
+                job_id=job_id,
+                event_type="MASTER_PROJECTION_RETRY_QUEUE_FAILED",
+                detail={
+                    "error": str(exc)[:4000],
+                    "reopened_artifact_ids": reopened_ids,
+                },
+            )
+            raise
         self.event(
             job_id=job_id,
             event_type="MASTER_PROJECTION_RETRY_REQUESTED",

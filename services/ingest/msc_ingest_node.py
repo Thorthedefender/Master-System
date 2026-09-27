@@ -1143,6 +1143,17 @@ def start_scan_task(source_name: str | None = None) -> dict[str, Any]:
     return _scan_task_public(task)
 
 
+def _projection_failed_artifact_ids(payload: Any) -> list[str]:
+    if not isinstance(payload, dict):
+        return []
+    return sorted({
+        str(item.get("artifact_id") or "").strip()
+        for item in (payload.get("errors") or [])
+        if isinstance(item, dict)
+        and str(item.get("artifact_id") or "").strip()
+    })
+
+
 def _dispatch_master_projection(item: dict[str, Any]) -> bool:
     job_id = str(item.get("job_id") or "").strip()
     generation = int(item.get("generation") or 1)
@@ -1180,6 +1191,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
                 generation=generation,
                 ok=ok,
                 error="" if ok else json.dumps(body, sort_keys=True)[:4000],
+                failed_artifact_ids=_projection_failed_artifact_ids(body),
             )
             return ok
     except HTTPError as exc:
@@ -1187,11 +1199,18 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
             detail = exc.read().decode("utf-8") or str(exc)
         except Exception:
             detail = str(exc)
+        try:
+            error_payload = json.loads(detail)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            error_payload = {}
         STORE.record_projection_outbox_attempt(
             job_id,
             generation=generation,
             ok=False,
             error=f"HTTP {exc.code}: {detail}"[:4000],
+            failed_artifact_ids=_projection_failed_artifact_ids(
+                error_payload
+            ),
         )
         return False
     except Exception as exc:
@@ -1200,6 +1219,7 @@ def _dispatch_master_projection(item: dict[str, Any]) -> bool:
             generation=generation,
             ok=False,
             error=str(exc),
+            failed_artifact_ids=[],
         )
         return False
 

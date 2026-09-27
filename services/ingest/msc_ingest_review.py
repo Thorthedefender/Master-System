@@ -350,14 +350,22 @@ class IngestReview:
             if action == "REROUTE":
                 effective_route = normalize_route(route or "")
                 effective_person = (
-                    requested_person if person_ref is not None else current_person
+                    None
+                    if not route_is_person_scoped(effective_route)
+                    else requested_person
+                    if person_ref is not None
+                    else current_person
                 )
                 new_status = "STAGED"
                 new_disposition = "REVIEW_REQUIRED"
             elif action == "APPROVE":
                 effective_route = normalize_route(route or current_route)
                 effective_person = (
-                    requested_person if person_ref is not None else current_person
+                    None
+                    if not route_is_person_scoped(effective_route)
+                    else requested_person
+                    if person_ref is not None
+                    else current_person
                 )
                 new_status = "APPROVED"
                 new_disposition = "APPROVED_FOR_DOWNSTREAM_IMPORT"

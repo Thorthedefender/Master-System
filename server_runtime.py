@@ -35,6 +35,7 @@ from services.calendar.msc_calendar_store import CalendarStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
+from services.relational.msc_relational_historian import RelationalHistorian
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -110,7 +111,8 @@ SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
-RELATIONAL_RUNTIME = RelationalRuntimeController(RELATIONAL_STORE)
+RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
+RELATIONAL_RUNTIME = RelationalRuntimeController(RELATIONAL_STORE, historian=RELATIONAL_HISTORIAN)
 RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
@@ -2564,6 +2566,21 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/historian/annotations":
+                item = RELATIONAL_HISTORIAN.annotate_episode(
+                    relation_id=body.get("relation_id"),
+                    episode_id=body.get("episode_id"),
+                    context_regime=body.get("context_regime") or "unknown",
+                    domains=body.get("domains") if isinstance(body.get("domains"), list) else [],
+                    control_role=body.get("control_role") or "unknown",
+                    independence_key=body.get("independence_key"),
+                    sampling_frame=body.get("sampling_frame"),
+                    source_decision_id=body.get("source_decision_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "annotation": item})
+
             if route == "/api/relational/relations":
                 person_a = str(body.get("person_a_id") or "").strip()
                 person_b = str(body.get("person_b_id") or "").strip()
@@ -3485,6 +3502,26 @@ class H(cognitive.H):
                     ),
                 },
             )
+        if parsed.path == "/api/relational/historian":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                return self.json(
+                    200,
+                    RELATIONAL_HISTORIAN.query_patterns(
+                        relation_id,
+                        context_regime=str((query.get("context_regime") or [""])[0]).strip() or None,
+                        domain=str((query.get("domain") or [""])[0]).strip() or None,
+                        limit=limit,
+                    ),
+                )
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_historian_query"})
         if parsed.path == "/api/relational/replay":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

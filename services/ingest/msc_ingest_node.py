@@ -649,6 +649,19 @@ def _record_staged_artifact(
             winner_artifact_id=artifact_id,
             winner_job_id=job_id,
         )
+        if superseded:
+            package_metadata = artifact_metadata.setdefault("package", {})
+            package_metadata["superseded_prior_artifact_ids"] = list(superseded)
+            artifact["metadata"] = artifact_metadata
+            STORE.update_artifact_metadata(
+                artifact_id,
+                artifact_metadata,
+                event_type="ARTIFACT_RECONCILIATION_EVIDENCE_PERSISTED",
+                detail={
+                    "superseded_prior_artifact_ids": list(superseded),
+                    "trusted_package_manifest": True,
+                },
+            )
     STORE.event(
         job_id=job_id,
         artifact_id=artifact_id,
@@ -796,7 +809,11 @@ def _summarize_artifacts(artifacts: list[dict[str, Any]]) -> tuple[str, dict[str
         modality_counts[modality] = modality_counts.get(modality, 0) + 1
 
     superseded_prior_artifact_count = sum(
-        len(artifact.get("_superseded_prior_artifacts") or [])
+        len(
+            artifact.get("_superseded_prior_artifacts")
+            or ((artifact.get("metadata") or {}).get("package") or {}).get("superseded_prior_artifact_ids")
+            or []
+        )
         for artifact in artifacts
     )
     trusted_manifest_verified_count = sum(

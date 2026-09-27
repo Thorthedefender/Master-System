@@ -93,6 +93,9 @@ class IngestStore:
 
                     CREATE INDEX IF NOT EXISTS idx_artifacts_disposition
                     ON artifacts(disposition, status, created_at);
+
+                    CREATE INDEX IF NOT EXISTS idx_artifacts_sha_status
+                    ON artifacts(sha256, status, disposition, job_id);
                     """
                 )
 

@@ -83,6 +83,61 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(counts["work_active_queue"], 0)
         self.assertEqual(counts["work_completed"], 1)
 
+    def test_workflow_job_inventory_does_not_let_one_large_job_hide_other_jobs(self):
+        self.add_artifact(
+            artifact_id="artifact-review",
+            disposition="REVIEW_REQUIRED",
+            status="STAGED",
+        )
+        self.add_artifact(
+            artifact_id="artifact-active",
+            disposition="AUTO_STAGE",
+            status="STAGED",
+        )
+        self.store.create_job(
+            job_id="job-second",
+            source_name="second.json",
+            source_path="/incoming/second.json",
+            source_sha256="d" * 64,
+            size_bytes=50,
+            source_project="Second",
+        )
+        self.store.add_artifact(
+            {
+                "id": "artifact-second",
+                "job_id": "job-second",
+                "relative_path": "second.json",
+                "sha256": "e" * 64,
+                "size_bytes": 50,
+                "media_type": "application/json",
+                "artifact_type": "knowledge_artifact",
+                "domain": "knowledge",
+                "person_ref": None,
+                "confidence": 0.9,
+                "proposed_route": "knowledge/second",
+                "disposition": "AUTO_STAGE",
+                "status": "STAGED",
+                "staged_path": "/staged/second.json",
+                "reason": "test",
+                "metadata": {},
+            }
+        )
+
+        first = self.store.workflow_job_inventory(limit=1, offset=0)
+        second = self.store.workflow_job_inventory(limit=1, offset=1)
+        self.assertEqual(first["total"], 2)
+        self.assertEqual(second["total"], 2)
+        ids = {first["jobs"][0]["id"], second["jobs"][0]["id"]}
+        self.assertEqual(ids, {"job-workflow", "job-second"})
+
+        combined = self.store.workflow_job_inventory(limit=10)
+        by_id = {item["id"]: item for item in combined["jobs"]}
+        self.assertEqual(by_id["job-workflow"]["artifact_count"], 2)
+        self.assertEqual(
+            by_id["job-workflow"]["summary"]["workflow_states"],
+            {"active": 1, "review": 1},
+        )
+
     def test_verified_auto_stage_work_stays_completed_during_parent_reconcile(self):
         self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
         self.store.transition_artifact_workflow(

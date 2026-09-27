@@ -1856,6 +1856,12 @@ def archive_materialized_learning_source(
     }
 
 
+NON_MEMORY_LEARNING_FEATURES = {
+    "artifact.content_structure",
+    "system.definition_candidate",
+}
+
+
 def materialize_approved_learning_observation(
     observation: dict,
 ) -> dict:
@@ -1869,6 +1875,14 @@ def materialize_approved_learning_observation(
         raise ValueError("approved observation is missing provenance identity")
     source = LEARNING_STORE.get_source(source_id)
     feature_type = str(observation.get("feature_type") or "learning.observation")
+    if feature_type in NON_MEMORY_LEARNING_FEATURES:
+        return {
+            "ok": True,
+            "materialized": False,
+            "reason": "reviewed_structural_candidate_not_memory",
+            "observation_id": observation_id,
+            "feature_type": feature_type,
+        }
     kind = _learning_memory_kind(feature_type)
 
     existing = cognitive.integrated.MEMORY_STORE.by_source_refs(

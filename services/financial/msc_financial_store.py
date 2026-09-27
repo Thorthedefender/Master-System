@@ -20,6 +20,7 @@ from services.storage.msc_ingest_candidates import (
     list_ingest_candidates,
     register_ingest_candidate as register_native_ingest_candidate,
     review_ingest_candidate as review_native_ingest_candidate,
+    set_ingest_candidate_status as set_native_ingest_candidate_status,
 )
 
 
@@ -833,6 +834,22 @@ class FinancialStore:
             self.connect,
             candidate_id,
             action,
+            reviewer=reviewer,
+            note=note,
+        )
+
+    def set_ingest_candidate_status(
+        self,
+        artifact_id: str,
+        status: str,
+        *,
+        reviewer: str = "ingest",
+        note: str = "",
+    ) -> dict[str, Any] | None:
+        return set_native_ingest_candidate_status(
+            self.connect,
+            artifact_id,
+            status,
             reviewer=reviewer,
             note=note,
         )

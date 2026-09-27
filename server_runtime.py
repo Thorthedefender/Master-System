@@ -34,6 +34,7 @@ from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_runtime import RelationalRuntimeController
+from services.relational.msc_relational_calibration_registry import RelationalCalibrationRegistry
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -110,6 +111,7 @@ FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financ
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
 RELATIONAL_RUNTIME = RelationalRuntimeController(RELATIONAL_STORE)
+RELATIONAL_CALIBRATION = RelationalCalibrationRegistry(RELATIONAL_STORE)
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -2520,6 +2522,48 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "sample": item})
 
+            if route == "/api/relational/calibration-profiles":
+                item = RELATIONAL_CALIBRATION.create_profile(
+                    relation_id=body.get("relation_id"),
+                    version=body.get("version"),
+                    semantic_schema=body.get("semantic_schema"),
+                    payload=body.get("payload") if isinstance(body.get("payload"), dict) else {},
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_tier=body.get("source_tier") or "tier2",
+                    evidence_horizon_sequence=int(body.get("evidence_horizon_sequence", 0)),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "profile": item})
+
+            calibration_prefix = "/api/relational/calibration-profiles/"
+            if route.startswith(calibration_prefix) and route.endswith("/promote"):
+                profile_id = route[len(calibration_prefix):-len("/promote")].strip("/")
+                item = RELATIONAL_CALIBRATION.promote_profile(
+                    profile_id,
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "profile": item})
+
+            if route == "/api/relational/simulations":
+                test_mode = bool(body.get("test_mode", False))
+                if test_mode and not _bool_env("MSC_RELATIONAL_ALLOW_TEST_SIMULATION", False):
+                    return self.json(
+                        403,
+                        {
+                            "ok": False,
+                            "error": "relational_test_simulation_disabled",
+                            "detail": "Reduced-count simulator runs are disabled outside explicit test environments.",
+                        },
+                    )
+                item = RELATIONAL_CALIBRATION.run_simulation(
+                    body.get("relation_id"),
+                    profile_id=body.get("profile_id"),
+                    simulation_count=int(body.get("simulation_count", 1000000)),
+                    test_mode=test_mode,
+                )
+                return self.json(201, item)
+
             if route == "/api/relational/relations":
                 person_a = str(body.get("person_a_id") or "").strip()
                 person_b = str(body.get("person_b_id") or "").strip()
@@ -3415,6 +3459,32 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_RUNTIME.run_state(run_id))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_runtime_run_not_found"})
+        if parsed.path == "/api/relational/calibration-profile":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            profile = RELATIONAL_CALIBRATION.current_profile(relation_id)
+            return self.json(200, {"ok": True, "profile": profile})
+        if parsed.path == "/api/relational/simulations":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["20"])[0])
+            except ValueError:
+                return self.json(400, {"ok": False, "error": "invalid_relational_limit"})
+            return self.json(
+                200,
+                {
+                    "ok": True,
+                    "runs": RELATIONAL_CALIBRATION.simulation_runs(
+                        relation_id,
+                        limit=limit,
+                    ),
+                },
+            )
         if parsed.path == "/api/relational/replay":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

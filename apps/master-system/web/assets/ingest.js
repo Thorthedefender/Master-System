@@ -390,7 +390,7 @@
       preview.hidden=true; preview.innerHTML='';
       identity.className=''; identity.innerHTML='';
     }
-    const terminal = !a || a.status === 'REJECTED';
+    const terminal = !a || ['REJECTED','SUPERSEDED'].includes(a.status);
     $('approve').disabled = terminal || a.status === 'APPROVED';
     $('reroute').disabled = terminal || a.status === 'APPROVED';
     $('reject').disabled = terminal;

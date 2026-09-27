@@ -34,6 +34,109 @@ class IngestPeopleTests(unittest.TestCase):
             "metadata": {},
         }
 
+    def test_selected_person_filter_uses_single_curated_subject(self):
+        with tempfile.TemporaryDirectory(prefix="msc-people-subject-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            store.create_job(
+                job_id="ing_people_subject",
+                source_name="subject.zip",
+                source_path="/drop/subject.zip",
+                source_sha256="c" * 64,
+                size_bytes=100,
+                source_project="Project-Subject",
+            )
+            store.add_artifact(
+                self._artifact(
+                    "art_people_subject",
+                    "ing_people_subject",
+                    "subject.json",
+                    "knowledge",
+                    None,
+                    "REVIEW_REQUIRED",
+                )
+            )
+            store.replace_artifact_people(
+                "art_people_subject",
+                [{
+                    "person_ref": "carol",
+                    "relationship_role": "subject",
+                    "confidence": 1.0,
+                    "source": "owner_review",
+                }],
+                actor="owner",
+                note="curated sole subject",
+            )
+
+            carol = routing_snapshot(
+                store,
+                person_ref="carol",
+                limit=10,
+                offset=0,
+            )
+            self.assertEqual(carol["total"], 1)
+            self.assertEqual(
+                carol["people"][0]["person_ref"],
+                "carol",
+            )
+            route = carol["people"][0]["routes"][0]
+            self.assertIsNone(route["classification_person_ref"])
+            self.assertEqual(route["effective_person_ref"], "carol")
+
+    def test_routing_overlay_reports_effective_destination_after_reroute(self):
+        with tempfile.TemporaryDirectory(prefix="msc-people-route-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            review = IngestReview(store)
+            store.create_job(
+                job_id="ing_people_route",
+                source_name="route.zip",
+                source_path="/drop/route.zip",
+                source_sha256="d" * 64,
+                size_bytes=100,
+                source_project="Project-Route",
+            )
+            store.add_artifact(
+                self._artifact(
+                    "art_people_route",
+                    "ing_people_route",
+                    "finance.json",
+                    "financial",
+                    "alice",
+                    "REVIEW_REQUIRED",
+                )
+            )
+            review.decide(
+                "art_people_route",
+                action="reroute",
+                route="knowledge/alice",
+                person_ref="alice",
+                actor="owner",
+            )
+
+            snapshot = routing_snapshot(
+                store,
+                person_ref="alice",
+                limit=10,
+                offset=0,
+            )
+            self.assertEqual(snapshot["total"], 1)
+            route = snapshot["people"][0]["routes"][0]
+            self.assertEqual(route["classification_domain"], "financial")
+            self.assertEqual(
+                route["classification_artifact_type"],
+                "financial_artifact",
+            )
+            self.assertEqual(route["effective_domain"], "knowledge")
+            self.assertEqual(route["domain"], "knowledge")
+            self.assertEqual(
+                route["effective_artifact_type"],
+                "knowledge_artifact",
+            )
+            self.assertEqual(route["artifact_type"], "knowledge_artifact")
+            self.assertEqual(
+                snapshot["people"][0]["domains"],
+                {"knowledge": 1},
+            )
+
     def test_snapshot_uses_effective_review_person_without_person_db_access(self):
         with tempfile.TemporaryDirectory(prefix="msc-people-") as td:
             store = IngestStore(Path(td) / "ingest.sqlite3")
@@ -68,8 +171,8 @@ class IngestPeopleTests(unittest.TestCase):
             self.assertFalse(snapshot["authoritative_writes"])
             self.assertEqual(snapshot["summary"]["people_known"], 2)
             self.assertEqual(snapshot["summary"]["artifacts_total"], 3)
-            self.assertEqual(snapshot["summary"]["artifacts_returned"], 3)
-            self.assertFalse(snapshot["summary"]["inventory_truncated"])
+            self.assertEqual(snapshot["artifacts_returned"], 3)
+            self.assertTrue(snapshot["complete"])
             self.assertEqual(
                 set(snapshot["artifact_ids"]),
                 {"art_people_a", "art_people_b", "art_people_c"},
@@ -85,27 +188,55 @@ class IngestPeopleTests(unittest.TestCase):
             self.assertEqual(bob_route["effective_route"], "knowledge/bob")
             self.assertTrue(bob_route["needs_review"])
 
-            limited = routing_snapshot(store, limit=2)
+            limited = routing_snapshot(store, limit=2, offset=0)
             self.assertEqual(limited["summary"]["artifacts_total"], 3)
-            self.assertEqual(limited["summary"]["artifacts_returned"], 2)
-            self.assertTrue(limited["summary"]["inventory_truncated"])
-            self.assertEqual(len(limited["artifact_ids"]), 2)
+            self.assertEqual(limited["total"], 3)
+            self.assertEqual(limited["artifacts_returned"], 2)
+            self.assertEqual(limited["next_offset"], 2)
+            self.assertFalse(limited["complete"])
 
-            first_page = store.artifact_inventory(limit=2, offset=0)
-            self.assertEqual(first_page["total"], 3)
-            self.assertEqual(len(first_page["artifact_ids"]), 2)
-            self.assertEqual(first_page["next_offset"], 2)
-            self.assertFalse(first_page["complete"])
-            second_page = store.artifact_inventory(
+            second_page = routing_snapshot(
+                store,
                 limit=2,
-                offset=first_page["next_offset"],
+                offset=limited["next_offset"],
             )
-            self.assertEqual(len(second_page["artifact_ids"]), 1)
+            self.assertEqual(second_page["artifacts_returned"], 1)
             self.assertIsNone(second_page["next_offset"])
             self.assertTrue(second_page["complete"])
             self.assertEqual(
-                set(first_page["artifact_ids"] + second_page["artifact_ids"]),
+                set(limited["artifact_ids"] + second_page["artifact_ids"]),
                 {"art_people_a", "art_people_b", "art_people_c"},
+            )
+
+            bob_only = routing_snapshot(
+                store,
+                person_ref="bob",
+                limit=1,
+                offset=0,
+            )
+            self.assertEqual(bob_only["total"], 1)
+            self.assertEqual(
+                bob_only["people"][0]["person_ref"],
+                "bob",
+            )
+
+            review.decide(
+                "art_people_a",
+                action="reroute",
+                route="knowledge/unassigned",
+                person_ref="",
+                actor="control-center",
+            )
+            unassigned = routing_snapshot(
+                store,
+                person_ref="",
+                limit=10,
+                offset=0,
+            )
+            self.assertEqual(unassigned["total"], 2)
+            self.assertEqual(
+                {item["artifact_id"] for item in unassigned["people"][0]["routes"]},
+                {"art_people_a", "art_people_c"},
             )
 
 

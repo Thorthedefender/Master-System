@@ -6,6 +6,7 @@ import json
 import os
 import uuid
 from dataclasses import asdict, dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import urlparse
@@ -279,6 +280,20 @@ class IngestDelivery:
 
                 CREATE INDEX IF NOT EXISTS idx_delivery_status
                 ON delivery_attempts(status, seq DESC);
+
+                CREATE TABLE IF NOT EXISTS delivery_claims (
+                    artifact_id TEXT NOT NULL,
+                    decision_id TEXT NOT NULL,
+                    envelope_sha256 TEXT NOT NULL,
+                    owner_token TEXT NOT NULL,
+                    adapter_id TEXT NOT NULL,
+                    claimed_at TEXT NOT NULL,
+                    expires_at TEXT NOT NULL,
+                    PRIMARY KEY(artifact_id, decision_id, envelope_sha256)
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_delivery_claim_expiry
+                ON delivery_claims(expires_at);
 
                 CREATE TABLE IF NOT EXISTS adapter_registry (
                     adapter_id TEXT PRIMARY KEY,
@@ -817,6 +832,112 @@ class IngestDelivery:
         """Whether this exact artifact approval has already completed handoff."""
         return self.delivered_receipt(envelope) is not None
 
+    def _claim_dispatch(
+        self,
+        envelope: dict[str, Any],
+        *,
+        adapter_id: str,
+    ) -> dict[str, Any]:
+        artifact_id = str(envelope.get("artifact_id") or "").strip()
+        decision_id = str(
+            (envelope.get("approval") or {}).get("decision_id") or ""
+        ).strip()
+        envelope_sha256 = self.envelope_sha256(envelope)
+        owner_token = "claim_" + uuid.uuid4().hex
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="seconds")
+        lease_seconds = max(30, int(self.timeout_seconds * 3) + 5)
+        expires_at = (
+            now_dt + timedelta(seconds=lease_seconds)
+        ).isoformat(timespec="seconds")
+
+        with self.store.connect() as c:
+            # The successful-receipt check and claim creation must be one
+            # serialized operation. Otherwise two request paths can both see
+            # "not delivered" and send the same approval concurrently.
+            c.execute("BEGIN IMMEDIATE")
+            delivered = c.execute(
+                """
+                SELECT * FROM delivery_attempts
+                WHERE artifact_id=? AND decision_id=? AND envelope_sha256=?
+                  AND status='DELIVERED'
+                ORDER BY seq DESC LIMIT 1
+                """,
+                (artifact_id, decision_id, envelope_sha256),
+            ).fetchone()
+            if delivered is not None:
+                return {
+                    "state": "delivered",
+                    "delivery": self._row(delivered),
+                }
+
+            active = c.execute(
+                """
+                SELECT * FROM delivery_claims
+                WHERE artifact_id=? AND decision_id=? AND envelope_sha256=?
+                """,
+                (artifact_id, decision_id, envelope_sha256),
+            ).fetchone()
+            if active is not None and str(active["expires_at"]) > now:
+                return {
+                    "state": "busy",
+                    "owner_token": str(active["owner_token"]),
+                    "expires_at": str(active["expires_at"]),
+                }
+            if active is not None:
+                c.execute(
+                    """
+                    DELETE FROM delivery_claims
+                    WHERE artifact_id=? AND decision_id=? AND envelope_sha256=?
+                    """,
+                    (artifact_id, decision_id, envelope_sha256),
+                )
+            c.execute(
+                """
+                INSERT INTO delivery_claims(
+                    artifact_id,decision_id,envelope_sha256,owner_token,
+                    adapter_id,claimed_at,expires_at
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (
+                    artifact_id,
+                    decision_id,
+                    envelope_sha256,
+                    owner_token,
+                    adapter_id,
+                    now,
+                    expires_at,
+                ),
+            )
+        return {
+            "state": "claimed",
+            "owner_token": owner_token,
+            "expires_at": expires_at,
+        }
+
+    def _release_dispatch_claim(
+        self,
+        envelope: dict[str, Any],
+        owner_token: str,
+    ) -> None:
+        with self.store.connect() as c:
+            c.execute(
+                """
+                DELETE FROM delivery_claims
+                WHERE artifact_id=? AND decision_id=? AND envelope_sha256=?
+                  AND owner_token=?
+                """,
+                (
+                    str(envelope.get("artifact_id") or "").strip(),
+                    str(
+                        (envelope.get("approval") or {}).get("decision_id")
+                        or ""
+                    ).strip(),
+                    self.envelope_sha256(envelope),
+                    str(owner_token or ""),
+                ),
+            )
+
     def validate(self, envelope: dict[str, Any]) -> dict[str, Any]:
         try:
             adapter, problems = self.validate_envelope(envelope)
@@ -961,44 +1082,67 @@ class IngestDelivery:
             },
         }
 
+        claim = self._claim_dispatch(
+            envelope,
+            adapter_id=adapter.adapter_id,
+        )
+        if claim.get("state") == "delivered":
+            return {
+                "ok": True,
+                "deduplicated": True,
+                "delivery": claim.get("delivery"),
+            }
+        if claim.get("state") != "claimed":
+            return {
+                "ok": False,
+                "deferred": True,
+                "retryable": True,
+                "error": "delivery already in progress for this approval",
+                "claim_expires_at": claim.get("expires_at"),
+            }
+
+        owner_token = str(claim.get("owner_token") or "")
         try:
-            response = self.transport(endpoint, payload, self.timeout_seconds)
-            receipt_id = response.get("receipt_id") or response.get("id")
-            if not receipt_id:
-                raise ValueError("destination returned no receipt_id or id")
-        except Exception as exc:
-            error = str(exc)
+            try:
+                response = self.transport(endpoint, payload, self.timeout_seconds)
+                receipt_id = response.get("receipt_id") or response.get("id")
+                if not receipt_id:
+                    raise ValueError("destination returned no receipt_id or id")
+            except Exception as exc:
+                error = str(exc)
+                attempt = self._insert_attempt(
+                    envelope,
+                    adapter_id=adapter.adapter_id,
+                    endpoint=endpoint,
+                    status="FAILED",
+                    error=error,
+                )
+                self.store.event(
+                    job_id=envelope.get("job_id"),
+                    artifact_id=envelope.get("artifact_id"),
+                    event_type="ARTIFACT_DELIVERY_FAILED",
+                    detail={"adapter_id": adapter.adapter_id, "error": error},
+                )
+                return {"ok": False, "delivery": attempt, "error": error}
+
             attempt = self._insert_attempt(
                 envelope,
                 adapter_id=adapter.adapter_id,
                 endpoint=endpoint,
-                status="FAILED",
-                error=error,
+                status="DELIVERED",
+                receipt_id=str(receipt_id),
+                response=response,
             )
             self.store.event(
                 job_id=envelope.get("job_id"),
                 artifact_id=envelope.get("artifact_id"),
-                event_type="ARTIFACT_DELIVERY_FAILED",
-                detail={"adapter_id": adapter.adapter_id, "error": error},
+                event_type="ARTIFACT_DELIVERED",
+                detail={
+                    "adapter_id": adapter.adapter_id,
+                    "attempt_id": attempt.get("attempt_id"),
+                    "receipt_id": str(receipt_id),
+                },
             )
-            return {"ok": False, "delivery": attempt, "error": error}
-
-        attempt = self._insert_attempt(
-            envelope,
-            adapter_id=adapter.adapter_id,
-            endpoint=endpoint,
-            status="DELIVERED",
-            receipt_id=str(receipt_id),
-            response=response,
-        )
-        self.store.event(
-            job_id=envelope.get("job_id"),
-            artifact_id=envelope.get("artifact_id"),
-            event_type="ARTIFACT_DELIVERED",
-            detail={
-                "adapter_id": adapter.adapter_id,
-                "attempt_id": attempt.get("attempt_id"),
-                "receipt_id": str(receipt_id),
-            },
-        )
-        return {"ok": True, "deduplicated": False, "delivery": attempt}
+            return {"ok": True, "deduplicated": False, "delivery": attempt}
+        finally:
+            self._release_dispatch_claim(envelope, owner_token)

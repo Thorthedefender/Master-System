@@ -8,24 +8,41 @@ from ops.maintenance.msc_ingest_acceptance import inspect_latest_project
 
 
 class IngestAcceptanceMaintenanceTests(unittest.TestCase):
-    def _seed(self, root: Path, *, receipts: int = 2, learning_sources: int = 2) -> None:
+    def _seed(
+        self,
+        root: Path,
+        *,
+        project: str = "Generic Import",
+        auto_stage: bool = False,
+        workflow_state: str = "completed",
+        workflow_stage: str = "verified",
+        artifact_count: int = 2,
+        learning_sources: int = 2,
+        memory_sources: int = 2,
+        core_complete: int = 2,
+        external_delivered: int = 0,
+        receipts: int = 0,
+    ) -> None:
         ingest = root / "ingest" / "data"
         ingest.mkdir(parents=True)
         ingest_db = ingest / "ingest.sqlite3"
+
+        job_status = "STAGED" if auto_stage else "APPROVED"
+        job_disposition = (
+            "AUTO_STAGE"
+            if auto_stage
+            else "APPROVED_FOR_DOWNSTREAM_IMPORT"
+        )
+        artifact_status = "STAGED" if auto_stage else "APPROVED"
+        artifact_disposition = job_disposition
         summary = {
-            "artifact_count": 2,
-            "approved_count": 2,
+            "artifact_count": artifact_count,
+            "approved_count": 0 if auto_stage else artifact_count,
+            "auto_stage_count": artifact_count if auto_stage else 0,
             "review_required_count": 0,
             "quarantine_count": 0,
-            "handoff": {
-                "status": "DELIVERED",
-                "auto_approved_count": 2,
-                "delivered_count": 2,
-                "blocked_count": 0,
-                "skipped_count": 0,
-                "blocked_examples": [],
-            },
         }
+
         with sqlite3.connect(ingest_db) as con:
             con.executescript(
                 """
@@ -44,22 +61,32 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                     status TEXT,
                     disposition TEXT
                 );
+                CREATE TABLE artifact_workflow(
+                    artifact_id TEXT PRIMARY KEY,
+                    job_id TEXT,
+                    stage TEXT,
+                    work_state TEXT,
+                    pass_no INTEGER,
+                    recycle_count INTEGER,
+                    max_recycles INTEGER
+                );
                 CREATE TABLE delivery_attempts(
                     seq INTEGER PRIMARY KEY AUTOINCREMENT,
                     job_id TEXT,
                     artifact_id TEXT,
-                    status TEXT
+                    status TEXT,
+                    receipt_id TEXT
                 );
                 """
             )
             con.execute(
                 "INSERT INTO jobs VALUES(?,?,?,?,?,?,?)",
                 (
-                    "ing-thor-clean",
-                    "learning-thor.zip",
-                    "Learning Thor",
-                    "APPROVED",
-                    "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                    "ing-acceptance",
+                    "generic-import.zip",
+                    project,
+                    job_status,
+                    job_disposition,
                     json.dumps(summary),
                     "2026-09-27T00:00:00Z",
                 ),
@@ -67,81 +94,423 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
             con.executemany(
                 "INSERT INTO artifacts VALUES(?,?,?,?)",
                 [
-                    ("art-1", "ing-thor-clean", "APPROVED", "APPROVED_FOR_DOWNSTREAM_IMPORT"),
-                    ("art-2", "ing-thor-clean", "APPROVED", "APPROVED_FOR_DOWNSTREAM_IMPORT"),
+                    (
+                        f"art-{idx + 1}",
+                        "ing-acceptance",
+                        artifact_status,
+                        artifact_disposition,
+                    )
+                    for idx in range(artifact_count)
                 ],
             )
             con.executemany(
-                "INSERT INTO delivery_attempts(job_id,artifact_id,status) VALUES(?,?,?)",
+                "INSERT INTO artifact_workflow VALUES(?,?,?,?,?,?,?)",
                 [
-                    ("ing-thor-clean", "art-1", "DELIVERED"),
-                    ("ing-thor-clean", "art-2", "DELIVERED"),
+                    (
+                        f"art-{idx + 1}",
+                        "ing-acceptance",
+                        workflow_stage,
+                        workflow_state,
+                        1,
+                        0,
+                        3,
+                    )
+                    for idx in range(artifact_count)
                 ],
             )
+            for idx in range(external_delivered):
+                con.execute(
+                    """
+                    INSERT INTO delivery_attempts(
+                        job_id,artifact_id,status,receipt_id
+                    ) VALUES(?,?,?,?)
+                    """,
+                    (
+                        "ing-acceptance",
+                        f"art-{idx + 1}",
+                        "DELIVERED",
+                        f"receipt-{idx + 1}",
+                    ),
+                )
 
         learning_db = root / "master" / "learning-fabric.sqlite3"
         learning_db.parent.mkdir(parents=True)
         with sqlite3.connect(learning_db) as con:
             con.execute(
-                "CREATE TABLE sources(source_id TEXT,source_kind TEXT,metadata_json TEXT)"
+                """
+                CREATE TABLE sources(
+                    source_id TEXT,
+                    source_kind TEXT,
+                    source_ref TEXT,
+                    status TEXT,
+                    metadata_json TEXT
+                )
+                """
             )
             for idx in range(learning_sources):
                 con.execute(
-                    "INSERT INTO sources VALUES(?,?,?)",
+                    "INSERT INTO sources VALUES(?,?,?,?,?)",
                     (
-                        f"src-{idx}",
+                        f"src-{idx + 1}",
                         "ingest_artifact",
-                        json.dumps({"job_id": "ing-thor-clean"}),
+                        f"art-{idx + 1}",
+                        "registered",
+                        json.dumps({"job_id": "ing-acceptance"}),
                     ),
                 )
 
-        sandbox_db = root / "receipt-sandbox" / "receipts.sqlite3"
-        sandbox_db.parent.mkdir(parents=True)
-        with sqlite3.connect(sandbox_db) as con:
+        memory_db = root / "master" / "memory-fabric.sqlite3"
+        with sqlite3.connect(memory_db) as con:
             con.execute(
-                "CREATE TABLE receipts(seq INTEGER PRIMARY KEY,job_id TEXT,artifact_id TEXT)"
+                """
+                CREATE TABLE memories(
+                    memory_id TEXT,
+                    source_kind TEXT,
+                    source_ref TEXT,
+                    kind TEXT,
+                    status TEXT
+                )
+                """
             )
-            for idx in range(receipts):
+            for idx in range(memory_sources):
                 con.execute(
-                    "INSERT INTO receipts VALUES(?,?,?)",
-                    (idx + 1, "ing-thor-clean", f"art-{idx + 1}"),
+                    "INSERT INTO memories VALUES(?,?,?,?,?)",
+                    (
+                        f"memory-{idx + 1}",
+                        "ingest_artifact",
+                        f"art-{idx + 1}",
+                        "provenance",
+                        "active",
+                    ),
                 )
 
-    def test_clean_thor_run_reconciles_across_all_stores(self):
-        with tempfile.TemporaryDirectory(prefix="msc-ingest-acceptance-") as td:
+        projection_db = root / "master" / "ingest-projections.sqlite3"
+        with sqlite3.connect(projection_db) as con:
+            con.execute(
+                "CREATE TABLE ingest_evidence(artifact_id TEXT)"
+            )
+            con.execute(
+                """
+                CREATE TABLE ingest_projections(
+                    artifact_id TEXT,
+                    destination TEXT,
+                    status TEXT
+                )
+                """
+            )
+            for idx in range(core_complete):
+                artifact_id = f"art-{idx + 1}"
+                con.execute(
+                    "INSERT INTO ingest_evidence VALUES(?)",
+                    (artifact_id,),
+                )
+                con.executemany(
+                    "INSERT INTO ingest_projections VALUES(?,?,?)",
+                    [
+                        (artifact_id, "evidence", "stored"),
+                        (
+                            artifact_id,
+                            "learning",
+                            "source_registered",
+                        ),
+                        (
+                            artifact_id,
+                            "memory_provenance",
+                            "stored",
+                        ),
+                    ],
+                )
+
+        if receipts:
+            sandbox_db = root / "receipt-sandbox" / "receipts.sqlite3"
+            sandbox_db.parent.mkdir(parents=True)
+            with sqlite3.connect(sandbox_db) as con:
+                con.execute(
+                    """
+                    CREATE TABLE receipts(
+                        seq INTEGER PRIMARY KEY,
+                        job_id TEXT,
+                        artifact_id TEXT
+                    )
+                    """
+                )
+                for idx in range(receipts):
+                    con.execute(
+                        "INSERT INTO receipts VALUES(?,?,?)",
+                        (
+                            idx + 1,
+                            "ing-acceptance",
+                            f"art-{idx + 1}",
+                        ),
+                    )
+
+    def test_strict_clean_run_requires_completed_workflow_and_native_state(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-"
+        ) as td:
             root = Path(td)
             self._seed(root)
-            result = inspect_latest_project(root, project="Learning Thor")
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
             self.assertTrue(result["ok"], result)
+            self.assertEqual(result["status"], "COMPLETE")
             self.assertEqual(result["counts"]["artifacts"], 2)
             self.assertEqual(result["counts"]["approved"], 2)
-            self.assertEqual(result["counts"]["delivered"], 2)
-            self.assertEqual(result["counts"]["receipts"], 2)
-            self.assertEqual(result["counts"]["learning_sources"], 2)
-            self.assertEqual(result["handoff"]["status"], "DELIVERED")
+            self.assertEqual(result["counts"]["workflow_completed"], 2)
+            self.assertEqual(result["counts"]["workflow_dead_letter"], 0)
+            self.assertEqual(result["counts"]["native_core_complete"], 2)
+            self.assertEqual(result["counts"]["learning_active_sources"], 2)
+            self.assertEqual(result["counts"]["memory_active_provenance"], 2)
             self.assertEqual(result["failures"], [])
 
-    def test_missing_downstream_receipt_fails_acceptance(self):
-        with tempfile.TemporaryDirectory(prefix="msc-ingest-acceptance-") as td:
+    def test_auto_stage_operational_mode_accepts_only_verified_completed_work(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-"
+        ) as td:
             root = Path(td)
-            self._seed(root, receipts=1)
-            result = inspect_latest_project(root, project="Learning Thor")
+            self._seed(root, auto_stage=True)
+
+            strict = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertFalse(strict["ok"])
+
+            operational = inspect_latest_project(
+                root,
+                project="Generic Import",
+                allow_auto_stage=True,
+            )
+            self.assertTrue(operational["ok"], operational)
+            self.assertEqual(operational["counts"]["approved"], 0)
+            self.assertEqual(operational["counts"]["auto_stage"], 2)
+            self.assertEqual(
+                operational["counts"]["workflow_completed"],
+                2,
+            )
+            self.assertTrue(
+                operational["workflow_policy"]["allow_auto_stage"]
+            )
+
+    def test_unfinished_workflow_blocks_acceptance_even_when_native_projection_exists(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-"
+        ) as td:
+            root = Path(td)
+            self._seed(
+                root,
+                workflow_state="active",
+                workflow_stage="native_projection",
+            )
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
             self.assertFalse(result["ok"])
             self.assertTrue(
-                any("receipt count 1 does not match delivered 2" in item for item in result["failures"]),
+                any(
+                    "remain in the active ingest workflow" in item
+                    for item in result["failures"]
+                ),
                 result,
             )
 
-    def test_missing_learning_provenance_fails_acceptance(self):
-        with tempfile.TemporaryDirectory(prefix="msc-ingest-acceptance-") as td:
+    def test_dead_letter_workflow_blocks_acceptance(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-"
+        ) as td:
             root = Path(td)
-            self._seed(root, learning_sources=1)
-            result = inspect_latest_project(root, project="Learning Thor")
+            self._seed(
+                root,
+                workflow_state="dead_letter",
+                workflow_stage="recycle_limit_reached",
+            )
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
             self.assertFalse(result["ok"])
+            self.assertEqual(
+                result["counts"]["workflow_dead_letter"],
+                2,
+            )
             self.assertTrue(
-                any("Learning provenance count 1 does not match artifacts 2" in item for item in result["failures"]),
+                any(
+                    "dead-lettered" in item
+                    for item in result["failures"]
+                ),
                 result,
             )
+
+    def test_missing_learning_or_native_projection_fails_acceptance(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-"
+        ) as td:
+            root = Path(td)
+            self._seed(
+                root,
+                learning_sources=1,
+                core_complete=1,
+            )
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertFalse(result["ok"])
+            self.assertTrue(
+                any(
+                    "missing active Learning provenance" in item
+                    for item in result["failures"]
+                ),
+                result,
+            )
+            self.assertTrue(
+                any(
+                    "missing required native Evidence/Learning/Memory projection"
+                    in item
+                    for item in result["failures"]
+                ),
+                result,
+            )
+
+    def test_large_job_acceptance_chunks_exact_artifact_queries(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-large-"
+        ) as td:
+            root = Path(td)
+            artifact_count = 1105
+            self._seed(
+                root,
+                artifact_count=artifact_count,
+                learning_sources=artifact_count,
+                memory_sources=artifact_count,
+                core_complete=artifact_count,
+            )
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["status"], "COMPLETE")
+            self.assertEqual(
+                result["counts"]["artifacts"],
+                artifact_count,
+            )
+            self.assertEqual(
+                result["counts"]["workflow_completed"],
+                artifact_count,
+            )
+            self.assertEqual(
+                result["counts"]["native_core_complete"],
+                artifact_count,
+            )
+
+    def test_native_domain_review_is_scoped_to_current_job_artifacts(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-native-review-"
+        ) as td:
+            root = Path(td)
+            self._seed(root)
+            financial_db = root / "master" / "financial-node.sqlite3"
+            with sqlite3.connect(financial_db) as con:
+                con.execute(
+                    """
+                    CREATE TABLE ingest_artifact_candidates(
+                        candidate_id TEXT PRIMARY KEY,
+                        artifact_id TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        source_state TEXT NOT NULL
+                    )
+                    """
+                )
+                con.executemany(
+                    "INSERT INTO ingest_artifact_candidates VALUES(?,?,?,?)",
+                    [
+                        (
+                            "candidate-current",
+                            "art-1",
+                            "pending",
+                            "active",
+                        ),
+                        (
+                            "candidate-historical",
+                            "art-historical",
+                            "pending",
+                            "active",
+                        ),
+                    ],
+                )
+
+            review = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertTrue(review["ok"], review)
+            self.assertEqual(
+                review["status"],
+                "COMPLETE_WITH_ATTENTION",
+            )
+            self.assertEqual(
+                review["counts"]["native_domain_candidates_pending"],
+                1,
+            )
+            self.assertEqual(
+                review["counts"][
+                    "native_domain_candidates_pending_by_domain"
+                ]["financial"],
+                1,
+            )
+            self.assertTrue(
+                any(
+                    "native domain candidate" in item
+                    for item in review["attention"]
+                ),
+                review,
+            )
+
+            with sqlite3.connect(financial_db) as con:
+                con.execute(
+                    """
+                    UPDATE ingest_artifact_candidates
+                    SET status='approved'
+                    WHERE artifact_id='art-1'
+                    """
+                )
+
+            historical_only = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertTrue(historical_only["ok"], historical_only)
+            self.assertEqual(historical_only["status"], "COMPLETE")
+            self.assertEqual(
+                historical_only["counts"][
+                    "native_domain_candidates_pending"
+                ],
+                0,
+            )
+
+    def test_optional_external_delivery_and_receipts_can_be_required(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-"
+        ) as td:
+            root = Path(td)
+            self._seed(
+                root,
+                external_delivered=2,
+                receipts=2,
+            )
+            result = inspect_latest_project(
+                root,
+                project="Generic Import",
+                require_external=True,
+                require_receipts=True,
+            )
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["counts"]["external_delivered"], 2)
+            self.assertEqual(result["counts"]["receipt_sandbox"], 2)
 
 
 if __name__ == "__main__":

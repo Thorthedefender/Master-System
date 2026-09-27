@@ -4,7 +4,7 @@
   const $ = id => document.getElementById(id);
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
-    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
+    mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], allJobs: [], workflow: null, workflowHistory: false, routingOptions: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
     nativeSummary: {}, acceptance: null, selectedJob: null, selectedArtifact: null, nativeProjection: null, selectedAdapter: null
   };
 
@@ -74,9 +74,12 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
+    const [summary, jobs, workflow, workflowJobs, routing, adapters, ready, deliveries, identity, native, acceptance] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
+      request(`${API}/workflow?limit=100`),
+      request(`${API}/workflow-jobs?limit=100`),
+      request(`${API}/routing-options`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
       request(`${API}/deliveries?limit=100`),
@@ -86,7 +89,19 @@
     ]);
     state.summary = summary.queue || {};
     state.limits = summary.limits || {};
-    state.jobs = jobs.jobs || [];
+    state.allJobs = jobs.jobs || [];
+    state.workflow = workflow;
+    state.workflowHistory = false;
+    state.routingOptions = routing.destinations || [];
+    const activeByJob = new Map();
+    for(const job of workflowJobs.jobs || []){
+      const id=String(job.id||'').trim(); if(!id)continue;
+      activeByJob.set(id,job);
+    }
+    for(const job of state.allJobs){
+      if(['PROCESSING','FAILED'].includes(String(job.status||'')) && !activeByJob.has(job.id))activeByJob.set(job.id,job);
+    }
+    state.jobs = Array.from(activeByJob.values());
     state.adapters = adapters.adapters || [];
     state.ready = ready.envelopes || [];
     state.deliveries = deliveries.deliveries || [];
@@ -109,6 +124,22 @@
     state.ready = fixture.ready || [];
     state.identityPeople = [];
     state.nativeSummary = {};
+    state.workflow = null;
+    state.workflowHistory = false;
+    state.routingOptions = [
+      {destination:'knowledge',label:'Knowledge',person_scoped:true},
+      {destination:'timeline',label:'Timeline / events',person_scoped:true},
+      {destination:'person',label:'People / identity',person_scoped:true},
+      {destination:'financial',label:'Financial review',person_scoped:true,candidate:true},
+      {destination:'medical',label:'Medical review',person_scoped:true,candidate:true},
+      {destination:'calendar',label:'Calendar review',person_scoped:true,candidate:true},
+      {destination:'relational',label:'Relational review',person_scoped:true,candidate:true},
+      {destination:'calibration',label:'Calibration review',person_scoped:false,candidate:true},
+      {destination:'growth',label:'Growth / learning',person_scoped:true},
+      {destination:'multimodal',label:'Media analysis',person_scoped:true},
+      {destination:'archive',label:'Project archive',person_scoped:false}
+    ];
+    state.allJobs = state.jobs;
     state.acceptance = null;
     setMode('fixture');
     setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');
@@ -122,7 +153,13 @@
     state.selectedJob = null;
     state.selectedArtifact = null;
     renderAll();
-    if (priorJob && state.jobs.some(j => j.id === priorJob)) await selectJob(priorJob, priorArtifact);
+    if (
+      priorJob
+      && (
+        state.jobs.some(j => j.id === priorJob)
+        || state.allJobs.some(j => j.id === priorJob)
+      )
+    ) await selectJob(priorJob, priorArtifact);
   }
 
   function n(...keys) {
@@ -218,6 +255,152 @@
     if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
     $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
+    if($('work-active-total')) $('work-active-total').textContent = n('work_active_queue');
+    if($('work-completed-total')) $('work-completed-total').textContent = n('work_completed');
+  }
+
+  function workflowLabel(stage) {
+    return {
+      staged:'Staged for processing',
+      owner_review:'Needs your review',
+      blocked:'Blocked before routing',
+      ready_for_projection:'Approved · projecting into MSC',
+      native_projection:'Projecting into MSC',
+      projection_blocked:'Native projection blocked',
+      verified:'Verified · complete',
+      recycle_pending:'Reprocessing with new information',
+      recycle_limit_reached:'Stopped safely · recycle limit reached',
+      projection_handoff_stopped:'Master handoff stopped · retry available',
+      retired:'Retired from active work'
+    }[String(stage||'')] || String(stage||'working').replaceAll('_',' ');
+  }
+
+  function workflowClass(workState) {
+    const value=String(workState||'active');
+    if(value==='completed')return 'good';
+    if(value==='review')return 'warn';
+    if(['blocked','dead_letter'].includes(value))return 'bad';
+    if(value==='retired')return 'good';
+    return '';
+  }
+
+  async function loadWorkflowView(includeHistory=false) {
+    if(state.mode!=='live')return;
+    try{
+      state.workflow=await request(`${API}/workflow?limit=100&include_history=${includeHistory?'1':'0'}`);
+      state.workflowHistory=Boolean(includeHistory);
+      renderWorkflow();
+    }catch(e){setStatus(`Workflow view failed: ${e.message}`)}
+  }
+
+  async function loadMoreWorkflow() {
+    if(state.mode!=='live' || !state.workflow?.next_offset)return;
+    const offset=state.workflow.next_offset;
+    try{
+      const page=await request(
+        API+'/workflow?limit=100&offset='+encodeURIComponent(offset)
+        +'&include_history='+(state.workflowHistory?'1':'0')
+      );
+      state.workflow={
+        ...page,
+        items:[...(state.workflow.items||[]),...(page.items||[])],
+        offset:state.workflow.offset||0
+      };
+      renderWorkflow();
+    }catch(e){setStatus('Could not load more workflow items: '+e.message)}
+  }
+
+  async function retryProjectionHandoff(jobId) {
+    if(state.mode!=='live')return;
+    try{
+      await post(API+'/jobs/'+encodeURIComponent(jobId)+'/projection-retry',{
+        note:'Owner retried automatic Master projection handoff'
+      });
+      setStatus('Master handoff retry queued. MSC will continue automatically.');
+      await refresh();
+    }catch(e){
+      setStatus('Master handoff retry failed: '+e.message);
+    }
+  }
+
+  async function recycleWorkflowArtifact(artifactId) {
+    if(state.mode!=='live')return;
+    if(!confirm('Run this artifact through one more bounded ingest pass? MSC will stop automatically if nothing changed or the recycle limit is reached.'))return;
+    try{
+      const result=await post(`${API}/artifacts/${encodeURIComponent(artifactId)}/recycle`,{
+        reason:'Owner requested another bounded ingest pass from Control Center'
+      });
+      const wf=result.workflow||{};
+      if(wf.recycle_started===false){
+        setStatus(wf.recycle_reason==='no_new_delta'?'Recycle stopped: no new delta to process.':'Recycle stopped safely: recycle limit reached.');
+      }else{
+        setStatus(`Recycle pass ${wf.pass_no||'—'} started · ${wf.recycle_count||0}/${wf.max_recycles||0} recycle(s).`);
+      }
+      await refresh();
+    }catch(e){setStatus(`Recycle blocked: ${e.message}`)}
+  }
+
+  function renderWorkflow() {
+    const root=$('workflow-list'),metrics=$('workflow-metrics');
+    if(!root||!metrics)return;
+    const wf=state.workflow;
+    $('workflow-active')?.classList.toggle('active',!state.workflowHistory);
+    $('workflow-history')?.classList.toggle('active',state.workflowHistory);
+    if(!wf){
+      metrics.innerHTML='';
+      root.innerHTML='<div class="notice">Live workflow state is unavailable.</div>';
+      return;
+    }
+    const summary=wf.summary||state.summary||{};
+    const cards=[
+      ['Active',summary.work_active||0],
+      ['Needs review',summary.work_review||0],
+      ['Blocked',summary.work_blocked||0],
+      ['Master handoff waiting',summary.projection_outbox_pending||0],
+      ['Handoff stopped',summary.projection_outbox_dead_letter||0],
+      ['Stopped safely',summary.work_dead_letter||0],
+      ['Completed',summary.work_completed||0],
+      ['Retired',summary.work_retired||0]
+    ];
+    metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('');
+    const items=wf.items||[];
+    const moreButton=$('workflow-more');
+    if(moreButton){
+      moreButton.hidden=wf.next_offset===null || wf.next_offset===undefined;
+      moreButton.textContent=moreButton.hidden
+        ? 'All work shown'
+        : 'Load more · showing '+items.length+' of '+(wf.total??items.length);
+    }
+    if(!items.length){
+      root.innerHTML=`<div class="notice good">${state.workflowHistory?'No workflow history yet.':'Active ingest queue is clear.'}</div>`;
+      return;
+    }
+    root.innerHTML=items.map(item=>{
+      const stateClass=workflowClass(item.work_state);
+      const pass=`pass ${item.pass_no||1} · recycle ${item.recycle_count||0}/${item.max_recycles||3}`;
+      const handoffError=item.projection_handoff_error||'';
+      const reason=item.blocked_reason||item.last_error||handoffError||'';
+      const recycle=['completed','blocked'].includes(String(item.work_state||''));
+      const retryHandoff=String(item.projection_handoff_status||'')==='dead_letter'
+        || String(item.stage||'')==='projection_handoff_stopped';
+      const handoffAttempts=item.projection_handoff_attempts
+        ? ' · Master handoff '+item.projection_handoff_attempts+'/'+(item.projection_handoff_max_attempts||'—')
+        : '';
+      return `<div class="workflow-row ${esc(item.work_state||'active')}">
+        <div><strong>${esc(item.relative_path||item.artifact_id)}</strong><span>${esc(item.source_name||item.job_id)} · ${esc(item.domain||'unclassified')} · ${esc(item.artifact_type||'artifact')}</span><small>${esc(item.person_ref||'person unresolved')} · ${esc(item.proposed_route||'route pending')}</small></div>
+        <div><span class="workflow-stage ${stateClass}">${esc(workflowLabel(item.stage))}</span><small>${esc(pass+handoffAttempts)}${reason?' · '+esc(reason):''}</small></div>
+        <div class="actions"><button class="btn" data-work-open="${esc(item.job_id)}" data-work-artifact="${esc(item.artifact_id)}">Open</button>${retryHandoff?`<button class="btn primary" data-work-handoff-retry="${esc(item.job_id)}">Retry Master handoff</button>`:''}${recycle&&!retryHandoff?`<button class="btn" data-work-recycle="${esc(item.artifact_id)}">Recycle</button>`:''}</div>
+      </div>`;
+    }).join('');
+    root.querySelectorAll('[data-work-open]').forEach(button=>{
+      button.onclick=()=>selectJob(button.dataset.workOpen,button.dataset.workArtifact);
+    });
+    root.querySelectorAll('[data-work-recycle]').forEach(button=>{
+      button.onclick=()=>recycleWorkflowArtifact(button.dataset.workRecycle);
+    });
+    root.querySelectorAll('[data-work-handoff-retry]').forEach(button=>{
+      button.onclick=()=>retryProjectionHandoff(button.dataset.workHandoffRetry);
+    });
   }
 
   function renderAcceptance() {
@@ -232,26 +415,68 @@
       return;
     }
     const status=String(report.status||'UNKNOWN');
-    const cls=status==='COMPLETE'||status==='EMPTY_READY'?'good':status==='OWNER_REVIEW'?'warn':'bad';
-    title.innerHTML=`<span class="${cls}">${esc(status.replaceAll('_',' '))}</span>`;
+    const statusView={
+      COMPLETE:{label:'Caught up',cls:'good'},
+      EMPTY_READY:{label:'Ready for data',cls:'good'},
+      PROCESSING:{label:'Working',cls:'warn'},
+      OWNER_REVIEW:{label:'Needs your review',cls:'warn'},
+      BLOCKED:{label:'Blocked',cls:'bad'}
+    }[status]||{label:status.replaceAll('_',' '),cls:'bad'};
+    title.innerHTML=`<span class="${statusView.cls}">${esc(statusView.label)}</span>`;
     summary.textContent=report.success_definition||'';
     const c=report.counts||{};
     const cards=[
-      ['Ingest artifacts',c.ingest_artifacts],
+      ['Total data items',c.ingest_artifacts],
+      ['Active work',c.workflow_active_queue],
+      ['Processing',c.workflow_processing],
+      ['Needs review',c.workflow_review],
+      ['Blocked',c.workflow_blocked],
+      ['Stopped safely',c.workflow_dead_letter],
+      ['Completed',c.workflow_completed],
       ['Native complete',c.native_core_complete],
-      ['Native incomplete',c.native_core_incomplete],
-      ['Missing native',c.native_missing],
-      ['Inventory unverified',c.inventory_unverified],
-      ['Routing review',c.review_required],
       ['Learning review',c.learning_pending],
       ['Identity review',c.identity_mentions_unresolved],
+      ['Domain review',c.native_domain_candidates_pending],
       ['System review',c.system_definitions_pending]
     ];
     metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value??0)}</div></div>`).join('');
+    const checkLabels={
+      ingest_service:'Ingest service',
+      native_projection:'Native projection',
+      workflow_queue:'Work queue',
+      routing_review:'Routing review',
+      learning_review:'Learning review',
+      training_curation:'Training curation',
+      identity_resolution:'Identity resolution',
+      system_registry:'System registry'
+    };
+    const detailLabels={
+      active_queue:'active',
+      processing:'processing',
+      review:'needs review',
+      blocked:'blocked',
+      dead_letter:'stopped safely',
+      completed:'completed',
+      retired:'retired',
+      drained:'queue clear',
+      review_required:'routing review',
+      quarantine:'quarantined',
+      failed_jobs:'failed jobs',
+      pending:'pending',
+      approved:'approved',
+      waiting_for_learning_review:'waiting for Learning review',
+      pending_owner_curation:'waiting for training review',
+      unresolved_ingest_mentions:'unresolved mentions',
+      pending_owner_review:'waiting for owner review'
+    };
     checks.innerHTML=(report.checks||[]).map(check=>{
       const checkClass=check.status==='pass'?'good':check.status==='attention'?'warn':'bad';
-      const detail=Object.entries(check.detail||{}).map(([k,v])=>`${k}=${v}`).join(' · ');
-      return `<div class="item"><strong class="${checkClass}">${esc(check.name)} · ${esc(check.status)}</strong><span>${esc(detail)}</span></div>`;
+      const checkStatus=check.status==='pass'?'OK':check.status==='attention'?'Needs attention':'Blocked';
+      const detail=Object.entries(check.detail||{})
+        .filter(([key])=>key in detailLabels)
+        .map(([key,value])=>`${detailLabels[key]}: ${value}`)
+        .join(' · ');
+      return `<div class="item"><strong class="${checkClass}">${esc(checkLabels[check.name]||check.name.replaceAll('_',' '))} · ${esc(checkStatus)}</strong><span>${esc(detail||'No action needed.')}</span></div>`;
     }).join('')||'<div class="notice">No acceptance checks were returned.</div>';
     if((report.counts?.external_handoffs_unconfigured||0)>0){
       checks.innerHTML+=`<div class="item"><strong>Optional external adapters</strong><span>${esc(report.counts.external_handoffs_unconfigured)} approved external handoff(s) have no configured adapter. This does not block native MSC completion.</span></div>`;
@@ -261,18 +486,73 @@
   function renderAdapters() {
     const root = $('adapters');
     if (!state.adapters.length) { root.innerHTML = '<div class="notice">No adapter registry loaded.</div>'; return; }
-    root.innerHTML = state.adapters.map(a =>
-      '<button class="adapter" data-adapter-id="'+esc(a.adapter_id)+'">'+
-        '<strong>'+esc(a.title || a.adapter_id)+'</strong>'+
-        '<span class="'+(a.configured?'good':a.enabled===false?'bad':'warn')+'">'+(a.configured?'CONFIGURED':a.enabled===false?'DISABLED':'BLOCKED · NOT CONFIGURED')+'</span>'+
-        '<span>'+esc(a.adapter_id)+(a.builtin?' · built-in':'')+'</span>'+
-        '<span class="mono">'+esc(a.endpoint || a.env_var || 'no endpoint')+'</span>'+
-        '<small>'+esc((a.domains||[]).join(', ') || 'no domain')+' · '+esc((a.route_prefixes||[]).join(', ') || 'no route')+'</small>'+
-      '</button>'
-    ).join('');
+    root.innerHTML = state.adapters.map(a => {
+      const domainLabels=(a.domains||[]).map(domain=>{
+        const option=(state.routingOptions||[]).find(item=>item.destination===domain);
+        return option?.label||String(domain).replaceAll('_',' ');
+      });
+      const endpoint=a.endpoint
+        ? a.endpoint
+        : a.endpoint_source==='environment'
+          ? 'Destination inherited from deployment settings'
+          : 'Destination URL not configured';
+      return '<button class="adapter" data-adapter-id="'+esc(a.adapter_id)+'">'+
+        '<strong>'+esc(a.title || 'External destination')+'</strong>'+
+        '<span class="'+(a.configured?'good':a.enabled===false?'bad':'warn')+'">'+(a.configured?'READY':a.enabled===false?'DISABLED':'NEEDS SETUP')+'</span>'+
+        '<span>'+esc(endpoint)+'</span>'+
+        '<small>'+esc(domainLabels.join(' · ') || 'No destination types selected')+'</small>'+
+      '</button>';
+    }).join('');
     root.querySelectorAll('[data-adapter-id]').forEach(button=>{
       button.onclick=()=>openAdapterEditor(button.dataset.adapterId);
     });
+  }
+
+  function adapterDomainCatalog() {
+    const known=[...(state.routingOptions||[])];
+    if(!known.some(x=>x.destination==='archive')){
+      known.push({destination:'archive',label:'Project archive',person_scoped:false});
+    }
+    return known.filter(x=>x.destination!=='unclassified');
+  }
+
+  function renderAdapterDomainChoices(selected=[]) {
+    const root=$('adapter-domain-options');if(!root)return;
+    const selectedSet=new Set(selected||[]);
+    root.innerHTML=adapterDomainCatalog().map(item=>
+      '<label class="choice"><input type="checkbox" data-adapter-domain="'+esc(item.destination)+'" '+(selectedSet.has(item.destination)?'checked':'')+'> '+esc(item.label||item.destination)+'</label>'
+    ).join('');
+  }
+
+  function selectedAdapterDomains() {
+    return Array.from(document.querySelectorAll('[data-adapter-domain]:checked'))
+      .map(input=>input.dataset.adapterDomain)
+      .filter(Boolean);
+  }
+
+  function defaultAdapterRoutes(domains) {
+    const routes=[];
+    for(const domain of domains){
+      if(['financial','medical','calendar','relational'].includes(domain)){
+        routes.push(domain+'/candidates');
+      }else if(domain==='calibration'){
+        routes.push('calibration/candidates');
+      }else if(domain==='person'){
+        routes.push('person','people');
+      }else if(domain==='archive'){
+        routes.push('archive','project');
+      }else{
+        routes.push(domain);
+      }
+    }
+    return Array.from(new Set(routes));
+  }
+
+  function adapterSlug(value) {
+    return String(value||'').trim().toLowerCase()
+      .replace(/[^a-z0-9]+/g,'-')
+      .replace(/^-+|-+$/g,'')
+      .slice(0,64);
   }
 
   function openAdapterEditor(adapterId=null) {
@@ -287,15 +567,16 @@
     $('adapter-endpoint').value=inheritedEndpoint?'':(item?.endpoint||'');
     $('adapter-endpoint').placeholder=inheritedEndpoint&&item?.endpoint
       ? 'Inherited from environment · '+item.endpoint
-      : 'https://destination.example/api/import';
+      : 'http://service.internal/ingest';
+    renderAdapterDomainChoices(item?.domains||[]);
     $('adapter-domains').value=(item?.domains||[]).join(', ');
     $('adapter-routes').value=(item?.route_prefixes||[]).join(', ');
     $('adapter-description').value=item?.description||'';
     $('adapter-enabled').checked=item?.enabled!==false;
     $('adapter-disable').hidden=!item || item.adapter_id==='calibration-candidate-registry';
     $('adapter-editor-status').textContent=item?.endpoint_source==='environment'
-      ? 'This lane currently inherits its endpoint from the environment. Saving an endpoint here creates a persistent registry override.'
-      : 'Registry changes affect future validation/dispatch immediately; prior receipts remain immutable.';
+      ? 'This lane currently inherits its destination URL from deployment settings. Entering a URL here creates a persistent override.'
+      : 'Choose what this service handles. Normal route mappings are generated automatically.';
     $('adapter-editor').scrollIntoView({behavior:'smooth',block:'nearest'});
   }
 
@@ -310,14 +591,20 @@
 
   async function saveAdapter() {
     if(state.mode!=='live'){setStatus('Adapter changes require the live ingest API.');return}
-    const adapterId=String($('adapter-id').value||'').trim().toLowerCase();
-    if(!adapterId){$('adapter-editor-status').textContent='Adapter ID is required.';return}
+    const title=String($('adapter-title').value||'').trim();
+    const existingId=String($('adapter-id').value||'').trim().toLowerCase();
+    const adapterId=existingId || adapterSlug(title);
+    const domains=selectedAdapterDomains();
+    const advancedRoutes=csvList($('adapter-routes').value);
+    const routes=advancedRoutes.length?advancedRoutes:defaultAdapterRoutes(domains);
+    if(!adapterId){$('adapter-editor-status').textContent='Give this destination a display name first.';return}
+    if(!domains.length && !routes.length){$('adapter-editor-status').textContent='Choose at least one destination type.';return}
     const body={
       adapter_id:adapterId,
-      title:String($('adapter-title').value||adapterId).trim(),
+      title:title||adapterId,
       endpoint:String($('adapter-endpoint').value||'').trim(),
-      domains:csvList($('adapter-domains').value),
-      route_prefixes:csvList($('adapter-routes').value),
+      domains,
+      route_prefixes:routes,
       description:String($('adapter-description').value||'').trim(),
       enabled:Boolean($('adapter-enabled').checked)
     };
@@ -328,8 +615,13 @@
       renderAdapters();
       const saved=result.adapter||state.adapters.find(a=>a.adapter_id===adapterId);
       state.selectedAdapter=saved||null;
-      $('adapter-editor-status').textContent='Saved '+adapterId+'. Ready-queue mappings will be recalculated on refresh.';
-      setStatus('Adapter registry updated · '+adapterId+'.');
+      const resumed=Boolean(result.handoff_retry_scheduled);
+      $('adapter-editor-status').textContent='Saved '+(saved?.title||adapterId)+'. '+(
+        resumed
+          ? 'MSC is automatically checking already-approved work for this destination now.'
+          : 'MSC will use these destination choices for future approved handoffs.'
+      );
+      setStatus('Adapter registry updated · '+(saved?.title||adapterId)+(resumed?' · approved backlog resume started.':'.'));
       await refresh();
       openAdapterEditor(adapterId);
     }catch(e){
@@ -355,7 +647,7 @@
   function dispositionClass(value) {
     const x = String(value || '');
     if (x.includes('APPROVED') || x === 'AUTO_STAGE' || x === 'DELIVERED') return 'good';
-    if (x === 'QUARANTINE' || x === 'REJECTED' || x === 'FAILED') return 'bad';
+    if (x === 'QUARANTINE' || x === 'REJECTED' || x === 'FAILED' || x === 'DEAD_LETTER') return 'bad';
     return 'warn';
   }
 
@@ -366,15 +658,19 @@
       const row = document.createElement('button');
       row.className = `queue-row${state.selectedJob?.id===job.id?' active':''}`;
       const count = job.artifact_count ?? job.artifacts?.length ?? job.summary?.artifact_count ?? 0;
+      const activeCount = job.active_artifact_count ?? job.summary?.active_artifact_count;
+      const countLabel = Number.isFinite(Number(activeCount)) && Number(activeCount)!==Number(count)
+        ? Number(activeCount)+' active · '+Number(count)+' total'
+        : Number(count)+' artifact(s)';
       const handoff = job.summary?.handoff?.status;
-      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}${handoff?' · handoff '+esc(handoff):''}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
+      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(countLabel)} · ${esc(job.status)}${handoff?' · handoff '+esc(handoff):''}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
       row.onclick = () => selectJob(job.id);
       root.appendChild(row);
     }
   }
 
   async function selectJob(jobId, artifactId = null) {
-    let job = state.jobs.find(j => j.id === jobId); if (!job) return;
+    let job = state.jobs.find(j => j.id === jobId) || state.allJobs.find(j => j.id === jobId) || {id:jobId,source_name:jobId};
     if (state.mode === 'live') {
       try { job = (await request(`${API}/jobs/${encodeURIComponent(jobId)}`)).job || job; }
       catch (e) { setStatus(`Job detail failed: ${e.message}`); }
@@ -453,16 +749,22 @@
     const filtered=existing.filter(item=>!(item.person_ref===personId && item.relationship_role===role));
     filtered.push({person_ref:personId,relationship_role:role,confidence:1.0,source:'owner_review'});
     try{
-      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+      const peopleResult=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
         actor:'control-center',people:filtered,
         note:`Owner linked ${person?.display_name || personId} as ${role}`
       });
+      let approvalResult=null;
       if(approveAfter && a.status!=='APPROVED'){
-        await post(`${API}/artifacts/${encodeURIComponent(a.id)}/approve`,{
+        approvalResult=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/approve`,{
           actor:'control-center',note:`Approved after people review: ${person?.display_name || personId}`
         });
       }
-      setStatus(approveAfter?'Person relationship saved and artifact approved.':'Person relationship saved. Native MSC projections are being refreshed.');
+      const handoff=(approvalResult||peopleResult).handoff||{};
+      if(handoff.state==='DELIVERED')setStatus(approveAfter?'Person relationship saved, artifact approved, and handoff delivered automatically.':'Person relationship saved and the approved handoff revision delivered automatically.');
+      else if(handoff.state==='IN_PROGRESS')setStatus('Person relationship saved · approved handoff is already in progress.');
+      else if(handoff.state==='WAITING_FOR_ADAPTER')setStatus('Person relationship saved · approved work is waiting for adapter configuration and will resume automatically.');
+      else if(handoff.state==='WORKFLOW_STOPPED')setStatus('Person relationship saved, but ingest is safely stopped at '+String(handoff.workflow_stage||'the current workflow stage')+'. Resolve that stop before external handoff.');
+      else setStatus(approveAfter?'Person relationship saved and artifact approved.':'Person relationship saved. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
       await selectJob(jobId,a.id);
@@ -479,10 +781,17 @@
       confidence:Number(item.confidence ?? 1),source:item.source || 'owner_review'
     }));
     try{
-      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
+      const result=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/people`,{
         actor:'control-center',people,note:`Owner removed ${personRef} as ${role}`
       });
-      setStatus('Person relationship removed. Native MSC projections are being refreshed.');
+      const handoff=result.handoff||{};
+      setStatus(handoff.state==='DELIVERED'
+        ? 'Person relationship removed and the approved handoff revision delivered automatically.'
+        : handoff.state==='WAITING_FOR_ADAPTER'
+          ? 'Person relationship removed · approved work is waiting for adapter configuration and will resume automatically.'
+          : handoff.state==='WORKFLOW_STOPPED'
+            ? 'Person relationship removed, but ingest is safely stopped. Resolve the workflow stop before external handoff.'
+            : 'Person relationship removed. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
       await selectJob(jobId,a.id);
@@ -510,8 +819,8 @@
         ['Planned features',esc(features)],['Data layers',esc(layerText)],
         ['Person',esc(a.effective_person_ref ?? a.person_ref ?? 'unassigned')],['Confidence',esc(a.confidence)],
         ['Status',esc(a.status)],['Disposition',esc(a.disposition)],
-        ['Proposed route',`<span class="mono">${esc(a.proposed_route)}</span>`],
-        ['Effective route',`<span class="mono">${esc(a.effective_route || a.proposed_route)}</span>`],
+        ['Destination',esc(a.effective_domain || a.domain || 'unclassified')],
+        ['Original classification',esc(a.classification_domain || a.domain || 'unclassified')],
         ['Reason',esc(a.reason)],['SHA-256',`<span class="mono">${esc(a.sha256)}</span>`]
       ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v ?? '—'}</dd>`).join('');
 
@@ -557,8 +866,9 @@
     }
     const terminal = !a || ['REJECTED','SUPERSEDED'].includes(a.status);
     $('approve').disabled = terminal || a.status === 'APPROVED';
-    $('reroute').disabled = terminal || a.status === 'APPROVED';
+    $('reroute').disabled = terminal;
     $('reject').disabled = terminal;
+    if(!a) $('routing-editor').hidden=true;
   }
 
   function currentPromotion() {
@@ -638,7 +948,7 @@
     $('audit').innerHTML=rows.length?rows.map(e=>`<div class="item"><strong>${esc(e.event_type)}</strong><span>${esc(e.created_at || '')} · ${esc(e.artifact_id || e.job_id || '')}</span></div>`).join(''):'<div class="notice">No audit events loaded.</div>';
   }
 
-  function renderAll() { renderCounts(); renderAcceptance(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
+  function renderAll() { renderCounts(); renderWorkflow(); renderAcceptance(); renderPreflight(); renderAdapters(); renderQueue(); renderJob(); renderArtifact(); renderHandoff(); renderDeliveries(); renderAudit(); }
 
   async function pollScanTask(taskId) {
     try{
@@ -677,25 +987,106 @@
     }catch(e){setStatus(`Scan not started: ${e.message}`)}
   }
 
+  function routingDestinationLabel(value) {
+    const item=(state.routingOptions||[]).find(x=>x.destination===value);
+    return item?.label || String(value||'Unclassified');
+  }
+
+  function updateRoutingPreview() {
+    const destination=$('route-destination')?.value||'unclassified';
+    const option=(state.routingOptions||[]).find(x=>x.destination===destination)||{};
+    const personSelect=$('route-person');
+    if(personSelect) personSelect.disabled=option.person_scoped===false;
+    const personId=option.person_scoped===false?'':(personSelect?.value||'');
+    const person=(state.identityPeople||[]).find(x=>x.person_id===personId);
+    const personText=option.person_scoped===false
+      ? 'not person-scoped'
+      : personId ? (person?.display_name || personId) : 'unassigned for now';
+    $('route-preview').innerHTML='<strong>'+esc(routingDestinationLabel(destination))+'</strong> · '+esc(personText)+'. MSC will build and validate the internal route automatically.';
+  }
+
+  function openRoutingEditor() {
+    const a=state.selectedArtifact;if(!a)return;
+    const destinations=(state.routingOptions||[]).filter(x=>x.destination!=='unclassified');
+    $('route-destination').innerHTML=destinations.map(item=>
+      '<option value="'+esc(item.destination)+'">'+esc(item.label||item.destination)+'</option>'
+    ).join('');
+    const people=(state.identityPeople||[]);
+    $('route-person').innerHTML='<option value="">Unassigned for now</option>'+people.map(p=>
+      '<option value="'+esc(p.person_id)+'">'+esc(p.display_name||p.person_id)+'</option>'
+    ).join('');
+    const current=String(a.effective_domain||a.domain||'knowledge');
+    if(destinations.some(x=>x.destination===current)) $('route-destination').value=current;
+    const person=String(a.effective_person_ref||'');
+    if(person && people.some(x=>x.person_id===person)) $('route-person').value=person;
+    $('routing-editor').hidden=false;
+    updateRoutingPreview();
+    $('routing-editor').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }
+
+  function closeRoutingEditor() {
+    $('routing-editor').hidden=true;
+  }
+
+  async function saveGuidedRouting() {
+    const a=state.selectedArtifact;if(!a)return;
+    const destination=$('route-destination').value;
+    const option=(state.routingOptions||[]).find(x=>x.destination===destination)||{};
+    const personRef=option.person_scoped===false?'':$('route-person').value;
+    if(state.mode==='fixture'){
+      a.effective_domain=destination;
+      a.effective_person_ref=personRef||null;
+      a.status='STAGED';
+      a.disposition='REVIEW_REQUIRED';
+      closeRoutingEditor();
+      renderArtifact();
+      setStatus('Fixture simulation: destination changed locally.');
+      return;
+    }
+    try{
+      await post(`${API}/artifacts/${encodeURIComponent(a.id)}/reroute`,{
+        actor:'control-center',
+        destination,
+        person_ref:personRef,
+        note:'Owner changed destination using guided routing'
+      });
+      closeRoutingEditor();
+      setStatus('Destination updated. MSC is re-evaluating the artifact with the corrected routing.');
+      const jobId=state.selectedJob?.id||a.job_id;
+      await refresh();
+      await selectJob(jobId,a.id);
+    }catch(e){setStatus(`Destination change blocked: ${e.message}`)}
+  }
+
   async function review(action) {
     const a=state.selectedArtifact; if (!a) return;
+    if(action==='reroute'){
+      openRoutingEditor();
+      return;
+    }
     if (state.mode==='fixture') {
-      if (action==='reroute') {
-        const route=prompt('Effective route',a.effective_route || a.proposed_route); if (!route) return;
-        const person=prompt('Person ref (blank = unchanged)',a.effective_person_ref ?? a.person_ref ?? '') ?? '';
-        a.effective_route=route; if(person.trim())a.effective_person_ref=person.trim(); a.disposition='REVIEW_REQUIRED'; a.status='STAGED';
-      } else if (action==='approve') {
-        a.status='APPROVED'; a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT'; a.latest_decision={decision_id:'fixture-'+Date.now(),action:'APPROVE',route:a.effective_route || a.proposed_route,person_ref:a.effective_person_ref ?? a.person_ref};
+      if (action==='approve') {
+        a.status='APPROVED'; a.disposition='APPROVED_FOR_DOWNSTREAM_IMPORT'; a.latest_decision={decision_id:'fixture-'+Date.now(),action:'APPROVE',person_ref:a.effective_person_ref ?? a.person_ref};
       } else { a.status='REJECTED'; a.disposition='REJECTED'; }
       renderAll(); setStatus(`Fixture simulation: ${action} applied locally only.`); return;
     }
     const body={actor:'control-center'};
-    if (action==='reroute') {
-      const route=prompt('Effective route',a.effective_route || a.proposed_route); if (!route) return;
-      const person=prompt('Person ref (blank = unchanged)',a.effective_person_ref ?? a.person_ref ?? '');
-      body.route=route; if(person!==null && person.trim())body.person_ref=person.trim();
+    try {
+      const result=await post(`${API}/artifacts/${encodeURIComponent(a.id)}/${action}`,body);
+      if(action==='approve'){
+        const handoff=result.handoff||{};
+        if(handoff.state==='DELIVERED')setStatus('Approval recorded · configured handoff delivered automatically.');
+        else if(handoff.state==='IN_PROGRESS')setStatus('Approval recorded · configured handoff is already in progress.');
+        else if(handoff.state==='WAITING_FOR_ADAPTER')setStatus('Approval recorded · waiting for adapter configuration; MSC will resume it automatically when configured.');
+        else if(handoff.state==='FAILED')setStatus('Approval recorded · automatic handoff needs attention; the approval remains queued for retry.');
+        else if(handoff.state==='WORKFLOW_STOPPED')setStatus('Approval recorded, but ingest is safely stopped at '+String(handoff.workflow_stage||'the current workflow stage')+'. Resolve that stop before external handoff.');
+        else setStatus('Approval recorded · native projection is continuing automatically.');
+      }else{
+        setStatus(`${action} recorded.`);
+      }
+      await refresh();
+      await selectJob(state.selectedJob?.id || a.job_id,a.id);
     }
-    try { await post(`${API}/artifacts/${encodeURIComponent(a.id)}/${action}`,body); setStatus(`${action} recorded.`); await refresh(); await selectJob(state.selectedJob?.id || a.job_id,a.id); }
     catch(e){setStatus(`${action} blocked: ${e.message}`);}
   }
 
@@ -724,9 +1115,10 @@
     try{
       const result=await post(API+'/reanalyze',{job_id:jobId,limit:0});
       const updated=Number(result.updated_count||0);
+      const unchanged=Number(result.unchanged_count||0);
       const errors=(result.errors||[]).length;
       const candidates=(result.updated||[]).filter(x=>x.review_candidate_text_extracted).length;
-      setStatus('Staged reanalysis complete · '+updated+' updated · '+candidates+' document candidate(s) extracted · '+errors+' error(s). Reprojecting updated artifacts into native fabrics…');
+      setStatus('Staged reanalysis complete · '+updated+' changed · '+unchanged+' unchanged · '+candidates+' new/changed document candidate(s) · '+errors+' error(s). Only changed artifacts are reprojected.');
       await new Promise(resolve=>setTimeout(resolve,350));
       await refresh();
     }catch(e){
@@ -771,12 +1163,19 @@
   $('adapter-save').onclick=()=>saveAdapter();
   $('adapter-disable').onclick=()=>disableAdapter();
   $('refresh').onclick=()=>refresh();
+  $('workflow-active').onclick=()=>loadWorkflowView(false);
+  $('workflow-history').onclick=()=>loadWorkflowView(true);
+  $('workflow-more').onclick=()=>loadMoreWorkflow();
   $('reconcile-native').onclick=()=>reconcileNative();
   $('reanalyze-staged').onclick=()=>reanalyzeStaged();
   $('repair-learning-thor').onclick=()=>repairLearningThorPackage();
   $('preflight').onclick=()=>preflightDrop();
   $('scan').onclick=()=>startAsyncScan(null);
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');
+  $('route-destination').onchange=()=>updateRoutingPreview();
+  $('route-person').onchange=()=>updateRoutingPreview();
+  $('route-save').onclick=()=>saveGuidedRouting();
+  $('route-cancel').onclick=()=>closeRoutingEditor();
   $('validate').onclick=()=>handoff('validate'); $('dispatch').onclick=()=>handoff('dispatch');
 
   refresh();

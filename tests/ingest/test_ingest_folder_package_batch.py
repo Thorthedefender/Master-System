@@ -145,7 +145,25 @@ class FolderPackageBatchTests(unittest.TestCase):
                     assert result["received"] is True, result
                     assert result["finalized"] is False, result
 
-                finalized = finalize_folder_batch(n, batch["batch_id"])
+                projection_queue_states = []
+                original_queue_projection = n.STORE.queue_projection_job
+
+                def queue_projection_after_job_is_durable(job_id, **kwargs):
+                    snapshot = n.STORE.get_job(job_id, include_artifacts=False)
+                    projection_queue_states.append(
+                        {
+                            "job_id": job_id,
+                            "status": snapshot.get("status") if snapshot else None,
+                            "reason": kwargs.get("reason"),
+                        }
+                    )
+                    return original_queue_projection(job_id, **kwargs)
+
+                n.STORE.queue_projection_job = queue_projection_after_job_is_durable
+                try:
+                    finalized = finalize_folder_batch(n, batch["batch_id"])
+                finally:
+                    n.STORE.queue_projection_job = original_queue_projection
                 assert finalized["ok"] is True, finalized
                 job = finalized["job"]
                 assert job["source_project"] == "Learning Thor", job
@@ -171,6 +189,15 @@ class FolderPackageBatchTests(unittest.TestCase):
                 assert legacy_artifact_id in (
                     screenshot_artifact["metadata"].get("superseded_prior_artifact_ids") or []
                 ), screenshot_artifact["metadata"]
+                package_queue_states = [
+                    item for item in projection_queue_states
+                    if item["job_id"] == job["id"]
+                ]
+                assert package_queue_states, projection_queue_states
+                assert all(
+                    item["status"] != "PROCESSING"
+                    for item in package_queue_states
+                ), package_queue_states
 
                 # The corrected trusted ingest must retire the stale review item,
                 # not merely add a second better-classified copy beside it.

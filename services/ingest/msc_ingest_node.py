@@ -16,7 +16,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, Optional
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
+from urllib.request import Request, urlopen
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
@@ -43,6 +45,16 @@ MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "50000"))
 MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(128 * 1024 * 1024 * 1024)))
 PREFLIGHT_STORAGE_MARGIN = max(1.0, float(os.getenv("MSC_INGEST_PREFLIGHT_STORAGE_MARGIN", "1.10")))
 DECRYPTION_SECRET_TTL = max(30, min(3600, int(os.getenv("MSC_INGEST_DECRYPTION_SECRET_TTL", "900"))))
+MASTER_CALLBACK_URL = os.getenv(
+    "MSC_INGEST_MASTER_CALLBACK_URL", ""
+).strip()
+MASTER_CALLBACK_TOKEN = os.getenv(
+    "MSC_INGEST_MASTER_CALLBACK_TOKEN", ""
+).strip()
+PROJECTION_OUTBOX_SECONDS = max(
+    1.0,
+    float(os.getenv("MSC_INGEST_PROJECTION_OUTBOX_SECONDS", "2")),
+)
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
@@ -68,6 +80,10 @@ def ingest_limits() -> dict[str, Any]:
         "decryption_secret_ttl_seconds": DECRYPTION_SECRET_TTL,
         "decryption_protocols": ["zip-password-zipcrypto", "zip-password-aes"],
         "decryption_secrets_persisted": False,
+        "master_projection_callback_configured": bool(
+            MASTER_CALLBACK_URL and MASTER_CALLBACK_TOKEN
+        ),
+        "projection_outbox_poll_seconds": PROJECTION_OUTBOX_SECONDS,
     }
 
 
@@ -641,6 +657,11 @@ def _record_staged_artifact(
                 artifact_id,
                 artifact_metadata,
                 note="trusted package supersession lineage",
+                # This artifact is still being assembled inside process_source.
+                # The completed job publishes one projection generation after
+                # all artifacts, lineage, archive verification, and auto-routing
+                # are durable. Publishing here can expose a partial job.
+                queue_projection=False,
             )
     STORE.event(
         job_id=job_id,
@@ -866,6 +887,10 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                     summary={**prior_summary, **summary},
                 )
                 auto_resolve_job(STORE, job_id)
+                STORE.queue_projection_job(
+                    job_id,
+                    reason="new logical path added to existing ingest source",
+                )
                 STORE.event(
                     job_id=job_id,
                     artifact_id=added[0]["id"] if added else None,
@@ -875,11 +900,11 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
                 if decryption.get("secret_loaded"):
                     DECRYPTION_SECRETS.clear(source.name)
                 return {"deduplicated": False, "job": STORE.get_job(job_id)}
-        # Exact-source dedupe preserves the existing artifact rows, but must
-        # still retry unresolved handoff for artifacts previously approved by
-        # the deterministic auto-router. This is idempotent after a receipt and
-        # leaves human-reviewed/review-gated artifacts untouched.
-        auto_resolve_job(STORE, existing["id"])
+        # An exact immutable-source revisit is a true no-op. Projection retries
+        # already run through the bounded outbox/backoff path, and terminal
+        # dead-letter recovery is explicit. Re-queuing or re-running automatic
+        # delivery here would reset retry budgets on every scanner pass and can
+        # turn an unchanged file left in /drop into an unbounded retry loop.
         refreshed = STORE.get_job(existing["id"]) or existing
         if decryption.get("secret_loaded"):
             DECRYPTION_SECRETS.clear(source.name)
@@ -964,6 +989,10 @@ def process_source(source: Path, *, assume_settled: bool = False, relative_path:
             },
         )
         auto_resolve_job(STORE, job_id)
+        STORE.queue_projection_job(
+            job_id,
+            reason="ingest source processing completed",
+        )
         return {"deduplicated": False, "job": STORE.get_job(job_id)}
     except Exception as exc:
         STORE.finish_job(
@@ -1115,6 +1144,110 @@ def start_scan_task(source_name: str | None = None) -> dict[str, Any]:
     return _scan_task_public(task)
 
 
+def _projection_failed_artifact_ids(payload: Any) -> list[str]:
+    if not isinstance(payload, dict):
+        return []
+    return sorted({
+        str(item.get("artifact_id") or "").strip()
+        for item in (payload.get("errors") or [])
+        if isinstance(item, dict)
+        and str(item.get("artifact_id") or "").strip()
+    })
+
+
+def _dispatch_master_projection(item: dict[str, Any]) -> bool:
+    job_id = str(item.get("job_id") or "").strip()
+    generation = int(item.get("generation") or 1)
+    if not job_id:
+        return False
+    if not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
+        return False
+    payload = json.dumps(
+        {
+            "schema": "MSC-INGEST-MASTER-CAPTURE-1.0",
+            "job_ids": [job_id],
+            "reason": str(item.get("reason") or ""),
+        },
+        sort_keys=True,
+    ).encode("utf-8")
+    request = Request(
+        MASTER_CALLBACK_URL,
+        data=payload,
+        method="POST",
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-MSC-Internal-Token": MASTER_CALLBACK_TOKEN,
+            "User-Agent": "MSC-Ingest/projection-outbox",
+        },
+    )
+    try:
+        with urlopen(request, timeout=30) as response:
+            body = json.loads(
+                response.read().decode("utf-8") or "{}"
+            )
+            ok = 200 <= int(response.status) < 300 and bool(body.get("ok"))
+            STORE.record_projection_outbox_attempt(
+                job_id,
+                generation=generation,
+                ok=ok,
+                error="" if ok else json.dumps(body, sort_keys=True)[:4000],
+                failed_artifact_ids=_projection_failed_artifact_ids(body),
+            )
+            return ok
+    except HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8") or str(exc)
+        except Exception:
+            detail = str(exc)
+        try:
+            error_payload = json.loads(detail)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            error_payload = {}
+        STORE.record_projection_outbox_attempt(
+            job_id,
+            generation=generation,
+            ok=False,
+            error=f"HTTP {exc.code}: {detail}"[:4000],
+            failed_artifact_ids=_projection_failed_artifact_ids(
+                error_payload
+            ),
+        )
+        return False
+    except Exception as exc:
+        STORE.record_projection_outbox_attempt(
+            job_id,
+            generation=generation,
+            ok=False,
+            error=str(exc),
+            failed_artifact_ids=[],
+        )
+        return False
+
+
+class ProjectionOutboxThread(threading.Thread):
+    def __init__(self) -> None:
+        super().__init__(
+            name="msc-ingest-master-projection-outbox",
+            daemon=True,
+        )
+
+    def run(self) -> None:
+        while not STOP.is_set():
+            if MASTER_CALLBACK_URL and MASTER_CALLBACK_TOKEN:
+                try:
+                    for item in STORE.projection_outbox_due(limit=20):
+                        if STOP.is_set():
+                            break
+                        _dispatch_master_projection(item)
+                except Exception as exc:
+                    STORE.event(
+                        event_type="MASTER_PROJECTION_OUTBOX_ERROR",
+                        detail={"error": str(exc)},
+                    )
+            STOP.wait(PROJECTION_OUTBOX_SECONDS)
+
+
 class ScannerThread(threading.Thread):
     def __init__(self) -> None:
         super().__init__(name="msc-ingest-scanner", daemon=True)
@@ -1191,6 +1324,126 @@ class Handler(BaseHTTPRequestHandler):
                     "staging_dir": str(STAGE_DIR),
                     "mode": "AUTOMATIC_WITH_EXCEPTION_REVIEW",
                     "limits": ingest_limits(),
+                },
+            )
+            return
+
+        if path == "/api/ingest/workflow":
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                include_history = str(
+                    query.get("include_history", ["0"])[0]
+                ).strip().lower() in {"1", "true", "yes", "on"}
+                inventory = STORE.workflow_inventory(
+                    include_history=include_history,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_workflow_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-WORKFLOW-1.0",
+                    "summary": {
+                        **STORE.workflow_counts(),
+                        **STORE.projection_outbox_counts(),
+                    },
+                    **inventory,
+                },
+            )
+            return
+
+        if path == "/api/ingest/workflow-jobs":
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                include_history = str(
+                    query.get("include_history", ["0"])[0]
+                ).strip().lower() in {"1", "true", "yes", "on"}
+                inventory = STORE.workflow_job_inventory(
+                    include_history=include_history,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_workflow_job_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-WORKFLOW-JOBS-1.0",
+                    **inventory,
+                },
+            )
+            return
+
+        if path.startswith("/api/ingest/workflow/artifacts/"):
+            artifact_id = path.rsplit("/", 1)[-1]
+            workflow = STORE.workflow_for_artifact(artifact_id)
+            if workflow is None:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "workflow_artifact_not_found"},
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-WORKFLOW-1.0",
+                    "workflow": workflow,
+                },
+            )
+            return
+
+        if path == "/api/ingest/projection-outbox":
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                status = str(
+                    query.get("status", [""])[0]
+                ).strip() or None
+                inventory = STORE.projection_outbox_inventory(
+                    status=status,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_projection_outbox_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-PROJECTION-OUTBOX-1.0",
+                    "summary": STORE.projection_outbox_counts(),
+                    **inventory,
                 },
             )
             return
@@ -1314,10 +1567,97 @@ class Handler(BaseHTTPRequestHandler):
                 changed = STORE.update_job_status(job_id, "REJECTED", note=str(body.get("note", "")))
                 self._send(HTTPStatus.OK, {"ok": changed, "job": STORE.get_job(job_id)})
                 return
+            if action == "projection-retry":
+                try:
+                    item = STORE.projection_outbox_retry(job_id)
+                    self._send(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "schema": "MSC-INGEST-PROJECTION-OUTBOX-1.0",
+                            "outbox": item,
+                            "job": STORE.get_job(job_id),
+                        },
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "job_not_found"},
+                    )
+                return
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             artifact_id = parts[3]
             action = parts[4]
+            if action == "workflow":
+                try:
+                    item = STORE.transition_artifact_workflow(
+                        artifact_id,
+                        stage=str(body.get("stage") or "").strip(),
+                        work_state=str(body.get("work_state") or "").strip(),
+                        reason=str(body.get("reason") or ""),
+                        error=str(body.get("error") or ""),
+                        delta_hash=str(body.get("delta_hash") or "").strip() or None,
+                    )
+                    self._send(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "schema": "MSC-INGEST-WORKFLOW-1.0",
+                            "workflow": item,
+                        },
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send(
+                        HTTPStatus.BAD_REQUEST,
+                        {
+                            "ok": False,
+                            "error": "workflow_transition_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                return
+            if action == "recycle":
+                try:
+                    max_recycles = body.get("max_recycles")
+                    item = STORE.request_artifact_recycle(
+                        artifact_id,
+                        reason=str(body.get("reason") or "owner-requested recycle"),
+                        delta_hash=str(body.get("delta_hash") or "").strip() or None,
+                        max_recycles=(
+                            int(max_recycles)
+                            if max_recycles is not None
+                            else None
+                        ),
+                    )
+                    self._send(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "schema": "MSC-INGEST-WORKFLOW-1.0",
+                            "workflow": item,
+                        },
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send(
+                        HTTPStatus.CONFLICT,
+                        {
+                            "ok": False,
+                            "error": "artifact_recycle_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                return
             if action == "approve":
                 changed = STORE.update_artifact_status(
                     artifact_id,
@@ -1352,6 +1692,9 @@ def main() -> None:
     if scanner is not None:
         scanner.start()
 
+    projection_outbox = ProjectionOutboxThread()
+    projection_outbox.start()
+
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     server.timeout = 1
@@ -1368,6 +1711,7 @@ def main() -> None:
         STOP.set()
         if scanner is not None:
             scanner.join(timeout=2)
+        projection_outbox.join(timeout=2)
 
 
 if __name__ == "__main__":

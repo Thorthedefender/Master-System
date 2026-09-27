@@ -215,5 +215,152 @@ class IngestReviewApiTests(unittest.TestCase):
             self.assertIn("MSC_INGEST_REVIEW_API_PASS", result.stdout)
 
 
+    def test_people_update_exposes_recycle_dead_letter_workflow(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-api-dead-letter-") as td:
+            root = Path(td)
+            drop = root / "drop"
+            data = root / "data"
+            drop.mkdir()
+            data.mkdir()
+
+            env = os.environ.copy()
+            env.update(
+                {
+                    "PYTHONPATH": str(INGEST_DIR),
+                    "MSC_INGEST_DROP_DIR": str(drop),
+                    "MSC_INGEST_DATA_DIR": str(data),
+                    "MSC_INGEST_SETTLE_SECONDS": "0",
+                    "MSC_INGEST_SCAN_SECONDS": "999",
+                }
+            )
+            script = textwrap.dedent(
+                r'''
+                import json
+                import threading
+                import urllib.request
+
+                import msc_ingest_node as runtime
+                import msc_ingest_api as api
+
+                runtime.STORE.create_job(
+                    job_id="job-dead-letter",
+                    source_name="approved.json",
+                    source_path="/drop/approved.json",
+                    source_sha256="a" * 64,
+                    size_bytes=100,
+                    source_project="Project",
+                )
+                runtime.STORE.add_artifact(
+                    {
+                        "id": "artifact-dead-letter",
+                        "job_id": "job-dead-letter",
+                        "relative_path": "approved.json",
+                        "sha256": "b" * 64,
+                        "size_bytes": 50,
+                        "media_type": "application/json",
+                        "artifact_type": "knowledge_artifact",
+                        "domain": "knowledge",
+                        "person_ref": "alice",
+                        "confidence": 1.0,
+                        "proposed_route": "knowledge/alice",
+                        "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                        "status": "APPROVED",
+                        "staged_path": "/data/staged/approved.json",
+                        "reason": "fixture",
+                        "metadata": {},
+                    }
+                )
+                runtime.STORE.finish_job(
+                    "job-dead-letter",
+                    status="APPROVED",
+                    disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+                    summary={},
+                )
+                runtime.STORE.transition_artifact_workflow(
+                    "artifact-dead-letter",
+                    stage="verified",
+                    work_state="completed",
+                    delta_hash="prior-delta",
+                )
+                with runtime.STORE.connect() as con:
+                    con.execute(
+                        """
+                        UPDATE artifact_workflow
+                        SET recycle_count=1,max_recycles=1
+                        WHERE artifact_id=?
+                        """,
+                        ("artifact-dead-letter",),
+                    )
+
+                server = runtime.ThreadingHTTPServer(
+                    ("127.0.0.1", 0),
+                    api.Handler,
+                )
+                thread = threading.Thread(
+                    target=server.serve_forever,
+                    daemon=True,
+                )
+                thread.start()
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+
+                try:
+                    req = urllib.request.Request(
+                        base + "/api/ingest/artifacts/artifact-dead-letter/people",
+                        data=json.dumps(
+                            {
+                                "actor": "owner",
+                                "people": [
+                                    {
+                                        "person_ref": "alice",
+                                        "relationship_role": "subject",
+                                        "confidence": 1.0,
+                                        "source": "owner_review",
+                                    },
+                                    {
+                                        "person_ref": "bob",
+                                        "relationship_role": "participant",
+                                        "confidence": 1.0,
+                                        "source": "owner_review",
+                                    },
+                                ],
+                            }
+                        ).encode("utf-8"),
+                        headers={"Content-Type": "application/json"},
+                        method="POST",
+                    )
+                    with urllib.request.urlopen(req, timeout=3) as response:
+                        payload = json.load(response)
+                    assert payload["ok"], payload
+                    assert payload["workflow"]["work_state"] == "dead_letter", payload
+                    assert payload["workflow"]["stage"] == "recycle_limit_reached", payload
+                    assert payload["handoff"]["automatic"] is True, payload
+                    assert payload["handoff"]["attempted"] is False, payload
+                    assert payload["handoff"]["state"] == "WORKFLOW_STOPPED", payload
+                    print("MSC_INGEST_DEAD_LETTER_RESPONSE_PASS")
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=3)
+                '''
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(INGEST_DIR),
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                msg=result.stdout + result.stderr,
+            )
+            self.assertIn(
+                "MSC_INGEST_DEAD_LETTER_RESPONSE_PASS",
+                result.stdout,
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
@@ -122,7 +123,117 @@ class IngestStore:
 
                     CREATE INDEX IF NOT EXISTS idx_artifact_people_revisions_artifact
                     ON artifact_people_revisions(artifact_id, seq DESC);
+
+                    CREATE TABLE IF NOT EXISTS artifact_workflow (
+                        artifact_id TEXT PRIMARY KEY REFERENCES artifacts(id) ON DELETE CASCADE,
+                        job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+                        stage TEXT NOT NULL,
+                        work_state TEXT NOT NULL,
+                        pass_no INTEGER NOT NULL DEFAULT 1,
+                        recycle_count INTEGER NOT NULL DEFAULT 0,
+                        max_recycles INTEGER NOT NULL DEFAULT 3,
+                        last_delta_hash TEXT,
+                        no_op_count INTEGER NOT NULL DEFAULT 0,
+                        blocked_reason TEXT NOT NULL DEFAULT '',
+                        last_error TEXT NOT NULL DEFAULT '',
+                        completed_at TEXT,
+                        retired_at TEXT,
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_workflow_state
+                    ON artifact_workflow(work_state, updated_at DESC);
+
+                    CREATE INDEX IF NOT EXISTS idx_artifact_workflow_job
+                    ON artifact_workflow(job_id, work_state, updated_at DESC);
+
+                    CREATE TABLE IF NOT EXISTS projection_outbox (
+                        job_id TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+                        generation INTEGER NOT NULL DEFAULT 1,
+                        reason TEXT NOT NULL DEFAULT '',
+                        status TEXT NOT NULL DEFAULT 'pending',
+                        attempts INTEGER NOT NULL DEFAULT 0,
+                        max_attempts INTEGER NOT NULL DEFAULT 12,
+                        next_attempt_at TEXT NOT NULL,
+                        last_error TEXT NOT NULL DEFAULT '',
+                        created_at TEXT NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        delivered_at TEXT
+                    );
+
+                    CREATE INDEX IF NOT EXISTS idx_projection_outbox_due
+                    ON projection_outbox(status,next_attempt_at,updated_at);
                     """
+                )
+                now = utc_now()
+                c.execute(
+                    """
+                    INSERT OR IGNORE INTO artifact_workflow(
+                        artifact_id,job_id,stage,work_state,pass_no,recycle_count,
+                        max_recycles,last_delta_hash,no_op_count,blocked_reason,
+                        last_error,completed_at,retired_at,created_at,updated_at
+                    )
+                    SELECT
+                        a.id,
+                        a.job_id,
+                        CASE
+                            WHEN a.status IN ('REJECTED','SUPERSEDED') THEN 'retired'
+                            WHEN a.status='APPROVED' THEN 'ready_for_projection'
+                            WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'blocked'
+                            WHEN a.status='STAGED' AND a.disposition='REVIEW_REQUIRED' THEN 'owner_review'
+                            ELSE 'staged'
+                        END,
+                        CASE
+                            WHEN a.status IN ('REJECTED','SUPERSEDED') THEN 'retired'
+                            WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'blocked'
+                            WHEN a.status='STAGED' AND a.disposition='REVIEW_REQUIRED' THEN 'review'
+                            ELSE 'active'
+                        END,
+                        1,0,3,NULL,0,'','',NULL,
+                        CASE WHEN a.status IN ('REJECTED','SUPERSEDED') THEN ? ELSE NULL END,
+                        ?,?
+                    FROM artifacts a
+                    """,
+                    (now, now, now),
+                )
+                outbox_columns = {
+                    str(row["name"])
+                    for row in c.execute(
+                        "PRAGMA table_info(projection_outbox)"
+                    ).fetchall()
+                }
+                if "generation" not in outbox_columns:
+                    c.execute(
+                        """
+                        ALTER TABLE projection_outbox
+                        ADD COLUMN generation INTEGER NOT NULL DEFAULT 1
+                        """
+                    )
+                # Upgrades must not leave preexisting APPROVED/AUTO_STAGE
+                # artifacts permanently active just because they predate the
+                # projection outbox. Existing outbox rows are left untouched.
+                c.execute(
+                    """
+                    INSERT OR IGNORE INTO projection_outbox(
+                        job_id,generation,reason,status,attempts,max_attempts,
+                        next_attempt_at,last_error,created_at,updated_at,delivered_at
+                    )
+                    SELECT DISTINCT
+                        a.job_id,1,'startup migration: project existing ingest work',
+                        'pending',0,12,?,'',?,?,NULL
+                    FROM artifacts a
+                    JOIN artifact_workflow w ON w.artifact_id=a.id
+                    WHERE w.work_state='active'
+                      AND (
+                        a.status='APPROVED'
+                        OR (
+                            a.status='STAGED'
+                            AND a.disposition='AUTO_STAGE'
+                        )
+                      )
+                    """,
+                    (now, now, now),
                 )
 
     @staticmethod
@@ -138,6 +249,681 @@ class IngestStore:
                 except json.JSONDecodeError:
                     result[key.removesuffix("_json")] = {"_raw": raw}
         return result
+
+    @staticmethod
+    def _workflow_from_artifact(status: str, disposition: str) -> tuple[str, str]:
+        status = str(status or "").strip().upper()
+        disposition = str(disposition or "").strip().upper()
+        if status in {"REJECTED", "SUPERSEDED"}:
+            return "retired", "retired"
+        if status == "APPROVED":
+            return "ready_for_projection", "active"
+        if status == "STAGED" and disposition == "QUARANTINE":
+            return "blocked", "blocked"
+        if status == "STAGED" and disposition == "REVIEW_REQUIRED":
+            return "owner_review", "review"
+        return "staged", "active"
+
+    @staticmethod
+    def _delta_hash(value: Any) -> str:
+        encoded = json.dumps(
+            value,
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        return hashlib.sha256(encoded).hexdigest()
+
+    def artifact_recycle_signature(self, artifact_id: str) -> str:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT sha256,proposed_route,person_ref,metadata_json
+                FROM artifacts
+                WHERE id=?
+                """,
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            latest_decision = None
+            decision_table = c.execute(
+                """
+                SELECT 1 FROM sqlite_master
+                WHERE type='table' AND name='artifact_decisions'
+                """
+            ).fetchone()
+            if decision_table is not None:
+                decision = c.execute(
+                    """
+                    SELECT action,route,person_ref
+                    FROM artifact_decisions
+                    WHERE artifact_id=?
+                    ORDER BY seq DESC
+                    LIMIT 1
+                    """,
+                    (artifact_id,),
+                ).fetchone()
+                if decision is not None:
+                    latest_decision = dict(decision)
+        try:
+            metadata = json.loads(row["metadata_json"] or "{}")
+        except json.JSONDecodeError:
+            metadata = {}
+        if not isinstance(metadata, dict):
+            metadata = {}
+        people = [
+            {
+                "person_ref": str(item.get("person_ref") or "").strip(),
+                "relationship_role": str(
+                    item.get("relationship_role") or ""
+                ).strip(),
+                "confidence": float(item.get("confidence") or 0.0),
+                "source": str(item.get("source") or "").strip(),
+            }
+            for item in self.artifact_people(artifact_id)
+        ]
+        people.sort(
+            key=lambda item: (
+                item["person_ref"],
+                item["relationship_role"],
+                item["source"],
+                item["confidence"],
+            )
+        )
+        return self._delta_hash(
+            {
+                "sha256": row["sha256"],
+                "classification_route": row["proposed_route"],
+                "classification_person_ref": row["person_ref"],
+                "latest_decision": latest_decision,
+                "people": people,
+                "content_analysis": metadata.get("content_analysis") or {},
+            }
+        )
+
+    def workflow_for_artifact(self, artifact_id: str) -> Optional[dict[str, Any]]:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            return None
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def reconcile_artifact_workflow(self, artifact_id: str) -> Optional[dict[str, Any]]:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            return None
+        now = utc_now()
+        with self.connect() as c:
+            artifact = c.execute(
+                "SELECT id,job_id,status,disposition FROM artifacts WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+            if artifact is None:
+                return None
+            current = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            stage, work_state = self._workflow_from_artifact(
+                artifact["status"],
+                artifact["disposition"],
+            )
+            artifact_status = str(artifact["status"] or "").upper()
+            artifact_disposition = str(
+                artifact["disposition"] or ""
+            ).upper()
+            operationally_projectable = (
+                artifact_status == "APPROVED"
+                or (
+                    artifact_status == "STAGED"
+                    and artifact_disposition == "AUTO_STAGE"
+                )
+            )
+            if (
+                current is not None
+                and str(current["work_state"] or "") in {"completed", "dead_letter"}
+                and operationally_projectable
+            ):
+                # Verified work and safety-stopped work are terminal operational
+                # states until an explicit new delta/retry action reopens them.
+                return dict(current)
+            retired_at = now if work_state == "retired" else None
+            if current is None:
+                c.execute(
+                    """
+                    INSERT INTO artifact_workflow(
+                        artifact_id,job_id,stage,work_state,pass_no,recycle_count,
+                        max_recycles,last_delta_hash,no_op_count,blocked_reason,
+                        last_error,completed_at,retired_at,created_at,updated_at
+                    ) VALUES(?,?,?,?,1,0,3,NULL,0,'','',NULL,?,?,?)
+                    """,
+                    (
+                        artifact_id,
+                        artifact["job_id"],
+                        stage,
+                        work_state,
+                        retired_at,
+                        now,
+                        now,
+                    ),
+                )
+            else:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET job_id=?,stage=?,work_state=?,blocked_reason='',
+                        last_error='',completed_at=NULL,retired_at=?,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        artifact["job_id"],
+                        stage,
+                        work_state,
+                        retired_at,
+                        now,
+                        artifact_id,
+                    ),
+                )
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def transition_artifact_workflow(
+        self,
+        artifact_id: str,
+        *,
+        stage: str,
+        work_state: str,
+        reason: str = "",
+        error: str = "",
+        delta_hash: str | None = None,
+    ) -> dict[str, Any]:
+        artifact_id = str(artifact_id or "").strip()
+        stage = str(stage or "").strip().lower()
+        work_state = str(work_state or "").strip().lower()
+        if work_state not in {
+            "active", "review", "blocked", "completed", "retired", "dead_letter"
+        }:
+            raise ValueError("unsupported ingest workflow state")
+        if not artifact_id or not stage:
+            raise ValueError("artifact_id and stage are required")
+        current = self.workflow_for_artifact(artifact_id)
+        if current is None:
+            current = self.reconcile_artifact_workflow(artifact_id)
+        if current is None:
+            raise KeyError(artifact_id)
+
+        now = utc_now()
+        completed_at = now if work_state == "completed" else None
+        retired_at = now if work_state == "retired" else None
+        ignored = False
+        with self.connect() as c:
+            # Serialize the terminal-state check with the transition itself.
+            # A stale Master callback must never reopen work after ingest has
+            # safety-stopped or retired the artifact.
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            current = dict(row)
+            current_state = str(current.get("work_state") or "")
+            if (
+                current_state in {"dead_letter", "retired"}
+                and work_state != current_state
+            ):
+                result = dict(current)
+                result["transition_ignored"] = True
+                result["ignored_reason"] = "terminal_workflow_state"
+                ignored = True
+            else:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage=?,work_state=?,blocked_reason=?,last_error=?,
+                        last_delta_hash=COALESCE(?,last_delta_hash),
+                        completed_at=?,retired_at=?,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        stage,
+                        work_state,
+                        str(reason or "")[:4000]
+                        if work_state in {"blocked", "dead_letter"}
+                        else "",
+                        str(error or "")[:4000],
+                        str(delta_hash or "").strip() or None,
+                        completed_at,
+                        retired_at,
+                        now,
+                        artifact_id,
+                    ),
+                )
+                row = c.execute(
+                    "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                    (artifact_id,),
+                ).fetchone()
+                result = dict(row)
+
+        if ignored:
+            self.event(
+                job_id=current.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_WORKFLOW_TRANSITION_IGNORED",
+                detail={
+                    "requested_stage": stage,
+                    "requested_work_state": work_state,
+                    "current_stage": current.get("stage"),
+                    "current_work_state": current.get("work_state"),
+                    "reason": "terminal workflow state requires an explicit recovery path",
+                },
+            )
+            return result
+
+        self.event(
+            job_id=current.get("job_id"),
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_WORKFLOW_TRANSITION",
+            detail={
+                "stage": stage,
+                "work_state": work_state,
+                "reason": str(reason or "")[:4000],
+                "error": str(error or "")[:4000],
+                "delta_hash": str(delta_hash or "") or None,
+            },
+        )
+        return result
+
+    def request_artifact_recycle(
+        self,
+        artifact_id: str,
+        *,
+        reason: str,
+        delta_hash: str | None = None,
+        max_recycles: int | None = None,
+    ) -> dict[str, Any]:
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
+        current = self.workflow_for_artifact(artifact_id)
+        if current is None:
+            current = self.reconcile_artifact_workflow(artifact_id)
+        if current is None:
+            raise KeyError(artifact_id)
+
+        normalized_delta = str(delta_hash or "").strip() or None
+        now = utc_now()
+        outcome = ""
+        with self.connect() as c:
+            # Serialize recycle decisions so two concurrent requests cannot
+            # both consume the same final safety-bound slot.
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(artifact_id)
+            current = dict(row)
+            if str(current.get("work_state") or "") == "retired":
+                raise ValueError("retired artifacts cannot be recycled")
+
+            requested_max = (
+                int(max_recycles)
+                if max_recycles is not None
+                else int(current.get("max_recycles") or 3)
+            )
+            requested_max = max(1, min(requested_max, 20))
+            prior_delta = (
+                str(current.get("last_delta_hash") or "").strip() or None
+            )
+
+            if normalized_delta and prior_delta == normalized_delta:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET no_op_count=no_op_count+1,max_recycles=?,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (requested_max, now, artifact_id),
+                )
+                outcome = "no_new_delta"
+            elif int(current.get("recycle_count") or 0) >= requested_max:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage='recycle_limit_reached',
+                        work_state='dead_letter',
+                        max_recycles=?,
+                        last_delta_hash=COALESCE(?,last_delta_hash),
+                        blocked_reason='recycle safety bound reached',
+                        last_error=?,
+                        completed_at=NULL,
+                        retired_at=NULL,
+                        updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        requested_max,
+                        normalized_delta,
+                        str(reason or "")[:4000],
+                        now,
+                        artifact_id,
+                    ),
+                )
+                outcome = "recycle_limit_reached"
+            else:
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage='recycle_pending',work_state='active',
+                        pass_no=pass_no+1,
+                        recycle_count=recycle_count+1,
+                        max_recycles=?,last_delta_hash=?,no_op_count=0,
+                        blocked_reason='',last_error='',completed_at=NULL,
+                        retired_at=NULL,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (
+                        requested_max,
+                        normalized_delta,
+                        now,
+                        artifact_id,
+                    ),
+                )
+                outcome = "new_delta"
+
+            row = c.execute(
+                "SELECT * FROM artifact_workflow WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            result = dict(row)
+
+        if outcome == "no_new_delta":
+            self.event(
+                job_id=result.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_RECYCLE_NOOP",
+                detail={
+                    "reason": str(reason or "")[:4000],
+                    "delta_hash": normalized_delta,
+                    "stopped": True,
+                    "looplock_prevented": True,
+                },
+            )
+            result["recycle_started"] = False
+            result["recycle_reason"] = outcome
+            return result
+
+        if outcome == "recycle_limit_reached":
+            self.event(
+                job_id=result.get("job_id"),
+                artifact_id=artifact_id,
+                event_type="ARTIFACT_WORKFLOW_TRANSITION",
+                detail={
+                    "stage": "recycle_limit_reached",
+                    "work_state": "dead_letter",
+                    "reason": "recycle safety bound reached",
+                    "error": str(reason or "")[:4000],
+                    "delta_hash": normalized_delta,
+                    "looplock_prevented": True,
+                },
+            )
+            result["recycle_started"] = False
+            result["recycle_reason"] = outcome
+            return result
+
+        self.event(
+            job_id=result.get("job_id"),
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_RECYCLE_STARTED",
+            detail={
+                "reason": str(reason or "")[:4000],
+                "delta_hash": normalized_delta,
+                "recycle_count": int(result["recycle_count"]),
+                "max_recycles": int(result["max_recycles"]),
+                "pass_no": int(result["pass_no"]),
+            },
+        )
+        result["recycle_started"] = True
+        result["recycle_reason"] = outcome
+        return result
+
+    def workflow_inventory(
+        self,
+        *,
+        include_history: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        where = (
+            "WHERE w.work_state IN ('completed','retired')"
+            if include_history
+            else "WHERE w.work_state NOT IN ('completed','retired')"
+        )
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM artifact_workflow w " + where
+                ).fetchone()[0]
+            )
+            rows = c.execute(
+                """
+                SELECT
+                    w.*,
+                    a.relative_path,a.domain,a.artifact_type,a.status AS artifact_status,
+                    a.disposition,a.person_ref,a.confidence,a.proposed_route,
+                    j.source_name,j.source_project,
+                    p.status AS projection_handoff_status,
+                    p.attempts AS projection_handoff_attempts,
+                    p.max_attempts AS projection_handoff_max_attempts,
+                    p.last_error AS projection_handoff_error,
+                    p.next_attempt_at AS projection_handoff_next_attempt_at
+                FROM artifact_workflow w
+                JOIN artifacts a ON a.id=w.artifact_id
+                JOIN jobs j ON j.id=w.job_id
+                LEFT JOIN projection_outbox p ON p.job_id=w.job_id
+                """
+                + where
+                + """
+                ORDER BY
+                    CASE w.work_state
+                        WHEN 'dead_letter' THEN 0
+                        WHEN 'blocked' THEN 1
+                        WHEN 'review' THEN 2
+                        ELSE 3
+                    END,
+                    w.updated_at DESC,w.artifact_id
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        items = [dict(row) for row in rows]
+        next_offset = offset + len(items)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "items": items,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+            "include_history": bool(include_history),
+        }
+
+    def workflow_job_inventory(
+        self,
+        *,
+        include_history: bool = False,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Return workflow work aggregated by job instead of artifact page."""
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        where = (
+            "WHERE w.work_state IN ('completed','retired')"
+            if include_history
+            else "WHERE w.work_state NOT IN ('completed','retired')"
+        )
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    "SELECT COUNT(DISTINCT w.job_id) FROM artifact_workflow w "
+                    + where
+                ).fetchone()[0]
+            )
+            rows = c.execute(
+                """
+                SELECT
+                    w.job_id AS id,
+                    j.source_name,
+                    j.source_project,
+                    j.status AS job_status,
+                    j.disposition AS job_disposition,
+                    COUNT(*) AS active_artifact_count,
+                    (
+                        SELECT COUNT(*)
+                        FROM artifacts all_artifacts
+                        WHERE all_artifacts.job_id=w.job_id
+                    ) AS artifact_count,
+                    SUM(CASE WHEN w.work_state='active' THEN 1 ELSE 0 END)
+                        AS workflow_active,
+                    SUM(CASE WHEN w.work_state='review' THEN 1 ELSE 0 END)
+                        AS workflow_review,
+                    SUM(CASE WHEN w.work_state='blocked' THEN 1 ELSE 0 END)
+                        AS workflow_blocked,
+                    SUM(CASE WHEN w.work_state='dead_letter' THEN 1 ELSE 0 END)
+                        AS workflow_dead_letter,
+                    SUM(CASE WHEN w.work_state='completed' THEN 1 ELSE 0 END)
+                        AS workflow_completed,
+                    SUM(CASE WHEN w.work_state='retired' THEN 1 ELSE 0 END)
+                        AS workflow_retired,
+                    MAX(w.updated_at) AS workflow_updated_at,
+                    MAX(
+                        CASE w.work_state
+                            WHEN 'dead_letter' THEN 4
+                            WHEN 'blocked' THEN 3
+                            WHEN 'review' THEN 2
+                            WHEN 'active' THEN 1
+                            ELSE 0
+                        END
+                    ) AS workflow_priority
+                FROM artifact_workflow w
+                JOIN jobs j ON j.id=w.job_id
+                """
+                + where
+                + """
+                GROUP BY
+                    w.job_id,j.source_name,j.source_project,
+                    j.status,j.disposition
+                ORDER BY workflow_priority DESC,workflow_updated_at DESC,w.job_id
+                LIMIT ? OFFSET ?
+                """,
+                (limit, offset),
+            ).fetchall()
+        jobs = []
+        for row in rows:
+            raw = dict(row)
+            states = {
+                state: int(raw.get("workflow_" + state) or 0)
+                for state in (
+                    "active", "review", "blocked", "dead_letter",
+                    "completed", "retired",
+                )
+                if int(raw.get("workflow_" + state) or 0) > 0
+            }
+            if include_history:
+                display_status = str(raw["job_status"] or "")
+                display_disposition = str(raw["job_disposition"] or "")
+            elif states.get("dead_letter"):
+                display_status = "STOPPED"
+                display_disposition = "DEAD_LETTER"
+            elif states.get("blocked"):
+                display_status = "BLOCKED"
+                display_disposition = "BLOCKED"
+            elif states.get("review") and not states.get("active"):
+                display_status = "NEEDS REVIEW"
+                display_disposition = "REVIEW_REQUIRED"
+            elif states.get("review"):
+                display_status = "WORKING + REVIEW"
+                display_disposition = "REVIEW_REQUIRED"
+            else:
+                display_status = "WORKING"
+                display_disposition = "ACTIVE_WORK"
+            jobs.append(
+                {
+                    "id": raw["id"],
+                    "source_name": raw["source_name"],
+                    "source_project": raw["source_project"],
+                    "status": display_status,
+                    "disposition": display_disposition,
+                    "job_status": raw["job_status"],
+                    "job_disposition": raw["job_disposition"],
+                    "artifact_count": int(raw["artifact_count"] or 0),
+                    "active_artifact_count": int(
+                        raw["active_artifact_count"] or 0
+                    ),
+                    "workflow_updated_at": raw["workflow_updated_at"],
+                    "summary": {
+                        "artifact_count": int(raw["artifact_count"] or 0),
+                        "active_artifact_count": int(
+                            raw["active_artifact_count"] or 0
+                        ),
+                        "workflow_states": states,
+                    },
+                }
+            )
+        next_offset = offset + len(jobs)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "jobs": jobs,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+            "include_history": bool(include_history),
+        }
+
+    def workflow_counts(self) -> dict[str, int]:
+        with self.connect() as c:
+            rows = c.execute(
+                "SELECT work_state,COUNT(*) AS n FROM artifact_workflow GROUP BY work_state"
+            ).fetchall()
+            active_jobs = int(
+                c.execute(
+                    """
+                    SELECT COUNT(DISTINCT job_id)
+                    FROM artifact_workflow
+                    WHERE work_state NOT IN ('completed','retired')
+                    """
+                ).fetchone()[0]
+            )
+        counts = {str(row["work_state"]): int(row["n"]) for row in rows}
+        active_work = sum(
+            counts.get(state, 0)
+            for state in ("active", "review", "blocked", "dead_letter")
+        )
+        return {
+            "work_total": sum(counts.values()),
+            "work_active_queue": active_work,
+            "jobs_active_work": active_jobs,
+            **{f"work_{state}": count for state, count in counts.items()},
+        }
 
     @staticmethod
     def _normalize_people(people: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -285,6 +1071,17 @@ class IngestStore:
             },
         )
         self.reconcile_job(job_id)
+        workflow = self.workflow_for_artifact(artifact_id)
+        if workflow and workflow.get("work_state") == "completed":
+            self.request_artifact_recycle(
+                artifact_id,
+                reason="artifact people assignment changed after completed projection",
+                delta_hash=self.artifact_recycle_signature(artifact_id),
+            )
+        self.queue_projection_job(
+            str(job_id),
+            reason="artifact people assignment changed",
+        )
         return self.artifact_people(artifact_id)
 
     def job_by_sha(self, sha256: str) -> Optional[dict[str, Any]]:
@@ -475,6 +1272,27 @@ class IngestStore:
                         "ingest", "initial ingest relationship", now, now,
                     ),
                 )
+            stage, work_state = self._workflow_from_artifact(
+                artifact.get("status", "STAGED"),
+                artifact.get("disposition", ""),
+            )
+            c.execute(
+                """
+                INSERT OR REPLACE INTO artifact_workflow(
+                    artifact_id,job_id,stage,work_state,pass_no,recycle_count,
+                    max_recycles,last_delta_hash,no_op_count,blocked_reason,
+                    last_error,completed_at,retired_at,created_at,updated_at
+                ) VALUES(?,?,?,?,1,0,3,NULL,0,'','',NULL,NULL,?,?)
+                """,
+                (
+                    artifact["id"],
+                    artifact["job_id"],
+                    stage,
+                    work_state,
+                    now,
+                    now,
+                ),
+            )
 
     def replace_artifact_metadata(
         self,
@@ -482,20 +1300,41 @@ class IngestStore:
         metadata: dict[str, Any],
         *,
         note: str = "",
+        queue_projection: bool = True,
     ) -> dict[str, Any]:
         now = utc_now()
+        normalized_json = json.dumps(metadata or {}, sort_keys=True)
         with self.connect() as c:
-            row = c.execute(
-                "SELECT job_id FROM artifacts WHERE id=?",
+            current_row = c.execute(
+                "SELECT * FROM artifacts WHERE id=?",
                 (artifact_id,),
             ).fetchone()
-            if row is None:
+            if current_row is None:
                 raise KeyError(artifact_id)
+            job_id = str(current_row["job_id"])
+            try:
+                current_metadata = json.loads(
+                    current_row["metadata_json"] or "{}"
+                )
+            except json.JSONDecodeError:
+                current_metadata = {}
+            current_json = json.dumps(
+                current_metadata
+                if isinstance(current_metadata, dict)
+                else {},
+                sort_keys=True,
+            )
+            if current_json == normalized_json:
+                result = self._row(current_row)
+                if result is None:
+                    raise KeyError(artifact_id)
+                result["metadata_changed"] = False
+                return result
+
             c.execute(
                 "UPDATE artifacts SET metadata_json=?, updated_at=? WHERE id=?",
-                (json.dumps(metadata or {}, sort_keys=True), now, artifact_id),
+                (normalized_json, now, artifact_id),
             )
-            job_id = str(row["job_id"])
             updated = c.execute(
                 "SELECT * FROM artifacts WHERE id=?",
                 (artifact_id,),
@@ -509,6 +1348,19 @@ class IngestStore:
         result = self._row(updated)
         if result is None:
             raise KeyError(artifact_id)
+        result["metadata_changed"] = True
+        workflow = self.workflow_for_artifact(artifact_id)
+        if workflow and workflow.get("work_state") == "completed":
+            self.request_artifact_recycle(
+                artifact_id,
+                reason="artifact metadata changed after completed projection",
+                delta_hash=self.artifact_recycle_signature(artifact_id),
+            )
+        if queue_projection:
+            self.queue_projection_job(
+                job_id,
+                reason="artifact metadata changed",
+            )
         return result
 
     def supersede_unresolved_by_sha(
@@ -758,6 +1610,9 @@ class IngestStore:
         result = self.get_job(job_id, include_artifacts=True)
         if result is None:
             raise KeyError(job_id)
+        for artifact in result.get("artifacts") or []:
+            if isinstance(artifact, dict) and artifact.get("id"):
+                self.reconcile_artifact_workflow(str(artifact["id"]))
         return result
 
     def reconcile_all_jobs(self) -> int:
@@ -778,6 +1633,10 @@ class IngestStore:
             changed = cur.rowcount > 0
         if changed:
             self.event(job_id=job_id, event_type="JOB_STATUS_CHANGED", detail={"status": status, "note": note})
+            self.queue_projection_job(
+                job_id,
+                reason="job status changed",
+            )
         return changed
 
     def update_artifact_status(
@@ -812,7 +1671,404 @@ class IngestStore:
                 event_type="ARTIFACT_STATUS_CHANGED",
                 detail={"status": status, "disposition": disposition, "note": note},
             )
+            self.reconcile_artifact_workflow(artifact_id)
+            self.reconcile_job(str(job_id))
+            self.queue_projection_job(
+                str(job_id),
+                reason="artifact status changed",
+            )
         return changed
+
+    def queue_projection_job(
+        self,
+        job_id: str,
+        *,
+        reason: str,
+        max_attempts: int = 12,
+    ) -> dict[str, Any]:
+        job_id = str(job_id or "").strip()
+        if not job_id:
+            raise ValueError("job_id is required")
+        max_attempts = max(1, min(int(max_attempts), 100))
+        now = utc_now()
+        with self.connect() as c:
+            exists = c.execute(
+                "SELECT 1 FROM jobs WHERE id=?",
+                (job_id,),
+            ).fetchone()
+            if exists is None:
+                raise KeyError(job_id)
+            c.execute(
+                """
+                INSERT INTO projection_outbox(
+                    job_id,generation,reason,status,attempts,max_attempts,
+                    next_attempt_at,last_error,created_at,updated_at,delivered_at
+                ) VALUES(?,1,?,'pending',0,?,?,'',?,?,NULL)
+                ON CONFLICT(job_id) DO UPDATE SET
+                    generation=projection_outbox.generation+1,
+                    reason=excluded.reason,
+                    status='pending',
+                    attempts=0,
+                    max_attempts=excluded.max_attempts,
+                    next_attempt_at=excluded.next_attempt_at,
+                    last_error='',
+                    updated_at=excluded.updated_at,
+                    delivered_at=NULL
+                """,
+                (
+                    job_id,
+                    str(reason or "")[:500],
+                    max_attempts,
+                    now,
+                    now,
+                    now,
+                ),
+            )
+            row = c.execute(
+                "SELECT * FROM projection_outbox WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+        self.event(
+            job_id=job_id,
+            event_type="MASTER_PROJECTION_QUEUED",
+            detail={
+                "reason": str(reason or "")[:500],
+                "generation": int(row["generation"] or 1),
+            },
+        )
+        return dict(row)
+
+    def projection_outbox_due(
+        self,
+        *,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        limit = max(1, min(int(limit), 100))
+        now = utc_now()
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM projection_outbox
+                WHERE status='pending' AND next_attempt_at<=?
+                ORDER BY next_attempt_at,updated_at,job_id
+                LIMIT ?
+                """,
+                (now, limit),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def record_projection_outbox_attempt(
+        self,
+        job_id: str,
+        *,
+        generation: int,
+        ok: bool,
+        error: str = "",
+        failed_artifact_ids: Optional[list[str]] = None,
+    ) -> dict[str, Any]:
+        job_id = str(job_id or "").strip()
+        if not job_id:
+            raise ValueError("job_id is required")
+        failed_ids = sorted({
+            str(value or "").strip()
+            for value in (failed_artifact_ids or [])
+            if str(value or "").strip()
+        })
+        now_dt = datetime.now(timezone.utc)
+        now = now_dt.isoformat(timespec="seconds")
+        with self.connect() as c:
+            # Serialize generation inspection and acknowledgement with queue
+            # mutations. Without this lock, a newer generation can be queued
+            # after the SELECT but before the conditional UPDATE; the stale
+            # UPDATE would affect zero rows while its dead-letter side effects
+            # could still stop artifacts belonging to the newer generation.
+            c.execute("BEGIN IMMEDIATE")
+            row = c.execute(
+                "SELECT * FROM projection_outbox WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(job_id)
+            current_generation = int(row["generation"] or 1)
+            dispatched_generation = int(generation)
+            if current_generation != dispatched_generation:
+                result = dict(row)
+                result["acknowledgement_ignored"] = True
+                result["ignored_generation"] = dispatched_generation
+                return result
+            attempts = int(row["attempts"] or 0) + 1
+            max_attempts = max(1, int(row["max_attempts"] or 12))
+            if ok:
+                status = "delivered"
+                next_attempt_at = now
+                delivered_at = now
+                last_error = ""
+            elif attempts >= max_attempts:
+                status = "dead_letter"
+                next_attempt_at = now
+                delivered_at = None
+                last_error = str(error or "")[:4000]
+            else:
+                status = "pending"
+                # 2s, 4s, 8s ... capped at five minutes.
+                retry_seconds = min(300, 2 ** min(attempts, 8))
+                next_attempt_at = (
+                    now_dt + timedelta(seconds=retry_seconds)
+                ).isoformat(timespec="seconds")
+                delivered_at = None
+                last_error = str(error or "")[:4000]
+            c.execute(
+                """
+                UPDATE projection_outbox
+                SET status=?,attempts=?,next_attempt_at=?,last_error=?,
+                    delivered_at=?,updated_at=?
+                WHERE job_id=? AND generation=?
+                """,
+                (
+                    status,
+                    attempts,
+                    next_attempt_at,
+                    last_error,
+                    delivered_at,
+                    now,
+                    job_id,
+                    dispatched_generation,
+                ),
+            )
+            if status == "dead_letter":
+                if failed_ids:
+                    placeholders = ",".join("?" for _ in failed_ids)
+                    c.execute(
+                        f"""
+                        UPDATE artifact_workflow
+                        SET stage='projection_handoff_stopped',
+                            work_state='dead_letter',
+                            blocked_reason=?,
+                            last_error=?,
+                            updated_at=?
+                        WHERE job_id=?
+                          AND artifact_id IN ({placeholders})
+                          AND work_state NOT IN ('completed','retired')
+                        """,
+                        (
+                            "automatic handoff to Master exhausted its retry budget",
+                            last_error,
+                            now,
+                            job_id,
+                            *failed_ids,
+                        ),
+                    )
+                else:
+                    # A transport/job-level failure has no artifact identity.
+                    # Stop only active projection work; review/blocked siblings
+                    # remain owner-actionable and must not be collateral damage.
+                    c.execute(
+                        """
+                        UPDATE artifact_workflow
+                        SET stage='projection_handoff_stopped',
+                            work_state='dead_letter',
+                            blocked_reason=?,
+                            last_error=?,
+                            updated_at=?
+                        WHERE job_id=?
+                          AND work_state='active'
+                        """,
+                        (
+                            "automatic handoff to Master exhausted its retry budget",
+                            last_error,
+                            now,
+                            job_id,
+                        ),
+                    )
+            updated = c.execute(
+                "SELECT * FROM projection_outbox WHERE job_id=?",
+                (job_id,),
+            ).fetchone()
+        event_type = (
+            "MASTER_PROJECTION_DELIVERED"
+            if ok
+            else "MASTER_PROJECTION_DEAD_LETTER"
+            if status == "dead_letter"
+            else "MASTER_PROJECTION_RETRY_SCHEDULED"
+        )
+        self.event(
+            job_id=job_id,
+            event_type=event_type,
+            detail={
+                "attempts": attempts,
+                "max_attempts": max_attempts,
+                "error": last_error,
+                "next_attempt_at": next_attempt_at,
+                "failed_artifact_ids": failed_ids,
+                "generation": dispatched_generation,
+            },
+        )
+        return dict(updated)
+
+    def projection_outbox_retry(self, job_id: str) -> dict[str, Any]:
+        # Reopen stopped artifact workflows before publishing a new outbox
+        # generation. If the job becomes visible first, the projection worker
+        # can fetch it while every failed artifact still looks dead-lettered,
+        # skip those artifacts, acknowledge the generation as delivered, and
+        # leave the subsequently reopened workflows stranded with no handoff.
+        now = utc_now()
+        reopened: list[tuple[str, str, str]] = []
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT a.id,a.status,a.disposition
+                FROM artifacts a
+                JOIN artifact_workflow w ON w.artifact_id=a.id
+                WHERE a.job_id=?
+                  AND w.stage='projection_handoff_stopped'
+                """,
+                (job_id,),
+            ).fetchall()
+            for row in rows:
+                stage, work_state = self._workflow_from_artifact(
+                    row["status"],
+                    row["disposition"],
+                )
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage=?,work_state=?,blocked_reason='',last_error='',
+                        completed_at=NULL,retired_at=NULL,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (stage, work_state, now, row["id"]),
+                )
+                reopened.append((str(row["id"]), stage, work_state))
+        try:
+            queued = self.queue_projection_job(
+                job_id,
+                reason="owner requested projection retry",
+            )
+        except Exception as exc:
+            # Do not strand reopened work if the outbox mutation itself fails.
+            # Compare-and-set each workflow back only if it still has the exact
+            # stage/state written by this retry. A concurrent owner/native
+            # transition must win instead of being clobbered by rollback.
+            restored_ids: list[str] = []
+            if reopened:
+                rollback_now = utc_now()
+                with self.connect() as c:
+                    for artifact_id, reopened_stage, reopened_state in reopened:
+                        cur = c.execute(
+                            """
+                            UPDATE artifact_workflow
+                            SET stage='projection_handoff_stopped',
+                                work_state='dead_letter',
+                                blocked_reason='projection retry could not be queued',
+                                last_error=?,completed_at=NULL,retired_at=NULL,
+                                updated_at=?
+                            WHERE job_id=? AND artifact_id=?
+                              AND stage=? AND work_state=?
+                              AND blocked_reason='' AND last_error=''
+                            """,
+                            (
+                                str(exc)[:4000],
+                                rollback_now,
+                                job_id,
+                                artifact_id,
+                                reopened_stage,
+                                reopened_state,
+                            ),
+                        )
+                        if cur.rowcount:
+                            restored_ids.append(artifact_id)
+            self.event(
+                job_id=job_id,
+                event_type="MASTER_PROJECTION_RETRY_QUEUE_FAILED",
+                detail={
+                    "error": str(exc)[:4000],
+                    "reopened_artifact_ids": [
+                        artifact_id for artifact_id, _stage, _state in reopened
+                    ],
+                    "restored_artifact_ids": restored_ids,
+                },
+            )
+            raise
+        self.event(
+            job_id=job_id,
+            event_type="MASTER_PROJECTION_RETRY_REQUESTED",
+            detail={"automatic_retry_budget_reset": True},
+        )
+        return queued
+
+    def projection_outbox_inventory(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        normalized_status = str(status or "").strip().lower() or None
+        if normalized_status and normalized_status not in {
+            "pending", "delivered", "dead_letter"
+        }:
+            raise ValueError("unsupported projection outbox status")
+        where = " WHERE p.status=?" if normalized_status else ""
+        args: list[Any] = [normalized_status] if normalized_status else []
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM projection_outbox p" + where,
+                    tuple(args),
+                ).fetchone()[0]
+            )
+            rows = c.execute(
+                """
+                SELECT
+                    p.*,
+                    j.source_name,
+                    j.source_project,
+                    j.status AS job_status,
+                    j.disposition AS job_disposition
+                FROM projection_outbox p
+                JOIN jobs j ON j.id=p.job_id
+                """
+                + where
+                + """
+                ORDER BY
+                    CASE p.status
+                        WHEN 'dead_letter' THEN 0
+                        WHEN 'pending' THEN 1
+                        ELSE 2
+                    END,
+                    p.updated_at DESC,p.job_id
+                LIMIT ? OFFSET ?
+                """,
+                (*args, limit, offset),
+            ).fetchall()
+        items = [dict(row) for row in rows]
+        next_offset = offset + len(items)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "items": items,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+        }
+
+    def projection_outbox_counts(self) -> dict[str, int]:
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT status,COUNT(*) AS n
+                FROM projection_outbox
+                GROUP BY status
+                """
+            ).fetchall()
+        counts = {str(row["status"]): int(row["n"]) for row in rows}
+        return {
+            "projection_outbox_pending": counts.get("pending", 0),
+            "projection_outbox_dead_letter": counts.get("dead_letter", 0),
+            "projection_outbox_delivered": counts.get("delivered", 0),
+        }
 
     def event(
         self,
@@ -957,6 +2213,8 @@ class IngestStore:
             "jobs_total": sum(int(r["n"]) for r in rows),
             **{f"jobs_{r['status'].lower()}": int(r["n"]) for r in rows},
             **{f"artifacts_{r['disposition'].lower()}": int(r["n"]) for r in arows},
+            **self.workflow_counts(),
+            **self.projection_outbox_counts(),
         }
 
     def list_events(self, *, job_id: Optional[str] = None, limit: int = 200) -> list[dict[str, Any]]:

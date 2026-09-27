@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -111,6 +112,337 @@ class LearningRuntimeApiTests(unittest.TestCase):
         conn.close()
         return response.status, payload
 
+    def test_automatic_ingest_capture_acknowledges_only_complete_projection(self):
+        job = {
+            "id": "job-callback",
+            "source_name": "callback.json",
+            "artifacts": [],
+        }
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            return_value=(200, {"job": job}),
+        ), patch.object(
+            server_runtime,
+            "_learning_register_job_isolated",
+            return_value={
+                "registered": 2,
+                "errors": [],
+                "workflow_sync_errors": [],
+            },
+        ), patch.object(
+            server_runtime,
+            "_notify_ingest_job",
+        ):
+            result = server_runtime.capture_ingest_jobs(
+                ["job-callback"]
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["jobs_captured"], 1)
+        self.assertEqual(
+            result["artifact_projection_successes"],
+            2,
+        )
+
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            return_value=(200, {"job": job}),
+        ), patch.object(
+            server_runtime,
+            "_learning_register_job_isolated",
+            return_value={
+                "registered": 2,
+                "errors": [],
+                "workflow_sync_errors": [{
+                    "artifact_id": "artifact-callback",
+                    "error": "workflow sync unavailable",
+                }],
+            },
+        ), patch.object(
+            server_runtime,
+            "_notify_ingest_job",
+        ):
+            incomplete = server_runtime.capture_ingest_jobs(
+                ["job-callback"]
+            )
+        self.assertFalse(incomplete["ok"])
+        self.assertEqual(incomplete["jobs_captured"], 0)
+        self.assertEqual(len(incomplete["errors"]), 1)
+
+    def test_unchanged_reanalysis_mutation_does_not_reproject(self):
+        payload = {
+            "artifact": {
+                "id": "artifact-unchanged",
+                "job_id": "job-unchanged",
+                "metadata_changed": False,
+            },
+            "workflow": {
+                "work_state": "completed",
+                "stage": "verified",
+            },
+        }
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            side_effect=AssertionError(
+                "unchanged reanalysis must not fetch or reproject"
+            ),
+        ):
+            self.assertEqual(
+                server_runtime._capture_ingest_artifact_mutation(payload),
+                0,
+            )
+
+    def test_dead_letter_ingest_mutations_and_job_capture_do_not_reproject(self):
+        payload = {
+            "workflow": {
+                "work_state": "dead_letter",
+                "stage": "recycle_limit_reached",
+            },
+            "artifact": {
+                "id": "artifact-dead-letter",
+                "job_id": "job-dead-letter",
+            },
+        }
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            side_effect=AssertionError("dead-letter mutation must not fetch/reproject"),
+        ):
+            self.assertEqual(
+                server_runtime._capture_ingest_artifact_mutation(payload),
+                0,
+            )
+
+        job = {
+            "id": "job-mixed-workflow",
+            "source_name": "mixed.json",
+            "artifacts": [
+                {
+                    "id": "artifact-stopped",
+                    "relative_path": "stopped.json",
+                    "workflow": {
+                        "work_state": "dead_letter",
+                        "stage": "recycle_limit_reached",
+                    },
+                },
+                {
+                    "id": "artifact-active",
+                    "relative_path": "active.json",
+                    "status": "STAGED",
+                    "disposition": "AUTO_STAGE",
+                },
+            ],
+        }
+        with patch.object(
+            server_runtime,
+            "_learning_register_job",
+            return_value=1,
+        ) as register, patch.object(
+            server_runtime,
+            "_sync_ingest_workflow_projection",
+            return_value={"ok": True},
+        ), patch.object(
+            server_runtime.INGEST_PROJECTION_STORE,
+            "artifact_state",
+            return_value={
+                "core_projection_complete": True,
+                "retired": False,
+                "core_projection_status": {},
+            },
+        ):
+            outcome = server_runtime._learning_register_job_isolated(job)
+        self.assertEqual(outcome["registered"], 1)
+        self.assertEqual(register.call_count, 1)
+        projected = register.call_args.args[0]["artifacts"][0]
+        self.assertEqual(projected["id"], "artifact-active")
+
+    def test_auto_stage_native_completion_closes_ingest_workflow(self):
+        artifact = {
+            "id": "artifact-auto-stage",
+            "status": "STAGED",
+            "disposition": "AUTO_STAGE",
+        }
+        ledger = {
+            "evidence": {"fingerprint": "evidence-fingerprint"},
+            "core_projection_complete": True,
+            "core_projection_status": {},
+        }
+        with patch.object(
+            server_runtime,
+            "_json_post",
+            return_value=(200, {"ok": True}),
+        ) as post:
+            result = server_runtime._sync_ingest_workflow_projection(
+                artifact,
+                ledger,
+            )
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["stage"], "verified")
+        self.assertEqual(result["work_state"], "completed")
+        payload = post.call_args.args[1]
+        self.assertEqual(payload["stage"], "verified")
+        self.assertEqual(payload["work_state"], "completed")
+        self.assertIsNone(payload["delta_hash"])
+
+    def test_review_required_and_quarantined_artifacts_settle_to_owner_states(self):
+        cases = [
+            ("REVIEW_REQUIRED", "owner_review", "review"),
+            ("QUARANTINE", "blocked", "blocked"),
+        ]
+        for disposition, expected_stage, expected_state in cases:
+            with self.subTest(disposition=disposition):
+                artifact = {
+                    "id": "artifact-" + disposition.lower(),
+                    "status": "STAGED",
+                    "disposition": disposition,
+                }
+                with patch.object(
+                    server_runtime,
+                    "_json_post",
+                    return_value=(200, {"ok": True}),
+                ) as post:
+                    result = server_runtime._sync_ingest_workflow_projection(
+                        artifact,
+                        {
+                            "evidence": {"fingerprint": "evidence-fingerprint"},
+                            "core_projection_complete": True,
+                        },
+                    )
+                self.assertTrue(result["ok"])
+                self.assertEqual(result["stage"], expected_stage)
+                self.assertEqual(result["work_state"], expected_state)
+                payload = post.call_args.args[1]
+                self.assertEqual(payload["stage"], expected_stage)
+                self.assertEqual(payload["work_state"], expected_state)
+
+    def test_generic_ingest_text_drives_learning_memory_and_verified_workflow(self):
+        artifact_id = "art-generic-end-to-end"
+        text_value = (
+            "Generic ingest knowledge should visibly move through MSC "
+            "and become semantic Memory after owner approval."
+        )
+        job = {
+            "id": "job-generic-end-to-end",
+            "source_name": "generic-note.txt",
+            "source_sha256": "1" * 64,
+            "source_project": "Generic Import",
+            "artifacts": [{
+                "id": artifact_id,
+                "job_id": "job-generic-end-to-end",
+                "relative_path": "notes/generic-note.txt",
+                "sha256": "2" * 64,
+                "size_bytes": len(text_value),
+                "media_type": "text/plain",
+                "domain": "knowledge",
+                "artifact_type": "knowledge_artifact",
+                "person_ref": None,
+                "confidence": 0.98,
+                "status": "STAGED",
+                "disposition": "AUTO_STAGE",
+                "proposed_route": "knowledge/unassigned",
+                "metadata": {
+                    "multimodal": {
+                        "modality": "text",
+                        "media_type": "text/plain",
+                        "extraction": {
+                            "status": "text_extracted",
+                            "model_required": False,
+                            "planned_features": ["semantic_embeddings"],
+                        },
+                        "layers": {},
+                    },
+                    "content_analysis": {
+                        "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+                        "status": "parsed",
+                        "format": "text",
+                        "parser": "text",
+                        "structure": {},
+                        "symbols": {},
+                        "system_signals": [],
+                        "document_candidate": {
+                            "text": text_value,
+                            "truncated": False,
+                            "secret_like_lines_redacted": 0,
+                        },
+                    },
+                },
+            }],
+        }
+
+        with patch.object(
+            server_runtime,
+            "_json_post",
+            return_value=(200, {"ok": True}),
+        ) as workflow_post:
+            outcome = server_runtime._learning_register_job_isolated(job)
+
+        self.assertEqual(outcome["registered"], 1, outcome)
+        self.assertEqual(outcome["errors"], [], outcome)
+        self.assertEqual(outcome["workflow_sync_errors"], [], outcome)
+
+        source = next(
+            item
+            for item in server_runtime.LEARNING_STORE.state(limit=20)["sources"]
+            if item["source_ref"] == artifact_id
+        )
+        observations = server_runtime.LEARNING_STORE.list_observations(
+            source_id=source["source_id"],
+            limit=20,
+        )
+        document = next(
+            item
+            for item in observations
+            if item["feature_type"] == "artifact.document_text"
+        )
+        self.assertEqual(document["review_state"], "pending")
+        self.assertEqual(document["value"]["text"], text_value)
+
+        provenance = (
+            server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+                source_kind="ingest_artifact",
+                source_refs=[artifact_id],
+                kind="provenance",
+                include_archived=False,
+                limit=10,
+            )
+        )
+        self.assertEqual(len(provenance), 1)
+        self.assertIn(artifact_id, provenance[0]["content"])
+
+        projection = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            artifact_id
+        )
+        self.assertTrue(projection["core_projection_complete"], projection)
+        callback = workflow_post.call_args.args[1]
+        self.assertEqual(callback["stage"], "verified")
+        self.assertEqual(callback["work_state"], "completed")
+
+        status, reviewed = self.request(
+            "POST",
+            f"/api/learning/observations/{document['observation_id']}/review",
+            {
+                "action": "approved",
+                "reviewer": "owner-admin",
+                "note": "generic end-to-end meaning verified",
+            },
+        )
+        self.assertEqual(status, 200, reviewed)
+        self.assertTrue(reviewed["materialization"]["materialized"])
+
+        semantic = (
+            server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+                source_kind="learning_observation",
+                source_refs=[document["observation_id"]],
+                kind="semantic",
+                include_archived=False,
+                limit=10,
+            )
+        )
+        self.assertEqual(len(semantic), 1)
+        self.assertIn(text_value, semantic[0]["content"])
+
     def test_learning_candidate_review_and_context_api(self):
         status, source = self.request("POST", "/api/learning/sources", {
             "source_kind": "ingest_artifact",
@@ -175,6 +507,62 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["schema"], "MSC-LEARNING-FABRIC-1.0")
         self.assertEqual(state["summary"]["sources"], 1)
         self.assertEqual(state["summary"]["approved"], 1)
+
+    def test_explicit_person_unassignment_does_not_fall_back_to_classifier_subject(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Alice Example",
+            "friend",
+            person_id="person-alice",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-alice",
+            "alice",
+            source="test",
+        )
+        job = {
+            "id": "job-explicit-unassigned",
+            "source_name": "medical-import.json",
+            "source_sha256": "a" * 64,
+            "source_project": "Generic Import",
+            "artifacts": [{
+                "id": "art-explicit-unassigned",
+                "job_id": "job-explicit-unassigned",
+                "relative_path": "medical/import.json",
+                "sha256": "b" * 64,
+                "media_type": "application/json",
+                "domain": "medical",
+                "effective_domain": "medical",
+                "artifact_type": "medical_candidate",
+                "effective_artifact_type": "medical_candidate",
+                "person_ref": "alice",
+                "classification_person_ref": "alice",
+                "effective_person_ref": None,
+                "confidence": 0.91,
+                "status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+                "proposed_route": "medical/candidates/alice",
+                "effective_route": "medical/candidates/unassigned",
+                "metadata": {},
+            }],
+        }
+
+        registered = server_runtime._learning_register_job(job)
+        self.assertEqual(registered, 1)
+        sources = server_runtime.LEARNING_STORE.state(limit=20)["sources"]
+        source = next(
+            item
+            for item in sources
+            if item["source_ref"] == "art-explicit-unassigned"
+        )
+        self.assertIsNone(source["person_id"])
+
+        node_state = server_runtime.MEDICAL_STORE.state()
+        candidate = next(
+            item
+            for item in node_state["ingest_candidates"]
+            if item["artifact_id"] == "art-explicit-unassigned"
+        )
+        self.assertIsNone(candidate["person_id"])
 
     def test_native_domain_artifacts_create_review_candidates_not_domain_facts(self):
         stores = {
@@ -1038,6 +1426,13 @@ class LearningRuntimeApiTests(unittest.TestCase):
                         "jobs_failed": 0,
                         "artifacts_review_required": 0,
                         "artifacts_quarantine": 0,
+                        "work_active": 0,
+                        "work_review": 0,
+                        "work_blocked": 0,
+                        "work_dead_letter": 0,
+                        "work_completed": 1,
+                        "work_retired": 0,
+                        "work_active_queue": 0,
                     },
                 }
             if "/api/ingest/people?" in url:
@@ -1079,6 +1474,233 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(report["counts"]["external_handoffs_unconfigured"], 1)
         self.assertFalse(
             report["external_adapter_policy"]["required_for_native_completion"]
+        )
+
+        historical_candidate = (
+            server_runtime.FINANCIAL_STORE.register_ingest_candidate(
+                artifact_id="art-historical-financial-candidate",
+                job_id="job-historical-financial",
+                source_name="historical-financial.json",
+                source_project="Historical Import",
+                relative_path="historical-financial.json",
+                artifact_sha256="9" * 64,
+                person_id=None,
+                confidence=0.8,
+                payload={"historical": True},
+            )
+        )
+        server_runtime._json_get = fake_get
+        try:
+            historical_only = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertEqual(historical_only["status"], "COMPLETE")
+        self.assertEqual(
+            historical_only["counts"]["native_domain_candidates_pending"],
+            0,
+        )
+        native_review = next(
+            item for item in historical_only["checks"]
+            if item["name"] == "native_domain_review"
+        )
+        self.assertTrue(
+            native_review["detail"]["artifact_inventory_scoped"]
+        )
+
+        current_candidate = (
+            server_runtime.FINANCIAL_STORE.register_ingest_candidate(
+                artifact_id="art-acceptance",
+                job_id="ing-acceptance",
+                source_name="evidence.png",
+                source_project="Learning Thor",
+                relative_path="evidence.png",
+                artifact_sha256="4" * 64,
+                person_id=None,
+                confidence=0.99,
+                payload={"current": True},
+            )
+        )
+        server_runtime._json_get = fake_get
+        try:
+            current_review = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertTrue(current_review["ok"], current_review)
+        self.assertEqual(current_review["status"], "OWNER_REVIEW")
+        self.assertEqual(
+            current_review["counts"]["native_domain_candidates_pending"],
+            1,
+        )
+        self.assertEqual(
+            current_review["counts"][
+                "native_domain_candidates_pending_by_domain"
+            ]["financial"],
+            1,
+        )
+        self.assertIn(
+            "native_domain_candidates_pending_owner_review",
+            current_review["attention"],
+        )
+
+        server_runtime.FINANCIAL_STORE.review_ingest_candidate(
+            current_candidate["candidate_id"],
+            "rejected",
+            reviewer="owner-admin",
+            note="acceptance regression cleanup",
+        )
+        # The historical pending candidate intentionally remains. It must stay
+        # outside this exact current-ingest acceptance inventory.
+        self.assertEqual(
+            historical_candidate["status"],
+            "pending",
+        )
+
+        self.assertEqual(report["counts"]["workflow_active_queue"], 0)
+        workflow_check = next(
+            item for item in report["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(workflow_check["status"], "pass")
+        self.assertTrue(workflow_check["detail"]["drained"])
+
+        def with_workflow(**workflow_counts):
+            def fake(url, timeout=4.0):
+                status, payload = fake_get(url, timeout)
+                if url.endswith("/api/ingest/summary") and status == 200:
+                    payload = dict(payload)
+                    queue = dict(payload.get("queue") or {})
+                    queue.update(workflow_counts)
+                    queue["work_active_queue"] = (
+                        int(queue.get("work_active") or 0)
+                        + int(queue.get("work_review") or 0)
+                        + int(queue.get("work_blocked") or 0)
+                        + int(queue.get("work_dead_letter") or 0)
+                    )
+                    payload["queue"] = queue
+                return status, payload
+            return fake
+
+        server_runtime._json_get = with_workflow(
+            work_active=1,
+            work_completed=0,
+        )
+        try:
+            processing = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertTrue(processing["ok"], processing)
+        self.assertEqual(processing["status"], "PROCESSING")
+        self.assertIn(
+            "ingest_workflow_processing",
+            processing["attention"],
+        )
+        processing_check = next(
+            item for item in processing["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(processing_check["status"], "attention")
+        self.assertFalse(processing_check["detail"]["drained"])
+
+        server_runtime._json_get = with_workflow(
+            work_review=1,
+            work_completed=0,
+        )
+        try:
+            owner_review = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertTrue(owner_review["ok"], owner_review)
+        self.assertEqual(owner_review["status"], "OWNER_REVIEW")
+        self.assertIn(
+            "ingest_workflow_review",
+            owner_review["attention"],
+        )
+
+        server_runtime._json_get = with_workflow(
+            work_dead_letter=1,
+            work_completed=0,
+        )
+        try:
+            workflow_blocked = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(workflow_blocked["ok"])
+        self.assertEqual(workflow_blocked["status"], "BLOCKED")
+        self.assertIn(
+            "dead_letter_ingest_workflow",
+            workflow_blocked["blockers"],
+        )
+        blocked_check = next(
+            item for item in workflow_blocked["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(blocked_check["status"], "fail")
+
+        def fake_without_workflow(url, timeout=4.0):
+            status, payload = fake_get(url, timeout)
+            if url.endswith("/api/ingest/summary") and status == 200:
+                payload = dict(payload)
+                queue = {
+                    key: value
+                    for key, value in (payload.get("queue") or {}).items()
+                    if not str(key).startswith("work_")
+                }
+                payload["queue"] = queue
+            return status, payload
+
+        server_runtime._json_get = fake_without_workflow
+        try:
+            unavailable = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(unavailable["ok"])
+        self.assertEqual(unavailable["status"], "BLOCKED")
+        self.assertIn(
+            "ingest_workflow_state_unavailable",
+            unavailable["blockers"],
+        )
+        unavailable_check = next(
+            item for item in unavailable["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(unavailable_check["status"], "fail")
+        self.assertFalse(
+            unavailable_check["detail"]["reporting_available"]
+        )
+
+        def fake_unverified_inventory(url, timeout=4.0):
+            status, payload = fake_get(url, timeout)
+            if "/api/ingest/people?" in url:
+                payload = {
+                    "ok": True,
+                    "summary": {
+                        "artifacts_total": 1,
+                        "artifacts_returned": 0,
+                        "inventory_truncated": False,
+                        "review_required": 0,
+                    },
+                }
+            return status, payload
+
+        server_runtime._json_get = fake_unverified_inventory
+        try:
+            unverified = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(unverified["ok"])
+        self.assertEqual(unverified["status"], "BLOCKED")
+        self.assertEqual(unverified["counts"]["inventory_unverified"], 1)
+        self.assertIn(
+            "ingest_artifact_inventory_unverified",
+            unverified["blockers"],
+        )
+        unverified_projection = next(
+            item for item in unverified["checks"]
+            if item["name"] == "native_projection"
+        )
+        self.assertEqual(unverified_projection["status"], "fail")
+        self.assertFalse(
+            unverified_projection["detail"]["id_reconciliation"]
         )
 
         # A stale native artifact must not be allowed to mask a missing
@@ -1416,6 +2038,69 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(result["jobs_fetched"], 1)
         self.assertEqual(len(fetched), 1)
         self.assertEqual(projected, [["art-a", "art-b"]])
+
+    def test_isolated_ingest_projection_skips_dead_letter_but_projects_siblings(self):
+        job = {
+            "id": "ing-dead-letter-isolation",
+            "artifacts": [
+                {
+                    "id": "art-stopped",
+                    "relative_path": "stopped.md",
+                    "workflow": {
+                        "stage": "recycle_limit_reached",
+                        "work_state": "dead_letter",
+                    },
+                },
+                {
+                    "id": "art-healthy",
+                    "relative_path": "healthy.md",
+                    "workflow": {
+                        "stage": "native_projection",
+                        "work_state": "active",
+                    },
+                },
+            ],
+        }
+        original = server_runtime._learning_register_job
+        original_state = (
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state
+        )
+        original_sync = server_runtime._sync_ingest_workflow_projection
+        attempted = []
+
+        def fake_register(single_job):
+            attempted.append(
+                single_job["artifacts"][0]["id"]
+            )
+            return 1
+
+        server_runtime._learning_register_job = fake_register
+        server_runtime.INGEST_PROJECTION_STORE.artifact_state = (
+            lambda _artifact_id: {
+                "core_projection_complete": True,
+                "retired": False,
+                "core_projection_status": {},
+            }
+        )
+        server_runtime._sync_ingest_workflow_projection = (
+            lambda _artifact, _ledger: {"ok": True}
+        )
+        try:
+            result = server_runtime._learning_register_job_isolated(
+                job
+            )
+        finally:
+            server_runtime._learning_register_job = original
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state = (
+                original_state
+            )
+            server_runtime._sync_ingest_workflow_projection = (
+                original_sync
+            )
+
+        self.assertEqual(attempted, ["art-healthy"])
+        self.assertEqual(result["registered"], 1)
+        self.assertEqual(result["errors"], [])
 
     def test_isolated_ingest_projection_continues_after_middle_artifact_failure(self):
         job = {

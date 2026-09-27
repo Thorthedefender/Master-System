@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import json
 import shutil
+import threading
 from http import HTTPStatus
 from pathlib import Path
 from typing import Any, Optional
 from urllib.parse import parse_qs, urlparse
 
 import msc_ingest_node as runtime
+from msc_ingest_auto import AUTO_ACTOR, auto_resolve_job
 from msc_ingest_content_analysis import analyze_content
 from msc_ingest_delivery import IngestDelivery
 from msc_ingest_people import routing_snapshot
@@ -15,7 +17,7 @@ from msc_ingest_package_repair import (
     inspect_learning_thor_split,
     repair_learning_thor_split,
 )
-from msc_ingest_review import IngestReview
+from msc_ingest_review import IngestReview, routing_options
 from msc_ingest_upload import (
     UploadError,
     UploadStorageInsufficient,
@@ -29,9 +31,12 @@ from msc_ingest_upload import (
 
 REVIEW = IngestReview(runtime.STORE)
 DELIVERY = IngestDelivery(runtime.STORE)
+_ADAPTER_RETRY_LOCK = threading.Lock()
+_ADAPTER_RETRY_ACTIVE: set[str] = set()
+_ADAPTER_RETRY_PENDING: set[str] = set()
 
 
-def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
+def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> dict[str, Any]:
     artifact = REVIEW.get_artifact(str(artifact_id or "").strip())
     if not artifact:
         raise KeyError(artifact_id)
@@ -73,6 +78,7 @@ def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
         artifact["id"],
         metadata,
         note="owner-requested deterministic staged-artifact reanalysis",
+        queue_projection=queue_projection,
     )
     runtime.STORE.event(
         job_id=artifact.get("job_id"),
@@ -91,6 +97,83 @@ def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
     return updated
 
 
+def _artifact_recycle_signature(artifact: dict[str, Any]) -> str:
+    artifact_id = str(artifact.get("id") or "").strip()
+    if not artifact_id:
+        raise ValueError("artifact_id is required")
+    return runtime.STORE.artifact_recycle_signature(artifact_id)
+
+
+def _recycle_artifact(
+    artifact_id: str,
+    *,
+    reason: str,
+    max_recycles: int | None = None,
+) -> dict[str, Any]:
+    artifact = REVIEW.get_artifact(str(artifact_id or "").strip())
+    if not artifact:
+        raise KeyError(artifact_id)
+    signature = _artifact_recycle_signature(artifact)
+    workflow = runtime.STORE.request_artifact_recycle(
+        artifact["id"],
+        reason=reason,
+        delta_hash=signature,
+        max_recycles=max_recycles,
+    )
+    if not workflow.get("recycle_started"):
+        return {
+            "ok": True,
+            "workflow": workflow,
+            "artifact": artifact,
+            "reanalyzed": False,
+        }
+    try:
+        # Do not publish the Master handoff from the metadata write. The final
+        # recycle state must be durable first; otherwise a fast projection can
+        # verify the artifact and then be overwritten back to recycle_pending.
+        _reanalyze_artifact(artifact["id"], queue_projection=False)
+    except Exception as exc:
+        runtime.STORE.transition_artifact_workflow(
+            artifact["id"],
+            stage="recycle_failed",
+            work_state="blocked",
+            reason="recycle pass could not reanalyze the staged source",
+            error=str(exc),
+        )
+        raise
+
+    updated = REVIEW.get_artifact(artifact["id"])
+    post_analysis_signature = _artifact_recycle_signature(updated or artifact)
+    workflow = runtime.STORE.transition_artifact_workflow(
+        artifact["id"],
+        stage="recycle_pending",
+        work_state="active",
+        reason="reanalysis completed; awaiting native projection verification",
+        delta_hash=post_analysis_signature,
+    )
+    try:
+        runtime.STORE.queue_projection_job(
+            str((updated or artifact).get("job_id") or ""),
+            reason="recycle reanalysis completed",
+        )
+    except Exception as exc:
+        workflow = runtime.STORE.transition_artifact_workflow(
+            artifact["id"],
+            stage="recycle_handoff_failed",
+            work_state="blocked",
+            reason="reanalysis completed but Master handoff could not be queued",
+            error=str(exc),
+            delta_hash=post_analysis_signature,
+        )
+        raise
+    return {
+        "ok": True,
+        "workflow": workflow,
+        "artifact": updated,
+        "reanalyzed": True,
+    }
+
+
 def _reanalyze_batch(
     *,
     job_id: str | None = None,
@@ -101,6 +184,7 @@ def _reanalyze_batch(
         raise ValueError("limit must be zero or greater")
     remaining = requested_limit if requested_limit > 0 else None
     updated = []
+    unchanged = []
     skipped = []
     errors = []
     attempted = 0
@@ -132,19 +216,21 @@ def _reanalyze_batch(
                     if isinstance(revised.get("metadata"), dict)
                     else {}
                 )
-                updated.append(
-                    {
-                        "artifact_id": artifact_id,
-                        "job_id": revised.get("job_id"),
-                        "relative_path": revised.get("relative_path"),
-                        "status": analysis.get("status")
-                        if isinstance(analysis, dict) else None,
-                        "review_candidate_text_extracted": bool(
-                            isinstance(analysis, dict)
-                            and analysis.get("review_candidate_text_extracted")
-                        ),
-                    }
-                )
+                item = {
+                    "artifact_id": artifact_id,
+                    "job_id": revised.get("job_id"),
+                    "relative_path": revised.get("relative_path"),
+                    "status": analysis.get("status")
+                    if isinstance(analysis, dict) else None,
+                    "review_candidate_text_extracted": bool(
+                        isinstance(analysis, dict)
+                        and analysis.get("review_candidate_text_extracted")
+                    ),
+                }
+                if revised.get("metadata_changed", True):
+                    updated.append(item)
+                else:
+                    unchanged.append(item)
             except Exception as exc:
                 errors.append(
                     {
@@ -248,6 +334,8 @@ def _reanalyze_batch(
         "attempted": attempted,
         "updated": updated,
         "updated_count": len(updated),
+        "unchanged": unchanged,
+        "unchanged_count": len(unchanged),
         "skipped": skipped,
         "errors": errors,
         "authoritative_semantic_promotion_performed": False,
@@ -255,16 +343,112 @@ def _reanalyze_batch(
 
 
 def _promotion_envelope(artifact_id: str) -> Optional[dict[str, Any]]:
-    for envelope in REVIEW.ready_for_promotion(limit=500):
-        if envelope.get("artifact_id") == artifact_id:
-            return envelope
-    return None
+    return REVIEW.promotion_for_artifact(artifact_id)
+
+
+def _automatic_handoff_after_approval(
+    envelope: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Attempt an already-authorized external handoff without blocking approval."""
+    if not isinstance(envelope, dict):
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "NOT_READY",
+            "ok": False,
+        }
+    artifact_id = str(envelope.get("artifact_id") or "").strip()
+    workflow = (
+        runtime.STORE.workflow_for_artifact(artifact_id)
+        if artifact_id
+        else None
+    )
+    if workflow and str(workflow.get("work_state") or "") not in {
+        "active", "completed"
+    }:
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "WORKFLOW_STOPPED",
+            "ok": False,
+            "workflow_stage": workflow.get("stage"),
+            "workflow_state": workflow.get("work_state"),
+        }
+    try:
+        spec = DELIVERY.select_adapter(envelope)
+    except ValueError as exc:
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "NO_ADAPTER",
+            "ok": False,
+            "error": str(exc),
+        }
+
+    status = next(
+        (
+            item for item in DELIVERY.adapter_status()
+            if item.get("adapter_id") == spec.adapter_id
+        ),
+        None,
+    )
+    if not status or not status.get("configured"):
+        return {
+            "automatic": True,
+            "attempted": False,
+            "state": "WAITING_FOR_ADAPTER",
+            "ok": False,
+            "adapter_id": spec.adapter_id,
+        }
+
+    result = DELIVERY.dispatch(envelope)
+    if result.get("ok"):
+        state = "DELIVERED"
+    elif result.get("deferred"):
+        state = "IN_PROGRESS"
+    else:
+        state = "FAILED"
+    return {
+        "automatic": True,
+        "attempted": True,
+        "state": state,
+        "adapter_id": spec.adapter_id,
+        **result,
+    }
+
+
+def _promotion_pages(
+    *,
+    page_size: int = 250,
+    scan_limit: int = 10000,
+):
+    page_size = max(1, min(int(page_size), 500))
+    scan_limit = max(page_size, int(scan_limit))
+    offset = 0
+    scanned = 0
+    while scanned < scan_limit:
+        requested = min(page_size, scan_limit - scanned)
+        batch = REVIEW.ready_for_promotion(limit=requested, offset=offset)
+        if not batch:
+            break
+        for envelope in batch:
+            yield envelope
+        count = len(batch)
+        scanned += count
+        offset += count
+        if count < requested:
+            break
 
 
 def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
+    # Owner-facing acceptance asks for up to 10k ready handoffs. Promotion
+    # storage is paged at 500 rows internally so old delivered approvals do
+    # not cap or hide newer undelivered work.
+    target = max(1, min(int(limit), 10000))
+    scan_limit = min(100000, max(10000, target * 20))
     statuses = {x["adapter_id"]: x for x in DELIVERY.adapter_status()}
     rows: list[dict[str, Any]] = []
-    for envelope in REVIEW.ready_for_promotion(limit=limit):
+    for envelope in _promotion_pages(scan_limit=scan_limit):
         if DELIVERY.is_delivered(envelope):
             continue
         row = dict(envelope)
@@ -284,7 +468,137 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
                 "error": str(exc),
             }
         rows.append(row)
+        if len(rows) >= target:
+            break
     return rows
+
+
+def _retry_ready_handoffs_for_adapter(adapter_id: str) -> dict[str, Any]:
+    adapter_id = str(adapter_id or "").strip().lower()
+    summary: dict[str, Any] = {
+        "adapter_id": adapter_id,
+        "scanned": 0,
+        "eligible": 0,
+        "delivered": 0,
+        "deferred": 0,
+        "failed": 0,
+        "errors": [],
+    }
+    status = next(
+        (
+            row for row in DELIVERY.adapter_status()
+            if row.get("adapter_id") == adapter_id
+        ),
+        None,
+    )
+    if not status or not status.get("configured"):
+        summary["skipped"] = "adapter_not_configured"
+        return summary
+
+    touched_auto_jobs: set[str] = set()
+    # A configuration change is a one-shot bounded wake-up, not a scanner loop.
+    # Cover large historical ingests while retaining a hard upper bound.
+    for envelope in _promotion_pages(page_size=500, scan_limit=100000):
+        summary["scanned"] += 1
+        if DELIVERY.is_delivered(envelope):
+            continue
+        try:
+            spec = DELIVERY.select_adapter(envelope)
+        except ValueError:
+            continue
+        if spec.adapter_id != adapter_id:
+            continue
+
+        summary["eligible"] += 1
+        result = DELIVERY.dispatch(envelope)
+        if result.get("ok"):
+            summary["delivered"] += 1
+            approval = envelope.get("approval") or {}
+            if str(approval.get("actor") or "") == AUTO_ACTOR:
+                job_id = str(envelope.get("job_id") or "").strip()
+                if job_id:
+                    touched_auto_jobs.add(job_id)
+        elif result.get("deferred"):
+            summary["deferred"] += 1
+        else:
+            summary["failed"] += 1
+            if len(summary["errors"]) < 100:
+                summary["errors"].append({
+                    "artifact_id": envelope.get("artifact_id"),
+                    "error": str(result.get("error") or "delivery_failed"),
+                })
+
+    refreshed = 0
+    for job_id in sorted(touched_auto_jobs):
+        try:
+            auto_resolve_job(runtime.STORE, job_id)
+            refreshed += 1
+        except Exception as exc:
+            if len(summary["errors"]) < 100:
+                summary["errors"].append({
+                    "job_id": job_id,
+                    "error": f"handoff_summary_refresh_failed:{exc}",
+                })
+    summary["handoff_summaries_refreshed"] = refreshed
+
+    runtime.STORE.event(
+        job_id=None,
+        event_type="ADAPTER_HANDOFF_RETRY_COMPLETED",
+        detail=summary,
+    )
+    return summary
+
+
+def _schedule_adapter_handoff_retry(item: dict[str, Any]) -> bool:
+    adapter_id = str(item.get("adapter_id") or "").strip().lower()
+    if not adapter_id or not item.get("configured") or not item.get("enabled"):
+        return False
+
+    with _ADAPTER_RETRY_LOCK:
+        if adapter_id in _ADAPTER_RETRY_ACTIVE:
+            _ADAPTER_RETRY_PENDING.add(adapter_id)
+            runtime.STORE.event(
+                job_id=None,
+                event_type="ADAPTER_HANDOFF_RETRY_COALESCED",
+                detail={"adapter_id": adapter_id},
+            )
+            return True
+        _ADAPTER_RETRY_ACTIVE.add(adapter_id)
+
+    runtime.STORE.event(
+        job_id=None,
+        event_type="ADAPTER_HANDOFF_RETRY_SCHEDULED",
+        detail={"adapter_id": adapter_id},
+    )
+
+    def worker() -> None:
+        try:
+            while True:
+                try:
+                    _retry_ready_handoffs_for_adapter(adapter_id)
+                except Exception as exc:
+                    runtime.STORE.event(
+                        job_id=None,
+                        event_type="ADAPTER_HANDOFF_RETRY_FAILED",
+                        detail={"adapter_id": adapter_id, "error": str(exc)},
+                    )
+                with _ADAPTER_RETRY_LOCK:
+                    if adapter_id in _ADAPTER_RETRY_PENDING:
+                        _ADAPTER_RETRY_PENDING.discard(adapter_id)
+                        continue
+                    _ADAPTER_RETRY_ACTIVE.discard(adapter_id)
+                    break
+        finally:
+            with _ADAPTER_RETRY_LOCK:
+                _ADAPTER_RETRY_PENDING.discard(adapter_id)
+                _ADAPTER_RETRY_ACTIVE.discard(adapter_id)
+
+    threading.Thread(
+        target=worker,
+        name=f"msc-adapter-retry-{adapter_id}"[:64],
+        daemon=True,
+    ).start()
+    return True
 
 
 class Handler(runtime.Handler):
@@ -317,6 +631,36 @@ class Handler(runtime.Handler):
                     },
                     "authoritative_writes": False,
                 },
+            )
+            return
+
+        if path == "/api/ingest/routing-options":
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-ROUTING-OPTIONS-1.0",
+                    "destinations": routing_options(),
+                    "policy": {
+                        "owner_selects_destination_not_route_string": True,
+                        "original_classification_preserved": True,
+                    },
+                },
+            )
+            return
+
+        if path.startswith("/api/ingest/jobs/"):
+            job_id = path.rsplit("/", 1)[-1]
+            job = runtime.STORE.get_job(job_id)
+            if not job:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "job_not_found"},
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {"ok": True, "job": REVIEW.enrich_job(job)},
             )
             return
 
@@ -374,10 +718,31 @@ class Handler(runtime.Handler):
 
         if path == "/api/ingest/people":
             try:
-                limit = int(query.get("limit", ["5000"])[0])
-            except ValueError:
-                limit = 5000
-            self._send(HTTPStatus.OK, routing_snapshot(runtime.STORE, limit=limit))
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                raw_person = query.get("person_ref", [None])[0]
+                person_ref = (
+                    None
+                    if raw_person is None
+                    else str(raw_person)
+                )
+                snapshot = routing_snapshot(
+                    runtime.STORE,
+                    limit=limit,
+                    offset=offset,
+                    person_ref=person_ref,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_people_routing_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(HTTPStatus.OK, snapshot)
             return
 
         if path == "/api/ingest/adapters":
@@ -541,14 +906,24 @@ class Handler(runtime.Handler):
 
     def _review_decision(self, artifact_id: str, action: str, body: dict[str, Any]) -> None:
         try:
-            decision = REVIEW.decide(
-                artifact_id,
-                action=action,
-                route=body.get("route"),
-                person_ref=body.get("person_ref"),
-                actor=str(body.get("actor", "control-center")),
-                note=str(body.get("note", "")),
-            )
+            destination = str(body.get("destination") or "").strip().lower()
+            if action == "reroute" and destination:
+                decision = REVIEW.decide_destination(
+                    artifact_id,
+                    destination=destination,
+                    person_ref=body.get("person_ref"),
+                    actor=str(body.get("actor", "control-center")),
+                    note=str(body.get("note", "")),
+                )
+            else:
+                decision = REVIEW.decide(
+                    artifact_id,
+                    action=action,
+                    route=body.get("route"),
+                    person_ref=body.get("person_ref"),
+                    actor=str(body.get("actor", "control-center")),
+                    note=str(body.get("note", "")),
+                )
         except KeyError:
             self._send(
                 HTTPStatus.NOT_FOUND,
@@ -562,13 +937,20 @@ class Handler(runtime.Handler):
             )
             return
 
+        promotion = _promotion_envelope(artifact_id)
+        handoff = (
+            _automatic_handoff_after_approval(promotion)
+            if action == "approve"
+            else None
+        )
         self._send(
             HTTPStatus.OK,
             {
                 "ok": True,
                 "decision": decision,
                 "artifact": REVIEW.get_artifact(artifact_id),
-                "promotion": _promotion_envelope(artifact_id),
+                "promotion": promotion,
+                "handoff": handoff,
             },
         )
 
@@ -599,13 +981,23 @@ class Handler(runtime.Handler):
                 {"ok": False, "error": "artifact_people_rejected", "detail": str(exc)},
             )
             return
+        artifact = REVIEW.get_artifact(artifact_id)
+        promotion = _promotion_envelope(artifact_id)
+        handoff = (
+            _automatic_handoff_after_approval(promotion)
+            if artifact
+            and str(artifact.get("status") or "").upper() == "APPROVED"
+            else None
+        )
         self._send(
             HTTPStatus.OK,
             {
                 "ok": True,
                 "people": updated,
-                "artifact": REVIEW.get_artifact(artifact_id),
-                "promotion": _promotion_envelope(artifact_id),
+                "artifact": artifact,
+                "promotion": promotion,
+                "handoff": handoff,
+                "workflow": runtime.STORE.workflow_for_artifact(artifact_id),
             },
         )
 
@@ -619,6 +1011,23 @@ class Handler(runtime.Handler):
             return
 
         result = DELIVERY.validate(envelope) if action == "validate" else DELIVERY.dispatch(envelope)
+        if (
+            action != "validate"
+            and result.get("ok")
+            and str((envelope.get("approval") or {}).get("actor") or "") == AUTO_ACTOR
+        ):
+            try:
+                result["job_auto_resolution"] = auto_resolve_job(
+                    runtime.STORE,
+                    str(envelope.get("job_id") or ""),
+                )
+            except Exception as exc:
+                runtime.STORE.event(
+                    job_id=envelope.get("job_id"),
+                    artifact_id=envelope.get("artifact_id"),
+                    event_type="JOB_AUTO_RESOLUTION_REFRESH_FAILED",
+                    detail={"error": str(exc)},
+                )
         status = HTTPStatus.OK if result.get("ok") else HTTPStatus.CONFLICT
         self._send(status, result)
 
@@ -687,12 +1096,14 @@ class Handler(runtime.Handler):
             try:
                 body = runtime._json_body(self)
                 item = DELIVERY.upsert_adapter(body)
+                retry_scheduled = _schedule_adapter_handoff_retry(item)
                 self._send(
                     HTTPStatus.CREATED,
                     {
                         "ok": True,
                         "adapter": item,
                         "adapters": DELIVERY.adapter_status(),
+                        "handoff_retry_scheduled": retry_scheduled,
                     },
                 )
             except (TypeError, ValueError) as exc:
@@ -714,12 +1125,14 @@ class Handler(runtime.Handler):
                 body = runtime._json_body(self)
                 body["adapter_id"] = parts[3]
                 item = DELIVERY.upsert_adapter(body)
+                retry_scheduled = _schedule_adapter_handoff_retry(item)
                 self._send(
                     HTTPStatus.OK,
                     {
                         "ok": True,
                         "adapter": item,
                         "adapters": DELIVERY.adapter_status(),
+                        "handoff_retry_scheduled": retry_scheduled,
                     },
                 )
             except (TypeError, ValueError) as exc:
@@ -878,13 +1291,60 @@ class Handler(runtime.Handler):
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             action = parts[4].lower()
+            if action == "recycle":
+                try:
+                    body = runtime._json_body(self)
+                    raw_max = body.get("max_recycles")
+                    result = _recycle_artifact(
+                        parts[3],
+                        reason=str(
+                            body.get("reason")
+                            or "owner-requested bounded recycle pass"
+                        ),
+                        max_recycles=(
+                            int(raw_max)
+                            if raw_max is not None
+                            else None
+                        ),
+                    )
+                    self._send(HTTPStatus.OK, result)
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send(
+                        HTTPStatus.CONFLICT,
+                        {
+                            "ok": False,
+                            "error": "artifact_recycle_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                except Exception as exc:
+                    self._send(
+                        HTTPStatus.UNPROCESSABLE_ENTITY,
+                        {
+                            "ok": False,
+                            "error": "artifact_recycle_failed",
+                            "detail": str(exc),
+                        },
+                    )
+                return
             if action == "reanalyze":
                 try:
                     runtime._json_body(self)
                     artifact = _reanalyze_artifact(parts[3])
                     self._send(
                         HTTPStatus.OK,
-                        {"ok": True, "artifact": artifact},
+                        {
+                            "ok": True,
+                            "artifact": artifact,
+                            "workflow": runtime.STORE.workflow_for_artifact(
+                                parts[3]
+                            ),
+                        },
                     )
                 except KeyError:
                     self._send(
@@ -973,15 +1433,21 @@ def main() -> None:
     runtime.signal.signal(runtime.signal.SIGTERM, runtime._stop)
     runtime.signal.signal(runtime.signal.SIGINT, runtime._stop)
 
-    scanner = runtime.ScannerThread()
-    scanner.start()
+    scanner = runtime.ScannerThread() if runtime.AUTO_SCAN else None
+    if scanner is not None:
+        scanner.start()
+
+    projection_outbox = runtime.ProjectionOutboxThread()
+    projection_outbox.start()
 
     server = runtime.ThreadingHTTPServer((runtime.HOST, runtime.PORT), Handler)
     server.daemon_threads = True
     server.timeout = 1
     print(
         f"MSC Ingest Node 0.4 listening on http://{runtime.HOST}:{runtime.PORT} "
-        f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} upload=enabled review=enabled delivery=enabled",
+        f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} "
+        f"auto_scan={runtime.AUTO_SCAN} projection_outbox=enabled "
+        f"upload=enabled review=enabled delivery=enabled",
         flush=True,
     )
     try:
@@ -990,7 +1456,9 @@ def main() -> None:
     finally:
         server.server_close()
         runtime.STOP.set()
-        scanner.join(timeout=2)
+        if scanner is not None:
+            scanner.join(timeout=2)
+        projection_outbox.join(timeout=2)
 
 
 if __name__ == "__main__":

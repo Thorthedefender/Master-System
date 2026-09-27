@@ -45,27 +45,38 @@ def _learning_source_state(
     if not learning_db.is_file():
         return None
     sources: dict[str, str] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
     with sqlite3.connect(learning_db) as con:
         con.row_factory = sqlite3.Row
         try:
-            rows = con.execute(
-                """
-                SELECT source_ref,status,metadata_json
-                FROM sources
-                WHERE source_kind='ingest_artifact'
-                """
-            ).fetchall()
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = con.execute(
+                    f"""
+                    SELECT source_ref,status,metadata_json
+                    FROM sources
+                    WHERE source_kind='ingest_artifact'
+                      AND source_ref IN ({placeholders})
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    source_ref = str(row["source_ref"] or "")
+                    metadata = _load_json(row["metadata_json"])
+                    if str(metadata.get("job_id") or "") != job_id:
+                        continue
+                    sources[source_ref] = str(row["status"] or "")
         except sqlite3.Error:
             return None
-    for row in rows:
-        source_ref = str(row["source_ref"] or "")
-        if source_ref not in artifact_ids:
-            continue
-        metadata = _load_json(row["metadata_json"])
-        if str(metadata.get("job_id") or "") != job_id:
-            continue
-        sources[source_ref] = str(row["status"] or "")
-    active = {source_ref for source_ref, status in sources.items() if status == "registered"}
+    active = {
+        source_ref
+        for source_ref, status in sources.items()
+        if status == "registered"
+    }
     return {
         "total": len(sources),
         "active": len(active),
@@ -80,24 +91,33 @@ def _memory_state(
 ) -> dict[str, Any] | None:
     if not memory_db.is_file():
         return None
+    matched: dict[str, str] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
     with sqlite3.connect(memory_db) as con:
         con.row_factory = sqlite3.Row
         try:
-            rows = con.execute(
-                """
-                SELECT source_ref,status
-                FROM memories
-                WHERE source_kind='ingest_artifact'
-                  AND kind='provenance'
-                """
-            ).fetchall()
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = con.execute(
+                    f"""
+                    SELECT source_ref,status
+                    FROM memories
+                    WHERE source_kind='ingest_artifact'
+                      AND kind='provenance'
+                      AND source_ref IN ({placeholders})
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    matched[str(row["source_ref"] or "")] = str(
+                        row["status"] or ""
+                    )
         except sqlite3.Error:
             return None
-    matched = {
-        str(row["source_ref"] or ""): str(row["status"] or "")
-        for row in rows
-        if str(row["source_ref"] or "") in artifact_ids
-    }
     active = {
         source_ref
         for source_ref, status in matched.items()
@@ -123,46 +143,173 @@ def _projection_state(
             "core_complete_ids": set(),
             "by_artifact": {},
         }
-    placeholders = ",".join("?" for _ in artifact_ids)
-    params = tuple(sorted(artifact_ids))
+
+    evidence_ids: set[str] = set()
+    by_artifact: dict[str, dict[str, str]] = {
+        artifact_id: {} for artifact_id in artifact_ids
+    }
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
     with sqlite3.connect(projection_db) as con:
         con.row_factory = sqlite3.Row
         try:
-            evidence_rows = con.execute(
-                f"""
-                SELECT artifact_id
-                FROM ingest_evidence
-                WHERE artifact_id IN ({placeholders})
-                """,
-                params,
-            ).fetchall()
-            projection_rows = con.execute(
-                f"""
-                SELECT artifact_id,destination,status
-                FROM ingest_projections
-                WHERE artifact_id IN ({placeholders})
-                """,
-                params,
-            ).fetchall()
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                placeholders = ",".join("?" for _ in chunk)
+                params = tuple(chunk)
+                evidence_rows = con.execute(
+                    f"""
+                    SELECT artifact_id
+                    FROM ingest_evidence
+                    WHERE artifact_id IN ({placeholders})
+                    """,
+                    params,
+                ).fetchall()
+                projection_rows = con.execute(
+                    f"""
+                    SELECT artifact_id,destination,status
+                    FROM ingest_projections
+                    WHERE artifact_id IN ({placeholders})
+                    """,
+                    params,
+                ).fetchall()
+                evidence_ids.update(
+                    str(row["artifact_id"]) for row in evidence_rows
+                )
+                for row in projection_rows:
+                    artifact_id = str(row["artifact_id"])
+                    by_artifact.setdefault(artifact_id, {})[
+                        str(row["destination"])
+                    ] = str(row["status"])
         except sqlite3.Error:
             return None
-
-    evidence_ids = {str(row["artifact_id"]) for row in evidence_rows}
-    by_artifact: dict[str, dict[str, str]] = {artifact_id: {} for artifact_id in artifact_ids}
-    for row in projection_rows:
-        artifact_id = str(row["artifact_id"])
-        by_artifact.setdefault(artifact_id, {})[str(row["destination"])] = str(row["status"])
 
     core_complete_ids = {
         artifact_id
         for artifact_id, destinations in by_artifact.items()
         if artifact_id in evidence_ids
-        and all(destinations.get(destination) == expected for destination, expected in CORE_PROJECTIONS.items())
+        and all(
+            destinations.get(destination) == expected
+            for destination, expected in CORE_PROJECTIONS.items()
+        )
     }
     return {
         "evidence_ids": evidence_ids,
         "core_complete_ids": core_complete_ids,
         "by_artifact": by_artifact,
+    }
+
+
+def _workflow_state(
+    con: sqlite3.Connection,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not _table_exists(con, "artifact_workflow"):
+        return None
+    if not artifact_ids:
+        return {
+            "by_artifact": {},
+            "completed_ids": set(),
+            "unfinished_ids": set(),
+            "dead_letter_ids": set(),
+        }
+
+    by_artifact: dict[str, dict[str, Any]] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
+    for start in range(0, len(sorted_ids), chunk_size):
+        chunk = sorted_ids[start:start + chunk_size]
+        placeholders = ",".join("?" for _ in chunk)
+        rows = con.execute(
+            f"""
+            SELECT artifact_id,stage,work_state,pass_no,recycle_count,max_recycles
+            FROM artifact_workflow
+            WHERE artifact_id IN ({placeholders})
+            """,
+            tuple(chunk),
+        ).fetchall()
+        for row in rows:
+            by_artifact[str(row["artifact_id"])] = {
+                "stage": str(row["stage"] or ""),
+                "work_state": str(row["work_state"] or ""),
+                "pass_no": int(row["pass_no"] or 1),
+                "recycle_count": int(row["recycle_count"] or 0),
+                "max_recycles": int(row["max_recycles"] or 0),
+            }
+
+    completed_ids = {
+        artifact_id
+        for artifact_id, item in by_artifact.items()
+        if item["work_state"] == "completed"
+    }
+    dead_letter_ids = {
+        artifact_id
+        for artifact_id, item in by_artifact.items()
+        if item["work_state"] == "dead_letter"
+    }
+    return {
+        "by_artifact": by_artifact,
+        "completed_ids": completed_ids,
+        "unfinished_ids": set(artifact_ids) - completed_ids,
+        "dead_letter_ids": dead_letter_ids,
+    }
+
+
+def _native_candidate_review_state(
+    master_root: Path,
+    artifact_ids: set[str],
+) -> dict[str, Any]:
+    domains = {
+        "financial": master_root / "financial-node.sqlite3",
+        "medical": master_root / "medical-node.sqlite3",
+        "calendar": master_root / "calendar-node.sqlite3",
+        "relational": master_root / "relational-calibration.sqlite3",
+    }
+    pending_by_domain: dict[str, int] = {}
+    pending_ids_by_domain: dict[str, set[str]] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
+
+    for domain, db_path in domains.items():
+        pending_ids: set[str] = set()
+        if db_path.is_file() and sorted_ids:
+            with sqlite3.connect(db_path) as con:
+                con.row_factory = sqlite3.Row
+                if _table_exists(con, "ingest_artifact_candidates"):
+                    columns = {
+                        str(row["name"])
+                        for row in con.execute(
+                            "PRAGMA table_info(ingest_artifact_candidates)"
+                        ).fetchall()
+                    }
+                    source_clause = (
+                        " AND source_state='active'"
+                        if "source_state" in columns
+                        else ""
+                    )
+                    for start in range(0, len(sorted_ids), chunk_size):
+                        chunk = sorted_ids[start:start + chunk_size]
+                        placeholders = ",".join("?" for _ in chunk)
+                        rows = con.execute(
+                            f"""
+                            SELECT artifact_id
+                            FROM ingest_artifact_candidates
+                            WHERE artifact_id IN ({placeholders})
+                              AND status='pending'
+                              {source_clause}
+                            """,
+                            tuple(chunk),
+                        ).fetchall()
+                        pending_ids.update(
+                            str(row["artifact_id"]) for row in rows
+                        )
+        pending_ids_by_domain[domain] = pending_ids
+        pending_by_domain[domain] = len(pending_ids)
+
+    return {
+        "pending": sum(pending_by_domain.values()),
+        "pending_by_domain": pending_by_domain,
+        "pending_ids_by_domain": pending_ids_by_domain,
     }
 
 
@@ -232,11 +379,13 @@ def inspect_latest_project(
     require_learning: bool = True,
     require_receipts: bool = False,
     require_external: bool = False,
+    allow_auto_stage: bool = False,
 ) -> dict[str, Any]:
     ingest_db = data_root / "ingest" / "data" / "ingest.sqlite3"
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
     memory_db = data_root / "master" / "memory-fabric.sqlite3"
-    projection_db = data_root / "master" / "ingest-projections.sqlite3"
+    master_root = data_root / "master"
+    projection_db = master_root / "ingest-projections.sqlite3"
     sandbox_db = data_root / "receipt-sandbox" / "receipts.sqlite3"
 
     failures: list[str] = []
@@ -303,20 +452,51 @@ def inspect_latest_project(
         superseded = sum(
             1 for item in artifact_rows if item["status"] == "SUPERSEDED"
         )
+        rejected = sum(
+            1 for item in artifact_rows if item["status"] == "REJECTED"
+        )
+        auto_stage = sum(
+            1
+            for item in artifact_rows
+            if item["status"] == "STAGED"
+            and item["disposition"] == "AUTO_STAGE"
+        )
+        workflow = _workflow_state(con, artifact_ids)
         external = _external_state(con, job_id)
 
     learning = _learning_source_state(learning_db, job_id, artifact_ids)
     memory = _memory_state(memory_db, artifact_ids)
     native = _projection_state(projection_db, artifact_ids)
+    native_review = _native_candidate_review_state(
+        master_root,
+        artifact_ids,
+    )
     receipt_count = _receipt_count(sandbox_db, job_id)
 
-    if job.get("status") != "APPROVED":
-        failures.append(f"job status is {job.get('status')!r}, expected 'APPROVED'")
-    if job.get("disposition") != "APPROVED_FOR_DOWNSTREAM_IMPORT":
-        failures.append(
-            "job disposition is "
-            f"{job.get('disposition')!r}, expected 'APPROVED_FOR_DOWNSTREAM_IMPORT'"
-        )
+    if allow_auto_stage:
+        if job.get("status") not in {"APPROVED", "STAGED"}:
+            failures.append(
+                f"job status is {job.get('status')!r}, expected APPROVED or STAGED"
+            )
+        if (
+            job.get("status") == "STAGED"
+            and job.get("disposition") != "AUTO_STAGE"
+        ):
+            failures.append(
+                "operational auto-stage acceptance requires STAGED jobs to have "
+                f"AUTO_STAGE disposition, got {job.get('disposition')!r}"
+            )
+    else:
+        if job.get("status") != "APPROVED":
+            failures.append(
+                f"job status is {job.get('status')!r}, expected 'APPROVED'"
+            )
+        if job.get("disposition") != "APPROVED_FOR_DOWNSTREAM_IMPORT":
+            failures.append(
+                "job disposition is "
+                f"{job.get('disposition')!r}, expected "
+                "'APPROVED_FOR_DOWNSTREAM_IMPORT'"
+            )
     if artifact_count <= 0:
         failures.append("job has no artifacts")
     if review_required:
@@ -327,10 +507,46 @@ def inspect_latest_project(
         failures.append(
             f"{superseded} artifact(s) inside the clean winning job are superseded"
         )
-    if approved != artifact_count:
+    if rejected:
+        failures.append(
+            f"{rejected} artifact(s) inside the clean winning job are rejected"
+        )
+    if allow_auto_stage:
+        if approved + auto_stage != artifact_count:
+            failures.append(
+                "approved + deterministic AUTO_STAGE artifact count "
+                f"{approved + auto_stage} does not match total {artifact_count}"
+            )
+    elif approved != artifact_count:
         failures.append(
             f"approved artifact count {approved} does not match total {artifact_count}"
         )
+
+    workflow_completed_ids: set[str] = set()
+    workflow_dead_letter_ids: set[str] = set()
+    if workflow is None:
+        failures.append(
+            "ingest artifact workflow table is missing; queue-drain state cannot be verified"
+        )
+    else:
+        workflow_completed_ids = workflow["completed_ids"]
+        workflow_dead_letter_ids = workflow["dead_letter_ids"]
+        missing_workflow = sorted(
+            artifact_ids - set(workflow["by_artifact"])
+        )
+        if missing_workflow:
+            failures.append(
+                f"{len(missing_workflow)} artifact(s) are missing workflow state"
+            )
+        unfinished = sorted(workflow["unfinished_ids"])
+        if unfinished:
+            failures.append(
+                f"{len(unfinished)} artifact(s) remain in the active ingest workflow"
+            )
+        if workflow_dead_letter_ids:
+            failures.append(
+                f"{len(workflow_dead_letter_ids)} artifact(s) are dead-lettered"
+            )
 
     native_complete_ids: set[str] = set()
     native_evidence_ids: set[str] = set()
@@ -385,6 +601,10 @@ def inspect_latest_project(
         failures.append(
             f"{external['delivered_without_receipt']} delivered external handoff(s) have no receipt id"
         )
+    if native_review["pending"]:
+        attention.append(
+            f"{native_review['pending']} native domain candidate(s) still require owner review"
+        )
     if external["unconfigured"]:
         attention.append(
             f"{external['unconfigured']} optional external handoff(s) are not configured"
@@ -428,11 +648,21 @@ def inspect_latest_project(
         "counts": {
             "artifacts": artifact_count,
             "approved": approved,
+            "auto_stage": auto_stage,
             "review_required": review_required,
             "quarantine": quarantine,
+            "rejected": rejected,
             "superseded": superseded,
+            "workflow_completed": len(workflow_completed_ids),
+            "workflow_dead_letter": len(workflow_dead_letter_ids),
             "native_evidence": len(native_evidence_ids),
             "native_core_complete": len(native_complete_ids),
+            "native_domain_candidates_pending": int(
+                native_review["pending"]
+            ),
+            "native_domain_candidates_pending_by_domain": dict(
+                native_review["pending_by_domain"]
+            ),
             "learning_sources": learning_total,
             "learning_active_sources": learning_active,
             "memory_provenance": memory_total,
@@ -450,11 +680,28 @@ def inspect_latest_project(
             "required_by_this_check": bool(require_external),
             "receipt_sandbox_required": bool(require_receipts),
         },
+        "workflow_policy": {
+            "allow_auto_stage": bool(allow_auto_stage),
+            "active_queue_must_drain": True,
+            "dead_letter_allowed": False,
+        },
         "success_definition": (
-            "Every artifact in the latest clean project job is approved and has "
-            "actual native Evidence, registered Learning provenance, and active "
-            "provenance Memory. Optional external adapters do not gate native "
-            "completion; any external delivery that does occur must be receipt-driven."
+            (
+                "Every artifact in the latest project job is either explicitly "
+                "approved or safely AUTO_STAGE, has completed its ingest workflow, "
+                "and has actual native Evidence, registered Learning provenance, "
+                "and active provenance Memory."
+            )
+            if allow_auto_stage
+            else (
+                "Every artifact in the latest clean project job is approved, has "
+                "completed its ingest workflow, and has actual native Evidence, "
+                "registered Learning provenance, and active provenance Memory."
+            )
+        )
+        + (
+            " Optional external adapters do not gate native completion; any "
+            "external delivery that does occur must be receipt-driven."
         ),
         "attention": attention,
         "failures": failures,
@@ -466,6 +713,14 @@ def main() -> int:
     parser.add_argument("--data-root", default="/msc-data")
     parser.add_argument("--project", default="Learning Thor")
     parser.add_argument("--no-learning", action="store_true")
+    parser.add_argument(
+        "--allow-auto-stage",
+        action="store_true",
+        help=(
+            "Accept deterministic STAGED/AUTO_STAGE artifacts when their workflow "
+            "is verified complete; strict all-approved behavior remains the default."
+        ),
+    )
     parser.add_argument(
         "--require-external",
         action="store_true",
@@ -489,6 +744,7 @@ def main() -> int:
         require_learning=not args.no_learning,
         require_receipts=bool(args.require_receipts and not args.no_receipts),
         require_external=bool(args.require_external),
+        allow_auto_stage=bool(args.allow_auto_stage),
     )
     print(json.dumps(result, indent=2, sort_keys=True))
     return 0 if result["ok"] else 1

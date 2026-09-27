@@ -14,7 +14,7 @@ while [[ $# -gt 0 ]]; do
       PROJECT="${2:-}"
       shift 2
       ;;
-    --require-external|--require-receipts|--no-learning|--no-receipts)
+    --require-external|--require-receipts|--no-learning|--no-receipts|--allow-auto-stage)
       EXTRA_ARGS+=("$1")
       shift
       ;;
@@ -24,9 +24,12 @@ Usage:
   ./ingest-acceptance.sh
   ./ingest-acceptance.sh "Learning Thor"
   ./ingest-acceptance.sh --project "Learning Thor" [--require-external] [--require-receipts]
+  ./ingest-acceptance.sh --project "Generic Import" --allow-auto-stage
 
-Native Evidence + Learning + provenance Memory are always the primary acceptance gate.
-External adapters are optional unless --require-external is supplied.
+Native Evidence + Learning + provenance Memory + drained ingest workflow are the
+primary acceptance gate. Strict all-approved behavior is the default.
+--allow-auto-stage accepts deterministic AUTO_STAGE artifacts only after their
+workflow is verified complete. External adapters are optional unless explicitly required.
 EOF
       exit 0
       ;;

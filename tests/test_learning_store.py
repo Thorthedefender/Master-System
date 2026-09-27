@@ -204,6 +204,64 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertEqual(summary["training_candidates"], 1)
         self.assertEqual(summary["training_blocked"], 1)
 
+    def test_training_pending_inventory_keeps_approved_observations_reviewable(self):
+        source = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-training-inventory",
+            modality="text",
+            content_sha256="f" * 64,
+            metadata={"relative_path": "training.txt"},
+        )
+        candidate = self.store.add_observation(
+            source_id=source["source_id"],
+            feature_type="training.example",
+            value={"example": True},
+            confidence=0.95,
+            derivation_type="extracted",
+            extractor="test",
+            review_state="pending",
+        )
+        self.store.register_training_candidate(
+            candidate["observation_id"],
+            reason="eligible test example",
+            metadata={"training_execution_performed": False},
+        )
+        self.store.review_observation(
+            candidate["observation_id"],
+            "approved",
+            "owner-admin",
+        )
+
+        inventory = self.store.observation_inventory(
+            review_state="approved",
+            training_status="pending",
+            limit=10,
+            offset=0,
+        )
+        self.assertEqual(inventory["total"], 1)
+        self.assertEqual(len(inventory["observations"]), 1)
+        item = inventory["observations"][0]
+        self.assertEqual(
+            item["observation_id"],
+            candidate["observation_id"],
+        )
+        self.assertEqual(item["review_state"], "approved")
+        self.assertEqual(item["training_status"], "pending")
+
+        self.store.review_training_candidate(
+            candidate["observation_id"],
+            "approved",
+            "owner-admin",
+        )
+        after = self.store.observation_inventory(
+            review_state="approved",
+            training_status="pending",
+            limit=10,
+            offset=0,
+        )
+        self.assertEqual(after["total"], 0)
+        self.assertEqual(after["observations"], [])
+
     def test_observation_inventory_supports_stable_paging(self):
         source = self.store.register_source(
             source_kind="ingest_artifact",

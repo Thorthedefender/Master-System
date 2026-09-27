@@ -129,6 +129,215 @@ class IngestReanalysisApiTests(unittest.TestCase):
             self.assertIn("MSC_REANALYSIS_API_PASS", result.stdout)
 
 
+    def test_recycle_api_runs_real_pass_then_stops_on_unchanged_delta(self):
+        with tempfile.TemporaryDirectory(prefix="msc-recycle-api-") as td:
+            root = Path(td)
+            (root / "drop").mkdir()
+            (root / "data").mkdir()
+            env = os.environ.copy()
+            env.update({
+                "PYTHONPATH": str(INGEST_DIR),
+                "MSC_INGEST_DROP_DIR": str(root / "drop"),
+                "MSC_INGEST_DATA_DIR": str(root / "data"),
+                "MSC_INGEST_SETTLE_SECONDS": "0",
+                "MSC_INGEST_SCAN_SECONDS": "999",
+            })
+            script = textwrap.dedent(r"""
+                import json
+                import threading
+                import urllib.error
+                import urllib.request
+
+                import msc_ingest_node as runtime
+                import msc_ingest_api as api
+
+                source = runtime.DROP_DIR / "knowledge-note.md"
+                source.write_text(
+                    "# Knowledge note\n"
+                    "A deterministic fact used to exercise recycle.\n",
+                    encoding="utf-8",
+                )
+                result = runtime.process_source(source, assume_settled=True)
+                job = runtime.STORE.get_job(
+                    result["job"]["id"],
+                    include_artifacts=True,
+                )
+                artifact = job["artifacts"][0]
+                runtime.STORE.transition_artifact_workflow(
+                    artifact["id"],
+                    stage="verified",
+                    work_state="completed",
+                )
+
+                server = runtime.ThreadingHTTPServer(
+                    ("127.0.0.1", 0),
+                    api.Handler,
+                )
+                thread = threading.Thread(
+                    target=server.serve_forever,
+                    daemon=True,
+                )
+                thread.start()
+                base = f"http://127.0.0.1:{server.server_address[1]}"
+
+                def request(method, path, payload=None):
+                    data = (
+                        None
+                        if payload is None
+                        else json.dumps(payload).encode()
+                    )
+                    req = urllib.request.Request(
+                        base + path,
+                        data=data,
+                        headers={
+                            "Content-Type": "application/json"
+                        } if data is not None else {},
+                        method=method,
+                    )
+                    try:
+                        with urllib.request.urlopen(
+                            req, timeout=3
+                        ) as response:
+                            return response.status, json.load(response)
+                    except urllib.error.HTTPError as exc:
+                        return (
+                            exc.code,
+                            json.loads(exc.read().decode() or "{}"),
+                        )
+
+                try:
+                    status, first = request(
+                        "POST",
+                        f"/api/ingest/artifacts/{artifact['id']}/recycle",
+                        {"reason": "exercise bounded recycle"},
+                    )
+                    assert status == 200, (status, first)
+                    assert first["workflow"]["recycle_count"] == 1, first
+                    assert first["workflow"]["pass_no"] == 2, first
+                    assert first["reanalyzed"] is True, first
+
+                    status, verified = request(
+                        "POST",
+                        f"/api/ingest/artifacts/{artifact['id']}/workflow",
+                        {
+                            "stage": "verified",
+                            "work_state": "completed",
+                            "reason": "test native verification",
+                        },
+                    )
+                    assert status == 200, (status, verified)
+
+                    status, second = request(
+                        "POST",
+                        f"/api/ingest/artifacts/{artifact['id']}/recycle",
+                        {"reason": "unchanged repeat"},
+                    )
+                    assert status == 200, (status, second)
+                    assert second["reanalyzed"] is False, second
+                    assert (
+                        second["workflow"]["recycle_started"] is False
+                    ), second
+                    assert (
+                        second["workflow"]["recycle_reason"]
+                        == "no_new_delta"
+                    ), second
+                    assert second["workflow"]["recycle_count"] == 1, second
+                    print("MSC_RECYCLE_API_PASS")
+                finally:
+                    server.shutdown()
+                    server.server_close()
+                    thread.join(timeout=3)
+            """)
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(INGEST_DIR),
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                result.stdout + result.stderr,
+            )
+            self.assertIn("MSC_RECYCLE_API_PASS", result.stdout)
+
+    def test_recycle_publishes_projection_only_after_final_recycle_state(self):
+        with tempfile.TemporaryDirectory(prefix="msc-recycle-order-") as td:
+            root = Path(td)
+            (root / "drop").mkdir()
+            (root / "data").mkdir()
+            env = os.environ.copy()
+            env.update({
+                "PYTHONPATH": str(INGEST_DIR),
+                "MSC_INGEST_DROP_DIR": str(root / "drop"),
+                "MSC_INGEST_DATA_DIR": str(root / "data"),
+                "MSC_INGEST_STAGE_DIR": str(root / "data" / "staged"),
+                "MSC_INGEST_SOURCE_ARCHIVE_DIR": str(root / "data" / "source-archive"),
+            })
+            script = textwrap.dedent("""
+                from pathlib import Path
+                import msc_ingest_api as api
+
+                runtime = api.runtime
+                runtime.DROP_DIR.mkdir(parents=True, exist_ok=True)
+                runtime.STAGE_DIR.mkdir(parents=True, exist_ok=True)
+                runtime.SOURCE_ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+
+                source = runtime.DROP_DIR / "recycle-order.md"
+                source.write_text("# Recycle order\\nStable content.\\n", encoding="utf-8")
+                result = runtime.process_source(source, assume_settled=True)
+                job = runtime.STORE.get_job(result["job"]["id"], include_artifacts=True)
+                artifact = job["artifacts"][0]
+                runtime.STORE.transition_artifact_workflow(
+                    artifact["id"],
+                    stage="verified",
+                    work_state="completed",
+                )
+
+                original_queue = runtime.STORE.queue_projection_job
+                observed = {}
+
+                def immediate_master(job_id, **kwargs):
+                    observed["before_queue"] = runtime.STORE.workflow_for_artifact(
+                        artifact["id"]
+                    )["stage"]
+                    queued = original_queue(job_id, **kwargs)
+                    runtime.STORE.transition_artifact_workflow(
+                        artifact["id"],
+                        stage="verified",
+                        work_state="completed",
+                    )
+                    return queued
+
+                runtime.STORE.queue_projection_job = immediate_master
+                try:
+                    recycled = api._recycle_artifact(
+                        artifact["id"],
+                        reason="exercise projection ordering",
+                    )
+                finally:
+                    runtime.STORE.queue_projection_job = original_queue
+
+                final = runtime.STORE.workflow_for_artifact(artifact["id"])
+                assert observed["before_queue"] == "recycle_pending", observed
+                assert recycled["reanalyzed"] is True, recycled
+                assert final["work_state"] == "completed", final
+                assert final["stage"] == "verified", final
+                print("MSC_RECYCLE_ORDER_PASS")
+            """)
+            result = subprocess.run(
+                [sys.executable, "-c", script],
+                cwd=str(INGEST_DIR),
+                env=env,
+                text=True,
+                capture_output=True,
+                timeout=30,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("MSC_RECYCLE_ORDER_PASS", result.stdout)
+
     def test_unbounded_batch_reanalysis_pages_past_500_jobs(self):
         with tempfile.TemporaryDirectory(prefix="msc-reanalyze-pages-") as td:
             root = Path(td)

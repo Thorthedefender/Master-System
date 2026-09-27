@@ -112,6 +112,226 @@ class IngestReviewTests(unittest.TestCase):
             review_events = [e for e in events if e["event_type"] == "ARTIFACT_REVIEW_DECISION"]
             self.assertEqual(len(review_events), 2)
 
+    def test_legacy_people_prefixed_route_preserves_person_scope_and_nested_domain(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            _store, review = self._build_store(Path(td))
+            rerouted = review.decide(
+                "art_calibration",
+                action="reroute",
+                route="people/bob/growth/archive/import.json",
+                person_ref="bob",
+                actor="owner",
+                note="legacy person-scoped route",
+            )
+            self.assertEqual(rerouted["effective_person_ref"], "bob")
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(artifact["effective_domain"], "growth")
+            self.assertEqual(artifact["effective_person_ref"], "bob")
+
+            approved = review.decide(
+                "art_calibration",
+                action="approve",
+                actor="owner",
+            )
+            self.assertEqual(approved["effective_person_ref"], "bob")
+            envelope = review.promotion_for_artifact("art_calibration")
+            self.assertEqual(envelope["artifact"]["domain"], "growth")
+            self.assertEqual(
+                envelope["approval"]["effective_person_ref"],
+                "bob",
+            )
+
+    def test_guided_destination_can_correct_approved_artifact_and_preserve_classifier_output(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            store, review = self._build_store(Path(td))
+            review.decide(
+                "art_calibration",
+                action="approve",
+                actor="owner",
+                note="initial approval",
+            )
+            store.transition_artifact_workflow(
+                "art_calibration",
+                stage="verified",
+                work_state="completed",
+                delta_hash="projection-before-correction",
+            )
+
+            corrected = review.decide_destination(
+                "art_calibration",
+                destination="medical",
+                person_ref="",
+                actor="owner",
+                note="this belongs in Medical review",
+            )
+            self.assertEqual(corrected["status"], "STAGED")
+            self.assertEqual(corrected["disposition"], "REVIEW_REQUIRED")
+            self.assertEqual(
+                corrected["effective_route"],
+                "medical/candidates/unassigned",
+            )
+            self.assertIsNone(corrected["effective_person_ref"])
+
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(artifact["classification_domain"], "calibration")
+            self.assertEqual(
+                artifact["classification_artifact_type"],
+                "calibration_candidate",
+            )
+            self.assertEqual(artifact["effective_domain"], "medical")
+            self.assertEqual(
+                artifact["effective_artifact_type"],
+                "medical_candidate",
+            )
+            self.assertIsNone(artifact["effective_person_ref"])
+            workflow = store.workflow_for_artifact("art_calibration")
+            self.assertEqual(workflow["work_state"], "review")
+            self.assertEqual(workflow["stage"], "owner_review")
+
+            approval = review.decide(
+                "art_calibration",
+                action="approve",
+                actor="owner",
+                note="corrected destination approved",
+            )
+            self.assertEqual(
+                approval["effective_route"],
+                "medical/candidates/unassigned",
+            )
+            self.assertIsNone(approval["effective_person_ref"])
+
+            enriched = review.enrich_job(
+                store.get_job("ing_review_test", include_artifacts=True)
+            )
+            enriched_artifact = enriched["artifacts"][0]
+            self.assertEqual(enriched_artifact["effective_domain"], "medical")
+            self.assertEqual(
+                enriched_artifact["effective_artifact_type"],
+                "medical_candidate",
+            )
+
+            envelope = review.promotion_for_artifact("art_calibration")
+            self.assertIsNotNone(envelope)
+            self.assertEqual(envelope["artifact"]["domain"], "medical")
+            self.assertEqual(
+                envelope["artifact"]["artifact_type"],
+                "medical_candidate",
+            )
+            self.assertEqual(
+                envelope["artifact"]["classification_domain"],
+                "calibration",
+            )
+            self.assertIsNone(
+                envelope["approval"]["effective_person_ref"]
+            )
+
+    def test_non_person_destination_clears_classifier_person_context(self):
+        for destination, expected_route in (
+            ("calibration", "calibration/candidates"),
+            ("archive", "archive/project"),
+        ):
+            with self.subTest(destination=destination):
+                with tempfile.TemporaryDirectory(
+                    prefix="msc-ingest-review-"
+                ) as td:
+                    store, review = self._build_store(Path(td))
+                    corrected = review.decide_destination(
+                        "art_calibration",
+                        destination=destination,
+                        actor="owner",
+                        note="not person scoped",
+                    )
+                    self.assertEqual(
+                        corrected["effective_route"],
+                        expected_route,
+                    )
+                    self.assertIsNone(
+                        corrected["effective_person_ref"]
+                    )
+
+                    artifact = review.get_artifact(
+                        "art_calibration"
+                    )
+                    self.assertEqual(
+                        artifact["classification_person_ref"],
+                        "bob",
+                    )
+                    self.assertIsNone(
+                        artifact["effective_person_ref"]
+                    )
+
+                    approved = review.decide(
+                        "art_calibration",
+                        action="approve",
+                        actor="owner",
+                    )
+                    self.assertIsNone(
+                        approved["effective_person_ref"]
+                    )
+                    envelope = review.promotion_for_artifact(
+                        "art_calibration"
+                    )
+                    self.assertIsNone(
+                        envelope["approval"][
+                            "effective_person_ref"
+                        ]
+                    )
+
+    def test_ready_queue_pagination_ignores_legacy_approved_rows_without_approval_decision(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            store, review = self._build_store(Path(td))
+
+            # The legacy artifact approve route can mark a row APPROVED without
+            # creating an immutable review decision. Such a row is not actually
+            # promotable and must not consume a LIMIT/OFFSET slot.
+            store.update_artifact_status(
+                "art_calibration",
+                status="APPROVED",
+                disposition="APPROVED_FOR_DOWNSTREAM_IMPORT",
+                note="legacy approve path without decision",
+            )
+
+            store.add_artifact(
+                {
+                    "id": "art_ready",
+                    "job_id": "ing_review_test",
+                    "relative_path": "knowledge/ready.json",
+                    "sha256": "c" * 64,
+                    "size_bytes": 64,
+                    "media_type": "application/json",
+                    "artifact_type": "knowledge_artifact",
+                    "domain": "knowledge",
+                    "person_ref": None,
+                    "confidence": 0.9,
+                    "proposed_route": "knowledge/project/ready",
+                    "disposition": "REVIEW_REQUIRED",
+                    "status": "STAGED",
+                    "staged_path": "/data/staged/ing_review_test/routes/knowledge/ready.json",
+                    "reason": "owner review",
+                    "metadata": {},
+                }
+            )
+            review.decide("art_ready", action="approve", actor="owner")
+
+            ready = review.ready_for_promotion(limit=1, offset=0)
+            self.assertEqual(len(ready), 1)
+            self.assertEqual(ready[0]["artifact_id"], "art_ready")
+
+    def test_direct_promotion_lookup_does_not_depend_on_ready_queue_scan(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            _store, review = self._build_store(Path(td))
+            review.decide("art_calibration", action="approve", actor="owner")
+
+            original = review.ready_for_promotion
+            review.ready_for_promotion = lambda **_kwargs: (_ for _ in ()).throw(
+                AssertionError("direct lookup must not scan the capped ready queue")
+            )
+            try:
+                envelope = review.promotion_for_artifact("art_calibration")
+            finally:
+                review.ready_for_promotion = original
+            self.assertEqual(envelope["artifact_id"], "art_calibration")
+
     def test_people_relationships_can_change_after_approval_and_feed_promotion(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
             store, review = self._build_store(Path(td))

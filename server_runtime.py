@@ -8,6 +8,7 @@ host-local token but never opens the Connector database directly.
 """
 from __future__ import annotations
 
+import hmac
 import html
 import json
 import os
@@ -30,6 +31,7 @@ from services.migrations.msc_source_discovery import MigrationSourceDiscovery, r
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
+from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
@@ -255,6 +257,37 @@ def _json_get(url: str, timeout: float = 4.0) -> tuple[int, dict]:
         except Exception:
             payload = {"ok": False, "error": "http_error", "status": exc.code}
         return int(exc.code), payload
+    except Exception as exc:
+        return 0, {"ok": False, "error": "unavailable", "detail": str(exc)}
+
+
+def _json_post(
+    url: str,
+    payload: dict,
+    timeout: float = 4.0,
+) -> tuple[int, dict]:
+    data = json.dumps(payload, sort_keys=True, default=str).encode("utf-8")
+    request = urllib.request.Request(
+        url,
+        data=data,
+        method="POST",
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "User-Agent": "MSC-Master/ingest-workflow",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return int(response.status), json.loads(
+                response.read().decode("utf-8") or "{}"
+            )
+    except urllib.error.HTTPError as exc:
+        try:
+            body = json.loads(exc.read().decode("utf-8") or "{}")
+        except Exception:
+            body = {"ok": False, "error": "http_error", "status": exc.code}
+        return int(exc.code), body
     except Exception as exc:
         return 0, {"ok": False, "error": "unavailable", "detail": str(exc)}
 
@@ -532,7 +565,6 @@ def ingest_acceptance_state() -> dict:
     identity_summary = identity.get("summary") if isinstance(identity.get("summary"), dict) else {}
     systems = SYSTEM_REGISTRY.state(limit=1)
     system_summary = systems.get("summary") if isinstance(systems.get("summary"), dict) else {}
-
     fallback_routing_ids = (
         routing.get("artifact_ids")
         if people_status == 200 and isinstance(routing.get("artifact_ids"), list)
@@ -552,6 +584,37 @@ def ingest_acceptance_state() -> dict:
         max(0, ingest_artifacts - len(routing_ids))
         if routing_ids is not None
         else ingest_artifacts
+    )
+    native_candidate_stores = {
+        "financial": FINANCIAL_STORE,
+        "medical": MEDICAL_STORE,
+        "calendar": CALENDAR_STORE,
+        "relational": RELATIONAL_STORE,
+    }
+    if routing_ids is not None:
+        native_candidate_pending_by_domain = {
+            domain: ingest_candidate_counts_for_artifacts(
+                store.connect,
+                routing_ids,
+            )["pending"]
+            for domain, store in native_candidate_stores.items()
+        }
+        native_candidate_inventory_scoped = True
+    else:
+        native_candidate_pending_by_domain = {
+            domain: int(
+                (
+                    store.state().get("summary")
+                    if isinstance(store.state().get("summary"), dict)
+                    else {}
+                ).get("pending_ingest_candidates")
+                or 0
+            )
+            for domain, store in native_candidate_stores.items()
+        }
+        native_candidate_inventory_scoped = False
+    native_candidate_pending = sum(
+        native_candidate_pending_by_domain.values()
     )
     if routing_ids is not None:
         coverage = INGEST_PROJECTION_STORE.coverage(routing_ids)
@@ -613,6 +676,33 @@ def ingest_acceptance_state() -> dict:
     )
     quarantine = int(queue.get("artifacts_quarantine") or 0)
     failed_jobs = int(queue.get("jobs_failed") or 0)
+    workflow_reporting_available = any(
+        key in queue
+        for key in (
+            "work_active",
+            "work_review",
+            "work_blocked",
+            "work_dead_letter",
+            "work_completed",
+            "work_retired",
+            "work_active_queue",
+        )
+    )
+    workflow_active = int(queue.get("work_active") or 0)
+    workflow_review = int(queue.get("work_review") or 0)
+    workflow_blocked = int(queue.get("work_blocked") or 0)
+    workflow_dead_letter = int(queue.get("work_dead_letter") or 0)
+    workflow_completed = int(queue.get("work_completed") or 0)
+    workflow_retired = int(queue.get("work_retired") or 0)
+    workflow_active_queue = int(
+        queue.get("work_active_queue")
+        or (
+            workflow_active
+            + workflow_review
+            + workflow_blocked
+            + workflow_dead_letter
+        )
+    )
 
     ingest_learning_pending = int(learning_summary.get("ingest_pending") or 0)
     ingest_training_waiting = int(
@@ -650,8 +740,12 @@ def ingest_acceptance_state() -> dict:
     blockers = []
     if not upstream_ok:
         blockers.append("ingest_service_unavailable")
+    if ingest_artifacts and not workflow_reporting_available:
+        blockers.append("ingest_workflow_state_unavailable")
     if routing_inventory_truncated:
         blockers.append("ingest_artifact_inventory_truncated")
+    if inventory_unverified:
+        blockers.append("ingest_artifact_inventory_unverified")
     if failed_jobs:
         blockers.append("failed_ingest_jobs")
     if quarantine:
@@ -662,8 +756,16 @@ def ingest_acceptance_state() -> dict:
         blockers.append("incomplete_native_projection")
     if core_failed:
         blockers.append("failed_core_projection")
+    if workflow_blocked:
+        blockers.append("blocked_ingest_workflow")
+    if workflow_dead_letter:
+        blockers.append("dead_letter_ingest_workflow")
 
     attention = []
+    if workflow_active:
+        attention.append("ingest_workflow_processing")
+    if workflow_review:
+        attention.append("ingest_workflow_review")
     if review_required:
         attention.append("routing_or_classification_review")
     if ingest_learning_pending:
@@ -674,11 +776,15 @@ def ingest_acceptance_state() -> dict:
         attention.append("identity_mentions_unresolved")
     if system_pending:
         attention.append("system_definitions_pending_owner_review")
+    if native_candidate_pending:
+        attention.append("native_domain_candidates_pending_owner_review")
 
     if blockers:
         status = "BLOCKED"
     elif ingest_artifacts == 0:
         status = "EMPTY_READY"
+    elif workflow_active:
+        status = "PROCESSING"
     elif attention:
         status = "OWNER_REVIEW"
     else:
@@ -705,6 +811,7 @@ def ingest_acceptance_state() -> dict:
             "status": "fail"
             if (
                 routing_inventory_truncated
+                or inventory_unverified
                 or missing_native
                 or native_incomplete
                 or core_failed
@@ -721,6 +828,34 @@ def ingest_acceptance_state() -> dict:
                 "inventory_unverified": inventory_unverified,
                 "inventory_truncated": routing_inventory_truncated,
                 "core_projection_failures": core_failed,
+            },
+        },
+        {
+            "name": "workflow_queue",
+            "status": (
+                "fail"
+                if (
+                    not workflow_reporting_available
+                    or workflow_blocked
+                    or workflow_dead_letter
+                )
+                else "attention"
+                if (workflow_active or workflow_review)
+                else "pass"
+            ),
+            "detail": {
+                "active_queue": workflow_active_queue,
+                "processing": workflow_active,
+                "review": workflow_review,
+                "blocked": workflow_blocked,
+                "dead_letter": workflow_dead_letter,
+                "completed": workflow_completed,
+                "retired": workflow_retired,
+                "reporting_available": workflow_reporting_available,
+                "drained": (
+                    workflow_reporting_available
+                    and workflow_active_queue == 0
+                ),
             },
         },
         {
@@ -766,6 +901,24 @@ def ingest_acceptance_state() -> dict:
                 "confirmed": int(system_summary.get("confirmed") or 0),
             },
         },
+        {
+            "name": "native_domain_review",
+            "status": "attention"
+            if native_candidate_pending
+            else "pass",
+            "detail": {
+                "pending_total": native_candidate_pending,
+                **{
+                    domain + "_pending": count
+                    for domain, count
+                    in native_candidate_pending_by_domain.items()
+                },
+                "artifact_inventory_scoped": (
+                    native_candidate_inventory_scoped
+                ),
+                "authoritative_write_performed": False,
+            },
+        },
     ]
 
     return {
@@ -784,11 +937,22 @@ def ingest_acceptance_state() -> dict:
             "review_required": review_required,
             "quarantine": quarantine,
             "failed_jobs": failed_jobs,
+            "workflow_active_queue": workflow_active_queue,
+            "workflow_processing": workflow_active,
+            "workflow_review": workflow_review,
+            "workflow_blocked": workflow_blocked,
+            "workflow_dead_letter": workflow_dead_letter,
+            "workflow_completed": workflow_completed,
+            "workflow_retired": workflow_retired,
             "learning_pending": ingest_learning_pending,
             "training_waiting": ingest_training_waiting,
             "training_pending": ingest_training_pending,
             "identity_mentions_unresolved": unresolved_mentions,
             "system_definitions_pending": system_pending,
+            "native_domain_candidates_pending": native_candidate_pending,
+            "native_domain_candidates_pending_by_domain": (
+                native_candidate_pending_by_domain
+            ),
             "external_handoffs_ready": external_ready,
             "external_handoffs_unconfigured": external_unconfigured,
         },
@@ -800,8 +964,10 @@ def ingest_acceptance_state() -> dict:
         },
         "success_definition": (
             "Every non-retired ingest artifact has completed Evidence, Learning-source, "
-            "and provenance-Memory projection; no core projection silently failed. "
-            "Remaining owner review is explicit and source-linked."
+            "and provenance-Memory projection and has left the active ingest workflow; "
+            "no core projection silently failed or dead-lettered. Remaining owner "
+            "review, including native domain candidates, is explicit, source-linked, "
+            "and reported as review rather than completion."
         ),
     }
 
@@ -1391,6 +1557,20 @@ def _learning_register_job(job: dict) -> int:
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
+        artifact = dict(artifact)
+        if str(artifact.get("effective_domain") or "").strip():
+            artifact["domain"] = str(artifact["effective_domain"]).strip().lower()
+        if str(artifact.get("effective_artifact_type") or "").strip():
+            artifact["artifact_type"] = str(
+                artifact["effective_artifact_type"]
+            ).strip()
+        if str(artifact.get("effective_route") or "").strip():
+            artifact["proposed_route"] = str(artifact["effective_route"]).strip()
+        if "effective_person_ref" in artifact:
+            artifact["person_ref"] = (
+                str(artifact.get("effective_person_ref") or "").strip()
+                or None
+            )
         artifact_id = str(artifact.get("id") or "")
         if not artifact_id:
             continue
@@ -1459,7 +1639,14 @@ def _learning_register_job(job: dict) -> int:
                     "source_project": job.get("source_project"),
                 },
             }
-        classifier_person_ref = str(artifact.get("person_ref") or "").strip()
+        classifier_person_ref = str(
+            (
+                artifact.get("classification_person_ref")
+                if "classification_person_ref" in artifact
+                else artifact.get("person_ref")
+            )
+            or ""
+        ).strip()
         source_raw_mentions = sorted({
             *raw_mention_refs,
             *([classifier_person_ref] if classifier_person_ref else []),
@@ -1546,9 +1733,15 @@ def _learning_register_job(job: dict) -> int:
             and str(item.get("relationship_role") or "").lower() == "subject"
             and str(item.get("resolved_person_id") or "").strip()
         })
+        effective_person_override_present = (
+            "effective_person_ref" in artifact
+        )
         effective_reference = str(
-            artifact.get("effective_person_ref")
-            or artifact.get("person_ref")
+            (
+                artifact.get("effective_person_ref")
+                if effective_person_override_present
+                else artifact.get("person_ref")
+            )
             or ""
         ).strip()
         effective_resolution = (
@@ -1559,7 +1752,10 @@ def _learning_register_job(job: dict) -> int:
         canonical_primary_person_id = (
             str(effective_resolution.get("person_id") or "").strip()
             if effective_resolution.get("status") == "resolved"
-            else canonical_subject_ids[0] if len(canonical_subject_ids) == 1
+            else None
+            if effective_person_override_present
+            else canonical_subject_ids[0]
+            if len(canonical_subject_ids) == 1
             else None
         )
         artifact["canonical_person_ids"] = canonical_person_ids
@@ -1985,6 +2181,144 @@ def _learning_register_job(job: dict) -> int:
     return registered
 
 
+def _sync_ingest_workflow_projection(
+    artifact: dict,
+    ledger: dict,
+) -> dict:
+    artifact_id = str(artifact.get("id") or "").strip()
+    if not artifact_id:
+        return {"ok": False, "error": "artifact_id_required"}
+
+    ingest_status = str(artifact.get("status") or "").strip().upper()
+    disposition = str(artifact.get("disposition") or "").strip().upper()
+    if ingest_status == "STAGED" and disposition in {
+        "REVIEW_REQUIRED",
+        "QUARANTINE",
+    }:
+        stage = (
+            "owner_review"
+            if disposition == "REVIEW_REQUIRED"
+            else "blocked"
+        )
+        work_state = (
+            "review"
+            if disposition == "REVIEW_REQUIRED"
+            else "blocked"
+        )
+        reason = (
+            "owner review is required before native projection"
+            if disposition == "REVIEW_REQUIRED"
+            else "artifact remains quarantined and requires owner action"
+        )
+        base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+        status, payload = _json_post(
+            base
+            + "/api/ingest/artifacts/"
+            + urllib.parse.quote(artifact_id, safe="")
+            + "/workflow",
+            {
+                "stage": stage,
+                "work_state": work_state,
+                "reason": reason,
+                "error": "",
+                "delta_hash": None,
+            },
+            timeout=2.0,
+        )
+        return {
+            "ok": status == 200 and bool(payload.get("ok")),
+            "status": status,
+            "stage": stage,
+            "work_state": work_state,
+            "response": payload,
+        }
+
+    evidence = (
+        ledger.get("evidence")
+        if isinstance(ledger.get("evidence"), dict)
+        else {}
+    )
+    projection_fingerprint = str(evidence.get("fingerprint") or "").strip() or None
+    if ingest_status in {"REJECTED", "SUPERSEDED"}:
+        stage = "retired"
+        work_state = "retired"
+        reason = "source artifact is terminal in ingest"
+        error = ""
+    else:
+        projectable_without_more_owner_input = (
+            ingest_status == "APPROVED"
+            or (
+                ingest_status == "STAGED"
+                and disposition == "AUTO_STAGE"
+            )
+        )
+        if (
+            projectable_without_more_owner_input
+            and ledger.get("core_projection_complete")
+        ):
+            stage = "verified"
+            work_state = "completed"
+            reason = (
+                "native Evidence, Learning, and provenance Memory projections "
+                "verified"
+            )
+            error = ""
+        elif projectable_without_more_owner_input:
+            status = (
+                ledger.get("core_projection_status")
+                if isinstance(ledger.get("core_projection_status"), dict)
+                else {}
+            )
+            failed = {
+                destination: detail
+                for destination, detail in status.items()
+                if isinstance(detail, dict) and not detail.get("ok")
+            }
+            if failed:
+                stage = "projection_blocked"
+                work_state = "blocked"
+                reason = "one or more native core projections are incomplete"
+                error = json.dumps(
+                    failed, sort_keys=True, default=str
+                )[:4000]
+            else:
+                stage = "native_projection"
+                work_state = "active"
+                reason = "native projection is still in progress"
+                error = ""
+        else:
+            stage = "native_projection"
+            work_state = "active"
+            reason = "native projection registered"
+            error = ""
+
+    base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    status, payload = _json_post(
+        base
+        + "/api/ingest/artifacts/"
+        + urllib.parse.quote(artifact_id, safe="")
+        + "/workflow",
+        {
+            "stage": stage,
+            "work_state": work_state,
+            "reason": reason,
+            "error": error,
+            # last_delta_hash belongs to the input that triggered a recycle
+            # pass. Projection verification must not overwrite it.
+            "delta_hash": None,
+            "projection_fingerprint": projection_fingerprint,
+        },
+        timeout=2.0,
+    )
+    return {
+        "ok": status == 200 and bool(payload.get("ok")),
+        "status": status,
+        "stage": stage,
+        "work_state": work_state,
+        "response": payload,
+    }
+
+
 def _learning_register_job_isolated(job: dict) -> dict:
     """Project every artifact independently so one bad row cannot truncate a job."""
     artifacts = [
@@ -1993,7 +2327,15 @@ def _learning_register_job_isolated(job: dict) -> dict:
     ]
     registered = 0
     errors = []
+    workflow_sync_errors = []
     for artifact in artifacts:
+        workflow = (
+            artifact.get("workflow")
+            if isinstance(artifact.get("workflow"), dict)
+            else {}
+        )
+        if str(workflow.get("work_state") or "") == "dead_letter":
+            continue
         artifact_id = str(artifact.get("id") or "").strip()
         single = dict(job)
         single["artifacts"] = [artifact]
@@ -2001,6 +2343,19 @@ def _learning_register_job_isolated(job: dict) -> dict:
             registered += _learning_register_job(single)
             if artifact_id:
                 ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+                workflow_sync = _sync_ingest_workflow_projection(
+                    artifact,
+                    ledger,
+                )
+                if not workflow_sync.get("ok"):
+                    workflow_sync_errors.append(
+                        {
+                            "artifact_id": artifact_id,
+                            "relative_path": artifact.get("relative_path"),
+                            "error": "ingest_workflow_sync_failed",
+                            "detail": workflow_sync,
+                        }
+                    )
                 if (
                     not ledger.get("core_projection_complete")
                     and not ledger.get("retired")
@@ -2036,6 +2391,7 @@ def _learning_register_job_isolated(job: dict) -> dict:
         "attempted": len(artifacts),
         "registered": registered,
         "errors": errors,
+        "workflow_sync_errors": workflow_sync_errors,
     }
 
 
@@ -2062,13 +2418,27 @@ def _is_ingest_artifact_mutation_route(route: str) -> bool:
     return (
         len(parts) == 5
         and parts[:3] == ["api", "ingest", "artifacts"]
-        and parts[4] in {"people", "approve", "reroute", "reject", "decision", "reanalyze"}
+        and parts[4] in {
+            "people", "approve", "reroute", "reject", "decision",
+            "reanalyze", "recycle",
+        }
     )
 
 
 def _capture_ingest_artifact_mutation(payload: dict) -> int:
+    if isinstance(payload, dict):
+        workflow = payload.get("workflow")
+        if isinstance(workflow, dict):
+            if workflow.get("recycle_started") is False:
+                return 0
+            if str(workflow.get("work_state") or "") == "dead_letter":
+                return 0
+            if str(workflow.get("stage") or "") == "recycle_limit_reached":
+                return 0
     artifact = payload.get("artifact") if isinstance(payload, dict) else None
     if not isinstance(artifact, dict):
+        return 0
+    if artifact.get("metadata_changed") is False:
         return 0
     job_id = str(artifact.get("job_id") or "").strip()
     if not job_id:
@@ -2083,7 +2453,7 @@ def _capture_ingest_artifact_mutation(payload: dict) -> int:
         return 0
     job = dict(detail["job"])
     job["artifacts"] = [artifact]
-    return _learning_register_job(job)
+    return _learning_register_job_isolated(job)["registered"]
 
 
 def _capture_ingest_artifact_mutation_async(payload: dict) -> None:
@@ -2124,7 +2494,7 @@ def _reproject_ingest_artifact(artifact_id: str) -> int:
         return 0
     projected = dict(job)
     projected["artifacts"] = [artifact]
-    return _learning_register_job(projected)
+    return _learning_register_job_isolated(projected)["registered"]
 
 
 def _reproject_ingest_updates(updated: list[dict]) -> dict:
@@ -2264,13 +2634,67 @@ def _reproject_identity_reference_async(reference: str) -> None:
     normalized = str(resolution.get("normalized") or "")
     if not normalized:
         return
-    artifact_ids = [
-        str(item.get("source_ref") or "")
-        for item in IDENTITY_STORE.list_mentions(limit=2000)
-        if str(item.get("source_kind") or "") == "ingest_artifact"
-        and str(item.get("normalized_text") or "") == normalized
-    ]
+    artifact_ids = IDENTITY_STORE.ingest_artifact_refs_for_normalized_mention(
+        normalized
+    )
     _reproject_ingest_artifacts_async(artifact_ids)
+
+
+def capture_ingest_jobs(job_ids: list[str]) -> dict:
+    refs = []
+    seen = set()
+    for raw in job_ids or []:
+        job_id = str(raw or "").strip()
+        if not job_id or job_id in seen:
+            continue
+        seen.add(job_id)
+        refs.append(job_id)
+        if len(refs) > 100:
+            raise ValueError("at most 100 ingest jobs may be captured per request")
+
+    projected = 0
+    errors: list[dict] = []
+    base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    for job_id in refs:
+        status, detail = _json_get(
+            base
+            + "/api/ingest/jobs/"
+            + urllib.parse.quote(job_id, safe=""),
+            timeout=8.0,
+        )
+        job = detail.get("job") if isinstance(detail, dict) else None
+        if status != 200 or not isinstance(job, dict):
+            errors.append(
+                {
+                    "job_id": job_id,
+                    "error": "ingest_job_unavailable_for_capture",
+                    "status": status,
+                }
+            )
+            continue
+        outcome = _learning_register_job_isolated(job)
+        projected += int(outcome.get("registered") or 0)
+        for error in outcome.get("errors") or []:
+            errors.append({"job_id": job_id, **error})
+        for error in outcome.get("workflow_sync_errors") or []:
+            errors.append({"job_id": job_id, **error})
+        try:
+            _notify_ingest_job(job)
+        except Exception:
+            pass
+
+    return {
+        "ok": not bool(errors),
+        "schema": "MSC-INGEST-MASTER-CAPTURE-1.0",
+        "jobs_requested": len(refs),
+        "jobs_captured": len(refs) - len({
+            str(item.get("job_id") or "")
+            for item in errors
+            if item.get("job_id")
+        }),
+        "artifact_projection_successes": projected,
+        "errors": errors,
+    }
 
 
 def _capture_ingest_sources(route: str, payload: dict) -> int:
@@ -3082,6 +3506,17 @@ class H(cognitive.H):
 
     def _actor_person_id(self) -> str:
         return self.headers.get("X-MSC-Person-ID", "").strip()
+
+    def _ingest_callback_allowed(self) -> bool:
+        expected = (
+            os.environ.get("MSC_INGEST_MASTER_CALLBACK_TOKEN", "").strip()
+            or os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "").strip()
+        )
+        supplied = self.headers.get("X-MSC-Internal-Token", "")
+        return bool(expected) and bool(supplied) and hmac.compare_digest(
+            expected,
+            supplied,
+        )
 
     def _identity_mutation_allowed(self) -> bool:
         if not self._person_auth_required():
@@ -4709,6 +5144,33 @@ class H(cognitive.H):
                 "device_role": self._device_role() or None,
                 **person,
             })
+        if parsed.path == "/api/identity/mentions":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+                offset = int((query.get("offset") or ["0"])[0])
+                status = str(
+                    (query.get("status") or [""])[0]
+                ).strip() or None
+                source_kind = str(
+                    (query.get("source_kind") or [""])[0]
+                ).strip() or None
+                inventory = IDENTITY_STORE.mention_inventory(
+                    status=status,
+                    source_kind=source_kind,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_identity_mention_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+            return self.json(200, inventory)
         if parsed.path == "/api/identity/access":
             query = urllib.parse.parse_qs(parsed.query)
             target = (query.get("person_id") or [""])[0]
@@ -4917,6 +5379,41 @@ class H(cognitive.H):
             except ValueError:
                 return self.json(400, {"ok": False, "error": "invalid_learning_limit"})
             return self.json(200, LEARNING_STORE.state(limit=limit))
+        if parsed.path == "/api/learning/observations":
+            query = urllib.parse.parse_qs(parsed.query)
+            try:
+                limit = int((query.get("limit") or ["100"])[0])
+                offset = int((query.get("offset") or ["0"])[0])
+                review_state = str(
+                    (query.get("review_state") or [""])[0]
+                ).strip() or None
+                training_status = str(
+                    (query.get("training_status") or [""])[0]
+                ).strip() or None
+                source_kind = str(
+                    (query.get("source_kind") or [""])[0]
+                ).strip() or None
+                source_id = str(
+                    (query.get("source_id") or [""])[0]
+                ).strip() or None
+                inventory = LEARNING_STORE.observation_inventory(
+                    review_state=review_state,
+                    training_status=training_status,
+                    source_kind=source_kind,
+                    source_id=source_id,
+                    limit=limit,
+                    offset=offset,
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_learning_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+            return self.json(200, inventory)
         if parsed.path == "/api/learning/context":
             query = urllib.parse.parse_qs(parsed.query)
             person_id = (query.get("person_id") or [None])[0]
@@ -5071,6 +5568,28 @@ class H(cognitive.H):
             return self._connector_admin_post(route)
         if route.startswith("/api/identity/"):
             return self._identity_post(route)
+        if route == "/api/native-ingest/capture":
+            if not self._ingest_callback_allowed():
+                return self.json(
+                    403,
+                    {"ok": False, "error": "ingest_internal_token_required"},
+                )
+            try:
+                body = self._body_json()
+                job_ids = body.get("job_ids")
+                if not isinstance(job_ids, list):
+                    raise ValueError("job_ids must be a list")
+                result = capture_ingest_jobs(job_ids)
+                return self.json(200 if result.get("ok") else 503, result)
+            except (TypeError, ValueError) as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_native_ingest_capture_request",
+                        "detail": str(exc),
+                    },
+                )
         if route == "/api/native-ingest/reconcile":
             if not self._learning_mutation_allowed():
                 return self._learning_denied()
@@ -5104,6 +5623,21 @@ class H(cognitive.H):
         if route.startswith("/api/migrations/"):
             return self._migration_post(route)
         return super().do_POST()
+
+    def do_DELETE(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path.rstrip("/") or "/"
+        if route.startswith("/api/ingest"):
+            return self._proxy(
+                "DELETE",
+                cognitive.integrated.INGEST_UPSTREAM,
+                label="ingest",
+                allow_body=False,
+            )
+        return self.json(
+            405,
+            {"ok": False, "error": "method_not_allowed"},
+        )
 
 
 if __name__ == "__main__":

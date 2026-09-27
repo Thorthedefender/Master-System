@@ -23,6 +23,10 @@ class IngestAutoResolutionTests(unittest.TestCase):
             "MSC_INGEST_GROWTH_URL",
             "MSC_INGEST_KNOWLEDGE_URL",
             "MSC_INGEST_CALIBRATION_CANDIDATE_URL",
+            "MSC_INGEST_FINANCIAL_CANDIDATE_URL",
+            "MSC_INGEST_MEDICAL_CANDIDATE_URL",
+            "MSC_INGEST_CALENDAR_CANDIDATE_URL",
+            "MSC_INGEST_RELATIONAL_CANDIDATE_URL",
             "MSC_INGEST_ARCHIVE_URL",
         ):
             self.saved[name] = os.environ.pop(name, None)
@@ -91,6 +95,43 @@ class IngestAutoResolutionTests(unittest.TestCase):
             self.assertEqual(job["summary"]["handoff"]["delivered_count"], 0)
 
 
+    def test_auto_resolution_uses_direct_promotion_lookup_not_ready_queue_scan(self):
+        with tempfile.TemporaryDirectory(prefix="msc-auto-direct-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            store.create_job(
+                job_id="ing_auto_test",
+                source_name="growth.json",
+                source_path="/drop/growth.json",
+                source_sha256="e" * 64,
+                size_bytes=12,
+                source_project="Project-X",
+            )
+            store.add_artifact(
+                self._artifact("art_auto_direct", "AUTO_STAGE")
+            )
+            store.finish_job(
+                "ing_auto_test",
+                status="STAGED",
+                disposition="AUTO_STAGE",
+                summary={"authoritative_write_performed": False},
+            )
+
+            with patch(
+                "msc_ingest_auto.IngestReview.ready_for_promotion",
+                side_effect=AssertionError(
+                    "specific auto-resolution must not scan ready queue"
+                ),
+            ):
+                result = auto_resolve_job(store, "ing_auto_test")
+
+            self.assertEqual(result["approved"], ["art_auto_direct"])
+            self.assertEqual(result["eligible"], ["art_auto_direct"])
+            self.assertTrue(result["blocked"])
+            self.assertNotEqual(
+                result["blocked"][0]["reason"],
+                "promotion_envelope_missing",
+            )
+
     def test_previously_auto_approved_artifact_retries_delivery_without_new_decision(self):
         with tempfile.TemporaryDirectory(prefix="msc-auto-") as td:
             store = IngestStore(Path(td) / "ingest.sqlite3")
@@ -134,6 +175,12 @@ class IngestAutoResolutionTests(unittest.TestCase):
                 def __init__(self, _store):
                     self.store = _store
 
+                def adapter_status(self):
+                    return [{
+                        "adapter_id": "growth-engine",
+                        "configured": True,
+                    }]
+
                 def is_delivered(self, _envelope):
                     return False
 
@@ -175,6 +222,66 @@ class IngestAutoResolutionTests(unittest.TestCase):
             job = store.get_job("ing_auto_test")
             self.assertEqual(job["summary"]["handoff"]["status"], "DELIVERED")
             self.assertEqual(job["summary"]["handoff"]["delivered_count"], 1)
+
+    def test_concurrent_auto_handoff_is_in_progress_not_blocked(self):
+        with tempfile.TemporaryDirectory(prefix="msc-auto-progress-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            store.create_job(
+                job_id="ing_auto_test",
+                source_name="growth.json",
+                source_path="/drop/growth.json",
+                source_sha256="d" * 64,
+                size_bytes=12,
+                source_project="Project-X",
+            )
+            store.add_artifact(
+                self._artifact("art_auto_progress", "AUTO_STAGE")
+            )
+            store.finish_job(
+                "ing_auto_test",
+                status="STAGED",
+                disposition="AUTO_STAGE",
+                summary={"authoritative_write_performed": False},
+            )
+            first = auto_resolve_job(store, "ing_auto_test")
+            self.assertEqual(first["handoff"]["status"], "BLOCKED")
+
+            class DeferredDelivery:
+                def __init__(self, _store):
+                    self.store = _store
+
+                def adapter_status(self):
+                    return [{
+                        "adapter_id": "growth-engine",
+                        "configured": True,
+                    }]
+
+                def is_delivered(self, _envelope):
+                    return False
+
+                def validate(self, _envelope):
+                    return {
+                        "ok": True,
+                        "adapter": {"adapter_id": "growth-engine"},
+                        "problems": [],
+                    }
+
+                def dispatch(self, _envelope):
+                    return {
+                        "ok": False,
+                        "deferred": True,
+                        "retryable": True,
+                        "error": "delivery already in progress for this approval",
+                    }
+
+            with patch("msc_ingest_auto.IngestDelivery", DeferredDelivery):
+                second = auto_resolve_job(store, "ing_auto_test")
+
+            self.assertEqual(second["in_progress"], ["art_auto_progress"])
+            self.assertEqual(second["blocked"], [])
+            self.assertEqual(second["handoff"]["status"], "IN_PROGRESS")
+            self.assertEqual(second["handoff"]["in_progress_count"], 1)
+            self.assertEqual(second["handoff"]["blocked_count"], 0)
 
     def test_review_required_is_left_for_owner(self):
         with tempfile.TemporaryDirectory(prefix="msc-auto-") as td:

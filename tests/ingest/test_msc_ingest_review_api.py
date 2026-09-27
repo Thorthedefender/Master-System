@@ -333,6 +333,9 @@ class IngestReviewApiTests(unittest.TestCase):
                     assert payload["ok"], payload
                     assert payload["workflow"]["work_state"] == "dead_letter", payload
                     assert payload["workflow"]["stage"] == "recycle_limit_reached", payload
+                    assert payload["handoff"]["automatic"] is True, payload
+                    assert payload["handoff"]["attempted"] is False, payload
+                    assert payload["handoff"]["state"] == "WORKFLOW_STOPPED", payload
                     print("MSC_INGEST_DEAD_LETTER_RESPONSE_PASS")
                 finally:
                     server.shutdown()

@@ -140,7 +140,23 @@ class LearningRuntimeApiTests(unittest.TestCase):
                             "model_required": False,
                             "planned_features": ["semantic_embeddings"],
                         },
-                    }
+                    },
+                    "content_analysis": {
+                        "schema": "MSC-INGEST-CONTENT-ANALYSIS-1.0",
+                        "status": "parsed",
+                        "format": "json",
+                        "parser": "json",
+                        "structure": {
+                            "top_level_keys": ["engine", "runtime"],
+                            "key_paths": ["engine", "engine.name", "runtime"],
+                            "safe_scalar_values": {
+                                "engine.name": "Dialogue Engine"
+                            },
+                        },
+                        "symbols": {},
+                        "system_signals": ["engine", "runtime"],
+                        "system_definition_candidate": True,
+                    },
                 },
             }],
         }
@@ -160,11 +176,34 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(destinations["learning"], "source_registered")
         self.assertEqual(destinations["project_context"], "linked")
         self.assertEqual(destinations["identity_context"], "linked")
+        self.assertEqual(destinations["memory_provenance"], "stored")
         self.assertEqual(
             destinations["system_registry"],
-            "pending_content_analysis",
+            "candidate_ready_for_owner_review",
         )
         self.assertTrue(ledger["core_projection_complete"])
+
+        learning = server_runtime.LEARNING_STORE.state()
+        self.assertEqual(learning["summary"]["pending"], 2)
+        feature_types = {
+            item["feature_type"]
+            for item in learning["observations"]
+        }
+        self.assertEqual(
+            feature_types,
+            {"artifact.content_structure", "system.definition_candidate"},
+        )
+
+        recalled = server_runtime.cognitive.integrated.MEMORY_STORE.recall(
+            query="engine config Learning Thor",
+            kinds=["provenance"],
+            touch=False,
+        )
+        self.assertGreaterEqual(recalled["count"], 1)
+        self.assertEqual(
+            recalled["items"][0]["source_ref"],
+            "art-native-runtime",
+        )
 
     def test_completed_async_scan_task_notifies_review_outcomes(self):
         review_job = {

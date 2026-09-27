@@ -245,8 +245,70 @@ class IngestReview:
             "created_at": now,
         }
 
+    def _promotion_envelope_from_row(self, c: Any, row: Any) -> Optional[dict[str, Any]]:
+        raw = dict(row)
+        latest = self._latest_decision(c, raw["id"])
+        if not latest or latest.get("action") != "APPROVE":
+            return None
+        decoded = self.store._row(row) or {}
+        return {
+            "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
+            "mode": "HANDOFF_ONLY",
+            "job_id": raw["job_id"],
+            "artifact_id": raw["id"],
+            "source": {
+                "name": raw["source_name"],
+                "sha256": raw["source_sha256"],
+                "project": raw["source_project"],
+            },
+            "artifact": {
+                "relative_path": raw["relative_path"],
+                "sha256": raw["sha256"],
+                "size_bytes": raw["size_bytes"],
+                "staged_path": raw["staged_path"],
+                "domain": raw["domain"],
+                "artifact_type": raw["artifact_type"],
+                "classification_person_ref": raw["person_ref"],
+                "classification_route": raw["proposed_route"],
+                "confidence": raw["confidence"],
+                "metadata": decoded.get("metadata", {}),
+            },
+            "approval": {
+                "decision_id": latest["decision_id"],
+                "actor": latest["actor"],
+                "approved_at": latest["created_at"],
+                "effective_route": latest["route"],
+                "effective_person_ref": latest["person_ref"],
+            },
+            "authoritative_write_performed": False,
+        }
+
+    def promotion_envelope(self, artifact_id: str) -> Optional[dict[str, Any]]:
+        """Resolve one approved artifact directly, without a global queue limit."""
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            return None
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT
+                    a.*,
+                    j.source_name,
+                    j.source_sha256,
+                    j.source_project
+                FROM artifacts a
+                JOIN jobs j ON j.id = a.job_id
+                WHERE a.id=? AND a.status='APPROVED'
+                LIMIT 1
+                """,
+                (artifact_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            return self._promotion_envelope_from_row(c, row)
+
     def ready_for_promotion(self, *, limit: int = 100) -> list[dict[str, Any]]:
-        """Return immutable handoff envelopes; this method performs no import."""
+        """Return a bounded inventory of handoff envelopes; performs no import."""
         limit = max(1, min(int(limit), 500))
         with self.store.connect() as c:
             rows = c.execute(
@@ -267,41 +329,7 @@ class IngestReview:
 
             envelopes: list[dict[str, Any]] = []
             for row in rows:
-                raw = dict(row)
-                latest = self._latest_decision(c, raw["id"])
-                if not latest or latest.get("action") != "APPROVE":
-                    continue
-                envelopes.append(
-                    {
-                        "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
-                        "mode": "HANDOFF_ONLY",
-                        "job_id": raw["job_id"],
-                        "artifact_id": raw["id"],
-                        "source": {
-                            "name": raw["source_name"],
-                            "sha256": raw["source_sha256"],
-                            "project": raw["source_project"],
-                        },
-                        "artifact": {
-                            "relative_path": raw["relative_path"],
-                            "sha256": raw["sha256"],
-                            "size_bytes": raw["size_bytes"],
-                            "staged_path": raw["staged_path"],
-                            "domain": raw["domain"],
-                            "artifact_type": raw["artifact_type"],
-                            "classification_person_ref": raw["person_ref"],
-                            "classification_route": raw["proposed_route"],
-                            "confidence": raw["confidence"],
-                            "metadata": self.store._row(row).get("metadata", {}),
-                        },
-                        "approval": {
-                            "decision_id": latest["decision_id"],
-                            "actor": latest["actor"],
-                            "approved_at": latest["created_at"],
-                            "effective_route": latest["route"],
-                            "effective_person_ref": latest["person_ref"],
-                        },
-                        "authoritative_write_performed": False,
-                    }
-                )
+                envelope = self._promotion_envelope_from_row(c, row)
+                if envelope is not None:
+                    envelopes.append(envelope)
         return envelopes

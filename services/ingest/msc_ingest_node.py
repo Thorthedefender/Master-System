@@ -806,6 +806,30 @@ def _release_superseded_staging(artifact_ids: list[str], *, winner_job_id: str) 
     }
 
 
+def cleanup_superseded_staging(*, limit: int = 5000) -> dict[str, Any]:
+    rows = STORE.list_superseded_with_staging(limit=limit)
+    artifact_ids = [
+        str(row.get("id") or "")
+        for row in rows
+        if str(row.get("id") or "").strip()
+    ]
+    release = _release_superseded_staging(
+        artifact_ids,
+        winner_job_id="startup-maintenance",
+    )
+    detail = {
+        "candidates": len(artifact_ids),
+        **release,
+        "source_archives_retained": True,
+        "authoritative_write_performed": False,
+    }
+    STORE.event(
+        event_type="SUPERSEDED_STAGING_MAINTENANCE_COMPLETED",
+        detail=detail,
+    )
+    return detail
+
+
 def _reconcile_trusted_package_supersession(
     manifest: Optional[dict[str, Any]],
     artifacts: list[dict[str, Any]],
@@ -1465,6 +1489,18 @@ def _stop(_signum: int, _frame: object) -> None:
 def main() -> None:
     signal.signal(signal.SIGTERM, _stop)
     signal.signal(signal.SIGINT, _stop)
+
+    try:
+        cleanup = cleanup_superseded_staging()
+        if cleanup.get("candidates"):
+            print(
+                "MSC ingest startup cleanup: "
+                f"{cleanup.get('released', 0)}/{cleanup.get('candidates', 0)} "
+                "superseded staging payload(s) released",
+                flush=True,
+            )
+    except Exception as exc:
+        print(f"MSC ingest startup cleanup failed safely: {exc}", flush=True)
 
     scanner = ScannerThread() if AUTO_SCAN else None
     if scanner is not None:

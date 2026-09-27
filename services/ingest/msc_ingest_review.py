@@ -264,10 +264,27 @@ class IngestReview:
             artifact["effective_route"],
             str(artifact.get("domain") or "unclassified"),
         )
-        artifact["effective_artifact_type"] = artifact_type_for_domain(
-            artifact["effective_domain"],
-            str(artifact.get("artifact_type") or "unknown_artifact"),
+        metadata = (
+            artifact.get("metadata")
+            if isinstance(artifact.get("metadata"), dict)
+            else {}
         )
+        owner_review = (
+            metadata.get("owner_review")
+            if isinstance(metadata.get("owner_review"), dict)
+            else {}
+        )
+        type_override = str(
+            owner_review.get("artifact_type_override") or ""
+        ).strip()
+        artifact["effective_artifact_type"] = (
+            type_override
+            or artifact_type_for_domain(
+                artifact["effective_domain"],
+                str(artifact.get("artifact_type") or "unknown_artifact"),
+            )
+        )
+        artifact["artifact_type_override"] = type_override or None
         artifact["workflow"] = self.store.workflow_for_artifact(
             artifact_id
         )

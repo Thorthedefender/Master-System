@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-SCHEMA = "MSC-MEMORY-FABRIC-2.0"
+SCHEMA = "MSC-MEMORY-FABRIC-2.1"
 MEMORY_KINDS = {
     "semantic",
     "episodic",

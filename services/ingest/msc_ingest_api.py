@@ -345,10 +345,14 @@ def _promotion_pages(
 
 
 def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
-    target = max(1, min(int(limit), 500))
+    # Owner-facing acceptance asks for up to 10k ready handoffs. Promotion
+    # storage is paged at 500 rows internally so old delivered approvals do
+    # not cap or hide newer undelivered work.
+    target = max(1, min(int(limit), 10000))
+    scan_limit = min(100000, max(10000, target * 20))
     statuses = {x["adapter_id"]: x for x in DELIVERY.adapter_status()}
     rows: list[dict[str, Any]] = []
-    for envelope in _promotion_pages():
+    for envelope in _promotion_pages(scan_limit=scan_limit):
         if DELIVERY.is_delivered(envelope):
             continue
         row = dict(envelope)

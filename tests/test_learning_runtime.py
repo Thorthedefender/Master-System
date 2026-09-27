@@ -1452,6 +1452,85 @@ class LearningRuntimeApiTests(unittest.TestCase):
             report["external_adapter_policy"]["required_for_native_completion"]
         )
 
+        historical_candidate = (
+            server_runtime.FINANCIAL_STORE.register_ingest_candidate(
+                artifact_id="art-historical-financial-candidate",
+                job_id="job-historical-financial",
+                source_name="historical-financial.json",
+                source_project="Historical Import",
+                relative_path="historical-financial.json",
+                artifact_sha256="9" * 64,
+                person_id=None,
+                confidence=0.8,
+                payload={"historical": True},
+            )
+        )
+        server_runtime._json_get = fake_get
+        try:
+            historical_only = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertEqual(historical_only["status"], "COMPLETE")
+        self.assertEqual(
+            historical_only["counts"]["native_domain_candidates_pending"],
+            0,
+        )
+        native_review = next(
+            item for item in historical_only["checks"]
+            if item["name"] == "native_domain_review"
+        )
+        self.assertTrue(
+            native_review["detail"]["artifact_inventory_scoped"]
+        )
+
+        current_candidate = (
+            server_runtime.FINANCIAL_STORE.register_ingest_candidate(
+                artifact_id="art-acceptance",
+                job_id="ing-acceptance",
+                source_name="evidence.png",
+                source_project="Learning Thor",
+                relative_path="evidence.png",
+                artifact_sha256="4" * 64,
+                person_id=None,
+                confidence=0.99,
+                payload={"current": True},
+            )
+        )
+        server_runtime._json_get = fake_get
+        try:
+            current_review = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertTrue(current_review["ok"], current_review)
+        self.assertEqual(current_review["status"], "OWNER_REVIEW")
+        self.assertEqual(
+            current_review["counts"]["native_domain_candidates_pending"],
+            1,
+        )
+        self.assertEqual(
+            current_review["counts"][
+                "native_domain_candidates_pending_by_domain"
+            ]["financial"],
+            1,
+        )
+        self.assertIn(
+            "native_domain_candidates_pending_owner_review",
+            current_review["attention"],
+        )
+
+        server_runtime.FINANCIAL_STORE.review_ingest_candidate(
+            current_candidate["candidate_id"],
+            "rejected",
+            reviewer="owner-admin",
+            note="acceptance regression cleanup",
+        )
+        # The historical pending candidate intentionally remains. It must stay
+        # outside this exact current-ingest acceptance inventory.
+        self.assertEqual(
+            historical_candidate["status"],
+            "pending",
+        )
+
         self.assertEqual(report["counts"]["workflow_active_queue"], 0)
         workflow_check = next(
             item for item in report["checks"]

@@ -167,6 +167,34 @@ class IngestStore:
             ).fetchone()
         return self._row(row)
 
+    def get_artifact(self, artifact_id: str) -> Optional[dict[str, Any]]:
+        with self.connect() as c:
+            row = c.execute("SELECT * FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+        return self._row(row)
+
+    def clear_artifact_staged_path(self, artifact_id: str, *, note: str = "") -> bool:
+        now = utc_now()
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT job_id, staged_path FROM artifacts WHERE id=?",
+                (artifact_id,),
+            ).fetchone()
+            if row is None or not row["staged_path"]:
+                return False
+            c.execute(
+                "UPDATE artifacts SET staged_path=NULL, updated_at=? WHERE id=?",
+                (now, artifact_id),
+            )
+            job_id = str(row["job_id"])
+            staged_path = str(row["staged_path"])
+        self.event(
+            job_id=job_id,
+            artifact_id=artifact_id,
+            event_type="ARTIFACT_STAGING_RELEASED",
+            detail={"staged_path": staged_path, "note": str(note or "")[:1000]},
+        )
+        return True
+
     def restage_artifact(self, artifact_id: str, staged_path: str, *, note: str = "retry restage") -> dict[str, Any]:
         now = utc_now()
         with self.connect() as c:
@@ -258,22 +286,20 @@ class IngestStore:
                 ),
             )
 
-    def supersede_unresolved_by_sha(
+    def _supersede_unresolved_by_sha(
         self,
         sha256: str,
         *,
-        winner_artifact_id: str,
         winner_job_id: str,
+        winner_ref: str,
+        winner_artifact_id: Optional[str],
+        winner_kind: str,
     ) -> list[str]:
-        """Retire older unresolved copies when trusted package provenance arrives.
-
-        This is deliberately narrow: only STAGED REVIEW_REQUIRED/QUARANTINE
-        artifacts with identical bytes in other jobs are superseded. Approved,
-        rejected, or already package-resolved artifacts are never rewritten.
-        """
+        """Retire older unresolved copies after stronger trusted provenance succeeds."""
         now = utc_now()
         superseded: list[str] = []
         affected_jobs: set[str] = set()
+        suffix = f"; superseded by trusted package {winner_kind} {winner_ref}"
         with self.connect() as c:
             rows = c.execute(
                 """
@@ -297,11 +323,11 @@ class IngestStore:
                     UPDATE artifacts
                     SET status='SUPERSEDED',
                         disposition='SUPERSEDED_BY_TRUSTED_PACKAGE',
-                        reason=reason || '; superseded by trusted package artifact ' || ?,
+                        reason=reason || ?,
                         updated_at=?
                     WHERE id=?
                     """,
-                    (winner_artifact_id, now, row["id"]),
+                    (suffix, now, row["id"]),
                 )
                 superseded.append(str(row["id"]))
                 affected_jobs.add(str(row["job_id"]))
@@ -313,6 +339,8 @@ class IngestStore:
                 detail={
                     "winner_artifact_id": winner_artifact_id,
                     "winner_job_id": winner_job_id,
+                    "winner_ref": winner_ref,
+                    "winner_kind": winner_kind,
                     "sha256": sha256,
                     "reason": "trusted package supplied stronger provenance for identical bytes",
                 },
@@ -320,6 +348,38 @@ class IngestStore:
         for job_id in affected_jobs:
             self.reconcile_job(job_id)
         return superseded
+
+    def supersede_unresolved_by_sha(
+        self,
+        sha256: str,
+        *,
+        winner_artifact_id: str,
+        winner_job_id: str,
+    ) -> list[str]:
+        """Retire unresolved byte-identical artifacts after a trusted artifact succeeds."""
+        return self._supersede_unresolved_by_sha(
+            sha256,
+            winner_job_id=winner_job_id,
+            winner_ref=winner_artifact_id,
+            winner_artifact_id=winner_artifact_id,
+            winner_kind="artifact",
+        )
+
+    def supersede_unresolved_by_trusted_control(
+        self,
+        sha256: str,
+        *,
+        winner_job_id: str,
+        control_path: str,
+    ) -> list[str]:
+        """Retire stale standalone copies of package metadata-only control files."""
+        return self._supersede_unresolved_by_sha(
+            sha256,
+            winner_job_id=winner_job_id,
+            winner_ref=str(control_path),
+            winner_artifact_id=None,
+            winner_kind="control",
+        )
 
     def finish_job(
         self,

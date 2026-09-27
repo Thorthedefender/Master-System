@@ -25,7 +25,19 @@ ADAPTERS = {
     "growth-engine",
     "knowledge-fabric",
     "calibration-candidate-registry",
+    "financial-candidate-registry",
+    "medical-candidate-registry",
+    "calendar-candidate-registry",
+    "relational-candidate-registry",
     "project-artifact-archive",
+}
+
+CANDIDATE_ADAPTER_DOMAINS = {
+    "calibration-candidate-registry": "calibration",
+    "financial-candidate-registry": "financial",
+    "medical-candidate-registry": "medical",
+    "calendar-candidate-registry": "calendar",
+    "relational-candidate-registry": "relational",
 }
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -135,9 +147,19 @@ def validate_delivery(payload: dict[str, Any], expected_adapter: str) -> dict[st
             raise ValueError(
                 "knowledge-fabric requires a primary person or project-scoped related-person provenance"
             )
-    if expected_adapter == "calibration-candidate-registry":
-        if domain != "calibration" or not route.startswith("calibration/candidates/"):
-            raise ValueError("calibration sandbox accepts candidate routes only")
+    candidate_domain = CANDIDATE_ADAPTER_DOMAINS.get(expected_adapter)
+    if candidate_domain:
+        candidate_root = candidate_domain + "/candidates"
+        if (
+            domain != candidate_domain
+            or not (
+                route == candidate_root
+                or route.startswith(candidate_root + "/")
+            )
+        ):
+            raise ValueError(
+                f"{candidate_domain} sandbox accepts candidate routes only"
+            )
 
     return {
         "idempotency_key": idem,

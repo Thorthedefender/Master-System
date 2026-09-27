@@ -20,6 +20,7 @@ from services.storage.msc_sqlite import durable_connect
 DERIVATION_TYPES = {"observed", "extracted", "inferred", "self_supplied", "documented"}
 REVIEW_STATES = {"pending", "approved", "rejected", "outdated"}
 SOURCE_STATUSES = {"registered", "superseded", "rejected"}
+TRAINING_STATES = {"waiting_learning_review", "pending", "approved", "rejected", "blocked"}
 
 
 def now() -> str:
@@ -102,6 +103,30 @@ class LearningFabricStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_learning_review_observation
                     ON observation_reviews(observation_id, created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS training_candidates (
+                    observation_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(observation_id) REFERENCES observations(observation_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_learning_training_status
+                    ON training_candidates(status, updated_at DESC);
+
+                CREATE TABLE IF NOT EXISTS training_candidate_reviews (
+                    review_id TEXT PRIMARY KEY,
+                    observation_id TEXT NOT NULL,
+                    action TEXT NOT NULL,
+                    reviewer TEXT NOT NULL,
+                    note TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(observation_id) REFERENCES training_candidates(observation_id) ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_learning_training_reviews
+                    ON training_candidate_reviews(observation_id, created_at DESC);
                 """
             )
 
@@ -401,6 +426,124 @@ class LearningFabricStore:
         item["deduplicated"] = False
         return item
 
+    def register_training_candidate(
+        self,
+        observation_id: str,
+        *,
+        reason: str = "owner_reviewed_ingest_candidate",
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        observation_id = str(observation_id or "").strip()
+        reason = str(reason or "").strip()[:500] or "candidate"
+        if not observation_id:
+            raise ValueError("observation_id is required")
+        ts = now()
+        with self.connect() as c:
+            observation = c.execute(
+                "SELECT review_state FROM observations WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+            if observation is None:
+                raise KeyError(observation_id)
+            existing = c.execute(
+                "SELECT * FROM training_candidates WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+            if existing is not None:
+                return self._training_row(existing)
+            status = (
+                "pending"
+                if str(observation["review_state"] or "") == "approved"
+                else "waiting_learning_review"
+            )
+            c.execute(
+                """
+                INSERT INTO training_candidates(
+                    observation_id,status,reason,metadata_json,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?)
+                """,
+                (
+                    observation_id,
+                    status,
+                    reason,
+                    json.dumps(metadata or {}, ensure_ascii=False, sort_keys=True),
+                    ts,
+                    ts,
+                ),
+            )
+            row = c.execute(
+                "SELECT * FROM training_candidates WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+        return self._training_row(row)
+
+    def review_training_candidate(
+        self,
+        observation_id: str,
+        action: str,
+        reviewer: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        action = str(action or "").strip().lower()
+        reviewer = str(reviewer or "").strip()
+        if action not in {"approved", "rejected"}:
+            raise ValueError("unsupported training review action")
+        if not reviewer:
+            raise ValueError("reviewer is required")
+        ts = now()
+        with self.connect() as c:
+            observation = c.execute(
+                "SELECT review_state FROM observations WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+            if observation is None:
+                raise KeyError(observation_id)
+            if str(observation["review_state"] or "") != "approved":
+                raise ValueError(
+                    "training candidate requires an approved Learning observation"
+                )
+            candidate = c.execute(
+                "SELECT * FROM training_candidates WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+            if candidate is None:
+                raise KeyError(observation_id)
+            c.execute(
+                """
+                UPDATE training_candidates
+                SET status=?,updated_at=?
+                WHERE observation_id=?
+                """,
+                (action, ts, observation_id),
+            )
+            c.execute(
+                """
+                INSERT INTO training_candidate_reviews(
+                    review_id,observation_id,action,reviewer,note,created_at
+                ) VALUES(?,?,?,?,?,?)
+                """,
+                (
+                    f"train-review-{uuid.uuid4().hex}",
+                    observation_id,
+                    action,
+                    reviewer[:200],
+                    str(note or "")[:4000],
+                    ts,
+                ),
+            )
+            row = c.execute(
+                "SELECT * FROM training_candidates WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+        return self._training_row(row)
+
+    def _training_row(self, row: sqlite3.Row | None) -> dict[str, Any] | None:
+        if row is None:
+            return None
+        item = dict(row)
+        item["metadata"] = self._decode_json(item.pop("metadata_json"))
+        return item
+
     def review_observation(self, observation_id: str, action: str, reviewer: str, note: str = "") -> dict[str, Any]:
         action = str(action or "").strip().lower()
         reviewer = str(reviewer or "").strip()
@@ -424,6 +567,20 @@ class LearningFabricStore:
                 """,
                 (f"learn-review-{uuid.uuid4().hex}", observation_id, action, reviewer[:200], str(note or "")[:4000], ts),
             )
+            training = c.execute(
+                "SELECT status FROM training_candidates WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+            if training is not None:
+                next_training = "pending" if action == "approved" else "blocked"
+                c.execute(
+                    """
+                    UPDATE training_candidates
+                    SET status=?,updated_at=?
+                    WHERE observation_id=?
+                    """,
+                    (next_training, ts, observation_id),
+                )
         return self.get_observation(observation_id)
 
     def get_observation(self, observation_id: str) -> dict[str, Any]:
@@ -437,6 +594,26 @@ class LearningFabricStore:
                 (observation_id,),
             ).fetchall()]
         item["reviews"] = reviews
+        with self.connect() as c:
+            training = c.execute(
+                "SELECT * FROM training_candidates WHERE observation_id=?",
+                (observation_id,),
+            ).fetchone()
+            training_reviews = []
+            if training is not None:
+                training_reviews = [
+                    dict(r)
+                    for r in c.execute(
+                        """
+                        SELECT * FROM training_candidate_reviews
+                        WHERE observation_id=?
+                        ORDER BY created_at DESC, review_id DESC
+                        """,
+                        (observation_id,),
+                    ).fetchall()
+                ]
+        item["training_candidate"] = self._training_row(training)
+        item["training_reviews"] = training_reviews
         return item
 
     def context(self, *, person_id: str | None = None, limit: int = 100) -> dict[str, Any]:
@@ -501,9 +678,19 @@ class LearningFabricStore:
                 ).fetchall()
                 item["related_person_ids"] = [str(person["person_id"]) for person in people]
                 sources.append(item)
-            observations = [self._observation_row(r) for r in c.execute(
+            observations = []
+            for row in c.execute(
                 "SELECT * FROM observations ORDER BY updated_at DESC, observation_id DESC LIMIT ?", (limit,)
-            ).fetchall()]
+            ).fetchall():
+                item = self._observation_row(row) or {}
+                training = c.execute(
+                    "SELECT status FROM training_candidates WHERE observation_id=?",
+                    (item["observation_id"],),
+                ).fetchone()
+                item["training_status"] = (
+                    str(training["status"]) if training is not None else None
+                )
+                observations.append(item)
             summary = {
                 "sources": int(c.execute("SELECT COUNT(*) FROM sources").fetchone()[0]),
                 "active_sources": int(c.execute("SELECT COUNT(*) FROM sources WHERE status='registered'").fetchone()[0]),
@@ -514,6 +701,12 @@ class LearningFabricStore:
                 "approved": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='approved'").fetchone()[0]),
                 "rejected": int(c.execute("SELECT COUNT(*) FROM observations WHERE review_state='rejected'").fetchone()[0]),
                 "reviews": int(c.execute("SELECT COUNT(*) FROM observation_reviews").fetchone()[0]),
+                "training_candidates": int(c.execute("SELECT COUNT(*) FROM training_candidates").fetchone()[0]),
+                "training_waiting": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='waiting_learning_review'").fetchone()[0]),
+                "training_pending": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='pending'").fetchone()[0]),
+                "training_approved": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='approved'").fetchone()[0]),
+                "training_rejected": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='rejected'").fetchone()[0]),
+                "training_blocked": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='blocked'").fetchone()[0]),
             }
         return {
             "ok": True,

@@ -489,6 +489,18 @@ def main() -> None:
     runtime.signal.signal(runtime.signal.SIGTERM, runtime._stop)
     runtime.signal.signal(runtime.signal.SIGINT, runtime._stop)
 
+    try:
+        cleanup = runtime.cleanup_superseded_staging()
+        if cleanup.get("candidates"):
+            print(
+                "MSC ingest startup cleanup: "
+                f"{cleanup.get('released', 0)}/{cleanup.get('candidates', 0)} "
+                "superseded staging payload(s) released",
+                flush=True,
+            )
+    except Exception as exc:
+        print(f"MSC ingest startup cleanup failed safely: {exc}", flush=True)
+
     scanner = runtime.ScannerThread()
     scanner.start()
 

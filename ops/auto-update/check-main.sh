@@ -153,7 +153,7 @@ if ! git_root show "${APPROVED_SHA}:ops/auto-update/deploy-main.sh" >"$TARGET_DE
 fi
 write_state "DEPLOYING" "$LOCAL_SHA" "$APPROVED_SHA" true "Pull safety-net found a newer CI-approved commit and started the approved Linux deployment engine."
 
-if MSC_DEPLOY_ROOT="$ROOT" bash "$TARGET_DEPLOY_SCRIPT" --target-sha "$APPROVED_SHA"; then
+if MSC_DEPLOY_ROOT="$ROOT" bash "$TARGET_DEPLOY_SCRIPT" --target-sha "$APPROVED_SHA" --recover-unhealthy; then
   NEW_SHA="$(git_root rev-parse HEAD)"
   write_state "CURRENT" "$NEW_SHA" "$APPROVED_SHA" true "Pull safety-net deployment completed successfully."
   cat "$STATE_ROOT/update-status.json"

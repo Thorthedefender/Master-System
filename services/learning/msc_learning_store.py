@@ -605,6 +605,7 @@ class LearningFabricStore:
         self,
         *,
         review_state: str | None = None,
+        training_status: str | None = None,
         source_kind: str | None = None,
         source_id: str | None = None,
         limit: int = 1000,
@@ -617,6 +618,12 @@ class LearningFabricStore:
         if review_state:
             clauses.append("o.review_state=?")
             args.append(str(review_state).strip().lower())
+        if training_status:
+            value = str(training_status).strip().lower()
+            if value not in TRAINING_STATES:
+                raise ValueError("unsupported training status")
+            clauses.append("t.status=?")
+            args.append(value)
         if source_kind:
             clauses.append("s.source_kind=?")
             args.append(str(source_kind).strip().lower())
@@ -627,8 +634,11 @@ class LearningFabricStore:
         with self.connect() as c:
             rows = c.execute(
                 """
-                SELECT o.* FROM observations o
+                SELECT o.*, t.status AS training_status
+                FROM observations o
                 JOIN sources s ON s.source_id=o.source_id
+                LEFT JOIN training_candidates t
+                  ON t.observation_id=o.observation_id
                 """
                 + where
                 + " ORDER BY o.updated_at DESC,o.observation_id DESC LIMIT ? OFFSET ?",
@@ -640,6 +650,7 @@ class LearningFabricStore:
         self,
         *,
         review_state: str | None = None,
+        training_status: str | None = None,
         source_kind: str | None = None,
         source_id: str | None = None,
         limit: int = 100,
@@ -655,6 +666,12 @@ class LearningFabricStore:
                 raise ValueError("unsupported learning review state")
             clauses.append("o.review_state=?")
             args.append(value)
+        if training_status:
+            value = str(training_status).strip().lower()
+            if value not in TRAINING_STATES:
+                raise ValueError("unsupported training status")
+            clauses.append("t.status=?")
+            args.append(value)
         if source_kind:
             clauses.append("s.source_kind=?")
             args.append(str(source_kind).strip().lower())
@@ -668,6 +685,8 @@ class LearningFabricStore:
                     """
                     SELECT COUNT(*) FROM observations o
                     JOIN sources s ON s.source_id=o.source_id
+                    LEFT JOIN training_candidates t
+                      ON t.observation_id=o.observation_id
                     """
                     + where,
                     tuple(args),
@@ -675,6 +694,7 @@ class LearningFabricStore:
             )
         items = self.list_observations(
             review_state=review_state,
+            training_status=training_status,
             source_kind=source_kind,
             source_id=source_id,
             limit=limit,

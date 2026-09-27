@@ -5622,6 +5622,21 @@ class H(cognitive.H):
             return self._migration_post(route)
         return super().do_POST()
 
+    def do_DELETE(self) -> None:
+        parsed = urllib.parse.urlparse(self.path)
+        route = parsed.path.rstrip("/") or "/"
+        if route.startswith("/api/ingest"):
+            return self._proxy(
+                "DELETE",
+                cognitive.integrated.INGEST_UPSTREAM,
+                label="ingest",
+                allow_body=False,
+            )
+        return self.json(
+            405,
+            {"ok": False, "error": "method_not_allowed"},
+        )
+
 
 if __name__ == "__main__":
     host = os.environ.get("MASTER_HOST", "0.0.0.0")

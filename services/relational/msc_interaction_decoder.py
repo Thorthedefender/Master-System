@@ -224,14 +224,14 @@ def classify_spike(
     displacement = post - pre
     if amplitude <= 0:
         kind = "no_positive_excursion"
-    elif abs(displacement) <= max(0.5, abs(amplitude) * 0.1):
-        kind = "contextual_excursion"
     elif (
         trigger_count > 1
         and dependency >= 0.6
         and not reinitiated_without_original_trigger
     ):
         kind = "context_fed_spike_train"
+    elif abs(displacement) <= max(0.5, abs(amplitude) * 0.1):
+        kind = "contextual_excursion"
     elif displacement > 0 and reinitiated_without_original_trigger:
         kind = "structural_ratchet_candidate"
     elif displacement > 0:

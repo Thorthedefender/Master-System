@@ -1402,6 +1402,13 @@ class LearningRuntimeApiTests(unittest.TestCase):
                         "jobs_failed": 0,
                         "artifacts_review_required": 0,
                         "artifacts_quarantine": 0,
+                        "work_active": 0,
+                        "work_review": 0,
+                        "work_blocked": 0,
+                        "work_dead_letter": 0,
+                        "work_completed": 1,
+                        "work_retired": 0,
+                        "work_active_queue": 0,
                     },
                 }
             if "/api/ingest/people?" in url:
@@ -1444,6 +1451,87 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertFalse(
             report["external_adapter_policy"]["required_for_native_completion"]
         )
+
+        self.assertEqual(report["counts"]["workflow_active_queue"], 0)
+        workflow_check = next(
+            item for item in report["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(workflow_check["status"], "pass")
+        self.assertTrue(workflow_check["detail"]["drained"])
+
+        def with_workflow(**workflow_counts):
+            def fake(url, timeout=4.0):
+                status, payload = fake_get(url, timeout)
+                if url.endswith("/api/ingest/summary") and status == 200:
+                    payload = dict(payload)
+                    queue = dict(payload.get("queue") or {})
+                    queue.update(workflow_counts)
+                    queue["work_active_queue"] = (
+                        int(queue.get("work_active") or 0)
+                        + int(queue.get("work_review") or 0)
+                        + int(queue.get("work_blocked") or 0)
+                        + int(queue.get("work_dead_letter") or 0)
+                    )
+                    payload["queue"] = queue
+                return status, payload
+            return fake
+
+        server_runtime._json_get = with_workflow(
+            work_active=1,
+            work_completed=0,
+        )
+        try:
+            processing = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertTrue(processing["ok"], processing)
+        self.assertEqual(processing["status"], "PROCESSING")
+        self.assertIn(
+            "ingest_workflow_processing",
+            processing["attention"],
+        )
+        processing_check = next(
+            item for item in processing["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(processing_check["status"], "attention")
+        self.assertFalse(processing_check["detail"]["drained"])
+
+        server_runtime._json_get = with_workflow(
+            work_review=1,
+            work_completed=0,
+        )
+        try:
+            owner_review = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertTrue(owner_review["ok"], owner_review)
+        self.assertEqual(owner_review["status"], "OWNER_REVIEW")
+        self.assertIn(
+            "ingest_workflow_review",
+            owner_review["attention"],
+        )
+
+        server_runtime._json_get = with_workflow(
+            work_dead_letter=1,
+            work_completed=0,
+        )
+        try:
+            workflow_blocked = server_runtime.ingest_acceptance_state()
+        finally:
+            server_runtime._json_get = original
+        self.assertFalse(workflow_blocked["ok"])
+        self.assertEqual(workflow_blocked["status"], "BLOCKED")
+        self.assertIn(
+            "dead_letter_ingest_workflow",
+            workflow_blocked["blockers"],
+        )
+        blocked_check = next(
+            item for item in workflow_blocked["checks"]
+            if item["name"] == "workflow_queue"
+        )
+        self.assertEqual(blocked_check["status"], "fail")
 
         # A stale native artifact must not be allowed to mask a missing
         # projection from the current ingest inventory.

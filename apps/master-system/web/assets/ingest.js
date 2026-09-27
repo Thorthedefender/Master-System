@@ -763,6 +763,7 @@
       if(handoff.state==='DELIVERED')setStatus(approveAfter?'Person relationship saved, artifact approved, and handoff delivered automatically.':'Person relationship saved and the approved handoff revision delivered automatically.');
       else if(handoff.state==='IN_PROGRESS')setStatus('Person relationship saved · approved handoff is already in progress.');
       else if(handoff.state==='WAITING_FOR_ADAPTER')setStatus('Person relationship saved · approved work is waiting for adapter configuration and will resume automatically.');
+      else if(handoff.state==='WORKFLOW_STOPPED')setStatus('Person relationship saved, but ingest is safely stopped at '+String(handoff.workflow_stage||'the current workflow stage')+'. Resolve that stop before external handoff.');
       else setStatus(approveAfter?'Person relationship saved and artifact approved.':'Person relationship saved. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
@@ -788,7 +789,9 @@
         ? 'Person relationship removed and the approved handoff revision delivered automatically.'
         : handoff.state==='WAITING_FOR_ADAPTER'
           ? 'Person relationship removed · approved work is waiting for adapter configuration and will resume automatically.'
-          : 'Person relationship removed. Native MSC projections are being refreshed.');
+          : handoff.state==='WORKFLOW_STOPPED'
+            ? 'Person relationship removed, but ingest is safely stopped. Resolve the workflow stop before external handoff.'
+            : 'Person relationship removed. Native MSC projections are being refreshed.');
       const jobId=state.selectedJob?.id || a.job_id;
       await refresh();
       await selectJob(jobId,a.id);
@@ -1076,6 +1079,7 @@
         else if(handoff.state==='IN_PROGRESS')setStatus('Approval recorded · configured handoff is already in progress.');
         else if(handoff.state==='WAITING_FOR_ADAPTER')setStatus('Approval recorded · waiting for adapter configuration; MSC will resume it automatically when configured.');
         else if(handoff.state==='FAILED')setStatus('Approval recorded · automatic handoff needs attention; the approval remains queued for retry.');
+        else if(handoff.state==='WORKFLOW_STOPPED')setStatus('Approval recorded, but ingest is safely stopped at '+String(handoff.workflow_stage||'the current workflow stage')+'. Resolve that stop before external handoff.');
         else setStatus('Approval recorded · native projection is continuing automatically.');
       }else{
         setStatus(`${action} recorded.`);

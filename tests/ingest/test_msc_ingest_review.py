@@ -112,6 +112,35 @@ class IngestReviewTests(unittest.TestCase):
             review_events = [e for e in events if e["event_type"] == "ARTIFACT_REVIEW_DECISION"]
             self.assertEqual(len(review_events), 2)
 
+    def test_legacy_people_prefixed_route_preserves_person_scope_and_nested_domain(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            _store, review = self._build_store(Path(td))
+            rerouted = review.decide(
+                "art_calibration",
+                action="reroute",
+                route="people/bob/growth/archive/import.json",
+                person_ref="bob",
+                actor="owner",
+                note="legacy person-scoped route",
+            )
+            self.assertEqual(rerouted["effective_person_ref"], "bob")
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(artifact["effective_domain"], "growth")
+            self.assertEqual(artifact["effective_person_ref"], "bob")
+
+            approved = review.decide(
+                "art_calibration",
+                action="approve",
+                actor="owner",
+            )
+            self.assertEqual(approved["effective_person_ref"], "bob")
+            envelope = review.promotion_for_artifact("art_calibration")
+            self.assertEqual(envelope["artifact"]["domain"], "growth")
+            self.assertEqual(
+                envelope["approval"]["effective_person_ref"],
+                "bob",
+            )
+
     def test_guided_destination_can_correct_approved_artifact_and_preserve_classifier_output(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
             store, review = self._build_store(Path(td))
@@ -225,7 +254,7 @@ class IngestReviewTests(unittest.TestCase):
                     )
                     self.assertEqual(
                         artifact["classification_person_ref"],
-                        "alice",
+                        "bob",
                     )
                     self.assertIsNone(
                         artifact["effective_person_ref"]

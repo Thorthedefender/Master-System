@@ -3271,11 +3271,41 @@ def materialize_approved_learning(limit: int = 0) -> dict:
     }
 
 
-def learning_sync_ingest(limit: int = 0) -> dict:
-    """Backfill native ingest provenance from every paged ingest job over HTTP."""
+def learning_sync_ingest(
+    limit: int = 0,
+    *,
+    refresh_analysis: bool = False,
+) -> dict:
+    """Backfill native ingest projections, optionally refreshing extraction first."""
     requested_limit = int(limit)
     max_jobs = None if requested_limit <= 0 else max(1, min(requested_limit, 100000))
     base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    reanalysis = None
+    if refresh_analysis:
+        reanalyze_limit = requested_limit if requested_limit > 0 else 0
+        reanalyze_status, reanalysis = _json_post(
+            base + "/api/ingest/reanalyze",
+            {"limit": reanalyze_limit},
+            timeout=900.0,
+        )
+        if reanalyze_status != 200 or not isinstance(reanalysis, dict):
+            return {
+                "ok": False,
+                "schema": "MSC-LEARNING-INGEST-SYNC-1.1",
+                "error": "ingest_reanalysis_failed",
+                "status": reanalyze_status,
+                "detail": reanalysis,
+                "refresh_analysis_requested": True,
+                "jobs_seen": 0,
+                "jobs_inspected": 0,
+                "artifact_projection_attempts": 0,
+                "artifact_projection_successes": 0,
+                "artifact_projection_failures": 1,
+                "sources_registered": 0,
+                "errors": [{"error": "ingest_reanalysis_failed"}],
+                "inventory_complete": False,
+                "authoritative_writes_performed": False,
+            }
     page_size = min(500, max_jobs or 500)
     offset = 0
     expected_total: int | None = None
@@ -3306,7 +3336,7 @@ def learning_sync_ingest(limit: int = 0) -> dict:
         if status != 200 or not isinstance(payload, dict):
             return {
                 "ok": False,
-                "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
+                "schema": "MSC-LEARNING-INGEST-SYNC-1.1",
                 "error": "ingest_inventory_unavailable",
                 "status": status,
                 "detail": payload,
@@ -3396,7 +3426,9 @@ def learning_sync_ingest(limit: int = 0) -> dict:
 
     return {
         "ok": not bool(errors),
-        "schema": "MSC-LEARNING-INGEST-SYNC-1.0",
+        "schema": "MSC-LEARNING-INGEST-SYNC-1.1",
+        "refresh_analysis_requested": bool(refresh_analysis),
+        "reanalysis": reanalysis,
         "jobs_seen": len(seen_job_ids),
         "jobs_available": expected_total,
         "jobs_inspected": inspected,
@@ -4074,7 +4106,13 @@ class H(cognitive.H):
         try:
             body = self._body_json()
             if route == "/api/learning/sync-ingest":
-                return self.json(200, learning_sync_ingest(int(body.get("limit", 200))))
+                return self.json(
+                    200,
+                    learning_sync_ingest(
+                        int(body.get("limit", 200)),
+                        refresh_analysis=bool(body.get("refresh_analysis", False)),
+                    ),
+                )
             if route == "/api/learning/sources":
                 source = LEARNING_STORE.register_source(
                     source_kind=body.get("source_kind"),

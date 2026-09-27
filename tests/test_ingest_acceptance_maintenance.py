@@ -407,6 +407,91 @@ class IngestAcceptanceMaintenanceTests(unittest.TestCase):
                 artifact_count,
             )
 
+    def test_native_domain_review_is_scoped_to_current_job_artifacts(self):
+        with tempfile.TemporaryDirectory(
+            prefix="msc-ingest-acceptance-native-review-"
+        ) as td:
+            root = Path(td)
+            self._seed(root)
+            financial_db = root / "master" / "financial-node.sqlite3"
+            with sqlite3.connect(financial_db) as con:
+                con.execute(
+                    """
+                    CREATE TABLE ingest_artifact_candidates(
+                        candidate_id TEXT PRIMARY KEY,
+                        artifact_id TEXT NOT NULL,
+                        status TEXT NOT NULL,
+                        source_state TEXT NOT NULL
+                    )
+                    """
+                )
+                con.executemany(
+                    "INSERT INTO ingest_artifact_candidates VALUES(?,?,?,?)",
+                    [
+                        (
+                            "candidate-current",
+                            "art-1",
+                            "pending",
+                            "active",
+                        ),
+                        (
+                            "candidate-historical",
+                            "art-historical",
+                            "pending",
+                            "active",
+                        ),
+                    ],
+                )
+
+            review = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertTrue(review["ok"], review)
+            self.assertEqual(
+                review["status"],
+                "COMPLETE_WITH_ATTENTION",
+            )
+            self.assertEqual(
+                review["counts"]["native_domain_candidates_pending"],
+                1,
+            )
+            self.assertEqual(
+                review["counts"][
+                    "native_domain_candidates_pending_by_domain"
+                ]["financial"],
+                1,
+            )
+            self.assertTrue(
+                any(
+                    "native domain candidate" in item
+                    for item in review["attention"]
+                ),
+                review,
+            )
+
+            with sqlite3.connect(financial_db) as con:
+                con.execute(
+                    """
+                    UPDATE ingest_artifact_candidates
+                    SET status='approved'
+                    WHERE artifact_id='art-1'
+                    """
+                )
+
+            historical_only = inspect_latest_project(
+                root,
+                project="Generic Import",
+            )
+            self.assertTrue(historical_only["ok"], historical_only)
+            self.assertEqual(historical_only["status"], "COMPLETE")
+            self.assertEqual(
+                historical_only["counts"][
+                    "native_domain_candidates_pending"
+                ],
+                0,
+            )
+
     def test_optional_external_delivery_and_receipts_can_be_required(self):
         with tempfile.TemporaryDirectory(
             prefix="msc-ingest-acceptance-"

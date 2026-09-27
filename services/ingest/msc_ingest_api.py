@@ -91,6 +91,66 @@ def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
     return updated
 
 
+def _artifact_recycle_signature(artifact: dict[str, Any]) -> str:
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    return runtime.STORE._delta_hash(
+        {
+            "sha256": artifact.get("sha256"),
+            "effective_domain": artifact.get("effective_domain") or artifact.get("domain"),
+            "effective_route": artifact.get("effective_route") or artifact.get("proposed_route"),
+            "effective_person_ref": artifact.get("effective_person_ref"),
+            "people": artifact.get("people") or [],
+            "content_analysis": metadata.get("content_analysis") or {},
+        }
+    )
+
+
+def _recycle_artifact(
+    artifact_id: str,
+    *,
+    reason: str,
+    max_recycles: int | None = None,
+) -> dict[str, Any]:
+    artifact = REVIEW.get_artifact(str(artifact_id or "").strip())
+    if not artifact:
+        raise KeyError(artifact_id)
+    signature = _artifact_recycle_signature(artifact)
+    workflow = runtime.STORE.request_artifact_recycle(
+        artifact["id"],
+        reason=reason,
+        delta_hash=signature,
+        max_recycles=max_recycles,
+    )
+    if not workflow.get("recycle_started"):
+        return {
+            "ok": True,
+            "workflow": workflow,
+            "artifact": artifact,
+            "reanalyzed": False,
+        }
+    try:
+        _reanalyze_artifact(artifact["id"])
+    except Exception as exc:
+        runtime.STORE.transition_artifact_workflow(
+            artifact["id"],
+            stage="recycle_failed",
+            work_state="blocked",
+            reason="recycle pass could not reanalyze the staged source",
+            error=str(exc),
+        )
+        raise
+    return {
+        "ok": True,
+        "workflow": runtime.STORE.workflow_for_artifact(artifact["id"]),
+        "artifact": REVIEW.get_artifact(artifact["id"]),
+        "reanalyzed": True,
+    }
+
+
 def _reanalyze_batch(
     *,
     job_id: str | None = None,
@@ -915,6 +975,47 @@ class Handler(runtime.Handler):
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:
             action = parts[4].lower()
+            if action == "recycle":
+                try:
+                    body = runtime._json_body(self)
+                    raw_max = body.get("max_recycles")
+                    result = _recycle_artifact(
+                        parts[3],
+                        reason=str(
+                            body.get("reason")
+                            or "owner-requested bounded recycle pass"
+                        ),
+                        max_recycles=(
+                            int(raw_max)
+                            if raw_max is not None
+                            else None
+                        ),
+                    )
+                    self._send(HTTPStatus.OK, result)
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "artifact_not_found"},
+                    )
+                except (TypeError, ValueError) as exc:
+                    self._send(
+                        HTTPStatus.CONFLICT,
+                        {
+                            "ok": False,
+                            "error": "artifact_recycle_rejected",
+                            "detail": str(exc),
+                        },
+                    )
+                except Exception as exc:
+                    self._send(
+                        HTTPStatus.UNPROCESSABLE_ENTITY,
+                        {
+                            "ok": False,
+                            "error": "artifact_recycle_failed",
+                            "detail": str(exc),
+                        },
+                    )
+                return
             if action == "reanalyze":
                 try:
                     runtime._json_body(self)

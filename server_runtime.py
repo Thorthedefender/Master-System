@@ -421,13 +421,19 @@ def _learning_register_job(job: dict) -> int:
         modality = str(multimodal.get("modality") or "unknown")
         package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
 
-        people_links = artifact.get("people") if isinstance(artifact.get("people"), list) else []
-        related_people = set()
+        people_are_curated = isinstance(artifact.get("people"), list)
+        people_links = artifact.get("people") if people_are_curated else []
+        curated_people = set()
+        role_by_reference: dict[str, tuple[str, float]] = {}
         for item in people_links:
             if isinstance(item, dict):
                 value = str(item.get("person_ref") or "").strip()
                 if value:
-                    related_people.add(value)
+                    curated_people.add(value)
+                    role_by_reference[value] = (
+                        str(item.get("relationship_role") or "related").strip().lower(),
+                        float(item.get("confidence", 1.0)),
+                    )
         metadata_related = metadata.get("related_person_refs")
         if not isinstance(metadata_related, list):
             metadata_related = (
@@ -435,13 +441,87 @@ def _learning_register_job(job: dict) -> int:
                 if isinstance(package.get("related_person_refs"), list)
                 else []
             )
-        related_people.update(
+        raw_mention_refs = sorted({
             str(value or "").strip()
             for value in metadata_related
             if str(value or "").strip()
+        })
+
+        # Once the owner has edited the first-class people relationship list,
+        # that curated list controls current Learning/Memory associations.
+        # Original package/classifier mentions remain preserved separately as
+        # source evidence and Identity mentions.
+        related_people_list = (
+            sorted(curated_people)
+            if people_are_curated
+            else raw_mention_refs
         )
-        related_people_list = sorted(related_people)
         artifact["related_person_refs"] = related_people_list
+
+        mention_inputs: dict[tuple[str, str], dict[str, Any]] = {}
+        for value in raw_mention_refs:
+            role, confidence = role_by_reference.get(
+                value,
+                (
+                    "participant",
+                    0.99 if package.get("trusted_package_manifest") else float(artifact.get("confidence") or 0.5),
+                ),
+            )
+            mention_inputs[(value, role)] = {
+                "raw_text": value,
+                "relationship_role": role,
+                "confidence": confidence,
+                "provenance": {
+                    "origin": "package_or_classifier_metadata",
+                    "artifact_id": artifact_id,
+                    "relative_path": artifact.get("relative_path"),
+                    "source_project": job.get("source_project"),
+                },
+            }
+        for item in people_links:
+            if not isinstance(item, dict):
+                continue
+            value = str(item.get("person_ref") or "").strip()
+            if not value:
+                continue
+            role = str(item.get("relationship_role") or "related").strip().lower()
+            mention_inputs[(value, role)] = {
+                "raw_text": value,
+                "relationship_role": role,
+                "confidence": float(item.get("confidence", 1.0)),
+                "provenance": {
+                    "origin": str(item.get("source") or "artifact_people"),
+                    "artifact_id": artifact_id,
+                    "relative_path": artifact.get("relative_path"),
+                    "source_project": job.get("source_project"),
+                    "owner_curated": people_are_curated,
+                },
+            }
+
+        identity_mentions = []
+        for mention in mention_inputs.values():
+            try:
+                identity_mentions.append(
+                    IDENTITY_STORE.register_mention(
+                        mention["raw_text"],
+                        source_kind="ingest_artifact",
+                        source_ref=artifact_id,
+                        relationship_role=mention["relationship_role"],
+                        confidence=mention["confidence"],
+                        provenance=mention["provenance"],
+                    )
+                )
+            except (KeyError, TypeError, ValueError) as exc:
+                identity_mentions.append(
+                    {
+                        "raw_text": mention["raw_text"],
+                        "relationship_role": mention["relationship_role"],
+                        "confidence": mention["confidence"],
+                        "status": "unresolved",
+                        "registration_error": str(exc),
+                    }
+                )
+        artifact["identity_mentions"] = identity_mentions
 
         # Master-owned evidence/projection state never depends on an external
         # adapter being configured.
@@ -471,6 +551,8 @@ def _learning_register_job(job: dict) -> int:
                     "artifact_type": artifact.get("artifact_type"),
                     "people": people_links,
                     "related_person_refs": related_people_list,
+                    "raw_person_mentions": raw_mention_refs,
+                    "identity_mentions": identity_mentions,
                     "content_analysis": {
                         "status": content_analysis.get("status"),
                         "format": content_analysis.get("format"),
@@ -563,6 +645,8 @@ def _learning_register_job(job: dict) -> int:
                     ),
                     "artifact_people": people_links,
                     "related_person_ids": related_people_list,
+                    "raw_person_mentions": raw_mention_refs,
+                    "identity_mentions": identity_mentions,
                     "package": package,
                 },
             )

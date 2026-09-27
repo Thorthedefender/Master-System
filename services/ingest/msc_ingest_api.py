@@ -471,10 +471,31 @@ class Handler(runtime.Handler):
 
         if path == "/api/ingest/people":
             try:
-                limit = int(query.get("limit", ["5000"])[0])
-            except ValueError:
-                limit = 5000
-            self._send(HTTPStatus.OK, routing_snapshot(runtime.STORE, limit=limit))
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                raw_person = query.get("person_ref", [None])[0]
+                person_ref = (
+                    None
+                    if raw_person is None
+                    else str(raw_person)
+                )
+                snapshot = routing_snapshot(
+                    runtime.STORE,
+                    limit=limit,
+                    offset=offset,
+                    person_ref=person_ref,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_people_routing_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(HTTPStatus.OK, snapshot)
             return
 
         if path == "/api/ingest/adapters":

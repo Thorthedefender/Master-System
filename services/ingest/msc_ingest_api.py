@@ -279,10 +279,7 @@ class Handler(runtime.Handler):
                     job_id=str(body.get("job_id") or "").strip() or None,
                     limit=int(body.get("limit", 1000)),
                 )
-                self._send(
-                    HTTPStatus.OK if result.get("ok") else HTTPStatus.CONFLICT,
-                    result,
-                )
+                self._send(HTTPStatus.OK, result)
             except KeyError:
                 self._send(
                     HTTPStatus.NOT_FOUND,

@@ -265,6 +265,33 @@ class Handler(runtime.Handler):
                 self._send(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "invalid_decryption_source", "detail": str(exc)})
             return
 
+        if path == "/api/ingest/inventory":
+            try:
+                limit = int(query.get("limit", ["5000"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                inventory = runtime.STORE.artifact_inventory(
+                    limit=limit,
+                    offset=offset,
+                )
+                self._send(
+                    HTTPStatus.OK,
+                    {
+                        "ok": True,
+                        "schema": "MSC-INGEST-ARTIFACT-INVENTORY-1.0",
+                        **inventory,
+                    },
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_inventory_request",
+                        "detail": str(exc),
+                    },
+                )
+            return
+
         if path == "/api/ingest/people":
             try:
                 limit = int(query.get("limit", ["5000"])[0])

@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.3.0",
-  "slice": "msc-ingest-v0.7-mass-ready",
+  "schema_version": "2.4.0",
+  "slice": "msc-ingest-v0.8-package-aware",
   "route": "/master/ingest",
   "title": "Ingest Control Center",
   "status": "implemented",
@@ -18,7 +18,7 @@
     "api_prefix": "/api/ingest",
     "upstream_env": "MASTER_INGEST_URL",
     "default_upstream": "http://msc-ingest-node:8085",
-    "default_browser_upload_limit_bytes": 67108864,
+    "default_browser_upload_limit_bytes": 8589934592,
     "preflight_api": "/api/ingest/preflight",
     "default_drop_auto_scan": false,
     "default_limits": {
@@ -45,7 +45,25 @@
       "interrupted_job_resume": true,
       "source_sha256_deduplication": true,
       "encrypted_zip_decryption": true,
-      "source_stability_gate": true
+      "source_stability_gate": true,
+      "browser_upload_streamed_end_to_end": true,
+      "folder_batch_package_context_preserved": true,
+      "trusted_package_preflight_recognition": true
+    },
+    "folder_batch": {
+      "start_api": "POST /api/ingest/folder-batches/start",
+      "file_api": "POST /api/ingest/upload?batch_id=<folder-batch-id>",
+      "finalize_api": "POST /api/ingest/folder-batches/<folder-batch-id>/finalize",
+      "abort_api": "POST /api/ingest/folder-batches/<folder-batch-id>/abort",
+      "assembly": "deterministic ingest-owned ZIP container",
+      "processing": "same manifest-aware process_source pipeline as direct ZIP ingest"
+    },
+    "trusted_package_reconciliation": {
+      "preflight_recognition": true,
+      "source_project": "Learning Thor",
+      "stale_unresolved_identical_bytes": "SUPERSEDED_BY_TRUSTED_PACKAGE",
+      "approved_or_rejected_history_rewritten": false,
+      "receipt_event": "TRUSTED_PACKAGE_RECONCILED"
     }
   },
   "interactions": [
@@ -64,15 +82,20 @@
     "inspect ingest audit events",
     "inspect archive member counts, unpacked size, unsafe paths, encryption state, modalities, manifest status, and storage requirement",
     "load a temporary per-source encrypted ZIP passphrase into ingest process memory",
-    "clear a temporary decryption secret before expiry"
+    "clear a temporary decryption secret before expiry",
+    "choose a local folder and ingest it as one coherent package-aware batch",
+    "recognize trusted Learning Thor package identity and declared counts during read-only preflight",
+    "inspect trusted-package reconciliation receipts and stale-artifact retirement counts"
   ],
   "upload_flow": [
-    "browser posts raw bytes to /api/ingest/upload with an explicit filename",
-    "Master proxy enforces a configurable body limit",
-    "ingest writes only to ingest-owned temporary incoming storage",
-    "the existing process_source pipeline performs hashing, dedupe, classification, staging and source archival",
-    "temporary incoming bytes are removed after processing",
-    "UPLOAD_RECEIVED is added to the ingest audit ledger",
+    "standalone browser files stream through /api/ingest/upload without whole-body RAM buffering",
+    "folder selection first opens an ingest folder batch, then streams each file with its safe relative path",
+    "folder finalization verifies the expected file count and byte count before assembling a deterministic ingest-owned ZIP container",
+    "direct ZIPs and finalized folder containers both use the same manifest-aware process_source pipeline",
+    "trusted curated packages restore source project, artifact class, declared SHA/size, related-person provenance, and canonical reference context",
+    "trusted package ingest may supersede only older unresolved identical-byte REVIEW_REQUIRED/QUARANTINE copies",
+    "temporary incoming or folder-batch bytes are removed only after processing preserves the source archive",
+    "UPLOAD_RECEIVED or FOLDER_UPLOAD_FINALIZED is added to the ingest audit ledger",
     "no upload directly mutates a destination store"
   ],
   "safety_boundary": [
@@ -102,6 +125,12 @@
     "Interrupted PROCESSING/FAILED jobs resume against the same source SHA without duplicating already verified staged artifacts",
     "The source file size, nanosecond mtime, and inode are checked across preflight, hashing, staging, and archival",
     "The preserved source archive is streamed through SHA-256 and must match the original source hash before a job can finish",
-    "A source that changes while processing fails closed and must settle before retry"
+    "A source that changes while processing fails closed and must settle before retry",
+    "Curated package recognition during preflight reads package control metadata only and performs no staging or database writes",
+    "Trusted package replacement never rewrites approved, rejected, or already package-resolved artifacts",
+    "Superseded prior artifacts retain their original job and audit history, with an explicit ARTIFACT_SUPERSEDED event linked to that prior job",
+    "Corrected trusted package jobs record the number of prior stale artifacts retired and emit TRUSTED_PACKAGE_RECONCILED",
+    "Folder batches fail closed when received file count or byte count differs from the browser-declared batch totals",
+    "Folder batch temporary bytes are isolated under ingest-owned storage and are not treated as authoritative downstream state"
   ]
 }

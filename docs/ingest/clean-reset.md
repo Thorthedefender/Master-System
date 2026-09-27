@@ -4,6 +4,12 @@ Use this workflow only when the ingest runtime state is no longer trustworthy en
 
 The reset is intentionally scoped to ingest-owned state and state derived from that ingest. It does **not** wipe canonical Human Identity people/aliases/assertions, Medical, Generator, Migration, Connector/device identity, unrelated Memory/Learning records, update state, or the watched ingest drop. Ingest-derived Human Identity mentions are selectively removed because they can be rebuilt from the clean corpus.
 
+## Runtime requirements
+
+The Unraid wrapper runs the reset helper with the Master container's Python. **Host Python is not required.** The host needs Docker, Docker Compose, the checked-out MSC repository, and access to the configured MSC data/backup roots.
+
+The current repository is mounted read-only into the one-shot helper container so the reset executes the helper from the exact checked-out round code rather than relying on an older prebuilt image copy.
+
 ## Dry run
 
 From `deploy/unraid`:
@@ -85,6 +91,16 @@ For the Learning Thor acceptance corpus verify all of the following:
 12. Approved handoffs appear in the external-ready queue only when external delivery is relevant.
 13. Successful delivery produces receipts and removes the exact delivered envelope from pending-ready.
 14. `GET /api/native-ingest/acceptance` reports no missing/failed core native projections and reconciles the intake counts end to end.
+
+## Private Learning Thor corpus preflight
+
+Before the destructive reset, validate the real private ZIP non-destructively:
+
+```bash
+./learning-thor-corpus-preflight.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
+```
+
+The wrapper mounts the ZIP and checked-out repository read-only into a one-shot Master container and runs the private golden-corpus parser/routing regression. It does not mutate MSC runtime data and does not replace the post-reset cross-store acceptance.
 
 ## Cross-store acceptance command
 

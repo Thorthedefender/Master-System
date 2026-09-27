@@ -26,6 +26,13 @@
     return `<article class="memory-card" data-memory="${esc(item.memory_id)}"><div class="memory-head"><div><strong>${esc(item.subject)}</strong><span>${esc(item.content.slice(0,220))}${item.content.length>220?'…':''}</span></div><span class="kind-pill">${esc(item.kind)}</span></div>${tagsHtml(item.tags)}<small>${esc(stamp(item.updated_at))} · confidence ${esc(pct(item.confidence))} · salience ${esc(pct(item.salience))}${score?` · <span class="score">score ${Number(item.retrieval_score||0).toFixed(3)}</span>`:''}</small>${selector}</article>`;
   }
 
+  function renderHealth(health){
+    const el=$('m-db-health'); if(!el)return;
+    if(!health){el.textContent='UNKNOWN';el.className='value warn';return;}
+    el.textContent=String(health.status||'unknown').toUpperCase();
+    el.className='value '+(health.ok?'good':'bad');
+  }
+
   function renderKinds(summary){
     const by=summary?.by_kind||{};
     $('kind-grid').innerHTML=Object.entries(descriptions).map(([kind,description])=>`<div class="kind ${Number(by[kind]||0)?'active':''}"><strong>${esc(kind.replaceAll('_',' '))}</strong><span>${Number(by[kind]||0)}</span><small>${esc(description)}</small></div>`).join('');
@@ -68,7 +75,8 @@
     if(!quiet)$('message').textContent='Refreshing Memory Fabric…';
     try{
       renderState(await req('/api/memory/state?limit=60'));
-      if(!quiet)$('message').textContent=`Memory Fabric online · ${state.summary.active} active records · content is never deleted by decay.`;
+      try{renderHealth(await req('/api/memory/health'));}catch(_){renderHealth({ok:false,status:'failed'});}
+      if(!quiet)$('message').textContent=`Memory Fabric online · ${state.summary.active} active records · content is hash-protected and never deleted by decay.`;
     }catch(error){
       $('status').textContent='OFFLINE'; $('status').className='pill bad'; $('message').textContent=`Memory Fabric unavailable: ${error.message}`;
     }
@@ -89,7 +97,7 @@
       $('drawer-importance').textContent=pct(item.importance); $('drawer-confidence').textContent=pct(item.confidence); $('drawer-salience').textContent=pct(item.salience);
       $('drawer-access').textContent=item.access_count; $('drawer-status').textContent=item.status; $('drawer-person').textContent=item.person_ref||'—';
       $('drawer-content').textContent=item.content;
-      $('drawer-meta').innerHTML=`<div class="item"><strong>Tags</strong><span>${esc((item.tags||[]).join(' · ')||'—')}</span></div><div class="item"><strong>Source</strong><span>${esc(item.source_kind||'—')} · ${esc(item.source_ref||'—')}</span></div><div class="item"><strong>Session</strong><span>${esc(item.session_ref||'—')}</span></div><div class="item"><strong>Created</strong><span>${esc(stamp(item.created_at))}</span></div><div class="item"><strong>Last accessed</strong><span>${esc(stamp(item.last_accessed_at))}</span></div>`;
+      $('drawer-meta').innerHTML=`<div class="item"><strong>Tags</strong><span>${esc((item.tags||[]).join(' · ')||'—')}</span></div><div class="item"><strong>Source</strong><span>${esc(item.source_kind||'—')} · ${esc(item.source_ref||'—')}</span></div><div class="item"><strong>Content SHA-256</strong><span class="mono">${esc(item.content_sha256||'—')}</span></div><div class="item"><strong>Session</strong><span>${esc(item.session_ref||'—')}</span></div><div class="item"><strong>Created</strong><span>${esc(stamp(item.created_at))}</span></div><div class="item"><strong>Last accessed</strong><span>${esc(stamp(item.last_accessed_at))}</span></div>`;
       $('drawer-links').innerHTML=(data.links||[]).length?(data.links||[]).map(link=>`<div class="link"><strong>${esc(link.relation)}</strong><span>${esc(link.source_id.slice(0,8))} → ${esc(link.target_id.slice(0,8))}</span><b>${Number(link.weight||0).toFixed(2)}</b></div>`).join(''):'<div class="notice">No relationships for this memory.</div>';
       $('drawer-archive').disabled=item.status==='archived';
       $('drawer').classList.add('open'); $('drawer-backdrop').classList.add('open'); $('drawer').setAttribute('aria-hidden','false');
@@ -99,6 +107,26 @@
   function closeDrawer(){ $('drawer').classList.remove('open'); $('drawer-backdrop').classList.remove('open'); $('drawer').setAttribute('aria-hidden','true'); drawerMemory=null; }
 
   $('refresh').onclick=()=>refresh();
+  $('verify-db').onclick=async()=>{
+    $('message').textContent='Running deep Memory database verification…';
+    try{
+      const health=await req('/api/memory/health?deep=true');
+      renderHealth(health);
+      $('message').textContent=`Memory database ${health.status} · ${health.content_hashes_verified||0} content hashes verified · ${health.foreign_key_violations?.length||0} foreign-key violations.`;
+    }catch(error){
+      renderHealth({ok:false,status:'failed'});
+      $('message').textContent=`Memory verification failed: ${error.message}`;
+    }
+  };
+  $('backup-db').onclick=async()=>{
+    $('message').textContent='Creating verified Memory SQLite backup…';
+    try{
+      const result=await post('/api/memory/backup',{label:'owner-ui'});
+      const backup=result.backup||{};
+      $('message').textContent=`Verified Memory backup created · ${backup.backup_memory_count||0} memories · SHA-256 ${String(backup.sha256||'').slice(0,16)}…`;
+      await refresh({quiet:true});
+    }catch(error){$('message').textContent=`Memory backup failed: ${error.message}`;}
+  };
   $('encode-submit').onclick=async()=>{
     const body={kind:$('encode-kind').value,subject:$('encode-subject').value.trim(),content:$('encode-content').value.trim(),tags:$('encode-tags').value.split(',').map(x=>x.trim()).filter(Boolean),importance:Number($('encode-importance').value),confidence:Number($('encode-confidence').value),person_ref:$('encode-person').value.trim()||null,session_ref:$('encode-session').value.trim()||null,source_kind:'operator-memory-ui'};
     if(!body.subject||!body.content){$('encode-result').textContent='Subject and content are required.';return;}

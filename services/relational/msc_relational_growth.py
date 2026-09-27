@@ -380,6 +380,88 @@ class RelationalGrowthEngine:
             item[key[:-5]] = _decode(item.pop(key), {} if key != "skill_matches_json" else [])
         return item
 
+    def generate_from_opportunities(
+        self,
+        relation_id: str,
+        *,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        """Generate candidates only when explicit persisted scoring inputs exist."""
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_growth_opportunities
+                WHERE relation_id=? AND status<>'RESOLVED'
+                ORDER BY updated_at DESC
+                """,
+                (relation_id,),
+            ).fetchall()
+        generated = []
+        skipped = []
+        for row in rows:
+            opportunity = self._opportunity(row)
+            evidence = opportunity.get("evidence") or {}
+            metrics = evidence.get("candidate_metrics")
+            safety = evidence.get("candidate_safety") or {}
+            expected = evidence.get("expected_outcome") or {}
+            if not isinstance(metrics, dict) or any(
+                key not in metrics
+                for key in (
+                    "current_relevance",
+                    "independent_actor_value",
+                    "evidence_strength",
+                    "actionability",
+                    "relationship_probing_risk",
+                )
+            ):
+                skipped.append(
+                    {
+                        "opportunity_id": opportunity["opportunity_id"],
+                        "reason": "explicit candidate_metrics are missing",
+                    }
+                )
+                continue
+
+            with self.store.connect() as c:
+                existing = c.execute(
+                    """
+                    SELECT * FROM relational_growth_candidates
+                    WHERE opportunity_id=? AND status IN ('eligible','selected')
+                    ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (opportunity["opportunity_id"],),
+                ).fetchone()
+            if existing is not None:
+                item = self._candidate(existing)
+                item["deduplicated"] = True
+                generated.append(item)
+                continue
+
+            item = self.create_candidate(
+                relation_id=relation_id,
+                opportunity_id=opportunity["opportunity_id"],
+                title=opportunity["title"],
+                description=opportunity["description"],
+                current_relevance=metrics["current_relevance"],
+                independent_actor_value=metrics["independent_actor_value"],
+                evidence_strength=metrics["evidence_strength"],
+                actionability=metrics["actionability"],
+                relationship_probing_risk=metrics["relationship_probing_risk"],
+                safety=safety if isinstance(safety, dict) else {},
+                facts=evidence.get("facts") if isinstance(evidence.get("facts"), dict) else {},
+                expected_outcome=expected if isinstance(expected, dict) else {},
+                actor=actor,
+            )
+            item["deduplicated"] = False
+            generated.append(item)
+        return {
+            "ok": True,
+            "generated": generated,
+            "skipped": skipped,
+            "complete": not skipped,
+            "invented_scores": False,
+        }
+
     def compete(
         self,
         relation_id: str,
@@ -425,6 +507,26 @@ class RelationalGrowthEngine:
                 "automatic_execution": False,
             }
         selected = viable[0]
+        with self.store.connect() as c:
+            existing_selection = c.execute(
+                """
+                SELECT * FROM relational_growth_selections
+                WHERE relation_id=? AND candidate_id=?
+                ORDER BY selected_at DESC LIMIT 1
+                """,
+                (relation_id, selected["candidate_id"]),
+            ).fetchone()
+        if existing_selection is not None:
+            return {
+                "ok": True,
+                "selection_id": existing_selection["selection_id"],
+                "selected": {**selected, "status": "selected"},
+                "candidates": candidates,
+                "owner_review_required": bool(existing_selection["owner_review_required"]),
+                "automatic_execution": bool(existing_selection["execution_allowed"]),
+                "deduplicated": True,
+            }
+
         selection_id = "rel-selection-" + uuid.uuid4().hex
         with self.store.connect() as c:
             c.execute(
@@ -470,6 +572,7 @@ class RelationalGrowthEngine:
             "candidates": candidates,
             "owner_review_required": True,
             "automatic_execution": False,
+            "deduplicated": False,
         }
 
     def record_feedback(

@@ -959,13 +959,22 @@ class Handler(runtime.Handler):
                 {"ok": False, "error": "artifact_people_rejected", "detail": str(exc)},
             )
             return
+        artifact = REVIEW.get_artifact(artifact_id)
+        promotion = _promotion_envelope(artifact_id)
+        handoff = (
+            _automatic_handoff_after_approval(promotion)
+            if artifact
+            and str(artifact.get("status") or "").upper() == "APPROVED"
+            else None
+        )
         self._send(
             HTTPStatus.OK,
             {
                 "ok": True,
                 "people": updated,
-                "artifact": REVIEW.get_artifact(artifact_id),
-                "promotion": _promotion_envelope(artifact_id),
+                "artifact": artifact,
+                "promotion": promotion,
+                "handoff": handoff,
                 "workflow": runtime.STORE.workflow_for_artifact(artifact_id),
             },
         )

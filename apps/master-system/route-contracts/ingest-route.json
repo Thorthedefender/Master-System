@@ -80,6 +80,21 @@
     },
     "native_projection_api": "/api/native-ingest/projections",
     "acceptance_api": "/api/native-ingest/acceptance",
+    "workflow": {
+      "active_inventory_api": "GET /api/ingest/workflow",
+      "artifact_state_api": "GET /api/ingest/workflow/artifacts/<artifact_id>",
+      "transition_api": "POST /api/ingest/artifacts/<artifact_id>/workflow",
+      "recycle_api": "POST /api/ingest/artifacts/<artifact_id>/recycle",
+      "routing_options_api": "GET /api/ingest/routing-options",
+      "active_history_separated": true,
+      "verified_auto_stage_work_completes_automatically": true,
+      "native_projection_verification_closes_work": true,
+      "bounded_recycle": true,
+      "recycle_noop_detection": true,
+      "dead_letter_escape": true,
+      "one_bad_artifact_blocks_only_itself": true,
+      "pageable_without_hidden_ui_cap": true
+    },
     "native_domain_candidate_review_apis": {
       "financial": "POST /api/financial/ingest-candidates/<id>/review",
       "medical": "POST /api/medical/ingest-candidates/<id>/review",
@@ -100,7 +115,9 @@
       "environment_fallback": true,
       "rebuild_required_for_remap": false,
       "ambiguous_mapping_fails_closed": true,
-      "calibration_candidate_lane_reserved": true
+      "calibration_candidate_lane_reserved": true,
+      "owner_ui_destination_choices": true,
+      "internal_route_prefixes_advanced_only": true
     },
     "native_reconcile_api": "/api/native-ingest/reconcile",
     "approved_learning_materialization": {
@@ -136,7 +153,8 @@
     "inspect source jobs and artifacts",
     "add, remove, or correct multiple person relationships before or after routing approval",
     "approve routing without freezing identity metadata",
-    "reroute or reject staged artifacts",
+    "change an artifact destination and person context with guided controls instead of typing internal route strings",
+    "correct an approved artifact destination and recycle it through native projection while preserving original classification",
     "inspect per-artifact native destination ledger",
     "inspect end-to-end ingest acceptance reconciliation",
     "review Learning candidates separately from routing approval",
@@ -149,6 +167,9 @@
     "add a new external adapter lane without rebuilding the ingest container",
     "edit endpoint, domains, and route-prefix mappings for existing adapters",
     "disable non-reserved adapters while preserving prior delivery receipts",
+    "watch unfinished work move through human-readable stages and leave the active queue after verification",
+    "inspect completed and retired ingest history separately from active work",
+    "run a bounded recycle pass that reanalyzes and reprojects data, stopping on unchanged interpretation",
     "reconcile missing or stale native projections without re-uploading preserved sources",
     "inspect whether preserved split Learning Thor sources can be safely reassembled",
     "repair a verified split Learning Thor package and then reconcile its native projections"

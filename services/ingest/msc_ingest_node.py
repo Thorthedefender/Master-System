@@ -16,7 +16,9 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path, PurePosixPath
 from typing import Any, BinaryIO, Optional
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
+from urllib.request import Request, urlopen
 
 from msc_ingest_auto import auto_resolve_job
 from msc_ingest_classifier import classify_artifact, parse_manifest_bytes
@@ -43,6 +45,16 @@ MAX_ARCHIVE_MEMBERS = int(os.getenv("MSC_INGEST_MAX_ARCHIVE_MEMBERS", "50000"))
 MAX_UNPACKED_BYTES = int(os.getenv("MSC_INGEST_MAX_UNPACKED_BYTES", str(128 * 1024 * 1024 * 1024)))
 PREFLIGHT_STORAGE_MARGIN = max(1.0, float(os.getenv("MSC_INGEST_PREFLIGHT_STORAGE_MARGIN", "1.10")))
 DECRYPTION_SECRET_TTL = max(30, min(3600, int(os.getenv("MSC_INGEST_DECRYPTION_SECRET_TTL", "900"))))
+MASTER_CALLBACK_URL = os.getenv(
+    "MSC_INGEST_MASTER_CALLBACK_URL", ""
+).strip()
+MASTER_CALLBACK_TOKEN = os.getenv(
+    "MSC_INGEST_MASTER_CALLBACK_TOKEN", ""
+).strip()
+PROJECTION_OUTBOX_SECONDS = max(
+    1.0,
+    float(os.getenv("MSC_INGEST_PROJECTION_OUTBOX_SECONDS", "2")),
+)
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
@@ -68,6 +80,10 @@ def ingest_limits() -> dict[str, Any]:
         "decryption_secret_ttl_seconds": DECRYPTION_SECRET_TTL,
         "decryption_protocols": ["zip-password-zipcrypto", "zip-password-aes"],
         "decryption_secrets_persisted": False,
+        "master_projection_callback_configured": bool(
+            MASTER_CALLBACK_URL and MASTER_CALLBACK_TOKEN
+        ),
+        "projection_outbox_poll_seconds": PROJECTION_OUTBOX_SECONDS,
     }
 
 
@@ -1127,6 +1143,86 @@ def start_scan_task(source_name: str | None = None) -> dict[str, Any]:
     return _scan_task_public(task)
 
 
+def _dispatch_master_projection(item: dict[str, Any]) -> bool:
+    job_id = str(item.get("job_id") or "").strip()
+    if not job_id:
+        return False
+    if not MASTER_CALLBACK_URL or not MASTER_CALLBACK_TOKEN:
+        return False
+    payload = json.dumps(
+        {
+            "schema": "MSC-INGEST-MASTER-CAPTURE-1.0",
+            "job_ids": [job_id],
+            "reason": str(item.get("reason") or ""),
+        },
+        sort_keys=True,
+    ).encode("utf-8")
+    request = Request(
+        MASTER_CALLBACK_URL,
+        data=payload,
+        method="POST",
+        headers={
+            "Accept": "application/json",
+            "Content-Type": "application/json",
+            "X-MSC-Internal-Token": MASTER_CALLBACK_TOKEN,
+            "User-Agent": "MSC-Ingest/projection-outbox",
+        },
+    )
+    try:
+        with urlopen(request, timeout=30) as response:
+            body = json.loads(
+                response.read().decode("utf-8") or "{}"
+            )
+            ok = 200 <= int(response.status) < 300 and bool(body.get("ok"))
+            STORE.record_projection_outbox_attempt(
+                job_id,
+                ok=ok,
+                error="" if ok else json.dumps(body, sort_keys=True)[:4000],
+            )
+            return ok
+    except HTTPError as exc:
+        try:
+            detail = exc.read().decode("utf-8") or str(exc)
+        except Exception:
+            detail = str(exc)
+        STORE.record_projection_outbox_attempt(
+            job_id,
+            ok=False,
+            error=f"HTTP {exc.code}: {detail}"[:4000],
+        )
+        return False
+    except Exception as exc:
+        STORE.record_projection_outbox_attempt(
+            job_id,
+            ok=False,
+            error=str(exc),
+        )
+        return False
+
+
+class ProjectionOutboxThread(threading.Thread):
+    def __init__(self) -> None:
+        super().__init__(
+            name="msc-ingest-master-projection-outbox",
+            daemon=True,
+        )
+
+    def run(self) -> None:
+        while not STOP.is_set():
+            if MASTER_CALLBACK_URL and MASTER_CALLBACK_TOKEN:
+                try:
+                    for item in STORE.projection_outbox_due(limit=20):
+                        if STOP.is_set():
+                            break
+                        _dispatch_master_projection(item)
+                except Exception as exc:
+                    STORE.event(
+                        event_type="MASTER_PROJECTION_OUTBOX_ERROR",
+                        detail={"error": str(exc)},
+                    )
+            STOP.wait(PROJECTION_OUTBOX_SECONDS)
+
+
 class ScannerThread(threading.Thread):
     def __init__(self) -> None:
         super().__init__(name="msc-ingest-scanner", daemon=True)
@@ -1485,6 +1581,9 @@ def main() -> None:
     if scanner is not None:
         scanner.start()
 
+    projection_outbox = ProjectionOutboxThread()
+    projection_outbox.start()
+
     server = ThreadingHTTPServer((HOST, PORT), Handler)
     server.daemon_threads = True
     server.timeout = 1
@@ -1501,6 +1600,7 @@ def main() -> None:
         STOP.set()
         if scanner is not None:
             scanner.join(timeout=2)
+        projection_outbox.join(timeout=2)
 
 
 if __name__ == "__main__":

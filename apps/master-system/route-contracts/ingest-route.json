@@ -76,7 +76,12 @@
       "reset_preview_default": true,
       "reset_confirmation_token": "RESET-INGEST",
       "watched_drop_preserved": true,
-      "native_reconcile": "POST /api/native-ingest/reconcile"
+      "native_reconcile": "POST /api/native-ingest/reconcile",
+      "shell_acceptance": "deploy/unraid/ingest-acceptance.sh",
+      "strict_acceptance_requires_all_approved": true,
+      "operational_auto_stage_mode": "--allow-auto-stage",
+      "acceptance_requires_drained_workflow": true,
+      "dead_letter_blocks_acceptance": true
     },
     "native_projection_api": "/api/native-ingest/projections",
     "automatic_master_projection": {

@@ -3179,6 +3179,96 @@ NON_MEMORY_LEARNING_FEATURES = {
 
 
 
+def _system_adapter_id(system_id: str) -> str:
+    base = re.sub(
+        r"[^a-z0-9]+",
+        "-",
+        str(system_id or "").strip().lower(),
+    ).strip("-")
+    return ("system-" + base)[:64].rstrip("-")
+
+
+def _system_runtime_item(
+    item: dict,
+    *,
+    adapter_status: dict[str, dict] | None = None,
+) -> dict:
+    result = dict(item or {})
+    active = str(result.get("activation_status") or "") == "active"
+    targets = {
+        str(value or "").strip().lower()
+        for value in (result.get("activation_targets") or [])
+        if str(value or "").strip()
+    }
+    endpoint = str(result.get("executable_endpoint") or "").strip()
+    adapter_id = _system_adapter_id(str(result.get("system_id") or ""))
+    adapter = (adapter_status or {}).get(adapter_id)
+    result["ingest_adapter_id"] = adapter_id
+    result["ingest_adapter"] = adapter
+    if not active:
+        result["runtime_status"] = "inactive"
+    elif "ingest" not in targets:
+        result["runtime_status"] = "active_definition"
+    elif not endpoint:
+        result["runtime_status"] = "active_definition_no_endpoint"
+    elif (
+        isinstance(adapter, dict)
+        and bool(adapter.get("enabled"))
+        and bool(adapter.get("configured"))
+    ):
+        result["runtime_status"] = "running"
+    elif isinstance(adapter, dict):
+        result["runtime_status"] = "ingest_adapter_unconfigured"
+    else:
+        result["runtime_status"] = "ingest_registration_failed"
+    return result
+
+
+def _system_registry_runtime_state(limit: int = 200) -> dict:
+    state = SYSTEM_REGISTRY.state(limit=limit)
+    status, payload = _json_get(
+        cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
+        timeout=5.0,
+    )
+    adapters = (
+        payload.get("adapters")
+        if status == 200 and isinstance(payload, dict)
+        and isinstance(payload.get("adapters"), list)
+        else []
+    )
+    adapter_map = {
+        str(item.get("adapter_id") or ""): item
+        for item in adapters
+        if isinstance(item, dict) and str(item.get("adapter_id") or "")
+    }
+    systems = [
+        _system_runtime_item(item, adapter_status=adapter_map)
+        for item in (state.get("systems") or [])
+        if isinstance(item, dict)
+    ]
+    summary = dict(state.get("summary") or {})
+    summary["running"] = sum(
+        1 for item in systems if item.get("runtime_status") == "running"
+    )
+    summary["activation_errors"] = sum(
+        1
+        for item in systems
+        if item.get("runtime_status")
+        in {"ingest_registration_failed", "ingest_adapter_unconfigured"}
+    )
+    summary["active_definitions"] = sum(
+        1
+        for item in systems
+        if str(item.get("runtime_status") or "").startswith("active_definition")
+    )
+    return {
+        **state,
+        "systems": systems,
+        "summary": summary,
+        "ingest_adapter_inventory_available": status == 200,
+    }
+
+
 def _system_registry_review(
     system_id: str,
     action: str,
@@ -3309,11 +3399,9 @@ def _system_registry_activation(
     if active and "ingest" in item.get("activation_targets", []):
         endpoint = str(item.get("executable_endpoint") or "").strip()
         if endpoint:
-            adapter_id = "system-" + re.sub(
-                r"[^a-z0-9]+",
-                "-",
-                str(item.get("system_id") or "").lower(),
-            ).strip("-")[:80]
+            adapter_id = _system_adapter_id(
+                str(item.get("system_id") or "")
+            )
             system_route = "system/" + adapter_id
             status, payload = _json_post(
                 cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
@@ -5791,7 +5879,7 @@ class H(cognitive.H):
                 limit = int((query.get("limit") or ["200"])[0])
             except ValueError:
                 return self.json(400, {"ok": False, "error": "invalid_system_registry_limit"})
-            return self.json(200, SYSTEM_REGISTRY.state(limit=limit))
+            return self.json(200, _system_registry_runtime_state(limit=limit))
         if parsed.path.startswith("/api/systems/"):
             system_id = urllib.parse.unquote(
                 parsed.path[len("/api/systems/"):]
@@ -5799,9 +5887,20 @@ class H(cognitive.H):
             if not system_id:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
             try:
+                detail = SYSTEM_REGISTRY.get(system_id)
+                runtime_state = _system_registry_runtime_state(limit=2000)
+                enriched = next(
+                    (
+                        item
+                        for item in (runtime_state.get("systems") or [])
+                        if str(item.get("system_id") or "") == system_id
+                    ),
+                    _system_runtime_item(detail),
+                )
+                enriched["events"] = detail.get("events") or []
                 return self.json(
                     200,
-                    {"ok": True, "system": SYSTEM_REGISTRY.get(system_id)},
+                    {"ok": True, "system": enriched},
                 )
             except KeyError:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})

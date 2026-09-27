@@ -154,6 +154,8 @@ class IngestResetTests(unittest.TestCase):
 
             learning = data_root / "master" / "learning-fabric.sqlite3"
             make_learning_db(learning)
+            projection = data_root / "master" / "ingest-projections.sqlite3"
+            projection.write_bytes(b"old-native-projection-ledger")
 
             plan = reset.build_plan(data_root, quarantine_root, "20260927T030000Z")
             self.assertEqual(plan["learning"]["ingest_derived"]["sources"], 1)
@@ -166,6 +168,11 @@ class IngestResetTests(unittest.TestCase):
             self.assertTrue((quarantine / "ingest_data" / "ingest.sqlite3").is_file())
             self.assertTrue((quarantine / "ingest_legacy_staging" / "legacy.bin").is_file())
             self.assertTrue((quarantine / "receipt_sandbox" / "receipts.sqlite3").is_file())
+            self.assertEqual(
+                (quarantine / "ingest_projection_db").read_bytes(),
+                b"old-native-projection-ledger",
+            )
+            self.assertFalse(projection.exists())
             self.assertTrue((quarantine / "learning-fabric.pre-reset.sqlite3").is_file())
             self.assertTrue((quarantine / "reset-manifest.json").is_file())
 

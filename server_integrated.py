@@ -18,6 +18,7 @@ from __future__ import annotations
 import http.client
 import json
 import os
+import re
 from datetime import datetime, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -107,7 +108,18 @@ def _read_text_tail(path: Path, *, max_chars: int = 12000) -> str | None:
     except OSError:
         return None
     text = text[-max(1, int(max_chars)):]
-    return text.strip() or None
+    sensitive = re.compile(
+        r"(?i)(token|password|passphrase|secret|private[_ -]?key|api[_ -]?key|authorization|cookie)"
+    )
+    scrubbed = []
+    for line in text.splitlines():
+        if sensitive.search(line) and (":" in line or "=" in line):
+            head = re.split(r"[:=]", line, maxsplit=1)[0]
+            scrubbed.append(head[:160] + ": [REDACTED]")
+        else:
+            scrubbed.append(line)
+    value = "\n".join(scrubbed).strip()
+    return value or None
 
 
 def _update_status_payload() -> dict:

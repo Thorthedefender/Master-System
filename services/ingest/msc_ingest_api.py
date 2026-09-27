@@ -15,7 +15,7 @@ from msc_ingest_package_repair import (
     inspect_learning_thor_split,
     repair_learning_thor_split,
 )
-from msc_ingest_review import IngestReview
+from msc_ingest_review import IngestReview, routing_options
 from msc_ingest_upload import (
     UploadError,
     UploadStorageInsufficient,
@@ -320,6 +320,36 @@ class Handler(runtime.Handler):
             )
             return
 
+        if path == "/api/ingest/routing-options":
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-ROUTING-OPTIONS-1.0",
+                    "destinations": routing_options(),
+                    "policy": {
+                        "owner_selects_destination_not_route_string": True,
+                        "original_classification_preserved": True,
+                    },
+                },
+            )
+            return
+
+        if path.startswith("/api/ingest/jobs/"):
+            job_id = path.rsplit("/", 1)[-1]
+            job = runtime.STORE.get_job(job_id)
+            if not job:
+                self._send(
+                    HTTPStatus.NOT_FOUND,
+                    {"ok": False, "error": "job_not_found"},
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {"ok": True, "job": REVIEW.enrich_job(job)},
+            )
+            return
+
         if path == "/api/ingest/decryption":
             source = query.get("source", [None])[0]
             try:
@@ -541,14 +571,24 @@ class Handler(runtime.Handler):
 
     def _review_decision(self, artifact_id: str, action: str, body: dict[str, Any]) -> None:
         try:
-            decision = REVIEW.decide(
-                artifact_id,
-                action=action,
-                route=body.get("route"),
-                person_ref=body.get("person_ref"),
-                actor=str(body.get("actor", "control-center")),
-                note=str(body.get("note", "")),
-            )
+            destination = str(body.get("destination") or "").strip().lower()
+            if action == "reroute" and destination:
+                decision = REVIEW.decide_destination(
+                    artifact_id,
+                    destination=destination,
+                    person_ref=body.get("person_ref"),
+                    actor=str(body.get("actor", "control-center")),
+                    note=str(body.get("note", "")),
+                )
+            else:
+                decision = REVIEW.decide(
+                    artifact_id,
+                    action=action,
+                    route=body.get("route"),
+                    person_ref=body.get("person_ref"),
+                    actor=str(body.get("actor", "control-center")),
+                    note=str(body.get("note", "")),
+                )
         except KeyError:
             self._send(
                 HTTPStatus.NOT_FOUND,

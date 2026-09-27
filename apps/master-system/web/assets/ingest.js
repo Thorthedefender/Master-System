@@ -737,7 +737,11 @@
       const repaired=Number(result.repaired_core_complete||0);
       const remaining=Number(result.remaining_core_incomplete||0);
       const errors=(result.errors||[]).length;
-      setStatus('Native reconcile complete · repaired '+repaired+' · remaining incomplete '+remaining+' · '+errors+' artifact error(s).');
+      const attempts=Number(result.artifact_projection_attempts||0);
+      const successes=Number(result.artifact_projection_successes||0);
+      const failures=Number(result.artifact_projection_failures||errors);
+      const label=result.ok && errors===0?'Native reconcile complete':'Native reconcile finished with errors';
+      setStatus(label+' · attempted '+attempts+' · projected '+successes+' · failed '+failures+' · repaired '+repaired+' · remaining incomplete '+remaining+'.');
       await refresh();
     }catch(e){
       setStatus('Native reconcile failed: '+e.message);

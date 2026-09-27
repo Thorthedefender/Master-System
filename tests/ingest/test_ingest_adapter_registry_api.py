@@ -25,8 +25,10 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                 "MSC_INGEST_SCAN_SECONDS": "999",
             })
             script = textwrap.dedent(r"""
+                import hashlib
                 import json
                 import threading
+                import time
                 import urllib.request
 
                 import msc_ingest_node as runtime
@@ -83,6 +85,135 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                     assert status == 200, (status, disabled)
                     assert disabled["adapter"]["enabled"] is False, disabled
                     assert disabled["adapter"]["configured"] is False, disabled
+
+                    raw = b'{"growth": true, "person": "alice"}'
+                    staged = runtime.STAGE_DIR / "adapter-retry-growth.json"
+                    staged.parent.mkdir(parents=True, exist_ok=True)
+                    staged.write_bytes(raw)
+                    digest = hashlib.sha256(raw).hexdigest()
+                    runtime.STORE.create_job(
+                        job_id="adapter-retry-job",
+                        source_name="adapter-retry.json",
+                        source_path="/drop/adapter-retry.json",
+                        source_sha256="a" * 64,
+                        size_bytes=len(raw),
+                        source_project="Adapter Retry",
+                    )
+                    runtime.STORE.add_artifact({
+                        "id": "adapter-retry-artifact",
+                        "job_id": "adapter-retry-job",
+                        "relative_path": "people/alice/growth.json",
+                        "sha256": digest,
+                        "size_bytes": len(raw),
+                        "media_type": "application/json",
+                        "artifact_type": "growth_data",
+                        "domain": "growth",
+                        "person_ref": "alice",
+                        "confidence": 0.99,
+                        "proposed_route": "growth/alice",
+                        "disposition": "REVIEW_REQUIRED",
+                        "status": "STAGED",
+                        "staged_path": str(staged),
+                        "reason": "adapter retry regression",
+                        "metadata": {},
+                    })
+                    runtime.STORE.finish_job(
+                        "adapter-retry-job",
+                        status="STAGED",
+                        disposition="REVIEW_REQUIRED",
+                        summary={"authoritative_write_performed": False},
+                    )
+                    api.REVIEW.decide(
+                        "adapter-retry-artifact",
+                        action="approve",
+                        actor="owner-test",
+                    )
+                    api.DELIVERY.transport = lambda *_args: {
+                        "ok": True,
+                        "receipt_id": "adapter-retry-receipt",
+                    }
+
+                    status, resumed = request("POST", "/api/ingest/adapters", {
+                        "adapter_id": "growth-specialist",
+                        "title": "Growth Specialist",
+                        "endpoint": "http://growth-specialist.internal/import",
+                        "domains": [],
+                        "route_prefixes": ["growth/alice"],
+                        "description": "Specific lane that should resume approved work.",
+                        "enabled": True,
+                    })
+                    assert status == 201, (status, resumed)
+                    assert resumed["handoff_retry_scheduled"] is True, resumed
+
+                    deadline = time.time() + 3
+                    retry_envelope = api.REVIEW.promotion_for_artifact(
+                        "adapter-retry-artifact"
+                    )
+                    while (
+                        time.time() < deadline
+                        and not api.DELIVERY.is_delivered(retry_envelope)
+                    ):
+                        time.sleep(0.02)
+                    assert api.DELIVERY.is_delivered(retry_envelope), (
+                        api.DELIVERY.list_attempts(
+                            artifact_id="adapter-retry-artifact",
+                            limit=20,
+                        )
+                    )
+                    attempts = api.DELIVERY.list_attempts(
+                        artifact_id="adapter-retry-artifact",
+                        limit=20,
+                    )
+                    delivered = next(
+                        x for x in attempts if x["status"] == "DELIVERED"
+                    )
+                    assert delivered["adapter_id"] == "growth-specialist", delivered
+
+                    raw2 = b'{"growth": true, "person": "alice", "new": true}'
+                    staged2 = runtime.STAGE_DIR / "adapter-ready-growth.json"
+                    staged2.write_bytes(raw2)
+                    digest2 = hashlib.sha256(raw2).hexdigest()
+                    runtime.STORE.create_job(
+                        job_id="adapter-ready-job",
+                        source_name="adapter-ready.json",
+                        source_path="/drop/adapter-ready.json",
+                        source_sha256="b" * 64,
+                        size_bytes=len(raw2),
+                        source_project="Adapter Retry",
+                    )
+                    runtime.STORE.add_artifact({
+                        "id": "adapter-ready-artifact",
+                        "job_id": "adapter-ready-job",
+                        "relative_path": "people/alice/growth-new.json",
+                        "sha256": digest2,
+                        "size_bytes": len(raw2),
+                        "media_type": "application/json",
+                        "artifact_type": "growth_data",
+                        "domain": "growth",
+                        "person_ref": "alice",
+                        "confidence": 0.99,
+                        "proposed_route": "growth/alice/new",
+                        "disposition": "REVIEW_REQUIRED",
+                        "status": "STAGED",
+                        "staged_path": str(staged2),
+                        "reason": "ready queue pagination regression",
+                        "metadata": {},
+                    })
+                    runtime.STORE.finish_job(
+                        "adapter-ready-job",
+                        status="STAGED",
+                        disposition="REVIEW_REQUIRED",
+                        summary={"authoritative_write_performed": False},
+                    )
+                    api.REVIEW.decide(
+                        "adapter-ready-artifact",
+                        action="approve",
+                        actor="owner-test",
+                    )
+                    ready = api._ready_rows(limit=1)
+                    assert len(ready) == 1, ready
+                    assert ready[0]["artifact_id"] == "adapter-ready-artifact", ready
+
                     print("MSC_ADAPTER_REGISTRY_API_PASS")
                 finally:
                     server.shutdown()

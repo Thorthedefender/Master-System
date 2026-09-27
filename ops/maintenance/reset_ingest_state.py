@@ -166,10 +166,14 @@ def purge_learning_ingest_sources(db_path: Path) -> dict[str, int]:
 
 def build_plan(data_root: Path, quarantine_root: Path, stamp: str) -> dict[str, Any]:
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
+    projection_db = data_root / "master" / "ingest-projections.sqlite3"
     targets = {
         "ingest_data": data_root / "ingest" / "data",
         "ingest_legacy_staging": data_root / "ingest" / "staging",
         "receipt_sandbox": data_root / "receipt-sandbox",
+        "ingest_projection_db": projection_db,
+        "ingest_projection_wal": Path(str(projection_db) + "-wal"),
+        "ingest_projection_shm": Path(str(projection_db) + "-shm"),
     }
     quarantine = quarantine_root / stamp
     return {

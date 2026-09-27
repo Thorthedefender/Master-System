@@ -22,6 +22,7 @@
       "GET /api/relational/calibration-profile",
       "GET /api/relational/simulations",
       "GET /api/relational/snapshots/<id>",
+      "POST /api/relational/ingest-candidates/<id>/review",
       "POST /api/relational/relations",
       "POST /api/relational/events",
       "POST /api/relational/measurement-cutovers",

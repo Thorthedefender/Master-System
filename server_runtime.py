@@ -28,6 +28,7 @@ from services.generation.msc_generation_provider import GenerationProviderRegist
 from services.migrations.msc_migration_store import MigrationStore
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
+from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -92,6 +93,7 @@ LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "le
 MEDICAL_STORE = MedicalStore(cognitive.integrated.master.STATE_DIR / "medical-node.sqlite3")
 GENERATION_STORE = GenerationStore(cognitive.integrated.master.STATE_DIR / "generation-jobs.sqlite3")
 MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migration-plans.sqlite3")
+INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -103,6 +105,7 @@ def storage_health_state() -> dict:
         "medical": MEDICAL_STORE.db_path,
         "generation": GENERATION_STORE.db_path,
         "migration": MIGRATION_STORE.db_path,
+        "ingest_projections": INGEST_PROJECTION_STORE.db_path,
         "memory": cognitive.integrated.MEMORY_STORE.db_path,
         "world": cognitive.integrated.WORLD_STORE.db_path,
         "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,

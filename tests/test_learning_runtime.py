@@ -90,6 +90,29 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(state["summary"]["approved"], 1)
 
     def test_folder_batch_finalize_capture_registers_learning_provenance(self):
+        prior = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-old-screenshot",
+            modality="image",
+            person_id=None,
+            content_sha256="d" * 64,
+            metadata={
+                "relative_path": "15621.jpg",
+                "ingest_status": "STAGED",
+                "disposition": "REVIEW_REQUIRED",
+            },
+        )
+        prior_observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=prior["source_id"],
+            feature_type="image.visual_characteristics",
+            value={"legacy": True},
+            confidence=0.5,
+            derivation_type="inferred",
+            extractor="legacy-test",
+            review_state="approved",
+        )
+        self.assertEqual(prior_observation["review_state"], "approved")
+
         job = {
             "id": "ing-folder-package",
             "artifacts": [{
@@ -105,6 +128,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
                 "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
                 "metadata": {
                     "related_person_refs": ["Thor", "Els"],
+                    "superseded_prior_artifact_ids": ["art-old-screenshot"],
                     "package": {
                         "trusted_package_manifest": True,
                         "package_version": "MSC-LT-INGEST-1.0",
@@ -141,6 +165,21 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertEqual(captured["related_person_ids"], ["Thor", "Els"])
         self.assertEqual(captured["metadata"]["identity_link_status"], "multi_person")
         self.assertTrue(captured["metadata"]["package"]["trusted_package_manifest"])
+
+        old_source = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-old-screenshot"
+        )
+        self.assertEqual(old_source["status"], "superseded")
+        self.assertEqual(
+            old_source["metadata"]["superseded_by_artifact_id"],
+            "art-folder-screenshot",
+        )
+        self.assertEqual(
+            server_runtime.LEARNING_STORE.context()["count"],
+            0,
+            "approved observations from superseded ingest sources must leave retrieval context",
+        )
 
     def test_ingest_job_capture_registers_provenance_without_fake_semantics(self):
         job = {

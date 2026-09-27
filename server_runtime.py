@@ -31,6 +31,7 @@ from services.migrations.msc_identity_translation import IdentitySourceTranslato
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.financial.msc_financial_store import FinancialStore
+from services.calendar.msc_calendar_store import CalendarStore
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -44,6 +45,7 @@ MEDICAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "medical"
 GENERATORS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "generators" / "index.html"
 MIGRATIONS_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "migrations" / "index.html"
 FINANCIAL_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "financial" / "index.html"
+CALENDAR_PAGE = cognitive.integrated.master.WEB / "routes" / "master" / "calendar" / "index.html"
 
 DASHBOARD_SCRIPTS = [
     "/assets/dashboard-attention.js",
@@ -91,6 +93,7 @@ CANONICAL_PAGES = {
     "/master/generators": (GENERATORS_PAGE, []),
     "/master/migrations": (MIGRATIONS_PAGE, []),
     "/master/financial": (FINANCIAL_PAGE, []),
+    "/master/calendar": (CALENDAR_PAGE, []),
 }
 IDENTITY_STORE = HumanIdentityStore(cognitive.integrated.master.STATE_DIR / "human-identity.sqlite3")
 LEARNING_STORE = LearningFabricStore(cognitive.integrated.master.STATE_DIR / "learning-fabric.sqlite3")
@@ -100,6 +103,7 @@ MIGRATION_STORE = MigrationStore(cognitive.integrated.master.STATE_DIR / "migrat
 INGEST_PROJECTION_STORE = IngestProjectionStore(cognitive.integrated.master.STATE_DIR / "ingest-projections.sqlite3")
 SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system-registry.sqlite3")
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
+CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 
@@ -114,6 +118,7 @@ def storage_health_state() -> dict:
         "ingest_projections": INGEST_PROJECTION_STORE.db_path,
         "system_registry": SYSTEM_REGISTRY.db_path,
         "financial": FINANCIAL_STORE.db_path,
+        "calendar": CALENDAR_STORE.db_path,
         "memory": cognitive.integrated.MEMORY_STORE.db_path,
         "world": cognitive.integrated.WORLD_STORE.db_path,
         "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,
@@ -249,6 +254,7 @@ def data_readiness() -> dict:
     medical_state = MEDICAL_STORE.state()
     generation_state = GENERATION_STORE.state(limit=1)
     financial_state = FINANCIAL_STORE.state(limit=1)
+    calendar_state = CALENDAR_STORE.state(limit=1)
 
     counts = {
         "master_decisions": int(master_snapshot.get("decisions") or 0),
@@ -267,6 +273,8 @@ def data_readiness() -> dict:
         "generation_jobs": int((generation_state.get("summary") or {}).get("jobs") or 0),
         "financial_accounts": int((financial_state.get("summary") or {}).get("accounts") or 0),
         "financial_transactions": int((financial_state.get("summary") or {}).get("transactions") or 0),
+        "calendar_events": int((calendar_state.get("summary") or {}).get("events") or 0),
+        "calendar_candidates": int((calendar_state.get("summary") or {}).get("pending_candidates") or 0),
         "people_known": int(people_summary.get("people_known") or 0),
         "ingest_artifacts": int(people_summary.get("artifacts_total") or 0),
         "ingest_queued": sum(int(v or 0) for v in queue.values()) if queue else 0,
@@ -328,6 +336,13 @@ def data_readiness() -> dict:
             "transactions": counts["financial_transactions"],
             "money_storage": "integer_minor_units",
             "automatic_bank_actions": False,
+        },
+        "calendar": {
+            "schema": calendar_state.get("schema"),
+            "events": counts["calendar_events"],
+            "pending_candidates": counts["calendar_candidates"],
+            "extracted_dates_are_candidates": True,
+            "automatic_external_calendar_actions": False,
         },
         "migration": {
             "legacy_test_db_detected": (master.ROOT / ".test-runtime3" / "master.db").is_file(),

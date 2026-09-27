@@ -12,8 +12,8 @@ Usage:
   ./learning-thor-corpus-preflight.sh /path/to/MSC_Learning_Thor_Full_Ingest_2026-09-23.zip
 
 Runs the private Learning Thor golden-corpus parser/routing regression in a
-one-shot Master container. The ZIP and repository are mounted read-only.
-No MSC runtime database is reset or mutated.
+one-shot Master container. The ZIP, repository, and Master runtime state are
+mounted read-only. No MSC runtime database is reset or mutated.
 EOF
 }
 
@@ -38,13 +38,23 @@ MSC_DATA_ROOT="${MSC_DATA_ROOT:-/mnt/user/appdata/msc}"
 [[ -d "$MSC_DATA_ROOT/master" ]] || { echo "Master state root does not exist: $MSC_DATA_ROOT/master" >&2; exit 1; }
 PROJECT="${MSC_COMPOSE_PROJECT:-msc}"
 compose=(docker compose --env-file "$ENV_FILE" -p "$PROJECT" -f "$COMPOSE_FILE")
+preflight_args=(
+  run --rm --no-deps
+  -e PYTHONPATH=/msc-code
+  -e MSC_LT_REGRESSION_ZIP=/private-corpus/learning-thor.zip
+  -v "$ROOT:/msc-code:ro"
+  -v "$MSC_DATA_ROOT/master:/data:ro"
+  -v "$ZIP_PATH:/private-corpus/learning-thor.zip:ro"
+  master-system
+  python -m unittest tests.ingest.test_learning_thor_external_corpus -v
+)
 
 echo "== Learning Thor private corpus preflight =="
 echo "Corpus: $ZIP_PATH"
 echo "Mode:   read-only parser/routing regression"
 echo
 
-"${compose[@]}" run --rm --no-deps   -e PYTHONPATH=/msc-code   -e MSC_LT_REGRESSION_ZIP=/private-corpus/learning-thor.zip   -v "$ROOT:/msc-code:ro"   -v "$ZIP_PATH:/private-corpus/learning-thor.zip:ro"   master-system   python -m unittest tests.ingest.test_learning_thor_external_corpus -v
+"${compose[@]}" "${preflight_args[@]}"
 
 echo
 echo "Learning Thor corpus preflight passed."

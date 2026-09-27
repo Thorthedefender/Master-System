@@ -148,6 +148,15 @@ other authoritative stores are not part of this reset.
 See `docs/ingest/round-clean-reset.md` for the exact boundary and acceptance
 sequence.
 
+After the clean Learning Thor re-ingest completes, verify the whole path with:
+
+```bash
+./ingest-acceptance.sh
+```
+
+That check is read-only and fails unless ingest approval, delivery receipts and
+Learning provenance all reconcile for the latest Learning Thor job.
+
 ## Backup
 
 Run:

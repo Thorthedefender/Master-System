@@ -165,6 +165,10 @@ class IngestReview:
 
             if artifact["status"] == "REJECTED":
                 raise ValueError("rejected artifacts are terminal; re-ingest to reconsider")
+            if artifact["status"] == "SUPERSEDED":
+                raise ValueError(
+                    "superseded artifacts are terminal; review the trusted replacement artifact instead"
+                )
             if artifact["status"] == "APPROVED" and action == "REROUTE":
                 raise ValueError("approved artifacts cannot be rerouted; reject or re-ingest")
 

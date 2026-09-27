@@ -274,6 +274,85 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(delivered["status"], "delivered")
         self.assertIsNotNone(delivered["delivered_at"])
 
+    def test_projection_dead_letter_targets_only_failed_artifacts(self):
+        self.add_artifact(
+            artifact_id="artifact-failed",
+            disposition="AUTO_STAGE",
+            status="STAGED",
+        )
+        self.add_artifact(
+            artifact_id="artifact-review-sibling",
+            disposition="REVIEW_REQUIRED",
+            status="STAGED",
+        )
+        self.add_artifact(
+            artifact_id="artifact-active-sibling",
+            disposition="AUTO_STAGE",
+            status="STAGED",
+        )
+        queued = self.store.queue_projection_job(
+            "job-workflow",
+            reason="mixed job projection",
+            max_attempts=1,
+        )
+        stopped = self.store.record_projection_outbox_attempt(
+            "job-workflow",
+            generation=queued["generation"],
+            ok=False,
+            error="one artifact failed",
+            failed_artifact_ids=["artifact-failed"],
+        )
+        self.assertEqual(stopped["status"], "dead_letter")
+
+        failed = self.store.workflow_for_artifact("artifact-failed")
+        review = self.store.workflow_for_artifact(
+            "artifact-review-sibling"
+        )
+        active = self.store.workflow_for_artifact(
+            "artifact-active-sibling"
+        )
+        self.assertEqual(failed["work_state"], "dead_letter")
+        self.assertEqual(
+            failed["stage"],
+            "projection_handoff_stopped",
+        )
+        self.assertEqual(review["work_state"], "review")
+        self.assertEqual(review["stage"], "owner_review")
+        self.assertEqual(active["work_state"], "active")
+        self.assertNotEqual(
+            active["stage"],
+            "projection_handoff_stopped",
+        )
+
+    def test_job_level_projection_failure_never_dead_letters_review_siblings(self):
+        self.add_artifact(
+            artifact_id="artifact-active",
+            disposition="AUTO_STAGE",
+            status="STAGED",
+        )
+        self.add_artifact(
+            artifact_id="artifact-review",
+            disposition="REVIEW_REQUIRED",
+            status="STAGED",
+        )
+        queued = self.store.queue_projection_job(
+            "job-workflow",
+            reason="transport failure",
+            max_attempts=1,
+        )
+        self.store.record_projection_outbox_attempt(
+            "job-workflow",
+            generation=queued["generation"],
+            ok=False,
+            error="master unavailable",
+            failed_artifact_ids=[],
+        )
+        active = self.store.workflow_for_artifact("artifact-active")
+        review = self.store.workflow_for_artifact("artifact-review")
+        self.assertEqual(active["work_state"], "dead_letter")
+        self.assertEqual(review["work_state"], "review")
+        self.assertEqual(review["stage"], "owner_review")
+
     def test_stale_projection_ack_cannot_deliver_newer_generation(self):
         self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
         first = self.store.queue_projection_job(

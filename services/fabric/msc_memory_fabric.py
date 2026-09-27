@@ -296,6 +296,20 @@ class MemoryFabricStore:
             ).fetchall()
         return [self._record(row) for row in rows]
 
+    def source_refs(self, source_kind: str, *, status: str | None = None) -> list[str]:
+        source_kind = str(source_kind or "").strip()
+        if not source_kind:
+            return []
+        sql = "SELECT DISTINCT source_ref FROM memories WHERE source_kind=? AND source_ref IS NOT NULL"
+        params: list[Any] = [source_kind]
+        if status:
+            sql += " AND status=?"
+            params.append(str(status))
+        sql += " ORDER BY source_ref ASC"
+        with self._lock, self._connect() as con:
+            rows = con.execute(sql, tuple(params)).fetchall()
+        return [str(row["source_ref"]) for row in rows if row["source_ref"]]
+
     def encode_source_once(
         self,
         *,

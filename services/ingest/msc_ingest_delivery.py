@@ -446,18 +446,33 @@ class IngestDelivery:
                 )
             return matches[0]
 
-        route_matches = [
-            spec
-            for spec, _item in specs
-            if any(_route_matches(route, prefix) for prefix in spec.route_prefixes)
-        ]
-        if len(route_matches) > 1:
-            raise ValueError(
-                "ambiguous adapter route mapping: "
-                + ", ".join(sorted(x.adapter_id for x in route_matches))
-            )
-        if route_matches:
-            return route_matches[0]
+        route_candidates: list[tuple[int, AdapterSpec]] = []
+        for spec, _item in specs:
+            matched = [
+                _normalize_route_prefix(prefix)
+                for prefix in spec.route_prefixes
+                if _route_matches(route, prefix)
+            ]
+            if matched:
+                route_candidates.append(
+                    (max(len(prefix.split("/")) for prefix in matched), spec)
+                )
+        if route_candidates:
+            specificity = max(score for score, _spec in route_candidates)
+            route_matches = [
+                spec
+                for score, spec in route_candidates
+                if score == specificity
+            ]
+            unique = {
+                spec.adapter_id: spec for spec in route_matches
+            }
+            if len(unique) > 1:
+                raise ValueError(
+                    "ambiguous adapter route mapping at equal specificity: "
+                    + ", ".join(sorted(unique))
+                )
+            return next(iter(unique.values()))
 
         domain_matches = [
             spec for spec, _item in specs if domain in spec.domains

@@ -55,9 +55,9 @@ Preflight reports explicitly that it did not:
 ## Default safety limits
 
 ```dotenv
-MSC_INGEST_MAX_FILE_BYTES=536870912
-MSC_INGEST_MAX_ARCHIVE_MEMBERS=5000
-MSC_INGEST_MAX_UNPACKED_BYTES=2147483648
+MSC_INGEST_MAX_FILE_BYTES=8589934592
+MSC_INGEST_MAX_ARCHIVE_MEMBERS=50000
+MSC_INGEST_MAX_UNPACKED_BYTES=137438953472
 MSC_INGEST_PREFLIGHT_STORAGE_MARGIN=1.10
 ```
 
@@ -84,21 +84,38 @@ ZIP is the preferred single-container format for a very large mixed ingest becau
 Safety behavior:
 
 - absolute paths and `..` traversal are rejected;
-- encrypted members are rejected;
+- encrypted members require an explicit temporary in-memory passphrase;
 - symlink members are reported and skipped;
 - members over the configured per-file limit block the source;
 - archives above the configured member or total-unpacked limit block the source;
 - the source ZIP itself is preserved in the ingest source archive after successful staging.
 
-## Browser upload versus watched drop
+## Browser upload, folder selection, and watched drop
 
-Browser upload remains intentionally bounded by:
+The current Unraid profile supports streamed browser uploads up to the separate
+upload limit:
 
 ```dotenv
-MSC_INGEST_MAX_UPLOAD_BYTES=67108864
+MSC_INGEST_MAX_UPLOAD_BYTES=8589934592
+MASTER_INGEST_UPLOAD_MAX_BODY=8589934592
+MSC_CONNECTOR_MAX_UPLOAD_BODY=8589934592
 ```
 
-For a massive ingest, use the watched drop instead of raising the browser/proxy body limit. The watched-drop path avoids pushing a huge source through the Control Center HTTP request path.
+Large uploads are streamed end-to-end rather than buffered as one in-memory
+request.
+
+Folder selection is handled as one coherent ingest transaction. MSC starts a
+folder batch, streams each relative-path member into ingest-owned temporary
+storage, verifies the expected file/byte count, checks free storage, assembles
+a deterministic server-side ZIP, then passes that container through the same
+manifest-aware `process_source` path used by normal ZIP ingest.
+
+Abandoned folder batches are removed after the configured retry window
+(default 24 hours). Failed finalization remains available during that window so
+the owner can correct storage/configuration and retry.
+
+Watched drop remains the preferred path when the source already exists on the
+Tower/LAN or when avoiding a browser transfer is desirable.
 
 ## After staging
 
@@ -117,3 +134,28 @@ source preservation
 ```
 
 Image/audio/video semantic model work remains visibly pending until an actual extraction worker produces reviewable Learning Fabric observations.
+
+
+## Clean reset during this development round
+
+If existing ingest state is known-bad, use the controlled round reset rather
+than manually deleting individual SQLite rows or staging directories.
+
+See:
+
+```text
+docs/ingest/round-clean-reset.md
+deploy/unraid/ingest-reset.sh
+```
+
+Preview first:
+
+```bash
+./ingest-reset.sh
+```
+
+Apply only with the explicit confirmation token:
+
+```bash
+./ingest-reset.sh --apply --confirm RESET-INGEST
+```

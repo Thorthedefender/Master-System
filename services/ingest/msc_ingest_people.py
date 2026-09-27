@@ -2,6 +2,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from msc_ingest_review import (
+    artifact_type_for_domain,
+    effective_domain_for_route,
+    route_is_explicitly_unassigned,
+    route_is_person_scoped,
+)
+
 
 def routing_snapshot(
     store: Any,
@@ -19,9 +26,34 @@ def routing_snapshot(
         else None
     )
 
-    effective_person_sql = (
-        "CASE WHEN d.action IS NOT NULL THEN d.person_ref ELSE a.person_ref END"
-    )
+    subject_fallback_sql = """
+        (
+            SELECT CASE
+                WHEN COUNT(*)=1 THEN MAX(NULLIF(TRIM(ap.person_ref),''))
+                ELSE NULL
+            END
+            FROM artifact_people ap
+            WHERE ap.artifact_id=a.id
+              AND ap.relationship_role='subject'
+              AND NULLIF(TRIM(ap.person_ref),'') IS NOT NULL
+        )
+    """
+    effective_person_sql = f"""
+        CASE
+            WHEN d.action IS NOT NULL
+             AND msc_route_person_scoped(d.route)=0
+            THEN NULL
+            WHEN d.action IS NOT NULL
+             AND (
+                msc_route_unassigned(d.route)=1
+                OR NULLIF(TRIM(d.person_ref),'') IS NOT NULL
+             )
+            THEN NULLIF(TRIM(d.person_ref),'')
+            WHEN NULLIF(TRIM(a.person_ref),'') IS NOT NULL
+            THEN NULLIF(TRIM(a.person_ref),'')
+            ELSE {subject_fallback_sql}
+        END
+    """
     base_sql = f"""
         FROM artifacts a
         JOIN jobs j ON j.id = a.job_id
@@ -43,6 +75,18 @@ def routing_snapshot(
         filter_args = ()
 
     with store.connect() as c:
+        c.create_function(
+            "msc_route_person_scoped",
+            1,
+            lambda value: 1 if route_is_person_scoped(value) else 0,
+        )
+        c.create_function(
+            "msc_route_unassigned",
+            1,
+            lambda value: 1
+            if route_is_explicitly_unassigned(value)
+            else 0,
+        )
         summary_row = c.execute(
             f"""
             SELECT
@@ -92,6 +136,18 @@ def routing_snapshot(
         raw = dict(row)
         effective_person = raw.get("effective_person_ref")
         effective_route = raw.get("decision_route") or raw.get("proposed_route")
+        classification_domain = raw.get("domain") or "unclassified"
+        classification_artifact_type = (
+            raw.get("artifact_type") or "unknown_artifact"
+        )
+        effective_domain = effective_domain_for_route(
+            effective_route,
+            classification_domain,
+        )
+        effective_artifact_type = artifact_type_for_domain(
+            effective_domain,
+            classification_artifact_type,
+        )
         key = str(effective_person).strip() if effective_person else "unassigned"
         needs_review = raw.get("status") == "STAGED" and raw.get("disposition") in {
             "REVIEW_REQUIRED",
@@ -115,7 +171,7 @@ def routing_snapshot(
         )
         group["artifact_count"] += 1
         group["job_ids"].add(raw["job_id"])
-        domain = raw.get("domain") or "unclassified"
+        domain = effective_domain
         group["domains"][domain] = group["domains"].get(domain, 0) + 1
         status = raw.get("status") or "UNKNOWN"
         group["statuses"][status] = group["statuses"].get(status, 0) + 1
@@ -138,8 +194,12 @@ def routing_snapshot(
                 "source_name": raw.get("source_name"),
                 "source_project": raw.get("source_project"),
                 "relative_path": raw.get("relative_path"),
-                "domain": domain,
-                "artifact_type": raw.get("artifact_type"),
+                "domain": effective_domain,
+                "artifact_type": effective_artifact_type,
+                "effective_domain": effective_domain,
+                "effective_artifact_type": effective_artifact_type,
+                "classification_domain": classification_domain,
+                "classification_artifact_type": classification_artifact_type,
                 "status": status,
                 "disposition": raw.get("disposition"),
                 "effective_route": effective_route,

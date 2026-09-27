@@ -107,6 +107,22 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn('"${compose[@]}" up -d', backup)
         self.assertIn("--profile remote --profile public-edge stop", backup)
 
+    def test_linux_updater_fallback_lock_and_failure_phase_are_published(self):
+        deploy = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(
+            encoding="utf-8"
+        )
+        checker = (ROOT / "ops" / "auto-update" / "check-main.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn(`printf '%s\\n' "$" >"$UPDATE_LOCK_DIR/pid"`, deploy)
+        self.assertIn(`printf '%s\\n' "$" >"$UPDATE_LOCK_DIR/pid"`, checker)
+        self.assertIn('"failure_phase": "$failure_phase"', deploy)
+        self.assertIn('"detail": "$detail"', deploy)
+        self.assertIn('DEPLOY_FAILURE_PHASE="compose_up"', deploy)
+        self.assertIn('DEPLOY_FAILURE_PHASE="health"', deploy)
+        self.assertIn('DEPLOY_FAILURE_PHASE="readiness"', deploy)
+        self.assertIn('DEPLOY_FAILURE_PHASE="connector_continuity"', deploy)
+
     def test_caddy_public_edge_proxies_only_connector(self):
         text = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
         self.assertIn("reverse_proxy msc-secure-connector:8443", text)

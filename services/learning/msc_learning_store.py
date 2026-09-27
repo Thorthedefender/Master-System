@@ -205,6 +205,57 @@ class LearningFabricStore:
         item["related_person_ids"] = related_people
         return item
 
+    def get_source(self, source_id: str) -> dict[str, Any]:
+        source_id = str(source_id or "").strip()
+        if not source_id:
+            raise KeyError(source_id)
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM sources WHERE source_id=?",
+                (source_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(source_id)
+            item = self._source_row(row) or {}
+            people = c.execute(
+                "SELECT person_id FROM source_people WHERE source_id=? ORDER BY person_id",
+                (source_id,),
+            ).fetchall()
+        item["related_person_ids"] = [str(person["person_id"]) for person in people]
+        return item
+
+    def observation_ids_for_source(self, source_id: str) -> list[str]:
+        source_id = str(source_id or "").strip()
+        if not source_id:
+            return []
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT observation_id FROM observations
+                WHERE source_id=?
+                ORDER BY created_at ASC, observation_id ASC
+                """,
+                (source_id,),
+            ).fetchall()
+        return [str(row["observation_id"]) for row in rows]
+
+    def approved_observations(self, limit: int = 5000) -> list[dict[str, Any]]:
+        """Return active-source approved evidence for cross-fabric projection."""
+        limit = max(1, min(int(limit), 10000))
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT o.*
+                FROM observations o
+                JOIN sources s ON s.source_id=o.source_id
+                WHERE o.review_state='approved' AND s.status='registered'
+                ORDER BY o.updated_at ASC, o.observation_id ASC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [self._observation_row(row) or {} for row in rows]
+
     def set_source_status(
         self,
         source_kind: str,

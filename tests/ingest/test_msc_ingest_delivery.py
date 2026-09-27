@@ -205,6 +205,113 @@ class IngestDeliveryTests(unittest.TestCase):
             self.assertIn("SHA-256", result["error"])
             self.assertEqual(calls, [])
 
+    def test_runtime_registry_can_add_and_remap_adapter(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            delivery = IngestDelivery(store, transport=lambda *_: {
+                "ok": True,
+                "receipt_id": "registry-receipt",
+            })
+            builtins = {
+                row["adapter_id"]: row
+                for row in delivery.adapter_status()
+            }
+            self.assertIn("growth-engine", builtins)
+            self.assertTrue(builtins["growth-engine"]["builtin"])
+
+            # Move the growth mapping away from the built-in lane.
+            growth = builtins["growth-engine"]
+            delivery.upsert_adapter({
+                "adapter_id": "growth-engine",
+                "title": growth["title"],
+                "endpoint": "",
+                "domains": [],
+                "route_prefixes": ["legacy-growth"],
+                "description": growth["description"],
+                "enabled": True,
+            })
+            custom = delivery.upsert_adapter({
+                "adapter_id": "growth-v2",
+                "title": "Growth Engine v2",
+                "endpoint": "http://growth-v2.internal/import",
+                "domains": ["growth"],
+                "route_prefixes": ["growth"],
+                "description": "Owner-added replacement growth lane.",
+                "enabled": True,
+            })
+            self.assertTrue(custom["configured"])
+            self.assertEqual(custom["endpoint_source"], "registry")
+
+            selected = delivery.select_adapter(envelope)
+            self.assertEqual(selected.adapter_id, "growth-v2")
+            dispatched = delivery.dispatch(envelope)
+            self.assertTrue(dispatched["ok"])
+            self.assertEqual(
+                dispatched["delivery"]["adapter_id"],
+                "growth-v2",
+            )
+
+    def test_registry_persists_across_delivery_instances(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
+            root = Path(td)
+            store, _review, _envelope, _staged = self._ready_growth(root)
+            first = IngestDelivery(store)
+            first.upsert_adapter({
+                "adapter_id": "relationship-engine",
+                "title": "Relationship Engine",
+                "endpoint": "http://relationship.internal/ingest",
+                "domains": ["relationship"],
+                "route_prefixes": ["relationship"],
+                "description": "Specialist relationship handoff.",
+                "enabled": True,
+            })
+            second = IngestDelivery(store)
+            rows = {
+                row["adapter_id"]: row
+                for row in second.adapter_status()
+            }
+            self.assertIn("relationship-engine", rows)
+            self.assertEqual(
+                rows["relationship-engine"]["endpoint"],
+                "http://relationship.internal/ingest",
+            )
+
+    def test_calibration_exact_candidate_root_route_is_valid(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            delivery = IngestDelivery(store)
+            envelope = {
+                "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
+                "mode": "HANDOFF_ONLY",
+                "job_id": "j",
+                "artifact_id": "a",
+                "source": {"name": "x", "sha256": "a" * 64, "project": None},
+                "artifact": {
+                    "relative_path": "calibration/Telegram Decoder.md",
+                    "sha256": "b" * 64,
+                    "size_bytes": 1,
+                    "staged_path": "/tmp/x",
+                    "domain": "calibration",
+                    "artifact_type": "calibration_candidate",
+                    "classification_person_ref": None,
+                    "classification_route": "calibration/candidates",
+                    "confidence": 1.0,
+                },
+                "approval": {
+                    "decision_id": "d",
+                    "actor": "test",
+                    "approved_at": "now",
+                    "effective_route": "calibration/candidates",
+                    "effective_person_ref": None,
+                },
+                "authoritative_write_performed": False,
+            }
+            selected = delivery.select_adapter(envelope)
+            self.assertEqual(
+                selected.adapter_id,
+                "calibration-candidate-registry",
+            )
+
     def test_calibration_cannot_escape_candidate_adapter_by_reroute(self):
         envelope = {
             "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",

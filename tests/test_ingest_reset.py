@@ -14,6 +14,7 @@ from services.system.msc_system_registry import SystemRegistry
 ROOT = Path(__file__).resolve().parents[1]
 HELPER_PATH = ROOT / "ops" / "maintenance" / "reset_ingest_state.py"
 RESET_SH = ROOT / "deploy" / "unraid" / "reset-ingest.sh"
+PREFLIGHT_SH = ROOT / "deploy" / "unraid" / "learning-thor-corpus-preflight.sh"
 
 spec = importlib.util.spec_from_file_location("msc_reset_ingest_state", HELPER_PATH)
 reset = importlib.util.module_from_spec(spec)
@@ -463,6 +464,20 @@ class IngestResetTests(unittest.TestCase):
         self.assertIn('run --rm --no-deps', text)
         self.assertNotIn('command -v python3', text)
         self.assertNotIn('exec python3', text)
+        self.assertNotIn("rm -rf", text)
+
+
+    def test_learning_thor_preflight_is_containerized_and_read_only(self):
+        text = PREFLIGHT_SH.read_text(encoding="utf-8")
+        self.assertIn("run --rm --no-deps", text)
+        self.assertIn('-v "$ROOT:/msc-code:ro"', text)
+        self.assertIn('-v "$MSC_DATA_ROOT/master:/data:ro"', text)
+        self.assertIn('-v "$ZIP_PATH:/private-corpus/learning-thor.zip:ro"', text)
+        self.assertIn(
+            "python -m unittest tests.ingest.test_learning_thor_external_corpus -v",
+            text,
+        )
+        self.assertNotIn("command -v python3", text)
         self.assertNotIn("rm -rf", text)
 
 

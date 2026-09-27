@@ -273,6 +273,61 @@ class HumanIdentityStoreTests(unittest.TestCase):
             any(item["event_type"] == "AUTO_RESOLVE_REPLAY" for item in events)
         )
 
+    def test_alias_creation_immediately_reconciles_matching_unresolved_ingest_mentions(self):
+        mention = self.store.register_mention(
+            "Els",
+            source_kind="ingest_artifact",
+            source_ref="art-immediate-alias",
+            relationship_role="participant",
+            confidence=0.9,
+        )
+        self.assertEqual(mention["status"], "unresolved")
+
+        self.store.create_person(
+            "Elizabeth Example",
+            "household_member",
+            person_id="person-els-immediate",
+        )
+        self.store.add_alias(
+            "person-els-immediate",
+            "Els",
+            source="owner_declared",
+        )
+
+        updated = next(
+            item
+            for item in self.store.list_mentions(limit=20)
+            if item["mention_id"] == mention["mention_id"]
+        )
+        self.assertEqual(updated["status"], "resolved")
+        self.assertEqual(
+            updated["resolved_person_id"],
+            "person-els-immediate",
+        )
+        self.assertEqual(
+            updated["resolution_basis"],
+            "auto_reconcile_exact",
+        )
+
+        with self.store.connect() as c:
+            events = [
+                dict(row)
+                for row in c.execute(
+                    """
+                    SELECT * FROM person_mention_events
+                    WHERE mention_id=?
+                    ORDER BY created_at,event_id
+                    """,
+                    (mention["mention_id"],),
+                ).fetchall()
+            ]
+        self.assertTrue(
+            any(
+                item["event_type"] == "AUTO_RESOLVE_REFERENCE_UPDATE"
+                for item in events
+            )
+        )
+
     def test_ambiguous_exact_alias_stays_unresolved(self):
         self.store.create_person(
             "Person One",

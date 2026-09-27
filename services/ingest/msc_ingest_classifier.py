@@ -41,6 +41,52 @@ _KNOWLEDGE_MARKERS = (
     "notes",
     "profile",
 )
+_FINANCIAL_MARKERS = (
+    "financial",
+    "finance",
+    "bank_statement",
+    "bank-statement",
+    "transaction",
+    "transactions",
+    "account_balance",
+    "account-balance",
+    "credit_card",
+    "credit-card",
+    "budget",
+    "expense",
+    "income",
+    "invoice",
+)
+_MEDICAL_MARKERS = (
+    "medical",
+    "health_record",
+    "health-record",
+    "lab_result",
+    "lab-result",
+    "medication",
+    "prescription",
+    "diagnosis",
+    "clinical",
+)
+_CALENDAR_MARKERS = (
+    "calendar",
+    "schedule",
+    "appointment",
+    "meeting",
+    "deadline",
+    "reminder",
+)
+_RELATIONAL_MARKERS = (
+    "relational",
+    "relationship",
+    "dyad",
+    "interaction_log",
+    "interaction-log",
+    "conversation_export",
+    "conversation-export",
+    "chat_export",
+    "chat-export",
+)
 
 
 def _slug(value: str) -> str:
@@ -146,6 +192,22 @@ def classify_artifact(
         domain = "calibration"
         confidence = 0.88
         reason = "calibration marker"
+    elif _contains_any(lower, _FINANCIAL_MARKERS) or _contains_any(sample_lower, _FINANCIAL_MARKERS):
+        domain = "financial"
+        confidence = 0.90
+        reason = "financial marker"
+    elif _contains_any(lower, _MEDICAL_MARKERS) or _contains_any(sample_lower, _MEDICAL_MARKERS):
+        domain = "medical"
+        confidence = 0.90
+        reason = "medical marker"
+    elif _contains_any(lower, _CALENDAR_MARKERS) or _contains_any(sample_lower, _CALENDAR_MARKERS):
+        domain = "calendar"
+        confidence = 0.86
+        reason = "calendar marker"
+    elif _contains_any(lower, _RELATIONAL_MARKERS) or _contains_any(sample_lower, _RELATIONAL_MARKERS):
+        domain = "relational"
+        confidence = 0.86
+        reason = "relational marker"
     elif _contains_any(lower, _GROWTH_MARKERS) or _contains_any(sample_lower, _GROWTH_MARKERS):
         domain = "growth"
         confidence = 0.82
@@ -173,6 +235,8 @@ def classify_artifact(
         artifact_type = f"{modality or 'media'}_media"
     elif domain == "calibration":
         artifact_type = "calibration_candidate"
+    elif domain in {"financial", "medical", "calendar", "relational"}:
+        artifact_type = f"{domain}_candidate"
     elif domain == "growth":
         artifact_type = "growth_data"
     elif domain == "timeline":
@@ -192,6 +256,8 @@ def classify_artifact(
         route = "calibration/candidates"
     elif domain == "multimodal":
         route = f"multimodal/{person_ref or 'unassigned'}"
+    elif domain in {"financial", "medical", "calendar", "relational"}:
+        route = f"{domain}/candidates/{person_ref or 'unassigned'}"
     elif domain in {"growth", "timeline", "knowledge", "person"}:
         route = f"{domain}/{person_ref or 'unassigned'}"
     else:
@@ -201,6 +267,9 @@ def classify_artifact(
     if domain == "calibration":
         disposition = "REVIEW_REQUIRED"
         reason += "; calibration candidates are never auto-promoted"
+    elif domain in {"financial", "medical", "calendar", "relational"}:
+        disposition = "REVIEW_REQUIRED"
+        reason += "; native domain intake is candidate-only and owner-reviewed"
     elif domain == "multimodal":
         disposition = "REVIEW_REQUIRED"
         reason += "; multimodal semantic extraction and identity attribution remain review-gated"

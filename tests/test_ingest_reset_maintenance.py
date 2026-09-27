@@ -56,11 +56,11 @@ class IngestResetMaintenanceTests(unittest.TestCase):
                 );
                 CREATE TABLE observations(
                     observation_id TEXT PRIMARY KEY,
-                    source_id TEXT NOT NULL REFERENCES sources(source_id) ON DELETE CASCADE
+                    source_id TEXT NOT NULL REFERENCES sources(source_id)
                 );
                 CREATE TABLE observation_reviews(
                     review_id TEXT PRIMARY KEY,
-                    observation_id TEXT NOT NULL REFERENCES observations(observation_id) ON DELETE CASCADE
+                    observation_id TEXT NOT NULL REFERENCES observations(observation_id)
                 );
 
                 INSERT INTO sources VALUES('src-ingest','ingest_artifact','art-old','registered');
@@ -177,7 +177,9 @@ class IngestResetMaintenanceTests(unittest.TestCase):
             self.assertEqual(dedupe["runtime.update.problem"], "CURRENT:abc")
 
             self.assertEqual(result["learning"]["sources_deleted"], 1)
+            self.assertEqual(result["learning"]["source_people_deleted"], 1)
             self.assertEqual(result["learning"]["observations_deleted"], 1)
+            self.assertEqual(result["learning"]["reviews_deleted"], 1)
             self.assertEqual(result["receipt_rows_deleted"], 1)
             self.assertEqual(result["notification_dedupe_keys_cleared"], 1)
 

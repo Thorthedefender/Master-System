@@ -239,7 +239,13 @@ class IngestDelivery:
 
     @staticmethod
     def envelope_sha256(envelope: dict[str, Any]) -> str:
-        raw = json.dumps(envelope, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        # Adapter availability is transport state appended by the API, not part
+        # of the approved artifact revision. Hash only the stable promotion
+        # envelope so ready-queue checks and dispatch receipts compare the same
+        # logical handoff even if endpoint configuration changes.
+        stable = dict(envelope)
+        stable.pop("adapter", None)
+        raw = json.dumps(stable, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return hashlib.sha256(raw).hexdigest()
 
     @staticmethod

@@ -159,7 +159,13 @@
     state.selectedJob = null;
     state.selectedArtifact = null;
     renderAll();
-    if (priorJob && state.jobs.some(j => j.id === priorJob)) await selectJob(priorJob, priorArtifact);
+    if (
+      priorJob
+      && (
+        state.jobs.some(j => j.id === priorJob)
+        || state.allJobs.some(j => j.id === priorJob)
+      )
+    ) await selectJob(priorJob, priorArtifact);
   }
 
   function n(...keys) {
@@ -339,7 +345,7 @@
       const stateClass=workflowClass(item.work_state);
       const pass=`pass ${item.pass_no||1} · recycle ${item.recycle_count||0}/${item.max_recycles||3}`;
       const reason=item.blocked_reason||item.last_error||'';
-      const recycle=['completed','blocked','dead_letter'].includes(String(item.work_state||''));
+      const recycle=['completed','blocked'].includes(String(item.work_state||''));
       return `<div class="workflow-row ${esc(item.work_state||'active')}">
         <div><strong>${esc(item.relative_path||item.artifact_id)}</strong><span>${esc(item.source_name||item.job_id)} · ${esc(item.domain||'unclassified')} · ${esc(item.artifact_type||'artifact')}</span><small>${esc(item.person_ref||'person unresolved')} · ${esc(item.proposed_route||'route pending')}</small></div>
         <div><span class="workflow-stage ${stateClass}">${esc(workflowLabel(item.stage))}</span><small>${esc(pass)}${reason?' · '+esc(reason):''}</small></div>

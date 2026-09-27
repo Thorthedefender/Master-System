@@ -421,6 +421,12 @@ class IngestDelivery:
                 return item.get("endpoint")
         return None
 
+    @staticmethod
+    def _configuration_error(spec: AdapterSpec) -> str:
+        if spec.env_var:
+            return f"{spec.env_var} is not configured"
+        return f"{spec.adapter_id} has no configured endpoint"
+
     def select_adapter(self, envelope: dict[str, Any]) -> AdapterSpec:
         artifact = envelope.get("artifact") or {}
         approval = envelope.get("approval") or {}
@@ -804,7 +810,7 @@ class IngestDelivery:
             return {"ok": False, "validation": attempt, "problems": problems}
 
         status = "VALIDATED" if endpoint else "BLOCKED_NOT_CONFIGURED"
-        error = None if endpoint else f"{adapter.env_var} is not configured"
+        error = None if endpoint else self._configuration_error(adapter)
         attempt = self._insert_attempt(
             envelope,
             adapter_id=adapter.adapter_id,
@@ -854,7 +860,7 @@ class IngestDelivery:
             )
             return {"ok": False, "delivery": attempt, "error": "; ".join(problems)}
         if not endpoint:
-            error = f"{adapter.env_var} is not configured"
+            error = self._configuration_error(adapter)
             attempt = self._insert_attempt(
                 envelope,
                 adapter_id=adapter.adapter_id,

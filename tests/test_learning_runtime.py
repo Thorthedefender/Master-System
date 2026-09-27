@@ -815,6 +815,45 @@ class LearningRuntimeApiTests(unittest.TestCase):
             "failed",
         )
 
+    def test_approved_structure_candidate_stays_out_of_long_term_memory(self):
+        source = server_runtime.LEARNING_STORE.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-structure-only",
+            modality="text",
+            content_sha256="8" * 64,
+            metadata={"relative_path": "structure.json", "domain": "knowledge"},
+        )
+        observation = server_runtime.LEARNING_STORE.add_observation(
+            source_id=source["source_id"],
+            feature_type="artifact.content_structure",
+            value={
+                "relative_path": "structure.json",
+                "parser": "json",
+                "structure": {"top_level_keys": ["engine", "runtime"]},
+            },
+            confidence=0.99,
+            derivation_type="extracted",
+            extractor="msc-ingest-content-analysis-v1",
+        )
+        status, reviewed = self.request(
+            "POST",
+            f"/api/learning/observations/{observation['observation_id']}/review",
+            {"action": "approved", "reviewer": "owner-admin"},
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(reviewed["materialization"]["materialized"])
+        self.assertEqual(
+            reviewed["materialization"]["reason"],
+            "reviewed_structural_candidate_not_memory",
+        )
+        memories = server_runtime.cognitive.integrated.MEMORY_STORE.by_source_refs(
+            source_kind="learning_observation",
+            source_refs=[observation["observation_id"]],
+            include_archived=True,
+            limit=10,
+        )
+        self.assertEqual(memories, [])
+
     def test_rejected_approved_learning_archives_materialized_memory(self):
         source = server_runtime.LEARNING_STORE.register_source(
             source_kind="ingest_artifact",

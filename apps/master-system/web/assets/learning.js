@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={sources:[],observations:[],summary:{}};
+  let state={sources:[],observations:[],summary:{},systems:[],systemSummary:{}};
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
     if(!r.ok)throw new Error(p.detail||p.error||('HTTP '+r.status));return p;
@@ -10,7 +10,7 @@
   function jsonOrText(raw){const text=String(raw||'').trim();if(!text)return '';try{return JSON.parse(text)}catch(_){return text}}
   function render(){
     const s=state.summary||{};
-    $('m-sources').textContent=s.sources??0;$('m-observations').textContent=s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-reviews').textContent=s.reviews??0;
+    $('m-sources').textContent=s.sources??0;$('m-observations').textContent=s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-training').textContent=s.training_pending??0;$('m-systems').textContent=state.systemSummary.confirmed??0;$('m-reviews').textContent=s.reviews??0;
     $('sources').innerHTML=state.sources.length?state.sources.map(x=>`<div class="source"><strong>${esc(x.metadata?.relative_path||x.source_ref)}</strong><span>${esc(x.modality)} · ${esc(x.person_id||'unassigned')} · ${esc(x.status||'registered')}</span><small>${esc(x.source_kind)} · ${esc(x.authorization_scope)} · ${esc(x.metadata?.media_type||'')}</small><small class="mono">${esc(x.source_id)}</small></div>`).join(''):'<div class="notice">No learning sources yet. Ingest an asset through MSC to register its provenance here.</div>';
     const activeSources=state.sources.filter(x=>(x.status||'registered')==='registered');
     $('obs-source').innerHTML=activeSources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
@@ -29,11 +29,22 @@
     }).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
     document.querySelectorAll('[data-training-review]').forEach(b=>b.onclick=()=>reviewTraining(b.dataset.id,b.dataset.trainingReview));
+    $('systems').innerHTML=state.systems.length?state.systems.map(x=>{
+      const d=x.definition||{},p=x.provenance||{};
+      const deps=Array.isArray(d.dependencies)?d.dependencies:[];
+      return `<div class="source"><strong>${esc(x.title)} · ${esc(x.system_kind)}</strong><span>${esc(x.status)} · ${esc(x.source_project||'unscoped project')}</span><small>${esc(x.relative_path)} · SHA ${esc(String(x.source_sha256||'').slice(0,12))}…</small><small>parser ${esc(d.parser||'—')} · signals ${esc((d.system_signals||[]).join(', ')||'—')} · dependencies ${esc(deps.slice(0,8).join(', ')||'—')}</small><small class="mono">${esc(x.system_id)} · learning ${esc(p.learning_observation_id||x.learning_observation_id||'—')}</small></div>`;
+    }).join(''):'<div class="notice">No engine/system definitions have been discovered yet.</div>';
   }
   async function refresh(){
     $('status').textContent='Refreshing Learning Fabric…';
     try{
-      const x=await req('/api/learning/state?limit=200');state.sources=x.sources||[];state.observations=x.observations||[];state.summary=x.summary||{};render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live. Only approved observations enter retrieval context.';
+      const [x,systems]=await Promise.all([
+        req('/api/learning/state?limit=200'),
+        req('/api/systems/state?limit=200').catch(()=>({systems:[],summary:{}}))
+      ]);
+      state.sources=x.sources||[];state.observations=x.observations||[];state.summary=x.summary||{};
+      state.systems=systems.systems||[];state.systemSummary=systems.summary||{};
+      render();$('mode').textContent='LIVE · REVIEW GATED';$('status').textContent='Learning Fabric live. Learning, training curation, and System Registry confirmation are owner-gated.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Learning Fabric unavailable: '+e.message}
   }
   async function syncIngest(){

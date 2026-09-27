@@ -1462,7 +1462,7 @@ def _learning_register_job(job: dict) -> int:
             old_ref = str(superseded_id or "").strip()
             if not old_ref:
                 continue
-            LEARNING_STORE.set_source_status(
+            superseded_source = LEARNING_STORE.set_source_status(
                 "ingest_artifact",
                 old_ref,
                 "superseded",
@@ -1473,6 +1473,11 @@ def _learning_register_job(job: dict) -> int:
                     "superseded_by_job_id": job_id or artifact.get("job_id"),
                 },
             )
+            if isinstance(superseded_source, dict):
+                archive_materialized_learning_source(
+                    superseded_source.get("source_id"),
+                    reason="ingest_source_superseded",
+                )
             prior_state = INGEST_PROJECTION_STORE.artifact_state(old_ref)
             prior_evidence = prior_state.get("evidence") if isinstance(prior_state, dict) else None
             INGEST_PROJECTION_STORE.record_projection(
@@ -1774,6 +1779,63 @@ def _learning_memory_kind(feature_type: str) -> str:
     return "semantic"
 
 
+def archive_materialized_learning_observation(
+    observation_id: str,
+    *,
+    reason: str,
+) -> dict:
+    observation_id = str(observation_id or "").strip()
+    if not observation_id:
+        return {"ok": True, "archived": 0}
+    memories = cognitive.integrated.MEMORY_STORE.by_source_refs(
+        source_kind="learning_observation",
+        source_refs=[observation_id],
+        include_archived=False,
+        limit=100,
+    )
+    archived = 0
+    for memory in memories:
+        memory_id = str(memory.get("memory_id") or "").strip()
+        if not memory_id:
+            continue
+        cognitive.integrated.MEMORY_STORE.archive(memory_id)
+        archived += 1
+    return {
+        "ok": True,
+        "observation_id": observation_id,
+        "archived": archived,
+        "reason": str(reason or "")[:300],
+    }
+
+
+def archive_materialized_learning_source(
+    source_id: str,
+    *,
+    reason: str,
+) -> dict:
+    source_id = str(source_id or "").strip()
+    if not source_id:
+        return {"ok": True, "observations_seen": 0, "archived": 0}
+    rows = LEARNING_STORE.list_observations(
+        source_id=source_id,
+        limit=10000,
+    )
+    archived = 0
+    for observation in rows:
+        result = archive_materialized_learning_observation(
+            observation.get("observation_id"),
+            reason=reason,
+        )
+        archived += int(result.get("archived") or 0)
+    return {
+        "ok": True,
+        "source_id": source_id,
+        "observations_seen": len(rows),
+        "archived": archived,
+        "reason": str(reason or "")[:300],
+    }
+
+
 def materialize_approved_learning_observation(
     observation: dict,
 ) -> dict:
@@ -1837,22 +1899,10 @@ def materialize_approved_learning_observation(
         )
         memory = encoded.get("memory")
 
+    # World projection remains review-visible but is not auto-materialized here.
+    # WorldModelStore currently has no retraction lifecycle, so creating an
+    # entity here would make later rejected/outdated Learning irreversible.
     world = None
-    value = observation.get("value")
-    if feature_type == "world.entity" and isinstance(value, dict):
-        name = str(value.get("name") or "").strip()
-        state = value.get("state")
-        if name and isinstance(state, dict):
-            world = cognitive.integrated.WORLD_STORE.observe(
-                kind=value.get("kind") or "entity",
-                name=name,
-                state=state,
-                confidence=float(observation.get("confidence") or 0.7),
-                salience=float(value.get("salience") or 0.5),
-                source_kind="learning_observation",
-                source_ref=observation_id,
-                entity_id=value.get("entity_id"),
-            ).get("entity")
 
     artifact_id = (
         str(source.get("source_ref") or "").strip()
@@ -1876,8 +1926,9 @@ def materialize_approved_learning_observation(
                 "observation_id": observation_id,
                 "memory_id": memory.get("memory_id"),
                 "memory_kind": kind,
-                "world_entity_id": world.get("entity_id") if world else None,
+                "world_entity_id": None,
                 "owner_reviewed": True,
+                "reversible": True,
             },
         )
 
@@ -1981,7 +2032,7 @@ def native_ingest_reconcile(limit: int = 1000) -> dict:
         after.get("summary") if isinstance(after.get("summary"), dict) else {}
     )
     return {
-        "ok": bool(result.get("ok")),
+        "ok": bool(result.get("ok")) and bool(approved_materialization.get("ok")),
         "schema": "MSC-NATIVE-INGEST-RECONCILE-1.0",
         "jobs_seen": result.get("jobs_seen", 0),
         "jobs_inspected": result.get("jobs_inspected", 0),
@@ -2639,6 +2690,11 @@ class H(cognitive.H):
                 if observation.get("review_state") == "approved":
                     learning_materialization = materialize_approved_learning_observation(
                         observation
+                    )
+                elif observation.get("review_state") in {"rejected", "outdated"}:
+                    learning_materialization = archive_materialized_learning_observation(
+                        observation_id,
+                        reason="learning_" + str(observation.get("review_state")),
                     )
                 registry_item = None
                 if observation.get("feature_type") == "system.definition_candidate":

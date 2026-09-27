@@ -17,7 +17,7 @@ from typing import Any
 from services.storage.msc_sqlite import durable_connect
 
 
-SCHEMA = "MSC-SYSTEM-REGISTRY-1.0"
+SCHEMA = "MSC-SYSTEM-REGISTRY-1.1"
 STATUSES = {"pending_owner_review", "confirmed", "rejected", "outdated"}
 _KIND_PRIORITY = (
     "engine",
@@ -102,6 +102,18 @@ class SystemRegistry:
                 ON system_definition_events(system_id, seq DESC);
                 """
             )
+            columns = {
+                str(row["name"])
+                for row in c.execute("PRAGMA table_info(system_definitions)").fetchall()
+            }
+            if "activation_status" not in columns:
+                c.execute(
+                    "ALTER TABLE system_definitions ADD COLUMN activation_status TEXT NOT NULL DEFAULT 'inactive'"
+                )
+            if "activation_targets_json" not in columns:
+                c.execute(
+                    "ALTER TABLE system_definitions ADD COLUMN activation_targets_json TEXT NOT NULL DEFAULT '[]'"
+                )
 
     @staticmethod
     def _decode(raw: str) -> Any:
@@ -116,6 +128,33 @@ class SystemRegistry:
         item = dict(row)
         item["definition"] = self._decode(item.pop("definition_json"))
         item["provenance"] = self._decode(item.pop("provenance_json"))
+        raw_targets = item.pop("activation_targets_json", "[]")
+        targets = self._decode(raw_targets)
+        item["activation_targets"] = targets if isinstance(targets, list) else []
+        item["activation_status"] = str(item.get("activation_status") or "inactive")
+        safe_values = (
+            item["definition"].get("safe_scalar_values")
+            if isinstance(item.get("definition"), dict)
+            and isinstance(item["definition"].get("safe_scalar_values"), dict)
+            else {}
+        )
+        endpoint = next(
+            (
+                str(value).strip()
+                for key, value in safe_values.items()
+                if str(key).lower().endswith(("endpoint", "url"))
+                and str(value or "").strip().startswith(("http://", "https://"))
+            ),
+            "",
+        )
+        item["executable_endpoint"] = endpoint or None
+        item["runtime_status"] = (
+            "running"
+            if item["activation_status"] == "active" and endpoint
+            else "active_definition"
+            if item["activation_status"] == "active"
+            else "inactive"
+        )
         return item
 
     def register_candidate(
@@ -326,6 +365,66 @@ class SystemRegistry:
             ).fetchone()
         return self._row(updated)
 
+
+    def set_activation(
+        self,
+        system_id: str,
+        *,
+        active: bool,
+        targets: list[str] | None = None,
+        actor: str = "owner",
+        note: str = "",
+    ) -> dict[str, Any]:
+        system_id = str(system_id or "").strip()
+        clean_targets = sorted({
+            str(value or "").strip().lower()
+            for value in (targets or [])
+            if str(value or "").strip()
+        })
+        allowed = {"ingest", "cognitive_fabrics", "learning", "memory", "world"}
+        if any(value not in allowed for value in clean_targets):
+            raise ValueError("unsupported system activation target")
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM system_definitions WHERE system_id=?",
+                (system_id,),
+            ).fetchone()
+            if row is None:
+                raise KeyError(system_id)
+            if active and str(row["status"] or "") != "confirmed":
+                raise ValueError("system must be confirmed before activation")
+            status = "active" if active else "inactive"
+            if active and not clean_targets:
+                clean_targets = ["cognitive_fabrics"]
+            c.execute(
+                """
+                UPDATE system_definitions
+                SET activation_status=?, activation_targets_json=?, updated_at=CURRENT_TIMESTAMP
+                WHERE system_id=?
+                """,
+                (status, json.dumps(clean_targets), system_id),
+            )
+            c.execute(
+                """
+                INSERT INTO system_definition_events(
+                    event_id,system_id,event_type,actor,note,payload_json
+                ) VALUES(?,?,?,?,?,?)
+                """,
+                (
+                    "system-event-" + uuid.uuid4().hex,
+                    system_id,
+                    "SYSTEM_ACTIVATED" if active else "SYSTEM_DEACTIVATED",
+                    str(actor or "owner")[:200],
+                    str(note or "")[:4000],
+                    json.dumps({"targets": clean_targets}, sort_keys=True),
+                ),
+            )
+            updated = c.execute(
+                "SELECT * FROM system_definitions WHERE system_id=?",
+                (system_id,),
+            ).fetchone()
+        return self._row(updated) or {}
+
     def get(self, system_id: str) -> dict[str, Any]:
         with self.connect() as c:
             row = c.execute(
@@ -384,6 +483,9 @@ class SystemRegistry:
                 ).fetchone()[0]),
                 "outdated": int(c.execute(
                     "SELECT COUNT(*) FROM system_definitions WHERE status='outdated'"
+                ).fetchone()[0]),
+                "active": int(c.execute(
+                    "SELECT COUNT(*) FROM system_definitions WHERE activation_status='active'"
                 ).fetchone()[0]),
             }
         return {

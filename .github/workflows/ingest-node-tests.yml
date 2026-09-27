@@ -7,6 +7,7 @@ on:
       - msc-ui-update-round-v02
       - msc-next-round-v03
       - msc-next-round-v04
+      - "round-*"
       - main
   pull_request:
     branches:

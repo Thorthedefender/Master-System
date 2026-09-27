@@ -112,6 +112,88 @@ class IngestReviewTests(unittest.TestCase):
             review_events = [e for e in events if e["event_type"] == "ARTIFACT_REVIEW_DECISION"]
             self.assertEqual(len(review_events), 2)
 
+    def test_people_relationships_can_change_after_approval_and_feed_promotion(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
+            store, review = self._build_store(Path(td))
+            review.decide(
+                "art_calibration",
+                action="approve",
+                actor="owner",
+            )
+
+            people = store.replace_artifact_people(
+                "art_calibration",
+                [
+                    {
+                        "person_ref": "thor",
+                        "relationship_role": "participant",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                    {
+                        "person_ref": "els",
+                        "relationship_role": "subject",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                    {
+                        "person_ref": "mike",
+                        "relationship_role": "mentioned",
+                        "confidence": 0.9,
+                        "source": "owner_review",
+                    },
+                ],
+                actor="owner",
+                note="identified participants after approval",
+            )
+            self.assertEqual(len(people), 3)
+
+            artifact = review.get_artifact("art_calibration")
+            self.assertEqual(artifact["status"], "APPROVED")
+            self.assertEqual(
+                set(artifact["related_person_refs"]),
+                {"thor", "els", "mike"},
+            )
+            self.assertEqual(artifact["effective_person_ref"], "bob")
+
+            # Remove the classifier's original subject relation and make Els the
+            # sole subject. The original immutable classifier person_ref remains
+            # available for provenance, but current relationships drive metadata.
+            store.replace_artifact_people(
+                "art_calibration",
+                [
+                    {
+                        "person_ref": "thor",
+                        "relationship_role": "participant",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                    {
+                        "person_ref": "els",
+                        "relationship_role": "subject",
+                        "confidence": 1.0,
+                        "source": "owner_review",
+                    },
+                ],
+                actor="owner",
+                note="corrected people after approval",
+            )
+            ready = review.ready_for_promotion()
+            self.assertEqual(len(ready), 1)
+            envelope = ready[0]
+            self.assertEqual(
+                set(envelope["artifact"]["metadata"]["related_person_refs"]),
+                {"thor", "els"},
+            )
+            self.assertEqual(len(envelope["artifact"]["people"]), 2)
+            revisions = store.artifact_people_revisions("art_calibration")
+            self.assertEqual(len(revisions), 2)
+            events = store.list_events(job_id="ing_review_test")
+            self.assertEqual(
+                len([e for e in events if e["event_type"] == "ARTIFACT_PEOPLE_UPDATED"]),
+                2,
+            )
+
     def test_rejection_removes_artifact_from_ready_queue_and_is_terminal(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
             _store, review = self._build_store(Path(td))

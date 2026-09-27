@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import hashlib
 import json
 import os
 import shutil
@@ -155,6 +156,41 @@ def write_inventory(root: Path, destination: Path) -> None:
     )
 
 
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while True:
+            chunk = stream.read(1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def write_backup_manifest(backup: Path) -> dict[str, Any]:
+    files: list[dict[str, Any]] = []
+    for path in sorted(backup.rglob("*"), key=lambda item: item.as_posix()):
+        if not path.is_file() or path.name == "backup-manifest.json":
+            continue
+        files.append(
+            {
+                "relative_path": path.relative_to(backup).as_posix(),
+                "size_bytes": int(path.stat().st_size),
+                "sha256": _file_sha256(path),
+            }
+        )
+    manifest = {
+        "schema": "MSC-INGEST-RESET-BACKUP-1.0",
+        "created_at_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "files": files,
+    }
+    (backup / "backup-manifest.json").write_text(
+        json.dumps(manifest, indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
+    return manifest
+
+
 def _remove_sqlite_files(path: Path) -> None:
     for candidate in (path, Path(str(path) + "-wal"), Path(str(path) + "-shm")):
         try:
@@ -253,22 +289,19 @@ def clear_receipt_sandbox(sandbox_db: Path) -> int:
     if not sandbox_db.is_file():
         return 0
     with sqlite3.connect(sandbox_db) as con:
+        count = int(con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0])
+        con.execute("DELETE FROM receipts")
         try:
-            count = int(con.execute("SELECT COUNT(*) FROM receipts").fetchone()[0])
-            con.execute("DELETE FROM receipts")
-            try:
-                con.execute("DELETE FROM sqlite_sequence WHERE name='receipts'")
-            except sqlite3.Error:
-                pass
-            con.commit()
-            try:
-                con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-                con.execute("VACUUM")
-            except sqlite3.Error:
-                pass
-            return count
+            con.execute("DELETE FROM sqlite_sequence WHERE name='receipts'")
         except sqlite3.Error:
-            return 0
+            pass
+        con.commit()
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            con.execute("VACUUM")
+        except sqlite3.Error:
+            pass
+        return count
 
 
 def clear_ingest_notification_dedupe(master_root: Path) -> int:
@@ -320,6 +353,9 @@ def apply_reset(
     backup_sqlite(learning_db, backup / "learning-fabric.sqlite3")
     if reset_receipt_sandbox:
         backup_sqlite(sandbox_db, backup / "receipts.sqlite3")
+    notification_state = master_root / "notification-fabric.json"
+    if notification_state.is_file():
+        shutil.copy2(notification_state, backup / "notification-fabric.json")
 
     write_inventory(ingest_data / "staged", backup / "staged-inventory.json")
     write_inventory(
@@ -372,6 +408,7 @@ def apply_reset(
         json.dumps(result, indent=2, sort_keys=True),
         encoding="utf-8",
     )
+    result["backup_manifest"] = write_backup_manifest(backup)
     return result
 
 

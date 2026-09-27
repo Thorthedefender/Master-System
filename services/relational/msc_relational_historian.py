@@ -373,7 +373,7 @@ class RelationalHistorian:
             },
             "independence": {
                 "groups": {
-                    key: value
+                    key: sorted(value)
                     for key, value in sorted(independence_groups.items())
                 },
                 "one_group_maximum_evidentiary_unit": True,

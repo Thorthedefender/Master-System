@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "slice": "msc-multimodal-learning-v0.1",
   "route": "/master/learning",
   "title": "Learning Fabric Evidence Gateway",
@@ -20,16 +20,19 @@
   },
   "source_flow": [
     "Ingest preserves source bytes and emits modality/extraction metadata",
-    "Master registers ingest artifacts as Learning Fabric sources by reference",
+    "Master registers live ingest artifacts as Learning Fabric sources by reference",
+    "Trusted ingest supersession retires matching Learning sources without deleting provenance history",
+    "Retiring a source moves its pending or approved observations to outdated with an audit review record",
     "Extractors or models add candidate observations with provenance and confidence",
     "Human review approves, rejects, or retires candidate observations",
-    "Only approved observations are returned by Learning Context retrieval"
+    "Only approved observations from active registered sources are returned by Learning Context retrieval"
   ],
   "safety_boundary": [
     "Raw source bytes are not copied into the Learning Fabric database",
     "Model and extractor output is candidate evidence, not authoritative truth",
     "No automatic promotion into Human Identity, Medical, Memory, or generator state",
     "Approved retrieval context retains source provenance",
+    "Superseded or rejected ingest sources are excluded from active retrieval context while history is preserved",
     "Unknown multimodal semantics remain explicitly pending_model"
   ],
   "known_gaps": [

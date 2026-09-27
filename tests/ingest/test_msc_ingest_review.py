@@ -124,6 +124,79 @@ class IngestReviewTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.decide("art_calibration", action="approve")
 
+    def test_direct_promotion_lookup_resolves_artifact_beyond_bounded_queue(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-review-large-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            store.create_job(
+                job_id="ing_review_large",
+                source_name="large.zip",
+                source_path="/drop/large.zip",
+                source_sha256="f" * 64,
+                size_bytes=501,
+                source_project="Large-Project",
+            )
+            review = IngestReview(store)
+
+            artifact_ids = [f"art_bulk_{i:06d}" for i in range(500)] + ["art_bulk_999999"]
+            for i, artifact_id in enumerate(artifact_ids):
+                store.add_artifact(
+                    {
+                        "id": artifact_id,
+                        "job_id": "ing_review_large",
+                        "relative_path": f"knowledge/{i:06d}.json",
+                        "sha256": f"{i + 1:064x}"[-64:],
+                        "size_bytes": 1,
+                        "media_type": "application/json",
+                        "artifact_type": "knowledge_artifact",
+                        "domain": "knowledge",
+                        "person_ref": "owner",
+                        "confidence": 0.99,
+                        "proposed_route": f"knowledge/owner/{i:06d}.json",
+                        "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                        "status": "APPROVED",
+                        "staged_path": f"/data/staged/ing_review_large/{i:06d}.json",
+                        "reason": "bulk promotion lookup test",
+                        "metadata": {},
+                    }
+                )
+
+            with store.connect() as c:
+                now = "2026-09-27T00:00:00+00:00"
+                c.executemany(
+                    """
+                    INSERT INTO artifact_decisions(
+                        decision_id, job_id, artifact_id, action, route,
+                        person_ref, actor, note, created_at
+                    ) VALUES (?, ?, ?, 'APPROVE', ?, 'owner', 'test', '', ?)
+                    """,
+                    [
+                        (
+                            f"dec_bulk_{i:06d}",
+                            "ing_review_large",
+                            artifact_id,
+                            f"knowledge/owner/{i:06d}.json",
+                            now,
+                        )
+                        for i, artifact_id in enumerate(artifact_ids)
+                    ],
+                )
+
+            bounded = review.ready_for_promotion(limit=500)
+            self.assertEqual(len(bounded), 500)
+            self.assertNotIn(
+                "art_bulk_999999",
+                {item["artifact_id"] for item in bounded},
+            )
+
+            envelope = review.promotion_envelope("art_bulk_999999")
+            self.assertIsNotNone(envelope)
+            self.assertEqual(envelope["artifact_id"], "art_bulk_999999")
+            self.assertEqual(envelope["source"]["project"], "Large-Project")
+            self.assertEqual(
+                envelope["approval"]["effective_route"],
+                "knowledge/owner/500.json",
+            )
+
     def test_unsafe_reroute_is_rejected(self):
         self.assertEqual(normalize_route("people/alice/growth"), "people/alice/growth")
         with self.assertRaises(ValueError):

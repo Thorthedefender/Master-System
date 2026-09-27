@@ -3314,17 +3314,21 @@ def _system_registry_activation(
                 "-",
                 str(item.get("system_id") or "").lower(),
             ).strip("-")[:80]
+            system_route = "system/" + adapter_id
             status, payload = _json_post(
                 cognitive.integrated.INGEST_UPSTREAM.rstrip("/") + "/api/ingest/adapters",
                 {
                     "adapter_id": adapter_id,
                     "title": str(item.get("title") or item.get("system_id")),
                     "endpoint": endpoint,
-                    "domains": ["knowledge"],
-                    "route_prefixes": ["knowledge/"],
+                    "domains": [],
+                    "route_prefixes": [system_route],
                     "description": (
                         "Owner-activated System Registry endpoint for "
                         + str(item.get("system_kind") or "system")
+                        + ". Artifacts must be explicitly routed to "
+                        + system_route
+                        + "; this adapter never hijacks a built-in domain."
                     ),
                     "enabled": True,
                 },
@@ -3335,6 +3339,7 @@ def _system_registry_activation(
                 "status": "running" if status in {200, 201} and payload.get("ok") else "registration_failed",
                 "http_status": status,
                 "adapter": payload.get("adapter") if isinstance(payload, dict) else None,
+                "route_prefix": system_route,
                 "error": None if status in {200, 201} else payload,
             })
         else:

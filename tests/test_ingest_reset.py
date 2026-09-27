@@ -454,6 +454,12 @@ class IngestResetTests(unittest.TestCase):
         self.assertIn('stop msc-secure-connector master-system msc-ingest-node msc-receipt-sandbox', text)
         self.assertIn('chown -R 10001:10001 "$MSC_DATA_ROOT/ingest/data"', text)
         self.assertIn('chown -R 10002:10002', text)
+        self.assertIn('-v "$ROOT:/msc-code:ro"', text)
+        self.assertIn('-v "$MSC_DATA_ROOT:/msc-data"', text)
+        self.assertIn('python /msc-code/ops/maintenance/reset_ingest_state.py', text)
+        self.assertIn('run --rm --no-deps', text)
+        self.assertNotIn('command -v python3', text)
+        self.assertNotIn('exec python3', text)
         self.assertNotIn("rm -rf", text)
 
 

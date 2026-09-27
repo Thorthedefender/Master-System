@@ -81,6 +81,7 @@ def _reference_map(zf: Any, manifest_rows: list[dict[str, Any]], raw_prefix: str
     screenshot_names.discard("")
     if not screenshot_names:
         return {}
+    screenshot_by_lower = {name.lower(): name for name in screenshot_names}
 
     refs: dict[str, list[str]] = {}
     text_suffixes = {".md", ".txt", ".json", ".jsonl", ".csv"}
@@ -101,7 +102,7 @@ def _reference_map(zf: Any, manifest_rows: list[dict[str, Any]], raw_prefix: str
         except Exception:
             continue
         for name in set(re.findall(r"(?<![A-Za-z0-9_.-])(\d+\.(?:jpg|jpeg|png|webp))(?![A-Za-z0-9_.-])", text, flags=re.I)):
-            canonical = next((x for x in screenshot_names if x.lower() == name.lower()), None)
+            canonical = screenshot_by_lower.get(name.lower())
             if canonical:
                 refs.setdefault(canonical, []).append(rel)
 

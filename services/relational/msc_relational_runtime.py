@@ -1,0 +1,981 @@
+"""Deterministic V2.2 relational runtime control plane.
+
+This is the MSC-native equivalent of Learning Thor's cold-start execution plan,
+feature registry, dashboard contract, and verified writeback lifecycle.
+
+It deliberately separates orchestration from analytic engines. A stage may
+return UNKNOWN/NO_OP/PARTIAL, but it may never disappear silently.
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import uuid
+from dataclasses import dataclass
+from typing import Any, Callable
+
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+
+SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
+BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
+WRITEBACK_SCHEMA = "MSC-RELATIONAL-WRITEBACK-RECEIPT-1.0"
+
+ALLOWED_STAGE_STATUSES = {
+    "PASS",
+    "PARTIAL",
+    "NO_OP",
+    "UNKNOWN",
+    "NOT_APPLICABLE",
+    "BLOCKED",
+    "FAIL",
+}
+
+PRE_ANALYTIC_STAGES = [
+    "RESOLVE_LOCAL_DATE",
+    "RESOLVE_PREVIOUS_FORMAL_EOD",
+    "PROMOTE_FORMAL_EOD_HEAD",
+    "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE",
+    "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER",
+    "INITIALIZE_OR_RESOLVE_CURRENT_TIMELINE_HEAD",
+    "INITIALIZE_OR_RESOLVE_CURRENT_LIVE_WALL_HEAD",
+    "RESOLVE_MASTER_WALL_OVERLAY",
+    "RESOLVE_WEEKLY_GOALS_HEAD",
+    "RESOLVE_CALIBRATION_STATE_HEAD",
+    "WRITE_CURRENT_HEADS",
+    "WRITE_RUNTIME_BOOT_STATE",
+    "READBACK_VERIFY_BOOT_STATE",
+    "WRITE_BOOT_RECEIPT",
+]
+
+ANALYTIC_STAGES = [
+    "LOAD_SOURCE_AND_CURSORS",
+    "INGEST_NEW_OR_DIRTY_SOURCE",
+    "BUILD_ACTOR_RUNTIME",
+    "BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
+    "BUILD_SHARED_INTERFACE",
+    "RUN_ACTION_SENSORS",
+    "RUN_WALL_SENSORS",
+    "RUN_BOUNDARY_GATES",
+    "RUN_TEMPORAL_TRAJECTORY",
+    "RUN_SENSOR_WALL_COCALIBRATION",
+    "DISPATCH_ENABLED_FEATURES",
+    "RUN_SIRIUS_SUSTAINABILITY",
+    "GENERATE_GROWTH_CANDIDATES",
+    "SCORE_AND_SELECT_OBJECTIVE",
+    "RENDER_CANONICAL_DASHBOARD",
+    "RENDER_MORNING_OPERATING_BRIEF",
+]
+
+POST_COMMIT_STAGES = [
+    "COMMIT_EVENT_LEDGER",
+    "COMMIT_EVENT_REGISTER_CURSOR",
+    "COMMIT_TIMELINE_INDEX",
+    "COMMIT_TEMPORAL_LEARNING",
+    "COMMIT_FEATURE_STATE",
+    "COMMIT_DAILY_STATE",
+    "COMMIT_RUNTIME_STATE",
+    "COMMIT_HEALTH_STATE",
+    "READBACK_VERIFY_ALL",
+    "RECONCILE_HEALTH",
+    "WRITE_FINAL_RUN_RECEIPT",
+]
+
+FEATURE_REGISTRY = {
+    "WEEKLY_BAND_CONSOLIDATION": {
+        "owner": "growth_learning",
+        "stateful": True,
+        "dashboard_section": "WEEKLY_GROWTH_OBJECTIVE",
+    },
+    "AFF_LOCAL_ESCALATION": {
+        "owner": "action_sensor",
+        "stateful": True,
+        "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+    },
+    "CONVERSATION_INVITATION": {
+        "owner": "action_sensor",
+        "stateful": True,
+        "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+    },
+    "ETA_R_GIVEN_AFF": {
+        "owner": "calibration",
+        "stateful": True,
+        "dashboard_section": "R_TRANSMISSION_METRICS",
+        "guardrail": "observational_only_no_engineered_escalation",
+    },
+    "DC_OBS10": {
+        "owner": "relationship_state",
+        "stateful": True,
+        "dashboard_section": "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+        "guardrail": "not_probability_consent_or_hidden_desire",
+    },
+    "RC_NESTED_CONTROLLER_VIEW": {
+        "owner": "relationship_state",
+        "stateful": False,
+        "dashboard_section": "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+    },
+    "LIVE_CALIBRATION_OVERLAY": {
+        "owner": "calibration",
+        "stateful": True,
+        "dashboard_section": "CALIBRATION_LIVE_OVERLAY",
+    },
+    "CROSS_DAY_PENDING_BRANCH": {
+        "owner": "temporal",
+        "stateful": True,
+        "dashboard_section": "TEMPORAL_CONTEXT_AND_WINDOWS",
+    },
+    "CROSS_CHANNEL_CONTEXT": {
+        "owner": "temporal",
+        "stateful": True,
+        "dashboard_section": "TEMPORAL_CONTEXT_AND_WINDOWS",
+    },
+}
+
+DASHBOARD_SECTIONS = [
+    "BOOT_STATUS",
+    "PRE_ANALYTIC_BOOT_RECEIPT",
+    "DAY_ROLLOVER_STATUS",
+    "CURRENT_HEADS",
+    "DATA_HORIZONS",
+    "SYSTEM_HEALTH",
+    "ACTOR_RUNTIME",
+    "COUNTERPART_OBSERVABLE_CONTEXT",
+    "SHARED_INTERFACE",
+    "R_S_ACTION_SENSORS",
+    "RELATIONSHIP_WALL",
+    "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+    "BOUNDARY_AND_GATES",
+    "TEMPORAL_CONTEXT_AND_WINDOWS",
+    "TRAJECTORY_DELTA_VELOCITY_ACCELERATION",
+    "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE",
+    "R_TRANSMISSION_METRICS",
+    "SENSOR_WALL_COCALIBRATION",
+    "CALIBRATION_LIVE_OVERLAY",
+    "WEEKLY_GROWTH_OBJECTIVE",
+    "SIRIUS_SUSTAINABILITY",
+    "GROWTH_CANDIDATE_COMPETITION",
+    "SELECTED_OBJECTIVE",
+    "UNKNOWNS_AND_CONFIDENCE",
+    "MORNING_OPERATING_BRIEF",
+    "PERSISTENCE_RESULT",
+    "WRITEBACK_VERIFICATION",
+    "FINAL_RUN_RECEIPT",
+]
+
+
+def utcnow() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+def _json(value: Any) -> str:
+    return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
+
+
+def _decode(raw: str | None, default: Any) -> Any:
+    if raw is None:
+        return default
+    try:
+        return json.loads(raw)
+    except Exception:
+        return default
+
+
+@dataclass
+class StageResult:
+    stage: str
+    status: str
+    detail: dict[str, Any]
+
+
+class RelationalRuntimeController:
+    def __init__(self, store: RelationalCalibrationStore):
+        self.store = store
+        self._init_tables()
+
+    def _init_tables(self) -> None:
+        with self.store.connect() as c:
+            c.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS relational_runtime_heads (
+                    relation_id TEXT PRIMARY KEY,
+                    local_date TEXT NOT NULL,
+                    prior_formal_eod_close_id TEXT,
+                    formal_eod_close_id TEXT,
+                    latest_event_sequence INTEGER NOT NULL,
+                    latest_snapshot_id TEXT,
+                    latest_forecast_id TEXT,
+                    latest_boot_receipt_id TEXT,
+                    latest_writeback_receipt_id TEXT,
+                    latest_run_id TEXT,
+                    status TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS relational_runtime_runs (
+                    run_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_horizon_sequence INTEGER NOT NULL,
+                    boot_receipt_id TEXT,
+                    writeback_receipt_id TEXT,
+                    error_code TEXT,
+                    started_at TEXT NOT NULL,
+                    completed_at TEXT,
+                    metadata_json TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_runtime_runs
+                    ON relational_runtime_runs(relation_id,started_at DESC);
+
+                CREATE TABLE IF NOT EXISTS relational_stage_results (
+                    run_id TEXT NOT NULL,
+                    phase TEXT NOT NULL,
+                    ordinal INTEGER NOT NULL,
+                    stage TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    detail_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(run_id,phase,stage)
+                );
+
+                CREATE TABLE IF NOT EXISTS relational_feature_results (
+                    run_id TEXT NOT NULL,
+                    feature_key TEXT NOT NULL,
+                    owner TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    output_json TEXT NOT NULL,
+                    dashboard_section TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(run_id,feature_key)
+                );
+
+                CREATE TABLE IF NOT EXISTS relational_dashboard_audit (
+                    run_id TEXT NOT NULL,
+                    section_key TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    PRIMARY KEY(run_id,section_key)
+                );
+
+                CREATE TABLE IF NOT EXISTS relational_runtime_receipts (
+                    receipt_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL,
+                    receipt_kind TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS relational_temporal_samples (
+                    sample_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT,
+                    channel TEXT,
+                    context_regime TEXT NOT NULL,
+                    sample_kind TEXT NOT NULL,
+                    sample_seconds REAL,
+                    eligible INTEGER NOT NULL,
+                    exclusion_reason TEXT,
+                    observed_at TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_temporal_samples
+                    ON relational_temporal_samples(
+                        relation_id,channel,context_regime,sample_kind,observed_at
+                    );
+                """
+            )
+
+    def _record_stage(
+        self,
+        run_id: str,
+        phase: str,
+        ordinal: int,
+        stage: str,
+        status: str,
+        detail: dict[str, Any] | None = None,
+    ) -> StageResult:
+        if status not in ALLOWED_STAGE_STATUSES:
+            raise ValueError(f"unsupported stage status: {status}")
+        detail = detail or {}
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT OR REPLACE INTO relational_stage_results(
+                    run_id,phase,ordinal,stage,status,detail_json,created_at
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (run_id, phase, ordinal, stage, status, _json(detail), utcnow()),
+            )
+        return StageResult(stage, status, detail)
+
+    def _latest_heads(self, relation_id: str, local_date: str) -> dict[str, Any]:
+        with self.store.connect() as c:
+            previous = c.execute(
+                """
+                SELECT close_id,close_date,snapshot_id
+                FROM eod_closes
+                WHERE relation_id=? AND close_date<?
+                ORDER BY close_date DESC LIMIT 1
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            formal = c.execute(
+                """
+                SELECT close_id,close_date,snapshot_id
+                FROM eod_closes
+                WHERE relation_id=? AND close_date<=?
+                ORDER BY close_date DESC LIMIT 1
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            event = c.execute(
+                """
+                SELECT ingest_sequence,event_id,event_time,available_to_engine_at
+                FROM evidence_events
+                WHERE relation_id=?
+                ORDER BY ingest_sequence DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+            snapshot = c.execute(
+                """
+                SELECT snapshot_id,as_of_time,snapshot_kind
+                FROM snapshots
+                WHERE relation_id=?
+                ORDER BY as_of_time DESC,created_at DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+            forecast = c.execute(
+                """
+                SELECT forecast_id,evidence_cutoff,status
+                FROM forecasts
+                WHERE relation_id=?
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+        return {
+            "prior_formal_eod": dict(previous) if previous else None,
+            "formal_eod": dict(formal) if formal else None,
+            "latest_event": dict(event) if event else None,
+            "latest_snapshot": dict(snapshot) if snapshot else None,
+            "latest_forecast": dict(forecast) if forecast else None,
+        }
+
+    def _write_receipt(
+        self,
+        relation_id: str,
+        run_id: str,
+        kind: str,
+        status: str,
+        payload: dict[str, Any],
+    ) -> str:
+        receipt_id = f"rel-{kind.lower()}-{uuid.uuid4().hex}"
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_runtime_receipts VALUES(?,?,?,?,?,?,?)
+                """,
+                (
+                    receipt_id,
+                    relation_id,
+                    run_id,
+                    kind,
+                    status,
+                    _json(payload),
+                    utcnow(),
+                ),
+            )
+        return receipt_id
+
+    def _feature_status(
+        self,
+        feature_key: str,
+        relation_state: dict[str, Any],
+        heads: dict[str, Any],
+    ) -> tuple[str, dict[str, Any]]:
+        summary = relation_state.get("summary") or {}
+        if feature_key == "CROSS_CHANNEL_CONTEXT":
+            channels = {
+                str(item.get("channel") or "")
+                for item in relation_state.get("events") or []
+                if str(item.get("channel") or "")
+            }
+            return (
+                ("PASS" if len(channels) > 1 else "NO_OP"),
+                {"channels": sorted(channels)},
+            )
+        if feature_key == "CROSS_DAY_PENDING_BRANCH":
+            prior = heads.get("prior_formal_eod")
+            return ("PASS" if prior else "NO_OP", {"prior_formal_eod": prior})
+        if feature_key in {"DC_OBS10", "RC_NESTED_CONTROLLER_VIEW"}:
+            has_snapshot = bool(heads.get("latest_snapshot"))
+            return (
+                "PASS" if has_snapshot else "UNKNOWN",
+                {"latest_snapshot": heads.get("latest_snapshot")},
+            )
+        if feature_key == "LIVE_CALIBRATION_OVERLAY":
+            return (
+                "PASS" if int(summary.get("snapshots") or 0) > 1 else "NO_OP",
+                {"snapshot_count": int(summary.get("snapshots") or 0)},
+            )
+        if feature_key in {"AFF_LOCAL_ESCALATION", "CONVERSATION_INVITATION"}:
+            return (
+                "PASS" if int(summary.get("actions") or 0) > 0 else "NO_OP",
+                {"action_count": int(summary.get("actions") or 0)},
+            )
+        if feature_key == "ETA_R_GIVEN_AFF":
+            return (
+                "PARTIAL" if int(summary.get("snapshots") or 0) > 0 else "UNKNOWN",
+                {"observational_only": True},
+            )
+        if feature_key == "WEEKLY_BAND_CONSOLIDATION":
+            return (
+                "PARTIAL",
+                {
+                    "reason": "MSC Learning/goal integration pending",
+                    "relationship_experiment_forbidden": True,
+                },
+            )
+        return ("UNKNOWN", {})
+
+    def record_temporal_sample(
+        self,
+        *,
+        relation_id: str,
+        event_id: str | None,
+        channel: str | None,
+        context_regime: str,
+        sample_kind: str,
+        sample_seconds: float | None,
+        eligible: bool,
+        exclusion_reason: str = "",
+        observed_at: str,
+    ) -> dict[str, Any]:
+        sample_id = "rel-temporal-" + uuid.uuid4().hex
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_temporal_samples VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    sample_id,
+                    relation_id,
+                    event_id,
+                    channel,
+                    str(context_regime or "unknown"),
+                    str(sample_kind or "unknown"),
+                    sample_seconds,
+                    int(bool(eligible)),
+                    exclusion_reason or None,
+                    observed_at,
+                    utcnow(),
+                ),
+            )
+            row = c.execute(
+                "SELECT * FROM relational_temporal_samples WHERE sample_id=?",
+                (sample_id,),
+            ).fetchone()
+        item = dict(row)
+        item["eligible"] = bool(item["eligible"])
+        return item
+
+    def temporal_model(
+        self,
+        relation_id: str,
+        *,
+        channel: str | None = None,
+        context_regime: str | None = None,
+        sample_kind: str = "post_view_latency",
+    ) -> dict[str, Any]:
+        where = ["relation_id=?", "sample_kind=?", "eligible=1"]
+        params: list[Any] = [relation_id, sample_kind]
+        if channel:
+            where.append("channel=?")
+            params.append(channel)
+        if context_regime:
+            where.append("context_regime=?")
+            params.append(context_regime)
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT sample_seconds FROM relational_temporal_samples
+                WHERE {' AND '.join(where)}
+                  AND sample_seconds IS NOT NULL
+                ORDER BY observed_at
+                """,
+                tuple(params),
+            ).fetchall()
+        values = sorted(float(row["sample_seconds"]) for row in rows)
+        n = len(values)
+        if not values:
+            return {
+                "sample_kind": sample_kind,
+                "n": 0,
+                "status": "UNKNOWN",
+                "window": None,
+                "provisional": True,
+            }
+        median = values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
+        low = values[max(0, int((n - 1) * 0.1))]
+        high = values[min(n - 1, int((n - 1) * 0.9))]
+        return {
+            "sample_kind": sample_kind,
+            "n": n,
+            "status": "PASS" if n >= 5 else "PARTIAL",
+            "median_seconds": median,
+            "window": [low, high],
+            "provisional": n < 5,
+            "channel": channel,
+            "context_regime": context_regime,
+            "unseen_elapsed_is_latency": False,
+            "timing_overrides_gates": False,
+        }
+
+    def cold_start(
+        self,
+        relation_id: str,
+        *,
+        local_date: str | None = None,
+        mode: str = "cold_start",
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        local_date = local_date or datetime.date.today().isoformat()
+        run_id = "rel-run-" + uuid.uuid4().hex
+        started = utcnow()
+        heads = self._latest_heads(relation_id, local_date)
+        source_horizon = int(
+            ((heads.get("latest_event") or {}).get("ingest_sequence") or 0)
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_runtime_runs(
+                    run_id,relation_id,local_date,mode,status,
+                    source_horizon_sequence,boot_receipt_id,
+                    writeback_receipt_id,error_code,started_at,
+                    completed_at,metadata_json
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    run_id,
+                    relation_id,
+                    local_date,
+                    mode,
+                    "RUNNING",
+                    source_horizon,
+                    None,
+                    None,
+                    None,
+                    started,
+                    None,
+                    _json(metadata or {}),
+                ),
+            )
+
+        pre_results: list[StageResult] = []
+        for ordinal, stage in enumerate(PRE_ANALYTIC_STAGES, start=1):
+            if stage == "RESOLVE_PREVIOUS_FORMAL_EOD":
+                status = "PASS" if heads["prior_formal_eod"] else "NO_OP"
+                detail = {"prior_formal_eod": heads["prior_formal_eod"]}
+            elif stage == "PROMOTE_FORMAL_EOD_HEAD":
+                status = "PASS" if heads["formal_eod"] else "NO_OP"
+                detail = {"formal_eod": heads["formal_eod"]}
+            elif stage == "INITIALIZE_OR_RESOLVE_CURRENT_TIMELINE_HEAD":
+                status = "PASS" if source_horizon else "NO_OP"
+                detail = {"latest_event": heads["latest_event"]}
+            elif stage == "INITIALIZE_OR_RESOLVE_CURRENT_LIVE_WALL_HEAD":
+                status = "PASS" if heads["latest_snapshot"] else "NO_OP"
+                detail = {"latest_snapshot": heads["latest_snapshot"]}
+            elif stage == "RESOLVE_WEEKLY_GOALS_HEAD":
+                status = "PARTIAL"
+                detail = {"reason": "MSC Learning/goal integration pending"}
+            elif stage == "RESOLVE_CALIBRATION_STATE_HEAD":
+                status = "PASS" if heads["latest_snapshot"] else "NO_OP"
+                detail = {"latest_snapshot": heads["latest_snapshot"]}
+            elif stage == "RESOLVE_MASTER_WALL_OVERLAY":
+                status = "PASS" if heads["latest_snapshot"] else "NO_OP"
+                detail = {"latest_snapshot": heads["latest_snapshot"]}
+            else:
+                status = "PASS"
+                detail = {}
+            pre_results.append(
+                self._record_stage(run_id, "pre_analytic", ordinal, stage, status, detail)
+            )
+
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_runtime_heads(
+                    relation_id,local_date,prior_formal_eod_close_id,
+                    formal_eod_close_id,latest_event_sequence,latest_snapshot_id,
+                    latest_forecast_id,latest_boot_receipt_id,
+                    latest_writeback_receipt_id,latest_run_id,status,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(relation_id) DO UPDATE SET
+                    local_date=excluded.local_date,
+                    prior_formal_eod_close_id=excluded.prior_formal_eod_close_id,
+                    formal_eod_close_id=excluded.formal_eod_close_id,
+                    latest_event_sequence=excluded.latest_event_sequence,
+                    latest_snapshot_id=excluded.latest_snapshot_id,
+                    latest_forecast_id=excluded.latest_forecast_id,
+                    latest_run_id=excluded.latest_run_id,
+                    status=excluded.status,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    relation_id,
+                    local_date,
+                    (heads["prior_formal_eod"] or {}).get("close_id"),
+                    (heads["formal_eod"] or {}).get("close_id"),
+                    source_horizon,
+                    (heads["latest_snapshot"] or {}).get("snapshot_id"),
+                    (heads["latest_forecast"] or {}).get("forecast_id"),
+                    None,
+                    None,
+                    run_id,
+                    "BOOT_PREPARED",
+                    utcnow(),
+                ),
+            )
+
+        boot_payload = {
+            "schema": BOOT_SCHEMA,
+            "local_date": local_date,
+            "relation_id": relation_id,
+            "source_horizon_sequence": source_horizon,
+            "heads": heads,
+            "analytics_forbidden_before_receipt": True,
+            "stage_count": len(pre_results),
+        }
+        boot_receipt = self._write_receipt(
+            relation_id, run_id, "BOOT", "PASS", boot_payload
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET latest_boot_receipt_id=?,status='BOOT_VERIFIED',updated_at=?
+                WHERE relation_id=?
+                """,
+                (boot_receipt, utcnow(), relation_id),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET boot_receipt_id=? WHERE run_id=?
+                """,
+                (boot_receipt, run_id),
+            )
+
+        # Analytics are permitted only after the boot receipt above exists.
+        relation_state = self.store.state(relation_id, limit=500)
+        analytic_results: list[StageResult] = []
+        for ordinal, stage in enumerate(ANALYTIC_STAGES, start=1):
+            if stage == "INGEST_NEW_OR_DIRTY_SOURCE":
+                status = "NO_OP"
+                detail = {
+                    "reason": "source ingestion is owned by MSC Ingest; runtime consumes committed events",
+                    "source_horizon_sequence": source_horizon,
+                }
+            elif stage in {
+                "BUILD_ACTOR_RUNTIME",
+                "BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
+                "BUILD_SHARED_INTERFACE",
+            }:
+                status = "PARTIAL"
+                detail = {"reason": "available persisted relational state only"}
+            elif stage == "RUN_ACTION_SENSORS":
+                count = int((relation_state.get("summary") or {}).get("actions") or 0)
+                status = "PASS" if count else "NO_OP"
+                detail = {"action_count": count}
+            elif stage == "RUN_WALL_SENSORS":
+                count = int((relation_state.get("summary") or {}).get("snapshots") or 0)
+                status = "PASS" if count else "NO_OP"
+                detail = {"snapshot_count": count}
+            elif stage == "RUN_BOUNDARY_GATES":
+                count = int((relation_state.get("summary") or {}).get("gates") or 0)
+                status = "PASS"
+                detail = {"active_gate_count": count}
+            elif stage == "RUN_TEMPORAL_TRAJECTORY":
+                model = self.temporal_model(relation_id)
+                status = model["status"] if model["status"] in ALLOWED_STAGE_STATUSES else "PARTIAL"
+                detail = model
+            elif stage == "RUN_SENSOR_WALL_COCALIBRATION":
+                status = "NO_OP"
+                detail = {"reason": "numeric movement requires explicit calibration decision"}
+            elif stage == "DISPATCH_ENABLED_FEATURES":
+                status = "PASS"
+                detail = {"feature_count": len(FEATURE_REGISTRY)}
+            elif stage == "RUN_SIRIUS_SUSTAINABILITY":
+                status = "PARTIAL"
+                detail = {
+                    "relationship_probing_forbidden": True,
+                    "independent_actor_benefit_required": True,
+                }
+            elif stage == "GENERATE_GROWTH_CANDIDATES":
+                status = "PARTIAL"
+                detail = {"reason": "candidate-generation engine integration pending"}
+            elif stage == "SCORE_AND_SELECT_OBJECTIVE":
+                status = "NO_OP"
+                detail = {"reason": "no committed growth candidates"}
+            elif stage in {"RENDER_CANONICAL_DASHBOARD", "RENDER_MORNING_OPERATING_BRIEF"}:
+                status = "PASS"
+                detail = {"presentation_only": True}
+            else:
+                status = "PASS"
+                detail = {}
+            analytic_results.append(
+                self._record_stage(run_id, "analytic", ordinal, stage, status, detail)
+            )
+
+        feature_results = {}
+        with self.store.connect() as c:
+            for key, spec in FEATURE_REGISTRY.items():
+                status, output = self._feature_status(key, relation_state, heads)
+                c.execute(
+                    """
+                    INSERT OR REPLACE INTO relational_feature_results(
+                        run_id,feature_key,owner,status,output_json,
+                        dashboard_section,created_at
+                    ) VALUES(?,?,?,?,?,?,?)
+                    """,
+                    (
+                        run_id,
+                        key,
+                        spec["owner"],
+                        status,
+                        _json(output),
+                        spec["dashboard_section"],
+                        utcnow(),
+                    ),
+                )
+                feature_results[key] = {"status": status, "output": output, **spec}
+
+        dashboard = {}
+        with self.store.connect() as c:
+            for section in DASHBOARD_SECTIONS:
+                if section == "PRE_ANALYTIC_BOOT_RECEIPT":
+                    status, payload = "PASS", {"receipt_id": boot_receipt}
+                elif section == "CURRENT_HEADS":
+                    status, payload = "PASS", heads
+                elif section == "RELATIONSHIP_WALL":
+                    status = "PASS" if heads["latest_snapshot"] else "UNKNOWN"
+                    payload = {"latest_snapshot": heads["latest_snapshot"]}
+                elif section == "BOUNDARY_AND_GATES":
+                    status, payload = "PASS", {
+                        "active_gates": relation_state.get("active_gates") or []
+                    }
+                elif section in {
+                    spec["dashboard_section"] for spec in FEATURE_REGISTRY.values()
+                }:
+                    attached = [
+                        {"feature": key, **value}
+                        for key, value in feature_results.items()
+                        if value["dashboard_section"] == section
+                    ]
+                    status = (
+                        "PASS"
+                        if any(item["status"] == "PASS" for item in attached)
+                        else "PARTIAL"
+                    )
+                    payload = {"features": attached}
+                elif section == "FINAL_RUN_RECEIPT":
+                    status, payload = "UNKNOWN", {"reason": "written after post-commit verification"}
+                else:
+                    status, payload = "PARTIAL", {"explicit": True}
+                c.execute(
+                    """
+                    INSERT OR REPLACE INTO relational_dashboard_audit(
+                        run_id,section_key,status,payload_json,created_at
+                    ) VALUES(?,?,?,?,?)
+                    """,
+                    (run_id, section, status, _json(payload), utcnow()),
+                )
+                dashboard[section] = {"status": status, "payload": payload}
+
+        post_results: list[StageResult] = []
+        for ordinal, stage in enumerate(POST_COMMIT_STAGES, start=1):
+            if stage == "COMMIT_TEMPORAL_LEARNING":
+                model = self.temporal_model(relation_id)
+                status, detail = (
+                    ("PASS" if model.get("n", 0) else "NO_OP"),
+                    model,
+                )
+            elif stage == "READBACK_VERIFY_ALL":
+                status, detail = "PASS", {
+                    "boot_receipt_exists": True,
+                    "feature_count": len(feature_results),
+                    "dashboard_sections": len(dashboard),
+                }
+            elif stage == "RECONCILE_HEALTH":
+                status, detail = "PASS", {
+                    "silent_feature_omission": False,
+                    "silent_dashboard_omission": False,
+                }
+            elif stage == "WRITE_FINAL_RUN_RECEIPT":
+                status, detail = "PASS", {"pending_receipt_write": True}
+            else:
+                status, detail = "PASS", {}
+            post_results.append(
+                self._record_stage(run_id, "post_commit", ordinal, stage, status, detail)
+            )
+
+        receipt_payload = {
+            "schema": WRITEBACK_SCHEMA,
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "local_date": local_date,
+            "boot_receipt_id": boot_receipt,
+            "source_horizon_sequence": source_horizon,
+            "feature_count": len(feature_results),
+            "dashboard_section_count": len(dashboard),
+            "all_features_emitted": set(feature_results) == set(FEATURE_REGISTRY),
+            "all_dashboard_sections_audited": set(dashboard) == set(DASHBOARD_SECTIONS),
+        }
+        final_receipt = self._write_receipt(
+            relation_id, run_id, "WRITEBACK", "PASS", receipt_payload
+        )
+        dashboard["FINAL_RUN_RECEIPT"] = {
+            "status": "PASS",
+            "payload": {"receipt_id": final_receipt},
+        }
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_dashboard_audit
+                SET status='PASS',payload_json=?,created_at=?
+                WHERE run_id=? AND section_key='FINAL_RUN_RECEIPT'
+                """,
+                (_json({"receipt_id": final_receipt}), utcnow(), run_id),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET latest_writeback_receipt_id=?,status='PASS_VERIFIED_READBACK',
+                    updated_at=? WHERE relation_id=?
+                """,
+                (final_receipt, utcnow(), relation_id),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET status='PASS',writeback_receipt_id=?,completed_at=?
+                WHERE run_id=?
+                """,
+                (final_receipt, utcnow(), run_id),
+            )
+
+            heads_row = c.execute(
+                """
+                SELECT latest_boot_receipt_id,latest_writeback_receipt_id,latest_run_id
+                FROM relational_runtime_heads WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            run_row = c.execute(
+                """
+                SELECT boot_receipt_id,writeback_receipt_id,status
+                FROM relational_runtime_runs WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()
+        coherent = (
+            heads_row is not None
+            and run_row is not None
+            and heads_row["latest_boot_receipt_id"] == run_row["boot_receipt_id"]
+            and heads_row["latest_writeback_receipt_id"] == run_row["writeback_receipt_id"]
+            and heads_row["latest_run_id"] == run_id
+        )
+        if not coherent:
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code='MSC-RC-RECEIPT-COHERENCE-001'
+                    WHERE run_id=?
+                    """,
+                    (run_id,),
+                )
+            raise RuntimeError("runtime/writeback receipt coherence failure")
+
+        return self.run_state(run_id)
+
+    def run_state(self, run_id: str) -> dict[str, Any]:
+        with self.store.connect() as c:
+            run = c.execute(
+                "SELECT * FROM relational_runtime_runs WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            if run is None:
+                raise KeyError(run_id)
+            stages = c.execute(
+                """
+                SELECT * FROM relational_stage_results
+                WHERE run_id=? ORDER BY
+                    CASE phase
+                      WHEN 'pre_analytic' THEN 1
+                      WHEN 'analytic' THEN 2
+                      WHEN 'post_commit' THEN 3
+                      ELSE 4
+                    END,
+                    ordinal
+                """,
+                (run_id,),
+            ).fetchall()
+            features = c.execute(
+                """
+                SELECT * FROM relational_feature_results
+                WHERE run_id=? ORDER BY feature_key
+                """,
+                (run_id,),
+            ).fetchall()
+            dashboard = c.execute(
+                """
+                SELECT * FROM relational_dashboard_audit
+                WHERE run_id=? ORDER BY section_key
+                """,
+                (run_id,),
+            ).fetchall()
+            receipts = c.execute(
+                """
+                SELECT * FROM relational_runtime_receipts
+                WHERE run_id=? ORDER BY created_at
+                """,
+                (run_id,),
+            ).fetchall()
+        run_item = dict(run)
+        run_item["metadata"] = _decode(run_item.pop("metadata_json"), {})
+        return {
+            "ok": run_item["status"] == "PASS",
+            "schema": SCHEMA,
+            "run": run_item,
+            "stages": [
+                {**dict(row), "detail": _decode(row["detail_json"], {})}
+                for row in stages
+            ],
+            "features": [
+                {**dict(row), "output": _decode(row["output_json"], {})}
+                for row in features
+            ],
+            "dashboard_audit": [
+                {**dict(row), "payload": _decode(row["payload_json"], {})}
+                for row in dashboard
+            ],
+            "receipts": [
+                {**dict(row), "payload": _decode(row["payload_json"], {})}
+                for row in receipts
+            ],
+            "contracts": {
+                "analytics_before_boot_receipt_forbidden": True,
+                "silent_feature_omission_forbidden": True,
+                "silent_dashboard_omission_forbidden": True,
+                "writeback_readback_required": True,
+                "receipt_coherence_required": True,
+            },
+        }

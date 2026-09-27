@@ -358,6 +358,24 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 model_epoch="epoch-test",
             )
 
+        offset_late = self.event(
+            "offset-late",
+            available="2026-09-12T16:00:00-05:00",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "evidence unavailable at cutoff",
+        ):
+            self.store.create_forecast(
+                relation_id=self.relation_id,
+                evidence_cutoff="2026-09-12T17:00:00+00:00",
+                claims={"offset_late": True},
+                falsification={},
+                basis_event_ids=[offset_late["event_id"]],
+                confidence=0.5,
+                model_epoch="epoch-test",
+            )
+
         resolved = self.store.resolve_forecast(
             forecast["forecast_id"],
             outcome={"relationship_regime": "stable"},

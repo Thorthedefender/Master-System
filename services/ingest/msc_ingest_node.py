@@ -1355,6 +1355,39 @@ class Handler(BaseHTTPRequestHandler):
             )
             return
 
+        if path == "/api/ingest/projection-outbox":
+            try:
+                limit = int(query.get("limit", ["100"])[0])
+                offset = int(query.get("offset", ["0"])[0])
+                status = str(
+                    query.get("status", [""])[0]
+                ).strip() or None
+                inventory = STORE.projection_outbox_inventory(
+                    status=status,
+                    limit=limit,
+                    offset=offset,
+                )
+            except (TypeError, ValueError) as exc:
+                self._send(
+                    HTTPStatus.BAD_REQUEST,
+                    {
+                        "ok": False,
+                        "error": "invalid_projection_outbox_request",
+                        "detail": str(exc),
+                    },
+                )
+                return
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "schema": "MSC-INGEST-PROJECTION-OUTBOX-1.0",
+                    "summary": STORE.projection_outbox_counts(),
+                    **inventory,
+                },
+            )
+            return
+
         if path == "/api/ingest/preflight":
             source_name = query.get("source", [None])[0]
             try:
@@ -1473,6 +1506,24 @@ class Handler(BaseHTTPRequestHandler):
             if action == "reject":
                 changed = STORE.update_job_status(job_id, "REJECTED", note=str(body.get("note", "")))
                 self._send(HTTPStatus.OK, {"ok": changed, "job": STORE.get_job(job_id)})
+                return
+            if action == "projection-retry":
+                try:
+                    item = STORE.projection_outbox_retry(job_id)
+                    self._send(
+                        HTTPStatus.OK,
+                        {
+                            "ok": True,
+                            "schema": "MSC-INGEST-PROJECTION-OUTBOX-1.0",
+                            "outbox": item,
+                            "job": STORE.get_job(job_id),
+                        },
+                    )
+                except KeyError:
+                    self._send(
+                        HTTPStatus.NOT_FOUND,
+                        {"ok": False, "error": "job_not_found"},
+                    )
                 return
 
         if len(parts) == 5 and parts[:3] == ["api", "ingest", "artifacts"]:

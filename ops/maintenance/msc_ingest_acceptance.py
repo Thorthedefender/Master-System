@@ -123,41 +123,55 @@ def _projection_state(
             "core_complete_ids": set(),
             "by_artifact": {},
         }
-    placeholders = ",".join("?" for _ in artifact_ids)
-    params = tuple(sorted(artifact_ids))
+
+    evidence_ids: set[str] = set()
+    by_artifact: dict[str, dict[str, str]] = {
+        artifact_id: {} for artifact_id in artifact_ids
+    }
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
     with sqlite3.connect(projection_db) as con:
         con.row_factory = sqlite3.Row
         try:
-            evidence_rows = con.execute(
-                f"""
-                SELECT artifact_id
-                FROM ingest_evidence
-                WHERE artifact_id IN ({placeholders})
-                """,
-                params,
-            ).fetchall()
-            projection_rows = con.execute(
-                f"""
-                SELECT artifact_id,destination,status
-                FROM ingest_projections
-                WHERE artifact_id IN ({placeholders})
-                """,
-                params,
-            ).fetchall()
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                placeholders = ",".join("?" for _ in chunk)
+                params = tuple(chunk)
+                evidence_rows = con.execute(
+                    f"""
+                    SELECT artifact_id
+                    FROM ingest_evidence
+                    WHERE artifact_id IN ({placeholders})
+                    """,
+                    params,
+                ).fetchall()
+                projection_rows = con.execute(
+                    f"""
+                    SELECT artifact_id,destination,status
+                    FROM ingest_projections
+                    WHERE artifact_id IN ({placeholders})
+                    """,
+                    params,
+                ).fetchall()
+                evidence_ids.update(
+                    str(row["artifact_id"]) for row in evidence_rows
+                )
+                for row in projection_rows:
+                    artifact_id = str(row["artifact_id"])
+                    by_artifact.setdefault(artifact_id, {})[
+                        str(row["destination"])
+                    ] = str(row["status"])
         except sqlite3.Error:
             return None
-
-    evidence_ids = {str(row["artifact_id"]) for row in evidence_rows}
-    by_artifact: dict[str, dict[str, str]] = {artifact_id: {} for artifact_id in artifact_ids}
-    for row in projection_rows:
-        artifact_id = str(row["artifact_id"])
-        by_artifact.setdefault(artifact_id, {})[str(row["destination"])] = str(row["status"])
 
     core_complete_ids = {
         artifact_id
         for artifact_id, destinations in by_artifact.items()
         if artifact_id in evidence_ids
-        and all(destinations.get(destination) == expected for destination, expected in CORE_PROJECTIONS.items())
+        and all(
+            destinations.get(destination) == expected
+            for destination, expected in CORE_PROJECTIONS.items()
+        )
     }
     return {
         "evidence_ids": evidence_ids,
@@ -179,25 +193,30 @@ def _workflow_state(
             "unfinished_ids": set(),
             "dead_letter_ids": set(),
         }
-    placeholders = ",".join("?" for _ in artifact_ids)
-    rows = con.execute(
-        f"""
-        SELECT artifact_id,stage,work_state,pass_no,recycle_count,max_recycles
-        FROM artifact_workflow
-        WHERE artifact_id IN ({placeholders})
-        """,
-        tuple(sorted(artifact_ids)),
-    ).fetchall()
-    by_artifact = {
-        str(row["artifact_id"]): {
-            "stage": str(row["stage"] or ""),
-            "work_state": str(row["work_state"] or ""),
-            "pass_no": int(row["pass_no"] or 1),
-            "recycle_count": int(row["recycle_count"] or 0),
-            "max_recycles": int(row["max_recycles"] or 0),
-        }
-        for row in rows
-    }
+
+    by_artifact: dict[str, dict[str, Any]] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
+    for start in range(0, len(sorted_ids), chunk_size):
+        chunk = sorted_ids[start:start + chunk_size]
+        placeholders = ",".join("?" for _ in chunk)
+        rows = con.execute(
+            f"""
+            SELECT artifact_id,stage,work_state,pass_no,recycle_count,max_recycles
+            FROM artifact_workflow
+            WHERE artifact_id IN ({placeholders})
+            """,
+            tuple(chunk),
+        ).fetchall()
+        for row in rows:
+            by_artifact[str(row["artifact_id"])] = {
+                "stage": str(row["stage"] or ""),
+                "work_state": str(row["work_state"] or ""),
+                "pass_no": int(row["pass_no"] or 1),
+                "recycle_count": int(row["recycle_count"] or 0),
+                "max_recycles": int(row["max_recycles"] or 0),
+            }
+
     completed_ids = {
         artifact_id
         for artifact_id, item in by_artifact.items()

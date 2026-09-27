@@ -133,6 +133,44 @@ class SystemRegistryTests(unittest.TestCase):
         self.assertEqual(first["system_id"], second["system_id"])
         self.assertEqual(self.store.state()["summary"]["systems"], 1)
 
+    def test_reregistration_refreshes_project_without_resetting_activation(self):
+        candidate = self.store.register_candidate(
+            source_project=None,
+            source_artifact_id="art-refresh",
+            source_sha256="f" * 64,
+            relative_path="engines/decoder/config.json",
+            learning_observation_id="learn-refresh",
+            content_analysis=self.analysis(),
+        )
+        self.store.apply_learning_review(
+            "learn-refresh",
+            "approved",
+            actor="owner-admin",
+        )
+        self.store.set_activation(
+            candidate["system_id"],
+            active=True,
+            targets=["cognitive_fabrics"],
+            actor="owner-admin",
+        )
+
+        refreshed = self.store.register_candidate(
+            source_project="Learning Thor",
+            source_artifact_id="art-refresh",
+            source_sha256="f" * 64,
+            relative_path="engines/decoder/config.json",
+            learning_observation_id="learn-refresh-new",
+            content_analysis=self.analysis(),
+        )
+        self.assertEqual(refreshed["system_id"], candidate["system_id"])
+        self.assertEqual(refreshed["source_project"], "Learning Thor")
+        self.assertEqual(refreshed["status"], "confirmed")
+        self.assertEqual(refreshed["activation_status"], "active")
+        self.assertEqual(
+            refreshed["learning_observation_id"],
+            "learn-refresh",
+        )
+
     def test_rejected_or_outdated_learning_does_not_confirm_system(self):
         rejected = self.store.register_candidate(
             source_project="Learning Thor",

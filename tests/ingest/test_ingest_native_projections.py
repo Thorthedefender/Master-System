@@ -78,7 +78,10 @@ class NativeIngestProjectionTests(unittest.TestCase):
                 by_destination["project_context"]["detail"]["project"],
                 "Learning Thor",
             )
-            self.assertEqual(by_destination["identity_context"]["status"], "linked")
+            self.assertEqual(
+                by_destination["identity_context"]["status"],
+                "raw_reference_only",
+            )
             self.assertEqual(
                 set(by_destination["identity_context"]["detail"]["person_refs"]),
                 {"thor", "els"},
@@ -92,6 +95,56 @@ class NativeIngestProjectionTests(unittest.TestCase):
                 state["system_candidate"]["analysis_status"],
                 "pending_content_analysis",
             )
+
+    def test_identity_projection_requires_resolved_canonical_mentions(self):
+        with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:
+            store = IngestProjectionStore(Path(td) / "ingest-projections.sqlite3")
+            job = {
+                "id": "ing-identity",
+                "source_name": "conversation.png",
+                "source_sha256": "1" * 64,
+                "source_project": "Learning Thor",
+            }
+            artifact = {
+                "id": "art-identity",
+                "job_id": "ing-identity",
+                "relative_path": "conversation.png",
+                "sha256": "2" * 64,
+                "media_type": "image/png",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "people": [{
+                    "person_ref": "Els",
+                    "relationship_role": "participant",
+                    "confidence": 0.95,
+                    "source": "package",
+                }],
+                "related_person_refs": ["Els"],
+                "identity_mentions": [{
+                    "mention_id": "mention-els",
+                    "raw_text": "Els",
+                    "relationship_role": "participant",
+                    "confidence": 0.95,
+                    "status": "resolved",
+                    "resolved_person_id": "person-els",
+                }],
+                "metadata": {},
+            }
+            store.register_evidence(job, artifact)
+            store.register_context_projections(job, artifact)
+            state = store.artifact_state("art-identity")
+            identity = next(
+                item for item in state["projections"]
+                if item["destination"] == "identity_context"
+            )
+            self.assertEqual(identity["status"], "linked")
+            self.assertEqual(
+                identity["detail"]["resolved_person_ids"],
+                ["person-els"],
+            )
+            self.assertEqual(identity["detail"]["person_refs"], ["Els"])
 
     def test_learning_failure_is_visible_and_core_projection_is_not_complete(self):
         with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:

@@ -45,27 +45,38 @@ def _learning_source_state(
     if not learning_db.is_file():
         return None
     sources: dict[str, str] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
     with sqlite3.connect(learning_db) as con:
         con.row_factory = sqlite3.Row
         try:
-            rows = con.execute(
-                """
-                SELECT source_ref,status,metadata_json
-                FROM sources
-                WHERE source_kind='ingest_artifact'
-                """
-            ).fetchall()
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = con.execute(
+                    f"""
+                    SELECT source_ref,status,metadata_json
+                    FROM sources
+                    WHERE source_kind='ingest_artifact'
+                      AND source_ref IN ({placeholders})
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    source_ref = str(row["source_ref"] or "")
+                    metadata = _load_json(row["metadata_json"])
+                    if str(metadata.get("job_id") or "") != job_id:
+                        continue
+                    sources[source_ref] = str(row["status"] or "")
         except sqlite3.Error:
             return None
-    for row in rows:
-        source_ref = str(row["source_ref"] or "")
-        if source_ref not in artifact_ids:
-            continue
-        metadata = _load_json(row["metadata_json"])
-        if str(metadata.get("job_id") or "") != job_id:
-            continue
-        sources[source_ref] = str(row["status"] or "")
-    active = {source_ref for source_ref, status in sources.items() if status == "registered"}
+    active = {
+        source_ref
+        for source_ref, status in sources.items()
+        if status == "registered"
+    }
     return {
         "total": len(sources),
         "active": len(active),
@@ -80,24 +91,33 @@ def _memory_state(
 ) -> dict[str, Any] | None:
     if not memory_db.is_file():
         return None
+    matched: dict[str, str] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
     with sqlite3.connect(memory_db) as con:
         con.row_factory = sqlite3.Row
         try:
-            rows = con.execute(
-                """
-                SELECT source_ref,status
-                FROM memories
-                WHERE source_kind='ingest_artifact'
-                  AND kind='provenance'
-                """
-            ).fetchall()
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = con.execute(
+                    f"""
+                    SELECT source_ref,status
+                    FROM memories
+                    WHERE source_kind='ingest_artifact'
+                      AND kind='provenance'
+                      AND source_ref IN ({placeholders})
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    matched[str(row["source_ref"] or "")] = str(
+                        row["status"] or ""
+                    )
         except sqlite3.Error:
             return None
-    matched = {
-        str(row["source_ref"] or ""): str(row["status"] or "")
-        for row in rows
-        if str(row["source_ref"] or "") in artifact_ids
-    }
     active = {
         source_ref
         for source_ref, status in matched.items()
@@ -256,6 +276,17 @@ def _native_candidate_review_state(
             with sqlite3.connect(db_path) as con:
                 con.row_factory = sqlite3.Row
                 if _table_exists(con, "ingest_artifact_candidates"):
+                    columns = {
+                        str(row["name"])
+                        for row in con.execute(
+                            "PRAGMA table_info(ingest_artifact_candidates)"
+                        ).fetchall()
+                    }
+                    source_clause = (
+                        " AND source_state='active'"
+                        if "source_state" in columns
+                        else ""
+                    )
                     for start in range(0, len(sorted_ids), chunk_size):
                         chunk = sorted_ids[start:start + chunk_size]
                         placeholders = ",".join("?" for _ in chunk)
@@ -264,8 +295,8 @@ def _native_candidate_review_state(
                             SELECT artifact_id
                             FROM ingest_artifact_candidates
                             WHERE artifact_id IN ({placeholders})
-                              AND source_state='active'
                               AND status='pending'
+                              {source_clause}
                             """,
                             tuple(chunk),
                         ).fetchall()

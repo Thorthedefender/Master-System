@@ -576,10 +576,16 @@ class IngestStore:
                     w.*,
                     a.relative_path,a.domain,a.artifact_type,a.status AS artifact_status,
                     a.disposition,a.person_ref,a.confidence,a.proposed_route,
-                    j.source_name,j.source_project
+                    j.source_name,j.source_project,
+                    p.status AS projection_handoff_status,
+                    p.attempts AS projection_handoff_attempts,
+                    p.max_attempts AS projection_handoff_max_attempts,
+                    p.last_error AS projection_handoff_error,
+                    p.next_attempt_at AS projection_handoff_next_attempt_at
                 FROM artifact_workflow w
                 JOIN artifacts a ON a.id=w.artifact_id
                 JOIN jobs j ON j.id=w.job_id
+                LEFT JOIN projection_outbox p ON p.job_id=w.job_id
                 """
                 + where
                 + """
@@ -1495,6 +1501,25 @@ class IngestStore:
                     job_id,
                 ),
             )
+            if status == "dead_letter":
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage='projection_handoff_stopped',
+                        work_state='dead_letter',
+                        blocked_reason=?,
+                        last_error=?,
+                        updated_at=?
+                    WHERE job_id=?
+                      AND work_state NOT IN ('completed','retired')
+                    """,
+                    (
+                        "automatic handoff to Master exhausted its retry budget",
+                        last_error,
+                        now,
+                        job_id,
+                    ),
+                )
             updated = c.execute(
                 "SELECT * FROM projection_outbox WHERE job_id=?",
                 (job_id,),
@@ -1519,10 +1544,100 @@ class IngestStore:
         return dict(updated)
 
     def projection_outbox_retry(self, job_id: str) -> dict[str, Any]:
-        return self.queue_projection_job(
+        queued = self.queue_projection_job(
             job_id,
             reason="owner requested projection retry",
         )
+        now = utc_now()
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT a.id,a.status,a.disposition
+                FROM artifacts a
+                JOIN artifact_workflow w ON w.artifact_id=a.id
+                WHERE a.job_id=?
+                  AND w.stage='projection_handoff_stopped'
+                """,
+                (job_id,),
+            ).fetchall()
+            for row in rows:
+                stage, work_state = self._workflow_from_artifact(
+                    row["status"],
+                    row["disposition"],
+                )
+                c.execute(
+                    """
+                    UPDATE artifact_workflow
+                    SET stage=?,work_state=?,blocked_reason='',last_error='',
+                        completed_at=NULL,retired_at=NULL,updated_at=?
+                    WHERE artifact_id=?
+                    """,
+                    (stage, work_state, now, row["id"]),
+                )
+        self.event(
+            job_id=job_id,
+            event_type="MASTER_PROJECTION_RETRY_REQUESTED",
+            detail={"automatic_retry_budget_reset": True},
+        )
+        return queued
+
+    def projection_outbox_inventory(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        limit = max(1, min(int(limit), 500))
+        offset = max(0, int(offset))
+        normalized_status = str(status or "").strip().lower() or None
+        if normalized_status and normalized_status not in {
+            "pending", "delivered", "dead_letter"
+        }:
+            raise ValueError("unsupported projection outbox status")
+        where = " WHERE p.status=?" if normalized_status else ""
+        args: list[Any] = [normalized_status] if normalized_status else []
+        with self.connect() as c:
+            total = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM projection_outbox p" + where,
+                    tuple(args),
+                ).fetchone()[0]
+            )
+            rows = c.execute(
+                """
+                SELECT
+                    p.*,
+                    j.source_name,
+                    j.source_project,
+                    j.status AS job_status,
+                    j.disposition AS job_disposition
+                FROM projection_outbox p
+                JOIN jobs j ON j.id=p.job_id
+                """
+                + where
+                + """
+                ORDER BY
+                    CASE p.status
+                        WHEN 'dead_letter' THEN 0
+                        WHEN 'pending' THEN 1
+                        ELSE 2
+                    END,
+                    p.updated_at DESC,p.job_id
+                LIMIT ? OFFSET ?
+                """,
+                (*args, limit, offset),
+            ).fetchall()
+        items = [dict(row) for row in rows]
+        next_offset = offset + len(items)
+        return {
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "items": items,
+            "next_offset": next_offset if next_offset < total else None,
+            "complete": next_offset >= total,
+        }
 
     def projection_outbox_counts(self) -> dict[str, int]:
         with self.connect() as c:

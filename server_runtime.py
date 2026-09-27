@@ -1301,6 +1301,47 @@ class H(cognitive.H):
                     authority_mode=body.get("authority_mode") or "self_controlled",
                 )
                 return self.json(201, {"ok": True, **person})
+            people_prefix = "/api/identity/people/"
+            if route.startswith(people_prefix) and route.endswith("/aliases"):
+                person_id = route[len(people_prefix):-len("/aliases")].strip("/")
+                if not person_id:
+                    return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+                if self._person_auth_required() and device_role != "owner_admin":
+                    return self._identity_denied("owner_admin_device_required_for_alias_management")
+                alias = IDENTITY_STORE.add_alias(
+                    person_id,
+                    body.get("alias"),
+                    source=body.get("source") or "owner_declared",
+                )
+                return self.json(201, {"ok": True, "alias": alias})
+
+            mention_prefix = "/api/identity/mentions/"
+            if route.startswith(mention_prefix):
+                tail = route[len(mention_prefix):]
+                mention_id, sep, action = tail.partition("/")
+                if (
+                    not sep
+                    or not mention_id
+                    or action not in {"resolve", "reject"}
+                ):
+                    return self.json(404, {"ok": False, "error": "identity_route_not_found"})
+                if self._person_auth_required() and device_role != "owner_admin":
+                    return self._identity_denied("owner_admin_device_required_for_mention_resolution")
+                if action == "resolve":
+                    mention = IDENTITY_STORE.resolve_mention(
+                        mention_id,
+                        body.get("person_id"),
+                        actor=actor or body.get("actor") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                else:
+                    mention = IDENTITY_STORE.reject_mention(
+                        mention_id,
+                        actor=actor or body.get("actor") or "owner-admin",
+                        note=body.get("note") or "",
+                    )
+                return self.json(200, {"ok": True, "mention": mention})
+
             if route == "/api/identity/relationships":
                 source_person_id = str(body.get("source_person_id") or "").strip()
                 target_person_id = str(body.get("target_person_id") or "").strip()

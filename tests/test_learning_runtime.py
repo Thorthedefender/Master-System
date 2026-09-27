@@ -12,6 +12,7 @@ from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.fabric.msc_extended_fabrics import ExpandedCognitiveFabricStore
 from services.fabric.msc_memory_fabric import MemoryFabricStore
 from services.identity.msc_identity_store import HumanIdentityStore
+from services.system.msc_system_registry import SystemRegistry
 
 
 class LearningRuntimeApiTests(unittest.TestCase):
@@ -21,6 +22,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         cls.original_projection_store = server_runtime.INGEST_PROJECTION_STORE
         cls.original_memory_store = server_runtime.cognitive.integrated.MEMORY_STORE
         cls.original_identity_store = server_runtime.IDENTITY_STORE
+        cls.original_system_registry = server_runtime.SYSTEM_REGISTRY
         cls.temp = tempfile.TemporaryDirectory()
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -44,6 +46,9 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.IDENTITY_STORE = HumanIdentityStore(
             Path(self.temp.name) / f"{self._testMethodName}-identity.sqlite3"
         )
+        server_runtime.SYSTEM_REGISTRY = SystemRegistry(
+            Path(self.temp.name) / f"{self._testMethodName}-systems.sqlite3"
+        )
 
     @classmethod
     def tearDownClass(cls):
@@ -54,6 +59,7 @@ class LearningRuntimeApiTests(unittest.TestCase):
         server_runtime.INGEST_PROJECTION_STORE = cls.original_projection_store
         server_runtime.cognitive.integrated.MEMORY_STORE = cls.original_memory_store
         server_runtime.IDENTITY_STORE = cls.original_identity_store
+        server_runtime.SYSTEM_REGISTRY = cls.original_system_registry
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):
@@ -222,6 +228,15 @@ class LearningRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(status, 200)
         self.assertEqual(reviewed["observation"]["review_state"], "approved")
+        self.assertIsNotNone(reviewed["system_registry"])
+        self.assertEqual(reviewed["system_registry"]["status"], "confirmed")
+
+        status, systems = self.request("GET", "/api/systems/state?limit=20")
+        self.assertEqual(status, 200)
+        self.assertEqual(systems["summary"]["confirmed"], 1)
+        self.assertEqual(systems["systems"][0]["source_artifact_id"], "art-native-runtime")
+        self.assertFalse(systems["systems"][0]["definition"]["raw_source_embedded"])
+        self.assertFalse(systems["systems"][0]["definition"]["secrets_embedded"])
 
         status, training = self.request(
             "POST",

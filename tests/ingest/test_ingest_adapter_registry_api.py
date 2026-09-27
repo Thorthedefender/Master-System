@@ -24,6 +24,18 @@ class IngestAdapterRegistryApiTests(unittest.TestCase):
                 "MSC_INGEST_SETTLE_SECONDS": "0",
                 "MSC_INGEST_SCAN_SECONDS": "999",
             })
+            for name in (
+                "MSC_INGEST_PERSON_STORE_URL",
+                "MSC_INGEST_GROWTH_URL",
+                "MSC_INGEST_KNOWLEDGE_URL",
+                "MSC_INGEST_CALIBRATION_CANDIDATE_URL",
+                "MSC_INGEST_FINANCIAL_CANDIDATE_URL",
+                "MSC_INGEST_MEDICAL_CANDIDATE_URL",
+                "MSC_INGEST_CALENDAR_CANDIDATE_URL",
+                "MSC_INGEST_RELATIONAL_CANDIDATE_URL",
+                "MSC_INGEST_ARCHIVE_URL",
+            ):
+                env.pop(name, None)
             script = textwrap.dedent(r"""
                 import hashlib
                 import json

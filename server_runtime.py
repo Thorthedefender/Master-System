@@ -920,7 +920,13 @@ def ingest_acceptance_state() -> dict:
         },
         {
             "name": "routing_review",
-            "status": "attention" if review_required else "pass",
+            "status": (
+                "fail"
+                if (quarantine or failed_jobs)
+                else "attention"
+                if review_required
+                else "pass"
+            ),
             "detail": {
                 "review_required": review_required,
                 "quarantine": quarantine,
@@ -989,6 +995,9 @@ def ingest_acceptance_state() -> dict:
         "attention": attention,
         "counts": {
             "ingest_artifacts": ingest_artifacts,
+            "projectable_artifacts": len(projectable_ids),
+            "owner_review_artifacts": len(review_inventory_ids),
+            "retired_artifacts": len(retired_inventory_ids),
             "native_core_complete": native_complete,
             "native_retired": native_retired,
             "native_core_incomplete": native_incomplete,
@@ -1023,11 +1032,11 @@ def ingest_acceptance_state() -> dict:
             "unconfigured_external_handoffs": external_unconfigured,
         },
         "success_definition": (
-            "Every non-retired ingest artifact has completed Evidence, Learning-source, "
-            "and provenance-Memory projection and has left the active ingest workflow; "
-            "no core projection silently failed or dead-lettered. Remaining owner "
-            "review, including native domain candidates, is explicit, source-linked, "
-            "and reported as review rather than completion."
+            "Every projectable ingest artifact (APPROVED or deterministic AUTO_STAGE) "
+            "has completed Evidence, Learning-source, and provenance-Memory projection; "
+            "no required core projection silently failed or dead-lettered. Artifacts "
+            "that still require owner routing/classification review are reported as "
+            "OWNER_REVIEW rather than falsely counted as projection failures."
         ),
     }
 

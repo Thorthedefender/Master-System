@@ -11,9 +11,10 @@
   function render(){
     const s=state.summary||{};
     $('m-sources').textContent=s.sources??0;$('m-observations').textContent=s.observations??0;$('m-pending').textContent=s.pending??0;$('m-approved').textContent=s.approved??0;$('m-reviews').textContent=s.reviews??0;
-    $('sources').innerHTML=state.sources.length?state.sources.map(x=>`<div class="source"><strong>${esc(x.metadata?.relative_path||x.source_ref)}</strong><span>${esc(x.modality)} · ${esc(x.person_id||'unassigned')} · ${esc(x.metadata?.extraction_status||'registered')}</span><small>${esc(x.source_kind)} · ${esc(x.authorization_scope)} · ${esc(x.metadata?.media_type||'')}</small><small class="mono">${esc(x.source_id)}</small></div>`).join(''):'<div class="notice">No learning sources yet. Ingest an asset through MSC to register its provenance here.</div>';
-    $('obs-source').innerHTML=state.sources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
-    $('add-observation').disabled=!state.sources.length;
+    $('sources').innerHTML=state.sources.length?state.sources.map(x=>`<div class="source"><strong>${esc(x.metadata?.relative_path||x.source_ref)}</strong><span>${esc(x.modality)} · ${esc(x.person_id||'unassigned')} · source ${esc(x.status||'registered')}</span><small>${esc(x.source_kind)} · ${esc(x.authorization_scope)} · extraction ${esc(x.metadata?.extraction_status||'unknown')}</small><small class="mono">${esc(x.source_id)}</small></div>`).join(''):'<div class="notice">No learning sources yet. Ingest an asset through MSC to register its provenance here.</div>';
+    const activeSources=state.sources.filter(x=>(x.status||'registered')==='registered');
+    $('obs-source').innerHTML=activeSources.map(x=>`<option value="${esc(x.source_id)}">${esc(x.metadata?.relative_path||x.source_ref)} · ${esc(x.modality)}</option>`).join('');
+    $('add-observation').disabled=!activeSources.length;
     $('observations').innerHTML=state.observations.length?state.observations.map(x=>`<div class="observation ${esc(x.review_state)}"><strong>${esc(x.feature_type)}</strong><span>${esc(typeof x.value==='string'?x.value:JSON.stringify(x.value))}</span><small>${esc(x.derivation_type)} · ${esc(x.extractor)} · confidence ${esc(x.confidence)} · ${esc(x.review_state)}</small><small class="mono">${esc(x.source_id)}</small>${x.review_state==='pending'?'<div class="actions"><button class="btn primary" data-review="approved" data-id="'+esc(x.observation_id)+'">Approve</button><button class="btn" data-review="rejected" data-id="'+esc(x.observation_id)+'">Reject</button><button class="btn" data-review="outdated" data-id="'+esc(x.observation_id)+'">Outdated</button></div>':''}</div>`).join(''):'<div class="notice">No candidate observations yet. Sources may exist without semantic claims; that is intentional.</div>';
     document.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
   }
@@ -27,7 +28,7 @@
     $('status').textContent='Syncing existing ingest provenance into Learning Fabric…';
     try{
       const x=await post('/api/learning/sync-ingest',{limit:500});
-      $('status').textContent=`Sync complete · ${x.jobs_inspected||0} jobs inspected · ${x.sources_registered||0} artifact source registrations · ${(x.errors||[]).length} errors.`;
+      $('status').textContent=`Sync complete · ${x.jobs_inspected||0} jobs inspected · ${x.sources_registered||0} source registrations · ${x.sources_retired||0} retired · ${x.observations_outdated||0} observations outdated · ${(x.errors||[]).length} errors.`;
       await refresh();
     }catch(e){$('status').textContent='Ingest provenance sync failed: '+e.message}
   }

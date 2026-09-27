@@ -422,27 +422,68 @@
       return;
     }
     const status=String(report.status||'UNKNOWN');
-    const cls=status==='COMPLETE'||status==='EMPTY_READY'?'good':status==='OWNER_REVIEW'?'warn':'bad';
-    title.innerHTML=`<span class="${cls}">${esc(status.replaceAll('_',' '))}</span>`;
+    const statusView={
+      COMPLETE:{label:'Caught up',cls:'good'},
+      EMPTY_READY:{label:'Ready for data',cls:'good'},
+      PROCESSING:{label:'Working',cls:'warn'},
+      OWNER_REVIEW:{label:'Needs your review',cls:'warn'},
+      BLOCKED:{label:'Blocked',cls:'bad'}
+    }[status]||{label:status.replaceAll('_',' '),cls:'bad'};
+    title.innerHTML=`<span class="${statusView.cls}">${esc(statusView.label)}</span>`;
     summary.textContent=report.success_definition||'';
     const c=report.counts||{};
     const cards=[
-      ['Ingest artifacts',c.ingest_artifacts],
+      ['Total data items',c.ingest_artifacts],
+      ['Active work',c.workflow_active_queue],
+      ['Processing',c.workflow_processing],
+      ['Needs review',c.workflow_review],
+      ['Blocked',c.workflow_blocked],
+      ['Stopped safely',c.workflow_dead_letter],
+      ['Completed',c.workflow_completed],
       ['Native complete',c.native_core_complete],
-      ['Native incomplete',c.native_core_incomplete],
-      ['Missing native',c.native_missing],
-      ['Inventory unverified',c.inventory_unverified],
-      ['Routing review',c.review_required],
       ['Learning review',c.learning_pending],
       ['Identity review',c.identity_mentions_unresolved],
-      ['Native domain review',c.native_domain_candidates_pending],
+      ['Domain review',c.native_domain_candidates_pending],
       ['System review',c.system_definitions_pending]
     ];
     metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value??0)}</div></div>`).join('');
+    const checkLabels={
+      ingest_service:'Ingest service',
+      native_projection:'Native projection',
+      workflow_queue:'Work queue',
+      routing_review:'Routing review',
+      learning_review:'Learning review',
+      training_curation:'Training curation',
+      identity_resolution:'Identity resolution',
+      system_registry:'System registry'
+    };
+    const detailLabels={
+      active_queue:'active',
+      processing:'processing',
+      review:'needs review',
+      blocked:'blocked',
+      dead_letter:'stopped safely',
+      completed:'completed',
+      retired:'retired',
+      drained:'queue clear',
+      review_required:'routing review',
+      quarantine:'quarantined',
+      failed_jobs:'failed jobs',
+      pending:'pending',
+      approved:'approved',
+      waiting_for_learning_review:'waiting for Learning review',
+      pending_owner_curation:'waiting for training review',
+      unresolved_ingest_mentions:'unresolved mentions',
+      pending_owner_review:'waiting for owner review'
+    };
     checks.innerHTML=(report.checks||[]).map(check=>{
       const checkClass=check.status==='pass'?'good':check.status==='attention'?'warn':'bad';
-      const detail=Object.entries(check.detail||{}).map(([k,v])=>`${k}=${v}`).join(' · ');
-      return `<div class="item"><strong class="${checkClass}">${esc(check.name)} · ${esc(check.status)}</strong><span>${esc(detail)}</span></div>`;
+      const checkStatus=check.status==='pass'?'OK':check.status==='attention'?'Needs attention':'Blocked';
+      const detail=Object.entries(check.detail||{})
+        .filter(([key])=>key in detailLabels)
+        .map(([key,value])=>`${detailLabels[key]}: ${value}`)
+        .join(' · ');
+      return `<div class="item"><strong class="${checkClass}">${esc(checkLabels[check.name]||check.name.replaceAll('_',' '))} · ${esc(checkStatus)}</strong><span>${esc(detail||'No action needed.')}</span></div>`;
     }).join('')||'<div class="notice">No acceptance checks were returned.</div>';
     if((report.counts?.external_handoffs_unconfigured||0)>0){
       checks.innerHTML+=`<div class="item"><strong>Optional external adapters</strong><span>${esc(report.counts.external_handoffs_unconfigured)} approved external handoff(s) have no configured adapter. This does not block native MSC completion.</span></div>`;
@@ -452,15 +493,23 @@
   function renderAdapters() {
     const root = $('adapters');
     if (!state.adapters.length) { root.innerHTML = '<div class="notice">No adapter registry loaded.</div>'; return; }
-    root.innerHTML = state.adapters.map(a =>
-      '<button class="adapter" data-adapter-id="'+esc(a.adapter_id)+'">'+
-        '<strong>'+esc(a.title || a.adapter_id)+'</strong>'+
-        '<span class="'+(a.configured?'good':a.enabled===false?'bad':'warn')+'">'+(a.configured?'CONFIGURED':a.enabled===false?'DISABLED':'BLOCKED · NOT CONFIGURED')+'</span>'+
-        '<span>'+esc(a.adapter_id)+(a.builtin?' · built-in':'')+'</span>'+
-        '<span class="mono">'+esc(a.endpoint || a.env_var || 'no endpoint')+'</span>'+
-        '<small>'+esc((a.domains||[]).join(', ') || 'no domain')+' · '+esc((a.route_prefixes||[]).join(', ') || 'no route')+'</small>'+
-      '</button>'
-    ).join('');
+    root.innerHTML = state.adapters.map(a => {
+      const domainLabels=(a.domains||[]).map(domain=>{
+        const option=(state.routingOptions||[]).find(item=>item.destination===domain);
+        return option?.label||String(domain).replaceAll('_',' ');
+      });
+      const endpoint=a.endpoint
+        ? a.endpoint
+        : a.endpoint_source==='environment'
+          ? 'Destination inherited from deployment settings'
+          : 'Destination URL not configured';
+      return '<button class="adapter" data-adapter-id="'+esc(a.adapter_id)+'">'+
+        '<strong>'+esc(a.title || 'External destination')+'</strong>'+
+        '<span class="'+(a.configured?'good':a.enabled===false?'bad':'warn')+'">'+(a.configured?'READY':a.enabled===false?'DISABLED':'NEEDS SETUP')+'</span>'+
+        '<span>'+esc(endpoint)+'</span>'+
+        '<small>'+esc(domainLabels.join(' · ') || 'No destination types selected')+'</small>'+
+      '</button>';
+    }).join('');
     root.querySelectorAll('[data-adapter-id]').forEach(button=>{
       button.onclick=()=>openAdapterEditor(button.dataset.adapterId);
     });

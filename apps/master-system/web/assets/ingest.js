@@ -5,7 +5,7 @@
   const esc = value => String(value ?? '—').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const state = {
     mode: 'fixture', summary: {}, limits: {}, preflight: null, jobs: [], events: [], adapters: [], ready: [], deliveries: [], identityPeople: [],
-    selectedJob: null, selectedArtifact: null, nativeProjection: null
+    nativeSummary: {}, selectedJob: null, selectedArtifact: null, nativeProjection: null
   };
 
   function setStatus(text) { $('status').textContent = text; }
@@ -74,13 +74,14 @@
   }
 
   async function loadLive() {
-    const [summary, jobs, adapters, ready, deliveries, identity] = await Promise.all([
+    const [summary, jobs, adapters, ready, deliveries, identity, native] = await Promise.all([
       request(`${API}/summary`),
       request(`${API}/jobs?limit=100`),
       request(`${API}/adapters`),
       request(`${API}/ready?limit=100`),
       request(`${API}/deliveries?limit=100`),
-      request('/api/identity/state').catch(() => ({people:[]}))
+      request('/api/identity/state').catch(() => ({people:[]})),
+      request('/api/native-ingest/projections?limit=1').catch(() => ({summary:{}}))
     ]);
     state.summary = summary.queue || {};
     state.limits = summary.limits || {};
@@ -89,6 +90,7 @@
     state.ready = ready.envelopes || [];
     state.deliveries = deliveries.deliveries || [];
     state.identityPeople = identity.people || [];
+    state.nativeSummary = native.summary || {};
     state.events = [];
     setMode('live');
     setStatus('Live: review, handoff, and node drill-down APIs connected.');
@@ -104,6 +106,7 @@
     state.deliveries = fixture.deliveries || [];
     state.ready = fixture.ready || [];
     state.identityPeople = [];
+    state.nativeSummary = {};
     setMode('fixture');
     setStatus('Fixture mode: review changes stay in this browser; dispatch is disabled.');
   }
@@ -209,7 +212,8 @@
   function renderCounts() {
     $('jobs-total').textContent = n('jobs_total');
     $('review-total').textContent = n('artifacts_review_required');
-    $('ready-total').textContent = state.ready.length;
+    if($('native-total')) $('native-total').textContent = Number(state.nativeSummary?.core_complete || 0);
+    $('ready-total').textContent = state.ready.filter(row => row.adapter?.configured).length;
     $('delivered-total').textContent = state.deliveries.filter(d => d.status === 'DELIVERED').length;
   }
 

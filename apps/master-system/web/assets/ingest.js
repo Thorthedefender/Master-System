@@ -239,7 +239,8 @@
       const row = document.createElement('button');
       row.className = `queue-row${state.selectedJob?.id===job.id?' active':''}`;
       const count = job.artifact_count ?? job.artifacts?.length ?? job.summary?.artifact_count ?? 0;
-      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
+      const handoff = job.summary?.handoff?.status;
+      row.innerHTML = `<span><strong>${esc(job.source_name)}</strong><small>${esc(count)} artifact(s) · ${esc(job.status)}${handoff?' · handoff '+esc(handoff):''}</small></span><span class="project"><small>${esc(job.source_project || 'unknown project')}</small></span><span class="badge ${dispositionClass(job.disposition)}">${esc(job.disposition)}</span>`;
       row.onclick = () => selectJob(job.id);
       root.appendChild(row);
     }
@@ -263,8 +264,12 @@
     $('job-title').textContent = job?.source_name || 'Nothing selected';
     $('open-job-node').hidden = !job;
     $('open-job-node').href = job ? `/master/node?node=job&id=${encodeURIComponent(job.id)}` : '/master/node?node=ingest';
+    const handoff=job?.summary?.handoff||{};
+    const handoffDetail=handoff.status
+      ? `${esc(handoff.status)} · delivered ${esc(handoff.delivered_count??0)} · blocked ${esc(handoff.blocked_count??0)}`
+      : '—';
     $('job-inspector').innerHTML = job ? [
-      ['Project',job.source_project || '—'],['Job ID',job.id],['Status',job.status],['Disposition',job.disposition],['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
+      ['Project',job.source_project || '—'],['Job ID',job.id],['Status',job.status],['Disposition',job.disposition],['Handoff',handoffDetail],['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
     ].map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('') : '';
     const root = $('artifacts'); root.innerHTML='';
     for (const a of job?.artifacts || []) {

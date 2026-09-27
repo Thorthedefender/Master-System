@@ -137,6 +137,73 @@ class LearningFabricStoreTests(unittest.TestCase):
         self.assertEqual(second["review_state"], "approved")
         self.assertEqual(self.store.state()["summary"]["observations"], 1)
 
+    def test_training_candidate_is_separate_from_learning_review_and_executes_nothing(self):
+        source = self.store.register_source(
+            source_kind="ingest_artifact",
+            source_ref="art-training",
+            modality="text",
+            content_sha256="d" * 64,
+            metadata={"relative_path": "engine-config.json"},
+        )
+        candidate = self.store.register_candidate_observation(
+            candidate_key="ingest-content:art-training:" + ("d" * 64),
+            source_id=source["source_id"],
+            feature_type="artifact.content_structure",
+            value={"training_candidate_eligible": True},
+            confidence=0.99,
+            derivation_type="extracted",
+            extractor="msc-ingest-content-analysis-v1",
+        )
+        training = self.store.register_training_candidate(
+            candidate["observation_id"],
+            reason="ingest content structure candidate",
+            metadata={"training_execution_performed": False},
+        )
+        self.assertEqual(training["status"], "waiting_learning_review")
+        with self.assertRaisesRegex(ValueError, "approved Learning observation"):
+            self.store.review_training_candidate(
+                candidate["observation_id"],
+                "approved",
+                "owner-admin",
+            )
+
+        learned = self.store.review_observation(
+            candidate["observation_id"],
+            "approved",
+            "owner-admin",
+            "interpretation verified",
+        )
+        self.assertEqual(learned["review_state"], "approved")
+        learned_detail = self.store.get_observation(candidate["observation_id"])
+        self.assertEqual(
+            learned_detail["training_candidate"]["status"],
+            "pending",
+        )
+
+        curated = self.store.review_training_candidate(
+            candidate["observation_id"],
+            "approved",
+            "owner-admin",
+            "safe supervised example",
+        )
+        self.assertEqual(curated["status"], "approved")
+        self.assertFalse(curated["metadata"]["training_execution_performed"])
+
+        # If the learned interpretation is later invalidated, the curated
+        # training example must stop being eligible automatically.
+        self.store.review_observation(
+            candidate["observation_id"],
+            "outdated",
+            "owner-admin",
+            "source interpretation superseded",
+        )
+        detail = self.store.get_observation(candidate["observation_id"])
+        self.assertEqual(detail["training_candidate"]["status"], "blocked")
+
+        summary = self.store.state()["summary"]
+        self.assertEqual(summary["training_candidates"], 1)
+        self.assertEqual(summary["training_blocked"], 1)
+
     def test_source_registration_is_idempotent_by_kind_and_reference(self):
         first = self.store.register_source(
             source_kind="ingest_artifact",

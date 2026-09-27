@@ -103,6 +103,7 @@
     "acceptance_api": "/api/native-ingest/acceptance",
     "workflow": {
       "active_inventory_api": "GET /api/ingest/workflow",
+      "active_job_inventory_api": "GET /api/ingest/workflow-jobs",
       "artifact_state_api": "GET /api/ingest/workflow/artifacts/<artifact_id>",
       "transition_api": "POST /api/ingest/artifacts/<artifact_id>/workflow",
       "recycle_api": "POST /api/ingest/artifacts/<artifact_id>/recycle",
@@ -116,7 +117,8 @@
       "terminal_states_require_explicit_recovery": true,
       "recycle_projection_published_after_final_recycle_state": true,
       "one_bad_artifact_blocks_only_itself": true,
-      "pageable_without_hidden_ui_cap": true
+      "pageable_without_hidden_ui_cap": true,
+      "control_center_queue_is_job_aggregated": true
     },
     "native_domain_candidate_review_apis": {
       "financial": "POST /api/financial/ingest-candidates/<id>/review",

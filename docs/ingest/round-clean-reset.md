@@ -105,6 +105,24 @@ After the reset:
    - Learning Fabric receives provenance;
    - counts reconcile across source, artifacts, delivery attempts and receipts.
 
+After the Learning Thor run completes, the read-only cross-store acceptance
+check is:
+
+```bash
+./ingest-acceptance.sh
+```
+
+It fails nonzero unless the latest `Learning Thor` job is approved, has zero
+review/quarantine artifacts, has no blocked/failed handoffs, reports
+`handoff.status=DELIVERED`, has a receipt for every delivered artifact, and
+has one Learning provenance source for every artifact.
+
+A different project name can be checked explicitly:
+
+```bash
+./ingest-acceptance.sh "Project Name"
+```
+
 The reset is successful only if the rebuilt pipeline behaves correctly from a
 clean state. Repeatedly resetting around a reproducible ingest defect is not a
 substitute for fixing that defect.

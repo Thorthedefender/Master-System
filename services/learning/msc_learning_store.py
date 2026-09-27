@@ -274,8 +274,14 @@ class LearningFabricStore:
         if confidence < 0 or confidence > 1:
             raise ValueError("confidence must be between 0 and 1")
         with self.connect() as c:
-            if c.execute("SELECT 1 FROM sources WHERE source_id=?", (source_id,)).fetchone() is None:
+            source = c.execute(
+                "SELECT status FROM sources WHERE source_id=?",
+                (source_id,),
+            ).fetchone()
+            if source is None:
                 raise KeyError(source_id)
+            if str(source["status"] or "") != "registered":
+                raise ValueError("observations require an active registered source")
             observation_id = f"learn-obs-{uuid.uuid4().hex}"
             ts = now()
             c.execute(

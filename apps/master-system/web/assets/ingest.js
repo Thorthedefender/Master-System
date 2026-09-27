@@ -288,6 +288,8 @@
       ['Trusted package',trusted.kind ? `${esc(trusted.kind)} · ${esc(trusted.version || 'version unknown')}` : '—'],
       ['Manifest files',trusted.raw_project_file_count ?? '—'],
       ['Manifest screenshots',trusted.raw_screenshot_count ?? '—'],
+      ['Manifest SHA+size verified',summary.trusted_manifest_verified_count ?? 0],
+      ['Canonical references recovered',summary.canonical_reference_artifact_count ?? 0],
       ['Prior stale artifacts retired',summary.superseded_prior_artifact_count ?? 0],
       ['Source SHA-256',`<span class="mono">${esc(job.source_sha256 || '')}</span>`]
     ] : [];

@@ -214,6 +214,74 @@ class TrustedPackageReconciliationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("MSC_TRUSTED_PACKAGE_RECONCILE_PASS", result.stdout)
 
+    def test_startup_cleanup_reclaims_existing_superseded_staging_only(self):
+        result = self._run(
+            r"""
+            import hashlib
+            import pathlib
+
+            import msc_ingest_node as n
+
+            job_id = "ing_historical_superseded"
+            n.STORE.create_job(
+                job_id=job_id,
+                source_name="legacy.jpg",
+                source_path="/legacy/legacy.jpg",
+                source_sha256=hashlib.sha256(b"historical-source").hexdigest(),
+                size_bytes=12,
+                source_project=None,
+            )
+            staged = n.STAGE_DIR / job_id / "legacy" / "legacy.jpg"
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            staged.write_bytes(b"duplicate-bytes")
+
+            archive = n.SOURCE_ARCHIVE_DIR / job_id / "legacy.jpg"
+            archive.parent.mkdir(parents=True, exist_ok=True)
+            archive.write_bytes(b"immutable-source-archive")
+
+            n.STORE.add_artifact(
+                {
+                    "id": "art_historical_superseded",
+                    "job_id": job_id,
+                    "relative_path": "legacy.jpg",
+                    "sha256": hashlib.sha256(b"duplicate-bytes").hexdigest(),
+                    "size_bytes": len(b"duplicate-bytes"),
+                    "media_type": "image/jpeg",
+                    "artifact_type": "image_media",
+                    "domain": "multimodal",
+                    "person_ref": None,
+                    "confidence": 0.95,
+                    "proposed_route": "multimodal/unassigned",
+                    "disposition": "SUPERSEDED_BY_TRUSTED_PACKAGE",
+                    "status": "SUPERSEDED",
+                    "staged_path": str(staged),
+                    "reason": "already superseded before cleanup feature existed",
+                    "metadata": {},
+                }
+            )
+            n.STORE.finish_job(
+                job_id,
+                status="SUPERSEDED",
+                disposition="SUPERSEDED_BY_TRUSTED_PACKAGE",
+                summary={"authoritative_write_performed": False},
+            )
+
+            cleanup = n.cleanup_superseded_staging()
+            assert cleanup["candidates"] == 1, cleanup
+            assert cleanup["released"] == 1, cleanup
+            assert cleanup["errors"] == 0, cleanup
+            artifact = n.STORE.get_artifact("art_historical_superseded")
+            assert artifact["status"] == "SUPERSEDED", artifact
+            assert artifact["staged_path"] is None, artifact
+            assert not staged.exists(), staged
+            assert archive.is_file(), archive
+            assert archive.read_bytes() == b"immutable-source-archive"
+            print("MSC_SUPERSEDED_STARTUP_CLEANUP_PASS")
+            """
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("MSC_SUPERSEDED_STARTUP_CLEANUP_PASS", result.stdout)
+
     def test_failed_trusted_package_does_not_retire_existing_review_artifact(self):
         result = self._run(
             r"""

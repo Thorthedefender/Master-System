@@ -735,7 +735,7 @@ class MemoryFabricStore:
         }
 
     def backup(self, *, label: str = "") -> dict[str, Any]:
-        """Create and verify an online SQLite backup inside Master-owned storage."""
+        """Create and deeply verify an online SQLite backup inside Master-owned storage."""
         clean_label = _BACKUP_LABEL_RE.sub("-", str(label or "").strip()).strip("-._")[:80]
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S")
         suffix = f"-{clean_label}" if clean_label else ""
@@ -744,31 +744,61 @@ class MemoryFabricStore:
         backup_path = backup_dir / f"memory-fabric-{stamp}{suffix}-{uuid.uuid4().hex[:8]}.sqlite3"
         metadata_path = backup_path.with_suffix(".json")
 
+        tables = (
+            ("memories", "memories"),
+            ("links", "memory_links"),
+            ("events", "memory_events"),
+            ("consolidations", "consolidation_runs"),
+        )
         with self._lock:
             with self._connect() as source, sqlite3.connect(backup_path) as destination:
                 source.backup(destination)
-                source_count = int(source.execute("SELECT COUNT(*) FROM memories").fetchone()[0])
-                destination_count = int(destination.execute("SELECT COUNT(*) FROM memories").fetchone()[0])
-                check = [str(row[0]) for row in destination.execute("PRAGMA quick_check").fetchall()]
-                foreign_keys = list(destination.execute("PRAGMA foreign_key_check").fetchall())
+                source_counts = {
+                    key: int(source.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+                    for key, table in tables
+                }
+                backup_counts = {
+                    key: int(destination.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
+                    for key, table in tables
+                }
+                check = [
+                    str(row[0])
+                    for row in destination.execute("PRAGMA quick_check").fetchall()
+                ]
+                foreign_keys = list(
+                    destination.execute("PRAGMA foreign_key_check").fetchall()
+                )
+                content_hash_mismatches = [
+                    str(row[0])
+                    for row in destination.execute(
+                        "SELECT memory_id,content,content_sha256 FROM memories"
+                    ).fetchall()
+                    if str(row[2] or "") != _content_sha256(row[1])
+                ]
 
+        counts_match = source_counts == backup_counts
         verified = (
             check == ["ok"]
             and not foreign_keys
-            and source_count == destination_count
+            and counts_match
+            and not content_hash_mismatches
         )
         sha256 = _file_sha256(backup_path)
         metadata = {
-            "schema": "MSC-MEMORY-BACKUP-1.0",
+            "schema": "MSC-MEMORY-BACKUP-1.1",
             "created_at": _now(),
             "source_db": str(self.db_path),
             "backup_path": str(backup_path),
             "size_bytes": int(backup_path.stat().st_size),
             "sha256": sha256,
-            "source_memory_count": source_count,
-            "backup_memory_count": destination_count,
+            "source_memory_count": source_counts["memories"],
+            "backup_memory_count": backup_counts["memories"],
+            "source_counts": source_counts,
+            "backup_counts": backup_counts,
+            "counts_match": counts_match,
             "quick_check": check,
             "foreign_key_violation_count": len(foreign_keys),
+            "content_hash_mismatches": content_hash_mismatches,
             "verified": verified,
         }
         metadata_path.write_text(
@@ -783,7 +813,7 @@ class MemoryFabricStore:
             {
                 "backup_path": str(backup_path),
                 "sha256": sha256,
-                "memory_count": destination_count,
+                "counts": backup_counts,
             },
         )
         return {"ok": True, "backup": metadata, "metadata_path": str(metadata_path)}

@@ -36,7 +36,7 @@ _ADAPTER_RETRY_ACTIVE: set[str] = set()
 _ADAPTER_RETRY_PENDING: set[str] = set()
 
 
-def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
+def _reanalyze_artifact(artifact_id: str, *, queue_projection: bool = True) -> dict[str, Any]:
     artifact = REVIEW.get_artifact(str(artifact_id or "").strip())
     if not artifact:
         raise KeyError(artifact_id)
@@ -78,6 +78,7 @@ def _reanalyze_artifact(artifact_id: str) -> dict[str, Any]:
         artifact["id"],
         metadata,
         note="owner-requested deterministic staged-artifact reanalysis",
+        queue_projection=queue_projection,
     )
     runtime.STORE.event(
         job_id=artifact.get("job_id"),
@@ -127,7 +128,10 @@ def _recycle_artifact(
             "reanalyzed": False,
         }
     try:
-        _reanalyze_artifact(artifact["id"])
+        # Do not publish the Master handoff from the metadata write. The final
+        # recycle state must be durable first; otherwise a fast projection can
+        # verify the artifact and then be overwritten back to recycle_pending.
+        _reanalyze_artifact(artifact["id"], queue_projection=False)
     except Exception as exc:
         runtime.STORE.transition_artifact_workflow(
             artifact["id"],
@@ -147,6 +151,21 @@ def _recycle_artifact(
         reason="reanalysis completed; awaiting native projection verification",
         delta_hash=post_analysis_signature,
     )
+    try:
+        runtime.STORE.queue_projection_job(
+            str((updated or artifact).get("job_id") or ""),
+            reason="recycle reanalysis completed",
+        )
+    except Exception as exc:
+        workflow = runtime.STORE.transition_artifact_workflow(
+            artifact["id"],
+            stage="recycle_handoff_failed",
+            work_state="blocked",
+            reason="reanalysis completed but Master handoff could not be queued",
+            error=str(exc),
+            delta_hash=post_analysis_signature,
+        )
+        raise
     return {
         "ok": True,
         "workflow": workflow,

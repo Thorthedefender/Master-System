@@ -36,6 +36,8 @@ def _ready_rows(limit: int = 100) -> list[dict[str, Any]]:
     statuses = {x["adapter_id"]: x for x in adapter_status()}
     rows: list[dict[str, Any]] = []
     for envelope in REVIEW.ready_for_promotion(limit=limit):
+        if DELIVERY.is_delivered(envelope):
+            continue
         row = dict(envelope)
         try:
             spec = select_adapter(envelope)

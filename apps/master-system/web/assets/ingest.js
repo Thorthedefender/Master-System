@@ -694,6 +694,21 @@
     catch(e){setStatus(`${action} blocked: ${e.message}`);}
   }
 
+  async function reconcileNative() {
+    if(state.mode!=='live'){setStatus('Native reconciliation requires the live Master runtime.');return}
+    setStatus('Reconciling every ingest artifact into native Evidence, Learning, Identity, Memory, and registry state…');
+    try{
+      const result=await post('/api/native-ingest/reconcile',{limit:1000});
+      const repaired=Number(result.repaired_core_complete||0);
+      const remaining=Number(result.remaining_core_incomplete||0);
+      const errors=(result.errors||[]).length;
+      setStatus('Native reconcile complete · repaired '+repaired+' · remaining incomplete '+remaining+' · '+errors+' artifact error(s).');
+      await refresh();
+    }catch(e){
+      setStatus('Native reconcile failed: '+e.message);
+    }
+  }
+
   async function handoff(action) {
     const a=state.selectedArtifact; if(!a || state.mode!=='live')return;
     try {
@@ -712,6 +727,7 @@
   $('adapter-save').onclick=()=>saveAdapter();
   $('adapter-disable').onclick=()=>disableAdapter();
   $('refresh').onclick=()=>refresh();
+  $('reconcile-native').onclick=()=>reconcileNative();
   $('preflight').onclick=()=>preflightDrop();
   $('scan').onclick=()=>startAsyncScan(null);
   $('approve').onclick=()=>review('approve'); $('reroute').onclick=()=>review('reroute'); $('reject').onclick=()=>review('reject');

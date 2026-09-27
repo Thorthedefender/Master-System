@@ -180,17 +180,22 @@ class ReleaseCandidateContractTests(unittest.TestCase):
         self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC=true", env)
         self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_ATTEMPTS=12", env)
         self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_DELAY_SECONDS=2", env)
+        self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_JOB_LIMIT=5000", env)
         for compose in (unraid, dev):
             self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC", compose)
             self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_ATTEMPTS", compose)
             self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_DELAY_SECONDS", compose)
+            self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_JOB_LIMIT", compose)
         startup = contract["runtime"]["startup_ingest_reconciliation"]
         self.assertTrue(startup["enabled_by_default"])
         self.assertEqual(startup["default_attempts"], 12)
         self.assertEqual(startup["default_delay_seconds"], 2)
+        self.assertEqual(startup["default_job_limit"], 5000)
+        self.assertEqual(startup["maximum_job_limit"], 50000)
         self.assertFalse(startup["automatic_authoritative_promotion"])
         self.assertIn("_learning_bootstrap_sync", runtime)
-        self.assertIn("learning_sync_ingest(limit=500)", runtime)
+        self.assertIn("MSC_LEARNING_BOOTSTRAP_SYNC_JOB_LIMIT", runtime)
+        self.assertIn("/api/ingest/jobs?limit={requested}&offset={offset}", runtime)
 
     def test_updater_preserves_profile_binding_and_state(self):
         updater = (ROOT / "ops" / "auto-update" / "deploy-main.sh").read_text(encoding="utf-8")

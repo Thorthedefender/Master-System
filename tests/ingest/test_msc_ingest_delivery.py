@@ -22,6 +22,10 @@ class IngestDeliveryTests(unittest.TestCase):
         "MSC_INGEST_GROWTH_URL",
         "MSC_INGEST_KNOWLEDGE_URL",
         "MSC_INGEST_CALIBRATION_CANDIDATE_URL",
+        "MSC_INGEST_FINANCIAL_CANDIDATE_URL",
+        "MSC_INGEST_MEDICAL_CANDIDATE_URL",
+        "MSC_INGEST_CALENDAR_CANDIDATE_URL",
+        "MSC_INGEST_RELATIONAL_CANDIDATE_URL",
         "MSC_INGEST_ARCHIVE_URL",
     )
 
@@ -371,6 +375,55 @@ class IngestDeliveryTests(unittest.TestCase):
                 rows["growth-engine"]["route_prefixes"],
                 ["legacy-growth"],
             )
+
+    def test_native_candidate_domains_have_builtin_adapters(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
+            store = IngestStore(Path(td) / "ingest.sqlite3")
+            delivery = IngestDelivery(store)
+            expected = {
+                "financial": "financial-candidate-registry",
+                "medical": "medical-candidate-registry",
+                "calendar": "calendar-candidate-registry",
+                "relational": "relational-candidate-registry",
+            }
+            rows = {row["adapter_id"]: row for row in delivery.adapter_status()}
+            for domain, adapter_id in expected.items():
+                with self.subTest(domain=domain):
+                    self.assertIn(adapter_id, rows)
+                    envelope = {
+                        "schema": "MSC-INGEST-PROMOTION-ENVELOPE-1.0",
+                        "mode": "HANDOFF_ONLY",
+                        "job_id": "j",
+                        "artifact_id": "a-" + domain,
+                        "source": {
+                            "name": "x",
+                            "sha256": "a" * 64,
+                            "project": None,
+                        },
+                        "artifact": {
+                            "relative_path": domain + "/candidate.json",
+                            "sha256": "b" * 64,
+                            "size_bytes": 1,
+                            "staged_path": "/tmp/x",
+                            "domain": domain,
+                            "artifact_type": domain + "_candidate",
+                            "classification_person_ref": "alice",
+                            "classification_route": domain + "/candidates/alice",
+                            "confidence": 1.0,
+                        },
+                        "approval": {
+                            "decision_id": "d",
+                            "actor": "test",
+                            "approved_at": "now",
+                            "effective_route": domain + "/candidates/alice",
+                            "effective_person_ref": "alice",
+                        },
+                        "authoritative_write_performed": False,
+                    }
+                    self.assertEqual(
+                        delivery.select_adapter(envelope).adapter_id,
+                        adapter_id,
+                    )
 
     def test_calibration_exact_candidate_root_route_is_valid(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:

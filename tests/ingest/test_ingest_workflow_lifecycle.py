@@ -302,6 +302,33 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(observed["workflow"]["stage"], "staged")
         self.assertEqual(retried["status"], "pending")
 
+    def test_projection_retry_queue_failure_restores_stopped_workflow(self):
+        self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
+        self.store.transition_artifact_workflow(
+            "artifact-workflow",
+            stage="projection_handoff_stopped",
+            work_state="dead_letter",
+            reason="automatic handoff exhausted",
+        )
+
+        original_queue = self.store.queue_projection_job
+
+        def fail_queue(*_args, **_kwargs):
+            raise RuntimeError("outbox unavailable")
+
+        self.store.queue_projection_job = fail_queue
+        try:
+            with self.assertRaisesRegex(RuntimeError, "outbox unavailable"):
+                self.store.projection_outbox_retry("job-workflow")
+        finally:
+            self.store.queue_projection_job = original_queue
+
+        workflow = self.store.workflow_for_artifact("artifact-workflow")
+        self.assertEqual(workflow["work_state"], "dead_letter")
+        self.assertEqual(workflow["stage"], "projection_handoff_stopped")
+        self.assertIn("retry could not be queued", workflow["blocked_reason"])
+        self.assertIn("outbox unavailable", workflow["last_error"])
+
     def test_projection_dead_letter_targets_only_failed_artifacts(self):
         self.add_artifact(
             artifact_id="artifact-failed",

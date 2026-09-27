@@ -87,8 +87,13 @@
     $('runtime-badge').textContent = state;
     $('runtime-badge').className = `badge ${stateTone}`.trim();
     $('runtime-version').textContent = short(runtime.deployed_sha) || 'deploy-approved';
+    const deploymentState=String(runtime.deployment_status||'').toUpperCase();
+    const deployFailure=String(runtime.deployment_failure_phase||'').trim();
+    const deployDetail=String(runtime.deployment_detail||'').trim();
     $('runtime-detail').textContent = data.state_connected
-      ? `Channel ${data.channel || 'deploy-approved'} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`
+      ? (deployFailure
+          ? `Deploy ${deploymentState||'ERROR'} · phase ${deployFailure} · ${deployDetail||'no detail published'} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`
+          : `Channel ${data.channel || 'deploy-approved'} · approved ${short(runtime.approved_sha)} · local ${short(runtime.local_sha)}`)
       : 'Waiting for Tower updater state to be mounted into MSC.';
 
     $('desktop-version').textContent = desktop.version || clients.desktop?.version || '—';
@@ -116,7 +121,9 @@
     $('last-refresh').textContent = new Date().toLocaleTimeString();
     const clientReady = Number(Boolean(clients.desktop?.available)) + Number(Boolean(clients.android?.available));
     $('message').textContent = data.state_connected
-      ? `Update telemetry is live. Runtime deployment remains host-side and fail-closed. ${clientReady}/2 native client builds are staged.`
+      ? (deployFailure
+          ? `Deployment issue: ${deployFailure} · ${deployDetail||deploymentState||'inspect host deployment state'}.`
+          : `Update telemetry is live. Runtime deployment remains host-side and fail-closed. ${clientReady}/2 native client builds are staged.`)
       : `Update Center is online, but the Tower updater has not published runtime state yet. ${clientReady}/2 native client builds are staged.`;
   }
 

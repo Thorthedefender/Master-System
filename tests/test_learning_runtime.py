@@ -187,7 +187,11 @@ class LearningRuntimeApiTests(unittest.TestCase):
             "Alice Example",
             "friend",
             person_id="person-alice",
-            aliases=["alice"],
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-alice",
+            "alice",
+            source="test",
         )
         for domain, store in stores.items():
             with self.subTest(domain=domain):
@@ -250,6 +254,45 @@ class LearningRuntimeApiTests(unittest.TestCase):
                     node_state["summary"]["pending_ingest_candidates"],
                     1,
                 )
+                candidate_key = (
+                    "ingest_artifact_candidates"
+                    if domain == "calendar"
+                    else "ingest_candidates"
+                )
+                candidate = node_state[candidate_key][0]
+                status, reviewed = self.request(
+                    "POST",
+                    f"/api/{domain}/ingest-candidates/{candidate['candidate_id']}/review",
+                    {
+                        "action": "approve",
+                        "actor": "owner-admin",
+                        "note": "native ingest candidate reviewed",
+                    },
+                )
+                self.assertEqual(status, 200, reviewed)
+                self.assertEqual(reviewed["candidate"]["status"], "approved")
+                self.assertFalse(
+                    reviewed["candidate"]["payload"][
+                        "authoritative_domain_write_performed"
+                    ]
+                )
+                reviewed_projection = (
+                    server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+                        artifact_id
+                    )
+                )
+                reviewed_destinations = {
+                    item["destination"]: item["status"]
+                    for item in reviewed_projection["projections"]
+                }
+                self.assertEqual(
+                    reviewed_destinations[destination],
+                    "candidate_approved",
+                )
+                self.assertEqual(
+                    store.state()["summary"]["pending_ingest_candidates"],
+                    0,
+                )
 
         rerouted = {
             "id": "job-native-reroute",
@@ -305,6 +348,40 @@ class LearningRuntimeApiTests(unittest.TestCase):
             "candidate_ready_for_owner_review",
         )
 
+        rerouted["artifacts"][0]["domain"] = "financial"
+        rerouted["artifacts"][0]["artifact_type"] = "financial_candidate"
+        rerouted["artifacts"][0]["proposed_route"] = "financial/candidates/alice"
+        server_runtime._learning_register_job(rerouted)
+
+        financial_pending = {
+            item["artifact_id"]
+            for item in server_runtime.FINANCIAL_STORE.state()["ingest_candidates"]
+        }
+        medical_pending = {
+            item["artifact_id"]
+            for item in server_runtime.MEDICAL_STORE.state()["ingest_candidates"]
+        }
+        self.assertIn("art-native-reroute", financial_pending)
+        self.assertNotIn("art-native-reroute", medical_pending)
+
+        reroute_back_state = (
+            server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+                "art-native-reroute"
+            )
+        )
+        reroute_back_projections = {
+            item["destination"]: item["status"]
+            for item in reroute_back_state["projections"]
+        }
+        self.assertEqual(
+            reroute_back_projections["financial_candidate"],
+            "candidate_ready_for_owner_review",
+        )
+        self.assertEqual(
+            reroute_back_projections["medical_candidate"],
+            "outdated",
+        )
+
         self.assertEqual(
             server_runtime.FINANCIAL_STORE.state()["summary"]["transactions"],
             0,
@@ -321,6 +398,31 @@ class LearningRuntimeApiTests(unittest.TestCase):
             server_runtime.RELATIONAL_STORE.state()["summary"]["events"],
             0,
         )
+
+    def test_medical_event_post_uses_request_provider(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Medical Person",
+            "self",
+            person_id="person-medical",
+        )
+        status, payload = self.request(
+            "POST",
+            "/api/medical/events",
+            {
+                "person_id": "person-medical",
+                "event_type": "visit",
+                "title": "Routine visit",
+                "data": {"summary": "test"},
+                "source_kind": "provider_record",
+                "source_ref": "provider:test:1",
+                "provider": "Example Clinic",
+                "confidence": 1.0,
+                "created_by": "owner-admin",
+            },
+        )
+        self.assertEqual(status, 201, payload)
+        self.assertEqual(payload["event"]["provider"], "Example Clinic")
+        self.assertEqual(payload["event"]["person_id"], "person-medical")
 
     def test_ingest_projection_endpoint_reports_native_destinations(self):
         job = {

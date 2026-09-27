@@ -101,6 +101,15 @@ def _client_artifact(platform: str) -> dict:
     }
 
 
+def _read_text_tail(path: Path, *, max_chars: int = 12000) -> str | None:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return None
+    text = text[-max(1, int(max_chars)):]
+    return text.strip() or None
+
+
 def _update_status_payload() -> dict:
     manifest = _read_json(UPDATE_MANIFEST) or {
         "schema": "MSC-UPDATE-MANIFEST-1.0",
@@ -114,6 +123,7 @@ def _update_status_payload() -> dict:
     continuity = _read_json(UPDATE_STATE_DIR / "connector-continuity.json")
     pre_connector = _read_json(UPDATE_STATE_DIR / "pre-update-connector.json")
     post_connector = _read_json(UPDATE_STATE_DIR / "post-update-connector.json")
+    prebuild_log_tail = _read_text_tail(UPDATE_STATE_DIR / "prebuild.log")
     status = (checker or {}).get("status") or ("CURRENT" if deployment else "NOT_CONNECTED")
     clients = {platform: _client_artifact(platform) for platform in CLIENT_TYPES}
     return {
@@ -142,6 +152,7 @@ def _update_status_payload() -> dict:
             "deployment_status": (deployment or {}).get("status"),
             "deployment_failure_phase": (deployment or {}).get("failure_phase"),
             "deployment_detail": (deployment or {}).get("detail"),
+            "prebuild_log_tail": prebuild_log_tail,
         },
         "safety": {
             "approval_ref": "deploy-approved",

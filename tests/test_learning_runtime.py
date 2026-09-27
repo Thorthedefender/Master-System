@@ -262,6 +262,120 @@ class LearningRuntimeApiTests(unittest.TestCase):
             "art-native-runtime",
         )
 
+    def test_ingest_raw_names_resolve_to_canonical_identity_ids_without_silent_creation(self):
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor Example",
+            "self",
+            person_id="person-thor",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-thor",
+            "Thor",
+            source="owner_declared",
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Elizabeth Example",
+            "household_member",
+            person_id="person-els",
+        )
+        server_runtime.IDENTITY_STORE.add_alias(
+            "person-els",
+            "Els",
+            source="owner_declared",
+        )
+
+        job = {
+            "id": "ing-identity-mentions",
+            "source_name": "historical-conversation.png",
+            "source_sha256": "3" * 64,
+            "source_project": "Learning Thor",
+            "artifacts": [{
+                "id": "art-identity-mentions",
+                "job_id": "ing-identity-mentions",
+                "relative_path": "Source Screenshots/historical-conversation.png",
+                "sha256": "4" * 64,
+                "media_type": "image/png",
+                "domain": "knowledge",
+                "artifact_type": "raw_evidence",
+                "person_ref": None,
+                "confidence": 0.99,
+                "status": "APPROVED",
+                "disposition": "APPROVED_FOR_DOWNSTREAM_IMPORT",
+                "proposed_route": "knowledge/learning-thor/current/raw-screenshots",
+                "metadata": {
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "related_person_refs": [
+                            "Thor",
+                            "Els",
+                            "Unknown Historical Person",
+                        ],
+                    },
+                    "multimodal": {
+                        "modality": "image",
+                        "media_type": "image/png",
+                        "extraction": {
+                            "status": "metadata_only",
+                            "model_required": True,
+                            "planned_features": ["visual_characteristics"],
+                        },
+                    },
+                },
+            }],
+        }
+
+        self.assertEqual(server_runtime._learning_register_job(job), 1)
+
+        state = server_runtime.LEARNING_STORE.state()
+        source = next(
+            item for item in state["sources"]
+            if item["source_ref"] == "art-identity-mentions"
+        )
+        self.assertEqual(
+            set(source["related_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+        self.assertNotIn("Thor", source["related_person_ids"])
+        self.assertNotIn("Els", source["related_person_ids"])
+        self.assertEqual(
+            set(source["metadata"]["raw_person_mentions"]),
+            {"Thor", "Els", "Unknown Historical Person"},
+        )
+        self.assertEqual(
+            set(source["metadata"]["related_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+
+        identity = server_runtime.IDENTITY_STORE.state()
+        self.assertEqual(identity["summary"]["people"], 2)
+        self.assertEqual(identity["summary"]["mentions"], 3)
+        self.assertEqual(identity["summary"]["unresolved_mentions"], 1)
+        unresolved = next(
+            item for item in identity["mentions"]
+            if item["status"] == "unresolved"
+        )
+        self.assertEqual(unresolved["raw_text"], "Unknown Historical Person")
+
+        ledger = server_runtime.INGEST_PROJECTION_STORE.artifact_state(
+            "art-identity-mentions"
+        )
+        identity_projection = next(
+            item for item in ledger["projections"]
+            if item["destination"] == "identity_context"
+        )
+        self.assertEqual(
+            identity_projection["status"],
+            "linked_with_unresolved_mentions",
+        )
+        self.assertEqual(
+            set(identity_projection["detail"]["resolved_person_ids"]),
+            {"person-thor", "person-els"},
+        )
+        self.assertEqual(
+            len(identity_projection["detail"]["unresolved_mentions"]),
+            1,
+        )
+
     def test_post_approval_people_edit_refreshes_learning_memory_and_identity_projection(self):
         base_job = {
             "id": "ing-people-refresh",

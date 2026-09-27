@@ -153,7 +153,23 @@ class TrustedPackageReconciliationTests(unittest.TestCase):
                     for event in prior_events
                 ), prior_events
 
+                persisted_job = n.STORE.get_job(corrected_job["id"], include_artifacts=True)
+                trusted_artifact = next(
+                    artifact for artifact in persisted_job["artifacts"]
+                    if ((artifact.get("metadata") or {}).get("package") or {}).get("artifact_class")
+                    == "RAW_SCREENSHOT"
+                )
+                persisted_package = trusted_artifact["metadata"]["package"]
+                self_ids = persisted_package.get("superseded_prior_artifact_ids") or []
+                assert self_ids == [prior_artifact["id"]], persisted_package
+                _, resumed_summary = n._summarize_artifacts(persisted_job["artifacts"])
+                assert resumed_summary["superseded_prior_artifact_count"] == 1, resumed_summary
+
                 corrected_events = n.STORE.list_events(job_id=corrected_job["id"], limit=100)
+                assert any(
+                    event["event_type"] == "ARTIFACT_RECONCILIATION_EVIDENCE_PERSISTED"
+                    for event in corrected_events
+                ), corrected_events
                 receipt = next(
                     event for event in corrected_events
                     if event["event_type"] == "TRUSTED_PACKAGE_RECONCILED"

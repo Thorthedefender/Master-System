@@ -795,7 +795,12 @@ class IngestStore:
                     j.source_project,
                     j.status AS job_status,
                     j.disposition AS job_disposition,
-                    COUNT(*) AS artifact_count,
+                    COUNT(*) AS active_artifact_count,
+                    (
+                        SELECT COUNT(*)
+                        FROM artifacts all_artifacts
+                        WHERE all_artifacts.job_id=w.job_id
+                    ) AS artifact_count,
                     SUM(CASE WHEN w.work_state='active' THEN 1 ELSE 0 END)
                         AS workflow_active,
                     SUM(CASE WHEN w.work_state='review' THEN 1 ELSE 0 END)
@@ -860,9 +865,15 @@ class IngestStore:
                     "job_status": raw["job_status"],
                     "job_disposition": raw["job_disposition"],
                     "artifact_count": int(raw["artifact_count"] or 0),
+                    "active_artifact_count": int(
+                        raw["active_artifact_count"] or 0
+                    ),
                     "workflow_updated_at": raw["workflow_updated_at"],
                     "summary": {
                         "artifact_count": int(raw["artifact_count"] or 0),
+                        "active_artifact_count": int(
+                            raw["active_artifact_count"] or 0
+                        ),
                         "workflow_states": states,
                     },
                 }

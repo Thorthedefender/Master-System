@@ -15,6 +15,11 @@
     try{return JSON.parse(t)}catch(_){return t}
   }
   function selectedPerson(){return state.identity.people.find(x=>x.person_id===state.selected)||null}
+  function humanKey(value){
+    return String(value||'')
+      .replace(/[._-]+/g,' ')
+      .replace(/\b\w/g,letter=>letter.toUpperCase());
+  }
   function routingFor(personId){
     const item=state.selectedRouting;
     return item&&item.person_ref===personId?item:null;
@@ -33,7 +38,7 @@
   }
   function renderPeople(){
     const root=$('people-grid'),rows=state.identity.people||[];
-    root.innerHTML=rows.length?rows.map(p=>`<button class="person-card${p.person_id===state.selected?' active':''}" data-person="${esc(p.person_id)}"><strong>${esc(p.display_name)}</strong><span>${esc(p.relationship_role)} · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))}</span><small>${p.assertion_count||0} assertions · ${p.pending_review||0} pending</small><small class="mono">${esc(p.person_id)}</small></button>`).join(''):'<div class="notice">No authoritative people yet. Create the first identity record here.</div>';
+    root.innerHTML=rows.length?rows.map(p=>`<button class="person-card${p.person_id===state.selected?' active':''}" data-person="${esc(p.person_id)}"><strong>${esc(p.display_name)}</strong><span>${esc(String(p.relationship_role||'person').replaceAll('_',' '))} · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))}</span><small>${p.assertion_count||0} evidence item(s) · ${p.pending_review||0} pending</small></button>`).join(''):'<div class="notice">No authoritative people yet. Create the first identity record here.</div>';
     root.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>selectPerson(b.dataset.person));
     populateRelationshipTargets();
   }
@@ -56,7 +61,7 @@
       routeGroup.routing_error=routing.ok===false?routing.error:null;
       state.selectedRouting=routeGroup;
       const p=d.person||{};$('person-title').textContent=p.display_name||id;
-      $('person-meta').innerHTML=`<b>${esc(p.relationship_role)}</b> · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))} · <span class="mono">${esc(p.person_id)}</span> · status ${esc(p.status)}`;
+      $('person-meta').innerHTML=`<b>${esc(String(p.relationship_role||'person').replaceAll('_',' '))}</b> · ${esc((p.authority_mode||'self_controlled').replaceAll('_',' '))} · status ${esc(String(p.status||'active').replaceAll('_',' '))}`;
       const actor=access.actor_person_id||state.identity.session_actor?.person_id||null;
       const permissions=access.permissions||[];
       $('person-access').innerHTML=actor
@@ -81,8 +86,8 @@
     const root=$('profile');if(!root)return;
     const rows=Object.entries(projection?.profile||{});
     const conflicts=projection?.unresolved_conflicts||[];
-    const resolved=rows.map(([key,item])=>`<div class="assertion"><strong>${esc(key)}</strong><span>${esc(valueText(item.value))}</span><small>${esc(item.evidence_class)} · ${esc(item.review_state)} · source ${esc(item.source_actor)} · candidates ${esc(item.candidate_count)}</small></div>`).join('');
-    const conflictHtml=conflicts.map(item=>`<div class="assertion pending"><strong>UNRESOLVED · ${esc(item.subject_key)}</strong><span>${esc(valueText(item.value))}</span><small>${esc(item.source_actor)} · confidence ${esc(item.confidence)}</small></div>`).join('');
+    const resolved=rows.map(([key,item])=>`<div class="assertion"><strong>${esc(humanKey(key))}</strong><span>${esc(valueText(item.value))}</span><small>${esc(String(item.evidence_class||'evidence').replaceAll('_',' '))} · ${esc(String(item.review_state||'').replaceAll('_',' '))} · ${esc(item.candidate_count)} candidate(s)</small></div>`).join('');
+    const conflictHtml=conflicts.map(item=>`<div class="assertion pending"><strong>Unresolved · ${esc(humanKey(item.subject_key))}</strong><span>${esc(valueText(item.value))}</span><small>confidence ${esc(item.confidence)}</small></div>`).join('');
     root.innerHTML=resolved+conflictHtml||'<div class="notice">No current profile values yet. Add evidence below.</div>';
   }
 
@@ -100,7 +105,7 @@
           correction='<div class="field section" data-correction-panel="'+esc(a.assertion_id)+'" hidden><label>Corrected value</label><textarea data-correction-value="'+esc(a.assertion_id)+'" placeholder="What should this say instead?">'+esc(valueText(a.value))+'</textarea><div class="actions"><button class="btn primary" data-save-correction="'+esc(a.assertion_id)+'">Save correction</button><button class="btn" data-cancel-correction="'+esc(a.assertion_id)+'">Cancel</button></div></div>';
         }
       }
-      return `<div class="assertion ${esc(a.review_state)}"><strong>${esc(a.subject_key)}</strong><span>${esc(valueText(a.value))}</span><small>${esc(a.evidence_class)} · ${esc(a.review_state)} · confidence ${esc(a.confidence)} · source ${esc(a.source_actor)}</small><small>${a.source_ref?'ref '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''}</small>${actions}${correction}</div>`;
+      return `<div class="assertion ${esc(a.review_state)}"><strong>${esc(humanKey(a.subject_key))}</strong><span>${esc(valueText(a.value))}</span><small>${esc(String(a.evidence_class||'evidence').replaceAll('_',' '))} · ${esc(String(a.review_state||'').replaceAll('_',' '))} · confidence ${esc(a.confidence)}</small>${actions}${correction}<details class="advanced"><summary>Provenance details</summary><small>${a.source_ref?'source '+esc(a.source_ref)+' · ':''}${a.supersedes_id?'supersedes '+esc(a.supersedes_id):''} · internal key ${esc(a.subject_key)}</small></details></div>`;
     }).join(''):'<div class="notice">No assertions for this person yet.</div>';
     root.querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>review(b.dataset.id,b.dataset.review));
     root.querySelectorAll('[data-open-correction]').forEach(b=>b.onclick=()=>openCorrection(b.dataset.openCorrection));
@@ -130,7 +135,7 @@
     root.innerHTML=rows.length?rows.map(r=>{
       const grantee=(state.identity.people||[]).find(x=>x.person_id===r.source_person_id);
       const subject=(state.identity.people||[]).find(x=>x.person_id===r.target_person_id);
-      return `<div class="assertion"><strong>${esc(grantee?.display_name||r.source_person_id)} → ${esc(subject?.display_name||r.target_person_id)}</strong><span>${esc(r.role)} · ${esc((r.permissions||[]).join(', '))}</span><small>${esc(r.provenance)} · ${esc(r.status)} · source/grantee ${esc(r.source_person_id)} · target/subject ${esc(r.target_person_id)}</small><small class="mono">${esc(r.relationship_id)}</small></div>`;
+      return `<div class="assertion"><strong>${esc(grantee?.display_name||'Unknown person')} → ${esc(subject?.display_name||'Unknown profile')}</strong><span>${esc(String(r.role||'relationship').replaceAll('_',' '))} · ${esc((r.permissions||[]).map(x=>String(x).replaceAll('_',' ')).join(' · '))}</span><small>${esc(String(r.status||'active').replaceAll('_',' '))}</small><details class="advanced"><summary>Provenance details</summary><small>${esc(r.provenance)} · relationship ${esc(r.relationship_id)}</small></details></div>`;
     }).join(''):'<div class="notice">No relationships recorded for this person.</div>';
   }
   async function addRelationship(){
@@ -161,7 +166,7 @@
       return;
     }
     const people=state.identity.people||[];
-    const options=people.map(p=>'<option value="'+esc(p.person_id)+'">'+esc(p.display_name)+' · '+esc(p.person_id)+'</option>').join('');
+    const options=people.map(p=>'<option value="'+esc(p.person_id)+'">'+esc(p.display_name)+' · '+esc(String(p.relationship_role||'person').replaceAll('_',' '))+'</option>').join('');
     const unresolved=mentions.filter(m=>m.status==='unresolved');
     const settled=mentions.filter(m=>m.status!=='unresolved');
     const groups=new Map();

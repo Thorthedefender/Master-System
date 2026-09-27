@@ -205,6 +205,72 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(final["work_state"], "dead_letter")
         self.assertEqual(final["stage"], "recycle_limit_reached")
 
+    def test_projection_outbox_dead_letters_one_job_and_owner_retry_recovers_it(self):
+        self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
+        queued = self.store.queue_projection_job(
+            "job-workflow",
+            reason="new source",
+            max_attempts=2,
+        )
+        self.assertEqual(queued["status"], "pending")
+        self.assertEqual(
+            self.store.projection_outbox_counts()[
+                "projection_outbox_pending"
+            ],
+            1,
+        )
+
+        first = self.store.record_projection_outbox_attempt(
+            "job-workflow",
+            ok=False,
+            error="master unavailable",
+        )
+        self.assertEqual(first["status"], "pending")
+        self.assertEqual(first["attempts"], 1)
+
+        stopped = self.store.record_projection_outbox_attempt(
+            "job-workflow",
+            ok=False,
+            error="master still unavailable",
+        )
+        self.assertEqual(stopped["status"], "dead_letter")
+        self.assertEqual(stopped["attempts"], 2)
+        workflow = self.store.workflow_for_artifact(
+            "artifact-workflow"
+        )
+        self.assertEqual(
+            workflow["stage"],
+            "projection_handoff_stopped",
+        )
+        self.assertEqual(workflow["work_state"], "dead_letter")
+
+        inventory = self.store.projection_outbox_inventory(
+            status="dead_letter"
+        )
+        self.assertEqual(inventory["total"], 1)
+        self.assertEqual(
+            inventory["items"][0]["job_id"],
+            "job-workflow",
+        )
+
+        retried = self.store.projection_outbox_retry(
+            "job-workflow"
+        )
+        self.assertEqual(retried["status"], "pending")
+        self.assertEqual(retried["attempts"], 0)
+        workflow = self.store.workflow_for_artifact(
+            "artifact-workflow"
+        )
+        self.assertEqual(workflow["stage"], "staged")
+        self.assertEqual(workflow["work_state"], "active")
+
+        delivered = self.store.record_projection_outbox_attempt(
+            "job-workflow",
+            ok=True,
+        )
+        self.assertEqual(delivered["status"], "delivered")
+        self.assertIsNotNone(delivered["delivered_at"])
+
     def test_completed_artifact_reopens_when_people_assignment_changes(self):
         self.add_artifact(status="APPROVED", disposition="APPROVED_FOR_DOWNSTREAM_IMPORT")
         self.store.transition_artifact_workflow(

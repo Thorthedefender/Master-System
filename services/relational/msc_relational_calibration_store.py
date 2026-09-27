@@ -24,6 +24,13 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from services.storage.msc_sqlite import durable_connect
+from services.storage.msc_ingest_candidates import (
+    ensure_ingest_candidate_schema,
+    ingest_candidate_counts,
+    list_ingest_candidates,
+    register_ingest_candidate as register_native_ingest_candidate,
+    review_ingest_candidate as review_native_ingest_candidate,
+)
 
 SCHEMA = "MSC-RELATIONAL-CALIBRATION-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
@@ -208,6 +215,7 @@ class RelationalCalibrationStore:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._init()
+        ensure_ingest_candidate_schema(self.connect)
 
     def connect(self) -> sqlite3.Connection:
         return durable_connect(self.db_path)
@@ -631,6 +639,49 @@ class RelationalCalibrationStore:
                 _json(payload or {}),
                 now(),
             ),
+        )
+
+    def register_ingest_candidate(
+        self,
+        *,
+        artifact_id: str,
+        job_id: str | None,
+        source_name: str | None,
+        source_project: str | None,
+        relative_path: str,
+        artifact_sha256: str,
+        person_id: str | None,
+        confidence: float,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return register_native_ingest_candidate(
+            self.connect,
+            prefix="rel-ingest",
+            artifact_id=artifact_id,
+            job_id=job_id,
+            source_name=source_name,
+            source_project=source_project,
+            relative_path=relative_path,
+            artifact_sha256=artifact_sha256,
+            person_id=person_id,
+            confidence=confidence,
+            payload=payload,
+        )
+
+    def review_ingest_candidate(
+        self,
+        candidate_id: str,
+        action: str,
+        *,
+        reviewer: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        return review_native_ingest_candidate(
+            self.connect,
+            candidate_id,
+            action,
+            reviewer=reviewer,
+            note=note,
         )
 
     def create_relation(
@@ -2132,6 +2183,9 @@ class RelationalCalibrationStore:
                 "snapshots": c.execute("SELECT COUNT(*) n FROM snapshots").fetchone()["n"],
                 "forecasts": c.execute("SELECT COUNT(*) n FROM forecasts").fetchone()["n"],
                 "eod_closes": c.execute("SELECT COUNT(*) n FROM eod_closes").fetchone()["n"],
+                "pending_ingest_candidates": ingest_candidate_counts(
+                    self.connect
+                )["pending"],
             }
         return {
             "ok": True,
@@ -2168,6 +2222,11 @@ class RelationalCalibrationStore:
                 {**dict(row), "payload": _decode(row["payload_json"], {})}
                 for row in audit
             ],
+            "ingest_candidates": list_ingest_candidates(
+                self.connect,
+                status="pending",
+                limit=limit,
+            ),
             "invariants": {
                 "raw_source_immutable": True,
                 "derived_decisions_versioned": True,
@@ -2180,5 +2239,7 @@ class RelationalCalibrationStore:
                 "boundary_consent_owns_gates": True,
                 "missing_observation_is_inactivity": False,
                 "explicit_gate_overrides_numeric_state": True,
+                "ingest_candidates_owner_review_required": True,
+                "ingest_candidate_approval_moves_relational_state": False,
             },
         }

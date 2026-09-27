@@ -4,6 +4,12 @@ Use this workflow only when the ingest runtime state is no longer trustworthy en
 
 The reset is intentionally scoped to ingest-owned state and state derived from that ingest. It does **not** wipe canonical Human Identity people/aliases/assertions, Medical, Generator, Migration, Connector/device identity, unrelated Memory/Learning records, update state, or the watched ingest drop. Ingest-derived Human Identity mentions are selectively removed because they can be rebuilt from the clean corpus.
 
+## Runtime requirements
+
+The Unraid wrapper runs the reset helper with the Master container's Python. **Host Python is not required.** The host needs Docker, Docker Compose, the checked-out MSC repository, and access to the configured MSC data/backup roots.
+
+The current repository is mounted read-only into the one-shot helper container so the reset executes the helper from the exact checked-out round code rather than relying on an older prebuilt image copy.
+
 ## Dry run
 
 From `deploy/unraid`:

@@ -123,11 +123,12 @@
       const provenance=m.provenance||{};
       const options=people.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name)} · ${esc(p.person_id)}</option>`).join('');
       const actions=m.status==='unresolved'
-        ? `<div class="actions"><select data-mention-person="${esc(m.mention_id)}"><option value="">Choose person…</option>${options}</select><button class="btn primary" data-resolve-mention="${esc(m.mention_id)}">Resolve</button><button class="btn" data-reject-mention="${esc(m.mention_id)}">Reject mention</button></div>`
+        ? `<div class="actions"><select data-mention-person="${esc(m.mention_id)}"><option value="">Choose person…</option>${options}</select><button class="btn primary" data-resolve-mention="${esc(m.mention_id)}">Merge into person</button><button class="btn" data-create-mention-person="${esc(m.mention_id)}" data-mention-name="${esc(m.raw_text)}">Create new person</button><button class="btn" data-reject-mention="${esc(m.mention_id)}">Reject mention</button></div>`
         : '';
       return `<div class="assertion ${m.status==='unresolved'?'pending':''}"><strong>${esc(m.raw_text)}</strong><span>${esc(m.relationship_role)} · confidence ${esc(m.confidence)} · ${esc(m.status)}</span><small>${resolved?'resolved to '+esc(resolved.display_name):m.resolution_basis?esc(m.resolution_basis):'awaiting owner resolution'} · source ${esc(m.source_kind)} / ${esc(m.source_ref)}</small><small>${esc(provenance.relative_path||provenance.origin||'')}</small>${actions}</div>`;
     }).join('');
     root.querySelectorAll('[data-resolve-mention]').forEach(b=>b.onclick=()=>resolveMention(b.dataset.resolveMention));
+    root.querySelectorAll('[data-create-mention-person]').forEach(b=>b.onclick=()=>createPersonFromMention(b.dataset.createMentionPerson,b.dataset.mentionName));
     root.querySelectorAll('[data-reject-mention]').forEach(b=>b.onclick=()=>rejectMention(b.dataset.rejectMention));
   }
 
@@ -187,6 +188,28 @@
       await refresh();
       $('status').textContent='Mention resolved to canonical Human Identity.';
     }catch(e){$('status').textContent='Mention resolution failed: '+e.message}
+  }
+
+  async function createPersonFromMention(mentionId,rawName){
+    const displayName=window.prompt('Canonical display name for this person',rawName||'');
+    if(displayName===null)return;
+    if(!displayName.trim()){$('status').textContent='A display name is required.';return}
+    try{
+      const result=await req('/api/identity/mentions/'+encodeURIComponent(mentionId)+'/create',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({
+          display_name:displayName.trim(),
+          relationship_role:'household_member',
+          authority_mode:'self_controlled',
+          actor:'owner-admin',
+          note:'Canonical person created from unresolved ingest mention'
+        })
+      });
+      const personId=result.person?.person?.person_id||result.mention?.resolved_person_id||null;
+      if(personId)state.selected=personId;
+      await refresh();
+      $('status').textContent='Canonical person created and ingest mention resolved.';
+    }catch(e){$('status').textContent='Create person from mention failed: '+e.message}
   }
 
   async function rejectMention(mentionId){

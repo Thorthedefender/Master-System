@@ -24,6 +24,39 @@ class CognitiveRuntimeTests(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
+    def test_expanded_topology_keeps_round_integration_paths(self):
+        state = self.fabric.snapshot(event_limit=5, memory_limit=5)
+        fabric_ids = {item["fabric_id"] for item in state["nodes"]}
+        required_nodes = {
+            "ingest",
+            "provenance",
+            "identity",
+            "learning",
+            "retrieval",
+            "relational_memory",
+            "decision",
+            "safety",
+            "consolidation",
+        }
+        self.assertTrue(required_nodes.issubset(fabric_ids))
+
+        edges = {
+            (item["source"], item["target"], item["kind"])
+            for item in state["edges"]
+        }
+        required_edges = {
+            ("ingest", "provenance", "artifact_lineage"),
+            ("provenance", "identity", "attribution"),
+            ("provenance", "learning", "candidate_source"),
+            ("provenance", "retrieval", "evidence_index"),
+            ("retrieval", "relational_memory", "recall"),
+            ("evaluation", "consolidation", "promote"),
+            ("consolidation", "semantic_memory", "store"),
+            ("planning", "decision", "candidate"),
+            ("decision", "safety", "selected_candidate"),
+        }
+        self.assertTrue(required_edges.issubset(edges))
+
     def test_cycle_refreshes_active_attention_context(self):
         self.memory.encode(
             kind="semantic",

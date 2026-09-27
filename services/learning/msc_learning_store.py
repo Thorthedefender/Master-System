@@ -707,6 +707,43 @@ class LearningFabricStore:
                 "training_approved": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='approved'").fetchone()[0]),
                 "training_rejected": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='rejected'").fetchone()[0]),
                 "training_blocked": int(c.execute("SELECT COUNT(*) FROM training_candidates WHERE status='blocked'").fetchone()[0]),
+                "ingest_sources": int(c.execute(
+                    "SELECT COUNT(*) FROM sources WHERE source_kind='ingest_artifact'"
+                ).fetchone()[0]),
+                "ingest_pending": int(c.execute(
+                    """
+                    SELECT COUNT(*) FROM observations o
+                    JOIN sources s ON s.source_id=o.source_id
+                    WHERE s.source_kind='ingest_artifact'
+                      AND o.review_state='pending'
+                    """
+                ).fetchone()[0]),
+                "ingest_approved": int(c.execute(
+                    """
+                    SELECT COUNT(*) FROM observations o
+                    JOIN sources s ON s.source_id=o.source_id
+                    WHERE s.source_kind='ingest_artifact'
+                      AND o.review_state='approved'
+                    """
+                ).fetchone()[0]),
+                "ingest_training_waiting": int(c.execute(
+                    """
+                    SELECT COUNT(*) FROM training_candidates t
+                    JOIN observations o ON o.observation_id=t.observation_id
+                    JOIN sources s ON s.source_id=o.source_id
+                    WHERE s.source_kind='ingest_artifact'
+                      AND t.status='waiting_learning_review'
+                    """
+                ).fetchone()[0]),
+                "ingest_training_pending": int(c.execute(
+                    """
+                    SELECT COUNT(*) FROM training_candidates t
+                    JOIN observations o ON o.observation_id=t.observation_id
+                    JOIN sources s ON s.source_id=o.source_id
+                    WHERE s.source_kind='ingest_artifact'
+                      AND t.status='pending'
+                    """
+                ).fetchone()[0]),
             }
         return {
             "ok": True,

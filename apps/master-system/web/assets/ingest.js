@@ -712,6 +712,23 @@
     }
   }
 
+  async function reanalyzeStaged() {
+    if(state.mode!=='live'){setStatus('Staged reanalysis requires the live ingest API.');return}
+    const jobId=state.selectedJob?.id||null;
+    setStatus('Reanalyzing '+(jobId?'selected job '+jobId:'staged corpus')+' with current deterministic decoders…');
+    try{
+      const result=await post(API+'/reanalyze',{job_id:jobId,limit:5000});
+      const updated=Number(result.updated_count||0);
+      const errors=(result.errors||[]).length;
+      const candidates=(result.updated||[]).filter(x=>x.review_candidate_text_extracted).length;
+      setStatus('Staged reanalysis complete · '+updated+' updated · '+candidates+' document candidate(s) extracted · '+errors+' error(s). Reprojecting updated artifacts into native fabrics…');
+      await new Promise(resolve=>setTimeout(resolve,350));
+      await refresh();
+    }catch(e){
+      setStatus('Staged reanalysis failed: '+e.message);
+    }
+  }
+
   async function reconcileNative() {
     if(state.mode!=='live'){setStatus('Native reconciliation requires the live Master runtime.');return}
     setStatus('Reconciling every ingest artifact into native Evidence, Learning, Identity, Memory, and registry state…');
@@ -746,6 +763,7 @@
   $('adapter-disable').onclick=()=>disableAdapter();
   $('refresh').onclick=()=>refresh();
   $('reconcile-native').onclick=()=>reconcileNative();
+  $('reanalyze-staged').onclick=()=>reanalyzeStaged();
   $('repair-learning-thor').onclick=()=>repairLearningThorPackage();
   $('preflight').onclick=()=>preflightDrop();
   $('scan').onclick=()=>startAsyncScan(null);

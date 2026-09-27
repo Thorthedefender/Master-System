@@ -92,13 +92,15 @@ Safety behavior:
 
 ## Browser upload versus watched drop
 
-Browser upload remains intentionally bounded by:
+Browser ingest now uses a dedicated streamed path rather than the ordinary buffered proxy limit. The Unraid/runtime defaults are aligned at 8 GiB per file:
 
 ```dotenv
-MSC_INGEST_MAX_UPLOAD_BYTES=67108864
+MASTER_INGEST_UPLOAD_MAX_BODY=8589934592
+MSC_CONNECTOR_MAX_UPLOAD_BODY=8589934592
+MSC_INGEST_MAX_UPLOAD_BYTES=8589934592
 ```
 
-For a massive ingest, use the watched drop instead of raising the browser/proxy body limit. The watched-drop path avoids pushing a huge source through the Control Center HTTP request path.
+`MASTER_INGEST_PROXY_MAX_BODY` remains the smaller limit for ordinary non-upload mutations. Large uploads still pass ingest preflight and archive safety limits; the watched drop remains the preferred path for extremely large local corpora because it avoids HTTP transport entirely and can be preflighted before an explicit owner-triggered scan.
 
 ## After staging
 

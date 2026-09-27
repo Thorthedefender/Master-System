@@ -399,23 +399,29 @@
 
       const effectivePerson=a.effective_person_ref ?? a.person_ref ?? null;
       const people=state.identityPeople || [];
-      if(a.status==='STAGED'){
-        if(people.length){
-          const suggestion=identitySuggestion(a);
-          const options=people.map(p=>`<option value="${esc(p.person_id)}" ${p.person_id===effectivePerson?'selected':''}>${esc(p.display_name || p.person_id)} · ${esc(p.person_id)}</option>`).join('');
-          const suggested=suggestion && !effectivePerson ? `<span class="good">Path-based suggestion: ${esc(suggestion.display_name || suggestion.person_id)}. This is filename/path evidence only, not image recognition.</span>` : '';
-          identity.className=`identity-resolution${effectivePerson?' resolved':''}`;
-          identity.innerHTML=`<strong>${effectivePerson?'Human Identity assigned':'Identity unresolved'}</strong><span>${effectivePerson?'You can change the assignment before approval.':'MSC has no evidence-based image identity yet. Preview the staged image and choose an authoritative person, or add a person first.'}</span>${suggested}<div class="actions"><select id="identity-person"><option value="">Choose person…</option>${options}</select><button class="btn" id="assign-person">Assign person</button><button class="btn primary" id="assign-approve">Assign + approve</button><a class="btn" href="/master/people">Manage people</a></div>`;
-          if(suggestion && !effectivePerson) $('identity-person').value=suggestion.person_id;
-          $('assign-person').onclick=()=>assignIdentity(false);
-          $('assign-approve').onclick=()=>assignIdentity(true);
-        }else{
-          identity.className='identity-resolution';
-          identity.innerHTML='<strong>Identity unresolved</strong><span>No authoritative Human Identity people are available yet.</span><div class="actions"><a class="btn primary" href="/master/people">Add a person</a></div>';
-        }
+      const linked=Array.isArray(a.people)?a.people:[];
+      const peopleTerminal=a.status==='SUPERSEDED';
+      const linkedHtml=linked.length?linked.map(item=>{
+        const p=people.find(x=>x.person_id===item.person_ref);
+        const name=p?.display_name || item.person_ref;
+        const remove=peopleTerminal?'':`<button class="btn" data-remove-person="${esc(item.person_ref)}" data-remove-role="${esc(item.relationship_role||'related')}">Remove</button>`;
+        return `<div class="item"><strong>${esc(name)}</strong><span>${esc(item.relationship_role||'related')} · confidence ${esc(item.confidence ?? '—')} · ${esc(item.source||'unknown source')}</span>${remove}</div>`;
+      }).join(''):'<div class="notice">No people are linked to this artifact yet.</div>';
+      if(people.length && !peopleTerminal){
+        const suggestion=identitySuggestion(a);
+        const options=people.map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name || p.person_id)} · ${esc(p.person_id)}</option>`).join('');
+        const suggested=suggestion ? `<span class="good">Path-based suggestion: ${esc(suggestion.display_name || suggestion.person_id)}. This is filename/path evidence only, not image recognition.</span>` : '';
+        identity.className=`identity-resolution${linked.length?' resolved':''}`;
+        identity.innerHTML=`<strong>People in / related to this artifact</strong><span>${a.status==='APPROVED'?'Approved does not lock identity metadata. Add, remove, or correct people and MSC will re-project the artifact.':'Link everyone who participates in, appears in, authored, received, or is mentioned by the artifact.'}</span>${suggested}<div class="list">${linkedHtml}</div><div class="actions"><select id="identity-person"><option value="">Choose person…</option>${options}</select><select id="identity-role"><option value="participant">participant</option><option value="subject">subject</option><option value="sender">sender</option><option value="recipient">recipient</option><option value="mentioned">mentioned</option><option value="depicted">depicted</option><option value="author">author</option><option value="related">related</option><option value="uploader">uploader</option></select><button class="btn" id="assign-person">Add person</button>${a.status==='STAGED'?'<button class="btn primary" id="assign-approve">Add + approve</button>':''}<a class="btn" href="/master/people">Manage people</a></div>`;
+        if(suggestion) $('identity-person').value=suggestion.person_id;
+        $('assign-person').onclick=()=>saveArtifactPeople(false);
+        if($('assign-approve')) $('assign-approve').onclick=()=>saveArtifactPeople(true);
+        document.querySelectorAll('[data-remove-person]').forEach(button=>{
+          button.onclick=()=>removeArtifactPerson(button.dataset.removePerson,button.dataset.removeRole);
+        });
       }else{
-        identity.className=effectivePerson?'identity-resolution resolved':'';
-        identity.innerHTML=effectivePerson?`<strong>Human Identity: ${esc(effectivePerson)}</strong><span>This effective assignment is recorded in the ingest review ledger.</span>`:'';
+        identity.className=linked.length?'identity-resolution resolved':'identity-resolution';
+        identity.innerHTML=`<strong>Artifact people</strong><span>${peopleTerminal?'Superseded artifacts are immutable.':'No authoritative Human Identity people are available yet.'}</span><div class="list">${linkedHtml}</div>${peopleTerminal?'':'<div class="actions"><a class="btn primary" href="/master/people">Add a person</a></div>'}`;
       }
     } else {
       $('artifact-inspector').innerHTML='';

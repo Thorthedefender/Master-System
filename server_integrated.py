@@ -136,6 +136,9 @@ def _update_status_payload() -> dict:
     pre_connector = _read_json(UPDATE_STATE_DIR / "pre-update-connector.json")
     post_connector = _read_json(UPDATE_STATE_DIR / "post-update-connector.json")
     prebuild_log_tail = _read_text_tail(UPDATE_STATE_DIR / "prebuild.log")
+    deploy_failure_log_tail = _read_text_tail(
+        UPDATE_STATE_DIR / "deploy-failure-diagnostics.log"
+    )
     status = (checker or {}).get("status") or ("CURRENT" if deployment else "NOT_CONNECTED")
     clients = {platform: _client_artifact(platform) for platform in CLIENT_TYPES}
     return {
@@ -164,7 +167,10 @@ def _update_status_payload() -> dict:
             "deployment_status": (deployment or {}).get("status"),
             "deployment_failure_phase": (deployment or {}).get("failure_phase"),
             "deployment_detail": (deployment or {}).get("detail"),
+            "deployment_attempted_sha": (deployment or {}).get("attempted_sha"),
+            "deployment_rollback_sha": (deployment or {}).get("rollback_sha"),
             "prebuild_log_tail": prebuild_log_tail,
+            "deploy_failure_log_tail": deploy_failure_log_tail,
         },
         "safety": {
             "approval_ref": "deploy-approved",

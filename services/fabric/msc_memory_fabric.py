@@ -239,6 +239,143 @@ class MemoryFabricStore:
             row = con.execute("SELECT * FROM memories WHERE memory_id=?", (str(memory_id),)).fetchone()
         return self._record(row) if row else None
 
+    def upsert_provenance(
+        self,
+        *,
+        source_ref: str,
+        subject: str,
+        content: str,
+        tags: Iterable[str] = (),
+        person_ref: str | None = None,
+        importance: float = 0.72,
+        confidence: float = 1.0,
+    ) -> dict[str, Any]:
+        """Persist factual ingest provenance without promoting semantic claims."""
+        source_ref = str(source_ref or "").strip()[:300]
+        if not source_ref:
+            raise ValueError("source_ref is required")
+        subject = str(subject or "").strip()[:280]
+        content = str(content or "").strip()
+        if not subject or not content:
+            raise ValueError("subject and content are required")
+        if len(content) > 30000:
+            raise ValueError("content exceeds 30000 characters")
+        clean_tags = _clean_tags(tags)
+        importance = _clamp(importance)
+        confidence = _clamp(confidence)
+        now = _now()
+
+        with self._lock, self._connect() as con:
+            row = con.execute(
+                """
+                SELECT * FROM memories
+                WHERE kind='provenance'
+                  AND source_kind='ingest_artifact'
+                  AND source_ref=?
+                  AND status='active'
+                ORDER BY created_at ASC
+                LIMIT 1
+                """,
+                (source_ref,),
+            ).fetchone()
+            if row is not None:
+                memory_id = str(row["memory_id"])
+                salience = max(
+                    float(row["salience"]),
+                    _clamp(max(0.25, (importance + confidence) / 2.0)),
+                )
+                con.execute(
+                    """
+                    UPDATE memories SET
+                        subject=?,content=?,tags_json=?,importance=?,confidence=?,
+                        salience=?,person_ref=?,updated_at=?
+                    WHERE memory_id=?
+                    """,
+                    (
+                        subject,
+                        content,
+                        json.dumps(clean_tags),
+                        importance,
+                        confidence,
+                        salience,
+                        str(person_ref)[:200] if person_ref else None,
+                        now,
+                        memory_id,
+                    ),
+                )
+                con.execute(
+                    "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                    (
+                        str(uuid.uuid4()),
+                        "PROVENANCE_UPDATE",
+                        memory_id,
+                        json.dumps(
+                            {
+                                "source_kind": "ingest_artifact",
+                                "source_ref": source_ref,
+                            },
+                            sort_keys=True,
+                        ),
+                        now,
+                    ),
+                )
+                result = self.get(memory_id)
+                deduplicated = True
+            else:
+                memory_id = str(uuid.uuid4())
+                salience = _clamp(max(0.25, (importance + confidence) / 2.0))
+                con.execute(
+                    """INSERT INTO memories(
+                           memory_id,kind,subject,content,tags_json,importance,confidence,salience,status,
+                           source_kind,source_ref,person_ref,session_ref,created_at,updated_at,last_accessed_at,access_count
+                       ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0)""",
+                    (
+                        memory_id,
+                        "provenance",
+                        subject,
+                        content,
+                        json.dumps(clean_tags),
+                        importance,
+                        confidence,
+                        salience,
+                        "active",
+                        "ingest_artifact",
+                        source_ref,
+                        str(person_ref)[:200] if person_ref else None,
+                        None,
+                        now,
+                        now,
+                        None,
+                    ),
+                )
+                con.execute(
+                    "INSERT INTO memory_events VALUES(?,?,?,?,?)",
+                    (
+                        str(uuid.uuid4()),
+                        "PROVENANCE_ENCODE",
+                        memory_id,
+                        json.dumps(
+                            {
+                                "source_kind": "ingest_artifact",
+                                "source_ref": source_ref,
+                            },
+                            sort_keys=True,
+                        ),
+                        now,
+                    ),
+                )
+                result = self.get(memory_id)
+                deduplicated = False
+
+        self._pulse(
+            "provenance",
+            "retrieval",
+            max(0.35, confidence * 0.7),
+            "ingest-evidence",
+            {"memory_id": memory_id, "artifact_id": source_ref},
+        )
+        return {"ok": True, "deduplicated": deduplicated, "memory": result}
+
     def recall(
         self,
         *,

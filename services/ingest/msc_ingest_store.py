@@ -316,7 +316,25 @@ class IngestStore:
             metadata = {}
         if not isinstance(metadata, dict):
             metadata = {}
-        people = self.artifact_people(artifact_id)
+        people = [
+            {
+                "person_ref": str(item.get("person_ref") or "").strip(),
+                "relationship_role": str(
+                    item.get("relationship_role") or ""
+                ).strip(),
+                "confidence": float(item.get("confidence") or 0.0),
+                "source": str(item.get("source") or "").strip(),
+            }
+            for item in self.artifact_people(artifact_id)
+        ]
+        people.sort(
+            key=lambda item: (
+                item["person_ref"],
+                item["relationship_role"],
+                item["source"],
+                item["confidence"],
+            )
+        )
         return self._delta_hash(
             {
                 "sha256": row["sha256"],

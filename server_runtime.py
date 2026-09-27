@@ -134,6 +134,7 @@ RELATIONAL_EOD = RelationalEODCoordinator(
     runtime=RELATIONAL_RUNTIME,
     growth=RELATIONAL_GROWTH,
     calibration=RELATIONAL_CALIBRATION,
+    overlay=RELATIONAL_OVERLAY,
 )
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 

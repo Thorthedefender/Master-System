@@ -2480,6 +2480,285 @@ class H(cognitive.H):
             return True
         return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
 
+    def _relational_mutation_allowed(self) -> bool:
+        if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
+            return True
+        return self.headers.get("X-MSC-Device-Role", "").strip() == "owner_admin"
+
+    def _relational_denied(self) -> None:
+        self.json(403, {"ok": False, "error": "owner_admin_device_required_for_relational_mutation"})
+
+    def _relational_post(self, route: str) -> None:
+        if not self._relational_mutation_allowed():
+            return self._relational_denied()
+        try:
+            body = self._body_json()
+            actor = self._actor_person_id() or body.get("actor") or "owner-admin"
+
+            if route == "/api/relational/relations":
+                person_a = str(body.get("person_a_id") or "").strip()
+                person_b = str(body.get("person_b_id") or "").strip()
+                self._require_identity_person(person_a)
+                self._require_identity_person(person_b)
+                item = RELATIONAL_STORE.create_relation(
+                    person_a_id=person_a,
+                    person_b_id=person_b,
+                    label=body.get("label") or "",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "relation": item})
+
+            if route == "/api/relational/events":
+                item = RELATIONAL_STORE.record_event(
+                    relation_id=body.get("relation_id"),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    source_revision_id=body.get("source_revision_id") or "manual-v1",
+                    evidence_unit_id=body.get("evidence_unit_id") or ("evidence:" + __import__("uuid").uuid4().hex),
+                    event_time=body.get("event_time"),
+                    available_to_engine_at=body.get("available_to_engine_at") or body.get("event_time"),
+                    source_tier=body.get("source_tier") or "tier1",
+                    modality=body.get("modality") or "manual",
+                    summary=body.get("summary") or "",
+                    event_origin=body.get("event_origin") or "native",
+                    episode_id=body.get("episode_id"),
+                    channel=body.get("channel"),
+                    actor_person_id=body.get("actor_person_id"),
+                    target_person_id=body.get("target_person_id"),
+                    concurrent_group=body.get("concurrent_group"),
+                    causal_parent_ids=body.get("causal_parent_ids") if isinstance(body.get("causal_parent_ids"), list) else [],
+                    coverage=body.get("coverage") if isinstance(body.get("coverage"), dict) else {},
+                    source_cursor=body.get("source_cursor") if isinstance(body.get("source_cursor"), dict) else {},
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    supersedes_event_id=body.get("supersedes_event_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "event": item})
+
+            if route == "/api/relational/transactions":
+                item = RELATIONAL_STORE.start_transaction(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    runtime_snapshot_id=body.get("runtime_snapshot_id") or ("runtime:" + __import__("uuid").uuid4().hex),
+                    idempotency_key=body.get("idempotency_key"),
+                    mode=body.get("mode") or "live",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    pre_snapshot_id=body.get("pre_snapshot_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "transaction": item})
+
+            tx_prefix = "/api/relational/transactions/"
+            if route.startswith(tx_prefix):
+                tail = route[len(tx_prefix):]
+                tx_id, sep, action = tail.partition("/")
+                state_map = {"validate": "validated", "commit": "committed", "abort": "aborted"}
+                if not sep or not tx_id or action not in state_map:
+                    return self.json(404, {"ok": False, "error": "relational_route_not_found"})
+                item = RELATIONAL_STORE.set_transaction_state(
+                    tx_id,
+                    state_map[action],
+                    post_snapshot_id=body.get("post_snapshot_id"),
+                    abort_reason=body.get("abort_reason") or "",
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "transaction": item})
+
+            if route == "/api/relational/decisions":
+                item = RELATIONAL_STORE.record_decision(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    engine=body.get("engine"),
+                    decision_kind=body.get("decision_kind"),
+                    decision=body.get("decision"),
+                    confidence=float(body.get("confidence", 0.5)),
+                    source_tier=body.get("source_tier") or "tier3",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    accepted=bool(body.get("accepted", True)),
+                    supersedes_decision_id=body.get("supersedes_decision_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "decision": item})
+
+            if route == "/api/relational/actions":
+                item = RELATIONAL_STORE.record_action_observation(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    domain=body.get("domain") or "general",
+                    observed_or_received=body.get("observed_or_received") or "observed",
+                    confidence=float(body.get("confidence", 0.5)),
+                    decision_id=body.get("decision_id"),
+                    actor_person_id=body.get("actor_person_id"),
+                    target_person_id=body.get("target_person_id"),
+                    response_occurred=body.get("response_occurred"),
+                    response_mode=body.get("response_mode"),
+                    semantic_valence=body.get("semantic_valence"),
+                    comfort_state=body.get("comfort_state"),
+                    directedness=body.get("directedness"),
+                    reciprocity_level=body.get("reciprocity_level"),
+                    initiator=body.get("initiator"),
+                    sustain=body.get("sustain"),
+                    reinitiation=body.get("reinitiation"),
+                    escalation=body.get("escalation"),
+                    target_class=body.get("target_class"),
+                    constraint_state=body.get("constraint_state"),
+                    gate_effect=body.get("gate_effect"),
+                    content_intensity=body.get("content_intensity"),
+                    dyadic_intensity=body.get("dyadic_intensity"),
+                    trigger_dependency=body.get("trigger_dependency"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "action": item})
+
+            if route == "/api/relational/gates":
+                item = RELATIONAL_STORE.set_gate(
+                    relation_id=body.get("relation_id"),
+                    gate_key=body.get("gate_key"),
+                    direction=body.get("direction") or "mutual",
+                    gate_type=body.get("gate_type") or "unknown",
+                    state=body.get("state") or "unknown",
+                    consent_required=bool(body.get("consent_required", False)),
+                    source_event_id=body.get("source_event_id"),
+                    source_decision_id=body.get("source_decision_id"),
+                    confidence=float(body.get("confidence", 1.0)),
+                    note=body.get("note") or "",
+                    authority="boundary_consent",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "gate": item})
+
+            if route == "/api/relational/snapshots":
+                coords = body.get("coordinates") if isinstance(body.get("coordinates"), list) else []
+                item = RELATIONAL_STORE.create_snapshot(
+                    relation_id=body.get("relation_id"),
+                    snapshot_kind=body.get("snapshot_kind") or "live",
+                    as_of_time=body.get("as_of_time"),
+                    coordinates=coords,
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    parent_snapshot_id=body.get("parent_snapshot_id"),
+                    event_id=body.get("event_id"),
+                    immutable=bool(body.get("immutable", False)),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "snapshot": item})
+
+            if route == "/api/relational/calibrations":
+                item = RELATIONAL_STORE.record_calibration(
+                    relation_id=body.get("relation_id"),
+                    event_id=body.get("event_id"),
+                    pre_snapshot_id=body.get("pre_snapshot_id"),
+                    post_snapshot_id=body.get("post_snapshot_id"),
+                    node_key=body.get("node_key"),
+                    coordinate_key=body.get("coordinate_key"),
+                    before=body.get("before"),
+                    delta=body.get("delta"),
+                    after=body.get("after"),
+                    confidence=float(body.get("confidence", 0.5)),
+                    rationale=body.get("rationale") or "",
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    hard_evidence=bool(body.get("hard_evidence", False)),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "calibration": item})
+
+            if route == "/api/relational/context":
+                item = RELATIONAL_STORE.add_context(
+                    relation_id=body.get("relation_id"),
+                    context_key=body.get("context_key"),
+                    value=body.get("value"),
+                    source_tier=body.get("source_tier") or "tier2",
+                    confidence=float(body.get("confidence", 0.5)),
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    status=body.get("status") or "active",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "context": item})
+
+            if route == "/api/relational/telemetry":
+                person_id = str(body.get("person_id") or "").strip()
+                self._require_identity_person(person_id)
+                item = RELATIONAL_STORE.record_actor_telemetry(
+                    relation_id=body.get("relation_id"),
+                    person_id=person_id,
+                    metric_key=body.get("metric_key"),
+                    value=body.get("value"),
+                    source_tier=body.get("source_tier") or "tier2",
+                    confidence=float(body.get("confidence", 1.0)),
+                    source_kind=body.get("source_kind") or "self_report",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    observed_at=body.get("observed_at"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "telemetry": item})
+
+            if route == "/api/relational/forecasts":
+                item = RELATIONAL_STORE.create_forecast(
+                    relation_id=body.get("relation_id"),
+                    evidence_cutoff=body.get("evidence_cutoff"),
+                    claims=body.get("claims"),
+                    falsification=body.get("falsification"),
+                    basis_event_ids=body.get("basis_event_ids") if isinstance(body.get("basis_event_ids"), list) else [],
+                    confidence=float(body.get("confidence", 0.5)),
+                    model_epoch=body.get("model_epoch") or "epoch-1",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "forecast": item})
+
+            forecast_prefix = "/api/relational/forecasts/"
+            if route.startswith(forecast_prefix) and route.endswith("/resolve"):
+                forecast_id = route[len(forecast_prefix):-len("/resolve")].strip("/")
+                item = RELATIONAL_STORE.resolve_forecast(
+                    forecast_id,
+                    outcome=body.get("outcome"),
+                    error_score=float(body.get("error_score", 0.0)),
+                    actor=actor,
+                )
+                return self.json(200, {"ok": True, "forecast": item})
+
+            if route == "/api/relational/exposures":
+                item = RELATIONAL_STORE.record_exposure(
+                    relation_id=body.get("relation_id"),
+                    output_kind=body.get("output_kind"),
+                    output_ref=body.get("output_ref"),
+                    state=body.get("state") or "generated",
+                    generated_at=body.get("generated_at"),
+                    displayed_at=body.get("displayed_at"),
+                    acknowledged_at=body.get("acknowledged_at"),
+                    behaviorally_linked_at=body.get("behaviorally_linked_at"),
+                    metadata=body.get("metadata") if isinstance(body.get("metadata"), dict) else {},
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "exposure": item})
+
+            if route == "/api/relational/eod":
+                item = RELATIONAL_STORE.close_eod(
+                    relation_id=body.get("relation_id"),
+                    close_date=body.get("close_date"),
+                    snapshot_id=body.get("snapshot_id"),
+                    source_horizon=body.get("source_horizon"),
+                    summary=body.get("summary") or "",
+                    architecture_version=body.get("architecture_version") or "MSC-RC7-GENERIC-1.0",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "close": item})
+
+            return self.json(404, {"ok": False, "error": "relational_route_not_found"})
+        except KeyError as exc:
+            return self.json(404, {"ok": False, "error": "relational_identity_or_entity_not_found", "detail": str(exc)})
+        except (TypeError, ValueError) as exc:
+            return self.json(400, {"ok": False, "error": "invalid_relational_request", "detail": str(exc)})
+        except Exception as exc:
+            return self.json(500, {"ok": False, "error": "relational_runtime_error", "detail": str(exc)})
+
     def _calendar_mutation_allowed(self) -> bool:
         if not _bool_env("MSC_REQUIRE_CONNECTOR_ADMIN_ROLE", False):
             return True

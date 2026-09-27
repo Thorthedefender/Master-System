@@ -1159,7 +1159,8 @@ class H(cognitive.H):
         if self.command != "POST" or not (200 <= int(status) < 300):
             return
         route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-        if route != "/api/ingest/upload" or "json" not in str(content_type or "application/json").lower():
+        completed_job_route = route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route)
+        if not completed_job_route or "json" not in str(content_type or "application/json").lower():
             return
         try:
             payload = json.loads(raw.decode("utf-8"))

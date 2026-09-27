@@ -2667,6 +2667,49 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/measurement-cutovers":
+                item = RELATIONAL_STORE.register_measurement_cutover(
+                    relation_id=body.get("relation_id"),
+                    from_architecture=body.get("from_architecture"),
+                    to_architecture=body.get("to_architecture"),
+                    effective_at=body.get("effective_at"),
+                    source_horizon=body.get("source_horizon") or body.get("effective_at"),
+                    reason=body.get("reason") or "",
+                    source_kind=body.get("source_kind") or "manual",
+                    source_ref=body.get("source_ref") or ("manual:" + __import__("uuid").uuid4().hex),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "cutover": item})
+
+            if route == "/api/relational/formal-states":
+                item = RELATIONAL_STORE.set_formal_state(
+                    relation_id=body.get("relation_id"),
+                    domain=body.get("domain"),
+                    state_kind=body.get("state_kind"),
+                    subject_scope=body.get("subject_scope") or "mutual",
+                    state_value=body.get("state_value"),
+                    evidence_status=body.get("evidence_status") or "UNKNOWN",
+                    confidence=float(body.get("confidence", 1.0)),
+                    source_event_id=body.get("source_event_id"),
+                    source_decision_id=body.get("source_decision_id"),
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "formal_state": item})
+
+            if route == "/api/relational/process-states":
+                item = RELATIONAL_STORE.set_process_state(
+                    relation_id=body.get("relation_id"),
+                    state_key=body.get("state_key"),
+                    state_value=body.get("state_value"),
+                    observability=body.get("observability") or "observed",
+                    confidence=float(body.get("confidence", 0.5)),
+                    source_event_id=body.get("source_event_id"),
+                    source_decision_id=body.get("source_decision_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(201, {"ok": True, "process_state": item})
+
             if route == "/api/relational/relations":
                 person_a = str(body.get("person_a_id") or "").strip()
                 person_b = str(body.get("person_b_id") or "").strip()

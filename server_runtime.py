@@ -1138,6 +1138,114 @@ def connector_admin_request(method: str, path: str, body: dict | None = None) ->
         return 502, {"ok": False, "error": "connector_admin_unavailable", "detail": str(exc)}
 
 
+_NATIVE_DOMAIN_CANDIDATE_STORES = {
+    "financial": FINANCIAL_STORE,
+    "medical": MEDICAL_STORE,
+    "calendar": CALENDAR_STORE,
+    "relational": RELATIONAL_STORE,
+}
+
+
+def _project_native_domain_candidate(
+    job: dict,
+    artifact: dict,
+    *,
+    canonical_primary_person_id: str | None,
+    canonical_person_ids: list[str],
+    identity_mentions: list[dict],
+    content_analysis: dict,
+    projection_fingerprint: str,
+) -> dict | None:
+    """Project classified artifacts into native node candidate queues only."""
+    domain = str(artifact.get("domain") or "").strip().lower()
+    store = _NATIVE_DOMAIN_CANDIDATE_STORES.get(domain)
+    if store is None:
+        return None
+
+    artifact_id = str(artifact.get("id") or "").strip()
+    ingest_status = str(artifact.get("status") or "").upper()
+    destination = domain + "_candidate"
+    if ingest_status in {"REJECTED", "SUPERSEDED"}:
+        candidate = store.set_ingest_candidate_status(
+            artifact_id,
+            "rejected" if ingest_status == "REJECTED" else "outdated",
+            reviewer="ingest",
+            note=(
+                "source artifact rejected"
+                if ingest_status == "REJECTED"
+                else "source artifact superseded"
+            ),
+        )
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            destination,
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
+            detail={
+                "candidate_id": (
+                    candidate.get("candidate_id")
+                    if isinstance(candidate, dict)
+                    else None
+                ),
+                "authoritative_domain_write_performed": False,
+            },
+        )
+        return candidate
+
+    payload = {
+        "schema": "MSC-NATIVE-INGEST-DOMAIN-CANDIDATE-1.0",
+        "domain": domain,
+        "artifact_type": artifact.get("artifact_type"),
+        "media_type": artifact.get("media_type"),
+        "disposition": artifact.get("disposition"),
+        "proposed_route": artifact.get("proposed_route"),
+        "effective_route": artifact.get("effective_route"),
+        "canonical_person_ids": canonical_person_ids,
+        "identity_mentions": identity_mentions,
+        "content_analysis": {
+            "status": content_analysis.get("status"),
+            "format": content_analysis.get("format"),
+            "parser": content_analysis.get("parser"),
+            "structure": content_analysis.get("structure") or {},
+            "symbols": content_analysis.get("symbols") or {},
+            "system_signals": content_analysis.get("system_signals") or [],
+            "document_candidate_available": bool(
+                isinstance(content_analysis.get("document_candidate"), dict)
+                and str(
+                    (content_analysis.get("document_candidate") or {}).get("text")
+                    or ""
+                ).strip()
+            ),
+        },
+        "owner_review_required": True,
+        "authoritative_domain_write_performed": False,
+    }
+    candidate = store.register_ingest_candidate(
+        artifact_id=artifact_id,
+        job_id=str(job.get("id") or artifact.get("job_id") or "") or None,
+        source_name=job.get("source_name"),
+        source_project=job.get("source_project"),
+        relative_path=str(artifact.get("relative_path") or artifact_id),
+        artifact_sha256=str(artifact.get("sha256") or ""),
+        person_id=canonical_primary_person_id,
+        confidence=float(artifact.get("confidence") or 0.5),
+        payload=payload,
+    )
+    INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        destination,
+        "candidate_ready_for_owner_review",
+        fingerprint=projection_fingerprint or (destination + ":" + artifact_id),
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "person_id": canonical_primary_person_id,
+            "owner_review_required": True,
+            "authoritative_domain_write_performed": False,
+        },
+    )
+    return candidate
+
+
 def _learning_register_job(job: dict) -> int:
     """Project ingest provenance into native MSC stores.
 
@@ -1154,6 +1262,7 @@ def _learning_register_job(job: dict) -> int:
     resolved_identity_ids: set[str] = set()
     memory_provenance_stored = 0
     system_candidates_registered = 0
+    native_domain_candidates_registered = 0
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
@@ -1347,6 +1456,40 @@ def _learning_register_job(job: dict) -> int:
             if isinstance(metadata.get("content_analysis"), dict)
             else {}
         )
+        try:
+            domain_candidate = _project_native_domain_candidate(
+                job,
+                artifact,
+                canonical_primary_person_id=canonical_primary_person_id,
+                canonical_person_ids=canonical_person_ids,
+                identity_mentions=identity_mentions,
+                content_analysis=content_analysis,
+                projection_fingerprint=projection_fingerprint,
+            )
+            if isinstance(domain_candidate, dict):
+                native_domain_candidates_registered += 1
+        except Exception as exc:
+            domain = str(artifact.get("domain") or "").strip().lower()
+            if domain in _NATIVE_DOMAIN_CANDIDATE_STORES:
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    domain + "_candidate",
+                    "failed",
+                    fingerprint=(
+                        projection_fingerprint
+                        or (domain + "_candidate:" + artifact_id)
+                    ),
+                    detail={
+                        "error": str(exc),
+                        "authoritative_domain_write_performed": False,
+                    },
+                )
+                print(
+                    f"[{domain}-node] ingest candidate projection failed "
+                    f"artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
         try:
             provenance_content = json.dumps(
                 {
@@ -1674,6 +1817,7 @@ def _learning_register_job(job: dict) -> int:
             "unresolved_identity_mentions": unresolved_identity_mentions,
             "resolved_identity_people": len(resolved_identity_ids),
             "system_candidates": system_candidates_registered,
+            "native_domain_candidates": native_domain_candidates_registered,
         }
         strength = min(1.0, 0.45 + min(artifact_count, 100) / 200.0)
         try:

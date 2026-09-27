@@ -1159,6 +1159,7 @@ class Handler(runtime.Handler):
         filename = query.get("filename", [""])[0]
         relative_path = query.get("relative_path", [""])[0]
         batch_id = query.get("batch_id", [""])[0]
+        source_project = query.get("source_project", [""])[0]
         try:
             content_length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -1173,6 +1174,7 @@ class Handler(runtime.Handler):
                 filename=filename,
                 relative_path=relative_path,
                 batch_id=batch_id,
+                source_project=source_project,
             )
         except UploadTooLarge as exc:
             self._send(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"ok": False, "error": "upload_too_large", "detail": str(exc)})
@@ -1303,6 +1305,7 @@ class Handler(runtime.Handler):
                     root_name=str(body.get("root_name") or "folder"),
                     expected_files=int(body.get("expected_files") or 0),
                     expected_bytes=int(body.get("expected_bytes") or 0),
+                    source_project=str(body.get("source_project") or "").strip() or None,
                 )
                 self._send(HTTPStatus.CREATED, result)
             except UploadTooLarge as exc:

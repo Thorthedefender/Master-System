@@ -4,6 +4,7 @@ import json
 import os
 import re
 import shutil
+import time
 import uuid
 import zipfile
 from pathlib import Path
@@ -52,10 +53,65 @@ def _folder_batch_root(runtime: Any, batch_id: str) -> Path:
 
 
 def _write_batch_meta(root: Path, data: dict[str, Any]) -> None:
+    data["updated_at_epoch"] = time.time()
     target = root / _BATCH_META
     temp = root / (_BATCH_META + ".tmp")
     temp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
     os.replace(temp, target)
+
+
+def cleanup_stale_folder_batches(
+    runtime: Any,
+    *,
+    now_epoch: float | None = None,
+    ttl_seconds: int | None = None,
+) -> dict[str, Any]:
+    """Remove abandoned folder-upload batches after a bounded retry window."""
+    batches_root = runtime.DATA_DIR / "incoming-folder-batches"
+    batches_root.mkdir(parents=True, exist_ok=True)
+    now_value = float(time.time() if now_epoch is None else now_epoch)
+    ttl = int(
+        ttl_seconds
+        if ttl_seconds is not None
+        else os.getenv("MSC_INGEST_FOLDER_BATCH_TTL_SECONDS", "86400")
+    )
+    ttl = max(3600, ttl)
+
+    removed: list[str] = []
+    kept: list[str] = []
+    for root in sorted(batches_root.iterdir(), key=lambda path: path.name):
+        if not root.is_dir() or not _BATCH_ID_RE.fullmatch(root.name):
+            continue
+        metadata: dict[str, Any] = {}
+        try:
+            raw = json.loads((root / _BATCH_META).read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                metadata = raw
+        except (OSError, json.JSONDecodeError, UnicodeError):
+            metadata = {}
+        try:
+            fallback_mtime = float(root.stat().st_mtime)
+        except OSError:
+            continue
+        updated = metadata.get("updated_at_epoch")
+        created = metadata.get("created_at_epoch")
+        try:
+            last_activity = float(updated if updated is not None else created)
+        except (TypeError, ValueError):
+            last_activity = fallback_mtime
+        if now_value - last_activity > ttl:
+            shutil.rmtree(root, ignore_errors=True)
+            removed.append(root.name)
+        else:
+            kept.append(root.name)
+
+    return {
+        "ok": True,
+        "removed": removed,
+        "removed_count": len(removed),
+        "kept_count": len(kept),
+        "ttl_seconds": ttl,
+    }
 
 
 def _read_batch_meta(runtime: Any, batch_id: str) -> tuple[Path, dict[str, Any]]:
@@ -96,6 +152,7 @@ def start_folder_batch(
             f"folder bytes exceed unpacked limit: {expected_bytes} > {max_unpacked}"
         )
 
+    cleanup_stale_folder_batches(runtime)
     batch_id = "fld_" + uuid.uuid4().hex
     root = _folder_batch_root(runtime, batch_id)
     (root / "files").mkdir(parents=True, exist_ok=False)
@@ -107,6 +164,7 @@ def start_folder_batch(
         "expected_files": expected_files,
         "expected_bytes": expected_bytes,
         "state": "RECEIVING",
+        "created_at_epoch": time.time(),
     }
     _write_batch_meta(root, metadata)
     return {
@@ -188,6 +246,7 @@ def _receive_folder_batch_file(
         content_length=content_length,
         max_bytes=max_bytes,
     )
+    _write_batch_meta(root, metadata)
     return {
         "ok": True,
         "batch_id": batch_id,

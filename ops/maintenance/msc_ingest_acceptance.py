@@ -131,6 +131,127 @@ def _memory_state(
     }
 
 
+def _memory_extracted_state(
+    memory_db: Path,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not memory_db.is_file():
+        return None
+    matched: dict[str, str] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
+    with sqlite3.connect(memory_db) as con:
+        con.row_factory = sqlite3.Row
+        try:
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = con.execute(
+                    f"""
+                    SELECT source_ref,status
+                    FROM memories
+                    WHERE source_kind='ingest_artifact_content'
+                      AND source_ref IN ({placeholders})
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    matched[str(row["source_ref"] or "")] = str(
+                        row["status"] or ""
+                    )
+        except sqlite3.Error:
+            return None
+    active = {
+        source_ref
+        for source_ref, status in matched.items()
+        if status == "active"
+    }
+    return {
+        "total": len(matched),
+        "active": len(active),
+        "active_ids": active,
+        "statuses": matched,
+    }
+
+
+def _world_source_state(
+    world_db: Path,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not world_db.is_file():
+        return None
+    matched: set[str] = set()
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
+    with sqlite3.connect(world_db) as con:
+        con.row_factory = sqlite3.Row
+        try:
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = con.execute(
+                    f"""
+                    SELECT source_ref
+                    FROM world_entities
+                    WHERE kind='source_artifact'
+                      AND source_kind='ingest_artifact'
+                      AND source_ref IN ({placeholders})
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                matched.update(str(row["source_ref"] or "") for row in rows)
+        except sqlite3.Error:
+            return None
+    return {
+        "total": len(matched),
+        "artifact_ids": matched,
+    }
+
+
+def _identity_mention_state(
+    identity_db: Path,
+    artifact_ids: set[str],
+) -> dict[str, Any] | None:
+    if not identity_db.is_file():
+        return None
+    counts: dict[str, int] = {}
+    sorted_ids = sorted(artifact_ids)
+    chunk_size = 400
+    with sqlite3.connect(identity_db) as con:
+        con.row_factory = sqlite3.Row
+        try:
+            for start in range(0, len(sorted_ids), chunk_size):
+                chunk = sorted_ids[start:start + chunk_size]
+                if not chunk:
+                    continue
+                placeholders = ",".join("?" for _ in chunk)
+                rows = con.execute(
+                    f"""
+                    SELECT source_ref,COUNT(*) AS mention_count
+                    FROM person_mentions
+                    WHERE source_kind='ingest_artifact'
+                      AND source_ref IN ({placeholders})
+                    GROUP BY source_ref
+                    """,
+                    tuple(chunk),
+                ).fetchall()
+                for row in rows:
+                    counts[str(row["source_ref"] or "")] = int(
+                        row["mention_count"] or 0
+                    )
+        except sqlite3.Error:
+            return None
+    return {
+        "total": sum(counts.values()),
+        "artifact_ids": set(counts),
+        "counts_by_artifact": counts,
+    }
+
+
 def _projection_state(
     projection_db: Path,
     artifact_ids: set[str],
@@ -384,6 +505,8 @@ def inspect_latest_project(
     ingest_db = data_root / "ingest" / "data" / "ingest.sqlite3"
     learning_db = data_root / "master" / "learning-fabric.sqlite3"
     memory_db = data_root / "master" / "memory-fabric.sqlite3"
+    world_db = data_root / "master" / "world-model.sqlite3"
+    identity_db = data_root / "master" / "human-identity.sqlite3"
     master_root = data_root / "master"
     projection_db = master_root / "ingest-projections.sqlite3"
     sandbox_db = data_root / "receipt-sandbox" / "receipts.sqlite3"
@@ -426,10 +549,37 @@ def inspect_latest_project(
         job_id = str(job["id"])
 
         artifact_rows = con.execute(
-            "SELECT id,status,disposition FROM artifacts WHERE job_id=?",
+            "SELECT id,status,disposition,metadata_json FROM artifacts WHERE job_id=?",
             (job_id,),
         ).fetchall()
         artifact_ids = {str(item["id"]) for item in artifact_rows}
+        expected_content_ids: set[str] = set()
+        expected_people_ids: set[str] = set()
+        for item in artifact_rows:
+            metadata = _load_json(item["metadata_json"])
+            analysis = (
+                metadata.get("content_analysis")
+                if isinstance(metadata.get("content_analysis"), dict)
+                else {}
+            )
+            document = (
+                analysis.get("document_candidate")
+                if isinstance(analysis.get("document_candidate"), dict)
+                else {}
+            )
+            if str(document.get("text") or "").strip():
+                expected_content_ids.add(str(item["id"]))
+            candidates = (
+                analysis.get("person_candidates")
+                if isinstance(analysis.get("person_candidates"), list)
+                else []
+            )
+            if any(
+                isinstance(candidate, dict)
+                and str(candidate.get("raw_text") or "").strip()
+                for candidate in candidates
+            ):
+                expected_people_ids.add(str(item["id"]))
         artifact_count = len(artifact_rows)
         approved_ids = {
             str(item["id"])
@@ -466,6 +616,9 @@ def inspect_latest_project(
 
     learning = _learning_source_state(learning_db, job_id, artifact_ids)
     memory = _memory_state(memory_db, artifact_ids)
+    memory_extracted = _memory_extracted_state(memory_db, expected_content_ids)
+    world = _world_source_state(world_db, artifact_ids)
+    identity_mentions = _identity_mention_state(identity_db, expected_people_ids)
     native = _projection_state(projection_db, artifact_ids)
     native_review = _native_candidate_review_state(
         master_root,
@@ -593,6 +746,63 @@ def inspect_latest_project(
                 f"{len(missing_memory)} artifact(s) are missing active provenance Memory"
             )
 
+    memory_extracted_total = None
+    memory_extracted_active = None
+    if expected_content_ids:
+        if memory_extracted is None:
+            failures.append(
+                "Memory Fabric extracted-content inventory is missing or unreadable"
+            )
+        else:
+            memory_extracted_total = int(memory_extracted["total"])
+            memory_extracted_active = int(memory_extracted["active"])
+            missing_extracted = sorted(
+                expected_content_ids - memory_extracted["active_ids"]
+            )
+            if missing_extracted:
+                failures.append(
+                    f"{len(missing_extracted)} artifact(s) have extracted source text "
+                    "but no active extracted-content Memory"
+                )
+    else:
+        memory_extracted_total = 0
+        memory_extracted_active = 0
+
+    world_total = None
+    if world is None:
+        failures.append("World Model database is missing or unreadable")
+    else:
+        world_total = int(world["total"])
+        missing_world = sorted(artifact_ids - world["artifact_ids"])
+        if missing_world:
+            failures.append(
+                f"{len(missing_world)} artifact(s) are missing World source observations"
+            )
+
+    identity_mention_total = None
+    identity_artifacts_with_mentions = None
+    if expected_people_ids:
+        if identity_mentions is None:
+            failures.append(
+                "Human Identity mention inventory is missing or unreadable"
+            )
+        else:
+            identity_mention_total = int(identity_mentions["total"])
+            identity_artifacts_with_mentions = len(
+                identity_mentions["artifact_ids"]
+            )
+            missing_people = sorted(
+                expected_people_ids - identity_mentions["artifact_ids"]
+            )
+            if missing_people:
+                failures.append(
+                    f"{len(missing_people)} artifact(s) contain extracted person "
+                    "candidates but no Human Identity mention evidence"
+                )
+    else:
+        identity_mention_total = 0
+        identity_artifacts_with_mentions = 0
+
     if external["failed"]:
         failures.append(
             f"{external['failed']} configured external handoff attempt(s) failed validation or delivery"
@@ -667,6 +877,13 @@ def inspect_latest_project(
             "learning_active_sources": learning_active,
             "memory_provenance": memory_total,
             "memory_active_provenance": memory_active,
+            "artifacts_with_extracted_text": len(expected_content_ids),
+            "memory_extracted_content": memory_extracted_total,
+            "memory_active_extracted_content": memory_extracted_active,
+            "world_source_artifacts": world_total,
+            "artifacts_with_person_candidates": len(expected_people_ids),
+            "identity_mentions": identity_mention_total,
+            "identity_artifacts_with_mentions": identity_artifacts_with_mentions,
             "external_attempts": int(external["attempts"]),
             "external_delivered": len(delivered_ids),
             "external_unconfigured": int(external["unconfigured"]),
@@ -690,13 +907,18 @@ def inspect_latest_project(
                 "Every artifact in the latest project job is either explicitly "
                 "approved or safely AUTO_STAGE, has completed its ingest workflow, "
                 "and has actual native Evidence, registered Learning provenance, "
-                "and active provenance Memory."
+                "active provenance Memory, a World source observation, extracted "
+                "source Memory wherever text was extracted, and Human Identity "
+                "mention evidence wherever person candidates were extracted."
             )
             if allow_auto_stage
             else (
                 "Every artifact in the latest clean project job is approved, has "
                 "completed its ingest workflow, and has actual native Evidence, "
-                "registered Learning provenance, and active provenance Memory."
+                "registered Learning provenance, active provenance Memory, a "
+                "World source observation, extracted source Memory wherever text "
+                "was extracted, and Human Identity mention evidence wherever "
+                "person candidates were extracted."
             )
         )
         + (

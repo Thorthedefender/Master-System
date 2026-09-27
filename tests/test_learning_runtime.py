@@ -1161,6 +1161,72 @@ class LearningRuntimeApiTests(unittest.TestCase):
             "art-native-runtime",
         )
 
+    def test_system_runtime_running_requires_verified_ingest_adapter(self):
+        candidate = server_runtime.SYSTEM_REGISTRY.register_candidate(
+            source_project="Learning Thor",
+            source_artifact_id="art-runtime-verify",
+            source_sha256="9" * 64,
+            relative_path="engines/runtime/config.json",
+            learning_observation_id="learn-runtime-verify",
+            content_analysis={
+                "status": "parsed",
+                "format": "json",
+                "parser": "json",
+                "system_signals": ["engine", "decoder"],
+                "structure": {
+                    "safe_scalar_values": {
+                        "engine.name": "Verified Decoder",
+                        "engine.endpoint": "http://decoder.internal/ingest",
+                    },
+                },
+                "symbols": {},
+            },
+        )
+        server_runtime.SYSTEM_REGISTRY.apply_learning_review(
+            "learn-runtime-verify",
+            "approved",
+            actor="owner-admin",
+        )
+        server_runtime.SYSTEM_REGISTRY.set_activation(
+            candidate["system_id"],
+            active=True,
+            targets=["ingest"],
+            actor="owner-admin",
+        )
+        adapter_id = server_runtime._system_adapter_id(candidate["system_id"])
+
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            return_value=(200, {"ok": True, "adapters": []}),
+        ):
+            missing = server_runtime._system_registry_runtime_state(limit=20)
+        self.assertEqual(
+            missing["systems"][0]["runtime_status"],
+            "ingest_registration_failed",
+        )
+
+        with patch.object(
+            server_runtime,
+            "_json_get",
+            return_value=(
+                200,
+                {
+                    "ok": True,
+                    "adapters": [{
+                        "adapter_id": adapter_id,
+                        "enabled": True,
+                        "configured": True,
+                        "endpoint": "http://decoder.internal/ingest",
+                        "route_prefixes": [f"system/{adapter_id}"],
+                    }],
+                },
+            ),
+        ):
+            running = server_runtime._system_registry_runtime_state(limit=20)
+        self.assertEqual(running["systems"][0]["runtime_status"], "running")
+        self.assertEqual(running["summary"]["running"], 1)
+
     def test_ingest_raw_names_resolve_to_canonical_identity_ids_without_silent_creation(self):
         server_runtime.IDENTITY_STORE.create_person(
             "Thor Example",

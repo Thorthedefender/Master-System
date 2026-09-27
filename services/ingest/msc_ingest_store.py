@@ -1124,6 +1124,7 @@ class IngestStore:
         metadata: dict[str, Any],
         *,
         note: str = "",
+        queue_projection: bool = True,
     ) -> dict[str, Any]:
         now = utc_now()
         with self.connect() as c:
@@ -1158,10 +1159,11 @@ class IngestStore:
                 reason="artifact metadata changed after completed projection",
                 delta_hash=self.artifact_recycle_signature(artifact_id),
             )
-        self.queue_projection_job(
-            job_id,
-            reason="artifact metadata changed",
-        )
+        if queue_projection:
+            self.queue_projection_job(
+                job_id,
+                reason="artifact metadata changed",
+            )
         return result
 
     def supersede_unresolved_by_sha(

@@ -251,6 +251,42 @@ class IngestDeliveryTests(unittest.TestCase):
                 "growth-v2",
             )
 
+    def test_unconfigured_custom_adapter_error_names_the_adapter(self):
+        with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
+            store, _review, envelope, _staged = self._ready_growth(Path(td))
+            delivery = IngestDelivery(store)
+            growth = next(
+                row for row in delivery.adapter_status()
+                if row["adapter_id"] == "growth-engine"
+            )
+            delivery.upsert_adapter({
+                "adapter_id": "growth-engine",
+                "title": growth["title"],
+                "endpoint": "",
+                "domains": [],
+                "route_prefixes": ["legacy-growth"],
+                "description": growth["description"],
+                "enabled": True,
+            })
+            delivery.upsert_adapter({
+                "adapter_id": "growth-v2",
+                "title": "Growth Engine v2",
+                "endpoint": "",
+                "domains": ["growth"],
+                "route_prefixes": ["growth"],
+                "description": "Replacement lane awaiting endpoint configuration.",
+                "enabled": True,
+            })
+
+            result = delivery.validate(envelope)
+            self.assertFalse(result["ok"])
+            self.assertEqual(
+                result["validation"]["status"],
+                "BLOCKED_NOT_CONFIGURED",
+            )
+            self.assertIn("growth-v2", result["problems"][0])
+            self.assertIn("configured endpoint", result["problems"][0])
+
     def test_more_specific_runtime_route_mapping_overrides_broad_builtin(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-adapter-registry-") as td:
             store, _review, envelope, _staged = self._ready_growth(Path(td))

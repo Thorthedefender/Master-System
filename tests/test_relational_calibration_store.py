@@ -416,6 +416,170 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
         self.assertEqual(first["close_id"], second["close_id"])
         self.assertTrue(self.store.get_snapshot(snap["snapshot_id"])["immutable"])
 
+    def test_r6_separates_behavioral_selection_from_formal_selection_and_enactment(self):
+        r6 = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-20T12:38:00-05:00",
+            measurement_architecture="MSC-MUAC-0.3_R6",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "behavioral_selection",
+                    "value": 4,
+                    "live_value": 4,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                    "source_type": "calibrated",
+                },
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "formal_selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+                {
+                    "node_key": "E",
+                    "coordinate_key": "rel",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+            ],
+        )
+        self.assertEqual(r6["measurement_architecture"], "MSC-MUAC-0.3_R6")
+        coords = {
+            (item["node_key"], item["coordinate_key"]): item
+            for item in r6["coordinates"]
+        }
+        self.assertEqual(coords[("REL", "behavioral_selection")]["value"], 4)
+        self.assertEqual(coords[("REL", "formal_selection")]["value"], 0)
+        self.assertEqual(coords[("E", "rel")]["value"], 0)
+
+        with self.assertRaisesRegex(ValueError, "evidence-hard"):
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-20T12:39:00-05:00",
+                measurement_architecture="MSC-MUAC-0.3_R6",
+                coordinates=[
+                    {
+                        "node_key": "REL",
+                        "coordinate_key": "formal_selection",
+                        "value": 1,
+                        "live_value": 1,
+                        "confidence": 0.8,
+                        "observability": "observed",
+                        "source_type": "calibrated",
+                    }
+                ],
+            )
+
+        explicit = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="live",
+            as_of_time="2026-09-20T12:40:00-05:00",
+            measurement_architecture="MSC-MUAC-0.3_R6",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "formal_selection",
+                    "value": 1,
+                    "live_value": 1,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "explicit",
+                },
+                {
+                    "node_key": "E",
+                    "coordinate_key": "rel",
+                    "value": 1,
+                    "live_value": 1,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "evidence_hard",
+                },
+            ],
+        )
+        self.assertEqual(explicit["coordinates"][0]["value"], 1)
+
+    def test_r6_and_legacy_measurement_architectures_do_not_reinterpret_each_other(self):
+        legacy = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="eod",
+            as_of_time="2026-09-19T23:59:00-05:00",
+            measurement_architecture="MSC-MUAC-0.2",
+            coordinates=[
+                {
+                    "node_key": "REL",
+                    "coordinate_key": "selection",
+                    "value": 0,
+                    "live_value": 0,
+                    "confidence": 1.0,
+                    "observability": "known",
+                    "source_type": "migration_frozen",
+                }
+            ],
+        )
+        legacy_close = self.store.close_eod(
+            relation_id=self.relation_id,
+            close_date="2026-09-19",
+            snapshot_id=legacy["snapshot_id"],
+            source_horizon="2026-09-19T23:00:00-05:00",
+            summary="Frozen legacy head.",
+        )
+        self.assertEqual(
+            legacy_close["measurement_architecture"],
+            "MSC-MUAC-0.2",
+        )
+
+        with self.assertRaisesRegex(ValueError, "not valid"):
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-20T12:38:00-05:00",
+                measurement_architecture="MSC-MUAC-0.2",
+                coordinates=[
+                    {
+                        "node_key": "REL",
+                        "coordinate_key": "behavioral_selection",
+                        "value": 4,
+                        "live_value": 4,
+                        "confidence": 0.8,
+                        "observability": "observed",
+                        "source_type": "calibrated",
+                    }
+                ],
+            )
+
+        with self.assertRaisesRegex(ValueError, "not valid"):
+            self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="live",
+                as_of_time="2026-09-20T12:38:00-05:00",
+                measurement_architecture="MSC-MUAC-0.3_R6",
+                coordinates=[
+                    {
+                        "node_key": "REL",
+                        "coordinate_key": "selection",
+                        "value": 1,
+                        "live_value": 1,
+                        "confidence": 0.8,
+                        "observability": "observed",
+                        "source_type": "calibrated",
+                    }
+                ],
+            )
+
+        reread = self.store.get_snapshot(legacy["snapshot_id"])
+        self.assertEqual(reread["measurement_architecture"], "MSC-MUAC-0.2")
+        self.assertEqual(reread["coordinates"][0]["coordinate_key"], "selection")
+
     def test_state_exposes_rc7_authority_invariants(self):
         state = self.store.state(self.relation_id)
         self.assertEqual(state["architecture"], ARCHITECTURE)

@@ -58,14 +58,24 @@ def effective_domain_for_route(route: str, fallback: str = "unclassified") -> st
         for part in str(route or "").replace("\\", "/").split("/")
         if part.strip()
     ]
+    fallback_domain = (
+        str(fallback or "unclassified").strip().lower() or "unclassified"
+    )
     if not parts:
-        return str(fallback or "unclassified").strip().lower() or "unclassified"
+        return fallback_domain
     first = parts[0]
     if first == "review":
         return "unclassified"
-    return first if first in _ROUTING_DESTINATIONS else (
-        str(fallback or "unclassified").strip().lower() or "unclassified"
-    )
+    if first in {"people", "person"}:
+        # Legacy person-scoped routes use people/<person>/<domain>/...
+        # Preserve person scope and recover the nested destination when present.
+        for part in parts[2:]:
+            if part in _ROUTING_DESTINATIONS and part not in {
+                "people", "person", "unclassified"
+            }:
+                return part
+        return fallback_domain
+    return first if first in _ROUTING_DESTINATIONS else fallback_domain
 
 
 def artifact_type_for_domain(domain: str, fallback: str) -> str:
@@ -99,6 +109,13 @@ def route_is_explicitly_unassigned(route: Optional[str]) -> bool:
 
 
 def route_is_person_scoped(route: Optional[str]) -> bool:
+    parts = [
+        part.strip().lower()
+        for part in str(route or "").replace("\\", "/").split("/")
+        if part.strip()
+    ]
+    if parts and parts[0] in {"people", "person"}:
+        return True
     domain = effective_domain_for_route(str(route or ""), "unclassified")
     return bool(
         (_ROUTING_DESTINATIONS.get(domain) or {}).get("person_scoped")

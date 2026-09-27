@@ -4430,7 +4430,7 @@ class H(cognitive.H):
                     style=body.get("style") if isinstance(body.get("style"), dict) else {},
                     context=context,
                     created_by=body.get("created_by") or "owner-admin",
-                    provider=provider,
+                    provider=body.get("provider"),
                 )
                 return self.json(201, {"ok": True, "job": job})
             prefix = "/api/generation/jobs/"

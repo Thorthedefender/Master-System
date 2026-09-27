@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2.0",
+  "schema_version": "1.3.0",
   "route": "/master/fabrics",
   "title": "MSC Cognitive Fabrics",
   "status": "implemented_guarded",
@@ -14,9 +14,10 @@
       "POST /api/fabric/pulse",
       "POST /api/fabric/learn",
       "POST /api/fabric/reason",
-      "POST /api/fabric/reset-activation"
+      "POST /api/fabric/reset-activation",
+      "GET /api/fabric/visualizer?mode=ingest&limit=<n>"
     ],
-    "model": "persistent directed weighted graph with activation, memory, events, deterministic associative reasoning, specialty-fabric registry, and bounded job-level ingest lineage signals"
+    "model": "persistent directed weighted cognitive topology plus bounded owner-facing lineage graph projections over live ingest and Master-owned Fabric state"
   },
   "fabric_families": [
     "input",
@@ -76,9 +77,12 @@
   ],
   "interaction_contract": [
     "operator may inspect live activation and weighted graph connections across core and specialty fabrics",
-    "operator may drag nodes, pan/zoom the topology, fit the visible graph, center a selected fabric, and preserve a browser-local layout",
-    "operator may filter the graph by fabric family or search while retaining the compact card view",
-    "real ingest jobs emit bounded lineage signals through Provenance, Retrieval, Identity, and Learning rather than creating one fabric event per artifact",
+    "operator may switch the same Fabric workspace between Fabric Topology and Ingest Lineage modes",
+    "operator may drag nodes, pan/zoom either graph, fit visible nodes, and preserve browser-local layouts",
+    "operator may filter the topology by fabric family/search and filter ingest lineage by runtime object kind/search",
+    "Ingest Lineage traces jobs to artifacts, native Evidence/Learning/Memory projections, Learning candidates, Identity mentions, and System Registry candidates",
+    "lineage reads ingest only through the ingest HTTP API; it never opens the ingest SQLite database",
+    "real ingest jobs emit bounded cognitive lineage signals through Provenance, Retrieval, Identity, and Learning rather than creating one fabric event per artifact",
     "operator may create durable learning memories",
     "operator may run transparent associative reasoning",
     "operator may manually fire bounded graph signals",
@@ -95,7 +99,11 @@
   ],
   "public_facing": false,
   "visualizer": {
-    "mode": "interactive_svg_graph",
+    "mode": "multi_mode_interactive_svg_workspace",
+    "modes": [
+      "fabric_topology",
+      "ingest_lineage"
+    ],
     "draggable_nodes": true,
     "pan_zoom": true,
     "fit_and_center": true,
@@ -103,30 +111,34 @@
     "live_weighted_edges": true,
     "activation_overlay": true,
     "filters": [
-      "category",
+      "fabric_category",
+      "node_kind",
       "search"
     ],
     "inspector_drawer": true,
-    "compact_card_fallback": true
+    "lineage_inspector": true,
+    "compact_card_fallback": true,
+    "ingest_lineage_api": "GET /api/fabric/visualizer?mode=ingest&limit=<n>",
+    "raw_source_bytes_embedded": false
   },
   "ingest_lineage": {
-    "granularity": "job_level",
-    "reason": "avoid one cognitive-fabric event per artifact during massive ingest",
+    "cognitive_signal_granularity": "job_level",
+    "visualizer_granularity": "job_artifact_projection_candidate",
+    "reason": "keep cognitive event volume bounded while still allowing owner drill-down across individual ingest lineage",
     "pathways": [
+      "job -> artifact",
+      "artifact -> native projection",
+      "artifact -> Learning candidate",
+      "artifact -> Identity mention",
+      "artifact -> System Registry candidate"
+    ],
+    "cognitive_signal_pathways": [
       "ingest -> provenance",
       "provenance -> retrieval",
       "provenance -> identity",
       "provenance -> learning"
     ],
-    "payloads": [
-      "job_id",
-      "source_project",
-      "artifact_count",
-      "memory_provenance_stored",
-      "resolved_identity_people",
-      "unresolved_identity_mentions",
-      "learning_registered",
-      "system_candidates"
-    ]
+    "access_boundary": "ingest service HTTP API + Master-owned projection stores only",
+    "external_adapter_required": false
   }
 }

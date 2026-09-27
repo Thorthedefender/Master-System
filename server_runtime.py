@@ -411,16 +411,8 @@ def _learning_register_job(job: dict) -> int:
                 "package": package,
             },
         )
-        if (
-            source_status == "registered"
-            and package.get("trusted_package_manifest")
-            and artifact.get("sha256")
-        ):
-            LEARNING_STORE.supersede_sources_by_sha(
-                str(artifact["sha256"]),
-                winner_source_ref=artifact_id,
-                source_kind="ingest_artifact",
-            )
+        if artifact.get("sha256"):
+            LEARNING_STORE.reconcile_trusted_ingest_sha(str(artifact["sha256"]))
         registered += 1
     return registered
 

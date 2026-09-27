@@ -169,6 +169,25 @@ class DecisionEvidenceStore:
         matrix_id = str(uuid.uuid4())
         now = _now()
         with self._lock, self._connect() as con:
+            # Foreign keys are enforced by the shared durable SQLite policy.
+            # Persist the parent matrix before candidate rows reference it.
+            con.execute(
+                "INSERT INTO decision_matrices VALUES(?,?,?,?,?,?)",
+                (
+                    matrix_id,
+                    cycle_id,
+                    goal,
+                    "building",
+                    json.dumps(
+                        {
+                            "candidate_count": 0,
+                            "automatic_authorization": False,
+                        },
+                        sort_keys=True,
+                    ),
+                    now,
+                ),
+            )
             for candidate in candidates:
                 ctype = candidate["candidate_type"]
                 if ctype == "bounded_plan":
@@ -238,7 +257,10 @@ class DecisionEvidenceStore:
                 "automatic_authorization": False,
                 "top_review_candidate_id": stored[0]["candidate_id"] if stored else None,
             }
-            con.execute("INSERT INTO decision_matrices VALUES(?,?,?,?,?,?)", (matrix_id, cycle_id, goal, status, json.dumps(summary, sort_keys=True), now))
+            con.execute(
+                "UPDATE decision_matrices SET status=?,summary_json=? WHERE matrix_id=?",
+                (status, json.dumps(summary, sort_keys=True), matrix_id),
+            )
             con.execute("INSERT INTO decision_events VALUES(?,?,?,?,?)", (str(uuid.uuid4()), "MATRIX_BUILT", matrix_id, json.dumps({"cycle_id": cycle_id, **summary}, sort_keys=True), now))
 
         top_score = stored[0]["review_score"] if stored else 0.0

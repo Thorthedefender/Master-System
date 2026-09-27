@@ -157,9 +157,8 @@
         return '<small>• '+esc(p.relative_path||m.source_ref||m.mention_id)+' · '+esc(m.relationship_role||'related')+' · confidence '+esc(m.confidence)+'</small>';
       }).join('');
       const remainder=rows.length>8?'<small>… '+esc(rows.length-8)+' more exact occurrence(s)</small>':'';
-      const groupAction=rows.length>1
-        ? '<button class="btn primary" data-resolve-exact="'+esc(seed.mention_id)+'">Merge all '+esc(rows.length)+' exact matches</button>'
-        : '';
+      const groupAction=
+        '<button class="btn primary" data-resolve-exact="'+esc(seed.mention_id)+'">Resolve all exact matches</button>';
       return '<div class="assertion pending mention-group">'+
         '<strong>'+esc(seed.raw_text)+' · '+esc(rows.length)+' unresolved occurrence'+(rows.length===1?'':'s')+'</strong>'+
         '<span>exact normalized group · roles '+esc(roles.join(', ')||'—')+' · '+esc(sourceRefs.length)+' source artifact'+(sourceRefs.length===1?'':'s')+'</span>'+

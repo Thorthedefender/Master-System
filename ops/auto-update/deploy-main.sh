@@ -27,6 +27,7 @@ if $VALIDATE_ONLY; then
 fi
 
 need docker
+need tar
 docker compose version >/dev/null 2>&1 || { echo "Docker Compose v2 is required." >&2; exit 1; }
 
 ROOT="${MSC_DEPLOY_ROOT:-$(cd "$SCRIPT_DIR/../.." && pwd)}"

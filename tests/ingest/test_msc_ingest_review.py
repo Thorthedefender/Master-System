@@ -196,6 +196,58 @@ class IngestReviewTests(unittest.TestCase):
                 envelope["approval"]["effective_person_ref"]
             )
 
+    def test_non_person_destination_clears_classifier_person_context(self):
+        for destination, expected_route in (
+            ("calibration", "calibration/candidates"),
+            ("archive", "archive/project"),
+        ):
+            with self.subTest(destination=destination):
+                with tempfile.TemporaryDirectory(
+                    prefix="msc-ingest-review-"
+                ) as td:
+                    store, review = self._build_store(Path(td))
+                    corrected = review.decide_destination(
+                        "art_calibration",
+                        destination=destination,
+                        actor="owner",
+                        note="not person scoped",
+                    )
+                    self.assertEqual(
+                        corrected["effective_route"],
+                        expected_route,
+                    )
+                    self.assertIsNone(
+                        corrected["effective_person_ref"]
+                    )
+
+                    artifact = review.get_artifact(
+                        "art_calibration"
+                    )
+                    self.assertEqual(
+                        artifact["classification_person_ref"],
+                        "alice",
+                    )
+                    self.assertIsNone(
+                        artifact["effective_person_ref"]
+                    )
+
+                    approved = review.decide(
+                        "art_calibration",
+                        action="approve",
+                        actor="owner",
+                    )
+                    self.assertIsNone(
+                        approved["effective_person_ref"]
+                    )
+                    envelope = review.promotion_for_artifact(
+                        "art_calibration"
+                    )
+                    self.assertIsNone(
+                        envelope["approval"][
+                            "effective_person_ref"
+                        ]
+                    )
+
     def test_direct_promotion_lookup_does_not_depend_on_ready_queue_scan(self):
         with tempfile.TemporaryDirectory(prefix="msc-ingest-review-") as td:
             _store, review = self._build_store(Path(td))

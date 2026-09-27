@@ -561,6 +561,104 @@ def _emit_async(**kwargs) -> None:
     threading.Thread(target=worker, name="msc-notification-emit", daemon=True).start()
 
 
+def _ingest_job_notification(job: dict, *, fallback_name: str = "Ingest item") -> dict | None:
+    if not isinstance(job, dict):
+        return None
+    job_id = str(job.get("id") or "")
+    if not job_id:
+        return None
+    disposition = str(job.get("disposition") or "").upper()
+    summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
+    if not summary and isinstance(job.get("summary_json"), dict):
+        summary = job.get("summary_json")
+    source_name = str(job.get("source_name") or fallback_name)
+
+    if disposition == "REVIEW_REQUIRED":
+        count = summary.get("review_required_count")
+        body = f"{source_name} requires owner review" + (
+            f" for {count} artifact(s)." if count is not None else "."
+        )
+        return {
+            "event_type": "ingest.review_required",
+            "severity": "attention",
+            "title": "Ingest review required",
+            "body": body,
+            "entity_ref": f"job:{job_id}",
+            "payload": {
+                "job_id": job_id,
+                "source_name": source_name,
+                "disposition": disposition,
+            },
+            "dedupe_key": f"ingest.job.{job_id}",
+            "dedupe_value": disposition,
+        }
+    if disposition == "QUARANTINE":
+        count = summary.get("quarantine_count")
+        body = f"{source_name} was quarantined" + (
+            f" with {count} artifact(s)." if count is not None else "."
+        )
+        return {
+            "event_type": "ingest.quarantined",
+            "severity": "warning",
+            "title": "Ingest item quarantined",
+            "body": body,
+            "entity_ref": f"job:{job_id}",
+            "payload": {
+                "job_id": job_id,
+                "source_name": source_name,
+                "disposition": disposition,
+            },
+            "dedupe_key": f"ingest.job.{job_id}",
+            "dedupe_value": disposition,
+        }
+    return None
+
+
+def _notify_ingest_job(job: dict, *, fallback_name: str = "Ingest item") -> bool:
+    notice = _ingest_job_notification(job, fallback_name=fallback_name)
+    if not notice:
+        return False
+    _emit_async(**notice)
+    return True
+
+
+def _notify_completed_scan_task_async(payload: dict) -> None:
+    task = payload.get("task") if isinstance(payload, dict) else None
+    if not isinstance(task, dict) or str(task.get("status") or "").lower() != "completed":
+        return
+    result = task.get("result")
+    if not isinstance(result, dict):
+        return
+
+    def worker() -> None:
+        try:
+            for item in result.get("processed") or []:
+                if not isinstance(item, dict):
+                    continue
+                job_id = str(item.get("job_id") or "")
+                if not job_id:
+                    continue
+                status, detail = _json_get(
+                    cognitive.integrated.INGEST_UPSTREAM
+                    + "/api/ingest/jobs/"
+                    + urllib.parse.quote(job_id, safe=""),
+                    timeout=6.0,
+                )
+                if status == 200 and isinstance(detail.get("job"), dict):
+                    _notify_ingest_job(
+                        detail["job"],
+                        fallback_name=str(item.get("source") or "Ingest scan"),
+                    )
+        except Exception as exc:
+            print(f"[notification-fabric] completed scan notification failed: {exc}", flush=True)
+
+    threading.Thread(
+        target=worker,
+        name="msc-notification-ingest-scan-task",
+        daemon=True,
+    ).start()
+
+
 def _host_notification_monitor(stop: threading.Event) -> None:
     """Translate durable updater/deployer fault state into deduplicated alerts."""
     router = notification_router()
@@ -1208,49 +1306,27 @@ class H(cognitive.H):
         return self.json(404, {"ok": False, "error": "connector_admin_route_not_found"})
 
     def _maybe_notify_proxy_response(self, status: int, content_type: str | None, raw: bytes) -> None:
-        if self.command != "POST" or not (200 <= int(status) < 300):
+        if not (200 <= int(status) < 300):
+            return
+        if "json" not in str(content_type or "application/json").lower():
             return
         route = urllib.parse.urlparse(self.path).path.rstrip("/") or "/"
-        completed_job_route = route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route)
-        if not completed_job_route or "json" not in str(content_type or "application/json").lower():
-            return
         try:
             payload = json.loads(raw.decode("utf-8"))
-            job = payload.get("job") or {}
-            job_id = str(job.get("id") or "")
-            disposition = str(job.get("disposition") or "").upper()
-            summary = job.get("summary") if isinstance(job.get("summary"), dict) else {}
-            if not summary and isinstance(job.get("summary_json"), dict):
-                summary = job.get("summary_json")
-            source_name = str(job.get("source_name") or payload.get("filename") or "Ingest upload")
-            if not job_id:
+            if not isinstance(payload, dict):
                 return
-            if disposition == "REVIEW_REQUIRED":
-                count = summary.get("review_required_count")
-                body = f"{source_name} requires owner review" + (f" for {count} artifact(s)." if count is not None else ".")
-                _emit_async(
-                    event_type="ingest.review_required",
-                    severity="attention",
-                    title="Ingest review required",
-                    body=body,
-                    entity_ref=f"job:{job_id}",
-                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
-                    dedupe_key=f"ingest.job.{job_id}",
-                    dedupe_value=disposition,
-                )
-            elif disposition == "QUARANTINE":
-                count = summary.get("quarantine_count")
-                body = f"{source_name} was quarantined" + (f" with {count} artifact(s)." if count is not None else ".")
-                _emit_async(
-                    event_type="ingest.quarantined",
-                    severity="warning",
-                    title="Ingest item quarantined",
-                    body=body,
-                    entity_ref=f"job:{job_id}",
-                    payload={"job_id": job_id, "source_name": source_name, "disposition": disposition},
-                    dedupe_key=f"ingest.job.{job_id}",
-                    dedupe_value=disposition,
-                )
+            if (
+                self.command == "POST"
+                and (route == "/api/ingest/upload" or _is_folder_batch_finalize_route(route))
+            ):
+                job = payload.get("job")
+                if isinstance(job, dict):
+                    _notify_ingest_job(
+                        job,
+                        fallback_name=str(payload.get("filename") or "Ingest upload"),
+                    )
+            elif self.command == "GET" and _is_scan_task_route(route):
+                _notify_completed_scan_task_async(payload)
         except Exception as exc:
             print(f"[notification-fabric] ingest event parse failed: {exc}", flush=True)
 

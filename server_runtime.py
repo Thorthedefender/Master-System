@@ -33,6 +33,7 @@ from services.system.msc_system_registry import SystemRegistry
 from services.financial.msc_financial_store import FinancialStore
 from services.calendar.msc_calendar_store import CalendarStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -108,6 +109,7 @@ SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
+RELATIONAL_RUNTIME = RelationalRuntimeController(RELATIONAL_STORE)
 _NOTIFICATION_ROUTER: NotificationRouter | None = None
 
 

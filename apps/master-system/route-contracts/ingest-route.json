@@ -142,6 +142,7 @@
       "rebuild_required_for_remap": false,
       "configuration_change_retries_approved_handoffs": true,
       "owner_approval_attempts_configured_handoff_automatically": true,
+      "post_approval_people_edits_continue_configured_handoff_automatically": true,
       "manual_dispatch_retained_for_recovery_and_diagnostics": true,
       "retry_scan_bound": 100000,
       "retry_workers_coalesced_per_adapter": true,

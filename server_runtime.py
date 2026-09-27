@@ -1562,6 +1562,26 @@ def _learning_register_job_isolated(job: dict) -> dict:
         single["artifacts"] = [artifact]
         try:
             registered += _learning_register_job(single)
+            if artifact_id:
+                ledger = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+                if (
+                    not ledger.get("core_projection_complete")
+                    and not ledger.get("retired")
+                ):
+                    status = ledger.get("core_projection_status") or {}
+                    failed = {
+                        destination: detail
+                        for destination, detail in status.items()
+                        if not detail.get("ok")
+                    }
+                    errors.append(
+                        {
+                            "artifact_id": artifact_id,
+                            "relative_path": artifact.get("relative_path"),
+                            "error": "native_core_projection_incomplete",
+                            "destinations": failed,
+                        }
+                    )
         except Exception as exc:
             errors.append(
                 {

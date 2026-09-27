@@ -299,6 +299,23 @@
     }catch(e){setStatus(`Workflow view failed: ${e.message}`)}
   }
 
+  async function loadMoreWorkflow() {
+    if(state.mode!=='live' || !state.workflow?.next_offset)return;
+    const offset=state.workflow.next_offset;
+    try{
+      const page=await request(
+        API+'/workflow?limit=100&offset='+encodeURIComponent(offset)
+        +'&include_history='+(state.workflowHistory?'1':'0')
+      );
+      state.workflow={
+        ...page,
+        items:[...(state.workflow.items||[]),...(page.items||[])],
+        offset:state.workflow.offset||0
+      };
+      renderWorkflow();
+    }catch(e){setStatus('Could not load more workflow items: '+e.message)}
+  }
+
   async function recycleWorkflowArtifact(artifactId) {
     if(state.mode!=='live')return;
     if(!confirm('Run this artifact through one more bounded ingest pass? MSC will stop automatically if nothing changed or the recycle limit is reached.'))return;
@@ -338,6 +355,13 @@
     ];
     metrics.innerHTML=cards.map(([label,value])=>`<div class="card"><div class="label">${esc(label)}</div><div class="value">${esc(value)}</div></div>`).join('');
     const items=wf.items||[];
+    const moreButton=$('workflow-more');
+    if(moreButton){
+      moreButton.hidden=wf.next_offset===null || wf.next_offset===undefined;
+      moreButton.textContent=moreButton.hidden
+        ? 'All work shown'
+        : 'Load more · showing '+items.length+' of '+(wf.total??items.length);
+    }
     if(!items.length){
       root.innerHTML=`<div class="notice good">${state.workflowHistory?'No workflow history yet.':'Active ingest queue is clear.'}</div>`;
       return;
@@ -1035,6 +1059,7 @@
   $('refresh').onclick=()=>refresh();
   $('workflow-active').onclick=()=>loadWorkflowView(false);
   $('workflow-history').onclick=()=>loadWorkflowView(true);
+  $('workflow-more').onclick=()=>loadMoreWorkflow();
   $('reconcile-native').onclick=()=>reconcileNative();
   $('reanalyze-staged').onclick=()=>reanalyzeStaged();
   $('repair-learning-thor').onclick=()=>repairLearningThorPackage();

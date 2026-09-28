@@ -730,6 +730,89 @@ class MigrationStore:
             "source_aliases_mutated": False,
         }
 
+    def record_learning_thor_runtime_bootstrap(
+        self,
+        plan_id: str,
+        actor: str,
+        runtime: dict[str, Any],
+    ) -> dict[str, Any]:
+        actor = str(actor or "").strip()
+        if not actor:
+            raise ValueError("actor is required")
+        plan = self.get_plan(plan_id)
+        if plan["migration_type"] != "learning_thor":
+            raise ValueError("plan is not a Learning Thor migration")
+        if plan["status"] not in {"running", "applied"}:
+            raise ValueError("Learning Thor runtime requires a started plan")
+
+        run = runtime.get("run") if isinstance(runtime.get("run"), dict) else {}
+        run_id = str(
+            run.get("run_id")
+            or runtime.get("run_id")
+            or ""
+        ).strip()
+        relation_id = str(
+            run.get("relation_id")
+            or runtime.get("relation_id")
+            or ""
+        ).strip()
+        if not run_id or not relation_id:
+            raise ValueError("runtime bootstrap returned no run/relation id")
+
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT 1 FROM targets
+                WHERE plan_id=? AND target_kind='relational_runtime_run'
+                  AND target_ref=?
+                LIMIT 1
+                """,
+                (plan_id, run_id),
+            ).fetchone()
+            if existing is None:
+                self._record_target(
+                    c,
+                    plan_id,
+                    "relational_runtime_run",
+                    run_id,
+                    {
+                        "relation_id": relation_id,
+                        "status": run.get("status") or runtime.get("status"),
+                        "local_date": run.get("local_date"),
+                        "mode": run.get("mode"),
+                        "boot_receipt_id": (
+                            run.get("boot_receipt_id")
+                            or runtime.get("boot_receipt_id")
+                        ),
+                        "writeback_receipt_id": (
+                            run.get("writeback_receipt_id")
+                            or runtime.get("writeback_receipt_id")
+                        ),
+                    },
+                )
+            self._audit(
+                c,
+                plan_id,
+                "LEARNING_THOR_RUNTIME_BOOTSTRAPPED",
+                actor,
+                {
+                    "run_id": run_id,
+                    "relation_id": relation_id,
+                    "status": run.get("status") or runtime.get("status"),
+                    "local_date": run.get("local_date"),
+                    "mode": run.get("mode"),
+                    "boot_receipt_id": (
+                        run.get("boot_receipt_id")
+                        or runtime.get("boot_receipt_id")
+                    ),
+                    "writeback_receipt_id": (
+                        run.get("writeback_receipt_id")
+                        or runtime.get("writeback_receipt_id")
+                    ),
+                },
+            )
+        return self.get_plan(plan_id)
+
     def record_learning_thor_project_binding(
         self,
         plan_id: str,

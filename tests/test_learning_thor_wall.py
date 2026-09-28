@@ -165,6 +165,7 @@ C_floor = 999
             "2026-09-19",
         )
         self.assertIsNone(heads["latest_snapshot"])
+        self.assertIsNone(heads["migration_wall_seed"])
 
     def test_exact_current_wall_is_boot_visible_migration_seed(self):
         wall = extract_learning_thor_wall_candidate(
@@ -187,6 +188,21 @@ C_floor = 999
         self.assertEqual(
             heads["latest_snapshot"]["snapshot_id"],
             result["snapshot_id"],
+        )
+        self.assertEqual(
+            heads["migration_wall_seed"]["snapshot_id"],
+            result["snapshot_id"],
+        )
+        self.assertEqual(
+            heads["migration_wall_seed"]["state_role"],
+            "current_authoritative_seed",
+        )
+        self.assertEqual(
+            heads["migration_wall_seed"]["source_origin"],
+            "migrated_legacy_source",
+        )
+        self.assertFalse(
+            heads["migration_wall_seed"]["native_wall_generated"]
         )
         current = self.store.latest_migration_wall_snapshot(
             self.relation["relation_id"],

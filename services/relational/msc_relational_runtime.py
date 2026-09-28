@@ -345,7 +345,7 @@ class RelationalRuntimeController:
                 """
                 SELECT ingest_sequence,event_id,event_time,available_to_engine_at
                 FROM evidence_events
-                WHERE relation_id=?
+                WHERE relation_id=? AND runtime_eligible=1
                 ORDER BY ingest_sequence DESC LIMIT 1
                 """,
                 (relation_id,),
@@ -797,7 +797,11 @@ class RelationalRuntimeController:
         # Analytics are permitted only after the boot receipt above exists.
         relation_state = self.store.state(relation_id, limit=500)
         historian_state = (
-            self.historian.query_patterns(relation_id, limit=500)
+            self.historian.query_patterns(
+                relation_id,
+                limit=500,
+                runtime_eligible_only=True,
+            )
             if self.historian is not None
             else None
         )
@@ -832,6 +836,7 @@ class RelationalRuntimeController:
                     ),
                     "hidden_state_oracle": False,
                     "historical_prior_is_current_fact": False,
+                    "historical_or_nonlive_migration_evidence_excluded": True,
                 }
             elif stage == "BUILD_SHARED_INTERFACE":
                 status = "PASS"

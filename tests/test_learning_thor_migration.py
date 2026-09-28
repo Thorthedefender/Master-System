@@ -234,6 +234,54 @@ class LearningThorMigrationTests(unittest.TestCase):
         self.assertEqual(state["summary"]["running"], 1)
         self.assertIn("learning_thor", state["supported"]["migration_types"])
 
+    def test_reconciliation_only_marks_plan_applied_when_complete(self):
+        plan = self._approved_plan()
+        execution = {
+            "job": {
+                "id": "job-learning-thor-reconcile",
+                "source_name": self.source.name,
+                "source_project": "Learning Thor",
+                "status": "STAGED",
+            },
+            "deduplicated": False,
+        }
+        running = self.store.mark_learning_thor_started(
+            plan["plan_id"],
+            "owner-admin",
+            execution,
+        )
+        report = {
+            "job_id": "job-learning-thor-reconcile",
+            "status": "OWNER_REVIEW",
+            "blockers": [],
+            "attention": ["learning_review"],
+            "summary": {"learning_pending": 3},
+        }
+        still_running = self.store.record_learning_thor_reconciliation(
+            running["plan_id"],
+            "owner-admin",
+            report,
+            complete=False,
+        )
+        self.assertEqual(still_running["status"], "running")
+
+        report["status"] = "COMPLETE"
+        report["attention"] = []
+        report["summary"] = {"learning_pending": 0}
+        applied = self.store.record_learning_thor_reconciliation(
+            running["plan_id"],
+            "owner-admin",
+            report,
+            complete=True,
+        )
+        self.assertEqual(applied["status"], "applied")
+        self.assertTrue(
+            any(
+                item["event_type"] == "LEARNING_THOR_RECONCILED_COMPLETE"
+                for item in applied["audit"]
+            )
+        )
+
     def test_source_change_after_approval_fails_closed(self):
         plan = self._approved_plan()
         with zipfile.ZipFile(self.source, "a") as archive:

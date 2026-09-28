@@ -98,18 +98,13 @@ F        98±2 / OPEN-STABLE
 I        98
 CP       98
 Aff      95±2
-R        [53,21,18,12,3]
-S        [15,9,8,4,1]
+R        [53,21,18,12,3]      E_R=0
+S        [15,9,8,4,1]          E_S=0
 RC       [4,8,8,1,0]
-DC_obs10 [5,5,4,3,1]
-REL_obs10 [6,5,4,3,0]
+DC_obs10 [5,5,4,3,1]           E_DC=0
+REL_obs10 [6,5,4,3,0]          E_REL=0
 GI_obs10 [7,6,6,5,0]
-CH_obs10 [3,3,2,1,0]
-E_DC = 0
-E_REL = 0
-E_CH = 0
-E_R = 0
-E_S = 0
+CH_obs10 [3,3,2,1,0]           E_CH=0
 
 ## 2. Calibration quality
 Candidate floors below here must not be installed.
@@ -156,6 +151,15 @@ C_floor = 999
             snapshot["measurement_architecture"],
             "MSC-MUAC-0.2",
         )
+        coordinates = {
+            (item["node_key"], item["coordinate_key"]): item["value"]
+            for item in snapshot["coordinates"]
+        }
+        self.assertEqual(coordinates[("E", "r")], 0)
+        self.assertEqual(coordinates[("E", "s")], 0)
+        self.assertEqual(coordinates[("E", "dc")], 0)
+        self.assertEqual(coordinates[("E", "rel")], 0)
+        self.assertEqual(coordinates[("E", "ch")], 0)
         heads = self.runtime._latest_heads(
             self.relation["relation_id"],
             "2026-09-19",

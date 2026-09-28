@@ -85,10 +85,11 @@
       return `<div class="source-item"><strong>${esc(c.title||c.component_id)}</strong><span>${esc(c.binding_kind||'native')} → ${esc(impl||'MSC native runtime')}</span><small>${esc(c.source_artifact_count||0)} source artifact(s) · <span class="${cls}">${esc(c.source_status||'unknown')}</span>${c.owner_review_required?' · owner review gated':''}</small></div>`;
     }).join('')||'<div class="notice">No project component blueprint is available.</div>';
     try{
-      const [identity,preview,projectResult]=await Promise.all([
+      const [identity,preview,projectResult,projectState]=await Promise.all([
         req('/api/identity/state'),
         post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/bootstrap-preview',{actor:'owner-admin'}),
-        req('/api/projects/learning-thor').catch(()=>null)
+        req('/api/projects/learning-thor').catch(()=>null),
+        req('/api/projects/state').catch(()=>({ingest_candidates:[]}))
       ]);
       const options=personOptions(identity.people||[]);
       $('lt-actor-person').innerHTML=options;
@@ -103,6 +104,18 @@
       }else{
         $('lt-project-registry').innerHTML=bound?'<span class="warn">Relational binding exists, but the first-class Project Registry record is not available yet.</span>':'Project Registry record will be created when the canonical Learning Thor relation is bound.';
       }
+      const projectCandidates=(projectState?.ingest_candidates||[]).filter(c=>c.source_project==='Learning Thor'&&c.payload?.schema==='MSC-LEARNING-THOR-PROJECT-STATE-CANDIDATE-1.0');
+      $('lt-project-state-summary').innerHTML=projectCandidates.length
+        ? '<b class="warn">'+esc(projectCandidates.length)+' pending project-state candidate(s)</b> · approve only verified frozen legacy control records'
+        : '<span class="good">No pending Learning Thor project-state review.</span>';
+      $('lt-project-state-candidates').innerHTML=projectCandidates.length?projectCandidates.map(c=>{
+        const pld=c.payload||{};
+        const data=pld.data||{};
+        const effective=data.as_of_local_date||data.date||pld.event_date_from_path||'date unavailable';
+        return '<div class="source-item"><strong>'+esc(pld.state_kind||pld.source_schema||'Legacy project state')+'</strong><span>'+esc(c.relative_path||c.artifact_id)+'</span><small>'+esc(pld.source_schema||'unknown schema')+' · '+esc(effective)+' · frozen historical reference only</small><div class="actions"><button class="btn primary" data-project-state-approve="'+esc(c.candidate_id)+'">Approve frozen checkpoint</button><button class="btn" data-project-state-reject="'+esc(c.candidate_id)+'">Reject</button></div></div>';
+      }).join(''):'';
+      document.querySelectorAll('[data-project-state-approve]').forEach(b=>b.onclick=()=>reviewProjectStateCandidate(b.dataset.projectStateApprove,'approve'));
+      document.querySelectorAll('[data-project-state-reject]').forEach(b=>b.onclick=()=>reviewProjectStateCandidate(b.dataset.projectStateReject,'reject'));
       const canBind=['running','applied'].includes(p.status)&&!bound;
       $('lt-bind-project').disabled=!canBind;
       $('lt-bind-project').textContent=bound?'Project already bound':canBind?'Bind Learning Thor project':'Start migration before binding project';
@@ -147,6 +160,22 @@
       await selectPlan(p.plan_id);
       $('status').textContent='Learning Thor project bound to canonical Human Identity people. Historical state and wall values were not auto-imported.';
     }catch(e){$('status').textContent='Project binding failed: '+e.message}
+  }
+
+  async function reviewProjectStateCandidate(candidateId,action){
+    if(!candidateId)return;
+    if(action==='approve'&&!window.confirm('Approve this verified Learning Thor control-state record as a frozen historical Project Registry checkpoint? This does not install live wall/calibration/runtime values.'))return;
+    $('status').textContent='Updating Learning Thor project-state review…';
+    try{
+      const x=await post('/api/projects/ingest-candidates/'+encodeURIComponent(candidateId)+'/review',{
+        action,
+        actor:'owner-admin',
+        note: action==='approve'?'Approved as frozen Learning Thor historical project state':'Rejected Learning Thor historical project state'
+      });
+      const m=x.candidate?.materialization||{};
+      await selectPlan(state.currentPlan.plan_id);
+      $('status').textContent='Project-state candidate '+action+'d'+(m.status?' · '+m.status:'')+(m.state_id?' · '+m.state_id:'')+(m.reason?' · '+m.reason:'');
+    }catch(e){$('status').textContent='Project-state review failed: '+e.message}
   }
 
   async function startLearningThorRuntime(){

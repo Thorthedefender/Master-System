@@ -52,6 +52,8 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 
 ### Wave 0 — stabilize the current branch
 
+**2026-09-28 preflight:** current branch already contains PASS-only runtime dedupe/gating in `server_runtime.py`; the previously observed duplicate `test_hash_approval_apply_and_rollback_over_http` line is not present in the current branch file. Syntax/runtime validation is still pending, so transaction 00 remains open.
+
 - [ ] **00 — branch syntax / regression cleanup**
   - verify the latest `server_runtime.py` native-runtime PASS gating actually landed
   - fix the duplicated `test_hash_approval_apply_and_rollback_over_http` definition in `tests/test_migration_runtime.py`

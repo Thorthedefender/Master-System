@@ -648,6 +648,18 @@ class RelationalRuntimeController:
                 """,
                 (relation_id,),
             ).fetchone()
+            migration_wall_seed = c.execute(
+                """
+                SELECT import_id,snapshot_id,source_ref,source_revision_id,
+                       source_status,source_horizon,source_local_date,
+                       measurement_architecture,state_role,metadata_json
+                FROM relational_migration_wall_snapshots
+                WHERE relation_id=? AND usable_as_current_seed=1
+                ORDER BY source_local_date DESC,created_at DESC
+                LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
         def _migrated_eod_item(row: Any) -> dict[str, Any] | None:
             if row is None:
                 return None
@@ -701,6 +713,20 @@ class RelationalRuntimeController:
             if migration_checkpoint is not None
             else None
         )
+        migration_wall_seed_item = (
+            dict(migration_wall_seed)
+            if migration_wall_seed is not None
+            else None
+        )
+        if migration_wall_seed_item is not None:
+            migration_wall_seed_item["metadata"] = _decode(
+                migration_wall_seed_item.pop("metadata_json"),
+                {},
+            )
+            migration_wall_seed_item["source_origin"] = (
+                "migrated_legacy_source"
+            )
+            migration_wall_seed_item["native_wall_generated"] = False
         return {
             "prior_formal_eod": previous_item,
             "formal_eod": formal_item,
@@ -710,6 +736,7 @@ class RelationalRuntimeController:
             "latest_forecast": dict(forecast) if forecast else None,
             "migration_head_seed": migration_seed_item,
             "migration_runtime_checkpoint": migration_checkpoint_item,
+            "migration_wall_seed": migration_wall_seed_item,
         }
 
     def _write_receipt(

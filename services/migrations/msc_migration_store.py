@@ -200,6 +200,9 @@ def validate_learning_thor_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
             "size_bytes": size_bytes,
             "artifact_class": artifact_class,
             "source_tier": str(artifact.get("source_tier") or ""),
+            "event_date_from_path": str(
+                artifact.get("event_date_from_path") or ""
+            ),
             "era": str(artifact.get("era") or ""),
             "domain": domain,
             "artifact_type": str(artifact.get("artifact_type") or ""),

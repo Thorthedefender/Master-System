@@ -93,6 +93,22 @@ class ProjectRegistry:
                 CREATE INDEX IF NOT EXISTS idx_project_people_person
                     ON project_person_bindings(person_id,project_id);
 
+                CREATE TABLE IF NOT EXISTS project_artifact_facets (
+                    project_id TEXT NOT NULL,
+                    artifact_id TEXT NOT NULL,
+                    facet TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(project_id,artifact_id,facet),
+                    FOREIGN KEY(project_id,artifact_id)
+                        REFERENCES project_artifact_links(project_id,artifact_id)
+                        ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_project_artifact_facets
+                    ON project_artifact_facets(project_id,facet,status);
+
                 CREATE TABLE IF NOT EXISTS project_component_bindings (
                     project_id TEXT NOT NULL,
                     component_id TEXT NOT NULL,
@@ -368,6 +384,84 @@ class ProjectRegistry:
                 },
             )
         return self.get_project(project_id)
+
+    def set_artifact_facet(
+        self,
+        project_id: str,
+        artifact_id: str,
+        *,
+        facet: str,
+        status: str = "active",
+        metadata: dict[str, Any] | None = None,
+        actor: str = "ingest",
+    ) -> dict[str, Any]:
+        project_id = str(project_id or "").strip()
+        artifact_id = str(artifact_id or "").strip()
+        facet = str(facet or "").strip().lower()
+        status = str(status or "active").strip().lower()
+        if not project_id or not artifact_id or not facet:
+            raise ValueError("project_id, artifact_id, and facet are required")
+        ts = now()
+        with self.connect() as c:
+            if c.execute(
+                """
+                SELECT 1 FROM project_artifact_links
+                WHERE project_id=? AND artifact_id=?
+                """,
+                (project_id, artifact_id),
+            ).fetchone() is None:
+                raise KeyError(artifact_id)
+            existing = c.execute(
+                """
+                SELECT * FROM project_artifact_facets
+                WHERE project_id=? AND artifact_id=? AND facet=?
+                """,
+                (project_id, artifact_id, facet),
+            ).fetchone()
+            c.execute(
+                """
+                INSERT INTO project_artifact_facets(
+                    project_id,artifact_id,facet,status,metadata_json,
+                    created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?)
+                ON CONFLICT(project_id,artifact_id,facet) DO UPDATE SET
+                    status=excluded.status,
+                    metadata_json=excluded.metadata_json,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    project_id,
+                    artifact_id,
+                    facet[:160],
+                    status[:80],
+                    _json(metadata or {}),
+                    ts if existing is None else str(existing["created_at"]),
+                    ts,
+                ),
+            )
+            if existing is None:
+                self._event(
+                    c,
+                    project_id,
+                    "PROJECT_ARTIFACT_FACET_ADDED",
+                    actor,
+                    {
+                        "artifact_id": artifact_id,
+                        "facet": facet,
+                        "status": status,
+                    },
+                )
+            row = c.execute(
+                """
+                SELECT * FROM project_artifact_facets
+                WHERE project_id=? AND artifact_id=? AND facet=?
+                """,
+                (project_id, artifact_id, facet),
+            ).fetchone()
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["deduplicated"] = existing is not None
+        return item
 
     def bind_component(
         self,
@@ -792,6 +886,15 @@ class ProjectRegistry:
                 """,
                 (project_id,),
             ).fetchall()
+            facets = c.execute(
+                """
+                SELECT * FROM project_artifact_facets
+                WHERE project_id=?
+                ORDER BY facet,artifact_id
+                LIMIT 20000
+                """,
+                (project_id,),
+            ).fetchall()
             components = c.execute(
                 """
                 SELECT * FROM project_component_bindings
@@ -845,6 +948,15 @@ class ProjectRegistry:
         ]
         for item in project["artifacts"]:
             item.pop("metadata_json", None)
+        project["artifact_facets"] = [
+            {
+                **dict(item),
+                "metadata": _decode(item["metadata_json"], {}),
+            }
+            for item in facets
+        ]
+        for item in project["artifact_facets"]:
+            item.pop("metadata_json", None)
         project["components"] = [
             {
                 **dict(item),
@@ -894,6 +1006,19 @@ class ProjectRegistry:
                 for item in project["artifacts"]
                 if item.get("source_state") == "active"
             ),
+            "artifact_facets": len(project["artifact_facets"]),
+            "artifacts_by_facet": {
+                facet: sum(
+                    1
+                    for item in project["artifact_facets"]
+                    if item.get("facet") == facet
+                )
+                for facet in sorted({
+                    str(item.get("facet") or "")
+                    for item in project["artifact_facets"]
+                    if str(item.get("facet") or "")
+                })
+            },
             "components": len(project["components"]),
             "historical_states": len(project["historical_states"]),
             "runtime_runs": len(project["runtime_runs"]),

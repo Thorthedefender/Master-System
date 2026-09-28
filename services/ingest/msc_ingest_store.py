@@ -278,42 +278,14 @@ class IngestStore:
                 )
                 inserted_outbox += max(0, int(result.rowcount or 0))
 
-            remaining_workflow = int(
-                c.execute(
-                    """
-                    SELECT COUNT(*)
-                    FROM artifacts a
-                    LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
-                    WHERE w.artifact_id IS NULL
-                    """
-                ).fetchone()[0]
-            )
-            remaining_outbox = int(
-                c.execute(
-                    """
-                    SELECT COUNT(DISTINCT a.job_id)
-                    FROM artifacts a
-                    JOIN artifact_workflow w ON w.artifact_id=a.id
-                    LEFT JOIN projection_outbox p ON p.job_id=a.job_id
-                    WHERE p.job_id IS NULL
-                      AND w.work_state='active'
-                      AND (
-                        a.status='APPROVED'
-                        OR (
-                            a.status='STAGED'
-                            AND a.disposition='AUTO_STAGE'
-                        )
-                      )
-                    """
-                ).fetchone()[0]
-            )
-
+        workflow_more = len(rows) >= limit
+        outbox_more = len(outbox_rows) >= limit
         return {
             "inserted_workflow": inserted_workflow,
             "inserted_outbox": inserted_outbox,
-            "remaining_workflow": remaining_workflow,
-            "remaining_outbox": remaining_outbox,
-            "complete": remaining_workflow == 0 and remaining_outbox == 0,
+            "workflow_more": workflow_more,
+            "outbox_more": outbox_more,
+            "complete": not workflow_more and not outbox_more,
         }
 
     @staticmethod

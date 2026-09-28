@@ -85,14 +85,24 @@
       return `<div class="source-item"><strong>${esc(c.title||c.component_id)}</strong><span>${esc(c.binding_kind||'native')} → ${esc(impl||'MSC native runtime')}</span><small>${esc(c.source_artifact_count||0)} source artifact(s) · <span class="${cls}">${esc(c.source_status||'unknown')}</span>${c.owner_review_required?' · owner review gated':''}</small></div>`;
     }).join('')||'<div class="notice">No project component blueprint is available.</div>';
     try{
-      const [identity,preview]=await Promise.all([
+      const [identity,preview,projectResult]=await Promise.all([
         req('/api/identity/state'),
-        post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/bootstrap-preview',{actor:'owner-admin'})
+        post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/bootstrap-preview',{actor:'owner-admin'}),
+        req('/api/projects/learning-thor').catch(()=>null)
       ]);
       const options=personOptions(identity.people||[]);
       $('lt-actor-person').innerHTML=options;
       $('lt-counterpart-person').innerHTML=options;
       $('lt-label-resolutions').textContent=resolutionText(preview);
+      const registered=projectResult?.project;
+      if(registered){
+        const rs=registered.summary||{};
+        const people=(registered.people||[]).map(x=>esc(x.role)+' → '+esc(x.person_id)).join(' · ');
+        const latestRun=(registered.runtime_runs||[])[0];
+        $('lt-project-registry').innerHTML='<b class="good">Project Registry · '+esc(registered.project_id)+'</b> · '+esc(rs.people??0)+' people · '+esc(rs.components??0)+' component bindings · '+esc(rs.runtime_runs??0)+' runtime run(s)<br>relation '+esc(registered.primary_relation_id||'not bound')+(people?'<br>'+people:'')+(latestRun?'<br>latest runtime '+esc(latestRun.run_id)+' · '+esc(latestRun.status||'unknown'):'');
+      }else{
+        $('lt-project-registry').innerHTML=bound?'<span class="warn">Relational binding exists, but the first-class Project Registry record is not available yet.</span>':'Project Registry record will be created when the canonical Learning Thor relation is bound.';
+      }
       const canBind=['running','applied'].includes(p.status)&&!bound;
       $('lt-bind-project').disabled=!canBind;
       $('lt-bind-project').textContent=bound?'Project already bound':canBind?'Bind Learning Thor project':'Start migration before binding project';

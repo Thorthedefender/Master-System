@@ -4192,8 +4192,6 @@ def _learning_thor_existing_screenshot_decode(
         for value in (package.get("canonical_reference_paths") or [])
         if str(value or "").strip()
     }
-    if not refs:
-        return []
     raw_path = str(
         package.get("project_relative_path")
         or artifact.get("relative_path")
@@ -4223,7 +4221,7 @@ def _learning_thor_existing_screenshot_decode(
             or sibling.get("relative_path")
             or ""
         ).replace("\\", "/").strip("/")
-        if sibling_path not in refs:
+        if refs and sibling_path not in refs:
             continue
         sibling_analysis = (
             sibling_meta.get("content_analysis")

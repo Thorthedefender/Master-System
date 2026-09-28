@@ -51,6 +51,58 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         match_all_trusted=True,
     ),
     NativeAdapterSpec(
+        adapter_id="lt-growth-telemetry",
+        title="Learning Thor Thor-Side Growth Telemetry Adapter",
+        owner="learning+project_registry",
+        implementation="server_runtime.py",
+        purpose=(
+            "Project trusted Growth Engine and personal-growth runtime artifacts "
+            "into an owner-reviewed Thor-side telemetry learning lane. These "
+            "artifacts never move counterpart relational state."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("learning_observation_candidate", "project_artifact_link"),
+        artifact_classes=(
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+            "PERSONAL_GROWTH_RUNTIME",
+        ),
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-model-artifact",
+        title="Learning Thor Non-Observational Model Artifact Adapter",
+        owner="learning+project_registry",
+        implementation="server_runtime.py",
+        purpose=(
+            "Project trusted forecast, prediction, and simulation artifacts into "
+            "reviewable model-output learning records without treating model "
+            "output as observation, consent, relationship state, or a live forecast."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("learning_observation_candidate", "project_artifact_link"),
+        artifact_classes=(
+            "FORECAST_OR_PREDICTION",
+            "SIMULATION_OR_SANDBOX",
+        ),
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-current-day-action-register",
+        title="Learning Thor Current-Day Action Register Adapter",
+        owner="project_registry+relational",
+        implementation="services/ingest/msc_ingest_content_analysis.py",
+        purpose=(
+            "Recognize the legacy GE current-day event register as a structured "
+            "review candidate. Preserve exact event packets and source timing "
+            "without converting pending/unseen packets or growth-runtime copies "
+            "into live counterpart evidence."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("project_historical_state",),
+        control_schemas=(
+            "LT-GE-CURRENT-DAY-EVENT-REGISTER-1.0",
+            "LT-GE-CURRENT-DAY-EVENT-REGISTER-1.1",
+        ),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-system-definition",
         title="Learning Thor System / Engine Definition Adapter",
         owner="system_registry",

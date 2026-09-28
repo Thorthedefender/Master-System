@@ -252,6 +252,7 @@ class RelationalCalibrationStore:
                     episode_id TEXT,
                     event_origin TEXT NOT NULL,
                     source_tier TEXT NOT NULL,
+                    runtime_eligible INTEGER NOT NULL DEFAULT 1,
                     modality TEXT NOT NULL,
                     channel TEXT,
                     actor_person_id TEXT,
@@ -613,6 +614,17 @@ class RelationalCalibrationStore:
                     ON audit_log(relation_id,seq DESC);
                 """
             )
+            evidence_columns = {
+                str(row["name"])
+                for row in c.execute(
+                    "PRAGMA table_info(evidence_events)"
+                ).fetchall()
+            }
+            if "runtime_eligible" not in evidence_columns:
+                c.execute(
+                    "ALTER TABLE evidence_events "
+                    "ADD COLUMN runtime_eligible INTEGER NOT NULL DEFAULT 1"
+                )
 
     def _audit(
         self,
@@ -816,6 +828,7 @@ class RelationalCalibrationStore:
         modality: str,
         summary: str,
         event_origin: str = "native",
+        runtime_eligible: bool = True,
         episode_id: str | None = None,
         channel: str | None = None,
         actor_person_id: str | None = None,
@@ -875,17 +888,19 @@ class RelationalCalibrationStore:
                 """
                 INSERT INTO evidence_events(
                     event_id,relation_id,source_kind,source_ref,source_revision_id,
-                    evidence_unit_id,episode_id,event_origin,source_tier,modality,
+                    evidence_unit_id,episode_id,event_origin,source_tier,
+                    runtime_eligible,modality,
                     channel,actor_person_id,target_person_id,event_time,
                     available_to_engine_at,ingested_at,concurrent_group,
                     causal_parent_ids_json,coverage_json,source_cursor_json,
                     summary,metadata_json,supersedes_event_id
-                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     event_id, relation_id, source_kind, source_ref,
                     source_revision_id, evidence_unit_id,
-                    _clean(episode_id, 500) or None, origin, tier, modality,
+                    _clean(episode_id, 500) or None, origin, tier,
+                    1 if runtime_eligible else 0, modality,
                     _clean(channel, 300) or None,
                     _clean(actor_person_id, 300) or None,
                     _clean(target_person_id, 300) or None,
@@ -908,6 +923,7 @@ class RelationalCalibrationStore:
                     "source_revision_id": source_revision_id,
                     "evidence_unit_id": evidence_unit_id,
                     "source_tier": tier,
+                    "runtime_eligible": bool(runtime_eligible),
                     "event_time": event_time,
                     "available_to_engine_at": available,
                 },
@@ -924,6 +940,7 @@ class RelationalCalibrationStore:
         item["coverage"] = _decode(item.pop("coverage_json"), {})
         item["source_cursor"] = _decode(item.pop("source_cursor_json"), {})
         item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["runtime_eligible"] = bool(item.get("runtime_eligible", 1))
         item["deduplicated"] = deduplicated
         return item
 

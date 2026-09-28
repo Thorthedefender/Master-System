@@ -4199,7 +4199,27 @@ def _learning_register_job(job: dict) -> int:
                     )
                     if text_candidate.get("observation_id"):
                         candidate_ids.append(text_candidate["observation_id"])
-                if content_analysis.get("system_definition_candidate"):
+                if (
+                    content_analysis.get("system_definition_candidate")
+                    or "lt-system-definition"
+                    in matched_learning_thor_adapters
+                ):
+                    adapter_system_signals = list(
+                        content_analysis.get("system_signals") or []
+                    )
+                    if (
+                        "lt-system-definition"
+                        in matched_learning_thor_adapters
+                    ):
+                        artifact_class = str(
+                            package.get("artifact_class") or ""
+                        ).strip().upper()
+                        adapter_system_signals = sorted({
+                            *adapter_system_signals,
+                            "learning_thor",
+                            "system_definition",
+                            artifact_class.lower(),
+                        })
                     system_candidate = LEARNING_STORE.register_candidate_observation(
                         candidate_key=(
                             f"ingest-system:{artifact_id}:{artifact.get('sha256') or ''}:"
@@ -4212,7 +4232,14 @@ def _learning_register_job(job: dict) -> int:
                             "source_project": job.get("source_project"),
                             "artifact_type": artifact.get("artifact_type"),
                             "domain": artifact.get("domain"),
-                            "system_signals": content_analysis.get("system_signals") or [],
+                            "system_signals": adapter_system_signals,
+                            "artifact_class": package.get("artifact_class"),
+                            "native_adapter_id": (
+                                "lt-system-definition"
+                                if "lt-system-definition"
+                                in matched_learning_thor_adapters
+                                else None
+                            ),
                             "structure": content_analysis.get("structure") or {},
                             "symbols": content_analysis.get("symbols") or {},
                             "owner_review_required": True,
@@ -4239,7 +4266,20 @@ def _learning_register_job(job: dict) -> int:
                             source_sha256=str(artifact.get("sha256") or ""),
                             relative_path=str(artifact.get("relative_path") or ""),
                             learning_observation_id=system_candidate_id,
-                            content_analysis=content_analysis,
+                            content_analysis={
+                                **content_analysis,
+                                "system_definition_candidate": True,
+                                "system_signals": adapter_system_signals,
+                                "learning_thor_artifact_class": (
+                                    package.get("artifact_class")
+                                ),
+                                "native_adapter_id": (
+                                    "lt-system-definition"
+                                    if "lt-system-definition"
+                                    in matched_learning_thor_adapters
+                                    else None
+                                ),
+                            },
                         )
                         system_candidates_registered += 1
                         INGEST_PROJECTION_STORE.record_projection(
@@ -4252,6 +4292,13 @@ def _learning_register_job(job: dict) -> int:
                                 "system_kind": registry_candidate.get("system_kind"),
                                 "title": registry_candidate.get("title"),
                                 "learning_observation_id": system_candidate_id,
+                                "native_adapter_id": (
+                                    "lt-system-definition"
+                                    if "lt-system-definition"
+                                    in matched_learning_thor_adapters
+                                    else None
+                                ),
+                                "artifact_class": package.get("artifact_class"),
                                 "owner_review_required": True,
                                 "raw_source_embedded": False,
                                 "secret_values_embedded": False,

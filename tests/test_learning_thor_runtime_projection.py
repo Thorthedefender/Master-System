@@ -389,6 +389,43 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
                 )
                 return plan
 
+        server_runtime.PROJECT_REGISTRY.register_project(
+            project_id="learning-thor",
+            title="Learning Thor",
+            project_kind="chatgpt_project_migration",
+            source_migration_plan_id=plan["plan_id"],
+            primary_relation_id=relation["relation_id"],
+            actor="owner-admin",
+        )
+        for state_kind, schema, artifact_id in (
+            (
+                "legacy_current_heads",
+                "LT-GE-CURRENT-HEADS-1.1",
+                "art-current-heads",
+            ),
+            (
+                "legacy_eod_close",
+                "LT-GE-EOD-CLOSE-1.2",
+                "art-eod-close",
+            ),
+        ):
+            server_runtime.PROJECT_REGISTRY.materialize_historical_state(
+                "learning-thor",
+                state_kind=state_kind,
+                source_artifact_id=artifact_id,
+                source_sha256=("a" if state_kind == "legacy_current_heads" else "b") * 64,
+                source_schema=schema,
+                effective_date="2026-09-24",
+                payload={
+                    "schema": schema,
+                    "date": "2026-09-24",
+                },
+                metadata={
+                    "promoted_to_live_runtime": False,
+                },
+                actor="owner-admin",
+            )
+
         previous = server_runtime.MIGRATION_STORE
         server_runtime.MIGRATION_STORE = StubMigrationStore()
         try:

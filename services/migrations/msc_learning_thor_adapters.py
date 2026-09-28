@@ -74,6 +74,8 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         authoritative_write_scope=("relational_evidence_event",),
         artifact_classes=(
             "RAW_SCREENSHOT",
+            "RAW_SCREENSHOT_CURRENT_RECOVERED",
+            "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
             "CURRENT_TIMELINE",
             "CURRENT_WALL_OR_RECALCULATION",
             "CANONICAL_HISTORICAL_RECONSTRUCTION",

@@ -347,6 +347,66 @@ class IngestContentAnalysisTests(unittest.TestCase):
                 "Els",
             )
 
+    def test_learning_thor_prediction_register_requires_falsifiable_fields(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Learning_Thor_Prediction_Register_2026-09-17.md"
+            path.write_text(
+                """# Learning Thor — Prediction Register — 2026-09-17
+
+**Status:** ACTIVE / PREREGISTERED HYPOTHESES
+**Source horizon at registration:** Sept. 17 live interaction through 16:18 CDT
+**Method:** Naturalistic observation only. Do not provoke behavior.
+
+## `P1 — Post-correction normalization`
+
+**Prediction:** Within the next 1–3 meaningful interaction episodes, ordinary direct contact resumes.
+
+**Hit conditions:**
+- ordinary direct interaction resumes naturally;
+- no repair conversation is required first.
+
+**Miss conditions:**
+- sustained reduction in access;
+- explicit distancing occurs first.
+
+**Status:** OPEN.
+
+## `LT-PRED-INCOMPLETE`
+
+**Prediction:** Something notable may happen soon.
+
+**Status:** OPEN.
+""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Predictions/"
+                    "Learning_Thor_Prediction_Register_2026-09-17.md"
+                ),
+                media_type="text/markdown",
+            )
+            candidate = result[
+                "learning_thor_prediction_register_candidate"
+            ]
+            self.assertEqual(
+                candidate["schema"],
+                "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0",
+            )
+            self.assertTrue(candidate["naturalistic_only"])
+            self.assertEqual(candidate["complete_prediction_count"], 1)
+            self.assertEqual(candidate["incomplete_prediction_count"], 1)
+            prediction = candidate["predictions"][0]
+            self.assertEqual(prediction["code"], "P1")
+            self.assertEqual(len(prediction["hit_conditions"]), 2)
+            self.assertEqual(len(prediction["miss_conditions"]), 2)
+            self.assertFalse(candidate["model_output_is_observation"])
+            self.assertFalse(
+                candidate["prediction_output_moves_formal_state"]
+            )
+            self.assertFalse(candidate["manufactured_behavior_allowed"])
+
     def test_large_text_is_explicitly_deferred_not_marked_understood(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "large-config.json"

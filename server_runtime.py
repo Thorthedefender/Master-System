@@ -1384,6 +1384,158 @@ def migration_source_inventory(max_files: int = 500) -> dict:
 
 
 
+def start_learning_thor_project_runtime(
+    plan_id: str,
+    *,
+    actor: str = "owner-admin",
+    local_date: str | None = None,
+) -> dict:
+    plan = MIGRATION_STORE.get_plan(plan_id)
+    if plan.get("migration_type") != "learning_thor":
+        raise ValueError("plan is not a Learning Thor migration")
+    if plan.get("status") not in {"running", "applied"}:
+        raise ValueError("Learning Thor migration must be started before runtime bootstrap")
+
+    existing_runs = [
+        item
+        for item in (plan.get("targets") or [])
+        if item.get("target_kind") == "relational_runtime_run"
+    ]
+    if existing_runs:
+        latest = existing_runs[-1]
+        return {
+            "ok": True,
+            "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
+            "deduplicated": True,
+            "plan_id": plan_id,
+            "run_id": latest.get("target_ref"),
+            "relation_id": (latest.get("metadata") or {}).get("relation_id"),
+            "status": (latest.get("metadata") or {}).get("status"),
+            "detail": "Learning Thor migration already has a recorded native runtime bootstrap",
+            "plan": plan,
+        }
+
+    project = (
+        (plan.get("bundle") or {}).get("project")
+        if isinstance(plan.get("bundle"), dict)
+        and isinstance((plan.get("bundle") or {}).get("project"), dict)
+        else {}
+    )
+    gaps = [
+        item
+        for item in (project.get("gaps") or [])
+        if isinstance(item, dict)
+        and bool(item.get("blocks_project_bootstrap", True))
+    ]
+    if gaps:
+        raise ValueError(
+            "Learning Thor runtime bootstrap blocked by required project source gaps"
+        )
+
+    relation_target = next(
+        (
+            item
+            for item in (plan.get("targets") or [])
+            if item.get("target_kind") == "relational_project"
+        ),
+        None,
+    )
+    relation_id = (
+        str(relation_target.get("target_ref") or "").strip()
+        if isinstance(relation_target, dict)
+        else ""
+    )
+    if not relation_id:
+        raise ValueError("Learning Thor canonical relational project is not bound")
+
+    ingest_target = next(
+        (
+            item
+            for item in (plan.get("targets") or [])
+            if item.get("target_kind") == "ingest_job"
+        ),
+        None,
+    )
+    job_id = (
+        str(ingest_target.get("target_ref") or "").strip()
+        if isinstance(ingest_target, dict)
+        else ""
+    )
+    if not job_id:
+        raise ValueError("Learning Thor migration has no ingest job target")
+
+    pending = [
+        item
+        for item in RELATIONAL_STORE.list_ingest_candidates_for_job(
+            job_id,
+            status="pending",
+            limit=10000,
+        )
+        if isinstance(item.get("payload"), dict)
+        and item["payload"].get("schema")
+        == "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0"
+    ]
+    if pending:
+        raise ValueError(
+            f"Learning Thor runtime bootstrap blocked by {len(pending)} pending relational replay candidate(s)"
+        )
+
+    materialization = materialize_learning_thor_approved_replays(
+        job_id,
+        actor=actor,
+    )
+    if int(materialization.get("failed") or 0):
+        raise ValueError("Learning Thor replay materialization has failures")
+    if int(materialization.get("waiting") or 0):
+        raise ValueError(
+            "Learning Thor replay materialization is still waiting on required source metadata or binding"
+        )
+
+    relational_state = RELATIONAL_STORE.state(relation_id, limit=20)
+    event_count = int(
+        (relational_state.get("summary") or {}).get("events") or 0
+    )
+    if event_count <= 0:
+        raise ValueError(
+            "Learning Thor runtime bootstrap requires at least one approved migrated relational evidence event"
+        )
+
+    runtime = RELATIONAL_RUNTIME.cold_start(
+        relation_id,
+        local_date=local_date,
+        mode="learning_thor_migration_bootstrap",
+        metadata={
+            "migration_plan_id": plan_id,
+            "source_project": "Learning Thor",
+            "project_id": project.get("project_id") or "learning-thor",
+            "project_blueprint_schema": project.get("schema"),
+            "migrated_evidence_events": event_count,
+            "replay_reinfers": False,
+            "replay_recalibrates": False,
+            "historical_wall_values_auto_applied": False,
+            "calibration_values_auto_applied": False,
+        },
+    )
+    updated = MIGRATION_STORE.record_learning_thor_runtime_bootstrap(
+        plan_id,
+        actor,
+        runtime,
+    )
+    run = runtime.get("run") if isinstance(runtime.get("run"), dict) else {}
+    return {
+        "ok": bool(runtime.get("ok")),
+        "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
+        "deduplicated": False,
+        "plan_id": plan_id,
+        "relation_id": relation_id,
+        "run_id": run.get("run_id"),
+        "status": run.get("status"),
+        "runtime": runtime,
+        "materialization": materialization,
+        "plan": updated,
+    }
+
+
 def learning_thor_migration_reconcile(
     plan_id: str,
     actor: str = "owner-admin",
@@ -6640,6 +6792,13 @@ class H(cognitive.H):
                             "plan": plan,
                         },
                     )
+                elif action == "runtime-start":
+                    result = start_learning_thor_project_runtime(
+                        plan_id,
+                        actor=actor,
+                        local_date=body.get("local_date"),
+                    )
+                    return self.json(200, result)
                 elif action == "cancel":
                     plan = MIGRATION_STORE.cancel(plan_id, actor, note=body.get("note") or "")
                 else:

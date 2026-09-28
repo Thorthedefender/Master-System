@@ -29,6 +29,14 @@ from services.generation.msc_generation_provider import GenerationProviderRegist
 from services.migrations.msc_migration_store import MigrationStore
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery, roots_from_env
 from services.migrations.msc_identity_translation import IdentitySourceTranslator
+from services.migrations.msc_learning_thor_translation import (
+    BUNDLE_SCHEMA as LEARNING_THOR_BUNDLE_SCHEMA,
+    LearningThorSourceTranslator,
+)
+from services.migrations.msc_learning_thor_execution import (
+    LearningThorMigrationExecutionError,
+    execute_learning_thor_migration,
+)
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
@@ -5652,16 +5660,33 @@ class H(cognitive.H):
             body = self._body_json()
             if route == "/api/migrations/translate":
                 mapping = body.get("mapping") if isinstance(body.get("mapping"), dict) else {}
-                preview = IdentitySourceTranslator(migration_source_discovery()).translate(
-                    body.get("source_id"),
-                    mapping,
-                )
+                if str(mapping.get("mode") or "").strip().lower() == "learning_thor_package":
+                    preview = LearningThorSourceTranslator(
+                        migration_source_discovery()
+                    ).translate(body.get("source_id"))
+                else:
+                    preview = IdentitySourceTranslator(
+                        migration_source_discovery()
+                    ).translate(
+                        body.get("source_id"),
+                        mapping,
+                    )
                 return self.json(200, preview)
             if route == "/api/migrations/plans":
-                plan = MIGRATION_STORE.create_identity_plan(
-                    body.get("bundle"),
-                    body.get("actor") or "owner-admin",
-                )
+                bundle = body.get("bundle")
+                if (
+                    isinstance(bundle, dict)
+                    and bundle.get("schema") == LEARNING_THOR_BUNDLE_SCHEMA
+                ):
+                    plan = MIGRATION_STORE.create_learning_thor_plan(
+                        bundle,
+                        body.get("actor") or "owner-admin",
+                    )
+                else:
+                    plan = MIGRATION_STORE.create_identity_plan(
+                        bundle,
+                        body.get("actor") or "owner-admin",
+                    )
                 return self.json(201, {"ok": True, "plan": plan})
             prefix = "/api/migrations/plans/"
             if route.startswith(prefix):
@@ -5675,7 +5700,53 @@ class H(cognitive.H):
                         plan_id, actor, body.get("expected_sha256")
                     )
                 elif action == "apply":
-                    plan = MIGRATION_STORE.apply_identity_plan(plan_id, IDENTITY_STORE, actor)
+                    current = MIGRATION_STORE.get_plan(plan_id)
+                    if current.get("migration_type") == "learning_thor":
+                        try:
+                            execution = execute_learning_thor_migration(
+                                current,
+                                migration_source_discovery(),
+                                cognitive.integrated.INGEST_UPSTREAM,
+                                timeout=float(
+                                    os.environ.get(
+                                        "MSC_MIGRATION_UPLOAD_TIMEOUT_SECONDS",
+                                        "3600",
+                                    )
+                                ),
+                            )
+                        except LearningThorMigrationExecutionError as exc:
+                            failed = MIGRATION_STORE.mark_learning_thor_failed(
+                                plan_id,
+                                actor,
+                                str(exc),
+                            )
+                            return self.json(
+                                502,
+                                {
+                                    "ok": False,
+                                    "error": "learning_thor_migration_execution_failed",
+                                    "detail": str(exc),
+                                    "plan": failed,
+                                },
+                            )
+                        plan = MIGRATION_STORE.mark_learning_thor_started(
+                            plan_id,
+                            actor,
+                            execution,
+                        )
+                        return self.json(
+                            200,
+                            {
+                                "ok": True,
+                                "plan": plan,
+                                "execution": execution,
+                            },
+                        )
+                    plan = MIGRATION_STORE.apply_identity_plan(
+                        plan_id,
+                        IDENTITY_STORE,
+                        actor,
+                    )
                 elif action == "rollback":
                     plan = MIGRATION_STORE.rollback_identity_plan(plan_id, IDENTITY_STORE, actor)
                 elif action == "cancel":

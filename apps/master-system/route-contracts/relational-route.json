@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.2.0",
+  "schema_version": "1.3.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -120,7 +120,23 @@
       "source labels are preserved as provenance hints while canonical actor/counterpart roles come only from explicit Human Identity binding",
       "owner approval may materialize immutable evidence events when a source date and bound relation are available",
       "replay approval does not install numeric wall/calibration state or generate forecasts",
-      "runtime bootstrap consumes committed migrated evidence through the generic V2.2 control plane"
-    ]
+      "runtime bootstrap consumes committed migrated evidence through the generic V2.2 control plane",
+      "strict preregistered predictions with evidence cutoff and explicit hit/miss conditions can be owner-approved into the native naturalistic Prediction Register",
+      "historical and non-live migration evidence remains queryable but is excluded from live runtime event heads and live historian input",
+      "Learning Thor Current-Day Growth Engine registers remain frozen project history unless separately anchored to canonical source evidence"
+    ],
+    "prediction_candidate_schema": "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0",
+    "live_evidence_policy": {
+      "runtime_eligible": "owner-approved current direct/raw source evidence only",
+      "runtime_ineligible": [
+        "historical recovered screenshots",
+        "current recovered/unsorted screenshots until independently decoded/anchored",
+        "canonical historical reconstruction",
+        "derived timeline",
+        "wall/recalculation output",
+        "calibration/model output",
+        "forecast/simulation output"
+      ]
+    }
   }
 }

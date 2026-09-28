@@ -38,8 +38,23 @@ def _project_route(artifact_class: str, era: str) -> tuple[str, str, str]:
     cls = str(artifact_class or "").strip().upper()
     era_slug = _slug(era)
 
-    if cls == "RAW_SCREENSHOT":
-        return "knowledge", "raw_evidence", f"knowledge/learning-thor/{era_slug}/raw-screenshots"
+    if cls in {
+        "RAW_SCREENSHOT",
+        "RAW_SCREENSHOT_CURRENT_RECOVERED",
+        "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+    }:
+        lane = (
+            "raw-screenshots"
+            if cls == "RAW_SCREENSHOT"
+            else "recovered-current-screenshots"
+            if cls == "RAW_SCREENSHOT_CURRENT_RECOVERED"
+            else "recovered-historical-screenshots"
+        )
+        return (
+            "knowledge",
+            "raw_evidence",
+            f"knowledge/learning-thor/{era_slug}/{lane}",
+        )
     if cls == "CURRENT_TIMELINE":
         return "timeline", "timeline_or_event_data", f"timeline/learning-thor/{era_slug}"
     if cls in {"CURRENT_WALL_OR_RECALCULATION", "CANONICAL_HISTORICAL_RECONSTRUCTION"}:
@@ -168,7 +183,11 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
         domain, artifact_type, destination = _project_route(artifact_class, era)
         related = _related_people(row)
         filename = PurePosixPath(project_rel).name
-        canonical_refs = refs.get(filename, []) if artifact_class == "RAW_SCREENSHOT" else []
+        canonical_refs = (
+            refs.get(filename, [])
+            if artifact_class == "RAW_SCREENSHOT"
+            else []
+        )
         duplicate_size = int(row.get("duplicate_group_size") or 1)
 
         artifacts.append({
@@ -181,6 +200,9 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
             "trusted_package_manifest": True,
             "package_version": version,
             "project_relative_path": project_rel,
+            "event_date_from_path": str(
+                row.get("event_date_from_path") or ""
+            ),
             "era": era,
             "artifact_class": artifact_class,
             "source_tier": str(row.get("source_tier") or ""),

@@ -2915,6 +2915,7 @@ def _learning_register_job(job: dict) -> int:
     world_entities_stored = 0
     system_candidates_registered = 0
     native_domain_candidates_registered = 0
+    project_state_candidates_registered = 0
     learning_thor_project_binding = {}
     if str(job.get("source_project") or "").strip().lower() == "learning thor":
         try:
@@ -3307,6 +3308,52 @@ def _learning_register_job(job: dict) -> int:
                 )
                 print(
                     "[relational-node] Learning Thor replay candidate "
+                    f"projection failed artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
+        try:
+            project_state_candidate = (
+                _project_learning_thor_project_state_candidate(
+                    job,
+                    artifact,
+                    canonical_primary_person_id=canonical_primary_person_id,
+                    content_analysis=content_analysis,
+                    projection_fingerprint=projection_fingerprint,
+                )
+            )
+            if isinstance(project_state_candidate, dict):
+                project_state_candidates_registered += 1
+        except Exception as exc:
+            control = (
+                content_analysis.get(
+                    "learning_thor_control_state_candidate"
+                )
+                if isinstance(
+                    content_analysis.get(
+                        "learning_thor_control_state_candidate"
+                    ),
+                    dict,
+                )
+                else {}
+            )
+            if control:
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    "learning_thor_project_state",
+                    "failed",
+                    fingerprint=(
+                        projection_fingerprint
+                        or ("learning-thor-project-state:" + artifact_id)
+                    ),
+                    detail={
+                        "source_schema": control.get("schema"),
+                        "error": str(exc),
+                        "authoritative_live_state_write_performed": False,
+                    },
+                )
+                print(
+                    "[project-registry] Learning Thor control-state candidate "
                     f"projection failed artifact={artifact_id}: {exc}",
                     flush=True,
                 )
@@ -3860,6 +3907,7 @@ def _learning_register_job(job: dict) -> int:
             "resolved_identity_people": len(resolved_identity_ids),
             "system_candidates": system_candidates_registered,
             "native_domain_candidates": native_domain_candidates_registered,
+            "project_state_candidates": project_state_candidates_registered,
         }
         strength = min(1.0, 0.45 + min(artifact_count, 100) / 200.0)
         try:

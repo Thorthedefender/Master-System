@@ -12,6 +12,7 @@ This file is the durable resume point for PR #33. Update it after every build tr
 - Do not spend a transaction only planning. Inspect only the files/source shapes needed for the current adapter, then build it.
 - Do not fetch PR-wide diffs when a file/function fetch is enough.
 - Do not use GitHub Actions before **2026-10-01**.
+- Until **2026-10-01**, branch commits must use a GitHub Actions skip directive such as `[skip ci]` so normal push/pull-request triggers do not consume Actions minutes.
 - GitHub is the durable source/commit surface; targeted validation should use the available sandbox/local runtime where possible.
 - A Learning Thor artifact is not considered migrated because it was discovered, indexed, or given provenance. It is migrated when its useful state reaches the correct MSC-native engine/store and can be consumed there.
 - Owner review remains for ambiguous identity, unsafe promotion, or genuinely uncertain source semantics. Known/allowlisted structures should execute through real adapters.
@@ -52,9 +53,11 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 
 ### Wave 0 — stabilize the current branch
 
-**2026-09-28 preflight:** current branch already contains PASS-only runtime dedupe/gating in `server_runtime.py`; the previously observed duplicate `test_hash_approval_apply_and_rollback_over_http` line is not present in the current branch file. Syntax/runtime validation is still pending, so transaction 00 remains open.
+**2026-09-28 transaction 00 result:** verified PASS-only runtime dedupe/gating is present in `server_runtime.py`; the previously reported duplicate `test_hash_approval_apply_and_rollback_over_http` definition is not present on the PR branch. No Python cleanup edit was required for this stale item.
 
-- [ ] **00 — branch syntax / regression cleanup**
+**2026-09-28 transaction 01 implementation:** commit `32ce97e` records failed native runtime attempts back into the migration/project state, keeps every non-PASS attempt retryable, deduplicates only after PASS, and exposes explicit `PENDING` / `FAILED` / `PASS` reconciliation state. Targeted tests were added for forced runtime failure -> retry -> PASS -> dedupe and for completion-state classification. The push auto-triggered Actions run `36486024718` before the no-Actions guardrail could be enforced at commit-message level; it failed without job steps, was not re-run, and future PR #33 commits must use `[skip ci]` until October 1. Executable checkout test validation remains pending, so transaction 01 stays open.
+
+- [x] **00 — branch syntax / regression cleanup**
   - verify the latest `server_runtime.py` native-runtime PASS gating actually landed
   - fix the duplicated `test_hash_approval_apply_and_rollback_over_http` definition in `tests/test_migration_runtime.py`
   - targeted Python syntax validation for files touched in this transaction

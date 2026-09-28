@@ -1645,20 +1645,27 @@ def main() -> None:
     runtime.signal.signal(runtime.signal.SIGTERM, runtime._stop)
     runtime.signal.signal(runtime.signal.SIGINT, runtime._stop)
 
-    scanner = runtime.ScannerThread() if runtime.AUTO_SCAN else None
-    if scanner is not None:
-        scanner.start()
-
-    projection_outbox = runtime.ProjectionOutboxThread()
-    projection_outbox.start()
-
+    # Bind the listener before starting any background database work. Docker
+    # liveness must be able to succeed even while large historical workflow
+    # state is being migrated in bounded batches.
     server = runtime.ThreadingHTTPServer((runtime.HOST, runtime.PORT), Handler)
     server.daemon_threads = True
     server.timeout = 1
+
+    scanner = runtime.ScannerThread() if runtime.AUTO_SCAN else None
+    projection_outbox = runtime.ProjectionOutboxThread()
+    legacy_bootstrap = runtime.LegacyWorkflowBootstrapThread()
+
+    if scanner is not None:
+        scanner.start()
+    projection_outbox.start()
+    legacy_bootstrap.start()
+
     print(
         f"MSC Ingest Node 0.4 listening on http://{runtime.HOST}:{runtime.PORT} "
         f"drop={runtime.DROP_DIR} data={runtime.DATA_DIR} "
         f"auto_scan={runtime.AUTO_SCAN} projection_outbox=enabled "
+        f"legacy_bootstrap=background "
         f"upload=enabled review=enabled delivery=enabled",
         flush=True,
     )
@@ -1671,6 +1678,7 @@ def main() -> None:
         if scanner is not None:
             scanner.join(timeout=2)
         projection_outbox.join(timeout=2)
+        legacy_bootstrap.join(timeout=2)
 
 
 if __name__ == "__main__":

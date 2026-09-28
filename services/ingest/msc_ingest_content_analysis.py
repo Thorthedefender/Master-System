@@ -18,6 +18,10 @@ import tomllib
 from pathlib import Path
 from typing import Any
 
+from services.migrations.msc_learning_thor_wall import (
+    extract_learning_thor_wall_candidate,
+)
+
 
 SCHEMA = "MSC-INGEST-CONTENT-ANALYSIS-1.0"
 DEFAULT_MAX_BYTES = 4 * 1024 * 1024
@@ -1976,6 +1980,10 @@ def analyze_content(
         text=text,
         relative_path=relative_path,
     )
+    wall_candidate = extract_learning_thor_wall_candidate(
+        text,
+        relative_path=relative_path,
+    )
     screenshot_decode_groups = (
         _learning_thor_screenshot_decode_groups(
             text,
@@ -2023,6 +2031,7 @@ def analyze_content(
             prediction_register_candidate
         ),
         "learning_thor_timeline_candidate": timeline_candidate,
+        "learning_thor_wall_candidate": wall_candidate,
         "learning_thor_screenshot_decode_groups": (
             screenshot_decode_groups
         ),

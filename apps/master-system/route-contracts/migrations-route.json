@@ -20,7 +20,10 @@
     "source_discovery": "services/migrations/msc_source_discovery.py",
     "translation": "services/migrations/msc_identity_translation.py",
     "learning_thor_translation": "services/migrations/msc_learning_thor_translation.py",
-    "learning_thor_execution": "services/migrations/msc_learning_thor_execution.py"
+    "learning_thor_execution": "services/migrations/msc_learning_thor_execution.py",
+    "learning_thor_project": "services/migrations/msc_learning_thor_project.py",
+    "learning_thor_bootstrap": "services/migrations/msc_learning_thor_bootstrap.py",
+    "learning_thor_replay": "services/migrations/msc_learning_thor_replay.py"
   },
   "supported_migrations": [
     {
@@ -46,7 +49,14 @@
     "Learning Thor plans remain running while native ingest, projection, identity, system-candidate, learning and relational phases progress",
     "target IDs and ingest job lineage are recorded",
     "identity rollback is compensating; Learning Thor recovery stays on native ingest/reconciliation paths",
-    "owner can reconcile a running Learning Thor plan against its exact Ingest job until native completion or owner review is reached"
+    "owner can reconcile a running Learning Thor plan against its exact Ingest job until native completion or owner review is reached",
+    "Learning Thor plans preserve trusted source chronology in the approved artifact inventory",
+    "owner explicitly binds canonical Human Identity actor and counterpart before relational project bootstrap",
+    "approved Learning Thor replay candidates materialize only immutable relational evidence when project binding and source time are available",
+    "historical wall/calibration numeric values are never silently installed by replay materialization",
+    "already-approved replay candidates are retried idempotently after project binding and during migration reconciliation",
+    "owner may start the MSC-native V2.2 runtime only after required project source groups, relation binding, replay review, materialization, and migrated evidence gates pass",
+    "the migration records the one-time native runtime run and subsequent bootstrap requests deduplicate"
   ],
   "migration_rules": [
     "Discovery never imports or mutates source files",
@@ -67,12 +77,18 @@
     "Identity rollback is compensating and non-destructive",
     "Learning Thor plans cannot use identity rollback semantics",
     "Migration state and target lineage are audited",
-    "Production access is owner-admin gated"
+    "Production access is owner-admin gated",
+    "Learning Thor source labels such as Thor, Els, Ellie, or Elli are migration hints and are not auto-merged into canonical Human Identity",
+    "Learning Thor project runtime roles bind to existing MSC-native engines instead of cloning a parallel legacy runtime",
+    "approved replay materialization writes provenance-bearing relational evidence events only; it does not write wall state, calibration state, forecasts, or inferred private state",
+    "Learning Thor runtime bootstrap uses the existing V2.2 boot receipt, explicit stage/feature status, verified writeback, and final receipt contracts",
+    "runtime bootstrap fails closed while Learning Thor replay review/materialization is unresolved"
   ],
   "current_limits": [
     "The real private Learning Thor corpus remains the final acceptance gate",
     "Unknown non-identity/non-Learning-Thor legacy schemas remain discovery-only",
-    "Learning Thor completion requires scoped native reconciliation and owner resolution of any review queues; it is not inferred from upload success"
+    "Structured historical wall/calibration values remain review evidence until a source-shape-specific translator proves the fields required for authoritative numeric state",
+    "Learning Thor completion requires scoped native reconciliation and owner resolution of review queues; upload success alone never completes migration"
   ],
   "deployment": {
     "source_root_env": "MSC_MIGRATION_SOURCE_ROOT",

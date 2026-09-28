@@ -605,6 +605,62 @@ class MigrationStore:
             )
         return self.get_plan(plan_id)
 
+    def record_learning_thor_reconciliation(
+        self,
+        plan_id: str,
+        actor: str,
+        report: dict[str, Any],
+        *,
+        complete: bool = False,
+    ) -> dict[str, Any]:
+        actor = str(actor or "").strip()
+        if not actor:
+            raise ValueError("actor is required")
+        plan = self.get_plan(plan_id)
+        if plan["migration_type"] != "learning_thor":
+            raise ValueError("plan is not a Learning Thor migration")
+        if plan["status"] not in {"running", "failed", "applied"}:
+            raise ValueError("Learning Thor plan has not started")
+        if plan["status"] == "applied" and not complete:
+            return plan
+
+        summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
+        detail = {
+            "job_id": report.get("job_id"),
+            "status": report.get("status"),
+            "complete": bool(complete),
+            "blockers": list(report.get("blockers") or [])[:100],
+            "attention": list(report.get("attention") or [])[:100],
+            "summary": summary,
+        }
+        with self.connect() as c:
+            ts = now()
+            if complete:
+                c.execute(
+                    "UPDATE plans SET status='applied',failure=NULL,updated_at=? WHERE plan_id=?",
+                    (ts, plan_id),
+                )
+            elif plan["status"] == "failed":
+                c.execute(
+                    "UPDATE plans SET status='running',failure=NULL,updated_at=? WHERE plan_id=?",
+                    (ts, plan_id),
+                )
+            else:
+                c.execute(
+                    "UPDATE plans SET updated_at=? WHERE plan_id=?",
+                    (ts, plan_id),
+                )
+            self._audit(
+                c,
+                plan_id,
+                "LEARNING_THOR_RECONCILED_COMPLETE"
+                if complete
+                else "LEARNING_THOR_RECONCILED",
+                actor,
+                detail,
+            )
+        return self.get_plan(plan_id)
+
     def _record_target(self, c: sqlite3.Connection, plan_id: str, kind: str,
                        ref: str, metadata: dict[str, Any] | None = None) -> None:
         c.execute(

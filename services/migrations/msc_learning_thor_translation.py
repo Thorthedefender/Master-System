@@ -77,6 +77,15 @@ PHASES = [
         "gate": "accepted historical relational evidence can replay without silently reinferring frozen decisions",
     },
     {
+        "phase": "native_runtime_bootstrap",
+        "label": "Native runtime bootstrap",
+        "requires": [
+            "project_runtime_bindings",
+            "relational_replay",
+        ],
+        "gate": "MSC-native V2.2 cold start records a passing run with boot/writeback receipts before migration completion",
+    },
+    {
         "phase": "acceptance_reconcile",
         "label": "Acceptance reconciliation",
         "requires": [
@@ -86,6 +95,7 @@ PHASES = [
             "system_candidate_review",
             "project_runtime_bindings",
             "learning_review",
+            "native_runtime_bootstrap",
         ],
         "gate": "job, artifact, projection, review and delivery counts reconcile end to end",
     },

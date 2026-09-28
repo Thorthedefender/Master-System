@@ -1710,6 +1710,36 @@ class IngestStore:
                 self.reconcile_artifact_workflow(str(artifact["id"]))
         return result
 
+    def reconcile_jobs_batch(
+        self,
+        *,
+        after_id: str = "",
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Reconcile a bounded primary-key page of historical jobs."""
+        limit = max(1, min(int(limit), 1000))
+        cursor = str(after_id or "")
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT id
+                FROM jobs
+                WHERE id > ?
+                ORDER BY id
+                LIMIT ?
+                """,
+                (cursor, limit),
+            ).fetchall()
+        job_ids = [str(row["id"]) for row in rows]
+        for job_id in job_ids:
+            self.reconcile_job(job_id)
+        last_id = job_ids[-1] if job_ids else cursor
+        return {
+            "reconciled": len(job_ids),
+            "last_id": last_id,
+            "complete": len(job_ids) < limit,
+        }
+
     def reconcile_all_jobs(self) -> int:
         """Backfill stale parent job state after an upgrade or restart."""
         with self.connect() as c:

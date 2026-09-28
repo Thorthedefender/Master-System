@@ -2961,9 +2961,39 @@ def _project_learning_thor_project_state_candidate(
         return None
     ingest_status = str(artifact.get("status") or "").strip().upper()
     if ingest_status in {"REJECTED", "SUPERSEDED"}:
-        # Project-state review follows source lifecycle. Shared candidate tables
-        # do not need an additional authoritative delete path here.
-        return None
+        retired = PROJECT_REGISTRY.retire_ingest_candidate(
+            artifact_id,
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            reviewer="ingest",
+            note=(
+                "Learning Thor project-state source rejected"
+                if ingest_status == "REJECTED"
+                else "Learning Thor project-state source superseded"
+            ),
+        )
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            "learning_thor_project_state",
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            fingerprint=(
+                projection_fingerprint
+                or ("learning-thor-project-state:" + artifact_id)
+            ),
+            detail={
+                "candidate_id": (
+                    retired.get("candidate_id")
+                    if isinstance(retired, dict)
+                    else None
+                ),
+                "source_state": (
+                    "rejected"
+                    if ingest_status == "REJECTED"
+                    else "superseded"
+                ),
+                "authoritative_live_state_write_performed": False,
+            },
+        )
+        return retired
 
     payload = {
         "schema": LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,

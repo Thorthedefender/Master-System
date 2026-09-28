@@ -159,6 +159,25 @@ class PortableDeploymentTests(unittest.TestCase):
         )
         self.assertIn("bootstrap_legacy_workflow_batch", store)
 
+        ingest_api = (
+            ROOT / "services" / "ingest" / "msc_ingest_api.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "REVIEW = IngestReview(runtime.STORE, reconcile_existing=False)",
+            ingest_api,
+        )
+        self.assertNotIn(
+            "REVIEW = IngestReview(runtime.STORE)\n",
+            ingest_api,
+            "API import must not reconcile the full historical job corpus",
+        )
+
+        ingest_node = (
+            ROOT / "services" / "ingest" / "msc_ingest_node.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("STORE.reconcile_jobs_batch(", ingest_node)
+        self.assertIn("LEGACY_RECONCILE_JOB_BATCH_SIZE", ingest_node)
+
     def test_ingest_container_liveness_does_not_depend_on_queue_analytics(self):
         api = (ROOT / "services" / "ingest" / "msc_ingest_api.py").read_text(
             encoding="utf-8"

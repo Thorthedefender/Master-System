@@ -635,7 +635,7 @@ def _record_staged_artifact(
     if hints:
         package_keys = (
             "trusted_package_manifest", "package_version", "project_relative_path",
-            "era", "artifact_class", "source_tier", "ellie_side_evidence",
+            "event_date_from_path", "era", "artifact_class", "source_tier", "ellie_side_evidence",
             "thor_growth_evidence", "raw_source", "related_person_refs",
             "evidence_credit", "duplicate_group_size", "duplicate_paths", "notes",
             "canonical_reference_paths", "canonical_decode_available", "project_scoped",

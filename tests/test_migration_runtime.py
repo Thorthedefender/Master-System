@@ -256,6 +256,91 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(projects["summary"]["projects"], 1)
 
+    def test_learning_thor_project_state_review_materializes_frozen_history(self):
+        project_id = "learning-thor-state-api"
+        server_runtime.PROJECT_REGISTRY.register_project(
+            project_id=project_id,
+            title="Learning Thor State API",
+            project_kind="chatgpt_project_migration",
+            source_project_label="Learning Thor",
+            source_migration_plan_id="migration-state-api",
+            actor="owner-admin",
+        )
+        candidate = server_runtime.PROJECT_REGISTRY.register_ingest_candidate(
+            artifact_id="art-project-state-api",
+            job_id="job-project-state-api",
+            source_name="LearningThor.zip",
+            source_project="Learning Thor",
+            relative_path=(
+                "Growth Engine Runtime/State/GE_Current_Heads.json"
+            ),
+            artifact_sha256="d" * 64,
+            person_id=None,
+            confidence=0.99,
+            payload={
+                "schema": (
+                    "MSC-LEARNING-THOR-PROJECT-STATE-CANDIDATE-1.0"
+                ),
+                "project_id": project_id,
+                "source_schema": "LT-GE-CURRENT-HEADS-1.1",
+                "state_kind": "legacy_current_heads",
+                "event_date_from_path": None,
+                "data": {
+                    "schema": "LT-GE-CURRENT-HEADS-1.1",
+                    "as_of_local_date": "2026-09-24",
+                    "formal_eod_head": {
+                        "date": "2026-09-24",
+                        "state": {
+                            "Aff": "98 ±2",
+                            "R": [54, 22, 19, 13, 3],
+                        },
+                    },
+                },
+            },
+        )
+        self.assertEqual(candidate["status"], "pending")
+
+        status, reviewed = self.request(
+            "POST",
+            (
+                "/api/projects/ingest-candidates/"
+                + candidate["candidate_id"]
+                + "/review"
+            ),
+            {
+                "actor": "owner-admin",
+                "action": "approve",
+                "note": "verified frozen current heads",
+            },
+        )
+        self.assertEqual(status, 200)
+        approved = reviewed["candidate"]
+        self.assertEqual(approved["status"], "approved")
+        materialization = approved["materialization"]
+        self.assertEqual(
+            materialization["status"],
+            "materialized_frozen_historical_reference",
+        )
+        self.assertFalse(
+            materialization["writes"]["relational_wall"]
+        )
+        self.assertFalse(
+            materialization["writes"]["calibration_state"]
+        )
+        self.assertFalse(
+            materialization["writes"]["live_runtime_heads"]
+        )
+
+        project = server_runtime.PROJECT_REGISTRY.get_project(project_id)
+        self.assertEqual(project["summary"]["historical_states"], 1)
+        state = project["historical_states"][0]
+        self.assertEqual(state["state_kind"], "legacy_current_heads")
+        self.assertEqual(
+            state["payload"]["formal_eod_head"]["state"]["R"],
+            [54, 22, 19, 13, 3],
+        )
+
+    def test_hash_approval_apply_and_rollback_over_http(self):
     def test_hash_approval_apply_and_rollback_over_http(self):
         bundle = {
             "schema": "MSC-IDENTITY-SEED-1.0",

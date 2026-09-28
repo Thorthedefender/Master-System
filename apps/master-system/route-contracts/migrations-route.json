@@ -1,6 +1,6 @@
 {
   "schema_version": "2.2.0",
-  "slice": "msc-migrations-v0.3-explicit-translation",
+  "slice": "msc-migrations-v0.4-learning-thor",
   "route": "/master/migrations",
   "title": "MSC Migration Center",
   "status": "implemented",
@@ -10,7 +10,7 @@
   "platform": "MSC Owner Platform",
   "parent_route": "/master/dashboard",
   "classification": "MY_EYES_ONLY",
-  "page_role": "owner-gated migration planning, approval, apply, and compensating rollback",
+  "page_role": "owner-gated identity and Learning Thor migration planning, hash approval, native execution, and reconciliation",
   "runtime": {
     "ui": "apps/master-system/web/routes/master/migrations/index.html",
     "client": "apps/master-system/web/assets/migrations.js",
@@ -18,7 +18,9 @@
     "store": "services/migrations/msc_migration_store.py",
     "server": "server_runtime.py",
     "source_discovery": "services/migrations/msc_source_discovery.py",
-    "translation": "services/migrations/msc_identity_translation.py"
+    "translation": "services/migrations/msc_identity_translation.py",
+    "learning_thor_translation": "services/migrations/msc_learning_thor_translation.py",
+    "learning_thor_execution": "services/migrations/msc_learning_thor_execution.py"
   },
   "supported_migrations": [
     {
@@ -26,40 +28,50 @@
       "bundle_schema": "MSC-IDENTITY-SEED-1.0",
       "target": "Human Identity + Self-Validation store",
       "behavior": "Create new person identities and provenance-bearing assertions only; explicit person ID collisions stop apply before writes."
+    },
+    {
+      "migration_type": "learning_thor",
+      "bundle_schema": "MSC-LEARNING-THOR-MIGRATION-1.0",
+      "target": "Native Ingest pipeline and downstream MSC fabrics",
+      "behavior": "Recognize and revalidate a trusted Learning Thor full-ingest package, hash-lock its artifact/phase inventory, then stream the original approved ZIP through the normal Ingest API. Migration code does not open ingest-owned databases or bypass downstream review gates."
     }
   ],
   "lifecycle": [
-    "read-only discovery inventories explicitly mounted legacy source files",
-    "current runtime databases, test fixtures, and symlink escapes are excluded",
-    "owner supplies an explicit JSON/SQLite field mapping when the source is not already normalized",
-    "translation produces a preview-only MSC-IDENTITY-SEED-1.0 bundle and hash",
-    "owner may copy the preview into a draft plan editor",
-    "draft plan records the canonical normalized bundle SHA-256",
-    "owner explicitly approves that exact hash",
-    "approved plan may be applied",
-    "created target IDs are recorded",
-    "rollback uses compensating archive/outdated states rather than deleting provenance"
+    "read-only discovery inventories explicitly mounted migration source files",
+    "recognized Learning Thor ZIPs expose a trusted migration capability after package summary/manifest inspection",
+    "identity sources use explicit mapping; Learning Thor packages use the trusted package manifest",
+    "translation/verification produces a preview-only hash-locked migration bundle",
+    "owner creates a draft plan and explicitly approves that exact bundle SHA-256",
+    "identity plans apply to Human Identity; Learning Thor plans revalidate and stream the original source to native Ingest",
+    "Learning Thor plans remain running while native ingest, projection, identity, system-candidate, learning and relational phases progress",
+    "target IDs and ingest job lineage are recorded",
+    "identity rollback is compensating; Learning Thor recovery stays on native ingest/reconciliation paths"
   ],
   "migration_rules": [
     "Discovery never imports or mutates source files",
     "SQLite discovery reads schema metadata only, not row data",
-    "Archives are inventoried but never extracted during discovery",
-    "Unknown source schemas are never guessed",
-    "SQLite translation selects only explicitly mapped columns and a bounded number of rows",
-    "JSON translation is bounded by the configured parse limit",
+    "Unknown identity source schemas are never guessed",
+    "Learning Thor package recognition requires the trusted package control files and supported MSC-LT-INGEST version",
+    "Learning Thor preview reuses the authoritative trusted-ingest package parser",
     "Translation previews create no migration plans or authoritative writes",
     "No silent or automatic apply",
     "Approval hash must exactly match the stored normalized bundle",
+    "Learning Thor source inventory is revalidated after approval before any bytes are sent to Ingest",
+    "Learning Thor bytes are streamed through the normal Ingest API with source_project=Learning Thor",
+    "Migration code does not open the Ingest database or directly write downstream Fabric stores",
+    "Semantic Learning remains owner-review gated and training review remains separate",
+    "Identity ambiguity is not silently promoted into canonical Human Identity",
+    "Optional external adapters do not gate native migration completion",
     "Existing explicit identity IDs are never silently merged",
-    "Rollback is compensating and non-destructive",
+    "Identity rollback is compensating and non-destructive",
+    "Learning Thor plans cannot use identity rollback semantics",
     "Migration state and target lineage are audited",
     "Production access is owner-admin gated"
   ],
   "current_limits": [
-    "Only normalized Human Identity seed bundles are executable in this slice",
-    "Legacy source schemas require explicit owner mapping into person/assertion fields",
-    "No heuristic or model-driven schema guessing is enabled",
-    "Medical, Learning, Memory, and World migration adapters are not executable yet"
+    "Learning Thor plan start is implemented; full phase-by-phase runtime reconciliation is still being completed in PR #33",
+    "The real private Learning Thor corpus remains the final acceptance gate",
+    "Unknown non-identity/non-Learning-Thor legacy schemas remain discovery-only"
   ],
   "deployment": {
     "source_root_env": "MSC_MIGRATION_SOURCE_ROOT",

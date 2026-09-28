@@ -59,9 +59,15 @@ PHASES = [
         "gate": "decoder, calibration, engine, config and architecture candidates are represented explicitly",
     },
     {
+        "phase": "project_runtime_bindings",
+        "label": "Project runtime bindings",
+        "requires": ["native_projection"],
+        "gate": "Learning Thor engine/service roles bind to MSC-native implementations without cloning a second runtime",
+    },
+    {
         "phase": "learning_review",
         "label": "Learning review",
-        "requires": ["native_projection", "identity_resolution"],
+        "requires": ["native_projection", "identity_resolution", "project_runtime_bindings"],
         "gate": "semantic learning stays owner-gated and training curation remains separate",
     },
     {
@@ -78,6 +84,7 @@ PHASES = [
             "native_projection",
             "identity_resolution",
             "system_candidate_review",
+            "project_runtime_bindings",
             "learning_review",
         ],
         "gate": "job, artifact, projection, review and delivery counts reconcile end to end",

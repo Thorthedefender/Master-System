@@ -16,6 +16,18 @@ from services.storage.msc_sqlite import durable_connect
 
 
 SCHEMA = "MSC-INGEST-NATIVE-PROJECTION-1.0"
+_LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES = {
+    "DECODER",
+    "CALIBRATION",
+    "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+    "PERSONAL_GROWTH_RUNTIME",
+    "PROTOCOL_OR_ARCHITECTURE",
+    "PROJECT_CONTROL_LIST",
+    "MODEL_OR_PROJECT_ARTIFACT",
+    "SIMULATION_OR_SANDBOX",
+    "FORECAST_OR_PREDICTION",
+}
+
 _SYSTEM_HINTS = {
     "engine", "generator", "config", "configuration", "build", "runtime",
     "model", "prompt", "schema", "pipeline", "workflow", "decoder",
@@ -340,10 +352,26 @@ class IngestProjectionStore:
             if isinstance(metadata.get("content_analysis"), dict)
             else {}
         )
-        system_candidate = bool(content_analysis.get("system_definition_candidate")) or _system_candidate(
-            str(artifact.get("relative_path") or ""),
-            str(artifact.get("artifact_type") or ""),
-            str(artifact.get("domain") or ""),
+        package = (
+            metadata.get("package")
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        learning_thor_system_candidate = (
+            str(job.get("source_project") or "").strip().lower()
+            == "learning thor"
+            and bool(package.get("trusted_package_manifest"))
+            and str(package.get("artifact_class") or "").strip().upper()
+            in _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES
+        )
+        system_candidate = (
+            bool(content_analysis.get("system_definition_candidate"))
+            or learning_thor_system_candidate
+            or _system_candidate(
+                str(artifact.get("relative_path") or ""),
+                str(artifact.get("artifact_type") or ""),
+                str(artifact.get("domain") or ""),
+            )
         )
         if system_candidate:
             analysis_status = str(content_analysis.get("status") or "pending_content_analysis")
@@ -387,7 +415,15 @@ class IngestProjectionStore:
                 registry_status,
                 fingerprint=fingerprint,
                 detail={
-                    "reason": "engine/config/build-like artifact detected",
+                    "reason": (
+                        "trusted Learning Thor system/runtime artifact class"
+                        if learning_thor_system_candidate
+                        else "engine/config/build-like artifact detected"
+                    ),
+                    "artifact_class": package.get("artifact_class"),
+                    "trusted_learning_thor_system_candidate": bool(
+                        learning_thor_system_candidate
+                    ),
                     "content_analysis_status": analysis_status,
                     "content_analysis_completed": registry_status == "candidate_ready_for_owner_review",
                     "parser": content_analysis.get("parser"),

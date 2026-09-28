@@ -100,7 +100,8 @@
         const rs=registered.summary||{};
         const people=(registered.people||[]).map(x=>esc(x.role)+' → '+esc(x.person_id)).join(' · ');
         const latestRun=(registered.runtime_runs||[])[0];
-        $('lt-project-registry').innerHTML='<b class="good">Project Registry · '+esc(registered.project_id)+'</b> · '+esc(rs.people??0)+' people · '+esc(rs.components??0)+' component bindings · '+esc(rs.runtime_runs??0)+' runtime run(s)<br>relation '+esc(registered.primary_relation_id||'not bound')+(people?'<br>'+people:'')+(latestRun?'<br>latest runtime '+esc(latestRun.run_id)+' · '+esc(latestRun.status||'unknown'):'');
+        const facets=Object.entries(rs.artifacts_by_facet||{}).sort((a,b)=>a[0].localeCompare(b[0])).map(([name,count])=>esc(name)+' '+esc(count)).join(' · ');
+        $('lt-project-registry').innerHTML='<b class="good">Project Registry · '+esc(registered.project_id)+'</b> · '+esc(rs.artifacts??0)+' artifacts · '+esc(rs.people??0)+' people · '+esc(rs.components??0)+' component bindings · '+esc(rs.runtime_runs??0)+' runtime run(s)<br>relation '+esc(registered.primary_relation_id||'not bound')+(people?'<br>'+people:'')+(facets?'<br>lanes: '+facets:'')+(latestRun?'<br>latest runtime '+esc(latestRun.run_id)+' · '+esc(latestRun.status||'unknown'):'');
       }else{
         $('lt-project-registry').innerHTML=bound?'<span class="warn">Relational binding exists, but the first-class Project Registry record is not available yet.</span>':'Project Registry record will be created when the canonical Learning Thor relation is bound.';
       }

@@ -152,6 +152,63 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
 
 _BY_ID = {item.adapter_id: item for item in ADAPTERS}
 
+_SYSTEM_PROFILES: dict[str, dict[str, Any]] = {
+    "DECODER": {
+        "signals": ["decoder", "processor", "pipeline"],
+        "suggested_activation_targets": ["ingest", "learning", "cognitive_fabrics"],
+    },
+    "CALIBRATION": {
+        "signals": ["configuration", "processor"],
+        "suggested_activation_targets": ["learning", "cognitive_fabrics"],
+    },
+    "GROWTH_ENGINE_RUNTIME_OR_CONFIG": {
+        "signals": ["engine", "runtime", "configuration"],
+        "suggested_activation_targets": ["cognitive_fabrics", "learning", "memory"],
+    },
+    "PERSONAL_GROWTH_RUNTIME": {
+        "signals": ["engine", "runtime"],
+        "suggested_activation_targets": ["cognitive_fabrics", "learning", "memory"],
+    },
+    "PROTOCOL_OR_ARCHITECTURE": {
+        "signals": ["configuration", "workflow"],
+        "suggested_activation_targets": ["cognitive_fabrics"],
+    },
+    "PROJECT_CONTROL_LIST": {
+        "signals": ["configuration", "workflow"],
+        "suggested_activation_targets": ["cognitive_fabrics"],
+    },
+    "MODEL_OR_PROJECT_ARTIFACT": {
+        "signals": ["model", "module"],
+        "suggested_activation_targets": ["learning", "memory", "cognitive_fabrics"],
+    },
+    "SIMULATION_OR_SANDBOX": {
+        "signals": ["processor", "model"],
+        "suggested_activation_targets": ["learning", "cognitive_fabrics"],
+    },
+    "FORECAST_OR_PREDICTION": {
+        "signals": ["model", "processor"],
+        "suggested_activation_targets": ["learning", "cognitive_fabrics"],
+    },
+}
+
+
+def learning_thor_system_profile(
+    artifact_class: str,
+) -> dict[str, Any]:
+    key = str(artifact_class or "").strip().upper()
+    profile = _SYSTEM_PROFILES.get(key) or {
+        "signals": ["system"],
+        "suggested_activation_targets": ["cognitive_fabrics"],
+    }
+    return {
+        "artifact_class": key,
+        "signals": list(profile["signals"]),
+        "suggested_activation_targets": list(
+            profile["suggested_activation_targets"]
+        ),
+        "activation_requires_owner_confirmation": True,
+    }
+
 
 def adapter_state() -> dict[str, Any]:
     return {

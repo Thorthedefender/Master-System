@@ -357,6 +357,151 @@ def _learning_thor_control_state_candidate(
     }
 
 
+def _learning_thor_current_day_action_register_candidate(
+    value: Any,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Extract bounded legacy current-day register packets for owner review.
+
+    The register is Growth Engine staging data, not automatically relational
+    observation. Exact packet wording is preserved only inside this bounded
+    candidate so a later project/replay adapter can link it to canonical source
+    evidence without inventing missing fields.
+    """
+    if not isinstance(value, list) or not value:
+        return None
+    normalized_path = str(relative_path or "").replace("\\", "/").lower()
+    if (
+        "growth engine runtime/daily/" not in normalized_path
+        or "ge_current_day_event_register_" not in normalized_path
+    ):
+        return None
+
+    metadata_row = next(
+        (
+            item
+            for item in value
+            if isinstance(item, dict)
+            and str(item.get("record_type") or "").strip().upper()
+            == "REGISTER_METADATA"
+        ),
+        None,
+    )
+    if not isinstance(metadata_row, dict):
+        return None
+    source_schema = str(metadata_row.get("schema") or "").strip()
+    if not source_schema.startswith("LT-GE-CURRENT-DAY-EVENT-REGISTER-"):
+        return None
+
+    packets: list[dict[str, Any]] = []
+    pending_packets = 0
+    complete_packets = 0
+    redacted_secret_like_keys = 0
+    for item in value[:200]:
+        if not isinstance(item, dict):
+            continue
+        if str(item.get("record_type") or "").strip().upper() != "EVENT_PACKET":
+            continue
+
+        status = str(item.get("status") or "OBSERVED").strip().upper()
+        core_rows = []
+        for entry in (item.get("exact_core") or [])[:100]:
+            if not isinstance(entry, dict):
+                continue
+            clean = {}
+            for key in (
+                "time",
+                "speaker",
+                "target",
+                "reply_to",
+                "channel",
+                "modality",
+                "text",
+                "status",
+            ):
+                if key not in entry:
+                    continue
+                if _secret_key(key):
+                    redacted_secret_like_keys += 1
+                    continue
+                raw = entry.get(key)
+                if raw is None or isinstance(raw, (bool, int, float)):
+                    clean[key] = raw
+                elif isinstance(raw, str):
+                    clean[key] = raw.strip()[:4000]
+            if clean:
+                core_rows.append(clean)
+
+        start = str(
+            item.get("start")
+            or item.get("timestamp_original")
+            or item.get("timestamp")
+            or ""
+        ).strip()
+        channel = str(item.get("channel") or "").strip()
+        evidence_eligible = bool(
+            start
+            and channel
+            and core_rows
+            and status not in {
+                "PENDING",
+                "UNSEEN",
+                "UNRESOLVED",
+                "NOT_YET_INGESTED",
+            }
+        )
+        if evidence_eligible:
+            complete_packets += 1
+        else:
+            pending_packets += 1
+        packets.append(
+            {
+                "event_sequence": item.get("event_sequence"),
+                "status": status,
+                "channel": channel or None,
+                "start": start or None,
+                "end": str(item.get("end") or "").strip() or None,
+                "exact_core": core_rows,
+                "evidence_eligible_after_owner_review": evidence_eligible,
+                "missing_required_fields": [
+                    name
+                    for name, present in (
+                        ("start", bool(start)),
+                        ("channel", bool(channel)),
+                        ("exact_core", bool(core_rows)),
+                    )
+                    if not present
+                ],
+            }
+        )
+
+    return {
+        "schema": "MSC-LT-CURRENT-DAY-ACTION-REGISTER-CANDIDATE-1.0",
+        "source_schema": source_schema,
+        "status": "candidate_ready",
+        "relative_path": str(relative_path or ""),
+        "date": str(metadata_row.get("date") or "").strip() or None,
+        "register_status": str(
+            metadata_row.get("status") or ""
+        ).strip() or None,
+        "processed_through": str(
+            metadata_row.get("processed_through") or ""
+        ).strip() or None,
+        "packet_count": len(packets),
+        "complete_packet_count": complete_packets,
+        "pending_packet_count": pending_packets,
+        "redacted_secret_like_keys": redacted_secret_like_keys,
+        "packets": packets,
+        "authoritative": False,
+        "owner_review_required": True,
+        "growth_runtime_source": True,
+        "counterpart_relational_evidence": False,
+        "pending_or_unseen_becomes_evidence": False,
+        "missing_fields_invented": False,
+    }
+
+
 def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
     """Extract bounded human-readable source text and person-name candidates.
 
@@ -669,6 +814,7 @@ def analyze_content(
     document_candidate = _document_candidate(text, suffix)
     person_candidates: list[dict[str, Any]] = []
     control_state_candidate = None
+    current_day_action_register_candidate = None
     if parsed_value is not None:
         structured_document, person_candidates = _structured_candidates(
             parsed_value,
@@ -679,6 +825,12 @@ def analyze_content(
         control_state_candidate = _learning_thor_control_state_candidate(
             parsed_value,
             relative_path=relative_path,
+        )
+        current_day_action_register_candidate = (
+            _learning_thor_current_day_action_register_candidate(
+                parsed_value,
+                relative_path=relative_path,
+            )
         )
     result = {
         **base,
@@ -693,6 +845,9 @@ def analyze_content(
         "person_candidates": person_candidates,
         "review_candidate_text_extracted": bool(document_candidate),
         "learning_thor_control_state_candidate": control_state_candidate,
+        "learning_thor_current_day_action_register_candidate": (
+            current_day_action_register_candidate
+        ),
     }
     if error:
         result["parse_error"] = error[:1000]

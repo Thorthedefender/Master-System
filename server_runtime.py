@@ -52,6 +52,7 @@ from services.migrations.msc_learning_thor_project_state import (
 )
 from services.migrations.msc_learning_thor_adapters import (
     adapter_state as learning_thor_adapter_state,
+    learning_thor_system_profile,
     matching_artifact_adapters,
     project_level_adapters as learning_thor_project_level_adapters,
 )
@@ -4207,6 +4208,7 @@ def _learning_register_job(job: dict) -> int:
                     adapter_system_signals = list(
                         content_analysis.get("system_signals") or []
                     )
+                    system_profile = {}
                     if (
                         "lt-system-definition"
                         in matched_learning_thor_adapters
@@ -4214,11 +4216,15 @@ def _learning_register_job(job: dict) -> int:
                         artifact_class = str(
                             package.get("artifact_class") or ""
                         ).strip().upper()
+                        system_profile = learning_thor_system_profile(
+                            artifact_class
+                        )
                         adapter_system_signals = sorted({
                             *adapter_system_signals,
                             "learning_thor",
                             "system_definition",
                             artifact_class.lower(),
+                            *(system_profile.get("signals") or []),
                         })
                     system_candidate = LEARNING_STORE.register_candidate_observation(
                         candidate_key=(
@@ -4240,6 +4246,13 @@ def _learning_register_job(job: dict) -> int:
                                 in matched_learning_thor_adapters
                                 else None
                             ),
+                            "suggested_activation_targets": (
+                                system_profile.get(
+                                    "suggested_activation_targets"
+                                )
+                                or []
+                            ),
+                            "activation_requires_owner_confirmation": True,
                             "structure": content_analysis.get("structure") or {},
                             "symbols": content_analysis.get("symbols") or {},
                             "owner_review_required": True,
@@ -4279,6 +4292,13 @@ def _learning_register_job(job: dict) -> int:
                                     in matched_learning_thor_adapters
                                     else None
                                 ),
+                                "suggested_activation_targets": (
+                                    system_profile.get(
+                                        "suggested_activation_targets"
+                                    )
+                                    or []
+                                ),
+                                "activation_requires_owner_confirmation": True,
                             },
                         )
                         system_candidates_registered += 1
@@ -4299,6 +4319,12 @@ def _learning_register_job(job: dict) -> int:
                                     else None
                                 ),
                                 "artifact_class": package.get("artifact_class"),
+                                "suggested_activation_targets": (
+                                    system_profile.get(
+                                        "suggested_activation_targets"
+                                    )
+                                    or []
+                                ),
                                 "owner_review_required": True,
                                 "raw_source_embedded": False,
                                 "secret_values_embedded": False,

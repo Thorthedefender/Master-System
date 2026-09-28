@@ -46,6 +46,7 @@ from services.migrations.msc_learning_thor_replay import (
 )
 from services.migrations.msc_learning_thor_project_state import (
     CANDIDATE_SCHEMA as LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,
+    materialize_learning_thor_measurement_cutover,
     materialize_learning_thor_project_state_candidate,
     state_kind_for_schema,
 )
@@ -2438,6 +2439,9 @@ def _record_learning_thor_materialization_projection(
             "event_id": materialization.get("event_id"),
             "materialized": bool(materialization.get("materialized")),
             "writes": materialization.get("writes") or {},
+            "measurement_cutover": (
+                materialization.get("measurement_cutover") or {}
+            ),
             "reason": materialization.get("reason"),
             "error": materialization.get("error"),
         },
@@ -2593,6 +2597,21 @@ def materialize_learning_thor_approved_project_states(
                 project_registry=PROJECT_REGISTRY,
                 actor=actor,
             )
+            cutover = materialize_learning_thor_measurement_cutover(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=actor,
+            )
+            result["measurement_cutover"] = cutover
+            if (
+                cutover.get("status") == "failed"
+                or cutover.get("ok") is False
+            ):
+                raise ValueError(
+                    cutover.get("error")
+                    or "Learning Thor measurement cutover failed"
+                )
         except Exception as exc:
             result = {
                 "ok": False,
@@ -2684,6 +2703,13 @@ def _review_project_ingest_candidate(
                 project_registry=PROJECT_REGISTRY,
                 actor=reviewer,
             )
+            cutover = materialize_learning_thor_measurement_cutover(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=reviewer,
+            )
+            materialization["measurement_cutover"] = cutover
         except Exception as exc:
             materialization = {
                 "ok": False,

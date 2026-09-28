@@ -2177,6 +2177,26 @@ def learning_thor_migration_reconcile(
         if isinstance(project.get("summary"), dict)
         else {}
     )
+    try:
+        project_registry_record = PROJECT_REGISTRY.get_project(
+            str(project.get("project_id") or "learning-thor")
+        )
+    except KeyError:
+        project_registry_record = {}
+    boot_profiles = [
+        item
+        for item in (project_registry_record.get("boot_profiles") or [])
+        if isinstance(item, dict)
+    ]
+    ready_boot_profiles = [
+        item for item in boot_profiles
+        if str(item.get("status") or "").strip().lower() == "ready"
+    ]
+    incomplete_boot_profiles = [
+        item for item in boot_profiles
+        if str(item.get("status") or "").strip().lower()
+        in {"incomplete", "blocked"}
+    ]
     project_gaps = [
         item for item in (project.get("gaps") or [])
         if isinstance(item, dict)
@@ -2234,6 +2254,8 @@ def learning_thor_migration_reconcile(
         blockers.append("failed_system_candidate_analysis")
     if project_gaps:
         blockers.append("project_runtime_source_gaps")
+    if incomplete_boot_profiles and not ready_boot_profiles:
+        blockers.append("boot_manifest_native_profile_incomplete")
     if (
         relation_id
         and expected_component_bindings
@@ -2493,6 +2515,9 @@ def learning_thor_migration_reconcile(
             "project_bootstrap_ready": bool(
                 project_summary.get("project_bootstrap_ready")
             ),
+            "boot_profiles": len(boot_profiles),
+            "ready_boot_profiles": len(ready_boot_profiles),
+            "incomplete_boot_profiles": len(incomplete_boot_profiles),
             "native_runtime_runs": len(runtime_runs),
             "native_runtime_state": runtime_completion["state"],
             "native_runtime_latest_status": latest_runtime_status,
@@ -2826,8 +2851,16 @@ def materialize_learning_thor_approved_project_states(
                 boot_manifest.get("status")
                 == "materialized_boot_profile_incomplete"
             ):
-                result["status"] = "materialized_with_incomplete_boot_profile"
+                result["status"] = "failed"
+                result["materialized"] = False
                 result["ok"] = False
+                result["error"] = (
+                    "Learning Thor Boot Manifest is missing required V2.2 "
+                    "control-plane declarations: "
+                    + ", ".join(
+                        boot_manifest.get("missing_legacy_roles") or []
+                    )
+                )
             cutover = materialize_learning_thor_measurement_cutover(
                 candidate,
                 migration_store=MIGRATION_STORE,

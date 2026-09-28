@@ -1,0 +1,313 @@
+import copy
+import tempfile
+import unittest
+from pathlib import Path
+
+from services.migrations.msc_learning_thor_interaction import (
+    materialize_learning_thor_interaction_candidate,
+)
+from services.relational.msc_relational_calibration_store import (
+    RelationalCalibrationStore,
+)
+
+
+class LearningThorInteractionAdapterTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.store = RelationalCalibrationStore(
+            Path(self.temp.name) / "relational.sqlite3"
+        )
+        self.relation = self.store.create_relation(
+            person_a_id="person-thor",
+            person_b_id="person-ellie",
+            label="Learning Thor",
+            actor="owner-admin",
+        )
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def binding(self):
+        relation_id = self.relation["relation_id"]
+
+        class Binding:
+            @staticmethod
+            def learning_thor_project_binding_for_job(job_id):
+                if job_id != "job-learning-thor":
+                    return None
+                return {
+                    "plan_id": "migration-test",
+                    "relation_id": relation_id,
+                    "actor_person_id": "person-thor",
+                    "counterpart_person_id": "person-ellie",
+                    "source_label_bindings": {
+                        "Thor": "person-thor",
+                        "Els": "person-ellie",
+                        "Ellie": "person-ellie",
+                        "Elli": "person-ellie",
+                    },
+                    "bound": True,
+                    "source_aliases_mutated": False,
+                }
+
+        return Binding()
+
+    @staticmethod
+    def candidate():
+        return {
+            "candidate_id": "candidate-interaction",
+            "artifact_id": "artifact-action-register",
+            "job_id": "job-learning-thor",
+            "source_name": "Learning Thor.zip",
+            "source_project": "Learning Thor",
+            "relative_path": (
+                "Growth Engine Runtime/Timeline/"
+                "GE_Current_Day_Event_Register_2026-09-14.jsonl"
+            ),
+            "artifact_sha256": "a" * 64,
+            "confidence": 0.99,
+            "status": "approved",
+            "updated_at": "2026-09-28T18:00:00-05:00",
+            "payload": {
+                "schema": (
+                    "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0"
+                ),
+                "source_project": "Learning Thor",
+                "artifact_class": "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+                "replay_role": "interaction_action_sensor",
+                "interaction_candidate": {
+                    "schema": "MSC-LT-INTERACTION-CANDIDATE-1.0",
+                    "status": "candidate_ready",
+                    "source_kind": "current_day_growth_register",
+                    "observation_count": 3,
+                    "source_policy": {
+                        "raw_source": False,
+                        "derived_runtime_copy": True,
+                        "runtime_eligible": False,
+                        "event_origin": "migrated_legacy_derivation",
+                        "source_tier": "tier2",
+                    },
+                    "observations": [
+                        {
+                            "observation_key": "packet-1-message-1",
+                            "packet_index": 1,
+                            "event_sequence": 1,
+                            "message_index": 1,
+                            "event_time": "2026-09-14T07:04:00-05:00",
+                            "channel": "The Squad",
+                            "speaker_label": "Thor",
+                            "target_label": None,
+                            "reply_to": None,
+                            "modality": "text",
+                            "text": "First day of training",
+                            "response_occurred": None,
+                            "directedness": None,
+                            "reciprocity_level": None,
+                            "initiator": True,
+                            "initiator_basis": (
+                                "first_reviewed_message_in_packet"
+                            ),
+                            "sustain": None,
+                            "escalation": None,
+                        },
+                        {
+                            "observation_key": "packet-1-message-2",
+                            "packet_index": 1,
+                            "event_sequence": 1,
+                            "message_index": 2,
+                            "event_time": "2026-09-14T07:39:00-05:00",
+                            "channel": "The Squad",
+                            "speaker_label": "Els",
+                            "target_label": "Thor",
+                            "reply_to": "Thor 07:04",
+                            "modality": "text",
+                            "text": "Best of luck",
+                            "response_occurred": True,
+                            "response_mode": "formal_reply",
+                            "directedness": 1.0,
+                            "directedness_basis": (
+                                "explicit_target_or_reply"
+                            ),
+                            "reciprocity_level": 1,
+                            "reciprocity_basis": (
+                                "formal_reply_minimum_observed"
+                            ),
+                            "initiator": None,
+                            "sustain": None,
+                            "escalation": None,
+                        },
+                        {
+                            "observation_key": "packet-1-message-3",
+                            "packet_index": 1,
+                            "event_sequence": 1,
+                            "message_index": 3,
+                            "event_time": "2026-09-14T08:13:00-05:00",
+                            "channel": "The Squad",
+                            "speaker_label": "Thor",
+                            "target_label": "Els",
+                            "reply_to": "Els 07:39",
+                            "modality": "text",
+                            "text": "Got here with seconds to spare",
+                            "response_occurred": True,
+                            "response_mode": "formal_reply",
+                            "directedness": 1.0,
+                            "directedness_basis": (
+                                "explicit_target_or_reply"
+                            ),
+                            "reciprocity_level": 1,
+                            "reciprocity_basis": (
+                                "formal_reply_minimum_observed"
+                            ),
+                            "initiator": None,
+                            "sustain": True,
+                            "sustain_basis": (
+                                "continued_multi_speaker_packet"
+                            ),
+                            "escalation": None,
+                        },
+                    ],
+                },
+            },
+        }
+
+    def test_derived_register_materializes_non_live_events_and_actions(self):
+        result = materialize_learning_thor_interaction_candidate(
+            self.candidate(),
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+        self.assertEqual(result["event_count"], 3)
+        self.assertEqual(result["action_observation_count"], 3)
+        self.assertEqual(result["runtime_eligible_events"], 0)
+        self.assertFalse(result["writes"]["live_runtime_evidence"])
+
+        with self.store.connect() as c:
+            events = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? ORDER BY event_time
+                """,
+                (self.relation["relation_id"],),
+            ).fetchall()
+            actions = c.execute(
+                """
+                SELECT * FROM action_observations
+                WHERE relation_id=? ORDER BY created_at
+                """,
+                (self.relation["relation_id"],),
+            ).fetchall()
+        self.assertEqual(len(events), 3)
+        self.assertTrue(
+            all(
+                row["event_origin"] == "migrated_legacy_derivation"
+                for row in events
+            )
+        )
+        self.assertTrue(
+            all(not bool(row["runtime_eligible"]) for row in events)
+        )
+        self.assertEqual(events[1]["actor_person_id"], "person-ellie")
+        self.assertEqual(events[1]["target_person_id"], "person-thor")
+        self.assertTrue(bool(actions[0]["initiator"]))
+        self.assertTrue(bool(actions[1]["response_occurred"]))
+        self.assertEqual(actions[1]["directedness"], 1.0)
+        self.assertEqual(actions[1]["reciprocity_level"], 1)
+        self.assertTrue(bool(actions[2]["sustain"]))
+        self.assertIsNone(actions[2]["escalation"])
+
+    def test_materialization_is_idempotent_for_events_and_actions(self):
+        first = materialize_learning_thor_interaction_candidate(
+            self.candidate(),
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        second = materialize_learning_thor_interaction_candidate(
+            self.candidate(),
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertEqual(first["deduplicated_events"], 0)
+        self.assertEqual(first["deduplicated_actions"], 0)
+        self.assertEqual(second["deduplicated_events"], 3)
+        self.assertEqual(second["deduplicated_actions"], 3)
+        with self.store.connect() as c:
+            event_count = c.execute(
+                "SELECT COUNT(*) FROM evidence_events WHERE relation_id=?",
+                (self.relation["relation_id"],),
+            ).fetchone()[0]
+            action_count = c.execute(
+                "SELECT COUNT(*) FROM action_observations WHERE relation_id=?",
+                (self.relation["relation_id"],),
+            ).fetchone()[0]
+        self.assertEqual(event_count, 3)
+        self.assertEqual(action_count, 3)
+
+    def test_raw_source_policy_is_live_eligible_without_changing_decoder(self):
+        candidate = copy.deepcopy(self.candidate())
+        candidate["artifact_id"] = "artifact-raw-source"
+        candidate["artifact_sha256"] = "b" * 64
+        candidate["relative_path"] = "Source Screenshots/2026-09-14/15633.jpg"
+        policy = candidate["payload"]["interaction_candidate"][
+            "source_policy"
+        ]
+        policy.update({
+            "raw_source": True,
+            "derived_runtime_copy": False,
+            "runtime_eligible": True,
+            "event_origin": "migrated_legacy_source",
+            "source_tier": "tier1",
+        })
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertEqual(result["runtime_eligible_events"], 3)
+        self.assertTrue(result["writes"]["live_runtime_evidence"])
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT event_origin,runtime_eligible
+                FROM evidence_events
+                WHERE source_ref=?
+                """,
+                ("artifact-raw-source",),
+            ).fetchall()
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(all(bool(row["runtime_eligible"]) for row in rows))
+        self.assertTrue(
+            all(row["event_origin"] == "migrated_legacy_source" for row in rows)
+        )
+
+    def test_unbound_source_label_is_not_silently_aliased(self):
+        candidate = self.candidate()
+        candidate["payload"]["interaction_candidate"]["observations"] = [
+            {
+                "observation_key": "unknown-speaker",
+                "event_time": "2026-09-14T07:04:00-05:00",
+                "channel": "The Squad",
+                "speaker_label": "UnknownPerson",
+                "modality": "text",
+            }
+        ]
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], "rejected_no_bound_interactions")
+        self.assertEqual(
+            result["unresolved_source_labels"],
+            ["UnknownPerson"],
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -38,6 +38,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-system-definition",
             "lt-relational-replay",
             "lt-timeline-historian",
+            "lt-interaction-action-sensor",
             "lt-project-state",
             "lt-boot-manifest",
             "lt-current-heads",
@@ -193,6 +194,11 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "source_schema": "LT-GE-CURRENT-DAY-EVENT-REGISTER-1.1",
             "status": "candidate_ready",
         }
+        analysis["learning_thor_interaction_candidate"] = {
+            "schema": "MSC-LT-INTERACTION-CANDIDATE-1.0",
+            "status": "candidate_ready",
+            "observation_count": 3,
+        }
         matched = matching_artifact_adapters(
             {"source_project": "Learning Thor"},
             artifact,
@@ -201,6 +207,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("lt-project-artifact-index", matched)
         self.assertIn("lt-growth-telemetry", matched)
         self.assertIn("lt-current-day-action-register", matched)
+        self.assertIn("lt-interaction-action-sensor", matched)
         self.assertNotIn("lt-system-definition", matched)
 
     def test_growth_config_is_telemetry_and_system_definition(self):

@@ -5,6 +5,7 @@ from services.relational.msc_interaction_decoder import (
     decode_availability_willingness,
     decode_delivery_state,
     decode_domain_response,
+    decode_interaction_observation,
     decode_packet,
     decode_presence,
     decode_response_timing,
@@ -97,6 +98,37 @@ class InteractionDecoderTests(unittest.TestCase):
         self.assertFalse(result["content_equals_dyadic"])
         self.assertFalse(result["consent_inferred"])
         self.assertFalse(result["partner_selection_inferred"])
+
+    def test_structured_interaction_observation_preserves_action_fields(self):
+        decoded = decode_interaction_observation(
+            {
+                "event_time": "2026-09-14T07:39:00-05:00",
+                "channel": "The Squad",
+                "reply_to": "Thor 07:04",
+                "response_occurred": True,
+                "response_mode": "formal_reply",
+                "directedness": 1.0,
+                "reciprocity_level": 1,
+                "initiator": False,
+                "sustain": True,
+                "escalation": None,
+                "target_class": "bound_counterpart",
+                "directedness_basis": "explicit_target_or_reply",
+                "reciprocity_basis": "formal_reply_minimum_observed",
+                "sustain_basis": "continued_multi_speaker_packet",
+                "source_tier": "tier2",
+            }
+        )
+        self.assertTrue(decoded["response"]["response_occurred"])
+        self.assertEqual(decoded["response"]["directedness"], 1.0)
+        self.assertEqual(decoded["response"]["reciprocity_level"], 1)
+        self.assertTrue(decoded["sustain"])
+        self.assertIsNone(decoded["escalation"])
+        self.assertFalse(decoded["semantic_text_interpretation_performed"])
+        self.assertFalse(decoded["consent_inferred"])
+        self.assertFalse(decoded["partner_selection_inferred"])
+        self.assertFalse(decoded["enactment_inferred"])
+        self.assertFalse(decoded["wall_state_mutated"])
 
     def test_trigger_fed_spike_does_not_become_structural_state(self):
         spike = classify_spike(

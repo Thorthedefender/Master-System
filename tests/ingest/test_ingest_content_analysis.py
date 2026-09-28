@@ -292,6 +292,12 @@ class IngestContentAnalysisTests(unittest.TestCase):
                             "reply_to": "Thor 07:04",
                             "text": "Best of luck",
                         },
+                        {
+                            "time": "08:13",
+                            "speaker": "Thor",
+                            "reply_to": "Els 07:39",
+                            "text": "Got here with seconds to spare",
+                        },
                     ],
                 },
                 {
@@ -346,6 +352,32 @@ class IngestContentAnalysisTests(unittest.TestCase):
                 candidate["packets"][0]["exact_core"][1]["speaker"],
                 "Els",
             )
+
+            interaction = result["learning_thor_interaction_candidate"]
+            self.assertEqual(
+                interaction["schema"],
+                "MSC-LT-INTERACTION-CANDIDATE-1.0",
+            )
+            self.assertEqual(interaction["observation_count"], 3)
+            self.assertFalse(
+                interaction["source_policy"]["runtime_eligible"]
+            )
+            self.assertTrue(
+                interaction["source_policy"]["derived_runtime_copy"]
+            )
+            first, second, third = interaction["observations"]
+            self.assertTrue(first["initiator"])
+            self.assertEqual(
+                first["event_time"],
+                "2026-09-14T07:04:00-05:00",
+            )
+            self.assertTrue(second["response_occurred"])
+            self.assertEqual(second["target_label"], "Thor")
+            self.assertEqual(second["directedness"], 1.0)
+            self.assertEqual(second["reciprocity_level"], 1)
+            self.assertTrue(third["sustain"])
+            self.assertEqual(third["target_label"], "Els")
+            self.assertIsNone(third["escalation"])
 
     def test_learning_thor_event_ledger_extracts_historian_only_chronology(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:

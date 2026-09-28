@@ -47,6 +47,9 @@ from services.migrations.msc_learning_thor_replay import (
 from services.migrations.msc_learning_thor_timeline import (
     materialize_learning_thor_timeline_candidate,
 )
+from services.migrations.msc_learning_thor_interaction import (
+    materialize_learning_thor_interaction_candidate,
+)
 from services.migrations.msc_learning_thor_boot_manifest import (
     materialize_learning_thor_boot_manifest,
 )
@@ -2729,8 +2732,17 @@ def _record_learning_thor_materialization_projection(
             "runtime_eligible_events": int(
                 materialization.get("runtime_eligible_events") or 0
             ),
+            "action_observation_count": int(
+                materialization.get("action_observation_count") or 0
+            ),
             "timeline_source_kind": materialization.get(
                 "timeline_source_kind"
+            ),
+            "timeline_adapter": (
+                materialization.get("timeline_adapter") or {}
+            ),
+            "interaction_adapter": (
+                materialization.get("interaction_adapter") or {}
             ),
             "materialized": bool(materialization.get("materialized")),
             "writes": materialization.get("writes") or {},
@@ -3257,23 +3269,111 @@ def _materialize_learning_thor_relational_candidate(
         if isinstance(payload.get("timeline_candidate"), dict)
         else None
     )
+    interaction = (
+        payload.get("interaction_candidate")
+        if isinstance(payload.get("interaction_candidate"), dict)
+        else None
+    )
+    facets: dict[str, dict] = {}
     if (
         isinstance(timeline, dict)
         and timeline.get("schema") == "MSC-LT-TIMELINE-CANDIDATE-1.0"
     ):
-        return materialize_learning_thor_timeline_candidate(
+        facets["timeline_adapter"] = (
+            materialize_learning_thor_timeline_candidate(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                relational_runtime=RELATIONAL_RUNTIME,
+                actor=actor,
+            )
+        )
+    if (
+        isinstance(interaction, dict)
+        and interaction.get("schema") == "MSC-LT-INTERACTION-CANDIDATE-1.0"
+    ):
+        facets["interaction_adapter"] = (
+            materialize_learning_thor_interaction_candidate(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=actor,
+            )
+        )
+    if not facets:
+        return materialize_learning_thor_replay_candidate(
             candidate,
             migration_store=MIGRATION_STORE,
             relational_store=RELATIONAL_STORE,
-            relational_runtime=RELATIONAL_RUNTIME,
             actor=actor,
         )
-    return materialize_learning_thor_replay_candidate(
-        candidate,
-        migration_store=MIGRATION_STORE,
-        relational_store=RELATIONAL_STORE,
-        actor=actor,
+    if len(facets) == 1:
+        return next(iter(facets.values()))
+
+    values = list(facets.values())
+    failures = [
+        item
+        for item in values
+        if item.get("ok") is False
+        or str(item.get("status") or "").startswith("rejected_")
+        or str(item.get("status") or "") == "failed"
+    ]
+    waiting = [
+        item
+        for item in values
+        if str(item.get("status") or "").startswith("waiting_")
+    ]
+    materialized = any(bool(item.get("materialized")) for item in values)
+    writes: dict[str, bool] = {}
+    for item in values:
+        for key, value in (item.get("writes") or {}).items():
+            writes[str(key)] = bool(writes.get(str(key))) or bool(value)
+    relation_id = next(
+        (
+            item.get("relation_id")
+            for item in values
+            if item.get("relation_id")
+        ),
+        None,
     )
+    if failures:
+        status = "failed"
+    elif waiting and not materialized:
+        status = "waiting_relational_facets"
+    else:
+        status = "materialized_relational_facets"
+    return {
+        "ok": not failures,
+        "schema": "MSC-LEARNING-THOR-RELATIONAL-FACETS-1.0",
+        "status": status,
+        "materialized": materialized and not failures,
+        "relation_id": relation_id,
+        "event_count": sum(
+            int(item.get("event_count") or 0) for item in values
+        ),
+        "temporal_sample_count": sum(
+            int(item.get("temporal_sample_count") or 0)
+            for item in values
+        ),
+        "action_observation_count": sum(
+            int(item.get("action_observation_count") or 0)
+            for item in values
+        ),
+        "runtime_eligible_events": sum(
+            int(item.get("runtime_eligible_events") or 0)
+            for item in values
+        ),
+        "writes": writes,
+        **facets,
+        "error": (
+            "; ".join(
+                str(item.get("error") or item.get("reason") or "")
+                for item in failures
+                if str(item.get("error") or item.get("reason") or "").strip()
+            )
+            or None
+        ),
+    }
 
 
 def _review_native_domain_ingest_candidate(
@@ -3826,9 +3926,19 @@ def _project_learning_thor_relational_replay_candidate(
         )
         else None
     )
+    interaction_candidate = (
+        content_analysis.get("learning_thor_interaction_candidate")
+        if isinstance(
+            content_analysis.get("learning_thor_interaction_candidate"),
+            dict,
+        )
+        else None
+    )
     replay_role = _LEARNING_THOR_RELATIONAL_REPLAY_ROLES.get(artifact_class)
     if not replay_role and timeline_candidate:
         replay_role = "timeline_historian_import"
+    if not replay_role and interaction_candidate:
+        replay_role = "interaction_action_sensor"
     if not replay_role:
         return None
 
@@ -3894,6 +4004,7 @@ def _project_learning_thor_relational_replay_candidate(
         },
         "identity_mentions": identity_mentions,
         "timeline_candidate": timeline_candidate,
+        "interaction_candidate": interaction_candidate,
         "content_analysis": {
             "status": content_analysis.get("status"),
             "format": content_analysis.get("format"),
@@ -3919,6 +4030,20 @@ def _project_learning_thor_relational_replay_candidate(
             "derived_timeline_runtime_eligible": False,
             "historian_chronology_allowed_after_review": bool(
                 timeline_candidate
+            ),
+            "interaction_action_sensor_allowed_after_review": bool(
+                interaction_candidate
+            ),
+            "derived_interaction_runtime_eligible": bool(
+                (
+                    interaction_candidate.get("source_policy")
+                    if isinstance(interaction_candidate, dict)
+                    and isinstance(
+                        interaction_candidate.get("source_policy"),
+                        dict,
+                    )
+                    else {}
+                ).get("runtime_eligible")
             ),
         },
     }
@@ -3959,6 +4084,16 @@ def _project_learning_thor_relational_replay_candidate(
             ),
             "timeline_event_count": int(
                 (timeline_candidate or {}).get("event_count") or 0
+            ),
+            "interaction_observation_count": int(
+                (interaction_candidate or {}).get("observation_count")
+                or 0
+            ),
+            "interaction_runtime_eligible": bool(
+                (
+                    (interaction_candidate or {}).get("source_policy")
+                    or {}
+                ).get("runtime_eligible")
             ),
             "primary_ingest_route_changed": False,
             "owner_review_required": candidate_status == "pending",
@@ -4512,6 +4647,7 @@ def _learning_register_job(job: dict) -> int:
                     for adapter_id in (
                         "lt-relational-replay",
                         "lt-timeline-historian",
+                        "lt-interaction-action-sensor",
                     )
                 ):
                     facet_specs.append(

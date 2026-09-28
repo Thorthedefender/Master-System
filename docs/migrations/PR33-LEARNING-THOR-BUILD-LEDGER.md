@@ -1,0 +1,214 @@
+# PR #33 — Learning Thor Build Ledger
+
+**Branch:** `learning-thor-migration-v1`  
+**Purpose:** move the Learning Thor ChatGPT project into MSC as working native code/state, not as a planning exercise or provenance-only archive.
+
+This file is the durable resume point for PR #33. Update it after every build transaction so a new chat can continue without reconstructing the whole conversation.
+
+## Non-negotiable execution rules
+
+- Work in **~15 minute build transactions**.
+- Every transaction ends in a durable result: code + targeted validation + commit, or a precisely recorded blocker.
+- Do not spend a transaction only planning. Inspect only the files/source shapes needed for the current adapter, then build it.
+- Do not fetch PR-wide diffs when a file/function fetch is enough.
+- Do not use GitHub Actions before **2026-10-01**.
+- GitHub is the durable source/commit surface; targeted validation should use the available sandbox/local runtime where possible.
+- A Learning Thor artifact is not considered migrated because it was discovered, indexed, or given provenance. It is migrated when its useful state reaches the correct MSC-native engine/store and can be consumed there.
+- Owner review remains for ambiguous identity, unsafe promotion, or genuinely uncertain source semantics. Known/allowlisted structures should execute through real adapters.
+- Do not create a second Learning Thor runtime beside MSC. Translate legacy responsibilities into MSC-native engines.
+- Do not silently alias `Els`, `Ellie`, and `Elli`; project-role binding remains explicit.
+- Do not artificially serialize PR #33 work. Independent decode/materialization work should be batch/parallel-friendly. The current host has substantially more headroom than MSC is using.
+- Do **not** hard-code today's host specs into MSC. System resource discovery/adaptive scheduling belongs to later system work; PR #33 should simply avoid needless single-thread bottlenecks.
+
+## Current host note
+
+Current Unraid host shown by owner on 2026-09-28:
+
+- AMD Ryzen 5 5600G, 6 cores / 12 threads
+- 32 GiB DDR4
+- observed load approximately 1% at the time of the screenshot
+
+PR #33 should not impose arbitrary low worker counts or sleep/poll delays that make the migration crawl on this machine.
+
+## Already implemented on PR #33
+
+Working code already exists for:
+
+- trusted Learning Thor package recognition, hash locking, approval, execution, and reconciliation
+- first-class `ProjectRegistry`
+- explicit project actor/counterpart binding
+- project-scoped source labels without global alias mutation
+- relational replay candidates and approved immutable evidence materialization
+- allowlisted legacy V2.2 control-state extraction
+- frozen historical project-state materialization
+- exact `LT-MUAC-0.2 -> LT-MUAC-0.3_R6` measurement architecture cutover translation
+- native MSC V2.2 relational control plane / runtime
+- native historian, calibration, overlay, growth, prediction, simulator, EOD, and dashboard services
+- migration/runtime UI surfaces and owner review paths
+
+The remaining job is to turn the Learning Thor source architecture into **executable adapters feeding those engines**, not merely describe bindings.
+
+## Build transactions
+
+### Wave 0 — stabilize the current branch
+
+- [ ] **00 — branch syntax / regression cleanup**
+  - verify the latest `server_runtime.py` native-runtime PASS gating actually landed
+  - fix the duplicated `test_hash_approval_apply_and_rollback_over_http` definition in `tests/test_migration_runtime.py`
+  - targeted Python syntax validation for files touched in this transaction
+  - commit
+
+- [ ] **01 — runtime completion semantics**
+  - a failed/non-PASS Learning Thor runtime run must remain retryable
+  - only a PASS run satisfies `native_runtime_bootstrap`
+  - reconciliation must expose pending / failed / PASS distinctly
+  - targeted unit tests
+  - commit
+
+### Wave 1 — executable control-state adapters
+
+- [ ] **02 — Boot Manifest adapter**
+  - decode exact `LT-GE-BOOT-MANIFEST-1.4`
+  - translate legacy control-plane requirements into MSC runtime boot inputs/component readiness
+  - persist adapter result with source provenance
+  - no raw JSON owner typing
+  - tests + commit
+
+- [ ] **03 — Current Heads adapter**
+  - decode exact `LT-GE-CURRENT-HEADS-1.1`
+  - map current formal head, runtime horizon, architecture version/cutover, and relevant native boot seed fields
+  - preserve historical freeze semantics
+  - write usable MSC-native state after review, not just a frozen Project Registry copy
+  - tests + commit
+
+- [ ] **04 — Runtime / Writeback State adapter**
+  - decode supported LT runtime/writeback schemas
+  - translate verified receipts, feature status, head lineage, and persistence metadata into MSC runtime lineage/checkpoint state
+  - reject unsupported/incomplete source shapes visibly
+  - tests + commit
+
+- [ ] **05 — EOD Close adapter**
+  - decode exact `LT-GE-EOD-CLOSE-1.2`
+  - import the prior formal close/checkpoint into the MSC historian/EOD side in a historical-safe form
+  - make it usable by next-day native boot without pretending the old close was generated by MSC
+  - tests + commit
+
+### Wave 2 — evidence and interaction adapters
+
+- [ ] **06 — timeline / historical reconstruction adapter**
+  - translate Learning Thor timeline/event-ledger records into native temporal historian events/samples
+  - preserve source time, channel/context, provenance, and historical/current eligibility
+  - tests + commit
+
+- [ ] **07 — interaction/action-sensor adapter**
+  - feed reviewed raw/current interaction evidence through `msc_interaction_decoder.py`
+  - materialize directedness, initiator, reciprocity, sustain/escalation and related decoded interaction fields into native relational evidence
+  - derived/recovered sources remain non-live unless source policy allows them
+  - tests + commit
+
+- [ ] **08 — screenshot/raw evidence bridge**
+  - make trusted Learning Thor raw screenshot evidence actually reach the decoder/evidence path where extractable metadata/content exists
+  - preserve raw-source tier and time
+  - no provenance-only dead end
+  - tests + commit
+
+### Wave 3 — relational state and calibration adapters
+
+- [ ] **09 — wall/recalculation adapter**
+  - translate known, exact Learning Thor wall/recalculation structures into MSC relational snapshot/state structures
+  - owner-reviewed historical state stays frozen; current authoritative seed requires exact source semantics
+  - no guessed numeric mapping
+  - tests + commit
+
+- [ ] **10 — calibration adapter**
+  - translate exact calibration/measurement architecture records into native calibration registry/overlay structures
+  - preserve epoch/cutover lineage and frozen history
+  - tests + commit
+
+- [ ] **11 — boundary/consent authority adapter**
+  - translate explicit Learning Thor boundary/consent/gate definitions into the MSC native authority representation used by relational runtime
+  - keep authority separate from observational evidence
+  - tests + commit
+
+### Wave 4 — growth / Sirius / prediction adapters
+
+- [ ] **12 — Thor regulation/growth adapter**
+  - translate Learning Thor actor-regulation / personal-growth state into native relational growth plus Homeostasis/Skill fabrics where the source fields are explicit
+  - keep historical telemetry distinct from live telemetry
+  - tests + commit
+
+- [ ] **13 — Sirius / behavioral-envelope adapter**
+  - translate explicit Sirius / behavioral-envelope / candidate-competition source state into native growth/sustainability structures
+  - preserve owner-gated promotion where the legacy source itself marked candidates rather than conclusions
+  - tests + commit
+
+- [ ] **14 — forecast / prediction adapter**
+  - migrate historical Learning Thor forecast/prediction definitions and outcomes into native prediction/forecast history without re-opening historical predictions as new live experiments
+  - current unresolved predictions only become live when their source cutoff/horizon is valid
+  - tests + commit
+
+### Wave 5 — automatic dispatch and throughput
+
+- [ ] **15 — adapter dispatch from Ingest**
+  - known Learning Thor artifact/schema -> executable adapter
+  - adapter output -> correct MSC native destination
+  - unknown shape -> review with concrete reason
+  - prevent “adapter discovered / pending forever” behavior
+  - tests + commit
+
+- [ ] **16 — batch/parallel migration execution**
+  - remove unnecessary serial work in Learning Thor-specific decode/materialization
+  - process independent artifacts concurrently/batched where native stores permit it
+  - maintain idempotence and deterministic receipts
+  - no arbitrary sleep/poll throttling
+  - tests/benchmark harness + commit
+
+- [ ] **17 — adapter result/retry UI**
+  - owner can see adapter used, destination, writes, failures, and retry/re-route without JSON editing
+  - failed adapter stays actionable
+  - commit
+
+### Wave 6 — native boot and real acceptance
+
+- [ ] **18 — native boot from migrated state**
+  - execute MSC V2.2 cold start using the migrated Learning Thor state
+  - require boot receipt + feature status + verified writeback
+  - failed boot is retryable
+  - PASS satisfies migration phase
+  - tests + commit
+
+- [ ] **19 — real corpus end-to-end acceptance**
+  - manually stage/preflight the real Learning Thor ZIP on Unraid
+  - Ingest -> adapters -> native stores -> runtime boot -> receipts
+  - record exact unresolved source shapes as follow-up adapter work, not generic “review required”
+  - **no GitHub Actions**
+  - update this ledger with observed counts/results
+
+## Definition of PR #33 complete
+
+PR #33 is not complete merely because the source package uploaded successfully.
+
+It is complete when the Learning Thor project has:
+
+1. a first-class MSC project and explicit people/relation binding;
+2. known legacy control/state formats translated through executable adapters;
+3. historical evidence/timeline/state in the appropriate native stores;
+4. current eligible evidence consumable by the native interaction/relational runtime;
+5. relevant growth/calibration/prediction state translated where the source semantics are exact;
+6. no known adapter stuck permanently in “discovered/pending owner review” without an actionable path;
+7. a successful, verified MSC-native V2.2 runtime PASS using migrated project state;
+8. real-corpus acceptance results recorded.
+
+## Resume protocol
+
+When a new chat starts:
+
+1. read this file;
+2. inspect only the first unchecked transaction and the files it names;
+3. build it;
+4. validate it without GitHub Actions;
+5. commit it;
+6. change its checkbox to `[x]` and append the commit SHA/result;
+7. move immediately to the next transaction.
+
+Do not re-plan the entire migration unless a source artifact proves the existing mapping wrong.

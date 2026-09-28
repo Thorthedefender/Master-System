@@ -600,7 +600,7 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         self.assertEqual(delivered["generation"], second["generation"])
         self.assertIsNotNone(delivered["delivered_at"])
 
-    def test_startup_enqueues_preexisting_projectable_work_without_outbox_row(self):
+    def test_background_bootstrap_enqueues_preexisting_projectable_work(self):
         self.add_artifact(disposition="AUTO_STAGE", status="STAGED")
         db_path = self.store.db_path
         with self.store.connect() as c:
@@ -608,8 +608,27 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
                 "DELETE FROM projection_outbox WHERE job_id=?",
                 ("job-workflow",),
             )
+            c.execute(
+                "DELETE FROM artifact_workflow WHERE artifact_id=?",
+                ("artifact-workflow",),
+            )
 
         restarted = IngestStore(db_path)
+        self.assertEqual(
+            restarted.projection_outbox_due(limit=20),
+            [],
+            "constructor must not perform historical data backfill",
+        )
+        self.assertIsNone(
+            restarted.workflow_for_artifact("artifact-workflow"),
+            "constructor must remain bounded to schema initialization",
+        )
+
+        first = restarted.bootstrap_legacy_workflow_batch(limit=10)
+        self.assertTrue(first["complete"], first)
+        self.assertEqual(first["inserted_workflow"], 1)
+        self.assertEqual(first["inserted_outbox"], 1)
+
         due = restarted.projection_outbox_due(limit=20)
         item = next(
             row for row in due
@@ -617,7 +636,12 @@ class IngestWorkflowLifecycleTests(unittest.TestCase):
         )
         self.assertEqual(item["status"], "pending")
         self.assertEqual(item["generation"], 1)
-        self.assertIn("startup migration", item["reason"])
+        self.assertIn("background migration", item["reason"])
+
+        second = restarted.bootstrap_legacy_workflow_batch(limit=10)
+        self.assertTrue(second["complete"], second)
+        self.assertEqual(second["inserted_workflow"], 0)
+        self.assertEqual(second["inserted_outbox"], 0)
 
     def test_automatic_people_recycle_uses_same_signature_as_explicit_recycle(self):
         self.add_artifact(

@@ -40,10 +40,12 @@
     if(p.status==='approved')buttons.push('<button class="btn primary" id="apply-plan">Apply migration</button>','<button class="btn" id="cancel-plan">Cancel</button>');
     if(p.status==='failed'&&p.migration_type==='learning_thor')buttons.push('<button class="btn primary" id="apply-plan">Retry ingest start</button>');
     if(['applied','failed'].includes(p.status)&&p.migration_type!=='learning_thor')buttons.push('<button class="btn" id="rollback-plan">Compensating rollback</button>');
+    if(['running','applied'].includes(p.status)&&p.migration_type==='learning_thor')buttons.push('<button class="btn primary" id="reconcile-plan">Reconcile migration</button>');
     if(p.status==='running'&&p.migration_type==='learning_thor')buttons.push('<span class="good">Learning Thor ingest is running through the native pipeline.</span>');
     root.innerHTML=buttons.join('');
     if($('approve-plan'))$('approve-plan').onclick=approvePlan;
     if($('apply-plan'))$('apply-plan').onclick=applyPlan;
+    if($('reconcile-plan'))$('reconcile-plan').onclick=reconcilePlan;
     if($('rollback-plan'))$('rollback-plan').onclick=rollbackPlan;
     if($('cancel-plan'))$('cancel-plan').onclick=cancelPlan;
   }
@@ -165,6 +167,17 @@
     try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/apply',{actor:'owner-admin'});await refresh()}
     catch(e){$('status').textContent='Apply failed: '+e.message}
   }
+  async function reconcilePlan(){
+    const p=selectedPlan();if(!p)return;
+    $('status').textContent='Reconciling this Learning Thor plan against its native Ingest job…';
+    try{
+      const x=await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/reconcile',{actor:'owner-admin'});
+      const r=x.report||{};const sm=r.summary||{};
+      $('status').textContent=`Learning Thor reconciliation: ${r.status||'UNKNOWN'} · ${sm.artifacts_observed??0}/${sm.artifacts_expected??0} artifacts · ${sm.native_core_complete??0} native complete · ${sm.owner_review??0} ingest review · ${sm.learning_pending??0} learning review · ${sm.identity_unresolved??0} unresolved identities.`;
+      await refresh();
+    }catch(e){$('status').textContent='Reconciliation failed: '+e.message}
+  }
+
   async function rollbackPlan(){
     const p=selectedPlan();if(!p||!window.confirm('Run compensating rollback? Imported identities will be archived and imported assertions retired, not deleted.'))return;
     try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/rollback',{actor:'owner-admin'});await refresh()}

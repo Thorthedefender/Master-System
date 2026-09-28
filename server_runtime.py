@@ -2595,6 +2595,29 @@ def _learning_register_job(job: dict) -> int:
     world_entities_stored = 0
     system_candidates_registered = 0
     native_domain_candidates_registered = 0
+    learning_thor_project_binding = {}
+    if str(job.get("source_project") or "").strip().lower() == "learning thor":
+        try:
+            learning_thor_project_binding = (
+                MIGRATION_STORE.learning_thor_project_binding_for_job(job_id)
+                or {}
+            )
+        except Exception:
+            learning_thor_project_binding = {}
+    project_label_bindings = {
+        str(label or "").strip().casefold(): str(person_id or "").strip()
+        for label, person_id in (
+            (
+                learning_thor_project_binding.get("source_label_bindings")
+                if isinstance(
+                    learning_thor_project_binding.get("source_label_bindings"),
+                    dict,
+                )
+                else {}
+            ).items()
+        )
+        if str(label or "").strip() and str(person_id or "").strip()
+    }
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
@@ -2803,12 +2826,25 @@ def _learning_register_job(job: dict) -> int:
             and str(item.get("status") or "") == "unresolved"
         )
 
+        project_scoped_identity_matches = {
+            raw: project_label_bindings.get(str(raw or "").strip().casefold())
+            for raw in source_raw_mentions
+            if project_label_bindings.get(str(raw or "").strip().casefold())
+        }
+        project_scoped_person_ids = sorted({
+            str(value or "").strip()
+            for value in project_scoped_identity_matches.values()
+            if str(value or "").strip()
+        })
         canonical_person_ids = sorted({
-            str(item.get("resolved_person_id") or "").strip()
-            for item in identity_mentions
-            if isinstance(item, dict)
-            and str(item.get("status") or "") == "resolved"
-            and str(item.get("resolved_person_id") or "").strip()
+            *{
+                str(item.get("resolved_person_id") or "").strip()
+                for item in identity_mentions
+                if isinstance(item, dict)
+                and str(item.get("status") or "") == "resolved"
+                and str(item.get("resolved_person_id") or "").strip()
+            },
+            *project_scoped_person_ids,
         })
         canonical_subject_ids = sorted({
             str(item.get("resolved_person_id") or "").strip()
@@ -2841,8 +2877,17 @@ def _learning_register_job(job: dict) -> int:
             if effective_person_override_present
             else canonical_subject_ids[0]
             if len(canonical_subject_ids) == 1
+            else project_scoped_person_ids[0]
+            if len(project_scoped_person_ids) == 1
             else None
         )
+        artifact["project_scoped_identity_binding"] = {
+            "migration_plan_id": learning_thor_project_binding.get("plan_id"),
+            "relation_id": learning_thor_project_binding.get("relation_id"),
+            "matched_source_labels": project_scoped_identity_matches,
+            "canonical_person_ids": project_scoped_person_ids,
+            "human_identity_aliases_created": False,
+        }
         artifact["canonical_person_ids"] = canonical_person_ids
         artifact["canonical_primary_person_id"] = canonical_primary_person_id
         resolved_identity_ids.update(canonical_person_ids)

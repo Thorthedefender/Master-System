@@ -56,6 +56,9 @@ from services.migrations.msc_learning_thor_adapters import (
     matching_artifact_adapters,
     project_level_adapters as learning_thor_project_level_adapters,
 )
+from services.migrations.msc_learning_thor_action_register import (
+    materialize_trusted_current_day_action_register,
+)
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
@@ -3835,6 +3838,94 @@ def _learning_register_job(job: dict) -> int:
                     flush=True,
                 )
 
+        if (
+            "lt-current-day-action-register"
+            in matched_learning_thor_adapters
+        ):
+            register_candidate = (
+                content_analysis.get(
+                    "learning_thor_current_day_action_register_candidate"
+                )
+                if isinstance(
+                    content_analysis.get(
+                        "learning_thor_current_day_action_register_candidate"
+                    ),
+                    dict,
+                )
+                else None
+            )
+            if register_candidate:
+                try:
+                    register_materialization = (
+                        materialize_trusted_current_day_action_register(
+                            register=register_candidate,
+                            artifact=artifact,
+                            job=job,
+                            project_registry=PROJECT_REGISTRY,
+                            actor="ingest",
+                        )
+                    )
+                    INGEST_PROJECTION_STORE.record_projection(
+                        artifact_id,
+                        "learning_thor_current_day_action_register",
+                        str(
+                            register_materialization.get("status")
+                            or "failed"
+                        ),
+                        fingerprint=(
+                            projection_fingerprint
+                            or (
+                                "learning-thor-action-register:"
+                                + artifact_id
+                            )
+                        ),
+                        detail={
+                            "state_id": register_materialization.get(
+                                "state_id"
+                            ),
+                            "packet_count": register_materialization.get(
+                                "packet_count"
+                            ),
+                            "complete_packet_count": (
+                                register_materialization.get(
+                                    "complete_packet_count"
+                                )
+                            ),
+                            "pending_packet_count": (
+                                register_materialization.get(
+                                    "pending_packet_count"
+                                )
+                            ),
+                            "relational_event_written": False,
+                            "action_observation_written": False,
+                            "wall_state_mutated": False,
+                        },
+                    )
+                except Exception as exc:
+                    INGEST_PROJECTION_STORE.record_projection(
+                        artifact_id,
+                        "learning_thor_current_day_action_register",
+                        "failed",
+                        fingerprint=(
+                            projection_fingerprint
+                            or (
+                                "learning-thor-action-register:"
+                                + artifact_id
+                            )
+                        ),
+                        detail={
+                            "error": str(exc),
+                            "relational_event_written": False,
+                            "wall_state_mutated": False,
+                        },
+                    )
+                    print(
+                        "[project-registry] Learning Thor current-day "
+                        f"register preservation failed artifact={artifact_id}: "
+                        f"{exc}",
+                        flush=True,
+                    )
+
         domain_candidate = None
         try:
             domain_candidate = _project_native_domain_candidate(
@@ -4308,6 +4399,98 @@ def _learning_register_job(job: dict) -> int:
                 },
             )
             candidate_ids = []
+            adapter_learning_specs = []
+            if "lt-growth-telemetry" in matched_learning_thor_adapters:
+                adapter_learning_specs.append(
+                    (
+                        "lt-growth-telemetry",
+                        "learning_thor.growth_telemetry_artifact",
+                        {
+                            "thor_side_only": True,
+                            "counterpart_state_mutation": False,
+                            "observational_relational_evidence": False,
+                            "automatic_execution": False,
+                        },
+                    )
+                )
+            if "lt-model-artifact" in matched_learning_thor_adapters:
+                adapter_learning_specs.append(
+                    (
+                        "lt-model-artifact",
+                        "learning_thor.non_observational_model_artifact",
+                        {
+                            "model_output_is_observation": False,
+                            "prediction_registered_live": False,
+                            "simulation_moves_relational_state": False,
+                            "consent_or_gate_inference_allowed": False,
+                        },
+                    )
+                )
+            for adapter_id, feature_type, adapter_laws in adapter_learning_specs:
+                adapter_candidate = LEARNING_STORE.register_candidate_observation(
+                    candidate_key=(
+                        f"{adapter_id}:{artifact_id}:"
+                        f"{artifact.get('sha256') or ''}"
+                    ),
+                    source_id=source.get("source_id"),
+                    feature_type=feature_type,
+                    value={
+                        "native_adapter_id": adapter_id,
+                        "source_project": "Learning Thor",
+                        "relative_path": artifact.get("relative_path"),
+                        "artifact_class": package.get("artifact_class"),
+                        "era": package.get("era"),
+                        "event_date_from_path": package.get(
+                            "event_date_from_path"
+                        ),
+                        "source_tier": package.get("source_tier"),
+                        "thor_growth_evidence": bool(
+                            package.get("thor_growth_evidence")
+                        ),
+                        "ellie_side_evidence": bool(
+                            package.get("ellie_side_evidence")
+                        ),
+                        "format": content_analysis.get("format"),
+                        "analysis_status": content_analysis.get("status"),
+                        "structure": content_analysis.get("structure") or {},
+                        "system_signals": (
+                            content_analysis.get("system_signals") or []
+                        ),
+                        "owner_review_required": True,
+                        "training_candidate_eligible": False,
+                        "raw_source_embedded": False,
+                        **adapter_laws,
+                    },
+                    confidence=0.99,
+                    derivation_type="extracted",
+                    extractor=adapter_id,
+                )
+                adapter_observation_id = adapter_candidate.get(
+                    "observation_id"
+                )
+                if adapter_observation_id:
+                    candidate_ids.append(adapter_observation_id)
+                    INGEST_PROJECTION_STORE.record_projection(
+                        artifact_id,
+                        "learning_thor_adapter_observation:"
+                        + adapter_id,
+                        "candidate_ready_for_owner_review",
+                        fingerprint=(
+                            projection_fingerprint
+                            or (
+                                "learning-thor-adapter-observation:"
+                                + adapter_id
+                                + ":"
+                                + artifact_id
+                            )
+                        ),
+                        detail={
+                            "observation_id": adapter_observation_id,
+                            "feature_type": feature_type,
+                            "training_candidate_created": False,
+                            "authoritative_relational_write_performed": False,
+                        },
+                    )
             analysis_status = str(content_analysis.get("status") or "")
             if (
                 source_status == "registered"

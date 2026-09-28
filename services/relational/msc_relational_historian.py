@@ -181,12 +181,22 @@ class RelationalHistorian:
         item["domains"] = _decode(item.pop("domains_json"), [])
         return item
 
-    def _episode_rows(self, relation_id: str) -> tuple[list[Any], list[Any], list[Any]]:
+    def _episode_rows(
+        self,
+        relation_id: str,
+        *,
+        runtime_eligible_only: bool = False,
+    ) -> tuple[list[Any], list[Any], list[Any]]:
         with self.store.connect() as c:
+            event_where = (
+                "WHERE relation_id=? AND runtime_eligible=1"
+                if runtime_eligible_only
+                else "WHERE relation_id=?"
+            )
             events = c.execute(
-                """
+                f"""
                 SELECT * FROM evidence_events
-                WHERE relation_id=?
+                {event_where}
                 ORDER BY event_time,ingest_sequence
                 """,
                 (relation_id,),
@@ -236,9 +246,13 @@ class RelationalHistorian:
         context_regime: str | None = None,
         domain: str | None = None,
         limit: int = 200,
+        runtime_eligible_only: bool = False,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
-        events, actions, annotation_rows = self._episode_rows(relation_id)
+        events, actions, annotation_rows = self._episode_rows(
+            relation_id,
+            runtime_eligible_only=runtime_eligible_only,
+        )
         annotations = {
             row["episode_id"]: self._annotation(row)
             for row in annotation_rows
@@ -363,6 +377,7 @@ class RelationalHistorian:
             "query": {
                 "context_regime": context_regime,
                 "domain": domain,
+                "runtime_eligible_only": bool(runtime_eligible_only),
             },
             "episodes": selected,
             "summary": {
@@ -396,5 +411,8 @@ class RelationalHistorian:
                 "hidden_state_oracle": False,
                 "same_event_post_state_allowed": False,
                 "historical_prior_is_current_fact": False,
+                "runtime_eligible_filter_applied": bool(
+                    runtime_eligible_only
+                ),
             },
         }

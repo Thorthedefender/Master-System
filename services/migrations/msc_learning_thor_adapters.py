@@ -104,10 +104,10 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         owner="project_registry+relational",
         implementation="services/ingest/msc_ingest_content_analysis.py",
         purpose=(
-            "Recognize the legacy GE current-day event register as a structured "
-            "review candidate. Preserve exact event packets and source timing "
-            "without converting pending/unseen packets or growth-runtime copies "
-            "into live counterpart evidence."
+            "Recognize the legacy GE current-day event register and automatically "
+            "preserve it as frozen Project Registry history. Exact packet/source "
+            "timing is retained, while pending/unseen packets and Growth-runtime "
+            "copies never become live counterpart evidence automatically."
         ),
         owner_review_required=False,
         authoritative_write_scope=("project_historical_state",),

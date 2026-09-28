@@ -16,6 +16,7 @@ from typing import Any
 
 from services.ingest.msc_ingest_package import parse_learning_thor_package
 from services.migrations.msc_migration_store import canonical_json
+from services.migrations.msc_learning_thor_project import build_learning_thor_project
 from services.migrations.msc_source_discovery import (
     LT_MANIFEST,
     LT_SUMMARY,
@@ -232,6 +233,7 @@ class LearningThorSourceTranslator:
                 ),
             },
             "artifacts": artifacts,
+            "project": build_learning_thor_project(artifacts),
             "phases": PHASES,
             "policy": {
                 "source_read_only": True,
@@ -259,6 +261,7 @@ class LearningThorSourceTranslator:
             "summary": summary,
             "source": bundle["source"],
             "package": bundle["package"],
+            "project": bundle["project"],
             "phases": PHASES,
             "policy": {
                 "preview_only": True,

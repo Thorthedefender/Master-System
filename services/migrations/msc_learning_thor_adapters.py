@@ -164,6 +164,20 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-boot-manifest",
+        title="Learning Thor V2.2 Boot Manifest Adapter",
+        owner="project_registry+relational_runtime",
+        implementation="services/migrations/msc_learning_thor_boot_manifest.py",
+        purpose=(
+            "Decode the exact LT-GE-BOOT-MANIFEST-1.4 control contract and "
+            "translate its legacy cold-start service requirements into an MSC-native "
+            "Project boot profile with component readiness and source provenance."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("project_boot_profile",),
+        control_schemas=("LT-GE-BOOT-MANIFEST-1.4",),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-project-state",
         title="Learning Thor Legacy Project State Adapter",
         owner="project_registry",

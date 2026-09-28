@@ -185,6 +185,25 @@ class ProjectRegistry:
                 CREATE INDEX IF NOT EXISTS idx_project_state_project
                     ON project_state_records(project_id,state_kind,created_at DESC);
 
+                CREATE TABLE IF NOT EXISTS project_boot_profiles (
+                    profile_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    source_artifact_id TEXT NOT NULL,
+                    source_sha256 TEXT NOT NULL,
+                    source_schema TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    runtime_inputs_json TEXT NOT NULL,
+                    component_readiness_json TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(project_id,source_artifact_id,source_sha256),
+                    FOREIGN KEY(project_id) REFERENCES projects(project_id)
+                        ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_project_boot_profiles
+                    ON project_boot_profiles(project_id,status,updated_at DESC);
+
                 CREATE TABLE IF NOT EXISTS project_events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     project_id TEXT NOT NULL,
@@ -806,6 +825,118 @@ class ProjectRegistry:
         item["deduplicated"] = deduplicated
         return item
 
+    def record_boot_profile(
+        self,
+        project_id: str,
+        *,
+        source_artifact_id: str,
+        source_sha256: str,
+        source_schema: str,
+        status: str,
+        runtime_inputs: dict[str, Any],
+        component_readiness: list[dict[str, Any]],
+        metadata: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        self.get_project(project_id)
+        artifact_id = str(source_artifact_id or "").strip()
+        source_sha256 = str(source_sha256 or "").strip().lower()
+        source_schema = str(source_schema or "").strip()
+        status = str(status or "").strip().lower()
+        if (
+            not artifact_id
+            or len(source_sha256) != 64
+            or not source_schema
+            or status not in {"ready", "incomplete", "blocked"}
+        ):
+            raise ValueError(
+                "boot profile requires source identity, schema, and valid status"
+            )
+        if not isinstance(runtime_inputs, dict):
+            raise ValueError("runtime_inputs must be an object")
+        if not isinstance(component_readiness, list):
+            raise ValueError("component_readiness must be a list")
+
+        ts = now()
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM project_boot_profiles
+                WHERE project_id=? AND source_artifact_id=? AND source_sha256=?
+                """,
+                (project_id, artifact_id, source_sha256),
+            ).fetchone()
+            if existing is None:
+                profile_id = "project-boot-" + __import__("uuid").uuid4().hex
+                created_at = ts
+            else:
+                profile_id = str(existing["profile_id"])
+                created_at = str(existing["created_at"])
+            c.execute(
+                """
+                INSERT INTO project_boot_profiles(
+                    profile_id,project_id,source_artifact_id,source_sha256,
+                    source_schema,status,runtime_inputs_json,
+                    component_readiness_json,metadata_json,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(project_id,source_artifact_id,source_sha256)
+                DO UPDATE SET
+                    source_schema=excluded.source_schema,
+                    status=excluded.status,
+                    runtime_inputs_json=excluded.runtime_inputs_json,
+                    component_readiness_json=excluded.component_readiness_json,
+                    metadata_json=excluded.metadata_json,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    profile_id,
+                    project_id,
+                    artifact_id[:300],
+                    source_sha256[:64],
+                    source_schema[:180],
+                    status,
+                    _json(runtime_inputs),
+                    _json(component_readiness),
+                    _json(metadata or {}),
+                    created_at,
+                    ts,
+                ),
+            )
+            self._event(
+                c,
+                project_id,
+                "PROJECT_BOOT_PROFILE_RECORDED",
+                actor,
+                {
+                    "profile_id": profile_id,
+                    "source_artifact_id": artifact_id,
+                    "source_schema": source_schema,
+                    "status": status,
+                    "ready_components": sum(
+                        1
+                        for item in component_readiness
+                        if isinstance(item, dict) and bool(item.get("ready"))
+                    ),
+                    "components": len(component_readiness),
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM project_boot_profiles WHERE profile_id=?",
+                (profile_id,),
+            ).fetchone()
+        item = dict(row)
+        item["runtime_inputs"] = _decode(
+            item.pop("runtime_inputs_json"),
+            {},
+        )
+        item["component_readiness"] = _decode(
+            item.pop("component_readiness_json"),
+            [],
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["deduplicated"] = existing is not None
+        return item
+
     def record_runtime_run(
         self,
         project_id: str,
@@ -911,6 +1042,15 @@ class ProjectRegistry:
                 """,
                 (project_id,),
             ).fetchall()
+            boot_profiles = c.execute(
+                """
+                SELECT * FROM project_boot_profiles
+                WHERE project_id=?
+                ORDER BY updated_at DESC,created_at DESC
+                LIMIT 100
+                """,
+                (project_id,),
+            ).fetchall()
             runs = c.execute(
                 """
                 SELECT * FROM project_runtime_runs
@@ -980,6 +1120,22 @@ class ProjectRegistry:
         for item in project["historical_states"]:
             item.pop("payload_json", None)
             item.pop("metadata_json", None)
+        project["boot_profiles"] = [
+            {
+                **dict(item),
+                "runtime_inputs": _decode(item["runtime_inputs_json"], {}),
+                "component_readiness": _decode(
+                    item["component_readiness_json"],
+                    [],
+                ),
+                "metadata": _decode(item["metadata_json"], {}),
+            }
+            for item in boot_profiles
+        ]
+        for item in project["boot_profiles"]:
+            item.pop("runtime_inputs_json", None)
+            item.pop("component_readiness_json", None)
+            item.pop("metadata_json", None)
         project["runtime_runs"] = [
             {
                 **dict(item),
@@ -1021,6 +1177,12 @@ class ProjectRegistry:
             },
             "components": len(project["components"]),
             "historical_states": len(project["historical_states"]),
+            "boot_profiles": len(project["boot_profiles"]),
+            "ready_boot_profiles": sum(
+                1
+                for item in project["boot_profiles"]
+                if item.get("status") == "ready"
+            ),
             "runtime_runs": len(project["runtime_runs"]),
             "events": len(project["events"]),
         }

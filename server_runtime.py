@@ -44,6 +44,9 @@ from services.migrations.msc_learning_thor_bootstrap import (
 from services.migrations.msc_learning_thor_replay import (
     materialize_learning_thor_replay_candidate,
 )
+from services.migrations.msc_learning_thor_boot_manifest import (
+    materialize_learning_thor_boot_manifest,
+)
 from services.migrations.msc_learning_thor_project_state import (
     CANDIDATE_SCHEMA as LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,
     materialize_learning_thor_measurement_cutover,
@@ -2655,6 +2658,9 @@ def _record_learning_thor_materialization_projection(
             "measurement_cutover": (
                 materialization.get("measurement_cutover") or {}
             ),
+            "boot_manifest_adapter": (
+                materialization.get("boot_manifest_adapter") or {}
+            ),
             "reason": materialization.get("reason"),
             "error": materialization.get("error"),
         },
@@ -2810,6 +2816,18 @@ def materialize_learning_thor_approved_project_states(
                 project_registry=PROJECT_REGISTRY,
                 actor=actor,
             )
+            boot_manifest = materialize_learning_thor_boot_manifest(
+                candidate,
+                project_registry=PROJECT_REGISTRY,
+                actor=actor,
+            )
+            result["boot_manifest_adapter"] = boot_manifest
+            if (
+                boot_manifest.get("status")
+                == "materialized_boot_profile_incomplete"
+            ):
+                result["status"] = "materialized_with_incomplete_boot_profile"
+                result["ok"] = False
             cutover = materialize_learning_thor_measurement_cutover(
                 candidate,
                 migration_store=MIGRATION_STORE,

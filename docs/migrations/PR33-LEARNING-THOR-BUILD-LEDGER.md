@@ -72,12 +72,13 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 
 ### Wave 1 — executable control-state adapters
 
-- [ ] **02 — Boot Manifest adapter**
+- [x] **02 — Boot Manifest adapter**
   - decode exact `LT-GE-BOOT-MANIFEST-1.4`
   - translate legacy control-plane requirements into MSC runtime boot inputs/component readiness
   - persist adapter result with source provenance
   - no raw JSON owner typing
   - tests + commit
+  - **2026-09-28 result:** exact-schema adapter added in `msc_learning_thor_boot_manifest.py`; it maps the four documented V2.2 cold-start roles to their existing MSC-native control-plane bindings, persists a provenance-linked Project boot profile, exposes ready/incomplete component state without guessing missing declarations, and is invoked automatically when an approved Boot Manifest project-state candidate materializes. Added dedicated adapter/project-registry tests and adapter-dispatch coverage. Standalone decoder smoke validation passed locally. Commit uses `[skip ci]`.
 
 - [ ] **03 — Current Heads adapter**
   - decode exact `LT-GE-CURRENT-HEADS-1.1`

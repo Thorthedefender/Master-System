@@ -38,6 +38,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-system-definition",
             "lt-relational-replay",
             "lt-project-state",
+            "lt-boot-manifest",
             "lt-measurement-cutover",
             "lt-project-identity",
             "lt-project-runtime",
@@ -69,6 +70,20 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             analysis,
         )
         self.assertEqual(matched, ["lt-relational-replay"])
+
+    def test_boot_manifest_matches_native_boot_adapter(self):
+        artifact, analysis = self.artifact(
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+            "LT-GE-BOOT-MANIFEST-1.4",
+        )
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-boot-manifest", matched)
+        self.assertIn("lt-project-state", matched)
+        self.assertIn("lt-system-definition", matched)
 
     def test_current_heads_matches_project_state_and_cutover(self):
         artifact, analysis = self.artifact(

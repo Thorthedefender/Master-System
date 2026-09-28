@@ -68,6 +68,20 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-prediction-register",
+        title="Learning Thor Naturalistic Prediction Register Adapter",
+        owner="relational_prediction_register",
+        implementation="services/migrations/msc_learning_thor_prediction.py",
+        purpose=(
+            "Translate only preregistered Learning Thor predictions that carry "
+            "an evidence cutoff plus explicit hit and miss conditions into MSC's "
+            "native naturalistic Prediction Register after owner review."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("relational_prediction_register",),
+        artifact_classes=("FORECAST_OR_PREDICTION",),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-model-artifact",
         title="Learning Thor Non-Observational Model Artifact Adapter",
         owner="learning+project_registry",
@@ -384,6 +398,14 @@ def matching_artifact_adapters(
     artifact_class = str(package.get("artifact_class") or "").strip().upper()
     analysis = content_analysis if isinstance(content_analysis, dict) else {}
     relative_path = str(artifact.get("relative_path") or "")
+    prediction_register = (
+        analysis.get("learning_thor_prediction_register_candidate")
+        if isinstance(
+            analysis.get("learning_thor_prediction_register_candidate"),
+            dict,
+        )
+        else {}
+    )
     action_register = (
         analysis.get("learning_thor_current_day_action_register_candidate")
         if isinstance(
@@ -413,6 +435,18 @@ def matching_artifact_adapters(
             continue
         if spec.match_all_trusted:
             matched.append(spec.adapter_id)
+            continue
+        if spec.adapter_id == "lt-prediction-register":
+            if (
+                artifact_class == "FORECAST_OR_PREDICTION"
+                and int(
+                    prediction_register.get(
+                        "complete_prediction_count"
+                    )
+                    or 0
+                ) > 0
+            ):
+                matched.append(spec.adapter_id)
             continue
         if spec.adapter_id == "lt-system-definition":
             if _system_definition_class_match(

@@ -238,6 +238,9 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         self.assertFalse(
             people["counterpart"]["metadata"]["global_aliases_created"]
         )
+        global_els = server_runtime.IDENTITY_STORE.resolve_reference("Els")
+        self.assertNotEqual(global_els["status"], "resolved")
+        self.assertIsNone(global_els.get("person_id"))
         self.assertGreater(project["summary"]["components"], 0)
 
         status, project_api = self.request(

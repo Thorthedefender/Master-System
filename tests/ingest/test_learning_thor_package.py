@@ -22,6 +22,8 @@ class LearningThorPackageTests(unittest.TestCase):
             b"# Timeline\n"
             b"Source archive: /Learning Thor/Source Screenshots/2026-09-15 Live/15621.jpg\n"
         )
+        recovered_current = b"recovered-current"
+        recovered_historical = b"recovered-historical"
         rows = [
             {
                 "relative_path": "Source Screenshots/2026-09-15 Live/15621.jpg",
@@ -37,6 +39,40 @@ class LearningThorPackageTests(unittest.TestCase):
                 "thor_growth_evidence": False,
                 "raw_source": True,
                 "notes": "Tier-1 current screenshot.",
+                "duplicate_group_size": 1,
+                "duplicate_paths": "",
+            },
+            {
+                "relative_path": "CURRENT_RECOVERED_UNSORTED/late.jpg",
+                "filename": "late.jpg",
+                "extension": ".jpg",
+                "size_bytes": len(recovered_current),
+                "sha256": __import__("hashlib").sha256(recovered_current).hexdigest(),
+                "event_date_from_path": "2026-09-27",
+                "era": "CURRENT_HOUSE_C_POST_BREAKUP",
+                "artifact_class": "RAW_SCREENSHOT_CURRENT_RECOVERED",
+                "source_tier": "TIER1_RAW_SCREENSHOT_RECOVERED",
+                "ellie_side_evidence": True,
+                "thor_growth_evidence": False,
+                "raw_source": True,
+                "notes": "Recovered current screenshot; review before live mutation.",
+                "duplicate_group_size": 1,
+                "duplicate_paths": "",
+            },
+            {
+                "relative_path": "HISTORICAL_RAW_SCREENSHOTS/2025-10-20/old.jpg",
+                "filename": "old.jpg",
+                "extension": ".jpg",
+                "size_bytes": len(recovered_historical),
+                "sha256": __import__("hashlib").sha256(recovered_historical).hexdigest(),
+                "event_date_from_path": "2025-10-20",
+                "era": "HISTORICAL_PRE_2026_RAW",
+                "artifact_class": "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+                "source_tier": "TIER1_RAW_SCREENSHOT_RECOVERED",
+                "ellie_side_evidence": True,
+                "thor_growth_evidence": False,
+                "raw_source": True,
+                "notes": "Recovered historical screenshot.",
                 "duplicate_group_size": 1,
                 "duplicate_paths": "",
             },
@@ -66,8 +102,8 @@ class LearningThorPackageTests(unittest.TestCase):
                 json.dumps(
                     {
                         "package_version": "MSC-LT-INGEST-1.0",
-                        "raw_project_file_count": 2,
-                        "raw_screenshot_count": 1,
+                        "raw_project_file_count": 4,
+                        "raw_screenshot_count": 3,
                         "historical_raw_screenshot_pixels_present": False,
                     }
                 ),
@@ -77,6 +113,8 @@ class LearningThorPackageTests(unittest.TestCase):
                 "\n".join(json.dumps(row) for row in rows) + "\n",
             )
             zf.writestr(root + "raw_project/Source Screenshots/2026-09-15 Live/15621.jpg", screenshot)
+            zf.writestr(root + "raw_project/CURRENT_RECOVERED_UNSORTED/late.jpg", recovered_current)
+            zf.writestr(root + "raw_project/HISTORICAL_RAW_SCREENSHOTS/2025-10-20/old.jpg", recovered_historical)
             zf.writestr(root + "raw_project/Thor-Ellie Timeline 2026-09-15.md", timeline)
         out.seek(0)
         return out
@@ -92,6 +130,7 @@ class LearningThorPackageTests(unittest.TestCase):
             if item.get("artifact_class") == "RAW_SCREENSHOT"
         )
         self.assertEqual(screenshot["domain"], "knowledge")
+        self.assertEqual(screenshot["event_date_from_path"], "2026-09-15")
         self.assertEqual(screenshot["related_person_refs"], ["Thor", "Els"])
         self.assertTrue(screenshot["canonical_decode_available"])
         self.assertEqual(
@@ -106,6 +145,39 @@ class LearningThorPackageTests(unittest.TestCase):
         self.assertEqual(classification.disposition, "AUTO_STAGE")
         self.assertEqual(classification.domain, "knowledge")
         self.assertIsNone(classification.person_ref)
+
+        recovered = {
+            item["artifact_class"]: item
+            for item in manifest["artifacts"]
+            if item.get("artifact_class") in {
+                "RAW_SCREENSHOT_CURRENT_RECOVERED",
+                "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+            }
+        }
+        self.assertEqual(
+            recovered["RAW_SCREENSHOT_CURRENT_RECOVERED"]["domain"],
+            "knowledge",
+        )
+        self.assertIn(
+            "recovered-current-screenshots",
+            recovered["RAW_SCREENSHOT_CURRENT_RECOVERED"]["destination"],
+        )
+        self.assertEqual(
+            recovered["RAW_SCREENSHOT_CURRENT_RECOVERED"][
+                "event_date_from_path"
+            ],
+            "2026-09-27",
+        )
+        self.assertIn(
+            "recovered-historical-screenshots",
+            recovered["RAW_SCREENSHOT_HISTORICAL_RECOVERED"]["destination"],
+        )
+        self.assertEqual(
+            recovered["RAW_SCREENSHOT_HISTORICAL_RECOVERED"][
+                "event_date_from_path"
+            ],
+            "2025-10-20",
+        )
 
     def test_trusted_manifest_hash_mismatch_fails_closed(self):
         with zipfile.ZipFile(self._package(), "r") as zf:

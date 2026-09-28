@@ -3363,6 +3363,39 @@ def _learning_register_job(job: dict) -> int:
         )
         if str(label or "").strip() and str(person_id or "").strip()
     }
+    learning_thor_project_id = None
+    if str(job.get("source_project") or "").strip().lower() == "learning thor":
+        learning_thor_project_id = "learning-thor"
+        try:
+            PROJECT_REGISTRY.register_project(
+                project_id=learning_thor_project_id,
+                title="Learning Thor",
+                project_kind="chatgpt_project_migration",
+                source_project_label="Learning Thor",
+                source_migration_plan_id=(
+                    learning_thor_project_binding.get("plan_id")
+                    or None
+                ),
+                primary_relation_id=(
+                    learning_thor_project_binding.get("relation_id")
+                    or None
+                ),
+                metadata={
+                    "ingest_job_id": job_id or None,
+                    "source_name": job.get("source_name"),
+                    "native_artifact_index_active": True,
+                    "raw_bytes_owner": "ingest",
+                    "raw_bytes_copied_to_project_registry": False,
+                },
+                actor="ingest",
+            )
+        except Exception as exc:
+            print(
+                "[project-registry] Learning Thor project registration "
+                f"failed job={job_id}: {exc}",
+                flush=True,
+            )
+
     for artifact in job.get("artifacts") or []:
         if not isinstance(artifact, dict):
             continue
@@ -3671,6 +3704,137 @@ def _learning_register_job(job: dict) -> int:
                     "external_http_adapter": False,
                 },
             )
+        if (
+            learning_thor_project_id
+            and "lt-project-artifact-index"
+            in matched_learning_thor_adapters
+        ):
+            package_metadata = (
+                metadata.get("package")
+                if isinstance(metadata.get("package"), dict)
+                else {}
+            )
+            ingest_status = str(
+                artifact.get("status") or ""
+            ).strip().upper()
+            source_state = (
+                "rejected"
+                if ingest_status == "REJECTED"
+                else "superseded"
+                if ingest_status == "SUPERSEDED"
+                else "active"
+            )
+            try:
+                project_artifact = PROJECT_REGISTRY.link_artifact(
+                    learning_thor_project_id,
+                    artifact_id=artifact_id,
+                    job_id=job_id or artifact.get("job_id"),
+                    relative_path=str(
+                        artifact.get("relative_path") or artifact_id
+                    ),
+                    artifact_sha256=str(artifact.get("sha256") or ""),
+                    artifact_class=str(
+                        package_metadata.get("artifact_class") or ""
+                    )
+                    or None,
+                    era=str(package_metadata.get("era") or "") or None,
+                    source_tier=str(
+                        package_metadata.get("source_tier") or ""
+                    )
+                    or None,
+                    domain=str(artifact.get("domain") or "") or None,
+                    artifact_type=str(
+                        artifact.get("artifact_type") or ""
+                    )
+                    or None,
+                    proposed_route=str(
+                        artifact.get("proposed_route")
+                        or artifact.get("effective_route")
+                        or package_metadata.get("destination")
+                        or ""
+                    )
+                    or None,
+                    source_state=source_state,
+                    metadata={
+                        "trusted_package_manifest": bool(
+                            package_metadata.get(
+                                "trusted_package_manifest"
+                            )
+                        ),
+                        "event_date_from_path": package_metadata.get(
+                            "event_date_from_path"
+                        ),
+                        "ellie_side_evidence": bool(
+                            package_metadata.get("ellie_side_evidence")
+                        ),
+                        "thor_growth_evidence": bool(
+                            package_metadata.get("thor_growth_evidence")
+                        ),
+                        "raw_source": bool(
+                            package_metadata.get("raw_source")
+                        ),
+                        "evidence_credit": package_metadata.get(
+                            "evidence_credit"
+                        ),
+                        "canonical_reference_paths": (
+                            package_metadata.get(
+                                "canonical_reference_paths"
+                            )
+                            or []
+                        ),
+                        "related_person_refs": (
+                            package_metadata.get(
+                                "related_person_refs"
+                            )
+                            or []
+                        ),
+                        "raw_bytes_copied": False,
+                    },
+                    actor="ingest",
+                )
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    "learning_thor_project_artifact",
+                    "linked",
+                    fingerprint=(
+                        projection_fingerprint
+                        or ("learning-thor-project-artifact:" + artifact_id)
+                    ),
+                    detail={
+                        "project_id": learning_thor_project_id,
+                        "artifact_id": project_artifact.get(
+                            "artifact_id"
+                        ),
+                        "artifact_class": project_artifact.get(
+                            "artifact_class"
+                        ),
+                        "source_state": project_artifact.get(
+                            "source_state"
+                        ),
+                        "raw_bytes_copied": False,
+                    },
+                )
+            except Exception as exc:
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    "learning_thor_project_artifact",
+                    "failed",
+                    fingerprint=(
+                        projection_fingerprint
+                        or ("learning-thor-project-artifact:" + artifact_id)
+                    ),
+                    detail={
+                        "project_id": learning_thor_project_id,
+                        "error": str(exc),
+                        "raw_bytes_copied": False,
+                    },
+                )
+                print(
+                    "[project-registry] Learning Thor artifact link "
+                    f"failed artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
         domain_candidate = None
         try:
             domain_candidate = _project_native_domain_candidate(

@@ -48,6 +48,7 @@ from services.migrations.msc_learning_thor_timeline import (
     materialize_learning_thor_timeline_candidate,
 )
 from services.migrations.msc_learning_thor_interaction import (
+    interaction_candidate_from_raw_screenshot,
     materialize_learning_thor_interaction_candidate,
 )
 from services.migrations.msc_learning_thor_boot_manifest import (
@@ -2744,6 +2745,9 @@ def _record_learning_thor_materialization_projection(
             "interaction_adapter": (
                 materialization.get("interaction_adapter") or {}
             ),
+            "raw_source_adapter": (
+                materialization.get("raw_source_adapter") or {}
+            ),
             "materialized": bool(materialization.get("materialized")),
             "writes": materialization.get("writes") or {},
             "measurement_cutover": (
@@ -3275,6 +3279,22 @@ def _materialize_learning_thor_relational_candidate(
         else None
     )
     facets: dict[str, dict] = {}
+    artifact_class = str(
+        payload.get("artifact_class") or ""
+    ).strip().upper()
+    if artifact_class in {
+        "RAW_SCREENSHOT",
+        "RAW_SCREENSHOT_CURRENT_RECOVERED",
+        "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+    }:
+        facets["raw_source_adapter"] = (
+            materialize_learning_thor_replay_candidate(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=actor,
+            )
+        )
     if (
         isinstance(timeline, dict)
         and timeline.get("schema") == "MSC-LT-TIMELINE-CANDIDATE-1.0"
@@ -3934,6 +3954,14 @@ def _project_learning_thor_relational_replay_candidate(
         )
         else None
     )
+    if interaction_candidate is None and artifact_class in {
+        "RAW_SCREENSHOT",
+        "RAW_SCREENSHOT_CURRENT_RECOVERED",
+        "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+    }:
+        interaction_candidate = interaction_candidate_from_raw_screenshot(
+            package
+        )
     replay_role = _LEARNING_THOR_RELATIONAL_REPLAY_ROLES.get(artifact_class)
     if not replay_role and timeline_candidate:
         replay_role = "timeline_historian_import"
@@ -3990,6 +4018,17 @@ def _project_learning_thor_relational_replay_candidate(
         "raw_source": bool(package.get("raw_source")),
         "evidence_credit": package.get("evidence_credit"),
         "canonical_reference_paths": package.get("canonical_reference_paths") or [],
+        "canonical_interaction_decode_available": bool(
+            package.get("canonical_interaction_decode_available")
+        ),
+        "canonical_interaction_decode_group_count": len(
+            package.get("canonical_interaction_decode")
+            if isinstance(
+                package.get("canonical_interaction_decode"),
+                list,
+            )
+            else []
+        ),
         "source_person_labels": package.get("related_person_refs") or [],
         "canonical_person_ids": canonical_person_ids,
         "project_role_binding": {
@@ -4088,6 +4127,25 @@ def _project_learning_thor_relational_replay_candidate(
             "interaction_observation_count": int(
                 (interaction_candidate or {}).get("observation_count")
                 or 0
+            ),
+            "raw_screenshot_decode_available": bool(
+                package.get("canonical_interaction_decode_available")
+                or (
+                    isinstance(interaction_candidate, dict)
+                    and interaction_candidate.get("source_kind")
+                    == "raw_screenshot_canonical_decode"
+                )
+            ),
+            "raw_screenshot_decode_group_count": int(
+                (interaction_candidate or {}).get("decode_group_count")
+                or len(
+                    package.get("canonical_interaction_decode")
+                    if isinstance(
+                        package.get("canonical_interaction_decode"),
+                        list,
+                    )
+                    else []
+                )
             ),
             "interaction_runtime_eligible": bool(
                 (
@@ -4656,6 +4714,26 @@ def _learning_register_job(job: dict) -> int:
                             {
                                 "owner_review_required": True,
                                 "live_state_auto_mutation": False,
+                            },
+                        )
+                    )
+                if (
+                    "lt-raw-evidence-bridge"
+                    in matched_learning_thor_adapters
+                ):
+                    facet_specs.append(
+                        (
+                            "raw_evidence_bridge_source",
+                            {
+                                "owner_review_required": True,
+                                "raw_pixels_preserved_by_ingest": True,
+                                "canonical_decode_available": bool(
+                                    package.get(
+                                        "canonical_interaction_decode_available"
+                                    )
+                                ),
+                                "ocr_claimed": False,
+                                "image_semantics_inferred": False,
                             },
                         )
                     )

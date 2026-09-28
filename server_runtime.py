@@ -50,6 +50,11 @@ from services.migrations.msc_learning_thor_project_state import (
     materialize_learning_thor_project_state_candidate,
     state_kind_for_schema,
 )
+from services.migrations.msc_learning_thor_adapters import (
+    adapter_state as learning_thor_adapter_state,
+    matching_artifact_adapters,
+    project_level_adapters as learning_thor_project_level_adapters,
+)
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
@@ -3314,6 +3319,7 @@ def _learning_register_job(job: dict) -> int:
     system_candidates_registered = 0
     native_domain_candidates_registered = 0
     project_state_candidates_registered = 0
+    learning_thor_adapter_matches: dict[str, int] = {}
     learning_thor_project_binding = {}
     if str(job.get("source_project") or "").strip().lower() == "learning thor":
         try:
@@ -3621,6 +3627,30 @@ def _learning_register_job(job: dict) -> int:
             else {}
         )
         projection_fingerprint = str(evidence_row.get("fingerprint") or "")
+        matched_learning_thor_adapters = matching_artifact_adapters(
+            job,
+            artifact,
+            content_analysis,
+        )
+        for adapter_id in matched_learning_thor_adapters:
+            learning_thor_adapter_matches[adapter_id] = (
+                learning_thor_adapter_matches.get(adapter_id, 0) + 1
+            )
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "learning_thor_adapter:" + adapter_id,
+                "matched",
+                fingerprint=(
+                    projection_fingerprint
+                    or ("learning-thor-adapter:" + adapter_id + ":" + artifact_id)
+                ),
+                detail={
+                    "adapter_id": adapter_id,
+                    "source_project": "Learning Thor",
+                    "native_adapter": True,
+                    "external_http_adapter": False,
+                },
+            )
         domain_candidate = None
         try:
             domain_candidate = _project_native_domain_candidate(
@@ -3657,15 +3687,17 @@ def _learning_register_job(job: dict) -> int:
                 )
 
         try:
-            replay_candidate = _project_learning_thor_relational_replay_candidate(
-                job,
-                artifact,
-                canonical_primary_person_id=canonical_primary_person_id,
-                canonical_person_ids=canonical_person_ids,
-                identity_mentions=identity_mentions,
-                content_analysis=content_analysis,
-                projection_fingerprint=projection_fingerprint,
-            )
+            replay_candidate = None
+            if "lt-relational-replay" in matched_learning_thor_adapters:
+                replay_candidate = _project_learning_thor_relational_replay_candidate(
+                    job,
+                    artifact,
+                    canonical_primary_person_id=canonical_primary_person_id,
+                    canonical_person_ids=canonical_person_ids,
+                    identity_mentions=identity_mentions,
+                    content_analysis=content_analysis,
+                    projection_fingerprint=projection_fingerprint,
+                )
             if (
                 isinstance(replay_candidate, dict)
                 and not isinstance(domain_candidate, dict)
@@ -3711,15 +3743,17 @@ def _learning_register_job(job: dict) -> int:
                 )
 
         try:
-            project_state_candidate = (
-                _project_learning_thor_project_state_candidate(
-                    job,
-                    artifact,
-                    canonical_primary_person_id=canonical_primary_person_id,
-                    content_analysis=content_analysis,
-                    projection_fingerprint=projection_fingerprint,
+            project_state_candidate = None
+            if "lt-project-state" in matched_learning_thor_adapters:
+                project_state_candidate = (
+                    _project_learning_thor_project_state_candidate(
+                        job,
+                        artifact,
+                        canonical_primary_person_id=canonical_primary_person_id,
+                        content_analysis=content_analysis,
+                        projection_fingerprint=projection_fingerprint,
+                    )
                 )
-            )
             if isinstance(project_state_candidate, dict):
                 project_state_candidates_registered += 1
         except Exception as exc:
@@ -4306,6 +4340,12 @@ def _learning_register_job(job: dict) -> int:
             "system_candidates": system_candidates_registered,
             "native_domain_candidates": native_domain_candidates_registered,
             "project_state_candidates": project_state_candidates_registered,
+            "learning_thor_native_adapters": {
+                "matched_by_adapter": dict(
+                    sorted(learning_thor_adapter_matches.items())
+                ),
+                "project_level": learning_thor_project_level_adapters(),
+            },
         }
         strength = min(1.0, 0.45 + min(artifact_count, 100) / 200.0)
         try:
@@ -7824,7 +7864,11 @@ class H(cognitive.H):
         if parsed.path == "/api/migrations/state":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
-            return self.json(200, MIGRATION_STORE.state())
+            migration_state = MIGRATION_STORE.state()
+            migration_state["learning_thor_native_adapters"] = (
+                learning_thor_adapter_state()
+            )
+            return self.json(200, migration_state)
         if parsed.path == "/api/projects/state":
             return self.json(200, PROJECT_REGISTRY.state())
         if route.startswith("/api/projects/"):

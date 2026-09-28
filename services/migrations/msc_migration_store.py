@@ -675,6 +675,164 @@ class MigrationStore:
             )
         return self.get_plan(plan_id)
 
+    def record_learning_thor_project_binding(
+        self,
+        plan_id: str,
+        actor: str,
+        bootstrap: dict[str, Any],
+    ) -> dict[str, Any]:
+        actor = str(actor or "").strip()
+        if not actor:
+            raise ValueError("actor is required")
+        plan = self.get_plan(plan_id)
+        if plan["migration_type"] != "learning_thor":
+            raise ValueError("plan is not a Learning Thor migration")
+        if plan["status"] not in {"running", "applied"}:
+            raise ValueError("Learning Thor project binding requires a started plan")
+
+        relation = (
+            bootstrap.get("relation")
+            if isinstance(bootstrap.get("relation"), dict)
+            else {}
+        )
+        relation_id = str(relation.get("relation_id") or "").strip()
+        actor_person = (
+            bootstrap.get("actor")
+            if isinstance(bootstrap.get("actor"), dict)
+            else {}
+        )
+        counterpart = (
+            bootstrap.get("counterpart")
+            if isinstance(bootstrap.get("counterpart"), dict)
+            else {}
+        )
+        actor_person_id = str(actor_person.get("person_id") or "").strip()
+        counterpart_person_id = str(counterpart.get("person_id") or "").strip()
+        if not relation_id or not actor_person_id or not counterpart_person_id:
+            raise ValueError(
+                "Learning Thor project binding requires relation, actor, and counterpart"
+            )
+
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT target_ref FROM targets
+                WHERE plan_id=? AND target_kind='relational_project'
+                ORDER BY created_at ASC LIMIT 1
+                """,
+                (plan_id,),
+            ).fetchone()
+            if existing is not None and str(existing["target_ref"]) != relation_id:
+                raise ValueError(
+                    "Learning Thor plan is already bound to a different relation"
+                )
+
+            if existing is None:
+                self._record_target(
+                    c,
+                    plan_id,
+                    "relational_project",
+                    relation_id,
+                    {
+                        "project_id": bootstrap.get("project_id") or "learning-thor",
+                        "label": relation.get("label") or "Learning Thor",
+                        "actor_person_id": actor_person_id,
+                        "counterpart_person_id": counterpart_person_id,
+                        "owner_explicit": True,
+                    },
+                )
+
+            for kind, ref, metadata in (
+                (
+                    "project_actor_person",
+                    actor_person_id,
+                    {
+                        "display_name": actor_person.get("display_name"),
+                        "role": "actor",
+                    },
+                ),
+                (
+                    "project_counterpart_person",
+                    counterpart_person_id,
+                    {
+                        "display_name": counterpart.get("display_name"),
+                        "role": "counterpart",
+                    },
+                ),
+            ):
+                found = c.execute(
+                    """
+                    SELECT 1 FROM targets
+                    WHERE plan_id=? AND target_kind=? AND target_ref=?
+                    LIMIT 1
+                    """,
+                    (plan_id, kind, ref),
+                ).fetchone()
+                if found is None:
+                    self._record_target(c, plan_id, kind, ref, metadata)
+
+            for component in bootstrap.get("components") or []:
+                if not isinstance(component, dict):
+                    continue
+                component_id = str(component.get("component_id") or "").strip()
+                if not component_id:
+                    continue
+                found = c.execute(
+                    """
+                    SELECT 1 FROM targets
+                    WHERE plan_id=? AND target_kind='project_component_binding'
+                      AND target_ref=?
+                    LIMIT 1
+                    """,
+                    (plan_id, component_id),
+                ).fetchone()
+                if found is not None:
+                    continue
+                self._record_target(
+                    c,
+                    plan_id,
+                    "project_component_binding",
+                    component_id,
+                    {
+                        "title": component.get("title"),
+                        "implementation": component.get("implementation") or [],
+                        "binding_kind": component.get("binding_kind"),
+                        "runtime_binding": component.get("runtime_binding"),
+                        "source_status": component.get("source_status"),
+                        "source_artifact_count": component.get(
+                            "source_artifact_count"
+                        ),
+                        "owner_review_required": bool(
+                            component.get("owner_review_required")
+                        ),
+                    },
+                )
+
+            self._audit(
+                c,
+                plan_id,
+                "LEARNING_THOR_PROJECT_BOUND",
+                actor,
+                {
+                    "relation_id": relation_id,
+                    "actor_person_id": actor_person_id,
+                    "counterpart_person_id": counterpart_person_id,
+                    "component_bindings": len(
+                        [
+                            item
+                            for item in (bootstrap.get("components") or [])
+                            if isinstance(item, dict)
+                            and str(item.get("component_id") or "").strip()
+                        ]
+                    ),
+                    "project_gaps": len(bootstrap.get("project_gaps") or []),
+                    "historical_state_imported": False,
+                    "wall_values_imported": False,
+                    "runtime_executed": False,
+                },
+            )
+        return self.get_plan(plan_id)
+
     def _record_target(self, c: sqlite3.Connection, plan_id: str, kind: str,
                        ref: str, metadata: dict[str, Any] | None = None) -> None:
         c.execute(

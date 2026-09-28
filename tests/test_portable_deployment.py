@@ -133,6 +133,20 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn("FAILED_TARGET_QUARANTINED", checker)
         self.assertIn("--retry-failed-target", checker)
 
+    def test_ingest_container_liveness_does_not_depend_on_queue_analytics(self):
+        api = (ROOT / "services" / "ingest" / "msc_ingest_api.py").read_text(
+            encoding="utf-8"
+        )
+        liveness_start = api.index('if path == "/health":')
+        operational_start = api.index('if path == "/api/health":')
+        liveness = api[liveness_start:operational_start]
+        operational = api[operational_start:operational_start + 2200]
+        self.assertNotIn("queue_counts()", liveness)
+        self.assertNotIn("adapter_status()", liveness)
+        self.assertIn('"liveness": True', liveness)
+        self.assertIn("queue_counts()", operational)
+        self.assertIn("adapter_status()", operational)
+
     def test_caddy_public_edge_proxies_only_connector(self):
         text = (ROOT / "deploy" / "unraid" / "caddy" / "Caddyfile").read_text(encoding="utf-8")
         self.assertIn("reverse_proxy msc-secure-connector:8443", text)

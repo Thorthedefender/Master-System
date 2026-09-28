@@ -37,6 +37,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertTrue({
             "lt-system-definition",
             "lt-relational-replay",
+            "lt-timeline-historian",
             "lt-project-state",
             "lt-boot-manifest",
             "lt-current-heads",
@@ -65,14 +66,44 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("ingest", profile["suggested_activation_targets"])
         self.assertTrue(profile["activation_requires_owner_confirmation"])
 
-    def test_timeline_matches_relational_replay_adapter(self):
+    def test_timeline_matches_replay_and_historian_adapters(self):
         artifact, analysis = self.artifact("CURRENT_TIMELINE")
+        analysis["learning_thor_timeline_candidate"] = {
+            "schema": "MSC-LT-TIMELINE-CANDIDATE-1.0",
+            "status": "candidate_ready",
+            "source_kind": "timeline_document",
+            "event_count": 3,
+        }
         matched = matching_artifact_adapters(
             {"source_project": "Learning Thor"},
             artifact,
             analysis,
         )
-        self.assertEqual(matched, ["lt-relational-replay"])
+        self.assertIn("lt-relational-replay", matched)
+        self.assertIn("lt-timeline-historian", matched)
+
+    def test_growth_event_ledger_matches_historian_not_relational_live_source(self):
+        artifact, analysis = self.artifact(
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG"
+        )
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/Timeline/GE_Event_Ledger.jsonl"
+        )
+        analysis["learning_thor_timeline_candidate"] = {
+            "schema": "MSC-LT-TIMELINE-CANDIDATE-1.0",
+            "status": "candidate_ready",
+            "source_kind": "event_ledger",
+            "event_count": 8,
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-timeline-historian", matched)
+        self.assertIn("lt-growth-telemetry", matched)
+        self.assertNotIn("lt-relational-replay", matched)
+        self.assertNotIn("lt-system-definition", matched)
 
     def test_boot_manifest_matches_native_boot_adapter(self):
         artifact, analysis = self.artifact(

@@ -44,6 +44,9 @@ from services.migrations.msc_learning_thor_bootstrap import (
 from services.migrations.msc_learning_thor_replay import (
     materialize_learning_thor_replay_candidate,
 )
+from services.migrations.msc_learning_thor_timeline import (
+    materialize_learning_thor_timeline_candidate,
+)
 from services.migrations.msc_learning_thor_boot_manifest import (
     materialize_learning_thor_boot_manifest,
 )
@@ -2719,6 +2722,16 @@ def _record_learning_thor_materialization_projection(
             "candidate_id": candidate.get("candidate_id"),
             "relation_id": materialization.get("relation_id"),
             "event_id": materialization.get("event_id"),
+            "event_count": int(materialization.get("event_count") or 0),
+            "temporal_sample_count": int(
+                materialization.get("temporal_sample_count") or 0
+            ),
+            "runtime_eligible_events": int(
+                materialization.get("runtime_eligible_events") or 0
+            ),
+            "timeline_source_kind": materialization.get(
+                "timeline_source_kind"
+            ),
             "materialized": bool(materialization.get("materialized")),
             "writes": materialization.get("writes") or {},
             "measurement_cutover": (
@@ -2779,10 +2792,8 @@ def materialize_learning_thor_approved_replays(
     waiting = 0
     for candidate in selected:
         try:
-            result = materialize_learning_thor_replay_candidate(
+            result = _materialize_learning_thor_relational_candidate(
                 candidate,
-                migration_store=MIGRATION_STORE,
-                relational_store=RELATIONAL_STORE,
                 actor=actor,
             )
         except Exception as exc:
@@ -3231,6 +3242,40 @@ def materialize_learning_thor_approved_predictions(
     }
 
 
+def _materialize_learning_thor_relational_candidate(
+    candidate: dict,
+    *,
+    actor: str,
+) -> dict:
+    payload = (
+        candidate.get("payload")
+        if isinstance(candidate.get("payload"), dict)
+        else {}
+    )
+    timeline = (
+        payload.get("timeline_candidate")
+        if isinstance(payload.get("timeline_candidate"), dict)
+        else None
+    )
+    if (
+        isinstance(timeline, dict)
+        and timeline.get("schema") == "MSC-LT-TIMELINE-CANDIDATE-1.0"
+    ):
+        return materialize_learning_thor_timeline_candidate(
+            candidate,
+            migration_store=MIGRATION_STORE,
+            relational_store=RELATIONAL_STORE,
+            relational_runtime=RELATIONAL_RUNTIME,
+            actor=actor,
+        )
+    return materialize_learning_thor_replay_candidate(
+        candidate,
+        migration_store=MIGRATION_STORE,
+        relational_store=RELATIONAL_STORE,
+        actor=actor,
+    )
+
+
 def _review_native_domain_ingest_candidate(
     domain: str,
     candidate_id: str,
@@ -3271,10 +3316,8 @@ def _review_native_domain_ingest_candidate(
         == "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0"
     ):
         try:
-            materialization = materialize_learning_thor_replay_candidate(
+            materialization = _materialize_learning_thor_relational_candidate(
                 candidate,
-                migration_store=MIGRATION_STORE,
-                relational_store=RELATIONAL_STORE,
                 actor=reviewer,
             )
         except Exception as exc:
@@ -3775,7 +3818,17 @@ def _project_learning_thor_relational_replay_candidate(
         return None
 
     artifact_class = str(package.get("artifact_class") or "").strip().upper()
+    timeline_candidate = (
+        content_analysis.get("learning_thor_timeline_candidate")
+        if isinstance(
+            content_analysis.get("learning_thor_timeline_candidate"),
+            dict,
+        )
+        else None
+    )
     replay_role = _LEARNING_THOR_RELATIONAL_REPLAY_ROLES.get(artifact_class)
+    if not replay_role and timeline_candidate:
+        replay_role = "timeline_historian_import"
     if not replay_role:
         return None
 
@@ -3840,6 +3893,7 @@ def _project_learning_thor_relational_replay_candidate(
             "source_aliases_mutated": False,
         },
         "identity_mentions": identity_mentions,
+        "timeline_candidate": timeline_candidate,
         "content_analysis": {
             "status": content_analysis.get("status"),
             "format": content_analysis.get("format"),
@@ -3862,6 +3916,10 @@ def _project_learning_thor_relational_replay_candidate(
             "forecast_created": False,
             "replay_reinfers": False,
             "replay_recalibrates": False,
+            "derived_timeline_runtime_eligible": False,
+            "historian_chronology_allowed_after_review": bool(
+                timeline_candidate
+            ),
         },
     }
     candidate = RELATIONAL_STORE.register_ingest_candidate(
@@ -3894,6 +3952,14 @@ def _project_learning_thor_relational_replay_candidate(
             "candidate_status": candidate_status,
             "artifact_class": artifact_class,
             "replay_role": replay_role,
+            "timeline_source_kind": (
+                timeline_candidate.get("source_kind")
+                if isinstance(timeline_candidate, dict)
+                else None
+            ),
+            "timeline_event_count": int(
+                (timeline_candidate or {}).get("event_count") or 0
+            ),
             "primary_ingest_route_changed": False,
             "owner_review_required": candidate_status == "pending",
             "authoritative_relational_write_performed": False,
@@ -4441,7 +4507,13 @@ def _learning_register_job(job: dict) -> int:
                             },
                         )
                     )
-                if "lt-relational-replay" in matched_learning_thor_adapters:
+                if any(
+                    adapter_id in matched_learning_thor_adapters
+                    for adapter_id in (
+                        "lt-relational-replay",
+                        "lt-timeline-historian",
+                    )
+                ):
                     facet_specs.append(
                         (
                             "relational_replay_source",
@@ -4633,7 +4705,13 @@ def _learning_register_job(job: dict) -> int:
 
         try:
             replay_candidate = None
-            if "lt-relational-replay" in matched_learning_thor_adapters:
+            if any(
+                adapter_id in matched_learning_thor_adapters
+                for adapter_id in (
+                    "lt-relational-replay",
+                    "lt-timeline-historian",
+                )
+            ):
                 replay_candidate = _project_learning_thor_relational_replay_candidate(
                     job,
                     artifact,

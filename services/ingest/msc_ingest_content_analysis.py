@@ -564,6 +564,24 @@ def _learning_thor_current_day_action_register_candidate(
                 "modality",
                 "text",
                 "status",
+                "checkmarks",
+                "seen_at",
+                "response_occurred",
+                "response_mode",
+                "semantic_valence",
+                "comfort_state",
+                "directedness",
+                "reciprocity_level",
+                "initiator",
+                "sustain",
+                "reinitiation",
+                "escalation",
+                "target_class",
+                "constraint_state",
+                "gate_effect",
+                "content_intensity",
+                "dyadic_intensity",
+                "trigger_dependency",
             ):
                 if key not in entry:
                     continue
@@ -643,6 +661,247 @@ def _learning_thor_current_day_action_register_candidate(
         "growth_runtime_source": True,
         "counterpart_relational_evidence": False,
         "pending_or_unseen_becomes_evidence": False,
+        "missing_fields_invented": False,
+    }
+
+
+def _lt_message_time(
+    *,
+    packet_start: str | None,
+    register_date: str | None,
+    raw_time: Any,
+) -> str | None:
+    text = str(raw_time or "").strip()
+    if not text:
+        return None
+    parsed = _lt_timeline_datetime(text)
+    if parsed is not None:
+        return text
+    clock = re.fullmatch(r"(\d{1,2}):(\d{2})(?::(\d{2}))?", text)
+    if not clock:
+        return None
+    source_date = str(register_date or "").strip()
+    offset = ""
+    start = str(packet_start or "").strip()
+    if start:
+        parsed_start = _lt_timeline_datetime(start)
+        if parsed_start is not None:
+            source_date = parsed_start.date().isoformat()
+            offset_match = re.search(r"([+-]\d\d:\d\d)$", start)
+            offset = offset_match.group(1) if offset_match else ""
+    if not re.fullmatch(r"20\d\d-\d\d-\d\d", source_date):
+        return None
+    second = clock.group(3) or "00"
+    return (
+        f"{source_date}T{int(clock.group(1)):02d}:"
+        f"{clock.group(2)}:{second}{offset}"
+    )
+
+
+def _lt_reply_label(value: Any) -> str | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    match = re.match(r"^([A-Za-z][A-Za-z0-9_.-]{0,80})\b", text)
+    return match.group(1) if match else None
+
+
+def _learning_thor_interaction_candidate(
+    register: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Build decoder-ready interaction observations from exact reviewed packets.
+
+    Current-day GE registers are derived Growth runtime copies, so their
+    interaction rows are intentionally non-live. Transaction 08 can provide the
+    same candidate schema from raw screenshot-backed evidence with a raw-source
+    policy and live eligibility.
+    """
+    if not isinstance(register, dict):
+        return None
+    packets = (
+        register.get("packets")
+        if isinstance(register.get("packets"), list)
+        else []
+    )
+    observations: list[dict[str, Any]] = []
+    unresolved_time = 0
+    source_date = str(register.get("date") or "").strip() or None
+    for packet_index, packet in enumerate(packets[:200], start=1):
+        if not isinstance(packet, dict):
+            continue
+        if not bool(packet.get("evidence_eligible_after_owner_review")):
+            continue
+        channel = str(packet.get("channel") or "").strip() or None
+        packet_start = str(packet.get("start") or "").strip() or None
+        rows = (
+            packet.get("exact_core")
+            if isinstance(packet.get("exact_core"), list)
+            else []
+        )
+        speakers_seen: list[str] = []
+        for row_index, row in enumerate(rows[:100], start=1):
+            if not isinstance(row, dict):
+                continue
+            speaker = str(row.get("speaker") or "").strip()
+            event_time = _lt_message_time(
+                packet_start=packet_start,
+                register_date=source_date,
+                raw_time=row.get("time"),
+            )
+            if not speaker or not event_time:
+                unresolved_time += 1
+                continue
+            reply_to = str(row.get("reply_to") or "").strip() or None
+            explicit_target = str(row.get("target") or "").strip() or None
+            reply_label = _lt_reply_label(reply_to)
+            target_label = explicit_target or reply_label
+            prior_distinct_speakers = set(speakers_seen)
+            topology_initiator = (
+                True
+                if row_index == 1
+                else None
+            )
+            topology_sustain = (
+                True
+                if row_index >= 3
+                and len(prior_distinct_speakers) >= 2
+                else None
+            )
+            if speaker not in speakers_seen:
+                speakers_seen.append(speaker)
+
+            explicit_directedness = row.get("directedness")
+            if explicit_directedness is not None:
+                directedness = explicit_directedness
+                directedness_basis = "explicit_source_field"
+            elif target_label:
+                directedness = 1.0
+                directedness_basis = "explicit_target_or_reply"
+            elif channel and channel.lower() in {
+                "dm",
+                "direct dm",
+                "direct_dm",
+                "telegram dm",
+            }:
+                directedness = 1.0
+                directedness_basis = "two_party_direct_channel"
+            else:
+                directedness = None
+                directedness_basis = "unresolved"
+
+            explicit_response = row.get("response_occurred")
+            response_occurred = (
+                bool(explicit_response)
+                if explicit_response is not None
+                else (True if reply_to else None)
+            )
+            reciprocity_level = row.get("reciprocity_level")
+            reciprocity_basis = (
+                "explicit_source_field"
+                if reciprocity_level is not None
+                else None
+            )
+            if (
+                reciprocity_level is None
+                and reply_to
+                and target_label
+                and speaker != target_label
+            ):
+                reciprocity_level = 1
+                reciprocity_basis = "formal_reply_minimum_observed"
+
+            observation = {
+                "observation_key": (
+                    f"packet-{packet.get('event_sequence') or packet_index}"
+                    f"-message-{row_index}"
+                ),
+                "packet_index": packet_index,
+                "event_sequence": packet.get("event_sequence"),
+                "message_index": row_index,
+                "event_time": event_time,
+                "channel": channel,
+                "speaker_label": speaker,
+                "target_label": target_label,
+                "reply_to": reply_to,
+                "modality": str(row.get("modality") or "text").strip() or "text",
+                "text": str(row.get("text") or "").strip()[:4000] or None,
+                "status": str(row.get("status") or "").strip() or None,
+                "checkmarks": row.get("checkmarks"),
+                "seen_at": row.get("seen_at"),
+                "response_occurred": response_occurred,
+                "response_mode": (
+                    row.get("response_mode")
+                    or ("formal_reply" if reply_to else None)
+                ),
+                "semantic_valence": row.get("semantic_valence"),
+                "comfort_state": row.get("comfort_state"),
+                "directedness": directedness,
+                "directedness_basis": directedness_basis,
+                "reciprocity_level": reciprocity_level,
+                "reciprocity_basis": reciprocity_basis,
+                "initiator": (
+                    row.get("initiator")
+                    if row.get("initiator") is not None
+                    else topology_initiator
+                ),
+                "initiator_basis": (
+                    "explicit_source_field"
+                    if row.get("initiator") is not None
+                    else (
+                        "first_reviewed_message_in_packet"
+                        if topology_initiator
+                        else None
+                    )
+                ),
+                "sustain": (
+                    row.get("sustain")
+                    if row.get("sustain") is not None
+                    else topology_sustain
+                ),
+                "sustain_basis": (
+                    "explicit_source_field"
+                    if row.get("sustain") is not None
+                    else (
+                        "continued_multi_speaker_packet"
+                        if topology_sustain
+                        else None
+                    )
+                ),
+                "reinitiation": row.get("reinitiation"),
+                "escalation": row.get("escalation"),
+                "target_class": row.get("target_class"),
+                "constraint_state": row.get("constraint_state"),
+                "gate_effect": row.get("gate_effect"),
+                "content_intensity": row.get("content_intensity"),
+                "dyadic_intensity": row.get("dyadic_intensity"),
+                "trigger_dependency": row.get("trigger_dependency"),
+            }
+            observations.append(observation)
+    if not observations:
+        return None
+    return {
+        "schema": "MSC-LT-INTERACTION-CANDIDATE-1.0",
+        "status": "candidate_ready",
+        "source_kind": "current_day_growth_register",
+        "source_schema": register.get("source_schema"),
+        "register_date": source_date,
+        "observation_count": len(observations),
+        "unresolved_time_count": unresolved_time,
+        "observations": observations,
+        "source_policy": {
+            "raw_source": False,
+            "derived_runtime_copy": True,
+            "runtime_eligible": False,
+            "event_origin": "migrated_legacy_derivation",
+            "source_tier": "tier2",
+        },
+        "authoritative": False,
+        "owner_review_required": True,
+        "decoder_required": True,
+        "counterpart_relational_evidence": False,
+        "wall_state_mutated": False,
+        "calibration_state_mutated": False,
+        "gate_state_mutated": False,
         "missing_fields_invented": False,
     }
 
@@ -1448,6 +1707,7 @@ def analyze_content(
     person_candidates: list[dict[str, Any]] = []
     control_state_candidate = None
     current_day_action_register_candidate = None
+    interaction_candidate = None
     prediction_register_candidate = (
         _learning_thor_prediction_register_candidate(
             text,
@@ -1476,6 +1736,9 @@ def analyze_content(
                 relative_path=relative_path,
             )
         )
+    interaction_candidate = _learning_thor_interaction_candidate(
+        current_day_action_register_candidate
+    )
     result = {
         **base,
         "status": status,
@@ -1492,6 +1755,7 @@ def analyze_content(
         "learning_thor_current_day_action_register_candidate": (
             current_day_action_register_candidate
         ),
+        "learning_thor_interaction_candidate": interaction_candidate,
         "learning_thor_prediction_register_candidate": (
             prediction_register_candidate
         ),

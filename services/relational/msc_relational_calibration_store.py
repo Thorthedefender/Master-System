@@ -1253,6 +1253,7 @@ class RelationalCalibrationStore:
         content_intensity: float | None = None,
         dyadic_intensity: float | None = None,
         trigger_dependency: float | None = None,
+        source_action_key: str | None = None,
         metadata: dict[str, Any] | None = None,
         actor: str = "system",
     ) -> dict[str, Any]:
@@ -1269,12 +1270,38 @@ class RelationalCalibrationStore:
                 raise ValueError(f"{name} must be 0..1")
         if semantic_valence is not None and not -1 <= float(semantic_valence) <= 1:
             raise ValueError("semantic_valence must be -1..1")
+        source_action_key = _clean(source_action_key, 500) or None
+        metadata = dict(metadata or {})
+        if source_action_key:
+            metadata["source_action_key"] = source_action_key
         with self.connect() as c:
             event = c.execute(
                 "SELECT relation_id FROM evidence_events WHERE event_id=?", (event_id,)
             ).fetchone()
             if event is None or event["relation_id"] != relation_id:
                 raise KeyError(event_id)
+            if source_action_key:
+                prior_rows = c.execute(
+                    """
+                    SELECT * FROM action_observations
+                    WHERE relation_id=? AND event_id=?
+                    ORDER BY created_at
+                    """,
+                    (relation_id, event_id),
+                ).fetchall()
+                for prior in prior_rows:
+                    prior_metadata = _decode(
+                        prior["metadata_json"],
+                        {},
+                    )
+                    if (
+                        isinstance(prior_metadata, dict)
+                        and prior_metadata.get("source_action_key")
+                        == source_action_key
+                    ):
+                        item = self._action(prior)
+                        item["deduplicated"] = True
+                        return item
             action_id = "rel-action-" + uuid.uuid4().hex
             c.execute(
                 """
@@ -1306,7 +1333,7 @@ class RelationalCalibrationStore:
                     None if dyadic_intensity is None else float(dyadic_intensity),
                     None if trigger_dependency is None else float(trigger_dependency),
                     confidence,
-                    _json(metadata or {}),
+                    _json(metadata),
                     now(),
                 ),
             )
@@ -1317,7 +1344,9 @@ class RelationalCalibrationStore:
             row = c.execute(
                 "SELECT * FROM action_observations WHERE action_id=?", (action_id,)
             ).fetchone()
-        return self._action(row)
+        item = self._action(row)
+        item["deduplicated"] = False
+        return item
 
     @staticmethod
     def _action(row: sqlite3.Row) -> dict[str, Any]:

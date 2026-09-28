@@ -206,6 +206,66 @@ def decode_domain_response(
     }
 
 
+def decode_interaction_observation(
+    observation: dict[str, Any],
+) -> dict[str, Any]:
+    """Decode one structured interaction/action observation.
+
+    Topology-derived fields such as an explicit reply target can establish a
+    response/directness minimum. Semantic valence, comfort, escalation, gate
+    effects, intensity, consent and selection are never inferred from message
+    text by this deterministic decoder.
+    """
+    if not isinstance(observation, dict):
+        raise ValueError("observation must be an object")
+    packet = decode_packet(
+        {
+            "checkmarks": observation.get("checkmarks"),
+            "seen_at": observation.get("seen_at"),
+            "sent_at": observation.get("event_time"),
+            "channel": observation.get("channel"),
+            "formal_reply_target": observation.get("reply_to"),
+            "source_tier": observation.get("source_tier") or "tier3",
+        }
+    )
+    response = decode_domain_response(
+        response_occurred=observation.get("response_occurred"),
+        semantic_valence=observation.get("semantic_valence"),
+        content_intensity=observation.get("content_intensity"),
+        dyadic_intensity=observation.get("dyadic_intensity"),
+        directedness=observation.get("directedness"),
+        reciprocity_level=observation.get("reciprocity_level"),
+        target_class=observation.get("target_class"),
+        gate_effect=observation.get("gate_effect"),
+    )
+    return {
+        "schema": SCHEMA,
+        "delivery": packet["delivery"],
+        "presence": packet["presence"],
+        "timing": packet["timing"],
+        "channel": packet.get("channel"),
+        "formal_reply_target": observation.get("reply_to"),
+        "response": response,
+        "initiator": observation.get("initiator"),
+        "sustain": observation.get("sustain"),
+        "reinitiation": observation.get("reinitiation"),
+        "escalation": observation.get("escalation"),
+        "response_mode": observation.get("response_mode"),
+        "comfort_state": observation.get("comfort_state"),
+        "constraint_state": observation.get("constraint_state"),
+        "trigger_dependency": observation.get("trigger_dependency"),
+        "directedness_basis": observation.get("directedness_basis"),
+        "reciprocity_basis": observation.get("reciprocity_basis"),
+        "initiator_basis": observation.get("initiator_basis"),
+        "sustain_basis": observation.get("sustain_basis"),
+        "semantic_text_interpretation_performed": False,
+        "consent_inferred": False,
+        "partner_selection_inferred": False,
+        "enactment_inferred": False,
+        "wall_state_mutated": False,
+    }
+
+
 def classify_spike(
     *,
     pre_baseline: float,

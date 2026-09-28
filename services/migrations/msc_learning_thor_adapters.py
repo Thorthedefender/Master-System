@@ -141,6 +141,24 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-interaction-action-sensor",
+        title="Learning Thor Interaction / Action-Sensor Adapter",
+        owner="relational_action_sensor",
+        implementation="services/migrations/msc_learning_thor_interaction.py",
+        purpose=(
+            "Feed reviewed structured Learning Thor interaction observations "
+            "through MSC's deterministic interaction decoder and materialize "
+            "directedness, initiation, minimal formal-reply reciprocity, sustain, "
+            "and explicitly supplied action-sensor fields into native relational "
+            "events/actions. Derived Growth copies remain non-live."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "relational_evidence_event",
+            "relational_action_observation",
+        ),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-timeline-historian",
         title="Learning Thor Timeline / Historian Adapter",
         owner="relational_historian+relational_runtime",
@@ -541,6 +559,19 @@ def matching_artifact_adapters(
             continue
         if spec.match_all_trusted:
             matched.append(spec.adapter_id)
+            continue
+        if spec.adapter_id == "lt-interaction-action-sensor":
+            interaction_candidate = analysis.get(
+                "learning_thor_interaction_candidate"
+            )
+            if (
+                isinstance(interaction_candidate, dict)
+                and interaction_candidate.get("status") == "candidate_ready"
+                and int(
+                    interaction_candidate.get("observation_count") or 0
+                ) > 0
+            ):
+                matched.append(spec.adapter_id)
             continue
         if spec.adapter_id == "lt-timeline-historian":
             timeline_candidate = analysis.get(

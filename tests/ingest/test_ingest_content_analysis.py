@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -154,6 +155,113 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertNotIn("super-secret-value", candidate["text"])
             self.assertNotIn("api_token", candidate["text"])
             self.assertEqual(candidate["secret_like_lines_redacted"], 1)
+
+    def test_learning_thor_current_heads_extracts_reviewable_control_state(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "GE_Current_Heads.json"
+            path.write_text(
+                json.dumps({
+                    "schema": "LT-GE-CURRENT-HEADS-1.1",
+                    "as_of_local_date": "2026-09-24",
+                    "timezone": "America/Chicago",
+                    "status": "FORMAL_EOD_CLOSED / LT-MUAC-0.3_R6_ACTIVE",
+                    "formal_eod_head": {
+                        "date": "2026-09-24",
+                        "measurement_architecture": "LT-MUAC-0.3_R6",
+                        "state": {
+                            "Aff": "98 ±2",
+                            "R": [54, 22, 19, 13, 3],
+                            "S": [16, 10, 9, 5, 1],
+                            "REL_FORMAL_STATUS": "OFF",
+                        },
+                    },
+                    "api_token": "must-not-survive",
+                }),
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Growth Engine Runtime/State/GE_Current_Heads.json"
+                ),
+                media_type="application/json",
+            )
+            candidate = result["learning_thor_control_state_candidate"]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(
+                candidate["schema"],
+                "LT-GE-CURRENT-HEADS-1.1",
+            )
+            self.assertFalse(candidate["authoritative"])
+            self.assertTrue(candidate["owner_review_required"])
+            self.assertEqual(
+                candidate["data"]["formal_eod_head"]["state"]["R"],
+                [54, 22, 19, 13, 3],
+            )
+            self.assertNotIn("api_token", candidate["data"])
+            self.assertNotIn("must-not-survive", str(candidate))
+
+    def test_learning_thor_eod_close_preserves_nested_vectors_for_review(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "GE_EOD_Close_2026-09-15.json"
+            path.write_text(
+                json.dumps({
+                    "schema": "LT-GE-EOD-CLOSE-1.2",
+                    "date": "2026-09-15",
+                    "close_id": "GE-EOD-2026-09-15",
+                    "source_horizon": "2026-09-15T16:46:00-05:00",
+                    "formal_wall": {
+                        "Aff": "91 ±2",
+                        "R": [51, 19, 16, 10, 3],
+                        "S": [14, 7, 6, 4, 1],
+                        "E_R": 0,
+                        "E_S": 0,
+                    },
+                    "runtime_state_commit_status": "PASS_VERIFIED",
+                    "final_close_receipt": "GE-EOD-2026-09-15-CLOSE-01",
+                }),
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Growth Engine Runtime/EOD/"
+                    "GE_EOD_Close_2026-09-15.json"
+                ),
+                media_type="application/json",
+            )
+            candidate = result["learning_thor_control_state_candidate"]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(candidate["data"]["date"], "2026-09-15")
+            self.assertEqual(
+                candidate["data"]["formal_wall"]["S"],
+                [14, 7, 6, 4, 1],
+            )
+
+    def test_large_calibration_state_is_not_promoted_to_control_state_candidate(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "GE_Calibration_State.json"
+            path.write_text(
+                json.dumps({
+                    "schema": "LT-GE-CALIBRATION-STATE-1.0",
+                    "status": "ACTIVE_VALIDATED_BASELINE",
+                    "live_validation_overlay": {
+                        "messages": ["private source text must stay review-only"]
+                    },
+                }),
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Growth Engine Runtime/Calibration/"
+                    "GE_Calibration_State.json"
+                ),
+                media_type="application/json",
+            )
+            self.assertIsNone(
+                result["learning_thor_control_state_candidate"]
+            )
 
     def test_large_text_is_explicitly_deferred_not_marked_understood(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:

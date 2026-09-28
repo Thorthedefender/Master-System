@@ -80,12 +80,13 @@ The remaining job is to turn the Learning Thor source architecture into **execut
   - tests + commit
   - **2026-09-28 result:** exact-schema adapter added in `msc_learning_thor_boot_manifest.py`; it maps the four documented V2.2 cold-start roles to their existing MSC-native control-plane bindings, persists a provenance-linked Project boot profile, exposes ready/incomplete component state without guessing missing declarations, and is invoked automatically when an approved Boot Manifest project-state candidate materializes. Added dedicated adapter/project-registry tests and adapter-dispatch coverage. Standalone decoder smoke validation passed locally. Implementation commit `732bdd2`; fail-closed reconciliation hardening commit `5abade7`. Both commits use `[skip ci]`.
 
-- [ ] **03 — Current Heads adapter**
+- [x] **03 — Current Heads adapter**
   - decode exact `LT-GE-CURRENT-HEADS-1.1`
   - map current formal head, runtime horizon, architecture version/cutover, and relevant native boot seed fields
   - preserve historical freeze semantics
   - write usable MSC-native state after review, not just a frozen Project Registry copy
   - tests + commit
+  - **2026-09-28 result:** added `msc_learning_thor_current_heads.py` plus a durable relational migration-head seed ledger. Reviewed Current Heads now contributes formal-head lineage, runtime horizon, measurement architecture/cutover references, and safe head identifiers to native runtime boot/readback state; legacy numeric wall/calibration values remain excluded and the frozen Project Registry copy is retained. Native runtime boot receipts now include the migration seed through head resolution, and runtime-run metadata records the seed/horizon provenance. Added dispatch and dedicated safety/idempotency/binding tests. Commit uses `[skip ci]`; executable checkout validation remains deferred with Actions disabled.
 
 - [ ] **04 — Runtime / Writeback State adapter**
   - decode supported LT runtime/writeback schemas

@@ -368,12 +368,32 @@ class RelationalRuntimeController:
                 """,
                 (relation_id,),
             ).fetchone()
+            migration_seed = c.execute(
+                """
+                SELECT * FROM relational_migration_head_seeds
+                WHERE relation_id=?
+                ORDER BY as_of_local_date DESC,created_at DESC
+                LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+        migration_seed_item = dict(migration_seed) if migration_seed else None
+        if migration_seed_item is not None:
+            migration_seed_item["seed"] = _decode(
+                migration_seed_item.pop("seed_json"),
+                {},
+            )
+            migration_seed_item["metadata"] = _decode(
+                migration_seed_item.pop("metadata_json"),
+                {},
+            )
         return {
             "prior_formal_eod": dict(previous) if previous else None,
             "formal_eod": dict(formal) if formal else None,
             "latest_event": dict(event) if event else None,
             "latest_snapshot": dict(snapshot) if snapshot else None,
             "latest_forecast": dict(forecast) if forecast else None,
+            "migration_head_seed": migration_seed_item,
         }
 
     def _write_receipt(

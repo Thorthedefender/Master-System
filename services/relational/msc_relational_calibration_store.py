@@ -560,6 +560,28 @@ class RelationalCalibrationStore:
                     UNIQUE(relation_id,to_architecture,effective_at)
                 );
 
+                CREATE TABLE IF NOT EXISTS relational_migration_head_seeds (
+                    seed_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    source_schema TEXT NOT NULL,
+                    as_of_local_date TEXT NOT NULL,
+                    formal_head_date TEXT NOT NULL,
+                    runtime_horizon TEXT NOT NULL,
+                    measurement_architecture TEXT NOT NULL,
+                    cutover_effective_at TEXT,
+                    seed_json TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,source_ref,source_revision_id),
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_migration_head_seeds
+                    ON relational_migration_head_seeds(
+                        relation_id,as_of_local_date DESC,created_at DESC
+                    );
+
                 CREATE TABLE IF NOT EXISTS formal_state_records (
                     formal_state_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -1906,6 +1928,131 @@ class RelationalCalibrationStore:
             ],
         }
 
+    def register_migration_head_seed(
+        self,
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_revision_id: str,
+        source_schema: str,
+        as_of_local_date: str,
+        formal_head_date: str,
+        runtime_horizon: str,
+        measurement_architecture: str,
+        cutover_effective_at: str | None,
+        seed: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        self.get_relation(relation_id)
+        source_ref = _clean(source_ref, 1600)
+        source_revision_id = _clean(source_revision_id, 500)
+        source_schema = _clean(source_schema, 180)
+        as_of_local_date = _clean(as_of_local_date, 120)
+        formal_head_date = _clean(formal_head_date, 120)
+        runtime_horizon = _clean(runtime_horizon, 240)
+        if measurement_architecture not in MEASUREMENT_ARCHITECTURES:
+            raise ValueError("unsupported migration head measurement architecture")
+        if not all((
+            source_ref,
+            source_revision_id,
+            source_schema,
+            as_of_local_date,
+            formal_head_date,
+            runtime_horizon,
+        )):
+            raise ValueError("migration head seed identity and horizon are required")
+        if not isinstance(seed, dict):
+            raise ValueError("migration head seed must be an object")
+
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_migration_head_seeds
+                WHERE relation_id=? AND source_ref=? AND source_revision_id=?
+                """,
+                (relation_id, source_ref, source_revision_id),
+            ).fetchone()
+            if existing is None:
+                seed_id = "rel-head-seed-" + uuid.uuid4().hex
+                created_at = now()
+                c.execute(
+                    """
+                    INSERT INTO relational_migration_head_seeds(
+                        seed_id,relation_id,source_ref,source_revision_id,
+                        source_schema,as_of_local_date,formal_head_date,
+                        runtime_horizon,measurement_architecture,
+                        cutover_effective_at,seed_json,metadata_json,created_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        seed_id,
+                        relation_id,
+                        source_ref,
+                        source_revision_id,
+                        source_schema,
+                        as_of_local_date,
+                        formal_head_date,
+                        runtime_horizon,
+                        measurement_architecture,
+                        _clean(cutover_effective_at, 240) or None,
+                        _json(seed),
+                        _json(metadata or {}),
+                        created_at,
+                    ),
+                )
+                self._audit(
+                    c,
+                    relation_id,
+                    "MIGRATION_CURRENT_HEADS_SEEDED",
+                    "migration_head_seed",
+                    seed_id,
+                    actor=actor,
+                    payload={
+                        "source_ref": source_ref,
+                        "source_schema": source_schema,
+                        "as_of_local_date": as_of_local_date,
+                        "formal_head_date": formal_head_date,
+                        "runtime_horizon": runtime_horizon,
+                        "measurement_architecture": measurement_architecture,
+                        "legacy_numeric_state_promoted": False,
+                    },
+                )
+                row = c.execute(
+                    "SELECT * FROM relational_migration_head_seeds WHERE seed_id=?",
+                    (seed_id,),
+                ).fetchone()
+                deduplicated = False
+            else:
+                row = existing
+                deduplicated = True
+        item = dict(row)
+        item["seed"] = _decode(item.pop("seed_json"), {})
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["deduplicated"] = deduplicated
+        return item
+
+    def latest_migration_head_seed(
+        self,
+        relation_id: str,
+    ) -> dict[str, Any] | None:
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_migration_head_seeds
+                WHERE relation_id=?
+                ORDER BY as_of_local_date DESC,created_at DESC
+                LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["seed"] = _decode(item.pop("seed_json"), {})
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        return item
+
     def register_measurement_cutover(
         self,
         *,
@@ -2236,6 +2383,10 @@ class RelationalCalibrationStore:
                 f"SELECT * FROM measurement_architecture_cutovers {where} ORDER BY effective_at DESC LIMIT ?",
                 (*params, limit),
             ).fetchall()
+            migration_head_seeds = c.execute(
+                f"SELECT * FROM relational_migration_head_seeds {where} ORDER BY as_of_local_date DESC,created_at DESC LIMIT ?",
+                (*params, limit),
+            ).fetchall()
             audit = c.execute(
                 f"SELECT * FROM audit_log {where} ORDER BY seq DESC LIMIT ?",
                 (*params, limit),
@@ -2249,6 +2400,9 @@ class RelationalCalibrationStore:
                 "snapshots": c.execute("SELECT COUNT(*) n FROM snapshots").fetchone()["n"],
                 "forecasts": c.execute("SELECT COUNT(*) n FROM forecasts").fetchone()["n"],
                 "eod_closes": c.execute("SELECT COUNT(*) n FROM eod_closes").fetchone()["n"],
+                "migration_head_seeds": c.execute(
+                    "SELECT COUNT(*) n FROM relational_migration_head_seeds"
+                ).fetchone()["n"],
                 "pending_ingest_candidates": ingest_candidate_counts(
                     self.connect
                 )["pending"],
@@ -2280,6 +2434,14 @@ class RelationalCalibrationStore:
                     ),
                 }
                 for row in cutovers
+            ],
+            "migration_head_seeds": [
+                {
+                    **dict(row),
+                    "seed": _decode(row["seed_json"], {}),
+                    "metadata": _decode(row["metadata_json"], {}),
+                }
+                for row in migration_head_seeds
             ],
             "snapshots": [dict(row) for row in snapshots],
             "forecasts": [self._forecast(row) for row in forecasts],

@@ -47,6 +47,9 @@ from services.migrations.msc_learning_thor_replay import (
 from services.migrations.msc_learning_thor_boot_manifest import (
     materialize_learning_thor_boot_manifest,
 )
+from services.migrations.msc_learning_thor_current_heads import (
+    materialize_learning_thor_current_heads,
+)
 from services.migrations.msc_learning_thor_project_state import (
     CANDIDATE_SCHEMA as LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,
     materialize_learning_thor_measurement_cutover,
@@ -1820,9 +1823,22 @@ def start_learning_thor_project_runtime(
             "current direct/raw evidence event eligible for live V2.2 runtime"
         )
 
+    migration_head_seed = RELATIONAL_STORE.latest_migration_head_seed(
+        relation_id
+    )
     runtime_metadata = {
         "migration_plan_id": plan_id,
         "source_project": "Learning Thor",
+        "migration_head_seed_id": (
+            migration_head_seed.get("seed_id")
+            if isinstance(migration_head_seed, dict)
+            else None
+        ),
+        "migration_runtime_horizon": (
+            migration_head_seed.get("runtime_horizon")
+            if isinstance(migration_head_seed, dict)
+            else None
+        ),
         "project_id": project.get("project_id") or "learning-thor",
         "project_blueprint_schema": project.get("schema"),
         "migrated_evidence_events": event_count,
@@ -2686,6 +2702,9 @@ def _record_learning_thor_materialization_projection(
             "boot_manifest_adapter": (
                 materialization.get("boot_manifest_adapter") or {}
             ),
+            "current_heads_adapter": (
+                materialization.get("current_heads_adapter") or {}
+            ),
             "reason": materialization.get("reason"),
             "error": materialization.get("error"),
         },
@@ -2860,6 +2879,21 @@ def materialize_learning_thor_approved_project_states(
                     + ", ".join(
                         boot_manifest.get("missing_legacy_roles") or []
                     )
+                )
+            current_heads = materialize_learning_thor_current_heads(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=actor,
+            )
+            result["current_heads_adapter"] = current_heads
+            if str(current_heads.get("status") or "").startswith("waiting_"):
+                result["status"] = str(current_heads.get("status"))
+                result["materialized"] = False
+            elif current_heads.get("ok") is False:
+                raise ValueError(
+                    current_heads.get("error")
+                    or "Learning Thor Current Heads adapter failed"
                 )
             cutover = materialize_learning_thor_measurement_cutover(
                 candidate,

@@ -178,6 +178,21 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         control_schemas=("LT-GE-BOOT-MANIFEST-1.4",),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-current-heads",
+        title="Learning Thor Current Heads Native Seed Adapter",
+        owner="relational_runtime",
+        implementation="services/migrations/msc_learning_thor_current_heads.py",
+        purpose=(
+            "Decode exact LT-GE-CURRENT-HEADS-1.1 head lineage and translate "
+            "formal-head date, runtime horizon, architecture/cutover references, "
+            "and safe boot head references into a native relational migration seed "
+            "without importing legacy numeric wall state."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("relational_migration_head_seed",),
+        control_schemas=("LT-GE-CURRENT-HEADS-1.1",),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-project-state",
         title="Learning Thor Legacy Project State Adapter",
         owner="project_registry",

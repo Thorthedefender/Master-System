@@ -39,6 +39,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-relational-replay",
             "lt-project-state",
             "lt-boot-manifest",
+            "lt-current-heads",
             "lt-measurement-cutover",
             "lt-project-identity",
             "lt-project-runtime",
@@ -93,6 +94,9 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
             "LT-GE-CURRENT-HEADS-1.1",
         )
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/State/GE_Current_Heads.json"
+        )
         matched = matching_artifact_adapters(
             {"source_project": "Learning Thor"},
             artifact,
@@ -100,6 +104,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         )
         self.assertIn("lt-system-definition", matched)
         self.assertIn("lt-project-state", matched)
+        self.assertIn("lt-current-heads", matched)
         self.assertIn("lt-measurement-cutover", matched)
 
     def test_growth_daily_register_is_telemetry_not_system_definition(self):

@@ -675,6 +675,61 @@ class MigrationStore:
             )
         return self.get_plan(plan_id)
 
+    def learning_thor_project_binding_for_job(
+        self,
+        job_id: str,
+    ) -> dict[str, Any] | None:
+        job_id = str(job_id or "").strip()
+        if not job_id:
+            return None
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT p.plan_id,p.status,t.metadata_json
+                FROM targets t
+                JOIN plans p ON p.plan_id=t.plan_id
+                WHERE t.target_kind='ingest_job'
+                  AND t.target_ref=?
+                  AND p.migration_type='learning_thor'
+                ORDER BY t.created_at DESC
+                LIMIT 1
+                """,
+                (job_id,),
+            ).fetchone()
+            if row is None:
+                return None
+            relation = c.execute(
+                """
+                SELECT target_ref,metadata_json
+                FROM targets
+                WHERE plan_id=? AND target_kind='relational_project'
+                ORDER BY created_at DESC
+                LIMIT 1
+                """,
+                (row["plan_id"],),
+            ).fetchone()
+        if relation is None:
+            return {
+                "plan_id": str(row["plan_id"]),
+                "plan_status": str(row["status"]),
+                "job_id": job_id,
+                "relation_id": None,
+                "actor_person_id": None,
+                "counterpart_person_id": None,
+                "bound": False,
+            }
+        metadata = json.loads(relation["metadata_json"] or "{}")
+        return {
+            "plan_id": str(row["plan_id"]),
+            "plan_status": str(row["status"]),
+            "job_id": job_id,
+            "relation_id": str(relation["target_ref"]),
+            "actor_person_id": metadata.get("actor_person_id"),
+            "counterpart_person_id": metadata.get("counterpart_person_id"),
+            "bound": True,
+            "source_aliases_mutated": False,
+        }
+
     def record_learning_thor_project_binding(
         self,
         plan_id: str,

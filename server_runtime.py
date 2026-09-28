@@ -2070,6 +2070,16 @@ def _project_native_domain_candidate(
         "proposed_route": artifact.get("proposed_route"),
         "effective_route": artifact.get("effective_route"),
         "canonical_person_ids": canonical_person_ids,
+        "project_role_binding": {
+            "bound": bool(project_binding.get("bound")),
+            "migration_plan_id": project_binding.get("plan_id"),
+            "relation_id": project_binding.get("relation_id"),
+            "actor_person_id": project_binding.get("actor_person_id"),
+            "counterpart_person_id": project_binding.get(
+                "counterpart_person_id"
+            ),
+            "source_aliases_mutated": False,
+        },
         "identity_mentions": identity_mentions,
         "content_analysis": {
             "status": content_analysis.get("status"),
@@ -2152,6 +2162,12 @@ def _project_learning_thor_relational_replay_candidate(
     artifact_id = str(artifact.get("id") or "").strip()
     if not artifact_id:
         return None
+    project_binding = (
+        MIGRATION_STORE.learning_thor_project_binding_for_job(
+            str(job.get("id") or artifact.get("job_id") or "")
+        )
+        or {}
+    )
     ingest_status = str(artifact.get("status") or "").strip().upper()
     if ingest_status in {"REJECTED", "SUPERSEDED"}:
         candidate = RELATIONAL_STORE.retire_ingest_candidate(

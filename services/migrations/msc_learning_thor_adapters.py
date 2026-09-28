@@ -25,6 +25,7 @@ class NativeAdapterSpec:
     artifact_classes: tuple[str, ...] = ()
     control_schemas: tuple[str, ...] = ()
     package_required: bool = True
+    match_all_trusted: bool = False
 
     def public(self) -> dict[str, Any]:
         item = asdict(self)
@@ -35,6 +36,20 @@ class NativeAdapterSpec:
 
 
 ADAPTERS: tuple[NativeAdapterSpec, ...] = (
+    NativeAdapterSpec(
+        adapter_id="lt-project-artifact-index",
+        title="Learning Thor Project Artifact Index Adapter",
+        owner="project_registry",
+        implementation="services/projects/msc_project_registry.py",
+        purpose=(
+            "Link every trusted Learning Thor artifact into the first-class MSC "
+            "Project Registry with SHA/path/class/era/domain/route provenance "
+            "without copying raw bytes out of Ingest."
+        ),
+        owner_review_required=False,
+        authoritative_write_scope=("project_artifact_link",),
+        match_all_trusted=True,
+    ),
     NativeAdapterSpec(
         adapter_id="lt-system-definition",
         title="Learning Thor System / Engine Definition Adapter",
@@ -273,6 +288,9 @@ def matching_artifact_adapters(
     matched: list[str] = []
     for spec in ADAPTERS:
         if not spec.package_required:
+            continue
+        if spec.match_all_trusted:
+            matched.append(spec.adapter_id)
             continue
         if spec.artifact_classes and artifact_class in spec.artifact_classes:
             matched.append(spec.adapter_id)

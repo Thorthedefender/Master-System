@@ -93,6 +93,28 @@ class ProjectRegistryTests(unittest.TestCase):
             actor="ingest",
         )
         self.assertTrue(again["deduplicated"])
+        facet = self.store.set_artifact_facet(
+            "learning-thor",
+            "artifact-timeline",
+            facet="relational_replay_source",
+            metadata={
+                "owner_review_required": True,
+                "live_state_auto_mutation": False,
+            },
+            actor="ingest",
+        )
+        self.assertFalse(facet["deduplicated"])
+        facet_again = self.store.set_artifact_facet(
+            "learning-thor",
+            "artifact-timeline",
+            facet="relational_replay_source",
+            metadata={
+                "owner_review_required": True,
+                "live_state_auto_mutation": False,
+            },
+            actor="ingest",
+        )
+        self.assertTrue(facet_again["deduplicated"])
 
         self.store.bind_component(
             "learning-thor",
@@ -131,6 +153,16 @@ class ProjectRegistryTests(unittest.TestCase):
         self.assertFalse(
             stored["artifacts"][0]["metadata"]["raw_bytes_copied"]
         )
+        self.assertEqual(stored["summary"]["artifact_facets"], 1)
+        self.assertEqual(
+            stored["summary"]["artifacts_by_facet"],
+            {"relational_replay_source": 1},
+        )
+        self.assertFalse(
+            stored["artifact_facets"][0]["metadata"][
+                "live_state_auto_mutation"
+            ]
+        )
         self.assertEqual(stored["summary"]["components"], 1)
         self.assertEqual(stored["summary"]["runtime_runs"], 1)
         people = {
@@ -155,6 +187,7 @@ class ProjectRegistryTests(unittest.TestCase):
         self.assertIn("PROJECT_REGISTERED", event_types)
         self.assertIn("PROJECT_PERSON_BOUND", event_types)
         self.assertIn("PROJECT_ARTIFACT_LINKED", event_types)
+        self.assertIn("PROJECT_ARTIFACT_FACET_ADDED", event_types)
         self.assertIn("PROJECT_COMPONENT_BOUND", event_types)
         self.assertIn("PROJECT_RUNTIME_RUN_RECORDED", event_types)
 

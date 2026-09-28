@@ -15,7 +15,7 @@
     return `${s.people??0} people · ${s.assertions??0} assertions`;
   }
   function renderMetrics(){
-    const s=state.summary||{};$('m-plans').textContent=s.plans??0;$('m-draft').textContent=s.draft??0;$('m-approved').textContent=s.approved??0;$('m-applied').textContent=s.applied??0;$('m-rolled').textContent=(s.rolled_back??0)+(s.failed??0);
+    const s=state.summary||{};$('m-plans').textContent=s.plans??0;$('m-draft').textContent=s.draft??0;$('m-approved').textContent=s.approved??0;$('m-running').textContent=s.running??0;$('m-applied').textContent=s.applied??0;$('m-rolled').textContent=(s.rolled_back??0)+(s.failed??0);
   }
   function renderPlans(){
     $('plans').innerHTML=state.plans.length?state.plans.map(p=>`<button class="plan ${p.plan_id===state.selected?'active':''}" data-plan="${esc(p.plan_id)}"><strong>${esc(p.migration_type)} · ${esc(p.status)}</strong><span>${esc(planSummary(p))}</span><small class="mono">${esc(p.bundle_sha256)}</small><small>${esc(p.created_at)}</small></button>`).join(''):'<div class="notice">No migration plans yet.</div>';

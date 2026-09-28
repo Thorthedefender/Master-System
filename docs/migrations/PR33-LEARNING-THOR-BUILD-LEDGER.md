@@ -126,11 +126,12 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 
 ### Wave 3 — relational state and calibration adapters
 
-- [ ] **09 — wall/recalculation adapter**
+- [x] **09 — wall/recalculation adapter**
   - translate known, exact Learning Thor wall/recalculation structures into MSC relational snapshot/state structures
   - owner-reviewed historical state stays frozen; current authoritative seed requires exact source semantics
   - no guessed numeric mapping
   - tests + commit
+  - **2026-09-28 result:** added `lt-wall-recalculation` and exact wall extraction/materialization against the real Learning Thor Master Wall shapes. Recognized `LT-MUAC-0.2` and `LT-MUAC-0.3_R6` sources map only explicitly declared scalar/vector/enactment coordinates into normal MSC `snapshots` / `snapshot_coordinates`, wrapped by an idempotent `relational_migration_wall_snapshots` provenance ledger. Historical/formal walls import as immutable `snapshot_kind=migration` records and are excluded from current runtime head resolution. Only a source that explicitly declares itself `OFFICIAL CURRENT LIVE MASTER WALL` with a supported measurement architecture can set `usable_as_current_seed=true`; runtime exposes that lineage separately as `migration_wall_seed` and never claims MSC generated the legacy wall. Candidate/floor prose, calibration candidates, gates, and modifier interpretations are not auto-installed, and documents without an exact supported measurement architecture fail closed to generic review rather than numeric state. The parser handles real inline `E_R/E_S/E_DC/E_REL/E_CH` fields and preserves exact source horizon/tolerance semantics. Added R6 current-seed, frozen LT-MUAC-0.2, idempotency, unknown-architecture rejection, inline-enactment, current-head exclusion, and migration-lineage coverage. Implementation chain: `d02c226`, `ad1c1f3`, `ab4f36b`, `4a3b1e5`, `6c4a4df`, `9100153`, `48c1f6e`, `51a6521`, `86b9aee`, `d02d55d`, `82abd56`, `1f07f70`. All use `[skip ci]`; all produced zero Actions runs. Executable checkout validation remains deferred while Actions are disabled.
 
 - [ ] **10 — calibration adapter**
   - translate exact calibration/measurement architecture records into native calibration registry/overlay structures

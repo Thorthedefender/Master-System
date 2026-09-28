@@ -173,8 +173,8 @@
     try{
       const x=await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/reconcile',{actor:'owner-admin'});
       const r=x.report||{};const sm=r.summary||{};
-      $('status').textContent=`Learning Thor reconciliation: ${r.status||'UNKNOWN'} · ${sm.artifacts_observed??0}/${sm.artifacts_expected??0} artifacts · ${sm.native_core_complete??0} native complete · ${sm.owner_review??0} ingest review · ${sm.learning_pending??0} learning review · ${sm.identity_unresolved??0} unresolved identities.`;
       await refresh();
+      $('status').textContent=`Learning Thor reconciliation: ${r.status||'UNKNOWN'} · ${sm.artifacts_observed??0}/${sm.artifacts_expected??0} artifacts · ${sm.native_core_complete??0} native complete · ${sm.owner_review??0} ingest review · ${sm.learning_pending??0} learning review · ${sm.identity_unresolved??0} unresolved identities.`;
     }catch(e){$('status').textContent='Reconciliation failed: '+e.message}
   }
 

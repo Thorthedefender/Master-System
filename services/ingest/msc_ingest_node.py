@@ -69,6 +69,13 @@ LEGACY_BOOTSTRAP_MAX_BATCHES = max(
         int(os.getenv("MSC_INGEST_LEGACY_BOOTSTRAP_MAX_BATCHES", "1000")),
     ),
 )
+LEGACY_RECONCILE_JOB_BATCH_SIZE = max(
+    10,
+    min(
+        500,
+        int(os.getenv("MSC_INGEST_LEGACY_RECONCILE_JOB_BATCH_SIZE", "50")),
+    ),
+)
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
@@ -1325,13 +1332,38 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
         )
 
     def run(self) -> None:
+        job_cursor = ""
+        jobs_complete = False
+        workflow_complete = False
         for batch_no in range(1, LEGACY_BOOTSTRAP_MAX_BATCHES + 1):
             if STOP.is_set():
                 return
             try:
-                result = STORE.bootstrap_legacy_workflow_batch(
-                    limit=LEGACY_BOOTSTRAP_BATCH_SIZE
-                )
+                if not workflow_complete:
+                    workflow = STORE.bootstrap_legacy_workflow_batch(
+                        limit=LEGACY_BOOTSTRAP_BATCH_SIZE
+                    )
+                    workflow_complete = bool(workflow.get("complete"))
+                else:
+                    workflow = {
+                        "inserted_workflow": 0,
+                        "inserted_outbox": 0,
+                        "complete": True,
+                    }
+
+                if not jobs_complete:
+                    jobs = STORE.reconcile_jobs_batch(
+                        after_id=job_cursor,
+                        limit=LEGACY_RECONCILE_JOB_BATCH_SIZE,
+                    )
+                    job_cursor = str(jobs.get("last_id") or job_cursor)
+                    jobs_complete = bool(jobs.get("complete"))
+                else:
+                    jobs = {
+                        "reconciled": 0,
+                        "last_id": job_cursor,
+                        "complete": True,
+                    }
             except Exception as exc:
                 print(
                     "MSC ingest legacy bootstrap stopped after error: "
@@ -1340,21 +1372,19 @@ class LegacyWorkflowBootstrapThread(threading.Thread):
                 )
                 return
 
-            if (
-                batch_no == 1
-                or batch_no % 10 == 0
-                or result.get("complete")
-            ):
+            complete = workflow_complete and jobs_complete
+            if batch_no == 1 or batch_no % 10 == 0 or complete:
                 print(
                     "MSC ingest legacy bootstrap "
                     f"batch={batch_no} "
-                    f"workflow+={result.get('inserted_workflow', 0)} "
-                    f"outbox+={result.get('inserted_outbox', 0)} "
-                    f"complete={bool(result.get('complete'))}",
+                    f"workflow+={workflow.get('inserted_workflow', 0)} "
+                    f"outbox+={workflow.get('inserted_outbox', 0)} "
+                    f"jobs={jobs.get('reconciled', 0)} "
+                    f"complete={complete}",
                     flush=True,
                 )
 
-            if result.get("complete"):
+            if complete:
                 return
             STOP.wait(0.05)
 

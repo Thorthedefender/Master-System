@@ -44,6 +44,11 @@ from services.migrations.msc_learning_thor_bootstrap import (
 from services.migrations.msc_learning_thor_replay import (
     materialize_learning_thor_replay_candidate,
 )
+from services.migrations.msc_learning_thor_project_state import (
+    CANDIDATE_SCHEMA as LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,
+    materialize_learning_thor_project_state_candidate,
+    state_kind_for_schema,
+)
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
@@ -2608,6 +2613,124 @@ def _project_native_domain_candidate(
     )
     return candidate
 
+
+
+_LEARNING_THOR_PROJECT_CONTROL_KINDS = {
+    "LT-GE-BOOT-MANIFEST-1.4": "legacy_boot_manifest",
+    "LT-GE-CURRENT-HEADS-1.1": "legacy_current_heads",
+    "LT-GE-EOD-CLOSE-1.2": "legacy_eod_close",
+    "LT-GE-DAILY-STATE-1.1": "legacy_daily_state",
+    "LT-GE-DAILY-STATE-1.2": "legacy_daily_state",
+    "LT-GE-RUNTIME-STATE-1.2": "legacy_runtime_state",
+    "LT-GE-RUNTIME-STATE-1.3": "legacy_runtime_state",
+    "LT-GE-RUNTIME-STATE-1.4": "legacy_runtime_state",
+    "LT-GE-WRITEBACK-STATE-1.1": "legacy_writeback_state",
+    "LT-GE-WRITEBACK-STATE-1.2": "legacy_writeback_state",
+    "LT-GE-WRITEBACK-STATE-1.3": "legacy_writeback_state",
+    "LT-GE-WRITEBACK-STATE-1.4": "legacy_writeback_state",
+}
+
+
+def _project_learning_thor_project_state_candidate(
+    job: dict,
+    artifact: dict,
+    *,
+    canonical_primary_person_id: str | None,
+    content_analysis: dict,
+    projection_fingerprint: str,
+) -> dict | None:
+    if str(job.get("source_project") or "").strip().lower() != "learning thor":
+        return None
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    package = (
+        metadata.get("package")
+        if isinstance(metadata.get("package"), dict)
+        else {}
+    )
+    if not bool(package.get("trusted_package_manifest")):
+        return None
+    control = (
+        content_analysis.get("learning_thor_control_state_candidate")
+        if isinstance(
+            content_analysis.get("learning_thor_control_state_candidate"),
+            dict,
+        )
+        else None
+    )
+    if not control:
+        return None
+    source_schema = str(control.get("schema") or "").strip()
+    state_kind = state_kind_for_schema(source_schema)
+    if not state_kind:
+        return None
+
+    artifact_id = str(artifact.get("id") or "").strip()
+    if not artifact_id:
+        return None
+    ingest_status = str(artifact.get("status") or "").strip().upper()
+    if ingest_status in {"REJECTED", "SUPERSEDED"}:
+        # Project-state review follows source lifecycle. Shared candidate tables
+        # do not need an additional authoritative delete path here.
+        return None
+
+    payload = {
+        "schema": LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,
+        "project_id": "learning-thor",
+        "source_schema": source_schema,
+        "state_kind": state_kind,
+        "event_date_from_path": package.get("event_date_from_path"),
+        "artifact_class": package.get("artifact_class"),
+        "source_tier": package.get("source_tier"),
+        "control_state_status": control.get("status"),
+        "truncated": bool(control.get("truncated")),
+        "redacted_secret_like_keys": int(
+            control.get("redacted_secret_like_keys") or 0
+        ),
+        "data": control.get("data"),
+        "migration_semantics": {
+            "owner_review_required": True,
+            "frozen_historical_reference_only": True,
+            "promoted_to_live_runtime": False,
+            "relational_wall_mutated": False,
+            "calibration_mutated": False,
+            "runtime_heads_mutated": False,
+        },
+    }
+    candidate = PROJECT_REGISTRY.register_ingest_candidate(
+        artifact_id=artifact_id,
+        job_id=str(job.get("id") or artifact.get("job_id") or "") or None,
+        source_name=job.get("source_name"),
+        source_project=job.get("source_project"),
+        relative_path=str(artifact.get("relative_path") or artifact_id),
+        artifact_sha256=str(artifact.get("sha256") or ""),
+        person_id=canonical_primary_person_id,
+        confidence=float(artifact.get("confidence") or 0.99),
+        payload=payload,
+    )
+    candidate_status = str(candidate.get("status") or "").strip().lower()
+    INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        "learning_thor_project_state",
+        _native_candidate_projection_status(candidate_status),
+        fingerprint=(
+            projection_fingerprint
+            or ("learning-thor-project-state:" + artifact_id)
+        ),
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "candidate_status": candidate_status,
+            "source_schema": source_schema,
+            "state_kind": state_kind,
+            "owner_review_required": candidate_status == "pending",
+            "frozen_historical_reference_only": True,
+            "authoritative_live_state_write_performed": False,
+        },
+    )
+    return candidate
 
 
 _LEARNING_THOR_RELATIONAL_REPLAY_ROLES = {

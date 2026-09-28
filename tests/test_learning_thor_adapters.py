@@ -76,6 +76,9 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
             "LT-GE-BOOT-MANIFEST-1.4",
         )
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/Config/GE_Boot_Manifest.json"
+        )
         matched = matching_artifact_adapters(
             {"source_project": "Learning Thor"},
             artifact,

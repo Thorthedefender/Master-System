@@ -1598,6 +1598,22 @@ def start_learning_thor_project_runtime(
             f"Learning Thor runtime bootstrap blocked by {len(pending)} pending relational replay candidate(s)"
         )
 
+    project_pending = [
+        item
+        for item in PROJECT_REGISTRY.list_ingest_candidates_for_job(
+            job_id,
+            status="pending",
+            limit=10000,
+        )
+        if isinstance(item.get("payload"), dict)
+        and item["payload"].get("schema")
+        == LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA
+    ]
+    if project_pending:
+        raise ValueError(
+            f"Learning Thor runtime bootstrap blocked by {len(project_pending)} pending project-state candidate(s)"
+        )
+
     materialization = materialize_learning_thor_approved_replays(
         job_id,
         actor=actor,
@@ -1607,6 +1623,41 @@ def start_learning_thor_project_runtime(
     if int(materialization.get("waiting") or 0):
         raise ValueError(
             "Learning Thor replay materialization is still waiting on required source metadata or binding"
+        )
+
+    project_state_materialization = (
+        materialize_learning_thor_approved_project_states(
+            job_id,
+            actor=actor,
+        )
+    )
+    if int(project_state_materialization.get("failed") or 0):
+        raise ValueError("Learning Thor project-state materialization has failures")
+    if int(project_state_materialization.get("waiting") or 0):
+        raise ValueError(
+            "Learning Thor project-state materialization is still waiting"
+        )
+    try:
+        project_record = PROJECT_REGISTRY.get_project(
+            str(project.get("project_id") or "learning-thor")
+        )
+    except KeyError as exc:
+        raise ValueError(
+            "Learning Thor first-class Project Registry record is missing"
+        ) from exc
+    state_kinds = {
+        str(item.get("state_kind") or "")
+        for item in (project_record.get("historical_states") or [])
+    }
+    required_state_kinds = {
+        "legacy_current_heads",
+        "legacy_eod_close",
+    }
+    missing_state_kinds = sorted(required_state_kinds - state_kinds)
+    if missing_state_kinds:
+        raise ValueError(
+            "Learning Thor runtime bootstrap requires reviewed frozen project "
+            "state: " + ", ".join(missing_state_kinds)
         )
 
     relational_state = RELATIONAL_STORE.state(relation_id, limit=20)
@@ -1697,6 +1748,7 @@ def start_learning_thor_project_runtime(
         "status": run.get("status"),
         "runtime": runtime,
         "materialization": materialization,
+        "project_state_materialization": project_state_materialization,
         "plan": updated,
     }
 
@@ -1762,6 +1814,23 @@ def learning_thor_migration_reconcile(
         job_id,
         actor=actor,
     )
+    project_state_materialization = (
+        materialize_learning_thor_approved_project_states(
+            job_id,
+            actor=actor,
+        )
+    )
+    project_state_pending = [
+        item
+        for item in PROJECT_REGISTRY.list_ingest_candidates_for_job(
+            job_id,
+            status="pending",
+            limit=10000,
+        )
+        if isinstance(item.get("payload"), dict)
+        and item["payload"].get("schema")
+        == LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA
+    ]
     refreshed_status, refreshed_payload = _json_get(
         ingest_base
         + "/api/ingest/jobs/"
@@ -2031,6 +2100,12 @@ def learning_thor_migration_reconcile(
         attention.append("relational_replay_materialization")
     if int(replay_materialization.get("failed") or 0):
         blockers.append("relational_replay_materialization_failed")
+    if project_state_pending:
+        attention.append("project_state_review")
+    if int(project_state_materialization.get("waiting") or 0):
+        attention.append("project_state_materialization")
+    if int(project_state_materialization.get("failed") or 0):
+        blockers.append("project_state_materialization_failed")
     if not relation_id:
         attention.append("project_identity_binding")
 
@@ -2115,9 +2190,14 @@ def learning_thor_migration_reconcile(
                     and expected_component_bindings
                     and component_binding_count < expected_component_bindings
                 )
+                or int(project_state_materialization.get("failed") or 0)
             )
             else "review"
-            if not relation_id
+            if (
+                not relation_id
+                or project_state_pending
+                or int(project_state_materialization.get("waiting") or 0)
+            )
             else "complete",
             "project_id": project.get("project_id") or "learning-thor",
             "relation_id": relation_id or None,
@@ -2125,6 +2205,21 @@ def learning_thor_migration_reconcile(
             "component_bindings": component_binding_count,
             "source_gaps": project_gaps,
             "owner_explicit_identity_binding_required": not bool(relation_id),
+            "project_state_review_pending": len(project_state_pending),
+            "project_state_materialization": {
+                "attempted": int(
+                    project_state_materialization.get("attempted") or 0
+                ),
+                "materialized": int(
+                    project_state_materialization.get("materialized") or 0
+                ),
+                "waiting": int(
+                    project_state_materialization.get("waiting") or 0
+                ),
+                "failed": int(
+                    project_state_materialization.get("failed") or 0
+                ),
+            },
             "legacy_runtime_cloned": False,
         },
         "learning_review": {
@@ -2198,6 +2293,24 @@ def learning_thor_migration_reconcile(
                 "waiting": int(replay_materialization.get("waiting") or 0),
                 "failed": int(replay_materialization.get("failed") or 0),
                 "by_status": replay_materialization.get("by_status") or {},
+            },
+            "project_state_review_pending": len(project_state_pending),
+            "project_state_materialization": {
+                "attempted": int(
+                    project_state_materialization.get("attempted") or 0
+                ),
+                "materialized": int(
+                    project_state_materialization.get("materialized") or 0
+                ),
+                "waiting": int(
+                    project_state_materialization.get("waiting") or 0
+                ),
+                "failed": int(
+                    project_state_materialization.get("failed") or 0
+                ),
+                "by_status": (
+                    project_state_materialization.get("by_status") or {}
+                ),
             },
             "workflow": workflow_counts,
         },
@@ -7368,13 +7481,20 @@ class H(cognitive.H):
                         ),
                         None,
                     )
+                    ingest_job_ref = (
+                        ingest_target.get("target_ref")
+                        if isinstance(ingest_target, dict)
+                        else ""
+                    )
                     catchup = materialize_learning_thor_approved_replays(
-                        (
-                            ingest_target.get("target_ref")
-                            if isinstance(ingest_target, dict)
-                            else ""
-                        ),
+                        ingest_job_ref,
                         actor=actor,
+                    )
+                    project_state_catchup = (
+                        materialize_learning_thor_approved_project_states(
+                            ingest_job_ref,
+                            actor=actor,
+                        )
                     )
                     return self.json(
                         200,
@@ -7383,6 +7503,9 @@ class H(cognitive.H):
                             "bootstrap": bootstrap,
                             "project": project_record,
                             "materialization": catchup,
+                            "project_state_materialization": (
+                                project_state_catchup
+                            ),
                             "plan": plan,
                         },
                     )

@@ -1,0 +1,188 @@
+"""Owner-approved Learning Thor relational replay materialization.
+
+This module turns an approved Learning Thor replay candidate into immutable,
+provenance-bearing relational evidence only when the migration already has an
+explicit canonical relation binding and the trusted package provides a source
+date. It never infers or writes wall/calibration numeric state.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+
+SCHEMA = "MSC-LEARNING-THOR-RELATIONAL-MATERIALIZATION-1.0"
+
+_ALLOWED_CLASSES = {
+    "RAW_SCREENSHOT",
+    "CURRENT_TIMELINE",
+    "CURRENT_WALL_OR_RECALCULATION",
+    "CANONICAL_HISTORICAL_RECONSTRUCTION",
+    "CALIBRATION",
+}
+
+
+def _tier(value: Any) -> str:
+    text = str(value or "").strip().lower()
+    if "tier1" in text or "tier_1" in text:
+        return "tier1"
+    if "tier2" in text or "tier_2" in text:
+        return "tier2"
+    if "tier3" in text or "tier_3" in text:
+        return "tier3"
+    return "tier2"
+
+
+def materialize_learning_thor_replay_candidate(
+    candidate: dict[str, Any],
+    *,
+    migration_store: Any,
+    relational_store: Any,
+    actor: str,
+) -> dict[str, Any]:
+    """Materialize an approved replay candidate as relational evidence.
+
+    Missing project binding or source time is a visible waiting state, not a
+    guessed write and not an exception. Unexpected schema/state errors do fail.
+    """
+    if not isinstance(candidate, dict):
+        raise ValueError("candidate must be an object")
+    payload = (
+        candidate.get("payload")
+        if isinstance(candidate.get("payload"), dict)
+        else {}
+    )
+    if payload.get("schema") != "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0":
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "not_applicable",
+            "materialized": False,
+        }
+    if str(candidate.get("status") or "").strip().lower() != "approved":
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_owner_approval",
+            "materialized": False,
+        }
+
+    artifact_class = str(payload.get("artifact_class") or "").strip().upper()
+    if artifact_class not in _ALLOWED_CLASSES:
+        raise ValueError("unsupported Learning Thor replay artifact class")
+
+    job_id = str(candidate.get("job_id") or "").strip()
+    binding = migration_store.learning_thor_project_binding_for_job(job_id) or {}
+    relation_id = str(binding.get("relation_id") or "").strip()
+    if not relation_id:
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_project_binding",
+            "materialized": False,
+            "job_id": job_id or None,
+            "artifact_id": candidate.get("artifact_id"),
+            "artifact_class": artifact_class,
+            "reason": "Learning Thor migration has no canonical relational project binding",
+        }
+
+    event_time = str(payload.get("event_date_from_path") or "").strip()
+    if not event_time:
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_source_time",
+            "materialized": False,
+            "relation_id": relation_id,
+            "artifact_id": candidate.get("artifact_id"),
+            "artifact_class": artifact_class,
+            "reason": "trusted package did not provide event_date_from_path",
+        }
+
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    sha256 = str(candidate.get("artifact_sha256") or "").strip().lower()
+    relative_path = str(candidate.get("relative_path") or artifact_id).strip()
+    if not artifact_id or not sha256 or not relative_path:
+        raise ValueError("approved replay candidate is missing artifact identity")
+
+    actor_person_id = str(binding.get("actor_person_id") or "").strip() or None
+    counterpart_person_id = (
+        str(binding.get("counterpart_person_id") or "").strip() or None
+    )
+    reviewed_at = str(candidate.get("updated_at") or "").strip() or event_time
+
+    event = relational_store.record_event(
+        relation_id=relation_id,
+        source_kind="learning_thor_ingest_artifact",
+        source_ref=artifact_id,
+        source_revision_id=sha256,
+        evidence_unit_id=artifact_id,
+        event_time=event_time,
+        available_to_engine_at=reviewed_at,
+        source_tier=_tier(payload.get("source_tier")),
+        modality=(
+            "image"
+            if artifact_class == "RAW_SCREENSHOT"
+            else "document"
+        ),
+        summary=(
+            "Approved Learning Thor source evidence: "
+            + relative_path
+        ),
+        event_origin="migrated_legacy_source",
+        actor_person_id=actor_person_id,
+        target_person_id=counterpart_person_id,
+        coverage={
+            "artifact_class": artifact_class,
+            "replay_role": payload.get("replay_role"),
+            "era": payload.get("era"),
+            "raw_source": bool(payload.get("raw_source")),
+            "evidence_credit": payload.get("evidence_credit"),
+        },
+        source_cursor={
+            "migration_plan_id": binding.get("plan_id"),
+            "job_id": job_id,
+            "artifact_id": artifact_id,
+            "relative_path": relative_path,
+        },
+        metadata={
+            "source_project": "Learning Thor",
+            "artifact_class": artifact_class,
+            "replay_role": payload.get("replay_role"),
+            "canonical_reference_paths": (
+                payload.get("canonical_reference_paths") or []
+            ),
+            "source_person_labels": payload.get("source_person_labels") or [],
+            "project_role_binding": {
+                "actor_person_id": actor_person_id,
+                "counterpart_person_id": counterpart_person_id,
+                "source_aliases_mutated": False,
+            },
+            "migration_semantics": {
+                "owner_approved_source": True,
+                "historical_state_auto_applied": False,
+                "wall_values_auto_applied": False,
+                "calibration_auto_applied": False,
+                "forecast_created": False,
+                "replay_reinfers": False,
+                "replay_recalibrates": False,
+            },
+        },
+        actor=str(actor or "owner-admin"),
+    )
+    return {
+        "ok": True,
+        "schema": SCHEMA,
+        "status": "materialized_evidence",
+        "materialized": True,
+        "relation_id": relation_id,
+        "event_id": event.get("event_id"),
+        "deduplicated": bool(event.get("deduplicated")),
+        "artifact_id": artifact_id,
+        "artifact_class": artifact_class,
+        "writes": {
+            "evidence_event": True,
+            "wall_state": False,
+            "calibration_state": False,
+            "forecast": False,
+        },
+    }

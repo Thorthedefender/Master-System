@@ -287,12 +287,31 @@
     $('status').textContent='Preview copied into the draft-plan editor. Review it before creating a plan.';
   }
 
+  function renderLearningThorAdapters(registry){
+    const adapters=registry?.adapters||[];
+    $('lt-adapter-summary').innerHTML=adapters.length
+      ? '<b>'+esc(adapters.length)+' native adapters</b> · '+esc(registry.summary?.owner_review_gated??0)+' owner-review gated'
+      : 'No Learning Thor native adapters registered.';
+    $('lt-adapters').innerHTML=adapters.length?adapters.map(a=>{
+      const scope=(a.authoritative_write_scope||[]).join(', ')||'none';
+      const classes=(a.artifact_classes||[]).join(', ');
+      const schemas=(a.control_schemas||[]).join(', ');
+      return '<div class="source-item"><strong>'+esc(a.adapter_id)+' · '+esc(a.title)+'</strong>'+
+        '<span>'+esc(a.purpose||'')+'</span>'+
+        '<small>owner '+esc(a.owner)+' · writes '+esc(scope)+'</small>'+
+        '<small>'+esc(a.implementation||'')+'</small>'+
+        (classes?'<small>artifact classes: '+esc(classes)+'</small>':'')+
+        (schemas?'<small>control schemas: '+esc(schemas)+'</small>':'')+
+        '<small>'+(a.owner_review_required?'<span class="warn">OWNER REVIEW GATED</span>':'<span class="good">NATIVE</span>')+'</small></div>';
+    }).join(''):'';
+  }
+
   async function refresh(){
     $('status').textContent='Refreshing migration planner…';
     try{
       const x=await req('/api/migrations/state');state.plans=x.plans||[];state.summary=x.summary||{};
       if(state.selected&&!state.plans.some(p=>p.plan_id===state.selected))state.selected=null;
-      renderMetrics();renderPlans();$('mode').textContent='LIVE · OWNER GATED';
+      renderMetrics();renderPlans();renderLearningThorAdapters(x.learning_thor_native_adapters);$('mode').textContent='LIVE · OWNER GATED';
       if(state.selected)await selectPlan(state.selected);
       $('status').textContent='Migration planner live. Nothing applies without explicit owner approval.';
     }catch(e){$('mode').textContent='ERROR';$('status').textContent='Migration planner unavailable: '+e.message}

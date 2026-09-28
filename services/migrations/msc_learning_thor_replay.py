@@ -14,11 +14,41 @@ SCHEMA = "MSC-LEARNING-THOR-RELATIONAL-MATERIALIZATION-1.0"
 
 _ALLOWED_CLASSES = {
     "RAW_SCREENSHOT",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
     "CURRENT_TIMELINE",
     "CURRENT_WALL_OR_RECALCULATION",
     "CANONICAL_HISTORICAL_RECONSTRUCTION",
     "CALIBRATION",
 }
+
+_RUNTIME_ELIGIBLE_CLASSES = {
+    "RAW_SCREENSHOT",
+}
+
+
+def _runtime_eligible(payload: dict[str, Any]) -> bool:
+    artifact_class = str(
+        payload.get("artifact_class") or ""
+    ).strip().upper()
+    era = str(payload.get("era") or "").strip().upper()
+    source_tier = str(payload.get("source_tier") or "").strip().upper()
+    if artifact_class not in _RUNTIME_ELIGIBLE_CLASSES:
+        return False
+    if era.startswith("HISTORICAL"):
+        return False
+    if "RECOVERED" in artifact_class:
+        return False
+    if not bool(payload.get("raw_source")):
+        return False
+    # Live relational analytics consume only reviewed direct/raw source evidence.
+    # Derived/model/calibration tiers remain visible to historian/review but not
+    # live runtime heads.
+    return (
+        "RAW" in source_tier
+        or "TIER1" in source_tier
+        or "TIER_1" in source_tier
+    )
 
 
 def _tier(value: Any) -> str:
@@ -109,6 +139,7 @@ def materialize_learning_thor_replay_candidate(
         str(binding.get("counterpart_person_id") or "").strip() or None
     )
     reviewed_at = str(candidate.get("updated_at") or "").strip() or event_time
+    runtime_eligible = _runtime_eligible(payload)
 
     event = relational_store.record_event(
         relation_id=relation_id,
@@ -121,7 +152,7 @@ def materialize_learning_thor_replay_candidate(
         source_tier=_tier(payload.get("source_tier")),
         modality=(
             "image"
-            if artifact_class == "RAW_SCREENSHOT"
+            if "SCREENSHOT" in artifact_class
             else "document"
         ),
         summary=(
@@ -129,6 +160,7 @@ def materialize_learning_thor_replay_candidate(
             + relative_path
         ),
         event_origin="migrated_legacy_source",
+        runtime_eligible=runtime_eligible,
         actor_person_id=actor_person_id,
         target_person_id=counterpart_person_id,
         coverage={
@@ -137,6 +169,7 @@ def materialize_learning_thor_replay_candidate(
             "era": payload.get("era"),
             "raw_source": bool(payload.get("raw_source")),
             "evidence_credit": payload.get("evidence_credit"),
+            "runtime_eligible": runtime_eligible,
         },
         source_cursor={
             "migration_plan_id": binding.get("plan_id"),
@@ -157,6 +190,12 @@ def materialize_learning_thor_replay_candidate(
                 "counterpart_person_id": counterpart_person_id,
                 "source_aliases_mutated": False,
             },
+            "runtime_eligible": runtime_eligible,
+            "live_runtime_exclusion_reason": (
+                None
+                if runtime_eligible
+                else "historical/recovered/derived/model evidence is preserved but cannot drive live V2.2 state"
+            ),
             "migration_semantics": {
                 "owner_approved_source": True,
                 "historical_state_auto_applied": False,
@@ -179,6 +218,7 @@ def materialize_learning_thor_replay_candidate(
         "deduplicated": bool(event.get("deduplicated")),
         "artifact_id": artifact_id,
         "artifact_class": artifact_class,
+        "runtime_eligible": runtime_eligible,
         "writes": {
             "evidence_event": True,
             "wall_state": False,

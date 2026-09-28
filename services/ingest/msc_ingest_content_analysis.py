@@ -24,6 +24,22 @@ MAX_VALUES = 200
 MAX_SYMBOLS = 250
 MAX_DOCUMENT_CANDIDATE_CHARS = 24000
 MAX_PERSON_CANDIDATES = 120
+MAX_CONTROL_STATE_CANDIDATE_BYTES = 64 * 1024
+MAX_CONTROL_STATE_NODES = 5000
+_LT_CONTROL_STATE_SCHEMAS = {
+    "LT-GE-BOOT-MANIFEST-1.4",
+    "LT-GE-CURRENT-HEADS-1.1",
+    "LT-GE-EOD-CLOSE-1.2",
+    "LT-GE-DAILY-STATE-1.1",
+    "LT-GE-DAILY-STATE-1.2",
+    "LT-GE-RUNTIME-STATE-1.2",
+    "LT-GE-RUNTIME-STATE-1.3",
+    "LT-GE-RUNTIME-STATE-1.4",
+    "LT-GE-WRITEBACK-STATE-1.1",
+    "LT-GE-WRITEBACK-STATE-1.2",
+    "LT-GE-WRITEBACK-STATE-1.3",
+    "LT-GE-WRITEBACK-STATE-1.4",
+}
 
 _STRUCTURED_CONTENT_KEYS = {
     "text", "content", "body", "message", "messages", "parts", "transcript",
@@ -249,6 +265,96 @@ def _candidate_person_role(path: tuple[str, ...]) -> str:
     if "recipient" in tokens:
         return "recipient"
     return "participant"
+
+
+def _learning_thor_control_state_candidate(
+    value: Any,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Preserve only allowlisted LT control-state JSON as reviewable structure.
+
+    This deliberately excludes large calibration/source-evidence structures
+    that may contain message text. It is a migration candidate, never an
+    authoritative current-state write.
+    """
+    if not isinstance(value, dict):
+        return None
+    schema = str(value.get("schema") or "").strip()
+    if schema not in _LT_CONTROL_STATE_SCHEMAS:
+        return None
+    normalized_path = str(relative_path or "").replace("\\", "/").lower()
+    if "growth engine runtime/" not in normalized_path:
+        return None
+
+    nodes = 0
+    truncated = False
+    redacted_keys = 0
+
+    def clean(node: Any, depth: int = 0) -> Any:
+        nonlocal nodes, truncated, redacted_keys
+        nodes += 1
+        if nodes > MAX_CONTROL_STATE_NODES or depth > 12:
+            truncated = True
+            return "[TRUNCATED]"
+        if node is None or isinstance(node, (bool, int, float)):
+            return node
+        if isinstance(node, str):
+            value = node.strip()
+            if len(value) > 4000:
+                truncated = True
+                return value[:4000] + "…"
+            return value
+        if isinstance(node, list):
+            if len(node) > 300:
+                truncated = True
+            return [clean(item, depth + 1) for item in node[:300]]
+        if isinstance(node, dict):
+            out: dict[str, Any] = {}
+            for key, child in list(node.items())[:500]:
+                key_text = str(key)
+                if _secret_key(key_text):
+                    redacted_keys += 1
+                    continue
+                out[key_text] = clean(child, depth + 1)
+                if nodes > MAX_CONTROL_STATE_NODES:
+                    break
+            if len(node) > 500:
+                truncated = True
+            return out
+        return str(node)[:500]
+
+    data = clean(value)
+    encoded = json.dumps(
+        data,
+        sort_keys=True,
+        ensure_ascii=False,
+        default=str,
+    ).encode("utf-8")
+    if len(encoded) > MAX_CONTROL_STATE_CANDIDATE_BYTES:
+        return {
+            "schema": schema,
+            "status": "deferred_too_large",
+            "relative_path": str(relative_path or ""),
+            "characters": len(encoded),
+            "limit_bytes": MAX_CONTROL_STATE_CANDIDATE_BYTES,
+            "truncated": True,
+            "redacted_secret_like_keys": redacted_keys,
+            "authoritative": False,
+            "owner_review_required": True,
+            "data": None,
+        }
+    return {
+        "schema": schema,
+        "status": "candidate_ready",
+        "relative_path": str(relative_path or ""),
+        "bytes": len(encoded),
+        "truncated": bool(truncated),
+        "redacted_secret_like_keys": redacted_keys,
+        "authoritative": False,
+        "owner_review_required": True,
+        "data": data,
+    }
 
 
 def _structured_candidates(value: Any, *, source_characters: int) -> tuple[dict[str, Any] | None, list[dict[str, Any]]]:
@@ -562,6 +668,7 @@ def analyze_content(
     signals = _system_signals(relative_path, structure, symbols, text)
     document_candidate = _document_candidate(text, suffix)
     person_candidates: list[dict[str, Any]] = []
+    control_state_candidate = None
     if parsed_value is not None:
         structured_document, person_candidates = _structured_candidates(
             parsed_value,
@@ -569,6 +676,10 @@ def analyze_content(
         )
         if structured_document is not None:
             document_candidate = structured_document
+        control_state_candidate = _learning_thor_control_state_candidate(
+            parsed_value,
+            relative_path=relative_path,
+        )
     result = {
         **base,
         "status": status,
@@ -581,6 +692,7 @@ def analyze_content(
         "document_candidate": document_candidate,
         "person_candidates": person_candidates,
         "review_candidate_text_extracted": bool(document_candidate),
+        "learning_thor_control_state_candidate": control_state_candidate,
     }
     if error:
         result["parse_error"] = error[:1000]

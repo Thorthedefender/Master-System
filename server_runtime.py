@@ -53,6 +53,9 @@ from services.migrations.msc_learning_thor_current_heads import (
 from services.migrations.msc_learning_thor_runtime_state import (
     materialize_learning_thor_runtime_checkpoint,
 )
+from services.migrations.msc_learning_thor_eod_close import (
+    materialize_learning_thor_eod_close,
+)
 from services.migrations.msc_learning_thor_project_state import (
     CANDIDATE_SCHEMA as LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,
     materialize_learning_thor_measurement_cutover,
@@ -2730,6 +2733,9 @@ def _record_learning_thor_materialization_projection(
             "runtime_writeback_adapter": (
                 materialization.get("runtime_writeback_adapter") or {}
             ),
+            "eod_close_adapter": (
+                materialization.get("eod_close_adapter") or {}
+            ),
             "reason": materialization.get("reason"),
             "error": materialization.get("error"),
         },
@@ -2950,6 +2956,38 @@ def materialize_learning_thor_approved_project_states(
                 result["error"] = (
                     runtime_checkpoint.get("reason")
                     or "Learning Thor runtime/writeback state adapter failed"
+                )
+                if missing:
+                    result["error"] += ": " + ", ".join(missing)
+            eod_close = materialize_learning_thor_eod_close(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_eod=RELATIONAL_EOD,
+                actor=actor,
+            )
+            result["eod_close_adapter"] = eod_close
+            eod_status = str(eod_close.get("status") or "")
+            if eod_status.startswith("waiting_"):
+                result["status"] = eod_status
+                result["materialized"] = False
+            elif (
+                eod_status.startswith("rejected_")
+                or eod_close.get("ok") is False
+            ):
+                missing = [
+                    str(value)
+                    for value in (
+                        (eod_close.get("missing_required") or [])
+                        + (eod_close.get("invalid_required") or [])
+                    )
+                    if str(value or "").strip()
+                ]
+                result["status"] = "failed"
+                result["materialized"] = False
+                result["ok"] = False
+                result["error"] = (
+                    eod_close.get("reason")
+                    or "Learning Thor EOD close adapter failed"
                 )
                 if missing:
                     result["error"] += ": " + ", ".join(missing)

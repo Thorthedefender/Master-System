@@ -41,6 +41,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-boot-manifest",
             "lt-current-heads",
             "lt-runtime-writeback-state",
+            "lt-eod-close",
             "lt-measurement-cutover",
             "lt-project-identity",
             "lt-project-runtime",
@@ -128,6 +129,24 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             self.assertIn("lt-runtime-writeback-state", matched)
             self.assertIn("lt-project-state", matched)
             self.assertNotIn("lt-measurement-cutover", matched)
+
+    def test_eod_close_matches_historical_eod_adapter(self):
+        artifact, analysis = self.artifact(
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+            "LT-GE-EOD-CLOSE-1.2",
+        )
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/EOD/GE_EOD_Close_2026-09-20.json"
+        )
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-eod-close", matched)
+        self.assertIn("lt-project-state", matched)
+        self.assertNotIn("lt-current-heads", matched)
+        self.assertNotIn("lt-measurement-cutover", matched)
 
     def test_growth_daily_register_is_telemetry_not_system_definition(self):
         artifact, analysis = self.artifact(

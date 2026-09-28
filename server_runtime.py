@@ -56,6 +56,7 @@ from services.relational.msc_relational_calibration_overlay import RelationalCal
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
 from services.relational.msc_relational_eod import RelationalEODCoordinator
+from services.projects.msc_project_registry import ProjectRegistry
 from services.storage.msc_sqlite import sqlite_health
 
 
@@ -131,6 +132,7 @@ SYSTEM_REGISTRY = SystemRegistry(cognitive.integrated.master.STATE_DIR / "system
 FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financial-node.sqlite3")
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
+PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
 RELATIONAL_GROWTH = RelationalGrowthEngine(
     RELATIONAL_STORE,
@@ -169,6 +171,7 @@ def storage_health_state() -> dict:
         "financial": FINANCIAL_STORE.db_path,
         "calendar": CALENDAR_STORE.db_path,
         "relational_calibration": RELATIONAL_STORE.db_path,
+        "projects": PROJECT_REGISTRY.db_path,
         "memory": cognitive.integrated.MEMORY_STORE.db_path,
         "world": cognitive.integrated.WORLD_STORE.db_path,
         "cognitive_fabric": cognitive.integrated.FABRIC_STORE.db_path,
@@ -1384,6 +1387,116 @@ def migration_source_inventory(max_files: int = 500) -> dict:
 
 
 
+def register_learning_thor_project_record(
+    plan: dict,
+    bootstrap: dict,
+    *,
+    actor: str = "owner-admin",
+) -> dict:
+    if str(plan.get("migration_type") or "") != "learning_thor":
+        raise ValueError("plan is not a Learning Thor migration")
+    bundle = plan.get("bundle") if isinstance(plan.get("bundle"), dict) else {}
+    project = bundle.get("project") if isinstance(bundle.get("project"), dict) else {}
+    project_id = str(project.get("project_id") or "learning-thor").strip()
+    relation = (
+        bootstrap.get("relation")
+        if isinstance(bootstrap.get("relation"), dict)
+        else {}
+    )
+    relation_id = str(relation.get("relation_id") or "").strip() or None
+    record = PROJECT_REGISTRY.register_project(
+        project_id=project_id,
+        title=str(project.get("title") or "Learning Thor"),
+        project_kind="chatgpt_project_migration",
+        source_project_label="Learning Thor",
+        source_migration_plan_id=str(plan.get("plan_id") or "") or None,
+        primary_relation_id=relation_id,
+        metadata={
+            "blueprint_schema": project.get("schema"),
+            "migration_strategy": project.get("migration_strategy"),
+            "architecture_markers": project.get("architecture_markers") or [],
+            "runtime_contract": project.get("runtime_contract") or {},
+            "identity_policy": project.get("identity_policy") or {},
+            "source_gaps": project.get("gaps") or [],
+            "source_package_version": (
+                (bundle.get("package") or {}).get("version")
+                if isinstance(bundle.get("package"), dict)
+                else None
+            ),
+        },
+        actor=actor,
+    )
+    label_bindings = (
+        bootstrap.get("source_label_bindings")
+        if isinstance(bootstrap.get("source_label_bindings"), dict)
+        else {}
+    )
+    actor_person = (
+        bootstrap.get("actor")
+        if isinstance(bootstrap.get("actor"), dict)
+        else {}
+    )
+    counterpart = (
+        bootstrap.get("counterpart")
+        if isinstance(bootstrap.get("counterpart"), dict)
+        else {}
+    )
+    actor_id = str(actor_person.get("person_id") or "").strip()
+    counterpart_id = str(counterpart.get("person_id") or "").strip()
+    if actor_id:
+        PROJECT_REGISTRY.bind_person(
+            project_id,
+            role="actor",
+            person_id=actor_id,
+            source_labels=[
+                label
+                for label, person_id in label_bindings.items()
+                if str(person_id or "").strip() == actor_id
+            ],
+            metadata={"canonical": True, "global_aliases_created": False},
+            actor=actor,
+        )
+    if counterpart_id:
+        PROJECT_REGISTRY.bind_person(
+            project_id,
+            role="counterpart",
+            person_id=counterpart_id,
+            source_labels=[
+                label
+                for label, person_id in label_bindings.items()
+                if str(person_id or "").strip() == counterpart_id
+            ],
+            metadata={"canonical": True, "global_aliases_created": False},
+            actor=actor,
+        )
+    for component in bootstrap.get("components") or []:
+        if not isinstance(component, dict):
+            continue
+        component_id = str(component.get("component_id") or "").strip()
+        if not component_id:
+            continue
+        PROJECT_REGISTRY.bind_component(
+            project_id,
+            component_id=component_id,
+            title=str(component.get("title") or component_id),
+            binding_kind=str(component.get("binding_kind") or "native"),
+            implementation=component.get("implementation") or [],
+            source_status=str(component.get("source_status") or "unknown"),
+            owner_review_required=bool(
+                component.get("owner_review_required")
+            ),
+            metadata={
+                "runtime_binding": component.get("runtime_binding"),
+                "source_artifact_count": component.get("source_artifact_count"),
+                "source_artifacts": component.get("source_artifacts") or [],
+                "required_source": bool(component.get("required_source")),
+                "match_mode": component.get("match_mode"),
+            },
+            actor=actor,
+        )
+    return PROJECT_REGISTRY.get_project(project_id)
+
+
 def start_learning_thor_project_runtime(
     plan_id: str,
     *,
@@ -1522,6 +1635,53 @@ def start_learning_thor_project_runtime(
         runtime,
     )
     run = runtime.get("run") if isinstance(runtime.get("run"), dict) else {}
+    project_id = str(project.get("project_id") or "learning-thor")
+    try:
+        PROJECT_REGISTRY.record_runtime_run(
+            project_id,
+            run_id=str(run.get("run_id") or ""),
+            runtime_kind="relational_v2_2",
+            relation_id=relation_id,
+            status=run.get("status"),
+            local_date=run.get("local_date"),
+            metadata={
+                "migration_plan_id": plan_id,
+                "mode": run.get("mode"),
+                "boot_receipt_id": run.get("boot_receipt_id"),
+                "writeback_receipt_id": run.get("writeback_receipt_id"),
+                "verification": runtime.get("verification") or {},
+            },
+            actor=actor,
+        )
+    except KeyError:
+        PROJECT_REGISTRY.register_project(
+            project_id=project_id,
+            title=str(project.get("title") or "Learning Thor"),
+            project_kind="chatgpt_project_migration",
+            source_project_label="Learning Thor",
+            source_migration_plan_id=plan_id,
+            primary_relation_id=relation_id,
+            metadata={
+                "blueprint_schema": project.get("schema"),
+                "migration_strategy": project.get("migration_strategy"),
+            },
+            actor=actor,
+        )
+        PROJECT_REGISTRY.record_runtime_run(
+            project_id,
+            run_id=str(run.get("run_id") or ""),
+            runtime_kind="relational_v2_2",
+            relation_id=relation_id,
+            status=run.get("status"),
+            local_date=run.get("local_date"),
+            metadata={
+                "migration_plan_id": plan_id,
+                "mode": run.get("mode"),
+                "boot_receipt_id": run.get("boot_receipt_id"),
+                "writeback_receipt_id": run.get("writeback_receipt_id"),
+            },
+            actor=actor,
+        )
     return {
         "ok": bool(runtime.get("ok")),
         "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
@@ -6849,6 +7009,11 @@ class H(cognitive.H):
                         actor,
                         bootstrap,
                     )
+                    project_record = register_learning_thor_project_record(
+                        plan,
+                        bootstrap,
+                        actor=actor,
+                    )
                     ingest_target = next(
                         (
                             item
@@ -6870,6 +7035,7 @@ class H(cognitive.H):
                         {
                             "ok": bool(catchup.get("ok", True)),
                             "bootstrap": bootstrap,
+                            "project": project_record,
                             "materialization": catchup,
                             "plan": plan,
                         },
@@ -7019,6 +7185,31 @@ class H(cognitive.H):
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()
             return self.json(200, MIGRATION_STORE.state())
+        if parsed.path == "/api/projects/state":
+            return self.json(200, PROJECT_REGISTRY.state())
+        if route.startswith("/api/projects/"):
+            project_id = urllib.parse.unquote(
+                route[len("/api/projects/"):]
+            ).strip("/")
+            if not project_id:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "project_not_found"},
+                )
+            try:
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema": "MSC-PROJECT-REGISTRY-1.0",
+                        "project": PROJECT_REGISTRY.get_project(project_id),
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "project_not_found"},
+                )
         if parsed.path == "/api/migrations/sources":
             if not self._connector_admin_allowed():
                 return self._connector_admin_denied()

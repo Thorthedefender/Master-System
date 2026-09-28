@@ -16,7 +16,11 @@ from typing import Any
 
 from services.ingest.msc_ingest_package import parse_learning_thor_package
 from services.migrations.msc_migration_store import canonical_json
-from services.migrations.msc_source_discovery import MigrationSourceDiscovery
+from services.migrations.msc_source_discovery import (
+    LT_MANIFEST,
+    LT_SUMMARY,
+    MigrationSourceDiscovery,
+)
 
 
 SCHEMA = "MSC-LEARNING-THOR-MIGRATION-PREVIEW-1.0"
@@ -164,6 +168,28 @@ class LearningThorSourceTranslator:
     def translate(self, source_id: str) -> dict[str, Any]:
         path, candidate = self._resolve(source_id)
         with zipfile.ZipFile(path, "r") as archive:
+            by_basename: dict[str, list[zipfile.ZipInfo]] = {}
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                by_basename.setdefault(Path(info.filename).name, []).append(info)
+            for required in (LT_SUMMARY, LT_MANIFEST):
+                matches = sorted(
+                    by_basename.get(required, []),
+                    key=lambda info: (
+                        info.filename.count("/"),
+                        len(info.filename),
+                        info.filename,
+                    ),
+                )
+                if not matches:
+                    raise ValueError(
+                        f"Learning Thor package is missing required control file: {required}"
+                    )
+                if int(matches[0].file_size) > self.discovery.parse_limit_bytes:
+                    raise ValueError(
+                        f"Learning Thor control file exceeds migration parse limit: {required}"
+                    )
             manifest = parse_learning_thor_package(archive)
         if manifest is None:
             raise ValueError("Learning Thor trusted-package parser rejected the source")

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -110,5 +110,17 @@
     "formal EOD closes require verified runtime writeback",
     "dashboard output never becomes evidence"
   ],
-  "public_facing": false
+  "public_facing": false,
+  "learning_thor_migration": {
+    "source_project": "Learning Thor",
+    "replay_candidate_schema": "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0",
+    "materialization_schema": "MSC-LEARNING-THOR-RELATIONAL-MATERIALIZATION-1.0",
+    "behavior": [
+      "trusted Learning Thor screenshots, timelines, wall/recalculation artifacts, historical reconstructions, and calibrations may cross-project into Relational review without changing their primary Ingest route",
+      "source labels are preserved as provenance hints while canonical actor/counterpart roles come only from explicit Human Identity binding",
+      "owner approval may materialize immutable evidence events when a source date and bound relation are available",
+      "replay approval does not install numeric wall/calibration state or generate forecasts",
+      "runtime bootstrap consumes committed migrated evidence through the generic V2.2 control plane"
+    ]
+  }
 }

@@ -6124,6 +6124,12 @@ class H(cognitive.H):
                     )
                 elif action == "rollback":
                     plan = MIGRATION_STORE.rollback_identity_plan(plan_id, IDENTITY_STORE, actor)
+                elif action == "reconcile":
+                    current = MIGRATION_STORE.get_plan(plan_id)
+                    if current.get("migration_type") != "learning_thor":
+                        raise ValueError("reconcile is only supported for Learning Thor plans")
+                    report = learning_thor_migration_reconcile(plan_id, actor)
+                    return self.json(200, {"ok": report.get("ok"), "report": report})
                 elif action == "cancel":
                     plan = MIGRATION_STORE.cancel(plan_id, actor, note=body.get("note") or "")
                 else:

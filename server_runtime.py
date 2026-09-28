@@ -2412,6 +2412,181 @@ def materialize_learning_thor_approved_replays(
     }
 
 
+def _record_learning_thor_project_state_materialization_projection(
+    candidate: dict,
+    materialization: dict,
+) -> None:
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    if not artifact_id:
+        return
+    INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        "learning_thor_project_state_materialization",
+        str(materialization.get("status") or "failed"),
+        fingerprint="learning-thor-project-state-materialization:" + artifact_id,
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "project_id": materialization.get("project_id"),
+            "state_id": materialization.get("state_id"),
+            "state_kind": materialization.get("state_kind"),
+            "effective_date": materialization.get("effective_date"),
+            "materialized": bool(materialization.get("materialized")),
+            "writes": materialization.get("writes") or {},
+            "reason": materialization.get("reason"),
+            "error": materialization.get("error"),
+        },
+    )
+
+
+def materialize_learning_thor_approved_project_states(
+    job_id: str,
+    *,
+    actor: str = "owner-admin",
+) -> dict:
+    job_id = str(job_id or "").strip()
+    if not job_id:
+        return {
+            "ok": True,
+            "job_id": None,
+            "approved_candidates": 0,
+            "attempted": 0,
+            "materialized": 0,
+            "waiting": 0,
+            "failed": 0,
+            "by_status": {},
+            "results": [],
+        }
+    candidates = PROJECT_REGISTRY.list_ingest_candidates_for_job(
+        job_id,
+        status="approved",
+        limit=10000,
+    )
+    selected = [
+        item
+        for item in candidates
+        if isinstance(item.get("payload"), dict)
+        and item["payload"].get("schema")
+        == LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA
+    ]
+    results = []
+    by_status: dict[str, int] = {}
+    materialized = 0
+    waiting = 0
+    failed = 0
+    for candidate in selected:
+        try:
+            result = materialize_learning_thor_project_state_candidate(
+                candidate,
+                project_registry=PROJECT_REGISTRY,
+                actor=actor,
+            )
+        except Exception as exc:
+            result = {
+                "ok": False,
+                "schema": "MSC-LEARNING-THOR-PROJECT-STATE-MATERIALIZATION-1.0",
+                "status": "failed",
+                "materialized": False,
+                "error": str(exc),
+            }
+        status = str(result.get("status") or "failed")
+        by_status[status] = by_status.get(status, 0) + 1
+        if result.get("materialized"):
+            materialized += 1
+        elif status == "failed":
+            failed += 1
+        elif status != "not_applicable":
+            waiting += 1
+        _record_learning_thor_project_state_materialization_projection(
+            candidate,
+            result,
+        )
+        if len(results) < 200:
+            results.append(
+                {
+                    "candidate_id": candidate.get("candidate_id"),
+                    "artifact_id": candidate.get("artifact_id"),
+                    **result,
+                }
+            )
+    return {
+        "ok": failed == 0,
+        "job_id": job_id,
+        "approved_candidates": len(candidates),
+        "attempted": len(selected),
+        "materialized": materialized,
+        "waiting": waiting,
+        "failed": failed,
+        "by_status": dict(sorted(by_status.items())),
+        "results": results,
+    }
+
+
+def _review_project_ingest_candidate(
+    candidate_id: str,
+    action: str,
+    *,
+    reviewer: str,
+    note: str = "",
+) -> dict:
+    normalized_action = {
+        "approve": "approved",
+        "approved": "approved",
+        "reject": "rejected",
+        "rejected": "rejected",
+        "outdate": "outdated",
+        "outdated": "outdated",
+    }.get(str(action or "").strip().lower())
+    if normalized_action is None:
+        raise ValueError("unsupported project candidate review action")
+    candidate = PROJECT_REGISTRY.review_ingest_candidate(
+        candidate_id,
+        normalized_action,
+        reviewer=reviewer,
+        note=note,
+    )
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    if artifact_id:
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            "learning_thor_project_state",
+            _native_candidate_projection_status(normalized_action),
+            fingerprint="learning-thor-project-state:" + artifact_id,
+            detail={
+                "candidate_id": candidate.get("candidate_id"),
+                "candidate_status": normalized_action,
+                "owner_review_required": normalized_action == "pending",
+                "frozen_historical_reference_only": True,
+                "authoritative_live_state_write_performed": False,
+            },
+        )
+    if (
+        normalized_action == "approved"
+        and isinstance(candidate.get("payload"), dict)
+        and candidate["payload"].get("schema")
+        == LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA
+    ):
+        try:
+            materialization = materialize_learning_thor_project_state_candidate(
+                candidate,
+                project_registry=PROJECT_REGISTRY,
+                actor=reviewer,
+            )
+        except Exception as exc:
+            materialization = {
+                "ok": False,
+                "schema": "MSC-LEARNING-THOR-PROJECT-STATE-MATERIALIZATION-1.0",
+                "status": "failed",
+                "materialized": False,
+                "error": str(exc),
+            }
+        candidate["materialization"] = materialization
+        _record_learning_thor_project_state_materialization_projection(
+            candidate,
+            materialization,
+        )
+    return candidate
+
+
 def _review_native_domain_ingest_candidate(
     domain: str,
     candidate_id: str,

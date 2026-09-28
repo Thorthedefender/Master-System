@@ -10,6 +10,7 @@ from services.migrations.msc_learning_thor_current_heads import (
 from services.relational.msc_relational_calibration_store import (
     RelationalCalibrationStore,
 )
+from services.relational.msc_relational_runtime import RelationalRuntimeController
 
 
 class LearningThorCurrentHeadsTests(unittest.TestCase):
@@ -174,6 +175,34 @@ class LearningThorCurrentHeadsTests(unittest.TestCase):
                 limit=20,
             )["summary"]["migration_head_seeds"],
             1,
+        )
+
+    def test_native_runtime_head_resolution_sees_migration_seed(self):
+        result = materialize_learning_thor_current_heads(
+            self.candidate(),
+            migration_store=self.migration_binding(),
+            relational_store=self.relational,
+            actor="owner-admin",
+        )
+        runtime = RelationalRuntimeController(self.relational)
+        heads = runtime._latest_heads(
+            self.relation["relation_id"],
+            "2026-09-28",
+        )
+        self.assertEqual(
+            heads["migration_head_seed"]["seed_id"],
+            result["seed_id"],
+        )
+        self.assertEqual(
+            heads["migration_head_seed"]["runtime_horizon"],
+            "2026-09-24T23:59:59-05:00",
+        )
+        self.assertNotIn(
+            "seed_json",
+            self.relational.state(
+                self.relation["relation_id"],
+                limit=20,
+            )["migration_head_seeds"][0],
         )
 
     def test_unbound_project_waits_without_native_write(self):

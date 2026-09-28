@@ -2437,7 +2437,11 @@ class RelationalCalibrationStore:
             ],
             "migration_head_seeds": [
                 {
-                    **dict(row),
+                    **{
+                        key: value
+                        for key, value in dict(row).items()
+                        if key not in {"seed_json", "metadata_json"}
+                    },
                     "seed": _decode(row["seed_json"], {}),
                     "metadata": _decode(row["metadata_json"], {}),
                 }

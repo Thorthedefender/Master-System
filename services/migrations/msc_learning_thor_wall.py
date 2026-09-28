@@ -209,8 +209,9 @@ def extract_learning_thor_wall_candidate(
             })
 
     for domain, raw in re.findall(
-        r"(?mi)^\s*E_(DC|REL|CH|R|S)\s*=\s*(-?\d+(?:\.\d+)?)",
+        r"\bE_(DC|REL|CH|R|S)\s*=\s*(-?\d+(?:\.\d+)?)",
         region,
+        flags=re.IGNORECASE,
     ):
         value = _number(raw)
         add({

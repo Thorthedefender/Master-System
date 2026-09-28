@@ -7,6 +7,7 @@ from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.relational.msc_relational_runtime import RelationalRuntimeController
 from services.migrations.msc_migration_store import MigrationStore
+from services.projects.msc_project_registry import ProjectRegistry
 from services.migrations.msc_learning_thor_replay import (
     materialize_learning_thor_replay_candidate,
 )
@@ -20,6 +21,7 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
         self.original_projection = server_runtime.INGEST_PROJECTION_STORE
         self.original_migration = server_runtime.MIGRATION_STORE
         self.original_runtime = server_runtime.RELATIONAL_RUNTIME
+        self.original_projects = server_runtime.PROJECT_REGISTRY
         server_runtime.RELATIONAL_STORE = RelationalCalibrationStore(
             root / "relational.sqlite3"
         )
@@ -32,12 +34,16 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
         server_runtime.RELATIONAL_RUNTIME = RelationalRuntimeController(
             server_runtime.RELATIONAL_STORE
         )
+        server_runtime.PROJECT_REGISTRY = ProjectRegistry(
+            root / "projects.sqlite3"
+        )
 
     def tearDown(self):
         server_runtime.RELATIONAL_STORE = self.original_relational
         server_runtime.INGEST_PROJECTION_STORE = self.original_projection
         server_runtime.MIGRATION_STORE = self.original_migration
         server_runtime.RELATIONAL_RUNTIME = self.original_runtime
+        server_runtime.PROJECT_REGISTRY = self.original_projects
         self.temp.cleanup()
 
     @staticmethod

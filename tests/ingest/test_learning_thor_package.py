@@ -19,8 +19,17 @@ class LearningThorPackageTests(unittest.TestCase):
         out = io.BytesIO()
         screenshot = b"fake-jpeg-bytes"
         timeline = (
-            b"# Timeline\n"
-            b"Source archive: /Learning Thor/Source Screenshots/2026-09-15 Live/15621.jpg\n"
+            b"# Thor-Ellie Timeline 2026-09-15\n"
+            b"**Timezone:** America/Chicago (CDT)\n"
+            b"## 07:39-07:42 - Direct DM / work-life return\n"
+            b"**07:39 Els**  \n"
+            b"`Nice`\n"
+            b"**07:40 Els - formal reply to Thor**  \n"
+            b"`Meeting with friends and family`\n"
+            b"**07:42 Thor - formal reply to Els**  \n"
+            b"`Oooo sounds hella funn`\n"
+            b"### Source archive\n"
+            b"- /Learning Thor/Source Screenshots/2026-09-15 Live/15621.jpg\n"
         )
         recovered_current = b"recovered-current"
         recovered_historical = b"recovered-historical"
@@ -137,6 +146,25 @@ class LearningThorPackageTests(unittest.TestCase):
             screenshot["canonical_reference_paths"],
             ["Thor-Ellie Timeline 2026-09-15.md"],
         )
+
+        self.assertTrue(
+            screenshot["canonical_interaction_decode_available"]
+        )
+        decode = screenshot["canonical_interaction_decode"][0]
+        self.assertEqual(decode["channel"], "direct_dm")
+        self.assertEqual(
+            decode["source_timezone"],
+            "America/Chicago (CDT)",
+        )
+        self.assertEqual(len(decode["messages"]), 3)
+        self.assertEqual(decode["messages"][0]["text"], "Nice")
+        self.assertEqual(
+            decode["messages"][1]["target_label"],
+            "Thor",
+        )
+        self.assertTrue(decode["messages"][1]["formal_reply"])
+        self.assertFalse(decode["ocr_performed"])
+        self.assertFalse(decode["image_semantics_inferred"])
 
         classification = classify_artifact(
             screenshot["path"],

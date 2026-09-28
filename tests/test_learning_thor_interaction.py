@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from services.migrations.msc_learning_thor_interaction import (
+    interaction_candidate_from_raw_screenshot,
     materialize_learning_thor_interaction_candidate,
 )
 from services.relational.msc_relational_calibration_store import (
@@ -283,6 +284,112 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         self.assertTrue(
             all(row["event_origin"] == "migrated_legacy_source" for row in rows)
         )
+
+    def test_screenshot_canonical_decode_builds_raw_tier_candidate(self):
+        section = {
+            "group_id": "group-raw-1",
+            "section_sha256": "c" * 64,
+            "reference_path": "Thor-Ellie Timeline 2026-09-15.md",
+            "channel": "direct_dm",
+            "linked_screenshot_names": ["15621.jpg", "15623.jpg"],
+            "messages": [
+                {
+                    "message_key": "group-raw-1-message-1",
+                    "event_time": "2026-09-15T07:40:00",
+                    "source_time_precision": "minute_local",
+                    "source_timezone": "America/Chicago (CDT)",
+                    "speaker_label": "Els",
+                    "target_label": "Thor",
+                    "reply_descriptor": "formal reply to Thor",
+                    "formal_reply": True,
+                    "modality": "text",
+                    "text": "Meeting with friends and family",
+                }
+            ],
+        }
+        current = interaction_candidate_from_raw_screenshot({
+            "artifact_class": "RAW_SCREENSHOT",
+            "source_tier": "TIER1_RAW_SCREENSHOT",
+            "raw_source": True,
+            "evidence_credit": "eligible_once",
+            "canonical_interaction_decode": [section],
+        })
+        self.assertIsNotNone(current)
+        self.assertTrue(current["source_policy"]["runtime_eligible"])
+        self.assertEqual(current["source_policy"]["source_tier"], "tier1")
+        self.assertFalse(current["source_policy"]["ocr_performed"])
+        obs = current["observations"][0]
+        self.assertEqual(obs["directedness"], 1.0)
+        self.assertEqual(obs["reciprocity_level"], 1)
+        self.assertEqual(
+            obs["source_ref"],
+            "lt-raw-screenshot-group:group-raw-1",
+        )
+        self.assertEqual(obs["source_revision_id"], "c" * 64)
+
+        recovered = interaction_candidate_from_raw_screenshot({
+            "artifact_class": "RAW_SCREENSHOT_CURRENT_RECOVERED",
+            "source_tier": "TIER1_RAW_SCREENSHOT_RECOVERED",
+            "raw_source": True,
+            "evidence_credit": "eligible_once",
+            "canonical_interaction_decode": [section],
+        })
+        self.assertFalse(recovered["source_policy"]["runtime_eligible"])
+
+    def test_overlapping_screenshots_dedupe_canonical_group_actions(self):
+        first = self.candidate()
+        first["artifact_id"] = "raw-screenshot-a"
+        first["artifact_sha256"] = "d" * 64
+        first["payload"]["interaction_candidate"]["source_policy"].update({
+            "raw_source": True,
+            "raw_asset_anchor": True,
+            "derived_runtime_copy": False,
+            "runtime_eligible": True,
+            "event_origin": "migrated_legacy_source",
+            "source_tier": "tier1",
+        })
+        for index, obs in enumerate(
+            first["payload"]["interaction_candidate"]["observations"],
+            start=1,
+        ):
+            obs["source_ref"] = "lt-raw-screenshot-group:shared"
+            obs["source_revision_id"] = "e" * 64
+            obs["observation_key"] = f"shared-message-{index}"
+
+        second = copy.deepcopy(first)
+        second["artifact_id"] = "raw-screenshot-b"
+        second["artifact_sha256"] = "f" * 64
+
+        one = materialize_learning_thor_interaction_candidate(
+            first,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        two = materialize_learning_thor_interaction_candidate(
+            second,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertEqual(one["deduplicated_events"], 0)
+        self.assertEqual(two["deduplicated_events"], 3)
+        self.assertEqual(two["deduplicated_actions"], 3)
+        with self.store.connect() as c:
+            self.assertEqual(
+                c.execute(
+                    "SELECT COUNT(*) FROM evidence_events WHERE relation_id=?",
+                    (self.relation["relation_id"],),
+                ).fetchone()[0],
+                3,
+            )
+            self.assertEqual(
+                c.execute(
+                    "SELECT COUNT(*) FROM action_observations WHERE relation_id=?",
+                    (self.relation["relation_id"],),
+                ).fetchone()[0],
+                3,
+            )
 
     def test_unbound_source_label_is_not_silently_aliased(self):
         candidate = self.candidate()

@@ -39,6 +39,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-relational-replay",
             "lt-timeline-historian",
             "lt-interaction-action-sensor",
+            "lt-raw-evidence-bridge",
             "lt-project-state",
             "lt-boot-manifest",
             "lt-current-heads",
@@ -66,6 +67,26 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("decoder", profile["signals"])
         self.assertIn("ingest", profile["suggested_activation_targets"])
         self.assertTrue(profile["activation_requires_owner_confirmation"])
+
+    def test_raw_screenshot_matches_evidence_bridge_and_action_sensor(self):
+        artifact, analysis = self.artifact("RAW_SCREENSHOT")
+        artifact["relative_path"] = (
+            "Source Screenshots/2026-09-15 Live/15621.jpg"
+        )
+        artifact["metadata"]["package"].update({
+            "raw_source": True,
+            "source_tier": "TIER1_RAW_SCREENSHOT",
+            "canonical_interaction_decode_available": True,
+        })
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-relational-replay", matched)
+        self.assertIn("lt-raw-evidence-bridge", matched)
+        self.assertIn("lt-interaction-action-sensor", matched)
+        self.assertNotIn("lt-system-definition", matched)
 
     def test_timeline_matches_replay_and_historian_adapters(self):
         artifact, analysis = self.artifact("CURRENT_TIMELINE")

@@ -265,6 +265,8 @@ class LearningThorRuntimeStateAdapterTests(unittest.TestCase):
             result["status"],
             "rejected_incomplete_runtime_checkpoint",
         )
+        self.assertIn("verified_readback", result["missing_required"])
+        self.assertIn("persistence", result["reason"])
         self.assertEqual(
             self.runtime.migration_checkpoint_state(
                 self.relation["relation_id"]

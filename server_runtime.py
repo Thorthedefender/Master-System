@@ -2937,10 +2937,22 @@ def materialize_learning_thor_approved_project_states(
                 runtime_checkpoint_status.startswith("rejected_")
                 or runtime_checkpoint.get("ok") is False
             ):
-                raise ValueError(
+                missing = [
+                    str(value)
+                    for value in (
+                        runtime_checkpoint.get("missing_required") or []
+                    )
+                    if str(value or "").strip()
+                ]
+                result["status"] = "failed"
+                result["materialized"] = False
+                result["ok"] = False
+                result["error"] = (
                     runtime_checkpoint.get("reason")
                     or "Learning Thor runtime/writeback state adapter failed"
                 )
+                if missing:
+                    result["error"] += ": " + ", ".join(missing)
             cutover = materialize_learning_thor_measurement_cutover(
                 candidate,
                 migration_store=MIGRATION_STORE,

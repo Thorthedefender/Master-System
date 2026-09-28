@@ -638,7 +638,9 @@ def _record_staged_artifact(
             "event_date_from_path", "era", "artifact_class", "source_tier", "ellie_side_evidence",
             "thor_growth_evidence", "raw_source", "related_person_refs",
             "evidence_credit", "duplicate_group_size", "duplicate_paths", "notes",
-            "canonical_reference_paths", "canonical_decode_available", "project_scoped",
+            "canonical_reference_paths", "canonical_decode_available",
+            "canonical_interaction_decode",
+            "canonical_interaction_decode_available", "project_scoped",
         )
         package_metadata = {key: hints.get(key) for key in package_keys if key in hints}
         if package_metadata:

@@ -12,6 +12,12 @@ LT_MANIFEST = "01_FILE_MANIFEST.jsonl"
 LT_README = "00_MSC_INGEST_README.md"
 LT_PACKAGE_PREFIX = "MSC-LT-INGEST-"
 
+_SCREENSHOT_CLASSES = {
+    "RAW_SCREENSHOT",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+}
+
 
 def _truthy(value: Any) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
@@ -91,7 +97,8 @@ def _reference_map(zf: Any, manifest_rows: list[dict[str, Any]], raw_prefix: str
     screenshot_names = {
         PurePosixPath(str(row.get("relative_path") or "")).name
         for row in manifest_rows
-        if str(row.get("artifact_class") or "").upper() == "RAW_SCREENSHOT"
+        if str(row.get("artifact_class") or "").upper()
+        in _SCREENSHOT_CLASSES
     }
     screenshot_names.discard("")
     if not screenshot_names:
@@ -123,6 +130,257 @@ def _reference_map(zf: Any, manifest_rows: list[dict[str, Any]], raw_prefix: str
     for key, values in list(refs.items()):
         refs[key] = sorted(set(values))[:100]
     return refs
+
+
+
+def _canonical_channel(heading: str) -> str | None:
+    lowered = str(heading or "").lower()
+    if "direct dm" in lowered or "direct-dm" in lowered:
+        return "direct_dm"
+    if any(token in lowered for token in ("the squad", "group", "large-group")):
+        return "group"
+    return None
+
+
+def _canonical_timezone(text: str) -> str | None:
+    match = re.search(
+        r"\*\*Timezone:\*\*\s*([^\n]+)",
+        text[:8000],
+        flags=re.IGNORECASE,
+    )
+    return match.group(1).strip()[:200] if match else None
+
+
+def _canonical_date(
+    *,
+    heading: str,
+    relative_path: str,
+    text: str,
+) -> str | None:
+    for value in (heading, relative_path, text[:2000]):
+        match = re.search(r"20\d\d-\d\d-\d\d", str(value or ""))
+        if match:
+            return match.group(0)
+    return None
+
+
+def _canonical_messages(
+    section: str,
+    *,
+    event_date: str,
+    source_timezone: str | None,
+    group_id: str,
+) -> list[dict[str, Any]]:
+    lines = section.splitlines()
+    messages: list[dict[str, Any]] = []
+    message_re = re.compile(
+        r"^\*\*(\d{1,2}):(\d{2})\s+"
+        r"([A-Za-z][A-Za-z0-9_.-]{0,80})"
+        r"(?:\s+[—-]\s+(.+?))?\*\*\s*$"
+    )
+    for index, line in enumerate(lines):
+        match = message_re.match(line.strip())
+        if not match:
+            continue
+        hour, minute, speaker, descriptor = match.groups()
+        descriptor = str(descriptor or "").strip()
+        target = None
+        target_match = re.search(
+            r"(?:formal\s+)?reply\s+to\s+"
+            r"([A-Za-z][A-Za-z0-9_.-]{0,80})",
+            descriptor,
+            flags=re.IGNORECASE,
+        )
+        if target_match:
+            target = target_match.group(1)
+        content: list[str] = []
+        modality = "text"
+        for following in lines[index + 1 : min(len(lines), index + 8)]:
+            clean = following.strip()
+            if not clean:
+                if content:
+                    break
+                continue
+            if message_re.match(clean) or clean.startswith("#"):
+                break
+            if clean.startswith("\`") and clean.endswith("\`") and len(clean) >= 2:
+                content.append(clean[1:-1])
+                continue
+            if clean.startswith("[") and clean.endswith("]"):
+                modality = "image_description"
+                content.append(clean)
+                continue
+            if content:
+                break
+        if not content and not descriptor:
+            continue
+        message_index = len(messages) + 1
+        messages.append(
+            {
+                "message_key": f"{group_id}-message-{message_index}",
+                "message_index": message_index,
+                "event_time": f"{event_date}T{int(hour):02d}:{minute}:00",
+                "source_time_precision": "minute_local",
+                "source_timezone": source_timezone,
+                "speaker_label": speaker,
+                "target_label": target,
+                "reply_descriptor": descriptor or None,
+                "formal_reply": bool(target),
+                "modality": modality,
+                "text": "\n".join(content)[:4000] or None,
+            }
+        )
+        if len(messages) >= 80:
+            break
+    return messages
+
+
+def _canonical_interaction_decode_map(
+    zf: Any,
+    manifest_rows: list[dict[str, Any]],
+    raw_prefix: str,
+) -> dict[str, list[dict[str, Any]]]:
+    """Extract screenshot-linked canonical message rows from package text.
+
+    This is not OCR and does not infer image semantics. The bridge only accepts
+    text sections that explicitly list a screenshot filename in the package's
+    own Source archive/reference block.
+    """
+    screenshot_names = {
+        PurePosixPath(str(row.get("relative_path") or "")).name
+        for row in manifest_rows
+        if str(row.get("artifact_class") or "").upper()
+        in _SCREENSHOT_CLASSES
+    }
+    screenshot_names.discard("")
+    if not screenshot_names:
+        return {}
+
+    candidates: dict[str, list[dict[str, Any]]] = {}
+    class_priority = {
+        "CURRENT_TIMELINE": 0,
+        "CANONICAL_HISTORICAL_RECONSTRUCTION": 1,
+    }
+    for row in manifest_rows:
+        rel = str(row.get("relative_path") or "").replace("\\", "/").strip("/")
+        suffix = PurePosixPath(rel).suffix.lower()
+        if not rel or suffix not in {".md", ".txt"}:
+            continue
+        member = raw_prefix + rel
+        try:
+            info = zf.getinfo(member)
+        except KeyError:
+            continue
+        if int(info.file_size) > 8 * 1024 * 1024:
+            continue
+        try:
+            text = zf.read(member).decode("utf-8", errors="ignore")
+        except Exception:
+            continue
+        timezone = _canonical_timezone(text)
+        headings = list(re.finditer(r"(?m)^##\s+(.+?)\s*$", text))
+        if not headings:
+            continue
+        priority = class_priority.get(
+            str(row.get("artifact_class") or "").strip().upper(),
+            9,
+        )
+        for index, heading_match in enumerate(headings):
+            start = heading_match.start()
+            end = (
+                headings[index + 1].start()
+                if index + 1 < len(headings)
+                else len(text)
+            )
+            section = text[start:end]
+            found_names = set(
+                re.findall(
+                    r"(?<![A-Za-z0-9_.-])"
+                    r"(\d+\.(?:jpg|jpeg|png|webp))"
+                    r"(?![A-Za-z0-9_.-])",
+                    section,
+                    flags=re.IGNORECASE,
+                )
+            )
+            linked = sorted(
+                {
+                    canonical
+                    for name in found_names
+                    for canonical in screenshot_names
+                    if canonical.lower() == name.lower()
+                }
+            )
+            if not linked:
+                continue
+            heading = heading_match.group(1).strip()
+            event_date = _canonical_date(
+                heading=heading,
+                relative_path=rel,
+                text=text,
+            )
+            if not event_date:
+                continue
+            group_seed = rel + "\n" + heading + "\n" + "|".join(linked)
+            group_id = hashlib.sha256(
+                group_seed.encode("utf-8")
+            ).hexdigest()[:24]
+            messages = _canonical_messages(
+                section,
+                event_date=event_date,
+                source_timezone=timezone,
+                group_id=group_id,
+            )
+            if not messages:
+                continue
+            canonical_payload = {
+                "schema": "MSC-LT-CANONICAL-SCREENSHOT-DECODE-1.0",
+                "group_id": group_id,
+                "reference_path": rel,
+                "reference_artifact_class": str(
+                    row.get("artifact_class") or ""
+                ).strip().upper(),
+                "heading": heading[:1200],
+                "event_date": event_date,
+                "channel": _canonical_channel(heading),
+                "source_timezone": timezone,
+                "linked_screenshot_names": linked[:100],
+                "messages": messages,
+                "content_origin": "package_canonical_reference_text",
+                "ocr_performed": False,
+                "image_semantics_inferred": False,
+            }
+            canonical_payload["section_sha256"] = hashlib.sha256(
+                json.dumps(
+                    canonical_payload,
+                    sort_keys=True,
+                    ensure_ascii=False,
+                ).encode("utf-8")
+            ).hexdigest()
+            for name in linked:
+                candidates.setdefault(name, []).append(
+                    {**canonical_payload, "_priority": priority}
+                )
+
+    result: dict[str, list[dict[str, Any]]] = {}
+    for name, values in candidates.items():
+        best_priority = min(int(item["_priority"]) for item in values)
+        selected: list[dict[str, Any]] = []
+        seen_groups: set[str] = set()
+        for item in values:
+            if int(item["_priority"]) != best_priority:
+                continue
+            group_id = str(item.get("group_id") or "")
+            if not group_id or group_id in seen_groups:
+                continue
+            seen_groups.add(group_id)
+            clean = dict(item)
+            clean.pop("_priority", None)
+            selected.append(clean)
+            if len(selected) >= 2:
+                break
+        if selected:
+            result[name] = selected
+    return result
 
 
 def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
@@ -162,6 +420,11 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
 
     raw_prefix = _raw_project_prefix(manifest_member)
     refs = _reference_map(zf, rows, raw_prefix)
+    canonical_decodes = _canonical_interaction_decode_map(
+        zf,
+        rows,
+        raw_prefix,
+    )
     artifacts: list[dict[str, Any]] = []
 
     for row in rows:
@@ -185,7 +448,12 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
         filename = PurePosixPath(project_rel).name
         canonical_refs = (
             refs.get(filename, [])
-            if artifact_class == "RAW_SCREENSHOT"
+            if artifact_class in _SCREENSHOT_CLASSES
+            else []
+        )
+        canonical_interaction_decode = (
+            canonical_decodes.get(filename, [])
+            if artifact_class in _SCREENSHOT_CLASSES
             else []
         )
         duplicate_size = int(row.get("duplicate_group_size") or 1)
@@ -218,6 +486,10 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
             "notes": str(row.get("notes") or ""),
             "canonical_reference_paths": canonical_refs,
             "canonical_decode_available": bool(canonical_refs),
+            "canonical_interaction_decode": canonical_interaction_decode,
+            "canonical_interaction_decode_available": bool(
+                canonical_interaction_decode
+            ),
         })
 
     package_root = str(PurePosixPath(manifest_member).parent)

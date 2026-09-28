@@ -7344,6 +7344,67 @@ class H(cognitive.H):
         except Exception as exc:
             return self.json(500, {"ok": False, "error": "generation_runtime_error", "detail": str(exc)})
 
+    def _project_post(self, route: str) -> None:
+        if not self._connector_admin_allowed():
+            return self._connector_admin_denied()
+        try:
+            body = self._body_json()
+            prefix = "/api/projects/ingest-candidates/"
+            if route.startswith(prefix) and route.endswith("/review"):
+                candidate_id = route[len(prefix):-len("/review")].strip("/")
+                if not candidate_id:
+                    return self.json(
+                        404,
+                        {"ok": False, "error": "project_candidate_not_found"},
+                    )
+                actor = (
+                    self._actor_person_id()
+                    or body.get("actor")
+                    or body.get("reviewer")
+                    or "owner-admin"
+                )
+                candidate = _review_project_ingest_candidate(
+                    candidate_id,
+                    body.get("action"),
+                    reviewer=str(actor),
+                    note=str(body.get("note") or ""),
+                )
+                return self.json(
+                    200,
+                    {"ok": True, "candidate": candidate},
+                )
+            return self.json(
+                404,
+                {"ok": False, "error": "project_route_not_found"},
+            )
+        except KeyError as exc:
+            return self.json(
+                404,
+                {
+                    "ok": False,
+                    "error": "project_candidate_not_found",
+                    "detail": str(exc),
+                },
+            )
+        except (TypeError, ValueError) as exc:
+            return self.json(
+                400,
+                {
+                    "ok": False,
+                    "error": "invalid_project_request",
+                    "detail": str(exc),
+                },
+            )
+        except Exception as exc:
+            return self.json(
+                500,
+                {
+                    "ok": False,
+                    "error": "project_runtime_error",
+                    "detail": str(exc),
+                },
+            )
+
     def _migration_post(self, route: str) -> None:
         if not self._connector_admin_allowed():
             return self._connector_admin_denied()
@@ -8278,6 +8339,8 @@ class H(cognitive.H):
             return self._relational_post(route)
         if route.startswith("/api/generation/"):
             return self._generation_post(route)
+        if route.startswith("/api/projects/"):
+            return self._project_post(route)
         if route.startswith("/api/migrations/"):
             return self._migration_post(route)
         return super().do_POST()

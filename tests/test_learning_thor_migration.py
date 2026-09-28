@@ -184,6 +184,13 @@ class LearningThorMigrationTests(unittest.TestCase):
             preview["bundle"]["package"]["raw_project_file_count"],
             2,
         )
+        self.assertEqual(preview["summary"]["dated_artifacts"], 2)
+        self.assertEqual(preview["summary"]["event_date_min"], "2026-09-15")
+        self.assertEqual(preview["summary"]["event_date_max"], "2026-09-15")
+        self.assertEqual(
+            preview["bundle"]["artifacts"][0]["event_date_from_path"],
+            "2026-09-15",
+        )
         self.assertEqual(
             preview["bundle"]["artifacts"][0]["sha256"].__len__(),
             64,

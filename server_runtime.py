@@ -1677,9 +1677,20 @@ def start_learning_thor_project_runtime(
     event_count = int(
         (relational_state.get("summary") or {}).get("events") or 0
     )
-    if event_count <= 0:
+    with RELATIONAL_STORE.connect() as c:
+        runtime_eligible_event_count = int(
+            c.execute(
+                """
+                SELECT COUNT(*) FROM evidence_events
+                WHERE relation_id=? AND runtime_eligible=1
+                """,
+                (relation_id,),
+            ).fetchone()[0]
+        )
+    if runtime_eligible_event_count <= 0:
         raise ValueError(
-            "Learning Thor runtime bootstrap requires at least one approved migrated relational evidence event"
+            "Learning Thor runtime bootstrap requires at least one owner-approved "
+            "current direct/raw evidence event eligible for live V2.2 runtime"
         )
 
     runtime = RELATIONAL_RUNTIME.cold_start(
@@ -1692,6 +1703,12 @@ def start_learning_thor_project_runtime(
             "project_id": project.get("project_id") or "learning-thor",
             "project_blueprint_schema": project.get("schema"),
             "migrated_evidence_events": event_count,
+            "runtime_eligible_migrated_evidence_events": (
+                runtime_eligible_event_count
+            ),
+            "historical_or_nonlive_evidence_excluded": (
+                event_count - runtime_eligible_event_count
+            ),
             "replay_reinfers": False,
             "replay_recalibrates": False,
             "historical_wall_values_auto_applied": False,

@@ -4659,6 +4659,20 @@ def _learning_register_job(job: dict) -> int:
                             },
                         )
                     )
+                if (
+                    "lt-interaction-action-sensor"
+                    in matched_learning_thor_adapters
+                ):
+                    facet_specs.append(
+                        (
+                            "interaction_action_sensor_source",
+                            {
+                                "owner_review_required": True,
+                                "decoder_required": True,
+                                "derived_sources_non_live": True,
+                            },
+                        )
+                    )
                 for facet, facet_metadata in facet_specs:
                     PROJECT_REGISTRY.set_artifact_facet(
                         learning_thor_project_id,
@@ -4846,6 +4860,7 @@ def _learning_register_job(job: dict) -> int:
                 for adapter_id in (
                     "lt-relational-replay",
                     "lt-timeline-historian",
+                    "lt-interaction-action-sensor",
                 )
             ):
                 replay_candidate = _project_learning_thor_relational_replay_candidate(
@@ -4874,7 +4889,13 @@ def _learning_register_job(job: dict) -> int:
             if (
                 str(job.get("source_project") or "").strip().lower()
                 == "learning thor"
-                and artifact_class in _LEARNING_THOR_RELATIONAL_REPLAY_ROLES
+                and (
+                    artifact_class in _LEARNING_THOR_RELATIONAL_REPLAY_ROLES
+                    or "lt-timeline-historian"
+                    in matched_learning_thor_adapters
+                    or "lt-interaction-action-sensor"
+                    in matched_learning_thor_adapters
+                )
             ):
                 INGEST_PROJECTION_STORE.record_projection(
                     artifact_id,

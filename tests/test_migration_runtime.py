@@ -11,6 +11,7 @@ import server_runtime
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.migrations.msc_migration_store import MigrationStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.projects.msc_project_registry import ProjectRegistry
 
 
 class MigrationRuntimeApiTests(unittest.TestCase):
@@ -19,12 +20,16 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         cls.original_identity = server_runtime.IDENTITY_STORE
         cls.original_migrations = server_runtime.MIGRATION_STORE
         cls.original_relational = server_runtime.RELATIONAL_STORE
+        cls.original_projects = server_runtime.PROJECT_REGISTRY
         cls.temp = tempfile.TemporaryDirectory()
         root = Path(cls.temp.name)
         server_runtime.IDENTITY_STORE = HumanIdentityStore(root / "identity.sqlite3")
         server_runtime.MIGRATION_STORE = MigrationStore(root / "migrations.sqlite3")
         server_runtime.RELATIONAL_STORE = RelationalCalibrationStore(
             root / "relational.sqlite3"
+        )
+        server_runtime.PROJECT_REGISTRY = ProjectRegistry(
+            root / "projects.sqlite3"
         )
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
@@ -39,6 +44,7 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         server_runtime.IDENTITY_STORE = cls.original_identity
         server_runtime.MIGRATION_STORE = cls.original_migrations
         server_runtime.RELATIONAL_STORE = cls.original_relational
+        server_runtime.PROJECT_REGISTRY = cls.original_projects
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):

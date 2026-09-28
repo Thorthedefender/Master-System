@@ -166,37 +166,6 @@ class IngestStore:
                     ON projection_outbox(status,next_attempt_at,updated_at);
                     """
                 )
-                now = utc_now()
-                c.execute(
-                    """
-                    INSERT OR IGNORE INTO artifact_workflow(
-                        artifact_id,job_id,stage,work_state,pass_no,recycle_count,
-                        max_recycles,last_delta_hash,no_op_count,blocked_reason,
-                        last_error,completed_at,retired_at,created_at,updated_at
-                    )
-                    SELECT
-                        a.id,
-                        a.job_id,
-                        CASE
-                            WHEN a.status IN ('REJECTED','SUPERSEDED') THEN 'retired'
-                            WHEN a.status='APPROVED' THEN 'ready_for_projection'
-                            WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'blocked'
-                            WHEN a.status='STAGED' AND a.disposition='REVIEW_REQUIRED' THEN 'owner_review'
-                            ELSE 'staged'
-                        END,
-                        CASE
-                            WHEN a.status IN ('REJECTED','SUPERSEDED') THEN 'retired'
-                            WHEN a.status='STAGED' AND a.disposition='QUARANTINE' THEN 'blocked'
-                            WHEN a.status='STAGED' AND a.disposition='REVIEW_REQUIRED' THEN 'review'
-                            ELSE 'active'
-                        END,
-                        1,0,3,NULL,0,'','',NULL,
-                        CASE WHEN a.status IN ('REJECTED','SUPERSEDED') THEN ? ELSE NULL END,
-                        ?,?
-                    FROM artifacts a
-                    """,
-                    (now, now, now),
-                )
                 outbox_columns = {
                     str(row["name"])
                     for row in c.execute(
@@ -210,21 +179,124 @@ class IngestStore:
                         ADD COLUMN generation INTEGER NOT NULL DEFAULT 1
                         """
                     )
-                # Upgrades must not leave preexisting APPROVED/AUTO_STAGE
-                # artifacts permanently active just because they predate the
-                # projection outbox. Existing outbox rows are left untouched.
-                c.execute(
+                # Historical artifact/workflow backfill is intentionally NOT
+                # performed here. IngestStore is constructed during module
+                # import, before the HTTP listener exists. An unbounded
+                # INSERT..SELECT over a real historical corpus can therefore
+                # make Docker mark a healthy process as unavailable. The API
+                # starts a bounded background bootstrap after binding the
+                # listening socket instead.
+
+    def bootstrap_legacy_workflow_batch(
+        self,
+        *,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        """Backfill pre-workflow ingest state in a bounded, restart-safe batch.
+
+        This method is safe to call repeatedly. It only inserts missing rows,
+        never rewrites owner decisions, and returns enough state for a bounded
+        background worker to stop deterministically.
+        """
+        limit = max(1, min(int(limit), 10000))
+        now = utc_now()
+        inserted_workflow = 0
+        inserted_outbox = 0
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT a.id,a.job_id,a.status,a.disposition
+                FROM artifacts a
+                LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
+                WHERE w.artifact_id IS NULL
+                ORDER BY a.created_at,a.id
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            for row in rows:
+                stage, work_state = self._workflow_from_artifact(
+                    str(row["status"] or ""),
+                    str(row["disposition"] or ""),
+                )
+                retired_at = (
+                    now
+                    if str(row["status"] or "").strip().upper()
+                    in {"REJECTED", "SUPERSEDED"}
+                    else None
+                )
+                result = c.execute(
+                    """
+                    INSERT OR IGNORE INTO artifact_workflow(
+                        artifact_id,job_id,stage,work_state,pass_no,recycle_count,
+                        max_recycles,last_delta_hash,no_op_count,blocked_reason,
+                        last_error,completed_at,retired_at,created_at,updated_at
+                    ) VALUES(?,?,?,?,1,0,3,NULL,0,'','',NULL,?,?,?)
+                    """,
+                    (
+                        str(row["id"]),
+                        str(row["job_id"]),
+                        stage,
+                        work_state,
+                        retired_at,
+                        now,
+                        now,
+                    ),
+                )
+                inserted_workflow += max(0, int(result.rowcount or 0))
+
+            outbox_rows = c.execute(
+                """
+                SELECT DISTINCT a.job_id
+                FROM artifacts a
+                JOIN artifact_workflow w ON w.artifact_id=a.id
+                LEFT JOIN projection_outbox p ON p.job_id=a.job_id
+                WHERE p.job_id IS NULL
+                  AND w.work_state='active'
+                  AND (
+                    a.status='APPROVED'
+                    OR (
+                        a.status='STAGED'
+                        AND a.disposition='AUTO_STAGE'
+                    )
+                  )
+                ORDER BY a.job_id
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            for row in outbox_rows:
+                result = c.execute(
                     """
                     INSERT OR IGNORE INTO projection_outbox(
                         job_id,generation,reason,status,attempts,max_attempts,
                         next_attempt_at,last_error,created_at,updated_at,delivered_at
-                    )
-                    SELECT DISTINCT
-                        a.job_id,1,'startup migration: project existing ingest work',
-                        'pending',0,12,?,'',?,?,NULL
+                    ) VALUES(?,1,'background migration: project existing ingest work',
+                             'pending',0,12,?,'',?,?,NULL)
+                    """,
+                    (str(row["job_id"]), now, now, now),
+                )
+                inserted_outbox += max(0, int(result.rowcount or 0))
+
+            remaining_workflow = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM artifacts a
+                    LEFT JOIN artifact_workflow w ON w.artifact_id=a.id
+                    WHERE w.artifact_id IS NULL
+                    """
+                ).fetchone()[0]
+            )
+            remaining_outbox = int(
+                c.execute(
+                    """
+                    SELECT COUNT(DISTINCT a.job_id)
                     FROM artifacts a
                     JOIN artifact_workflow w ON w.artifact_id=a.id
-                    WHERE w.work_state='active'
+                    LEFT JOIN projection_outbox p ON p.job_id=a.job_id
+                    WHERE p.job_id IS NULL
+                      AND w.work_state='active'
                       AND (
                         a.status='APPROVED'
                         OR (
@@ -232,9 +304,17 @@ class IngestStore:
                             AND a.disposition='AUTO_STAGE'
                         )
                       )
-                    """,
-                    (now, now, now),
-                )
+                    """
+                ).fetchone()[0]
+            )
+
+        return {
+            "inserted_workflow": inserted_workflow,
+            "inserted_outbox": inserted_outbox,
+            "remaining_workflow": remaining_workflow,
+            "remaining_outbox": remaining_outbox,
+            "complete": remaining_workflow == 0 and remaining_outbox == 0,
+        }
 
     @staticmethod
     def _row(row: Optional[sqlite3.Row]) -> Optional[dict[str, Any]]:

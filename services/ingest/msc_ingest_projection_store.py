@@ -18,9 +18,11 @@ from services.storage.msc_sqlite import durable_connect
 SCHEMA = "MSC-INGEST-NATIVE-PROJECTION-1.0"
 _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES = {
     "DECODER",
-    "CALIBRATION",
     "PROTOCOL_OR_ARCHITECTURE",
     "PROJECT_CONTROL_LIST",
+}
+_LEARNING_THOR_DEFINITION_OR_OUTPUT_CLASSES = {
+    "CALIBRATION",
     "MODEL_OR_PROJECT_ARTIFACT",
     "SIMULATION_OR_SANDBOX",
     "FORECAST_OR_PREDICTION",
@@ -83,6 +85,23 @@ def _learning_thor_system_candidate(
     artifact_class = str(package.get("artifact_class") or "").strip().upper()
     if artifact_class in _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES:
         return True
+    path = str(artifact.get("relative_path") or "").replace("\\", "/").lower()
+    if artifact_class in _LEARNING_THOR_DEFINITION_OR_OUTPUT_CLASSES:
+        if artifact_class == "FORECAST_OR_PREDICTION":
+            return False
+        return any(
+            token in path
+            for token in (
+                "protocol",
+                "architecture",
+                "schema",
+                "config",
+                "engine",
+                "simulator",
+                "decoder",
+                "registry",
+            )
+        )
     if artifact_class not in _LEARNING_THOR_RUNTIME_DEFINITION_CLASSES:
         return False
     path = str(artifact.get("relative_path") or "").replace("\\", "/").lower()

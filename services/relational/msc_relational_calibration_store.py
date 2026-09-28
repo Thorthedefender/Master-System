@@ -545,6 +545,58 @@ class RelationalCalibrationStore:
                     UNIQUE(relation_id,close_date)
                 );
 
+                CREATE TABLE IF NOT EXISTS relational_migration_eod_closes (
+                    migration_close_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    source_schema TEXT NOT NULL,
+                    legacy_close_id TEXT NOT NULL,
+                    close_date TEXT NOT NULL,
+                    closed_at TEXT,
+                    source_horizon TEXT NOT NULL,
+                    timeline_horizon TEXT NOT NULL,
+                    event_ledger_commit_horizon TEXT NOT NULL,
+                    timeline_index_commit_horizon TEXT NOT NULL,
+                    temporal_learning_commit_horizon TEXT NOT NULL,
+                    runtime_state_commit_status TEXT NOT NULL,
+                    formal_head_promotion_json TEXT NOT NULL,
+                    next_day_boot_checkpoint_json TEXT NOT NULL,
+                    writeback_verification_json TEXT NOT NULL,
+                    final_close_receipt_ref TEXT NOT NULL,
+                    historical_summary_json TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    UNIQUE(relation_id,legacy_close_id),
+                    UNIQUE(relation_id,source_ref,source_revision_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_migration_eod_close
+                    ON relational_migration_eod_closes(
+                        relation_id,close_date DESC,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_migration_day_checkpoints (
+                    checkpoint_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    migration_close_id TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    prior_legacy_close_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(migration_close_id)
+                        REFERENCES relational_migration_eod_closes(
+                            migration_close_id
+                        ),
+                    UNIQUE(relation_id,local_date,migration_close_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_migration_day_checkpoint
+                    ON relational_migration_day_checkpoints(
+                        relation_id,local_date DESC,created_at DESC
+                    );
+
                 CREATE TABLE IF NOT EXISTS measurement_architecture_cutovers (
                     cutover_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,

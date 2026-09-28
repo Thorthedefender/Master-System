@@ -569,6 +569,34 @@ class RelationalRuntimeController:
                 """,
                 (relation_id, local_date),
             ).fetchone()
+            migrated_previous = c.execute(
+                """
+                SELECT migration_close_id,legacy_close_id,close_date,
+                       source_horizon,final_close_receipt_ref
+                FROM relational_migration_eod_closes
+                WHERE relation_id=? AND close_date<?
+                ORDER BY close_date DESC,created_at DESC LIMIT 1
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            migrated_formal = c.execute(
+                """
+                SELECT migration_close_id,legacy_close_id,close_date,
+                       source_horizon,final_close_receipt_ref
+                FROM relational_migration_eod_closes
+                WHERE relation_id=? AND close_date<=?
+                ORDER BY close_date DESC,created_at DESC LIMIT 1
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            migrated_day_checkpoint = c.execute(
+                """
+                SELECT * FROM relational_migration_day_checkpoints
+                WHERE relation_id=? AND local_date=?
+                ORDER BY created_at DESC LIMIT 1
+                """,
+                (relation_id, local_date),
+            ).fetchone()
             event = c.execute(
                 """
                 SELECT ingest_sequence,event_id,event_time,available_to_engine_at
@@ -614,6 +642,44 @@ class RelationalRuntimeController:
                 """,
                 (relation_id,),
             ).fetchone()
+        def _migrated_eod_item(row: Any) -> dict[str, Any] | None:
+            if row is None:
+                return None
+            item = dict(row)
+            return {
+                "close_id": item["migration_close_id"],
+                "legacy_close_id": item["legacy_close_id"],
+                "close_date": item["close_date"],
+                "snapshot_id": None,
+                "source_horizon": item["source_horizon"],
+                "final_close_receipt_ref": item["final_close_receipt_ref"],
+                "source_origin": "migrated_legacy_source",
+                "native_eod_close": False,
+            }
+
+        def _choose_eod(
+            native_row: Any,
+            migrated_row: Any,
+        ) -> dict[str, Any] | None:
+            native_item = dict(native_row) if native_row is not None else None
+            migrated_item = _migrated_eod_item(migrated_row)
+            if native_item is None:
+                return migrated_item
+            if migrated_item is None:
+                return native_item
+            if str(native_item.get("close_date") or "") >= str(
+                migrated_item.get("close_date") or ""
+            ):
+                return native_item
+            return migrated_item
+
+        previous_item = _choose_eod(previous, migrated_previous)
+        formal_item = _choose_eod(formal, migrated_formal)
+        migration_day_checkpoint_item = (
+            dict(migrated_day_checkpoint)
+            if migrated_day_checkpoint is not None
+            else None
+        )
         migration_seed_item = dict(migration_seed) if migration_seed else None
         if migration_seed_item is not None:
             migration_seed_item["seed"] = _decode(
@@ -630,8 +696,9 @@ class RelationalRuntimeController:
             else None
         )
         return {
-            "prior_formal_eod": dict(previous) if previous else None,
-            "formal_eod": dict(formal) if formal else None,
+            "prior_formal_eod": previous_item,
+            "formal_eod": formal_item,
+            "migration_day_checkpoint": migration_day_checkpoint_item,
             "latest_event": dict(event) if event else None,
             "latest_snapshot": dict(snapshot) if snapshot else None,
             "latest_forecast": dict(forecast) if forecast else None,
@@ -966,7 +1033,12 @@ class RelationalRuntimeController:
         for ordinal, stage in enumerate(PRE_ANALYTIC_STAGES, start=1):
             if stage == "RESOLVE_PREVIOUS_FORMAL_EOD":
                 status = "PASS" if heads["prior_formal_eod"] else "NO_OP"
-                detail = {"prior_formal_eod": heads["prior_formal_eod"]}
+                detail = {
+                    "prior_formal_eod": heads["prior_formal_eod"],
+                    "migration_day_checkpoint": heads.get(
+                        "migration_day_checkpoint"
+                    ),
+                }
             elif stage == "PROMOTE_FORMAL_EOD_HEAD":
                 status = "PASS" if heads["formal_eod"] else "NO_OP"
                 detail = {"formal_eod": heads["formal_eod"]}

@@ -192,6 +192,207 @@ class RelationalEODCoordinator:
             item[key[:-5]] = _decode(item.pop(key), {})
         return item
 
+    @staticmethod
+    def _migration_close(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "formal_head_promotion_json",
+            "next_day_boot_checkpoint_json",
+            "writeback_verification_json",
+            "historical_summary_json",
+            "metadata_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), {})
+        return item
+
+    def import_migration_close(
+        self,
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_revision_id: str,
+        source_schema: str,
+        legacy_close_id: str,
+        close_date: str,
+        closed_at: str | None,
+        source_horizon: str,
+        timeline_horizon: str,
+        commit_horizons: dict[str, Any],
+        runtime_state_commit_status: str,
+        formal_head_promotion: dict[str, Any],
+        next_day_boot_checkpoint: dict[str, Any],
+        writeback_verification: dict[str, Any],
+        final_close_receipt_ref: str,
+        historical_summary: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        required = {
+            "source_ref": source_ref,
+            "source_revision_id": source_revision_id,
+            "source_schema": source_schema,
+            "legacy_close_id": legacy_close_id,
+            "close_date": close_date,
+            "source_horizon": source_horizon,
+            "timeline_horizon": timeline_horizon,
+            "final_close_receipt_ref": final_close_receipt_ref,
+        }
+        if any(not str(value or "").strip() for value in required.values()):
+            raise ValueError("migration EOD close identity/horizons are required")
+        if len(str(source_revision_id).strip()) != 64:
+            raise ValueError("migration EOD source revision must be SHA-256")
+        for name, value in (
+            ("commit_horizons", commit_horizons),
+            ("formal_head_promotion", formal_head_promotion),
+            ("next_day_boot_checkpoint", next_day_boot_checkpoint),
+            ("writeback_verification", writeback_verification),
+            ("historical_summary", historical_summary),
+        ):
+            if not isinstance(value, dict):
+                raise ValueError(f"migration EOD {name} must be an object")
+        next_day = str(next_day_boot_checkpoint.get("date") or "").strip()
+        next_status = str(
+            next_day_boot_checkpoint.get("status") or ""
+        ).strip().upper()
+        if not next_day or next_status not in {
+            "PREPARED",
+            "READY",
+            "PASS_VERIFIED",
+        }:
+            raise ValueError("migration EOD next-day checkpoint is not usable")
+
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_migration_eod_closes
+                WHERE relation_id=? AND legacy_close_id=?
+                """,
+                (relation_id, str(legacy_close_id).strip()),
+            ).fetchone()
+            if existing is not None:
+                if (
+                    str(existing["source_ref"]) != str(source_ref)
+                    or str(existing["source_revision_id"])
+                    != str(source_revision_id).strip().lower()
+                ):
+                    raise ValueError(
+                        "migration EOD close conflicts with an already imported "
+                        "source revision"
+                    )
+                item = self._migration_close(existing)
+                checkpoint = c.execute(
+                    """
+                    SELECT * FROM relational_migration_day_checkpoints
+                    WHERE relation_id=? AND migration_close_id=?
+                    ORDER BY created_at DESC LIMIT 1
+                    """,
+                    (relation_id, item["migration_close_id"]),
+                ).fetchone()
+                item["next_day_checkpoint"] = (
+                    dict(checkpoint) if checkpoint is not None else {}
+                )
+                item["deduplicated"] = True
+                return item
+
+            migration_close_id = "rel-migration-eod-" + uuid.uuid4().hex
+            checkpoint_id = (
+                "rel-migration-day-checkpoint-" + uuid.uuid4().hex
+            )
+            created_at = now()
+            c.execute(
+                """
+                INSERT INTO relational_migration_eod_closes(
+                    migration_close_id,relation_id,source_ref,
+                    source_revision_id,source_schema,legacy_close_id,
+                    close_date,closed_at,source_horizon,timeline_horizon,
+                    event_ledger_commit_horizon,timeline_index_commit_horizon,
+                    temporal_learning_commit_horizon,
+                    runtime_state_commit_status,formal_head_promotion_json,
+                    next_day_boot_checkpoint_json,writeback_verification_json,
+                    final_close_receipt_ref,historical_summary_json,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    migration_close_id,
+                    relation_id,
+                    str(source_ref).strip()[:1600],
+                    str(source_revision_id).strip().lower(),
+                    str(source_schema).strip()[:180],
+                    str(legacy_close_id).strip()[:500],
+                    str(close_date).strip()[:40],
+                    str(closed_at or "").strip()[:200] or None,
+                    str(source_horizon).strip()[:200],
+                    str(timeline_horizon).strip()[:200],
+                    str(commit_horizons.get("event_ledger") or "")[:200],
+                    str(commit_horizons.get("timeline_index") or "")[:200],
+                    str(commit_horizons.get("temporal_learning") or "")[:200],
+                    str(runtime_state_commit_status or "")[:200],
+                    _json(formal_head_promotion),
+                    _json(next_day_boot_checkpoint),
+                    _json(writeback_verification),
+                    str(final_close_receipt_ref).strip()[:1000],
+                    _json(historical_summary),
+                    _json(metadata or {}),
+                    created_at,
+                ),
+            )
+            c.execute(
+                """
+                INSERT INTO relational_migration_day_checkpoints(
+                    checkpoint_id,relation_id,migration_close_id,local_date,
+                    prior_legacy_close_id,status,source_ref,created_at
+                ) VALUES(?,?,?,?,?,?,?,?)
+                """,
+                (
+                    checkpoint_id,
+                    relation_id,
+                    migration_close_id,
+                    next_day[:40],
+                    str(legacy_close_id).strip()[:500],
+                    "PREPARED_MIGRATED_REFERENCE",
+                    str(source_ref).strip()[:1600],
+                    created_at,
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "MIGRATION_EOD_CLOSE_IMPORTED",
+                "migration_eod_close",
+                migration_close_id,
+                actor=actor,
+                payload={
+                    "legacy_close_id": legacy_close_id,
+                    "close_date": close_date,
+                    "next_day": next_day,
+                    "writeback_verified": bool(
+                        writeback_verification.get("verified")
+                    ),
+                    "formal_wall_promoted": False,
+                    "native_eod_close_created": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_migration_eod_closes
+                WHERE migration_close_id=?
+                """,
+                (migration_close_id,),
+            ).fetchone()
+            checkpoint = c.execute(
+                """
+                SELECT * FROM relational_migration_day_checkpoints
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint_id,),
+            ).fetchone()
+        item = self._migration_close(row)
+        item["next_day_checkpoint"] = dict(checkpoint)
+        item["deduplicated"] = False
+        return item
+
     def close_day(
         self,
         *,
@@ -458,10 +659,32 @@ class RelationalEODCoordinator:
                 """,
                 (relation_id, max(1, min(100, int(limit)))),
             ).fetchall()
+            migration_records = c.execute(
+                """
+                SELECT * FROM relational_migration_eod_closes
+                WHERE relation_id=? ORDER BY close_date DESC,created_at DESC
+                LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+            migration_checkpoints = c.execute(
+                """
+                SELECT * FROM relational_migration_day_checkpoints
+                WHERE relation_id=? ORDER BY local_date DESC,created_at DESC
+                LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
         return {
             "ok": True,
             "schema": "MSC-RELATIONAL-EOD-1.2",
             "relation_id": relation_id,
             "closes": [self._record(row) for row in records],
             "checkpoints": [dict(row) for row in checkpoints],
+            "migration_closes": [
+                self._migration_close(row) for row in migration_records
+            ],
+            "migration_checkpoints": [
+                dict(row) for row in migration_checkpoints
+            ],
         }

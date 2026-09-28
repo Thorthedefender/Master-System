@@ -217,6 +217,24 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-eod-close",
+        title="Learning Thor EOD Close Historical Adapter",
+        owner="relational_eod+relational_runtime",
+        implementation="services/migrations/msc_learning_thor_eod_close.py",
+        purpose=(
+            "Decode exact LT-GE-EOD-CLOSE-1.2 verified close/checkpoint state "
+            "into historical-safe relational EOD lineage and a next-day boot "
+            "checkpoint without creating a native MSC EOD close, snapshot, "
+            "runtime run, receipt, or live formal wall."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "relational_migration_eod_close",
+            "relational_migration_day_checkpoint",
+        ),
+        control_schemas=("LT-GE-EOD-CLOSE-1.2",),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-project-state",
         title="Learning Thor Legacy Project State Adapter",
         owner="project_registry",

@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.migrations.msc_learning_thor_project import build_learning_thor_project
 
 
 SCHEMA = "MSC-MIGRATION-PLANNER-1.0"
@@ -271,15 +272,28 @@ def validate_learning_thor_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
             ),
         },
         "artifacts": artifacts,
+        "project": build_learning_thor_project(artifacts),
         "phases": phases,
         "policy": bundle.get("policy") if isinstance(bundle.get("policy"), dict) else {},
     }
+    project_summary = normalized["project"]["summary"]
     return {
         "bundle": normalized,
         "summary": {
             "artifacts": len(artifacts),
             "bytes_declared": total_bytes,
             "phases": len(phases),
+            "project_components": int(project_summary.get("components") or 0),
+            "project_required_components": int(
+                project_summary.get("required_components") or 0
+            ),
+            "project_required_source_covered": int(
+                project_summary.get("required_source_covered") or 0
+            ),
+            "project_bootstrap_ready": bool(
+                project_summary.get("project_bootstrap_ready")
+            ),
+            "project_gaps": len(normalized["project"].get("gaps") or []),
             "by_artifact_class": dict(sorted(class_counts.items())),
             "by_domain": dict(sorted(domain_counts.items())),
         },

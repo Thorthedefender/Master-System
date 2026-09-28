@@ -148,11 +148,23 @@ def bootstrap_learning_thor_project(
             "person_id": counterpart_id,
             "display_name": counterpart_person.get("display_name"),
         },
+        "source_label_bindings": {
+            **{
+                label: actor_id
+                for label in SOURCE_LABELS["actor"]
+            },
+            **{
+                label: counterpart_id
+                for label in SOURCE_LABELS["counterpart"]
+            },
+        },
         "components": project.get("components") or [],
         "project_gaps": project.get("gaps") or [],
         "policy": {
             "owner_explicit_identity_binding": True,
             "source_alias_merge_performed": False,
+            "source_label_bindings_project_scoped": True,
+            "human_identity_aliases_created": False,
             "historical_state_imported": False,
             "wall_values_imported": False,
             "runtime_executed": False,

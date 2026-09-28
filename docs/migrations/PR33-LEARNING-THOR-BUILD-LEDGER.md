@@ -104,10 +104,11 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 
 ### Wave 2 — evidence and interaction adapters
 
-- [ ] **06 — timeline / historical reconstruction adapter**
+- [x] **06 — timeline / historical reconstruction adapter**
   - translate Learning Thor timeline/event-ledger records into native temporal historian events/samples
   - preserve source time, channel/context, provenance, and historical/current eligibility
   - tests + commit
+  - **2026-09-28 result:** added `lt-timeline-historian` plus deterministic extraction for real Learning Thor `GE_Event_Ledger.jsonl`, `GE_Timeline_Index.json`, Timeline-located current-day registers, current timeline Markdown, and canonical historical reconstruction Markdown. Approved derived chronology now expands through the existing relational replay review path into provenance-bearing native evidence events and temporal samples with source time precision/timezone, channel, context regime, and stable source identities. Every transaction-06 event is `migrated_legacy_derivation` and `runtime_eligible=false`; temporal samples are likewise excluded from live temporal modeling. The Historian can query the imported context directly, while `runtime_eligible_only=true` excludes it. Numeric wall/calibration state and message bodies are not promoted by this adapter. Temporal-sample writes are idempotent, Timeline runtime telemetry is no longer misclassified as a system definition, and the real Timeline path is accepted for current-day register preservation. Added real-shape extraction, Historian visibility/live-exclusion, provenance, no-wall-promotion, and idempotency tests. Implementation commits: `90c077a`, `b0c18d5`, `caf33bd`, `26cb1f6`. All use `[skip ci]`; executable checkout validation remains deferred while Actions are disabled.
 
 - [ ] **07 — interaction/action-sensor adapter**
   - feed reviewed raw/current interaction evidence through `msc_interaction_decoder.py`

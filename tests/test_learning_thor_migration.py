@@ -1,5 +1,4 @@
 import hashlib
-import io
 import json
 import tempfile
 import threading
@@ -281,6 +280,25 @@ class LearningThorMigrationTests(unittest.TestCase):
                 for item in applied["audit"]
             )
         )
+
+    def test_preview_rejects_oversized_control_manifest(self):
+        bounded = MigrationSourceDiscovery(
+            [self.root],
+            hash_limit_bytes=16 * 1024 * 1024,
+            parse_limit_bytes=512,
+        )
+        state = bounded.discover(max_files=50)
+        item = next(
+            candidate
+            for candidate in state["candidates"]
+            if candidate["relative_path"] == self.source.name
+        )
+        self.assertEqual(item["plan_capability"], "learning_thor_package")
+        with self.assertRaisesRegex(
+            ValueError,
+            "control file exceeds migration parse limit",
+        ):
+            LearningThorSourceTranslator(bounded).translate(item["source_id"])
 
     def test_source_change_after_approval_fails_closed(self):
         plan = self._approved_plan()

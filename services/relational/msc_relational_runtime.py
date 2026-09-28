@@ -608,10 +608,16 @@ class RelationalRuntimeController:
             ).fetchone()
             snapshot = c.execute(
                 """
-                SELECT snapshot_id,as_of_time,snapshot_kind
-                FROM snapshots
-                WHERE relation_id=?
-                ORDER BY as_of_time DESC,created_at DESC LIMIT 1
+                SELECT s.snapshot_id,s.as_of_time,s.snapshot_kind
+                FROM snapshots s
+                LEFT JOIN relational_migration_wall_snapshots mw
+                  ON mw.snapshot_id=s.snapshot_id
+                WHERE s.relation_id=?
+                  AND (
+                    s.snapshot_kind!='migration'
+                    OR COALESCE(mw.usable_as_current_seed,0)=1
+                  )
+                ORDER BY s.as_of_time DESC,s.created_at DESC LIMIT 1
                 """,
                 (relation_id,),
             ).fetchone()

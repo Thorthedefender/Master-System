@@ -40,6 +40,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-timeline-historian",
             "lt-interaction-action-sensor",
             "lt-raw-evidence-bridge",
+            "lt-wall-recalculation",
             "lt-project-state",
             "lt-boot-manifest",
             "lt-current-heads",
@@ -87,6 +88,46 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("lt-raw-evidence-bridge", matched)
         self.assertIn("lt-interaction-action-sensor", matched)
         self.assertNotIn("lt-system-definition", matched)
+
+    def test_exact_wall_candidate_matches_wall_adapter(self):
+        artifact, analysis = self.artifact(
+            "CURRENT_WALL_OR_RECALCULATION"
+        )
+        artifact["relative_path"] = (
+            "Master Wall Current Live Head 2026-09-20.md"
+        )
+        analysis["learning_thor_wall_candidate"] = {
+            "schema": "MSC-LT-WALL-SNAPSHOT-CANDIDATE-1.0",
+            "status": "candidate_ready",
+            "coordinate_count": 49,
+            "state_role": "current_authoritative_seed",
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-wall-recalculation", matched)
+        self.assertIn("lt-relational-replay", matched)
+        self.assertNotIn("lt-system-definition", matched)
+
+    def test_incomplete_wall_stays_generic_review_only(self):
+        artifact, analysis = self.artifact(
+            "CURRENT_WALL_OR_RECALCULATION"
+        )
+        analysis["learning_thor_wall_candidate"] = {
+            "schema": "MSC-LT-WALL-SNAPSHOT-CANDIDATE-1.0",
+            "status": "candidate_incomplete",
+            "coordinate_count": 12,
+            "missing_required": ["measurement_architecture"],
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertNotIn("lt-wall-recalculation", matched)
+        self.assertIn("lt-relational-replay", matched)
 
     def test_timeline_matches_replay_and_historian_adapters(self):
         artifact, analysis = self.artifact("CURRENT_TIMELINE")

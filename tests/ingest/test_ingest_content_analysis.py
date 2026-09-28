@@ -436,6 +436,115 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertFalse(group["image_semantics_inferred"])
             self.assertNotIn("[999,999,999,999,999]", str(group))
 
+    def test_learning_thor_current_live_wall_extracts_exact_snapshot_candidate(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Master Wall Current Live Head 2026-09-20.md"
+            path.write_text(
+                """# Learning Thor — Master Wall Current Live Head — 2026-09-20
+
+**Status:** `OFFICIAL CURRENT LIVE MASTER WALL / LT-MUAC-0.3_R6`
+**Effective source horizon:** 2026-09-20 12:38 CDT
+**Frozen prior formal head:** Master Wall Formal EOD 2026-09-19 (`LT-MUAC-0.2`)
+
+## 1. Current lower wall
+
+```text
+C        98
+F        98±2 / OPEN-STABLE
+I        98
+CP       98
+Aff      95±2
+R        [53,21,18,12,3]
+S        [15,9,8,4,1]
+RC       [4,9,9,1,0]
+```
+
+## 2. Upper-band R6 architecture
+
+```text
+X_obs10_R6 = [Traffic, Availability, Openness, Willingness, BehavioralSelection, FormalSelection]
+DC_R6   [5,5,4,3,4,0]
+REL_R6  [6,5,4,3,3,0]
+GI_R6   [7,6,6,5,4,0]
+CH_R6   [3,3,2,1,1,0]
+```
+
+## 3. Formal / enactment plane
+
+```text
+E_DC  = 0
+E_REL = 0
+E_CH  = 0
+E_R   = 0
+E_S   = 0
+```
+
+## 4. Current process state
+
+Candidate-only prose: Aff = 999 and R = [99,99,99,99,99].
+""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=path.name,
+                media_type="text/markdown",
+            )
+            candidate = result["learning_thor_wall_candidate"]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(
+                candidate["measurement_architecture"],
+                "MSC-MUAC-0.3_R6",
+            )
+            self.assertEqual(
+                candidate["state_role"],
+                "current_authoritative_seed",
+            )
+            self.assertTrue(candidate["usable_as_current_seed"])
+            self.assertEqual(candidate["source_horizon"], "2026-09-20T12:38:00-05:00")
+            self.assertEqual(candidate["coordinate_count"], 49)
+            self.assertFalse(candidate["numeric_mapping_guessed"])
+            values = {
+                (item["node_key"], item["coordinate_key"]): item["value"]
+                for item in candidate["coordinates"]
+            }
+            self.assertEqual(values[("C", "value")], 98)
+            self.assertEqual(values[("R", "traffic")], 53)
+            self.assertEqual(values[("DC", "behavioral_selection")], 4)
+            self.assertEqual(values[("DC", "formal_selection")], 0)
+            self.assertEqual(values[("E", "r")], 0)
+            self.assertNotIn(999, values.values())
+
+    def test_wall_without_exact_measurement_architecture_fails_closed(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Master Wall Recalculation through 2026-09-17.md"
+            path.write_text(
+                """# Learning Thor — Master Wall Full Recalculation through 2026-09-17
+
+**Status:** FORMAL RECALCULATION / NEW UPPER-BAND SENSOR CUTOVER
+**Date:** 2026-09-17
+**Source horizon:** 2026-09-17 18:00 CDT
+
+## 16. Current full progression display
+C 98
+R [51,19,16,10,3]
+DC_obs10 [4,4,4,3,1]
+""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=path.name,
+                media_type="text/markdown",
+            )
+            candidate = result["learning_thor_wall_candidate"]
+            self.assertEqual(candidate["status"], "candidate_incomplete")
+            self.assertIn(
+                "measurement_architecture",
+                candidate["missing_required"],
+            )
+            self.assertFalse(candidate["usable_as_current_seed"])
+
     def test_learning_thor_event_ledger_extracts_historian_only_chronology(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "GE_Event_Ledger.jsonl"

@@ -37,6 +37,10 @@ from services.migrations.msc_learning_thor_execution import (
     LearningThorMigrationExecutionError,
     execute_learning_thor_migration,
 )
+from services.migrations.msc_learning_thor_bootstrap import (
+    bootstrap_learning_thor_project,
+    preview_learning_thor_bootstrap,
+)
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
@@ -1590,6 +1594,43 @@ def learning_thor_migration_reconcile(
         )
     native_candidate_pending = sum(native_candidate_pending_by_domain.values())
 
+    project = (
+        (plan.get("bundle") or {}).get("project")
+        if isinstance(plan.get("bundle"), dict)
+        and isinstance((plan.get("bundle") or {}).get("project"), dict)
+        else {}
+    )
+    project_summary = (
+        project.get("summary")
+        if isinstance(project.get("summary"), dict)
+        else {}
+    )
+    project_gaps = [
+        item for item in (project.get("gaps") or [])
+        if isinstance(item, dict)
+    ]
+    relation_target = next(
+        (
+            item
+            for item in (plan.get("targets") or [])
+            if item.get("target_kind") == "relational_project"
+        ),
+        None,
+    )
+    relation_id = (
+        str(relation_target.get("target_ref") or "").strip()
+        if isinstance(relation_target, dict)
+        else ""
+    )
+    component_binding_count = sum(
+        1
+        for item in (plan.get("targets") or [])
+        if item.get("target_kind") == "project_component_binding"
+    )
+    expected_component_bindings = int(
+        project_summary.get("components") or 0
+    )
+
     blockers = []
     if not artifacts:
         blockers.append("ingest_job_has_no_artifacts")
@@ -1607,6 +1648,14 @@ def learning_thor_migration_reconcile(
         blockers.append("dead_letter_ingest_workflow")
     if system_failed:
         blockers.append("failed_system_candidate_analysis")
+    if project_gaps:
+        blockers.append("project_runtime_source_gaps")
+    if (
+        relation_id
+        and expected_component_bindings
+        and component_binding_count < expected_component_bindings
+    ):
+        blockers.append("project_component_bindings_incomplete")
 
     attention = []
     if workflow_counts.get("active", 0) or workflow_counts.get("processing", 0):
@@ -1623,6 +1672,8 @@ def learning_thor_migration_reconcile(
         attention.append("system_candidate_review")
     if native_candidate_pending:
         attention.append("native_domain_review")
+    if not relation_id:
+        attention.append("project_identity_binding")
 
     expected_artifacts = int(
         ((plan.get("summary") or {}).get("artifacts") or 0)
@@ -1694,6 +1745,27 @@ def learning_thor_migration_reconcile(
             "pending_review": system_review,
             "failed": system_failed,
         },
+        "project_runtime_bindings": {
+            "status": "blocked"
+            if (
+                project_gaps
+                or (
+                    relation_id
+                    and expected_component_bindings
+                    and component_binding_count < expected_component_bindings
+                )
+            )
+            else "review"
+            if not relation_id
+            else "complete",
+            "project_id": project.get("project_id") or "learning-thor",
+            "relation_id": relation_id or None,
+            "components": expected_component_bindings,
+            "component_bindings": component_binding_count,
+            "source_gaps": project_gaps,
+            "owner_explicit_identity_binding_required": not bool(relation_id),
+            "legacy_runtime_cloned": False,
+        },
         "learning_review": {
             "status": "review"
             if (learning_pending or training_waiting or training_pending)
@@ -1746,6 +1818,13 @@ def learning_thor_migration_reconcile(
             "system_failed": system_failed,
             "native_domain_pending": native_candidate_pending,
             "native_domain_pending_by_domain": native_candidate_pending_by_domain,
+            "project_components": expected_component_bindings,
+            "project_component_bindings": component_binding_count,
+            "project_gaps": len(project_gaps),
+            "project_relation_id": relation_id or None,
+            "project_bootstrap_ready": bool(
+                project_summary.get("project_bootstrap_ready")
+            ),
             "workflow": workflow_counts,
         },
         "capture": capture,
@@ -6143,6 +6222,36 @@ class H(cognitive.H):
                         raise ValueError("reconcile is only supported for Learning Thor plans")
                     report = learning_thor_migration_reconcile(plan_id, actor)
                     return self.json(200, {"ok": report.get("ok"), "report": report})
+                elif action == "bootstrap-preview":
+                    current = MIGRATION_STORE.get_plan(plan_id)
+                    preview = preview_learning_thor_bootstrap(
+                        current,
+                        IDENTITY_STORE,
+                    )
+                    return self.json(200, preview)
+                elif action == "bootstrap":
+                    current = MIGRATION_STORE.get_plan(plan_id)
+                    bootstrap = bootstrap_learning_thor_project(
+                        current,
+                        IDENTITY_STORE,
+                        RELATIONAL_STORE,
+                        actor_person_id=body.get("actor_person_id"),
+                        counterpart_person_id=body.get("counterpart_person_id"),
+                        owner_actor=actor,
+                    )
+                    plan = MIGRATION_STORE.record_learning_thor_project_binding(
+                        plan_id,
+                        actor,
+                        bootstrap,
+                    )
+                    return self.json(
+                        200,
+                        {
+                            "ok": True,
+                            "bootstrap": bootstrap,
+                            "plan": plan,
+                        },
+                    )
                 elif action == "cancel":
                     plan = MIGRATION_STORE.cancel(plan_id, actor, note=body.get("note") or "")
                 else:

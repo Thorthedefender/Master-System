@@ -96,6 +96,16 @@
       const canBind=['running','applied'].includes(p.status)&&!bound;
       $('lt-bind-project').disabled=!canBind;
       $('lt-bind-project').textContent=bound?'Project already bound':canBind?'Bind Learning Thor project':'Start migration before binding project';
+      const runtime=(p.targets||[]).filter(x=>x.target_kind==='relational_runtime_run').slice(-1)[0];
+      $('lt-start-runtime').disabled=!bound||!!runtime||gaps.length>0;
+      $('lt-start-runtime').textContent=runtime?'Native runtime bootstrapped':'Start native V2.2 runtime';
+      $('lt-runtime-status').innerHTML=runtime
+        ? '<span class="good">V2.2 runtime bootstrap recorded · '+esc(runtime.target_ref)+' · '+esc((runtime.metadata||{}).status||'unknown')+'</span>'
+        : gaps.length
+          ? '<span class="bad">Runtime bootstrap blocked by '+esc(gaps.length)+' required project source gap(s).</span>'
+          : bound
+            ? 'Project relation is bound. Runtime start will still fail closed if replay review/materialization is incomplete.'
+            : 'Bind the canonical Learning Thor relation before runtime bootstrap.';
     }catch(e){
       $('lt-label-resolutions').textContent='Could not load Human Identity binding preview: '+e.message;
       $('lt-bind-project').disabled=true;
@@ -127,6 +137,24 @@
       await selectPlan(p.plan_id);
       $('status').textContent='Learning Thor project bound to canonical Human Identity people. Historical state and wall values were not auto-imported.';
     }catch(e){$('status').textContent='Project binding failed: '+e.message}
+  }
+
+  async function startLearningThorRuntime(){
+    const p=state.currentPlan;
+    if(!p||p.migration_type!=='learning_thor')return;
+    if(!window.confirm('Start the MSC-native V2.2 Learning Thor runtime now? This requires canonical relation binding plus cleared replay review/materialization. The runtime will use migrated evidence but will not auto-install historical wall/calibration values.'))return;
+    $('lt-runtime-status').textContent='Checking migration readiness and starting native V2.2 runtime…';
+    try{
+      const x=await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/runtime-start',{actor:'owner-admin'});
+      const run=x.runtime?.run||{};
+      await selectPlan(p.plan_id);
+      $('status').textContent=x.deduplicated
+        ? 'Learning Thor native runtime was already bootstrapped · '+(x.run_id||'recorded run')
+        : 'Learning Thor native V2.2 runtime '+(run.status||x.status||'started')+' · '+(run.run_id||x.run_id||'run recorded');
+    }catch(e){
+      $('lt-runtime-status').textContent='Runtime bootstrap blocked: '+e.message;
+      $('status').textContent='Learning Thor runtime bootstrap blocked: '+e.message;
+    }
   }
 
   function renderSources(discovery){
@@ -269,5 +297,5 @@
     catch(e){$('status').textContent='Cancel failed: '+e.message}
   }
 
-  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('preview-translation').onclick=previewTranslation;$('use-preview').onclick=useTranslationPreview;$('create-plan').onclick=createPlan;$('lt-bind-project').onclick=bindLearningThorProject;refresh();
+  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('preview-translation').onclick=previewTranslation;$('use-preview').onclick=useTranslationPreview;$('create-plan').onclick=createPlan;$('lt-bind-project').onclick=bindLearningThorProject;$('lt-start-runtime').onclick=startLearningThorRuntime;refresh();
 })();

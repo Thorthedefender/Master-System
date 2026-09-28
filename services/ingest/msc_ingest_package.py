@@ -203,7 +203,7 @@ def _canonical_messages(
                 continue
             if message_re.match(clean) or clean.startswith("#"):
                 break
-            if clean.startswith("\`") and clean.endswith("\`") and len(clean) >= 2:
+            if clean.startswith("`") and clean.endswith("`") and len(clean) >= 2:
                 content.append(clean[1:-1])
                 continue
             if clean.startswith("[") and clean.endswith("]"):

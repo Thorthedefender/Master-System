@@ -166,8 +166,12 @@ def materialize_learning_thor_replay_candidate(
         ),
         event_origin="migrated_legacy_source",
         runtime_eligible=runtime_eligible,
-        actor_person_id=actor_person_id,
-        target_person_id=counterpart_person_id,
+        actor_person_id=(
+            None if "SCREENSHOT" in artifact_class else actor_person_id
+        ),
+        target_person_id=(
+            None if "SCREENSHOT" in artifact_class else counterpart_person_id
+        ),
         coverage={
             "artifact_class": artifact_class,
             "replay_role": payload.get("replay_role"),
@@ -239,6 +243,8 @@ def materialize_learning_thor_replay_candidate(
         "artifact_id": artifact_id,
         "artifact_class": artifact_class,
         "runtime_eligible": runtime_eligible,
+        "event_count": 1,
+        "runtime_eligible_events": 1 if runtime_eligible else 0,
         "writes": {
             "evidence_event": True,
             "wall_state": False,

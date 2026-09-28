@@ -5072,6 +5072,7 @@ def _learning_register_job(job: dict) -> int:
                     "lt-relational-replay",
                     "lt-timeline-historian",
                     "lt-interaction-action-sensor",
+                    "lt-raw-evidence-bridge",
                 )
             ):
                 replay_candidate = _project_learning_thor_relational_replay_candidate(
@@ -5105,6 +5106,8 @@ def _learning_register_job(job: dict) -> int:
                     or "lt-timeline-historian"
                     in matched_learning_thor_adapters
                     or "lt-interaction-action-sensor"
+                    in matched_learning_thor_adapters
+                    or "lt-raw-evidence-bridge"
                     in matched_learning_thor_adapters
                 )
             ):

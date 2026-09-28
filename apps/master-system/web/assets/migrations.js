@@ -9,11 +9,16 @@
   }
   const post=(url,body)=>req(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
   function selectedPlan(){return state.plans.find(x=>x.plan_id===state.selected)||null}
+  function planSummary(p){
+    const s=p?.summary||{};
+    if(p?.migration_type==='learning_thor')return `${s.artifacts??0} artifacts · ${s.phases??0} phases`;
+    return `${s.people??0} people · ${s.assertions??0} assertions`;
+  }
   function renderMetrics(){
     const s=state.summary||{};$('m-plans').textContent=s.plans??0;$('m-draft').textContent=s.draft??0;$('m-approved').textContent=s.approved??0;$('m-applied').textContent=s.applied??0;$('m-rolled').textContent=(s.rolled_back??0)+(s.failed??0);
   }
   function renderPlans(){
-    $('plans').innerHTML=state.plans.length?state.plans.map(p=>`<button class="plan ${p.plan_id===state.selected?'active':''}" data-plan="${esc(p.plan_id)}"><strong>${esc(p.migration_type)} · ${esc(p.status)}</strong><span>${esc(p.summary?.people??0)} people · ${esc(p.summary?.assertions??0)} assertions</span><small class="mono">${esc(p.bundle_sha256)}</small><small>${esc(p.created_at)}</small></button>`).join(''):'<div class="notice">No migration plans yet.</div>';
+    $('plans').innerHTML=state.plans.length?state.plans.map(p=>`<button class="plan ${p.plan_id===state.selected?'active':''}" data-plan="${esc(p.plan_id)}"><strong>${esc(p.migration_type)} · ${esc(p.status)}</strong><span>${esc(planSummary(p))}</span><small class="mono">${esc(p.bundle_sha256)}</small><small>${esc(p.created_at)}</small></button>`).join(''):'<div class="notice">No migration plans yet.</div>';
     document.querySelectorAll('[data-plan]').forEach(b=>b.onclick=()=>selectPlan(b.dataset.plan));
   }
   async function selectPlan(id){
@@ -22,7 +27,7 @@
       const x=await req('/api/migrations/plans/'+encodeURIComponent(id));const p=x.plan;
       const summary=p.summary||{};
       $('plan-title').textContent=`${p.migration_type} · ${p.status}`;
-      $('plan-summary').innerHTML=`<b>${esc(summary.people??0)} people · ${esc(summary.assertions??0)} assertions</b><br><span class="mono">${esc(p.bundle_sha256)}</span><br>created by ${esc(p.created_by)} · ${esc(p.created_at)}${p.failure?'<br><span class="bad">'+esc(p.failure)+'</span>':''}`;
+      $('plan-summary').innerHTML=`<b>${esc(planSummary(p))}</b><br><span class="mono">${esc(p.bundle_sha256)}</span><br>created by ${esc(p.created_by)} · ${esc(p.created_at)}${p.failure?'<br><span class="bad">'+esc(p.failure)+'</span>':''}`;
       $('approval-hash').value=p.bundle_sha256||'';
       $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small></div>`).join(''):'<div class="notice">No applied targets yet.</div>';
       $('audit').innerHTML=(p.audit||[]).length?(p.audit||[]).map(a=>`<div class="audit"><strong>${esc(a.event_type)}</strong><span>${esc(a.actor)} · ${esc(a.created_at)}</span><small>${esc(JSON.stringify(a.detail||{}))}</small></div>`).join(''):'<div class="notice">No audit entries.</div>';
@@ -33,7 +38,9 @@
     const root=$('plan-actions');const buttons=[];
     if(p.status==='draft')buttons.push('<button class="btn primary" id="approve-plan">Approve locked hash</button>','<button class="btn" id="cancel-plan">Cancel</button>');
     if(p.status==='approved')buttons.push('<button class="btn primary" id="apply-plan">Apply migration</button>','<button class="btn" id="cancel-plan">Cancel</button>');
-    if(['applied','failed'].includes(p.status))buttons.push('<button class="btn" id="rollback-plan">Compensating rollback</button>');
+    if(p.status==='failed'&&p.migration_type==='learning_thor')buttons.push('<button class="btn primary" id="apply-plan">Retry ingest start</button>');
+    if(['applied','failed'].includes(p.status)&&p.migration_type!=='learning_thor')buttons.push('<button class="btn" id="rollback-plan">Compensating rollback</button>');
+    if(p.status==='running'&&p.migration_type==='learning_thor')buttons.push('<span class="good">Learning Thor ingest is running through the native pipeline.</span>');
     root.innerHTML=buttons.join('');
     if($('approve-plan'))$('approve-plan').onclick=approvePlan;
     if($('apply-plan'))$('apply-plan').onclick=applyPlan;
@@ -54,9 +61,11 @@
           : inspection.schema
             ? `schema ${inspection.schema}`
             : `${inspection.status||'metadata only'}`;
-      const capability=s.plan_capability==='normalized_identity_bundle'
-        ? '<b class="good">NORMALIZED IDENTITY BUNDLE</b>'
-        : '<b class="warn">DISCOVERY ONLY</b>';
+      const capability=s.plan_capability==='learning_thor_package'
+        ? '<b class="good">LEARNING THOR PACKAGE</b>'
+        : s.plan_capability==='normalized_identity_bundle'
+          ? '<b class="good">NORMALIZED IDENTITY BUNDLE</b>'
+          : '<b class="warn">DISCOVERY ONLY</b>';
       return `<div class="source-item"><strong>${esc(s.relative_path)}</strong><span>${esc(s.kind)} · ${esc(detail)}</span><small>${s.size_bytes||0} bytes · hash ${esc(s.hash_status)}${s.sha256?' · '+esc(s.sha256.slice(0,16))+'…':''}</small><small>${capability}</small><div class="actions"><button class="btn" data-translate-source="${esc(s.source_id)}">Select for translation</button></div></div>`;
     }).join(''):'<div class="notice">No supported legacy candidates were found in the configured migration-source roots.</div>';
     document.querySelectorAll('[data-translate-source]').forEach(b=>b.onclick=()=>selectTranslationSource(b.dataset.translateSource));
@@ -65,7 +74,9 @@
     const candidate=(state.sources?.candidates||[]).find(x=>x.source_id===sourceId);
     if(!candidate)return;
     $('translation-source').value=sourceId;
-    if(candidate.plan_capability==='normalized_identity_bundle'){
+    if(candidate.plan_capability==='learning_thor_package'){
+      $('translation-mapping').value=JSON.stringify({mode:'learning_thor_package'},null,2);
+    } else if(candidate.plan_capability==='normalized_identity_bundle'){
       $('translation-mapping').value=JSON.stringify({mode:'normalized_identity_bundle'},null,2);
     } else if(candidate.kind==='sqlite_database'){
       $('translation-mapping').value=JSON.stringify({
@@ -87,7 +98,7 @@
       },null,2);
     }
     $('translation-title').textContent='Selected · '+candidate.relative_path;
-    $('translation-summary').textContent='Edit the explicit mapping, then preview. No import occurs during preview.';
+    $('translation-summary').textContent=candidate.plan_capability==='learning_thor_package'?'Trusted Learning Thor package recognized. Preview will verify and build its migration inventory; no import occurs yet.':'Edit the explicit mapping, then preview. No import occurs during preview.';
     $('translation-bundle').value='';
     $('use-preview').disabled=true;
     state.translation=null;
@@ -112,7 +123,10 @@
       state.translation=x;
       const s=x.summary||{};
       $('translation-title').textContent='Preview ready · '+(x.source?.relative_path||sourceId);
-      $('translation-summary').innerHTML=`<b>${s.people||0} people · ${s.assertions||0} assertions</b> · ${s.rows_skipped||0} rows skipped${s.source_truncated?' · <span class="warn">SOURCE TRUNCATED BY ROW LIMIT</span>':''}<br><span class="mono">bundle SHA-256 ${esc(x.bundle_sha256)}</span>`;
+      const learningThor=x.bundle?.schema==='MSC-LEARNING-THOR-MIGRATION-1.0';
+      $('translation-summary').innerHTML=learningThor
+        ? `<b>${s.artifacts||0} artifacts · ${(x.phases||[]).length} migration phases</b> · ${s.bytes_declared||0} declared bytes<br><span class="mono">bundle SHA-256 ${esc(x.bundle_sha256)}</span>`
+        : `<b>${s.people||0} people · ${s.assertions||0} assertions</b> · ${s.rows_skipped||0} rows skipped${s.source_truncated?' · <span class="warn">SOURCE TRUNCATED BY ROW LIMIT</span>':''}<br><span class="mono">bundle SHA-256 ${esc(x.bundle_sha256)}</span>`;
       $('translation-bundle').value=JSON.stringify(x.bundle,null,2);
       $('use-preview').disabled=false;
       $('status').textContent='Translation preview ready. No migration plan or authoritative writes were created.';
@@ -147,7 +161,7 @@
     catch(e){$('status').textContent='Approval failed: '+e.message}
   }
   async function applyPlan(){
-    const p=selectedPlan();if(!p||!window.confirm('Apply this approved migration plan now?'))return;
+    const p=selectedPlan();if(!p||!window.confirm(p.migration_type==='learning_thor'?'Start this approved Learning Thor migration through the native ingest pipeline now?':'Apply this approved migration plan now?'))return;
     try{await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/apply',{actor:'owner-admin'});await refresh()}
     catch(e){$('status').textContent='Apply failed: '+e.message}
   }

@@ -1376,6 +1376,381 @@ def migration_source_inventory(max_files: int = 500) -> dict:
     return migration_source_discovery().discover(max_files=max_files)
 
 
+
+def learning_thor_migration_reconcile(
+    plan_id: str,
+    actor: str = "owner-admin",
+) -> dict:
+    """Reconcile one Learning Thor migration against its own native Ingest job."""
+    plan = MIGRATION_STORE.get_plan(plan_id)
+    if plan.get("migration_type") != "learning_thor":
+        raise ValueError("plan is not a Learning Thor migration")
+    if plan.get("status") not in {"running", "failed", "applied"}:
+        raise ValueError("Learning Thor plan has not started")
+
+    ingest_targets = [
+        item
+        for item in (plan.get("targets") or [])
+        if item.get("target_kind") == "ingest_job"
+    ]
+    if not ingest_targets:
+        raise ValueError("Learning Thor plan has no ingest job target")
+    job_id = str(ingest_targets[-1].get("target_ref") or "").strip()
+    if not job_id:
+        raise ValueError("Learning Thor ingest target has no job id")
+
+    ingest_base = cognitive.integrated.INGEST_UPSTREAM.rstrip("/")
+    job_status, payload = _json_get(
+        ingest_base
+        + "/api/ingest/jobs/"
+        + urllib.parse.quote(job_id, safe=""),
+        timeout=12.0,
+    )
+    job = payload.get("job") if isinstance(payload, dict) else None
+    if job_status != 200 or not isinstance(job, dict):
+        report = {
+            "ok": False,
+            "schema": "MSC-LEARNING-THOR-MIGRATION-RECONCILE-1.0",
+            "plan_id": plan_id,
+            "job_id": job_id,
+            "status": "BLOCKED",
+            "blockers": ["ingest_job_unavailable"],
+            "attention": [],
+            "summary": {
+                "ingest_http_status": job_status,
+                "artifacts_observed": 0,
+            },
+            "phases": {},
+        }
+        updated = MIGRATION_STORE.record_learning_thor_reconciliation(
+            plan_id,
+            actor,
+            report,
+            complete=False,
+        )
+        report["plan"] = updated
+        return report
+
+    # Repair idempotent native capture before measuring progress. This still uses
+    # the Ingest HTTP contract; Master never opens ingest-owned SQLite.
+    capture = capture_ingest_jobs([job_id])
+
+    artifacts = [
+        item for item in (job.get("artifacts") or [])
+        if isinstance(item, dict) and str(item.get("id") or "").strip()
+    ]
+    artifact_ids = [str(item.get("id") or "").strip() for item in artifacts]
+    projectable_ids = []
+    review_ids = []
+    retired_ids = []
+    workflow_counts: dict[str, int] = {}
+    for artifact in artifacts:
+        artifact_id = str(artifact.get("id") or "").strip()
+        status = str(artifact.get("status") or "").strip().upper()
+        disposition = str(artifact.get("disposition") or "").strip().upper()
+        if status == "APPROVED" or (
+            status == "STAGED" and disposition == "AUTO_STAGE"
+        ):
+            projectable_ids.append(artifact_id)
+        if status == "STAGED" and disposition == "REVIEW_REQUIRED":
+            review_ids.append(artifact_id)
+        if status in {"REJECTED", "SUPERSEDED"}:
+            retired_ids.append(artifact_id)
+        workflow = (
+            artifact.get("workflow")
+            if isinstance(artifact.get("workflow"), dict)
+            else {}
+        )
+        work_state = str(workflow.get("work_state") or "").strip().lower()
+        if work_state:
+            workflow_counts[work_state] = workflow_counts.get(work_state, 0) + 1
+
+    coverage = INGEST_PROJECTION_STORE.coverage(projectable_ids)
+    artifact_set = set(artifact_ids)
+
+    mentions = [
+        item
+        for item in IDENTITY_STORE.list_mentions(limit=10000)
+        if str(item.get("source_kind") or "") == "ingest_artifact"
+        and str(item.get("source_ref") or "") in artifact_set
+    ]
+    unresolved_mentions = sum(
+        1 for item in mentions
+        if str(item.get("status") or "").strip().lower() == "unresolved"
+    )
+
+    source_ids: set[str] = set()
+    learning_pending = 0
+    training_waiting = 0
+    training_pending = 0
+    if artifact_ids:
+        with LEARNING_STORE.connect() as c:
+            for offset in range(0, len(artifact_ids), 400):
+                chunk = artifact_ids[offset:offset + 400]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = c.execute(
+                    f"""
+                    SELECT source_id FROM sources
+                    WHERE source_kind='ingest_artifact'
+                      AND source_ref IN ({placeholders})
+                    """,
+                    chunk,
+                ).fetchall()
+                source_ids.update(str(row["source_id"]) for row in rows)
+            if source_ids:
+                refs = sorted(source_ids)
+                for offset in range(0, len(refs), 400):
+                    chunk = refs[offset:offset + 400]
+                    placeholders = ",".join("?" for _ in chunk)
+                    learning_pending += int(
+                        c.execute(
+                            f"""
+                            SELECT COUNT(*) FROM observations
+                            WHERE source_id IN ({placeholders})
+                              AND review_state='pending'
+                            """,
+                            chunk,
+                        ).fetchone()[0]
+                    )
+                    training_waiting += int(
+                        c.execute(
+                            f"""
+                            SELECT COUNT(*) FROM training_candidates t
+                            JOIN observations o
+                              ON o.observation_id=t.observation_id
+                            WHERE o.source_id IN ({placeholders})
+                              AND t.status='waiting_learning_review'
+                            """,
+                            chunk,
+                        ).fetchone()[0]
+                    )
+                    training_pending += int(
+                        c.execute(
+                            f"""
+                            SELECT COUNT(*) FROM training_candidates t
+                            JOIN observations o
+                              ON o.observation_id=t.observation_id
+                            WHERE o.source_id IN ({placeholders})
+                              AND t.status='pending'
+                            """,
+                            chunk,
+                        ).fetchone()[0]
+                    )
+
+    system_review = 0
+    system_failed = 0
+    if artifact_ids:
+        with INGEST_PROJECTION_STORE.connect() as c:
+            for offset in range(0, len(artifact_ids), 400):
+                chunk = artifact_ids[offset:offset + 400]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = c.execute(
+                    f"""
+                    SELECT status,COUNT(*) AS n
+                    FROM ingest_projections
+                    WHERE artifact_id IN ({placeholders})
+                      AND destination='system_registry'
+                    GROUP BY status
+                    """,
+                    chunk,
+                ).fetchall()
+                for row in rows:
+                    status = str(row["status"] or "")
+                    count = int(row["n"] or 0)
+                    if status in {
+                        "candidate_ready_for_owner_review",
+                        "pending_content_analysis",
+                    }:
+                        system_review += count
+                    elif status in {"analysis_failed", "failed", "blocked"}:
+                        system_failed += count
+
+    native_candidate_pending_by_domain = {}
+    for domain, store in _NATIVE_DOMAIN_CANDIDATE_STORES.items():
+        native_candidate_pending_by_domain[domain] = (
+            ingest_candidate_counts_for_artifacts(
+                store.connect,
+                artifact_ids,
+            )["pending"]
+            if artifact_ids
+            else 0
+        )
+    native_candidate_pending = sum(native_candidate_pending_by_domain.values())
+
+    blockers = []
+    if not artifacts:
+        blockers.append("ingest_job_has_no_artifacts")
+    if not capture.get("ok"):
+        blockers.append("native_capture_errors")
+    if int(coverage.get("missing") or 0):
+        blockers.append("projectable_artifacts_missing_native_projection")
+    if int(coverage.get("core_incomplete") or 0):
+        blockers.append("projectable_artifacts_incomplete_native_projection")
+    if coverage.get("core_failures"):
+        blockers.append("failed_core_projection")
+    if workflow_counts.get("blocked", 0):
+        blockers.append("blocked_ingest_workflow")
+    if workflow_counts.get("dead_letter", 0):
+        blockers.append("dead_letter_ingest_workflow")
+    if system_failed:
+        blockers.append("failed_system_candidate_analysis")
+
+    attention = []
+    if workflow_counts.get("active", 0) or workflow_counts.get("processing", 0):
+        attention.append("ingest_processing")
+    if workflow_counts.get("review", 0) or review_ids:
+        attention.append("ingest_owner_review")
+    if learning_pending:
+        attention.append("learning_review")
+    if training_waiting or training_pending:
+        attention.append("training_curation")
+    if unresolved_mentions:
+        attention.append("identity_resolution")
+    if system_review:
+        attention.append("system_candidate_review")
+    if native_candidate_pending:
+        attention.append("native_domain_review")
+
+    expected_artifacts = int(
+        ((plan.get("summary") or {}).get("artifacts") or 0)
+    )
+    if expected_artifacts and len(artifacts) < expected_artifacts:
+        blockers.append("ingest_artifact_inventory_incomplete")
+
+    complete = not blockers and not attention
+    if blockers:
+        migration_status = "BLOCKED"
+    elif attention:
+        migration_status = "OWNER_REVIEW"
+    elif complete:
+        migration_status = "COMPLETE"
+    else:
+        migration_status = "PROCESSING"
+
+    phases = {
+        "source_verify": {
+            "status": "complete",
+            "detail": "approved bundle hash remains the migration source contract",
+        },
+        "trusted_ingest": {
+            "status": "blocked"
+            if "ingest_job_has_no_artifacts" in blockers
+            else "complete"
+            if artifacts
+            else "processing",
+            "artifacts_observed": len(artifacts),
+            "artifacts_expected": expected_artifacts,
+        },
+        "native_projection": {
+            "status": "blocked"
+            if any(
+                item in blockers
+                for item in (
+                    "native_capture_errors",
+                    "projectable_artifacts_missing_native_projection",
+                    "projectable_artifacts_incomplete_native_projection",
+                    "failed_core_projection",
+                )
+            )
+            else "complete"
+            if coverage.get("ok")
+            else "processing",
+            "coverage": {
+                key: coverage.get(key)
+                for key in (
+                    "artifacts_requested",
+                    "evidence_present",
+                    "core_complete",
+                    "retired",
+                    "core_incomplete",
+                    "missing",
+                )
+            },
+        },
+        "identity_resolution": {
+            "status": "review" if unresolved_mentions else "complete",
+            "mentions": len(mentions),
+            "unresolved": unresolved_mentions,
+        },
+        "system_candidate_review": {
+            "status": "blocked"
+            if system_failed
+            else "review"
+            if system_review
+            else "complete",
+            "pending_review": system_review,
+            "failed": system_failed,
+        },
+        "learning_review": {
+            "status": "review"
+            if (learning_pending or training_waiting or training_pending)
+            else "complete",
+            "learning_pending": learning_pending,
+            "training_waiting": training_waiting,
+            "training_pending": training_pending,
+        },
+        "relational_replay": {
+            "status": "waiting"
+            if (
+                unresolved_mentions
+                or learning_pending
+                or training_waiting
+                or training_pending
+            )
+            else "complete",
+            "owner_review_gated": True,
+        },
+        "acceptance_reconcile": {
+            "status": "complete" if complete else migration_status.lower(),
+            "blockers": blockers,
+            "attention": attention,
+        },
+    }
+    report = {
+        "ok": not bool(blockers),
+        "schema": "MSC-LEARNING-THOR-MIGRATION-RECONCILE-1.0",
+        "plan_id": plan_id,
+        "job_id": job_id,
+        "status": migration_status,
+        "blockers": blockers,
+        "attention": attention,
+        "summary": {
+            "artifacts_expected": expected_artifacts,
+            "artifacts_observed": len(artifacts),
+            "projectable": len(projectable_ids),
+            "owner_review": len(review_ids),
+            "retired": len(retired_ids),
+            "native_core_complete": int(coverage.get("core_complete") or 0),
+            "native_core_incomplete": int(coverage.get("core_incomplete") or 0),
+            "native_missing": int(coverage.get("missing") or 0),
+            "identity_mentions": len(mentions),
+            "identity_unresolved": unresolved_mentions,
+            "learning_sources": len(source_ids),
+            "learning_pending": learning_pending,
+            "training_waiting": training_waiting,
+            "training_pending": training_pending,
+            "system_review": system_review,
+            "system_failed": system_failed,
+            "native_domain_pending": native_candidate_pending,
+            "native_domain_pending_by_domain": native_candidate_pending_by_domain,
+            "workflow": workflow_counts,
+        },
+        "capture": capture,
+        "phases": phases,
+        "external_adapter_policy": {
+            "required_for_native_completion": False,
+        },
+    }
+    updated = MIGRATION_STORE.record_learning_thor_reconciliation(
+        plan_id,
+        actor,
+        report,
+        complete=complete,
+    )
+    report["plan"] = updated
+    return report
+
+
 def connector_admin_request(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
     base = os.environ.get("MSC_CONNECTOR_INTERNAL_URL", "").strip().rstrip("/")
     token = os.environ.get("MSC_CONNECTOR_INTERNAL_TOKEN", "")

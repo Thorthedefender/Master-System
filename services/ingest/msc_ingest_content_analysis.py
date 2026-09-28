@@ -357,6 +357,144 @@ def _learning_thor_control_state_candidate(
     }
 
 
+def _markdown_labeled_block(
+    section: str,
+    labels: tuple[str, ...],
+) -> str:
+    label_pattern = "|".join(re.escape(label) for label in labels)
+    match = re.search(
+        rf"(?ims)^\\*\\*(?:{label_pattern}):?\\*\\*\\s*(.*?)"
+        rf"(?=^\\*\\*[^\\n]+\\*\\*|^##\\s+|\\Z)",
+        section,
+    )
+    return match.group(1).strip() if match else ""
+
+
+def _markdown_conditions(block: str) -> list[str]:
+    if not block:
+        return []
+    bullets = [
+        re.sub(r"^[-*]\\s+", "", line).strip()
+        for line in block.splitlines()
+        if re.match(r"^\\s*[-*]\\s+\\S", line)
+    ]
+    if bullets:
+        return [item[:2000] for item in bullets[:50] if item]
+    compact = " ".join(
+        line.strip() for line in block.splitlines() if line.strip()
+    )
+    return [compact[:4000]] if compact else []
+
+
+def _learning_thor_prediction_register_candidate(
+    text: str,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    path = str(relative_path or "").replace("\\", "/").lower()
+    if "learning_thor_prediction_register_" not in path:
+        return None
+    if not text.strip():
+        return None
+
+    cutoff_match = re.search(
+        r"(?im)^\\*\\*Source horizon at registration:\\*\\*\\s*(.+?)\\s*$",
+        text,
+    )
+    evidence_cutoff = (
+        cutoff_match.group(1).strip()
+        if cutoff_match
+        else ""
+    )
+    naturalistic_only = bool(
+        re.search(r"(?i)naturalistic observation only", text)
+    )
+
+    sections = re.split(r"(?m)^##\\s+", text)
+    predictions: list[dict[str, Any]] = []
+    incomplete: list[dict[str, Any]] = []
+    for raw in sections[1:]:
+        heading, _, body = raw.partition("\\n")
+        heading = heading.strip().strip(chr(96)).strip()
+        prediction = _markdown_labeled_block(
+            body,
+            ("Prediction",),
+        )
+        hit_block = _markdown_labeled_block(
+            body,
+            ("Hit", "Hit conditions"),
+        )
+        miss_block = _markdown_labeled_block(
+            body,
+            ("Miss", "Miss conditions"),
+        )
+        hit_conditions = _markdown_conditions(hit_block)
+        miss_conditions = _markdown_conditions(miss_block)
+        code_match = re.search(
+            r"(LT-PRED-[A-Za-z0-9_.-]+|P\\d+)",
+            heading,
+        )
+        code = code_match.group(1) if code_match else ""
+        title = heading
+        if "—" in title:
+            title = title.split("—", 1)[1].strip()
+        elif " - " in title:
+            title = title.split(" - ", 1)[1].strip()
+        complete = bool(
+            code
+            and prediction
+            and evidence_cutoff
+            and naturalistic_only
+            and hit_conditions
+            and miss_conditions
+        )
+        item = {
+            "code": code or None,
+            "title": title[:500] or heading[:500],
+            "prediction_text": prediction[:12000] or None,
+            "evidence_cutoff": evidence_cutoff or None,
+            "hit_conditions": hit_conditions,
+            "miss_conditions": miss_conditions,
+            "naturalistic_only": naturalistic_only,
+            "source_heading": heading[:1000],
+        }
+        if complete:
+            predictions.append(item)
+        elif prediction or hit_conditions or miss_conditions:
+            item["missing_required_fields"] = [
+                name
+                for name, present in (
+                    ("code", bool(code)),
+                    ("prediction_text", bool(prediction)),
+                    ("evidence_cutoff", bool(evidence_cutoff)),
+                    ("naturalistic_only", naturalistic_only),
+                    ("hit_conditions", bool(hit_conditions)),
+                    ("miss_conditions", bool(miss_conditions)),
+                )
+                if not present
+            ]
+            incomplete.append(item)
+
+    if not predictions and not incomplete:
+        return None
+    return {
+        "schema": "MSC-LT-PREDICTION-REGISTER-CANDIDATE-1.0",
+        "status": "candidate_ready",
+        "relative_path": str(relative_path or ""),
+        "evidence_cutoff": evidence_cutoff or None,
+        "naturalistic_only": naturalistic_only,
+        "predictions": predictions,
+        "incomplete_entries": incomplete[:100],
+        "complete_prediction_count": len(predictions),
+        "incomplete_prediction_count": len(incomplete),
+        "authoritative": False,
+        "owner_review_required": True,
+        "model_output_is_observation": False,
+        "prediction_output_moves_formal_state": False,
+        "manufactured_behavior_allowed": False,
+    }
+
+
 def _learning_thor_current_day_action_register_candidate(
     value: Any,
     *,
@@ -815,6 +953,12 @@ def analyze_content(
     person_candidates: list[dict[str, Any]] = []
     control_state_candidate = None
     current_day_action_register_candidate = None
+    prediction_register_candidate = (
+        _learning_thor_prediction_register_candidate(
+            text,
+            relative_path=relative_path,
+        )
+    )
     if parsed_value is not None:
         structured_document, person_candidates = _structured_candidates(
             parsed_value,
@@ -847,6 +991,9 @@ def analyze_content(
         "learning_thor_control_state_candidate": control_state_candidate,
         "learning_thor_current_day_action_register_candidate": (
             current_day_action_register_candidate
+        ),
+        "learning_thor_prediction_register_candidate": (
+            prediction_register_candidate
         ),
     }
     if error:

@@ -634,6 +634,30 @@ class RelationalCalibrationStore:
                         relation_id,as_of_local_date DESC,created_at DESC
                     );
 
+                CREATE TABLE IF NOT EXISTS relational_migration_wall_snapshots (
+                    import_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_status TEXT NOT NULL,
+                    source_horizon TEXT NOT NULL,
+                    source_local_date TEXT NOT NULL,
+                    measurement_architecture TEXT NOT NULL,
+                    state_role TEXT NOT NULL,
+                    usable_as_current_seed INTEGER NOT NULL,
+                    snapshot_id TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,source_ref,source_revision_id),
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(snapshot_id) REFERENCES snapshots(snapshot_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_migration_wall_snapshots
+                    ON relational_migration_wall_snapshots(
+                        relation_id,source_local_date DESC,created_at DESC
+                    );
+
                 CREATE TABLE IF NOT EXISTS formal_state_records (
                     formal_state_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -2134,6 +2158,261 @@ class RelationalCalibrationStore:
         item["metadata"] = _decode(item.pop("metadata_json"), {})
         return item
 
+    def import_migration_wall_snapshot(
+        self,
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_revision_id: str,
+        source_kind: str,
+        source_status: str,
+        source_horizon: str,
+        source_local_date: str,
+        measurement_architecture: str,
+        state_role: str,
+        usable_as_current_seed: bool,
+        coordinates: Iterable[dict[str, Any]],
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        """Atomically import an exact legacy wall into native snapshot state."""
+        self.get_relation(relation_id)
+        source_ref = _clean(source_ref, 1600)
+        source_revision_id = _clean(source_revision_id, 500).lower()
+        source_kind = _clean(source_kind, 120)
+        source_status = _clean(source_status, 1000)
+        source_horizon = _clean(source_horizon, 240)
+        source_local_date = _clean(source_local_date, 40)
+        role = _clean(state_role, 120).lower()
+        if measurement_architecture not in MEASUREMENT_ARCHITECTURES:
+            raise ValueError("unsupported migration wall measurement architecture")
+        if role not in {
+            "historical_frozen",
+            "historical_recalculation",
+            "current_authoritative_seed",
+        }:
+            raise ValueError("unsupported migration wall state_role")
+        if usable_as_current_seed and role != "current_authoritative_seed":
+            raise ValueError(
+                "only current_authoritative_seed may be usable as current seed"
+            )
+        if not all((
+            source_ref,
+            source_revision_id,
+            source_kind,
+            source_status,
+            source_horizon,
+            source_local_date,
+        )):
+            raise ValueError("migration wall identity/status/horizon are required")
+        if len(source_revision_id) != 64:
+            raise ValueError("migration wall source revision must be SHA-256")
+
+        prepared: list[dict[str, Any]] = []
+        for raw in coordinates:
+            if not isinstance(raw, dict):
+                continue
+            node = _clean(raw.get("node_key"), 100)
+            coordinate = _clean(raw.get("coordinate_key") or "value", 100)
+            if not node or not coordinate:
+                raise ValueError("migration wall coordinate identity is required")
+            self._validate_snapshot_coordinate(
+                measurement_architecture=measurement_architecture,
+                node_key=node,
+                coordinate_key=coordinate,
+                raw=raw,
+            )
+            observability = _clean(
+                raw.get("observability") or "observed",
+                40,
+            ).lower()
+            if observability not in OBSERVABILITY:
+                raise ValueError("unsupported migration wall observability")
+            prepared.append({
+                **raw,
+                "node_key": node,
+                "coordinate_key": coordinate,
+                "observability": observability,
+                "confidence": _clamp01(raw.get("confidence", 1.0)),
+            })
+        if not prepared:
+            raise ValueError("migration wall requires exact snapshot coordinates")
+
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT w.*,s.snapshot_kind,s.as_of_time,s.immutable
+                FROM relational_migration_wall_snapshots w
+                JOIN snapshots s ON s.snapshot_id=w.snapshot_id
+                WHERE w.relation_id=? AND w.source_ref=?
+                  AND w.source_revision_id=?
+                """,
+                (relation_id, source_ref, source_revision_id),
+            ).fetchone()
+            if existing is not None:
+                item = dict(existing)
+                item["usable_as_current_seed"] = bool(
+                    item["usable_as_current_seed"]
+                )
+                item["immutable"] = bool(item["immutable"])
+                item["metadata"] = _decode(item.pop("metadata_json"), {})
+                item["deduplicated"] = True
+                item["snapshot"] = self.get_snapshot(item["snapshot_id"])
+                return item
+
+            snapshot_id = "rel-snapshot-" + uuid.uuid4().hex
+            import_id = "rel-migration-wall-" + uuid.uuid4().hex
+            created_at = now()
+            note = (
+                "Learning Thor migration wall; role="
+                + role
+                + "; source="
+                + source_ref
+            )[:4000]
+            c.execute(
+                """
+                INSERT INTO snapshots VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    snapshot_id,
+                    relation_id,
+                    "migration",
+                    source_horizon,
+                    "learning-thor-wall-migration-v1",
+                    ARCHITECTURE,
+                    measurement_architecture,
+                    None,
+                    None,
+                    1,
+                    note,
+                    created_at,
+                ),
+            )
+            for raw in prepared:
+                c.execute(
+                    """
+                    INSERT INTO snapshot_coordinates VALUES(
+                        ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
+                    )
+                    """,
+                    (
+                        snapshot_id,
+                        raw["node_key"],
+                        raw["coordinate_key"],
+                        _json(raw.get("value")),
+                        raw.get("live_value"),
+                        raw.get("floor_value"),
+                        raw.get("upper_value"),
+                        raw.get("delta"),
+                        raw.get("velocity"),
+                        raw.get("acceleration"),
+                        raw["confidence"],
+                        raw.get("tolerance"),
+                        raw["observability"],
+                        _clean(
+                            raw.get("source_type") or "migration_frozen",
+                            100,
+                        ),
+                        _clean(raw.get("status") or role, 100),
+                        _clean(raw.get("gate_state"), 100) or None,
+                        raw.get("vapor_proxy"),
+                        raw.get("vapor_tolerance"),
+                        raw.get("floor_confidence"),
+                        _clean(raw.get("ratchet_status"), 120) or None,
+                        _json(raw.get("metadata") or {}),
+                    ),
+                )
+            c.execute(
+                """
+                INSERT INTO relational_migration_wall_snapshots(
+                    import_id,relation_id,source_ref,source_revision_id,
+                    source_kind,source_status,source_horizon,
+                    source_local_date,measurement_architecture,state_role,
+                    usable_as_current_seed,snapshot_id,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    import_id,
+                    relation_id,
+                    source_ref,
+                    source_revision_id,
+                    source_kind,
+                    source_status,
+                    source_horizon,
+                    source_local_date,
+                    measurement_architecture,
+                    role,
+                    int(bool(usable_as_current_seed)),
+                    snapshot_id,
+                    _json(metadata or {}),
+                    created_at,
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "MIGRATION_WALL_SNAPSHOT_IMPORTED",
+                "migration_wall_snapshot",
+                import_id,
+                actor=actor,
+                payload={
+                    "source_ref": source_ref,
+                    "source_kind": source_kind,
+                    "source_local_date": source_local_date,
+                    "measurement_architecture": measurement_architecture,
+                    "state_role": role,
+                    "usable_as_current_seed": bool(usable_as_current_seed),
+                    "coordinate_count": len(prepared),
+                    "legacy_wall_claimed_native": False,
+                    "snapshot_kind": "migration",
+                    "immutable": True,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT w.*,s.snapshot_kind,s.as_of_time,s.immutable
+                FROM relational_migration_wall_snapshots w
+                JOIN snapshots s ON s.snapshot_id=w.snapshot_id
+                WHERE w.import_id=?
+                """,
+                (import_id,),
+            ).fetchone()
+        item = dict(row)
+        item["usable_as_current_seed"] = bool(item["usable_as_current_seed"])
+        item["immutable"] = bool(item["immutable"])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["deduplicated"] = False
+        item["snapshot"] = self.get_snapshot(snapshot_id)
+        return item
+
+    def latest_migration_wall_snapshot(
+        self,
+        relation_id: str,
+        *,
+        usable_only: bool = False,
+    ) -> dict[str, Any] | None:
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT w.*,s.snapshot_kind,s.as_of_time,s.immutable
+                FROM relational_migration_wall_snapshots w
+                JOIN snapshots s ON s.snapshot_id=w.snapshot_id
+                WHERE w.relation_id=?
+                  AND (?=0 OR w.usable_as_current_seed=1)
+                ORDER BY w.source_local_date DESC,w.created_at DESC
+                LIMIT 1
+                """,
+                (relation_id, int(bool(usable_only))),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["usable_as_current_seed"] = bool(item["usable_as_current_seed"])
+        item["immutable"] = bool(item["immutable"])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["snapshot"] = self.get_snapshot(item["snapshot_id"])
+        return item
+
     def register_measurement_cutover(
         self,
         *,
@@ -2468,6 +2747,13 @@ class RelationalCalibrationStore:
                 f"SELECT * FROM relational_migration_head_seeds {where} ORDER BY as_of_local_date DESC,created_at DESC LIMIT ?",
                 (*params, limit),
             ).fetchall()
+            migration_wall_snapshots = c.execute(
+                f"""
+                SELECT * FROM relational_migration_wall_snapshots
+                {where} ORDER BY source_local_date DESC,created_at DESC LIMIT ?
+                """,
+                (*params, limit),
+            ).fetchall()
             audit = c.execute(
                 f"SELECT * FROM audit_log {where} ORDER BY seq DESC LIMIT ?",
                 (*params, limit),
@@ -2483,6 +2769,9 @@ class RelationalCalibrationStore:
                 "eod_closes": c.execute("SELECT COUNT(*) n FROM eod_closes").fetchone()["n"],
                 "migration_head_seeds": c.execute(
                     "SELECT COUNT(*) n FROM relational_migration_head_seeds"
+                ).fetchone()["n"],
+                "migration_wall_snapshots": c.execute(
+                    "SELECT COUNT(*) n FROM relational_migration_wall_snapshots"
                 ).fetchone()["n"],
                 "pending_ingest_candidates": ingest_candidate_counts(
                     self.connect
@@ -2527,6 +2816,20 @@ class RelationalCalibrationStore:
                     "metadata": _decode(row["metadata_json"], {}),
                 }
                 for row in migration_head_seeds
+            ],
+            "migration_wall_snapshots": [
+                {
+                    **{
+                        key: value
+                        for key, value in dict(row).items()
+                        if key != "metadata_json"
+                    },
+                    "usable_as_current_seed": bool(
+                        row["usable_as_current_seed"]
+                    ),
+                    "metadata": _decode(row["metadata_json"], {}),
+                }
+                for row in migration_wall_snapshots
             ],
             "snapshots": [dict(row) for row in snapshots],
             "forecasts": [self._forecast(row) for row in forecasts],

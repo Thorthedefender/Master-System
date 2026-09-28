@@ -12,6 +12,11 @@ from typing import Any
 SCHEMA = "MSC-LEARNING-THOR-PROJECT-STATE-MATERIALIZATION-1.0"
 CANDIDATE_SCHEMA = "MSC-LEARNING-THOR-PROJECT-STATE-CANDIDATE-1.0"
 
+_ARCHITECTURE_MAP = {
+    "LT-MUAC-0.2": "MSC-MUAC-0.2",
+    "LT-MUAC-0.3_R6": "MSC-MUAC-0.3_R6",
+}
+
 _STATE_KIND_BY_SCHEMA = {
     "LT-GE-BOOT-MANIFEST-1.4": "legacy_boot_manifest",
     "LT-GE-CURRENT-HEADS-1.1": "legacy_current_heads",
@@ -43,6 +48,132 @@ def effective_date_for_state(data: dict[str, Any]) -> str | None:
         if value:
             return value
     return None
+
+
+def materialize_learning_thor_measurement_cutover(
+    candidate: dict[str, Any],
+    *,
+    migration_store: Any,
+    relational_store: Any,
+    actor: str,
+) -> dict[str, Any]:
+    """Promote the explicit R6 architecture cutover, never wall values."""
+    if not isinstance(candidate, dict):
+        raise ValueError("candidate must be an object")
+    payload = (
+        candidate.get("payload")
+        if isinstance(candidate.get("payload"), dict)
+        else {}
+    )
+    if payload.get("schema") != CANDIDATE_SCHEMA:
+        return {
+            "ok": True,
+            "status": "not_applicable",
+            "materialized": False,
+        }
+    if str(candidate.get("status") or "").strip().lower() != "approved":
+        return {
+            "ok": True,
+            "status": "waiting_owner_approval",
+            "materialized": False,
+        }
+    if str(payload.get("source_schema") or "") != "LT-GE-CURRENT-HEADS-1.1":
+        return {
+            "ok": True,
+            "status": "not_applicable",
+            "materialized": False,
+        }
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return {
+            "ok": True,
+            "status": "waiting_complete_control_state",
+            "materialized": False,
+        }
+    cutover = data.get("upper_band_architecture_cutover")
+    if not isinstance(cutover, dict):
+        return {
+            "ok": True,
+            "status": "no_measurement_cutover_present",
+            "materialized": False,
+        }
+    if bool(cutover.get("historical_frozen_heads_mutated")):
+        raise ValueError(
+            "Learning Thor measurement cutover claims historical heads were mutated"
+        )
+
+    to_raw = str(cutover.get("version") or "").strip()
+    mid_head = (
+        data.get("mid_upper_calibration_head")
+        if isinstance(data.get("mid_upper_calibration_head"), dict)
+        else {}
+    )
+    from_raw = str(
+        mid_head.get("supersedes_for_current_runtime") or ""
+    ).strip()
+    from_architecture = _ARCHITECTURE_MAP.get(from_raw)
+    to_architecture = _ARCHITECTURE_MAP.get(to_raw)
+    effective_at = str(cutover.get("effective_horizon") or "").strip()
+    reason = str(cutover.get("reason") or "").strip()
+    if not all(
+        (
+            from_architecture,
+            to_architecture,
+            effective_at,
+            reason,
+        )
+    ):
+        return {
+            "ok": True,
+            "status": "waiting_complete_measurement_cutover",
+            "materialized": False,
+            "from_legacy": from_raw or None,
+            "to_legacy": to_raw or None,
+            "effective_at": effective_at or None,
+        }
+
+    job_id = str(candidate.get("job_id") or "").strip()
+    binding = migration_store.learning_thor_project_binding_for_job(job_id) or {}
+    relation_id = str(binding.get("relation_id") or "").strip()
+    if not relation_id:
+        return {
+            "ok": True,
+            "status": "waiting_project_binding",
+            "materialized": False,
+        }
+
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    item = relational_store.register_measurement_cutover(
+        relation_id=relation_id,
+        from_architecture=from_architecture,
+        to_architecture=to_architecture,
+        effective_at=effective_at,
+        source_horizon=effective_at,
+        reason=reason,
+        source_kind="learning_thor_project_state",
+        source_ref=artifact_id,
+        actor=str(actor or "owner-admin"),
+    )
+    return {
+        "ok": True,
+        "status": "materialized_measurement_cutover",
+        "materialized": True,
+        "relation_id": relation_id,
+        "cutover_id": item.get("cutover_id"),
+        "deduplicated": bool(item.get("deduplicated")),
+        "from_architecture": from_architecture,
+        "to_architecture": to_architecture,
+        "effective_at": effective_at,
+        "historical_snapshots_rewritten": bool(
+            item.get("historical_snapshots_rewritten")
+        ),
+        "writes": {
+            "measurement_architecture_cutover": True,
+            "historical_snapshots": False,
+            "wall_state": False,
+            "calibration_centers": False,
+        },
+    }
 
 
 def materialize_learning_thor_project_state_candidate(

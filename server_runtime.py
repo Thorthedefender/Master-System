@@ -3176,6 +3176,134 @@ _LEARNING_THOR_RELATIONAL_REPLAY_ROLES = {
 }
 
 
+def _project_learning_thor_prediction_candidate(
+    job: dict,
+    artifact: dict,
+    *,
+    canonical_primary_person_id: str | None,
+    content_analysis: dict,
+    projection_fingerprint: str,
+) -> dict | None:
+    if str(job.get("source_project") or "").strip().lower() != "learning thor":
+        return None
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    package = (
+        metadata.get("package")
+        if isinstance(metadata.get("package"), dict)
+        else {}
+    )
+    if not bool(package.get("trusted_package_manifest")):
+        return None
+    parsed = (
+        content_analysis.get("learning_thor_prediction_register_candidate")
+        if isinstance(
+            content_analysis.get(
+                "learning_thor_prediction_register_candidate"
+            ),
+            dict,
+        )
+        else None
+    )
+    if (
+        not parsed
+        or parsed.get("schema")
+        != LEARNING_THOR_PREDICTION_CANDIDATE_SCHEMA
+        or int(parsed.get("complete_prediction_count") or 0) <= 0
+    ):
+        return None
+
+    artifact_id = str(artifact.get("id") or "").strip()
+    if not artifact_id:
+        return None
+    ingest_status = str(artifact.get("status") or "").strip().upper()
+    if ingest_status in {"REJECTED", "SUPERSEDED"}:
+        candidate = RELATIONAL_STORE.retire_ingest_candidate(
+            artifact_id,
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            reviewer="ingest",
+            note="Learning Thor prediction source retired",
+        )
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            "learning_thor_prediction_register",
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            fingerprint=(
+                projection_fingerprint
+                or ("learning-thor-prediction:" + artifact_id)
+            ),
+            detail={
+                "candidate_id": (
+                    candidate.get("candidate_id")
+                    if isinstance(candidate, dict)
+                    else None
+                ),
+                "prediction_register_write_performed": False,
+            },
+        )
+        return candidate
+
+    payload = {
+        "schema": LEARNING_THOR_PREDICTION_CANDIDATE_SCHEMA,
+        "project_id": "learning-thor",
+        "prediction_register": parsed,
+        "artifact_class": package.get("artifact_class"),
+        "event_date_from_path": package.get("event_date_from_path"),
+        "source_tier": package.get("source_tier"),
+        "migration_semantics": {
+            "owner_review_required": True,
+            "naturalistic_only": True,
+            "model_output_is_observation": False,
+            "prediction_output_moves_formal_state": False,
+            "manufactured_behavior_allowed": False,
+            "wall_state_mutated": False,
+            "gate_state_mutated": False,
+        },
+    }
+    candidate = RELATIONAL_STORE.register_ingest_candidate(
+        artifact_id=artifact_id,
+        job_id=str(job.get("id") or artifact.get("job_id") or "") or None,
+        source_name=job.get("source_name"),
+        source_project=job.get("source_project"),
+        relative_path=str(artifact.get("relative_path") or artifact_id),
+        artifact_sha256=str(artifact.get("sha256") or ""),
+        person_id=canonical_primary_person_id,
+        confidence=0.99,
+        payload=payload,
+    )
+    _record_native_candidate_projection(
+        "relational",
+        candidate,
+        current_fingerprint=projection_fingerprint or None,
+    )
+    candidate_status = str(candidate.get("status") or "").strip().lower()
+    INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        "learning_thor_prediction_register",
+        _native_candidate_projection_status(candidate_status),
+        fingerprint=(
+            projection_fingerprint
+            or ("learning-thor-prediction:" + artifact_id)
+        ),
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "candidate_status": candidate_status,
+            "complete_prediction_count": int(
+                parsed.get("complete_prediction_count") or 0
+            ),
+            "incomplete_prediction_count": int(
+                parsed.get("incomplete_prediction_count") or 0
+            ),
+            "owner_review_required": candidate_status == "pending",
+            "prediction_register_write_performed": False,
+        },
+    )
+    return candidate
+
+
 def _project_learning_thor_relational_replay_candidate(
     job: dict,
     artifact: dict,

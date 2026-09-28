@@ -53,6 +53,47 @@ class ProjectRegistryTests(unittest.TestCase):
             },
             actor="owner-admin",
         )
+        linked = self.store.link_artifact(
+            "learning-thor",
+            artifact_id="artifact-timeline",
+            job_id="job-learning-thor",
+            relative_path="Thor-Ellie Timeline 2026-09-15.md",
+            artifact_sha256="c" * 64,
+            artifact_class="CURRENT_TIMELINE",
+            era="CURRENT_HOUSE_C_POST_BREAKUP",
+            source_tier="TIMELINE_DERIVED_FROM_TIER1",
+            domain="timeline",
+            artifact_type="timeline_or_event_data",
+            proposed_route="timeline/learning-thor/current",
+            source_state="active",
+            metadata={
+                "event_date_from_path": "2026-09-15",
+                "raw_bytes_copied": False,
+            },
+            actor="ingest",
+        )
+        self.assertFalse(linked["deduplicated"])
+        again = self.store.link_artifact(
+            "learning-thor",
+            artifact_id="artifact-timeline",
+            job_id="job-learning-thor",
+            relative_path="Thor-Ellie Timeline 2026-09-15.md",
+            artifact_sha256="c" * 64,
+            artifact_class="CURRENT_TIMELINE",
+            era="CURRENT_HOUSE_C_POST_BREAKUP",
+            source_tier="TIMELINE_DERIVED_FROM_TIER1",
+            domain="timeline",
+            artifact_type="timeline_or_event_data",
+            proposed_route="timeline/learning-thor/current",
+            source_state="active",
+            metadata={
+                "event_date_from_path": "2026-09-15",
+                "raw_bytes_copied": False,
+            },
+            actor="ingest",
+        )
+        self.assertTrue(again["deduplicated"])
+
         self.store.bind_component(
             "learning-thor",
             component_id="runtime_control_plane",
@@ -81,6 +122,15 @@ class ProjectRegistryTests(unittest.TestCase):
 
         stored = self.store.get_project("learning-thor")
         self.assertEqual(stored["summary"]["people"], 2)
+        self.assertEqual(stored["summary"]["artifacts"], 1)
+        self.assertEqual(stored["summary"]["active_artifacts"], 1)
+        self.assertEqual(
+            stored["artifacts"][0]["artifact_id"],
+            "artifact-timeline",
+        )
+        self.assertFalse(
+            stored["artifacts"][0]["metadata"]["raw_bytes_copied"]
+        )
         self.assertEqual(stored["summary"]["components"], 1)
         self.assertEqual(stored["summary"]["runtime_runs"], 1)
         people = {
@@ -104,6 +154,7 @@ class ProjectRegistryTests(unittest.TestCase):
         }
         self.assertIn("PROJECT_REGISTERED", event_types)
         self.assertIn("PROJECT_PERSON_BOUND", event_types)
+        self.assertIn("PROJECT_ARTIFACT_LINKED", event_types)
         self.assertIn("PROJECT_COMPONENT_BOUND", event_types)
         self.assertIn("PROJECT_RUNTIME_RUN_RECORDED", event_types)
 

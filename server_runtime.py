@@ -1434,6 +1434,19 @@ def learning_thor_migration_reconcile(
     # Repair idempotent native capture before measuring progress. This still uses
     # the Ingest HTTP contract; Master never opens ingest-owned SQLite.
     capture = capture_ingest_jobs([job_id])
+    refreshed_status, refreshed_payload = _json_get(
+        ingest_base
+        + "/api/ingest/jobs/"
+        + urllib.parse.quote(job_id, safe=""),
+        timeout=12.0,
+    )
+    refreshed_job = (
+        refreshed_payload.get("job")
+        if refreshed_status == 200 and isinstance(refreshed_payload, dict)
+        else None
+    )
+    if isinstance(refreshed_job, dict):
+        job = refreshed_job
 
     artifacts = [
         item for item in (job.get("artifacts") or [])

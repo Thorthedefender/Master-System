@@ -126,12 +126,38 @@ class PortableDeploymentTests(unittest.TestCase):
         self.assertIn("FAILED_TARGET_QUARANTINED", deploy)
         self.assertIn("--retry-failed-target", deploy)
         self.assertIn("deploy-failure-diagnostics.log", deploy)
+        self.assertIn("docker inspect --format '{{json .State}}'", deploy)
         self.assertIn("master_runtime_import", deploy)
         self.assertIn("ingest_runtime_import", deploy)
         self.assertIn("MSC_MASTER_IMPORT_SMOKE_OK", deploy)
         self.assertIn("MSC_INGEST_IMPORT_SMOKE_OK", deploy)
         self.assertIn("FAILED_TARGET_QUARANTINED", checker)
         self.assertIn("--retry-failed-target", checker)
+
+    def test_ingest_binds_listener_before_legacy_bootstrap(self):
+        api = (ROOT / "services" / "ingest" / "msc_ingest_api.py").read_text(
+            encoding="utf-8"
+        )
+        bind = api.index("server = runtime.ThreadingHTTPServer")
+        bootstrap_create = api.index(
+            "legacy_bootstrap = runtime.LegacyWorkflowBootstrapThread()"
+        )
+        bootstrap_start = api.index("legacy_bootstrap.start()")
+        self.assertLess(bind, bootstrap_create)
+        self.assertLess(bootstrap_create, bootstrap_start)
+
+        store = (ROOT / "services" / "ingest" / "msc_ingest_store.py").read_text(
+            encoding="utf-8"
+        )
+        init_start = store.index("def initialize(self)")
+        row_start = store.index("@staticmethod\n    def _row")
+        init_body = store[init_start:row_start]
+        self.assertNotIn(
+            "INSERT OR IGNORE INTO artifact_workflow",
+            init_body,
+            "historical data backfill must not run during constructor startup",
+        )
+        self.assertIn("bootstrap_legacy_workflow_batch", store)
 
     def test_ingest_container_liveness_does_not_depend_on_queue_analytics(self):
         api = (ROOT / "services" / "ingest" / "msc_ingest_api.py").read_text(

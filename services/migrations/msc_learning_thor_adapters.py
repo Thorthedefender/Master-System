@@ -141,6 +141,32 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-raw-evidence-bridge",
+        title="Learning Thor Raw Screenshot Evidence Bridge",
+        owner="ingest+relational_action_sensor",
+        implementation=(
+            "services/ingest/msc_ingest_package.py+"
+            "services/migrations/msc_learning_thor_interaction.py"
+        ),
+        purpose=(
+            "Carry trusted raw/recovered Learning Thor screenshots out of "
+            "provenance-only storage into native evidence. Every reviewed raw "
+            "asset becomes an evidence event; screenshots with explicit package "
+            "canonical decode references additionally feed the interaction "
+            "decoder without OCR or invented image semantics."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "relational_evidence_event",
+            "relational_action_observation",
+        ),
+        artifact_classes=(
+            "RAW_SCREENSHOT",
+            "RAW_SCREENSHOT_CURRENT_RECOVERED",
+            "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+        ),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-interaction-action-sensor",
         title="Learning Thor Interaction / Action-Sensor Adapter",
         owner="relational_action_sensor",
@@ -564,13 +590,24 @@ def matching_artifact_adapters(
             interaction_candidate = analysis.get(
                 "learning_thor_interaction_candidate"
             )
-            if (
+            parsed_interaction = bool(
                 isinstance(interaction_candidate, dict)
                 and interaction_candidate.get("status") == "candidate_ready"
                 and int(
                     interaction_candidate.get("observation_count") or 0
                 ) > 0
-            ):
+            )
+            canonical_screenshot_decode = bool(
+                artifact_class in {
+                    "RAW_SCREENSHOT",
+                    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+                    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+                }
+                and package.get(
+                    "canonical_interaction_decode_available"
+                )
+            )
+            if parsed_interaction or canonical_screenshot_decode:
                 matched.append(spec.adapter_id)
             continue
         if spec.adapter_id == "lt-timeline-historian":

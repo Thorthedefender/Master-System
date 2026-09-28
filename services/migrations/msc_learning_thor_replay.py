@@ -41,6 +41,11 @@ def _runtime_eligible(payload: dict[str, Any]) -> bool:
         return False
     if not bool(payload.get("raw_source")):
         return False
+    if str(payload.get("evidence_credit") or "").strip().lower() in {
+        "zero_additional_credit",
+        "none",
+    }:
+        return False
     # Live relational analytics consume only reviewed direct/raw source evidence.
     # Derived/model/calibration tiers remain visible to historian/review but not
     # live runtime heads.
@@ -170,6 +175,11 @@ def materialize_learning_thor_replay_candidate(
             "raw_source": bool(payload.get("raw_source")),
             "evidence_credit": payload.get("evidence_credit"),
             "runtime_eligible": runtime_eligible,
+            "source_time_precision": (
+                "date"
+                if "SCREENSHOT" in artifact_class
+                else "source_declared"
+            ),
         },
         source_cursor={
             "migration_plan_id": binding.get("plan_id"),
@@ -183,6 +193,16 @@ def materialize_learning_thor_replay_candidate(
             "replay_role": payload.get("replay_role"),
             "canonical_reference_paths": (
                 payload.get("canonical_reference_paths") or []
+            ),
+            "canonical_interaction_decode_available": bool(
+                payload.get(
+                    "canonical_interaction_decode_available"
+                )
+            ),
+            "source_time_precision": (
+                "date"
+                if "SCREENSHOT" in artifact_class
+                else "source_declared"
             ),
             "source_person_labels": payload.get("source_person_labels") or [],
             "project_role_binding": {

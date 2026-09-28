@@ -42,6 +42,177 @@ def _other_bound_person(
     return None
 
 
+
+_SCREENSHOT_CLASSES = {
+    "RAW_SCREENSHOT",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+}
+
+
+def interaction_candidate_from_raw_screenshot(
+    package: dict[str, Any],
+) -> dict[str, Any] | None:
+    if not isinstance(package, dict):
+        return None
+    artifact_class = str(
+        package.get("artifact_class") or ""
+    ).strip().upper()
+    if artifact_class not in _SCREENSHOT_CLASSES:
+        return None
+    sections = (
+        package.get("canonical_interaction_decode")
+        if isinstance(
+            package.get("canonical_interaction_decode"),
+            list,
+        )
+        else []
+    )
+    if not sections:
+        return None
+
+    raw_source = bool(package.get("raw_source"))
+    source_tier_raw = str(package.get("source_tier") or "").upper()
+    evidence_credit = str(
+        package.get("evidence_credit") or ""
+    ).strip().lower()
+    runtime_eligible = bool(
+        artifact_class == "RAW_SCREENSHOT"
+        and raw_source
+        and (
+            "RAW" in source_tier_raw
+            or "TIER1" in source_tier_raw
+            or "TIER_1" in source_tier_raw
+        )
+        and evidence_credit not in {"zero_additional_credit", "none"}
+    )
+    observations: list[dict[str, Any]] = []
+    for section in sections[:2]:
+        if not isinstance(section, dict):
+            continue
+        group_id = str(section.get("group_id") or "").strip()
+        section_sha = str(
+            section.get("section_sha256") or ""
+        ).strip().lower()
+        reference_path = str(
+            section.get("reference_path") or ""
+        ).strip()
+        if not group_id or len(section_sha) != 64 or not reference_path:
+            continue
+        group_ref = "lt-raw-screenshot-group:" + group_id
+        channel = str(section.get("channel") or "").strip() or None
+        linked_names = list(
+            section.get("linked_screenshot_names") or []
+        )[:100]
+        messages = (
+            section.get("messages")
+            if isinstance(section.get("messages"), list)
+            else []
+        )
+        for message in messages[:80]:
+            if not isinstance(message, dict):
+                continue
+            speaker = str(
+                message.get("speaker_label") or ""
+            ).strip()
+            event_time = str(
+                message.get("event_time") or ""
+            ).strip()
+            message_key = str(
+                message.get("message_key") or ""
+            ).strip()
+            if not speaker or not event_time or not message_key:
+                continue
+            target = str(
+                message.get("target_label") or ""
+            ).strip() or None
+            formal_reply = bool(message.get("formal_reply") and target)
+            observations.append(
+                {
+                    "observation_key": message_key[:500],
+                    "event_time": event_time,
+                    "source_time_precision": message.get(
+                        "source_time_precision"
+                    ),
+                    "source_timezone": message.get("source_timezone"),
+                    "channel": channel,
+                    "speaker_label": speaker,
+                    "target_label": target,
+                    "reply_to": (
+                        message.get("reply_descriptor")
+                        if formal_reply
+                        else None
+                    ),
+                    "modality": message.get("modality") or "text",
+                    "text": message.get("text"),
+                    "response_occurred": (
+                        True if formal_reply else None
+                    ),
+                    "response_mode": (
+                        "formal_reply" if formal_reply else None
+                    ),
+                    "directedness": (
+                        1.0 if formal_reply else None
+                    ),
+                    "directedness_basis": (
+                        "canonical_formal_reply_target"
+                        if formal_reply
+                        else "unresolved"
+                    ),
+                    "reciprocity_level": (
+                        1 if formal_reply else None
+                    ),
+                    "reciprocity_basis": (
+                        "canonical_formal_reply_minimum_observed"
+                        if formal_reply
+                        else None
+                    ),
+                    "initiator": None,
+                    "sustain": None,
+                    "reinitiation": None,
+                    "escalation": None,
+                    "source_ref": group_ref,
+                    "source_revision_id": section_sha,
+                    "canonical_reference_path": reference_path,
+                    "canonical_group_id": group_id,
+                    "linked_screenshot_names": linked_names,
+                    "content_origin": (
+                        "package_canonical_reference_text"
+                    ),
+                }
+            )
+    if not observations:
+        return None
+    return {
+        "schema": CANDIDATE_SCHEMA,
+        "status": "candidate_ready",
+        "source_kind": "raw_screenshot_canonical_decode",
+        "observation_count": len(observations),
+        "unresolved_time_count": 0,
+        "observations": observations,
+        "source_policy": {
+            "raw_source": raw_source,
+            "raw_asset_anchor": True,
+            "derived_runtime_copy": False,
+            "runtime_eligible": runtime_eligible,
+            "event_origin": "migrated_legacy_source",
+            "source_tier": "tier1",
+            "artifact_class": artifact_class,
+            "evidence_credit": package.get("evidence_credit"),
+            "content_origin": "package_canonical_reference_text",
+            "ocr_performed": False,
+        },
+        "authoritative": False,
+        "owner_review_required": True,
+        "decoder_required": True,
+        "counterpart_relational_evidence": runtime_eligible,
+        "wall_state_mutated": False,
+        "calibration_state_mutated": False,
+        "gate_state_mutated": False,
+        "missing_fields_invented": False,
+    }
+
+
 def materialize_learning_thor_interaction_candidate(
     candidate: dict[str, Any],
     *,
@@ -193,11 +364,17 @@ def materialize_learning_thor_interaction_candidate(
         decoded = decode_interaction_observation(decoder_input)
         response = decoded["response"]
 
+        event_source_ref = str(
+            source.get("source_ref") or artifact_id
+        ).strip()[:1600]
+        event_revision = str(
+            source.get("source_revision_id") or sha256
+        ).strip().lower()[:500]
         event = relational_store.record_event(
             relation_id=relation_id,
             source_kind="learning_thor_interaction",
-            source_ref=artifact_id,
-            source_revision_id=sha256,
+            source_ref=event_source_ref,
+            source_revision_id=event_revision,
             evidence_unit_id=key,
             event_time=event_time,
             available_to_engine_at=reviewed_at or event_time,
@@ -238,8 +415,13 @@ def materialize_learning_thor_interaction_candidate(
                 "migration_plan_id": binding.get("plan_id"),
                 "job_id": job_id,
                 "artifact_id": artifact_id,
+                "raw_source_artifact_id": artifact_id,
                 "relative_path": relative_path,
                 "observation_key": key,
+                "canonical_reference_path": source.get(
+                    "canonical_reference_path"
+                ),
+                "canonical_group_id": source.get("canonical_group_id"),
                 "packet_index": source.get("packet_index"),
                 "message_index": source.get("message_index"),
             },
@@ -247,6 +429,18 @@ def materialize_learning_thor_interaction_candidate(
                 "source_project": "Learning Thor",
                 "message_text": source.get("text"),
                 "source_status": source.get("status"),
+                "source_time_precision": source.get(
+                    "source_time_precision"
+                ),
+                "source_timezone": source.get("source_timezone"),
+                "content_origin": source.get("content_origin"),
+                "canonical_reference_path": source.get(
+                    "canonical_reference_path"
+                ),
+                "canonical_group_id": source.get("canonical_group_id"),
+                "linked_screenshot_names": source.get(
+                    "linked_screenshot_names"
+                ) or [],
                 "decoder": decoded,
                 "owner_approved_source": True,
                 "live_runtime_exclusion_reason": (
@@ -302,8 +496,16 @@ def materialize_learning_thor_interaction_candidate(
             source_action_key=key,
             metadata={
                 "source_project": "Learning Thor",
-                "source_ref": artifact_id,
-                "source_revision_id": sha256,
+                "source_ref": event_source_ref,
+                "source_revision_id": event_revision,
+                "raw_source_artifact_id": artifact_id,
+                "canonical_reference_path": source.get(
+                    "canonical_reference_path"
+                ),
+                "canonical_group_id": source.get("canonical_group_id"),
+                "linked_screenshot_names": source.get(
+                    "linked_screenshot_names"
+                ) or [],
                 "source_policy": policy,
                 "decoder_schema": decoded.get("schema"),
                 "directedness_basis": decoded.get("directedness_basis"),

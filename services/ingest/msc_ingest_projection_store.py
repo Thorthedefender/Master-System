@@ -19,14 +19,40 @@ SCHEMA = "MSC-INGEST-NATIVE-PROJECTION-1.0"
 _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES = {
     "DECODER",
     "CALIBRATION",
-    "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
-    "PERSONAL_GROWTH_RUNTIME",
     "PROTOCOL_OR_ARCHITECTURE",
     "PROJECT_CONTROL_LIST",
     "MODEL_OR_PROJECT_ARTIFACT",
     "SIMULATION_OR_SANDBOX",
     "FORECAST_OR_PREDICTION",
 }
+_LEARNING_THOR_RUNTIME_DEFINITION_CLASSES = {
+    "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+    "PERSONAL_GROWTH_RUNTIME",
+}
+_LEARNING_THOR_RUNTIME_DEFINITION_MARKERS = (
+    "/config/",
+    "/manifests/",
+    "/schemas/",
+    "contract",
+    "architecture",
+    "handoff",
+    "feature_registry",
+    "execution_plan",
+    "boot_manifest",
+    "subengine_config",
+    "dashboard_schema",
+)
+_LEARNING_THOR_RUNTIME_TELEMETRY_MARKERS = (
+    "/daily/",
+    "/logs/",
+    "/state/",
+    "/eod/",
+    "current_day_event_register",
+    "daily_state",
+    "persistence_journal",
+    "health_and_errors",
+    "final_run_receipt",
+)
 
 _SYSTEM_HINTS = {
     "engine", "generator", "config", "configuration", "build", "runtime",
@@ -42,6 +68,33 @@ _CONFIG_EXTENSIONS = {
 def _stable_hash(value: Any) -> str:
     raw = json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def _learning_thor_system_candidate(
+    job: dict[str, Any],
+    artifact: dict[str, Any],
+    package: dict[str, Any],
+    content_analysis: dict[str, Any],
+) -> bool:
+    if str(job.get("source_project") or "").strip().lower() != "learning thor":
+        return False
+    if not bool(package.get("trusted_package_manifest")):
+        return False
+    artifact_class = str(package.get("artifact_class") or "").strip().upper()
+    if artifact_class in _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES:
+        return True
+    if artifact_class not in _LEARNING_THOR_RUNTIME_DEFINITION_CLASSES:
+        return False
+    path = str(artifact.get("relative_path") or "").replace("\\", "/").lower()
+    if any(token in path for token in _LEARNING_THOR_RUNTIME_TELEMETRY_MARKERS):
+        return False
+    return (
+        any(
+            token in path
+            for token in _LEARNING_THOR_RUNTIME_DEFINITION_MARKERS
+        )
+        or bool(content_analysis.get("system_definition_candidate"))
+    )
 
 
 def _system_candidate(relative_path: str, artifact_type: str, domain: str) -> bool:
@@ -357,12 +410,11 @@ class IngestProjectionStore:
             if isinstance(metadata.get("package"), dict)
             else {}
         )
-        learning_thor_system_candidate = (
-            str(job.get("source_project") or "").strip().lower()
-            == "learning thor"
-            and bool(package.get("trusted_package_manifest"))
-            and str(package.get("artifact_class") or "").strip().upper()
-            in _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES
+        learning_thor_system_candidate = _learning_thor_system_candidate(
+            job,
+            artifact,
+            package,
+            content_analysis,
         )
         system_candidate = (
             bool(content_analysis.get("system_definition_candidate"))

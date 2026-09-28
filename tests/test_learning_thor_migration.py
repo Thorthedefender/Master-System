@@ -15,7 +15,14 @@ from services.migrations.msc_learning_thor_translation import (
     BUNDLE_SCHEMA,
     LearningThorSourceTranslator,
 )
+from services.migrations.msc_learning_thor_project import build_learning_thor_project
+from services.migrations.msc_learning_thor_bootstrap import (
+    bootstrap_learning_thor_project,
+    preview_learning_thor_bootstrap,
+)
 from services.migrations.msc_migration_store import MigrationStore
+from services.identity.msc_identity_store import HumanIdentityStore
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 from services.migrations.msc_source_discovery import MigrationSourceDiscovery
 
 
@@ -189,8 +196,175 @@ class LearningThorMigrationTests(unittest.TestCase):
         self.assertIn("native_projection", phases)
         self.assertIn("identity_resolution", phases)
         self.assertIn("system_candidate_review", phases)
+        self.assertIn("project_runtime_bindings", phases)
         self.assertIn("learning_review", phases)
         self.assertIn("acceptance_reconcile", phases)
+
+    def test_project_blueprint_maps_legacy_runtime_to_msc_native_services(self):
+        artifacts = [
+            {
+                "relative_path": "Growth Engine Runtime/Config/GE_Execution_Plan.json",
+                "artifact_class": "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+                "related_person_refs": ["Thor"],
+            },
+            {
+                "relative_path": "Source Screenshots/2026-09-15/1.jpg",
+                "artifact_class": "RAW_SCREENSHOT",
+                "related_person_refs": ["Thor", "Els"],
+            },
+            {
+                "relative_path": "Live Wall Tracker.md",
+                "artifact_class": "CURRENT_WALL_OR_RECALCULATION",
+                "related_person_refs": ["Thor", "Els"],
+            },
+            {
+                "relative_path": "Telegram Decoder.md",
+                "artifact_class": "DECODER",
+                "related_person_refs": ["Thor", "Els"],
+            },
+            {
+                "relative_path": "Boundary List.md",
+                "artifact_class": "PROTOCOL_OR_ARCHITECTURE",
+                "related_person_refs": ["Thor", "Els"],
+            },
+            {
+                "relative_path": "Thor-Ellie Timeline.md",
+                "artifact_class": "CURRENT_TIMELINE",
+                "related_person_refs": ["Thor", "Els"],
+            },
+            {
+                "relative_path": "Growth Engine Runtime/Calibration/GE_Calibration_State.json",
+                "artifact_class": "CALIBRATION",
+                "related_person_refs": ["Thor", "Els"],
+            },
+            {
+                "relative_path": "Growth Engine Runtime/EOD/GE_EOD_Close.json",
+                "artifact_class": "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+                "related_person_refs": ["Thor", "Els"],
+            },
+        ]
+        project = build_learning_thor_project(artifacts)
+        self.assertEqual(
+            project["migration_strategy"],
+            "bind_existing_msc_native_engines_do_not_clone_legacy_runtime",
+        )
+        self.assertTrue(project["summary"]["project_bootstrap_ready"])
+        self.assertEqual(project["gaps"], [])
+        by_id = {
+            item["component_id"]: item
+            for item in project["components"]
+        }
+        self.assertIn(
+            "services/relational/msc_relational_runtime.py",
+            by_id["runtime_control_plane"]["implementation"],
+        )
+        self.assertIn(
+            "services/relational/msc_interaction_decoder.py",
+            by_id["action_sensor_decoder"]["implementation"],
+        )
+        self.assertTrue(
+            project["identity_policy"][
+                "source_person_labels_are_not_canonical_identity_ids"
+            ]
+        )
+        self.assertTrue(
+            project["identity_policy"]["counterpart_aliases_are_not_assumed"]
+        )
+
+    def test_project_bootstrap_requires_explicit_canonical_people(self):
+        plan = self._approved_plan()
+        running = self.store.mark_learning_thor_started(
+            plan["plan_id"],
+            "owner-admin",
+            {
+                "job": {
+                    "id": "job-bootstrap",
+                    "source_name": self.source.name,
+                    "source_project": "Learning Thor",
+                    "status": "STAGED",
+                }
+            },
+        )
+        identity = HumanIdentityStore(self.root / "identity.sqlite3")
+        thor = identity.create_person(
+            "Thor",
+            "self",
+            person_id="person-thor",
+        )["person"]
+        ellie = identity.create_person(
+            "Ellie",
+            "household_member",
+            person_id="person-ellie",
+        )["person"]
+        relational = RelationalCalibrationStore(
+            self.root / "relational.sqlite3"
+        )
+
+        preview = preview_learning_thor_bootstrap(running, identity)
+        labels = {
+            item["source_label"]: item["status"]
+            for group in preview["source_label_resolutions"].values()
+            for item in group
+        }
+        self.assertEqual(labels["Thor"], "resolved")
+        self.assertEqual(labels["Ellie"], "resolved")
+        self.assertEqual(labels["Els"], "unresolved")
+        self.assertEqual(labels["Elli"], "unresolved")
+        self.assertFalse(
+            preview["policy"]["counterpart_aliases_auto_merged"]
+        )
+
+        with self.assertRaises(ValueError):
+            bootstrap_learning_thor_project(
+                running,
+                identity,
+                relational,
+                actor_person_id=thor["person_id"],
+                counterpart_person_id=thor["person_id"],
+                owner_actor="owner-admin",
+            )
+
+        bootstrap = bootstrap_learning_thor_project(
+            running,
+            identity,
+            relational,
+            actor_person_id=thor["person_id"],
+            counterpart_person_id=ellie["person_id"],
+            owner_actor="owner-admin",
+        )
+        self.assertFalse(bootstrap["policy"]["historical_state_imported"])
+        self.assertFalse(bootstrap["policy"]["wall_values_imported"])
+        self.assertFalse(bootstrap["policy"]["runtime_executed"])
+        bound = self.store.record_learning_thor_project_binding(
+            running["plan_id"],
+            "owner-admin",
+            bootstrap,
+        )
+        relation_target = next(
+            item
+            for item in bound["targets"]
+            if item["target_kind"] == "relational_project"
+        )
+        self.assertEqual(
+            relation_target["target_ref"],
+            bootstrap["relation"]["relation_id"],
+        )
+        self.assertEqual(
+            len(
+                [
+                    item
+                    for item in bound["targets"]
+                    if item["target_kind"] == "project_component_binding"
+                ]
+            ),
+            len(bootstrap["components"]),
+        )
+        self.assertTrue(
+            any(
+                item["event_type"] == "LEARNING_THOR_PROJECT_BOUND"
+                for item in bound["audit"]
+            )
+        )
 
     def test_approved_plan_streams_original_zip_to_native_ingest(self):
         plan = self._approved_plan()

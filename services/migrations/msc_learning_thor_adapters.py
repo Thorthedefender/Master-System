@@ -1,0 +1,231 @@
+"""First-class native adapter registry for Learning Thor migration.
+
+These are not optional external HTTP destination adapters. They are MSC-native
+projection/migration adapters that bind a trusted Learning Thor package into
+existing authoritative MSC services while preserving review boundaries.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, asdict
+from typing import Any
+
+
+SCHEMA = "MSC-LEARNING-THOR-NATIVE-ADAPTERS-1.0"
+
+
+@dataclass(frozen=True)
+class NativeAdapterSpec:
+    adapter_id: str
+    title: str
+    owner: str
+    implementation: str
+    purpose: str
+    owner_review_required: bool
+    authoritative_write_scope: tuple[str, ...]
+    artifact_classes: tuple[str, ...] = ()
+    control_schemas: tuple[str, ...] = ()
+    package_required: bool = True
+
+    def public(self) -> dict[str, Any]:
+        item = asdict(self)
+        item["authoritative_write_scope"] = list(self.authoritative_write_scope)
+        item["artifact_classes"] = list(self.artifact_classes)
+        item["control_schemas"] = list(self.control_schemas)
+        return item
+
+
+ADAPTERS: tuple[NativeAdapterSpec, ...] = (
+    NativeAdapterSpec(
+        adapter_id="lt-system-definition",
+        title="Learning Thor System / Engine Definition Adapter",
+        owner="system_registry",
+        implementation="services/ingest/msc_ingest_projection_store.py",
+        purpose=(
+            "Recognize trusted decoder, calibration, runtime, protocol, control, "
+            "simulation, and forecast artifacts as System Registry review candidates "
+            "even when generic filename heuristics are insufficient."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("system_registry_candidate",),
+        artifact_classes=(
+            "DECODER",
+            "CALIBRATION",
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+            "PERSONAL_GROWTH_RUNTIME",
+            "PROTOCOL_OR_ARCHITECTURE",
+            "PROJECT_CONTROL_LIST",
+            "MODEL_OR_PROJECT_ARTIFACT",
+            "SIMULATION_OR_SANDBOX",
+            "FORECAST_OR_PREDICTION",
+        ),
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-relational-replay",
+        title="Learning Thor Relational Replay Adapter",
+        owner="relational",
+        implementation="services/migrations/msc_learning_thor_replay.py",
+        purpose=(
+            "Cross-project trusted screenshots, timelines, historical "
+            "reconstructions, wall/recalculation artifacts, and calibration "
+            "evidence into owner-reviewed relational replay candidates without "
+            "rerouting the original artifact."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("relational_evidence_event",),
+        artifact_classes=(
+            "RAW_SCREENSHOT",
+            "CURRENT_TIMELINE",
+            "CURRENT_WALL_OR_RECALCULATION",
+            "CANONICAL_HISTORICAL_RECONSTRUCTION",
+            "CALIBRATION",
+        ),
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-project-state",
+        title="Learning Thor Legacy Project State Adapter",
+        owner="project_registry",
+        implementation="services/migrations/msc_learning_thor_project_state.py",
+        purpose=(
+            "Preserve allowlisted V2.2 control-state records as review-gated, "
+            "frozen Project Registry history rather than live runtime state."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("project_historical_state",),
+        control_schemas=(
+            "LT-GE-BOOT-MANIFEST-1.4",
+            "LT-GE-CURRENT-HEADS-1.1",
+            "LT-GE-EOD-CLOSE-1.2",
+            "LT-GE-DAILY-STATE-1.1",
+            "LT-GE-DAILY-STATE-1.2",
+            "LT-GE-RUNTIME-STATE-1.2",
+            "LT-GE-RUNTIME-STATE-1.3",
+            "LT-GE-RUNTIME-STATE-1.4",
+            "LT-GE-WRITEBACK-STATE-1.1",
+            "LT-GE-WRITEBACK-STATE-1.2",
+            "LT-GE-WRITEBACK-STATE-1.3",
+            "LT-GE-WRITEBACK-STATE-1.4",
+        ),
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-measurement-cutover",
+        title="Learning Thor R6 Measurement Cutover Adapter",
+        owner="relational",
+        implementation="services/migrations/msc_learning_thor_project_state.py",
+        purpose=(
+            "Translate the explicit LT-MUAC-0.2 -> LT-MUAC-0.3_R6 cutover from "
+            "reviewed Current Heads into MSC's native measurement architecture "
+            "cutover ledger without rewriting historical snapshots or wall values."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("measurement_architecture_cutover",),
+        control_schemas=("LT-GE-CURRENT-HEADS-1.1",),
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-project-identity",
+        title="Learning Thor Project-Scoped Identity Adapter",
+        owner="human_identity+project_registry",
+        implementation="services/migrations/msc_learning_thor_bootstrap.py",
+        purpose=(
+            "Bind source labels such as Thor / Els / Ellie / Elli to explicitly "
+            "selected canonical people inside Learning Thor only, without creating "
+            "global Human Identity aliases."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("project_person_binding",),
+        package_required=False,
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-project-runtime",
+        title="Learning Thor Native V2.2 Runtime Adapter",
+        owner="relational_runtime+project_registry",
+        implementation="services/relational/msc_relational_runtime.py",
+        purpose=(
+            "Cold-start the existing MSC-native V2.2 control plane after migration "
+            "readiness gates pass and record the run/receipts in Project Registry."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("relational_runtime_run", "project_runtime_lineage"),
+        package_required=False,
+    ),
+)
+
+
+_BY_ID = {item.adapter_id: item for item in ADAPTERS}
+
+
+def adapter_state() -> dict[str, Any]:
+    return {
+        "ok": True,
+        "schema": SCHEMA,
+        "summary": {
+            "adapters": len(ADAPTERS),
+            "owner_review_gated": sum(
+                1 for item in ADAPTERS if item.owner_review_required
+            ),
+        },
+        "adapters": [item.public() for item in ADAPTERS],
+    }
+
+
+def get_adapter(adapter_id: str) -> NativeAdapterSpec:
+    try:
+        return _BY_ID[str(adapter_id or "").strip()]
+    except KeyError as exc:
+        raise KeyError(adapter_id) from exc
+
+
+def _package(artifact: dict[str, Any]) -> dict[str, Any]:
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    return (
+        metadata.get("package")
+        if isinstance(metadata.get("package"), dict)
+        else {}
+    )
+
+
+def matching_artifact_adapters(
+    job: dict[str, Any],
+    artifact: dict[str, Any],
+    content_analysis: dict[str, Any] | None = None,
+) -> list[str]:
+    """Return executable native adapter IDs for one trusted LT artifact."""
+    if str(job.get("source_project") or "").strip().lower() != "learning thor":
+        return []
+    package = _package(artifact)
+    if not bool(package.get("trusted_package_manifest")):
+        return []
+
+    artifact_class = str(package.get("artifact_class") or "").strip().upper()
+    analysis = content_analysis if isinstance(content_analysis, dict) else {}
+    control = (
+        analysis.get("learning_thor_control_state_candidate")
+        if isinstance(
+            analysis.get("learning_thor_control_state_candidate"),
+            dict,
+        )
+        else {}
+    )
+    control_schema = str(control.get("schema") or "").strip()
+
+    matched: list[str] = []
+    for spec in ADAPTERS:
+        if not spec.package_required:
+            continue
+        if spec.artifact_classes and artifact_class in spec.artifact_classes:
+            matched.append(spec.adapter_id)
+            continue
+        if spec.control_schemas and control_schema in spec.control_schemas:
+            matched.append(spec.adapter_id)
+    return matched
+
+
+def project_level_adapters() -> list[str]:
+    return [
+        spec.adapter_id
+        for spec in ADAPTERS
+        if not spec.package_required
+    ]

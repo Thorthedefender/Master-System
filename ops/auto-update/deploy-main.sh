@@ -272,6 +272,14 @@ capture_failure_diagnostics(){
     MSC_ENV_FILE="$ENV_FILE" bash "$ROOT/deploy/unraid/readiness.sh" || true
     echo
     for service in master-system msc-ingest-node msc-secure-connector msc-receipt-sandbox; do
+      echo "== docker state: $service =="
+      cid="$("${compose[@]}" ps -q "$service" 2>/dev/null || true)"
+      if [[ -n "$cid" ]]; then
+        docker inspect --format '{{json .State}}' "$cid" 2>&1 || true
+      else
+        echo "container not created"
+      fi
+      echo
       echo "== logs: $service =="
       "${compose[@]}" logs --no-color --tail 250 "$service" 2>&1 || true
       echo

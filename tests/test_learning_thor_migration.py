@@ -205,6 +205,7 @@ class LearningThorMigrationTests(unittest.TestCase):
         self.assertIn("system_candidate_review", phases)
         self.assertIn("project_runtime_bindings", phases)
         self.assertIn("learning_review", phases)
+        self.assertIn("native_runtime_bootstrap", phases)
         self.assertIn("acceptance_reconcile", phases)
 
     def test_project_blueprint_maps_legacy_runtime_to_msc_native_services(self):

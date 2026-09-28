@@ -55,6 +55,20 @@ PROJECTION_OUTBOX_SECONDS = max(
     1.0,
     float(os.getenv("MSC_INGEST_PROJECTION_OUTBOX_SECONDS", "2")),
 )
+LEGACY_BOOTSTRAP_BATCH_SIZE = max(
+    100,
+    min(
+        10000,
+        int(os.getenv("MSC_INGEST_LEGACY_BOOTSTRAP_BATCH_SIZE", "1000")),
+    ),
+)
+LEGACY_BOOTSTRAP_MAX_BATCHES = max(
+    1,
+    min(
+        5000,
+        int(os.getenv("MSC_INGEST_LEGACY_BOOTSTRAP_MAX_BATCHES", "1000")),
+    ),
+)
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
@@ -1301,6 +1315,55 @@ class ProjectionOutboxThread(threading.Thread):
                         detail={"error": str(exc)},
                     )
             STOP.wait(PROJECTION_OUTBOX_SECONDS)
+
+
+class LegacyWorkflowBootstrapThread(threading.Thread):
+    def __init__(self) -> None:
+        super().__init__(
+            name="msc-ingest-legacy-workflow-bootstrap",
+            daemon=True,
+        )
+
+    def run(self) -> None:
+        for batch_no in range(1, LEGACY_BOOTSTRAP_MAX_BATCHES + 1):
+            if STOP.is_set():
+                return
+            try:
+                result = STORE.bootstrap_legacy_workflow_batch(
+                    limit=LEGACY_BOOTSTRAP_BATCH_SIZE
+                )
+            except Exception as exc:
+                print(
+                    "MSC ingest legacy bootstrap stopped after error: "
+                    + str(exc),
+                    flush=True,
+                )
+                return
+
+            if (
+                batch_no == 1
+                or batch_no % 10 == 0
+                or result.get("complete")
+            ):
+                print(
+                    "MSC ingest legacy bootstrap "
+                    f"batch={batch_no} "
+                    f"workflow+={result.get('inserted_workflow', 0)} "
+                    f"outbox+={result.get('inserted_outbox', 0)} "
+                    f"complete={bool(result.get('complete'))}",
+                    flush=True,
+                )
+
+            if result.get("complete"):
+                return
+            STOP.wait(0.05)
+
+        print(
+            "MSC ingest legacy bootstrap reached bounded batch limit "
+            f"({LEGACY_BOOTSTRAP_MAX_BATCHES}); remaining legacy work "
+            "will continue on a later restart or explicit reconciliation.",
+            flush=True,
+        )
 
 
 class ScannerThread(threading.Thread):

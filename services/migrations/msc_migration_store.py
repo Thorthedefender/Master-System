@@ -535,8 +535,8 @@ class MigrationStore:
             raise ValueError("plan is not a Learning Thor migration")
         if plan["status"] == "running":
             return plan
-        if plan["status"] != "approved":
-            raise ValueError("Learning Thor plan must be approved before execution")
+        if plan["status"] not in {"approved", "failed"}:
+            raise ValueError("Learning Thor plan must be approved before execution or retry")
         if bundle_sha256(plan["bundle"]) != plan["bundle_sha256"]:
             raise ValueError("stored bundle hash changed after approval")
 
@@ -697,6 +697,8 @@ class MigrationStore:
         if not actor:
             raise ValueError("actor is required")
         plan = self.get_plan(plan_id)
+        if plan["migration_type"] != "identity_seed":
+            raise ValueError("compensating identity rollback only supports identity_seed plans")
         if plan["status"] == "rolled_back":
             return plan
         if plan["status"] not in {"applied", "failed"}:
@@ -753,14 +755,18 @@ class MigrationStore:
                 "plans": sum(counts.values()),
                 "draft": counts.get("draft", 0),
                 "approved": counts.get("approved", 0),
+                "running": counts.get("running", 0),
                 "applied": counts.get("applied", 0),
                 "rolled_back": counts.get("rolled_back", 0),
                 "failed": counts.get("failed", 0),
             },
             "plans": plans,
             "supported": {
-                "migration_types": ["identity_seed"],
-                "bundle_schemas": [IDENTITY_BUNDLE_SCHEMA],
+                "migration_types": ["identity_seed", "learning_thor"],
+                "bundle_schemas": [
+                    IDENTITY_BUNDLE_SCHEMA,
+                    LEARNING_THOR_BUNDLE_SCHEMA,
+                ],
             },
             "policy": {
                 "automatic_apply": False,

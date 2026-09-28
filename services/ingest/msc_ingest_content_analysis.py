@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import configparser
+import datetime
 import json
 import os
 import re
@@ -511,7 +512,13 @@ def _learning_thor_current_day_action_register_candidate(
         return None
     normalized_path = str(relative_path or "").replace("\\", "/").lower()
     if (
-        "growth engine runtime/daily/" not in normalized_path
+        not any(
+            root in normalized_path
+            for root in (
+                "growth engine runtime/daily/",
+                "growth engine runtime/timeline/",
+            )
+        )
         or "ge_current_day_event_register_" not in normalized_path
     ):
         return None
@@ -636,6 +643,475 @@ def _learning_thor_current_day_action_register_candidate(
         "growth_runtime_source": True,
         "counterpart_relational_evidence": False,
         "pending_or_unseen_becomes_evidence": False,
+        "missing_fields_invented": False,
+    }
+
+
+def _lt_timeline_datetime(value: Any) -> datetime.datetime | None:
+    text = str(value or "").strip()
+    if not text:
+        return None
+    text = text.replace("Z", "+00:00")
+    text = text.replace("_APPROX_CAPTURE", "")
+    try:
+        return datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def _lt_timeline_duration_seconds(start: Any, end: Any) -> float | None:
+    first = _lt_timeline_datetime(start)
+    second = _lt_timeline_datetime(end)
+    if first is None or second is None:
+        return None
+    if first.tzinfo is None and second.tzinfo is not None:
+        second = second.replace(tzinfo=None)
+    if first.tzinfo is not None and second.tzinfo is None:
+        first = first.replace(tzinfo=None)
+    delta = (second - first).total_seconds()
+    return float(delta) if delta >= 0 else None
+
+
+def _lt_timeline_source_kind(relative_path: str) -> str | None:
+    path = str(relative_path or "").replace("\\", "/").lower()
+    name = Path(path).name
+    if name == "ge_event_ledger.jsonl":
+        return "event_ledger"
+    if name == "ge_timeline_index.json":
+        return "timeline_index"
+    if "ge_current_day_event_register_" in name:
+        return "current_day_register"
+    if "historical reconstruction/" in path:
+        return "historical_reconstruction"
+    if "timeline" in name and Path(name).suffix in {".md", ".markdown", ".txt"}:
+        return "timeline_document"
+    return None
+
+
+def _lt_timeline_event_time(
+    row: dict[str, Any],
+    *,
+    default_date: str | None,
+) -> tuple[str | None, str]:
+    for key in (
+        "processed_through",
+        "closed_at",
+        "resolved_at",
+        "sent_at",
+        "observed_at",
+        "start",
+        "source_horizon",
+    ):
+        value = str(row.get(key) or "").strip()
+        if not value:
+            continue
+        if "/" in value and value[:4].isdigit():
+            value = value.split("/", 1)[0].strip()
+        if _lt_timeline_datetime(value) is not None:
+            return value, "timestamp"
+    window = str(row.get("window") or "").strip()
+    if window:
+        first = window.split("/", 1)[0].strip()
+        if _lt_timeline_datetime(first) is not None:
+            return first, "timestamp"
+        clock = re.search(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)", first)
+        if clock and default_date:
+            return (
+                f"{default_date}T{int(clock.group(1)):02d}:{clock.group(2)}:00",
+                "minute",
+            )
+    date_value = str(row.get("date") or default_date or "").strip()
+    if re.fullmatch(r"20\d\d-\d\d-\d\d", date_value):
+        return date_value + "T00:00:00", "date"
+    return None, "unknown"
+
+
+def _lt_timeline_summary(row: dict[str, Any], record_type: str) -> str:
+    label = ""
+    for key in (
+        "classification",
+        "result",
+        "resolution",
+        "wall_result",
+        "trigger",
+        "status",
+    ):
+        value = str(row.get(key) or "").strip()
+        if value:
+            label = value[:1800]
+            break
+    return (
+        (record_type.replace("_", " ").title() + ": " + label)
+        if label
+        else record_type.replace("_", " ").title()
+    )[:2000]
+
+
+def _lt_timeline_channel(value: Any) -> str | None:
+    text = str(value or "").strip()
+    return text[:300] if text else None
+
+
+def _lt_timeline_markdown_candidate(
+    text: str,
+    *,
+    relative_path: str,
+    source_kind: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    date_match = re.search(r"20\d\d-\d\d-\d\d", str(relative_path or ""))
+    if date_match is None:
+        date_match = re.search(r"20\d\d-\d\d-\d\d", text[:4000])
+    default_date = date_match.group(0) if date_match else None
+    events: list[dict[str, Any]] = []
+    samples: list[dict[str, Any]] = []
+    for raw in text.splitlines():
+        match = re.match(r"^#{2,4}\s+(.+?)\s*$", raw)
+        if not match:
+            continue
+        heading = match.group(1).strip()
+        heading_date_match = re.search(r"20\d\d-\d\d-\d\d", heading)
+        event_date = (
+            heading_date_match.group(0)
+            if heading_date_match
+            else default_date
+        )
+        clock = re.search(
+            r"(?<!\d)(\d{1,2}):(\d{2})(?:\s*[–—-]\s*(\d{1,2}):(\d{2}))?",
+            heading,
+        )
+        if clock and event_date:
+            event_time = (
+                f"{event_date}T{int(clock.group(1)):02d}:"
+                f"{clock.group(2)}:00"
+            )
+            precision = "minute"
+        elif heading_date_match:
+            event_time = event_date + "T00:00:00"
+            precision = "date"
+        elif event_date and any(
+            token in heading.lower()
+            for token in ("formal eod", "formal close", "eod close")
+        ):
+            event_time = event_date + "T23:59:59"
+            precision = "day_close"
+        else:
+            continue
+        lowered = heading.lower()
+        channel = (
+            "direct_dm"
+            if "direct dm" in lowered or " dm " in (" " + lowered + " ")
+            else "group"
+            if any(token in lowered for token in ("squad", "group"))
+            else None
+        )
+        event_key = f"section-{len(events) + 1}"
+        events.append(
+            {
+                "event_key": event_key,
+                "legacy_record_type": "TIMELINE_SECTION",
+                "event_time": event_time,
+                "source_time_precision": precision,
+                "channel": channel,
+                "context_regime": (
+                    "historical_reconstruction"
+                    if source_kind == "historical_reconstruction"
+                    else "derived_timeline"
+                ),
+                "summary": heading[:2000],
+                "runtime_eligible": False,
+                "historian_eligible": True,
+            }
+        )
+        if (
+            clock
+            and clock.group(3)
+            and clock.group(4)
+            and event_date
+        ):
+            start = datetime.datetime.fromisoformat(event_time)
+            end = datetime.datetime.fromisoformat(
+                f"{event_date}T{int(clock.group(3)):02d}:"
+                f"{clock.group(4)}:00"
+            )
+            seconds = (end - start).total_seconds()
+            if seconds >= 0:
+                samples.append(
+                    {
+                        "event_key": event_key,
+                        "channel": channel,
+                        "context_regime": events[-1]["context_regime"],
+                        "sample_kind": "legacy_episode_window",
+                        "sample_seconds": float(seconds),
+                        "eligible": False,
+                        "exclusion_reason": (
+                            "derived_learning_thor_timeline_record"
+                        ),
+                        "observed_at": event_time,
+                    }
+                )
+        if len(events) >= 200:
+            break
+    return events, samples
+
+
+def _learning_thor_timeline_candidate(
+    value: Any,
+    *,
+    text: str,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Extract bounded LT chronology for Historian-only owner review.
+
+    Growth-runtime ledgers/timelines and historical reconstructions are derived
+    chronology. They can populate the Historian after review, but they never
+    become live relational evidence or mutate wall/calibration state.
+    """
+    source_kind = _lt_timeline_source_kind(relative_path)
+    if source_kind is None:
+        return None
+
+    events: list[dict[str, Any]] = []
+    samples: list[dict[str, Any]] = []
+    source_schema = None
+    incomplete = 0
+
+    if source_kind in {
+        "event_ledger",
+        "current_day_register",
+    } and isinstance(value, list):
+        metadata_row = next(
+            (
+                row
+                for row in value
+                if isinstance(row, dict)
+                and str(row.get("record_type") or "").strip().upper()
+                == "REGISTER_METADATA"
+            ),
+            None,
+        )
+        default_date = (
+            str((metadata_row or {}).get("date") or "").strip()
+            or None
+        )
+        source_schema = (
+            str((metadata_row or {}).get("schema") or "").strip()
+            or None
+        )
+        for index, row in enumerate(value[:200], start=1):
+            if not isinstance(row, dict):
+                continue
+            record_type = str(
+                row.get("record_type")
+                or row.get("event_type")
+                or "TIMELINE_RECORD"
+            ).strip().upper()
+            if record_type == "REGISTER_METADATA":
+                continue
+            event_time, precision = _lt_timeline_event_time(
+                row,
+                default_date=(
+                    str(row.get("date") or "").strip()
+                    or default_date
+                ),
+            )
+            if not event_time:
+                incomplete += 1
+                continue
+            event_key = str(
+                row.get("record_id")
+                or row.get("event_id")
+                or row.get("packet_id")
+                or f"row-{index}"
+            ).strip()[:500]
+            context_regime = (
+                "historical_addendum"
+                if "HISTORICAL" in record_type
+                else record_type.lower()
+            )
+            channel = _lt_timeline_channel(row.get("channel"))
+            events.append(
+                {
+                    "event_key": event_key,
+                    "legacy_record_type": record_type,
+                    "event_time": event_time,
+                    "source_time_precision": precision,
+                    "channel": channel,
+                    "context_regime": context_regime[:200],
+                    "summary": _lt_timeline_summary(row, record_type),
+                    "runtime_eligible": False,
+                    "historian_eligible": True,
+                    "source_status": str(row.get("status") or "")[:300] or None,
+                }
+            )
+            if row.get("sent_at") and row.get("resolved_at"):
+                seconds = _lt_timeline_duration_seconds(
+                    row.get("sent_at"),
+                    row.get("resolved_at"),
+                )
+                if seconds is not None:
+                    samples.append(
+                        {
+                            "event_key": event_key,
+                            "channel": channel,
+                            "context_regime": context_regime[:200],
+                            "sample_kind": "legacy_resolution_latency",
+                            "sample_seconds": seconds,
+                            "eligible": False,
+                            "exclusion_reason": (
+                                "derived_learning_thor_timeline_record"
+                            ),
+                            "observed_at": str(row.get("resolved_at")),
+                        }
+                    )
+            start = row.get("start")
+            end = row.get("end")
+            if start and end:
+                seconds = _lt_timeline_duration_seconds(start, end)
+                if seconds is not None:
+                    samples.append(
+                        {
+                            "event_key": event_key,
+                            "channel": channel,
+                            "context_regime": context_regime[:200],
+                            "sample_kind": "legacy_episode_window",
+                            "sample_seconds": seconds,
+                            "eligible": False,
+                            "exclusion_reason": (
+                                "derived_learning_thor_timeline_record"
+                            ),
+                            "observed_at": event_time,
+                        }
+                    )
+    elif source_kind == "timeline_index" and isinstance(value, dict):
+        source_schema = str(value.get("schema") or "").strip() or None
+        cursors = (
+            value.get("cursors")
+            if isinstance(value.get("cursors"), dict)
+            else {}
+        )
+        horizon = (
+            str(
+                cursors.get(
+                    "current_day_exact_relational_messages_processed_through"
+                )
+                or cursors.get("formal_eod_source_horizon")
+                or ""
+            ).strip()
+            or None
+        )
+        default_date = str(value.get("as_of_date") or "").strip() or None
+        event_time, precision = _lt_timeline_event_time(
+            {
+                "processed_through": horizon,
+                "date": default_date,
+            },
+            default_date=default_date,
+        )
+        if event_time:
+            events.append(
+                {
+                    "event_key": "timeline-index",
+                    "legacy_record_type": "TIMELINE_INDEX",
+                    "event_time": event_time,
+                    "source_time_precision": precision,
+                    "channel": None,
+                    "context_regime": "timeline_index",
+                    "summary": (
+                        "Timeline index checkpoint: "
+                        + str(value.get("index_status") or "UNKNOWN")
+                    )[:2000],
+                    "runtime_eligible": False,
+                    "historian_eligible": True,
+                    "open_branch_count": len(
+                        value.get("open_branches")
+                        if isinstance(value.get("open_branches"), dict)
+                        else {}
+                    ),
+                }
+            )
+        else:
+            incomplete += 1
+        branches = (
+            value.get("open_branches")
+            if isinstance(value.get("open_branches"), dict)
+            else {}
+        )
+        for key, branch in list(branches.items())[:100]:
+            if not isinstance(branch, dict):
+                continue
+            opened = str(branch.get("opened") or "").strip()
+            if not opened or _lt_timeline_datetime(opened) is None:
+                continue
+            event_key = ("branch-" + str(key))[:500]
+            events.append(
+                {
+                    "event_key": event_key,
+                    "legacy_record_type": "TIMELINE_BRANCH",
+                    "event_time": opened,
+                    "source_time_precision": "timestamp",
+                    "channel": None,
+                    "context_regime": "timeline_branch",
+                    "summary": (
+                        "Timeline branch "
+                        + str(key)
+                        + ": "
+                        + str(branch.get("status") or "UNKNOWN")
+                    )[:2000],
+                    "runtime_eligible": False,
+                    "historian_eligible": True,
+                }
+            )
+            resolved = str(
+                branch.get("resolved")
+                or branch.get("resolved_through")
+                or ""
+            ).strip()
+            seconds = _lt_timeline_duration_seconds(opened, resolved)
+            if seconds is not None:
+                samples.append(
+                    {
+                        "event_key": event_key,
+                        "channel": None,
+                        "context_regime": "timeline_branch",
+                        "sample_kind": "legacy_branch_resolution_window",
+                        "sample_seconds": seconds,
+                        "eligible": False,
+                        "exclusion_reason": (
+                            "derived_learning_thor_timeline_record"
+                        ),
+                        "observed_at": resolved,
+                    }
+                )
+    elif source_kind in {
+        "timeline_document",
+        "historical_reconstruction",
+    }:
+        events, samples = _lt_timeline_markdown_candidate(
+            text,
+            relative_path=relative_path,
+            source_kind=source_kind,
+        )
+
+    if not events:
+        return None
+    return {
+        "schema": "MSC-LT-TIMELINE-CANDIDATE-1.0",
+        "status": "candidate_ready",
+        "source_kind": source_kind,
+        "source_schema": source_schema,
+        "relative_path": str(relative_path or ""),
+        "event_count": len(events),
+        "temporal_sample_count": len(samples),
+        "incomplete_record_count": incomplete,
+        "events": events,
+        "temporal_samples": samples,
+        "authoritative": False,
+        "owner_review_required": True,
+        "historian_eligible": True,
+        "runtime_eligible": False,
+        "derived_chronology": True,
+        "wall_state_mutated": False,
+        "calibration_state_mutated": False,
         "missing_fields_invented": False,
     }
 
@@ -959,6 +1435,11 @@ def analyze_content(
             relative_path=relative_path,
         )
     )
+    timeline_candidate = _learning_thor_timeline_candidate(
+        parsed_value,
+        text=text,
+        relative_path=relative_path,
+    )
     if parsed_value is not None:
         structured_document, person_candidates = _structured_candidates(
             parsed_value,
@@ -995,6 +1476,7 @@ def analyze_content(
         "learning_thor_prediction_register_candidate": (
             prediction_register_candidate
         ),
+        "learning_thor_timeline_candidate": timeline_candidate,
     }
     if error:
         result["parse_error"] = error[:1000]

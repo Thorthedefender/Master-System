@@ -811,8 +811,53 @@ class RelationalRuntimeController:
         exclusion_reason: str = "",
         observed_at: str,
     ) -> dict[str, Any]:
-        sample_id = "rel-temporal-" + uuid.uuid4().hex
+        context_regime = str(context_regime or "unknown")
+        sample_kind = str(sample_kind or "unknown")
+        observed_at = str(observed_at or "").strip()
+        if not observed_at:
+            raise ValueError("temporal sample observed_at is required")
+        sample_value = (
+            None if sample_seconds is None else float(sample_seconds)
+        )
+        eligible_value = int(bool(eligible))
+        exclusion = exclusion_reason or None
         with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_temporal_samples
+                WHERE relation_id=?
+                  AND COALESCE(event_id,'')=?
+                  AND COALESCE(channel,'')=?
+                  AND context_regime=?
+                  AND sample_kind=?
+                  AND (
+                    (sample_seconds IS NULL AND ? IS NULL)
+                    OR sample_seconds=?
+                  )
+                  AND eligible=?
+                  AND COALESCE(exclusion_reason,'')=?
+                  AND observed_at=?
+                ORDER BY created_at LIMIT 1
+                """,
+                (
+                    relation_id,
+                    str(event_id or ""),
+                    str(channel or ""),
+                    context_regime,
+                    sample_kind,
+                    sample_value,
+                    sample_value,
+                    eligible_value,
+                    str(exclusion or ""),
+                    observed_at,
+                ),
+            ).fetchone()
+            if existing is not None:
+                item = dict(existing)
+                item["eligible"] = bool(item["eligible"])
+                item["deduplicated"] = True
+                return item
+            sample_id = "rel-temporal-" + uuid.uuid4().hex
             c.execute(
                 """
                 INSERT INTO relational_temporal_samples VALUES(?,?,?,?,?,?,?,?,?,?,?)
@@ -822,11 +867,11 @@ class RelationalRuntimeController:
                     relation_id,
                     event_id,
                     channel,
-                    str(context_regime or "unknown"),
-                    str(sample_kind or "unknown"),
-                    sample_seconds,
-                    int(bool(eligible)),
-                    exclusion_reason or None,
+                    context_regime,
+                    sample_kind,
+                    sample_value,
+                    eligible_value,
+                    exclusion,
                     observed_at,
                     utcnow(),
                 ),
@@ -837,6 +882,7 @@ class RelationalRuntimeController:
             ).fetchone()
         item = dict(row)
         item["eligible"] = bool(item["eligible"])
+        item["deduplicated"] = False
         return item
 
     def temporal_model(

@@ -141,6 +141,23 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-timeline-historian",
+        title="Learning Thor Timeline / Historian Adapter",
+        owner="relational_historian+relational_runtime",
+        implementation="services/migrations/msc_learning_thor_timeline.py",
+        purpose=(
+            "Expand reviewed LT event-ledger, timeline-index, current-timeline, "
+            "and historical-reconstruction chronology into provenance-bearing "
+            "MSC historian events and temporal samples. Derived chronology stays "
+            "non-live and cannot mutate wall, calibration, gates, or forecasts."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "relational_evidence_event",
+            "relational_temporal_sample",
+        ),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-relational-replay",
         title="Learning Thor Relational Replay Adapter",
         owner="relational",
@@ -523,6 +540,17 @@ def matching_artifact_adapters(
             continue
         if spec.match_all_trusted:
             matched.append(spec.adapter_id)
+            continue
+        if spec.adapter_id == "lt-timeline-historian":
+            timeline_candidate = analysis.get(
+                "learning_thor_timeline_candidate"
+            )
+            if (
+                isinstance(timeline_candidate, dict)
+                and timeline_candidate.get("status") == "candidate_ready"
+                and int(timeline_candidate.get("event_count") or 0) > 0
+            ):
+                matched.append(spec.adapter_id)
             continue
         if spec.adapter_id == "lt-prediction-register":
             if (

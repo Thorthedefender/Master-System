@@ -336,14 +336,31 @@ def _system_definition_class_match(
     path = str(relative_path or "").replace("\\", "/").lower()
     if artifact_class in {
         "DECODER",
-        "CALIBRATION",
         "PROTOCOL_OR_ARCHITECTURE",
         "PROJECT_CONTROL_LIST",
+    }:
+        return True
+    if artifact_class in {
+        "CALIBRATION",
         "MODEL_OR_PROJECT_ARTIFACT",
         "SIMULATION_OR_SANDBOX",
         "FORECAST_OR_PREDICTION",
     }:
-        return True
+        definition_markers = (
+            "protocol",
+            "architecture",
+            "schema",
+            "config",
+            "engine",
+            "simulator",
+            "decoder",
+            "registry",
+        )
+        # Model/calibration outputs are not system definitions merely because
+        # they were produced by a system.
+        if artifact_class == "FORECAST_OR_PREDICTION":
+            return False
+        return any(token in path for token in definition_markers)
     if artifact_class not in {
         "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
         "PERSONAL_GROWTH_RUNTIME",

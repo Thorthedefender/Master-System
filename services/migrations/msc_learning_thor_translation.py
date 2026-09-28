@@ -103,6 +103,7 @@ def _artifact_record(item: dict[str, Any]) -> dict[str, Any]:
         "size_bytes": int(item.get("manifest_size_bytes") or 0),
         "artifact_class": str(item.get("artifact_class") or ""),
         "source_tier": str(item.get("source_tier") or ""),
+        "event_date_from_path": str(item.get("event_date_from_path") or ""),
         "era": str(item.get("era") or ""),
         "domain": str(item.get("domain") or ""),
         "artifact_type": str(item.get("artifact_type") or ""),
@@ -127,6 +128,11 @@ def _summary(artifacts: list[dict[str, Any]]) -> dict[str, Any]:
     domains = Counter(item["domain"] for item in artifacts)
     destinations = Counter(item["destination"] for item in artifacts)
     eras = Counter(item["era"] for item in artifacts if item["era"])
+    dates = sorted({
+        item["event_date_from_path"]
+        for item in artifacts
+        if item.get("event_date_from_path")
+    })
     people = Counter()
     canonical_decode = 0
     for item in artifacts:
@@ -141,6 +147,11 @@ def _summary(artifacts: list[dict[str, Any]]) -> dict[str, Any]:
         "by_domain": dict(sorted(domains.items())),
         "by_destination": dict(sorted(destinations.items())),
         "by_era": dict(sorted(eras.items())),
+        "event_date_min": dates[0] if dates else None,
+        "event_date_max": dates[-1] if dates else None,
+        "dated_artifacts": sum(
+            1 for item in artifacts if item.get("event_date_from_path")
+        ),
         "related_person_references": dict(sorted(people.items())),
         "artifacts_with_canonical_decode_reference": canonical_decode,
     }

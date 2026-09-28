@@ -10,6 +10,7 @@ from pathlib import Path
 import server_runtime
 from services.identity.msc_identity_store import HumanIdentityStore
 from services.migrations.msc_migration_store import MigrationStore
+from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
 
 
 class MigrationRuntimeApiTests(unittest.TestCase):
@@ -17,10 +18,14 @@ class MigrationRuntimeApiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.original_identity = server_runtime.IDENTITY_STORE
         cls.original_migrations = server_runtime.MIGRATION_STORE
+        cls.original_relational = server_runtime.RELATIONAL_STORE
         cls.temp = tempfile.TemporaryDirectory()
         root = Path(cls.temp.name)
         server_runtime.IDENTITY_STORE = HumanIdentityStore(root / "identity.sqlite3")
         server_runtime.MIGRATION_STORE = MigrationStore(root / "migrations.sqlite3")
+        server_runtime.RELATIONAL_STORE = RelationalCalibrationStore(
+            root / "relational.sqlite3"
+        )
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), server_runtime.H)
         cls.thread = threading.Thread(target=cls.server.serve_forever, daemon=True)
         cls.thread.start()
@@ -33,6 +38,7 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         cls.thread.join(timeout=3)
         server_runtime.IDENTITY_STORE = cls.original_identity
         server_runtime.MIGRATION_STORE = cls.original_migrations
+        server_runtime.RELATIONAL_STORE = cls.original_relational
         cls.temp.cleanup()
 
     def request(self, method, path, body=None):
@@ -93,6 +99,119 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         self.assertFalse(preview["policy"]["authoritative_writes"])
         with self.assertRaises(KeyError):
             server_runtime.IDENTITY_STORE.get_person("person-source-test")
+
+    def test_learning_thor_project_bootstrap_uses_explicit_people(self):
+        bundle = {
+            "schema": "MSC-LEARNING-THOR-MIGRATION-1.0",
+            "source": {
+                "source_id": "lt-runtime-source",
+                "relative_path": "LearningThor.zip",
+                "sha256": "b" * 64,
+                "hash_status": "complete",
+                "size_bytes": 100,
+            },
+            "package": {
+                "kind": "learning-thor-full-ingest",
+                "version": "MSC-LT-INGEST-1.0",
+                "manifest_member": "01_FILE_MANIFEST.jsonl",
+                "summary_member": "04_PACKAGE_SUMMARY.json",
+                "raw_project_file_count": 1,
+                "raw_screenshot_count": 0,
+                "historical_raw_screenshot_pixels_present": False,
+            },
+            "artifacts": [{
+                "relative_path": "Thor-Ellie Timeline.md",
+                "sha256": "c" * 64,
+                "size_bytes": 100,
+                "artifact_class": "CURRENT_TIMELINE",
+                "source_tier": "TIMELINE_DERIVED_FROM_TIER1",
+                "era": "CURRENT_HOUSE_C_POST_BREAKUP",
+                "domain": "timeline",
+                "artifact_type": "timeline_or_event_data",
+                "destination": "timeline/learning-thor/current",
+                "person_ref": None,
+                "related_person_refs": ["Thor", "Els"],
+                "evidence_credit": "eligible_once",
+                "canonical_reference_paths": [],
+            }],
+            "phases": [{
+                "phase": "source_verify",
+                "label": "Verify corpus",
+                "requires": [],
+                "gate": "verified",
+            }],
+            "policy": {},
+        }
+        plan = server_runtime.MIGRATION_STORE.create_learning_thor_plan(
+            bundle,
+            "owner-admin",
+        )
+        plan = server_runtime.MIGRATION_STORE.approve(
+            plan["plan_id"],
+            "owner-admin",
+            plan["bundle_sha256"],
+        )
+        plan = server_runtime.MIGRATION_STORE.mark_learning_thor_started(
+            plan["plan_id"],
+            "owner-admin",
+            {
+                "job": {
+                    "id": "job-lt-runtime-bootstrap",
+                    "source_name": "LearningThor.zip",
+                    "source_project": "Learning Thor",
+                    "status": "STAGED",
+                }
+            },
+        )
+
+        server_runtime.IDENTITY_STORE.create_person(
+            "Thor",
+            "self",
+            person_id="person-lt-thor",
+        )
+        server_runtime.IDENTITY_STORE.create_person(
+            "Ellie",
+            "household_member",
+            person_id="person-lt-ellie",
+        )
+
+        status, preview = self.request(
+            "POST",
+            f"/api/migrations/plans/{plan['plan_id']}/bootstrap-preview",
+            {"actor": "owner-admin"},
+        )
+        self.assertEqual(status, 200)
+        self.assertTrue(preview["policy"]["source_labels_are_not_identity_ids"])
+        counterpart = {
+            item["source_label"]: item
+            for item in preview["source_label_resolutions"]["counterpart"]
+        }
+        self.assertEqual(counterpart["Ellie"]["status"], "resolved")
+        self.assertEqual(counterpart["Els"]["status"], "unresolved")
+        self.assertEqual(counterpart["Elli"]["status"], "unresolved")
+
+        status, bound = self.request(
+            "POST",
+            f"/api/migrations/plans/{plan['plan_id']}/bootstrap",
+            {
+                "actor": "owner-admin",
+                "actor_person_id": "person-lt-thor",
+                "counterpart_person_id": "person-lt-ellie",
+            },
+        )
+        self.assertEqual(status, 200)
+        self.assertFalse(
+            bound["bootstrap"]["policy"]["historical_state_imported"]
+        )
+        self.assertFalse(bound["bootstrap"]["policy"]["wall_values_imported"])
+        relation_id = bound["bootstrap"]["relation"]["relation_id"]
+        self.assertTrue(relation_id.startswith("rel-"))
+        target = next(
+            item
+            for item in bound["plan"]["targets"]
+            if item["target_kind"] == "relational_project"
+        )
+        self.assertEqual(target["target_ref"], relation_id)
 
     def test_hash_approval_apply_and_rollback_over_http(self):
         bundle = {

@@ -41,6 +41,9 @@ from services.migrations.msc_learning_thor_bootstrap import (
     bootstrap_learning_thor_project,
     preview_learning_thor_bootstrap,
 )
+from services.migrations.msc_learning_thor_replay import (
+    materialize_learning_thor_replay_candidate,
+)
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
@@ -1965,6 +1968,46 @@ def _review_native_domain_ingest_candidate(
         domain,
         candidate,
     )
+    if (
+        domain == "relational"
+        and normalized_action == "approved"
+        and isinstance(candidate.get("payload"), dict)
+        and candidate["payload"].get("schema")
+        == "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0"
+    ):
+        try:
+            materialization = materialize_learning_thor_replay_candidate(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=reviewer,
+            )
+        except Exception as exc:
+            materialization = {
+                "ok": False,
+                "schema": "MSC-LEARNING-THOR-RELATIONAL-MATERIALIZATION-1.0",
+                "status": "failed",
+                "materialized": False,
+                "error": str(exc),
+            }
+        candidate["materialization"] = materialization
+        INGEST_PROJECTION_STORE.record_projection(
+            str(candidate.get("artifact_id") or ""),
+            "learning_thor_relational_materialization",
+            str(materialization.get("status") or "failed"),
+            fingerprint=(
+                "learning-thor-materialization:"
+                + str(candidate.get("artifact_id") or "")
+            ),
+            detail={
+                "candidate_id": candidate.get("candidate_id"),
+                "relation_id": materialization.get("relation_id"),
+                "event_id": materialization.get("event_id"),
+                "materialized": bool(materialization.get("materialized")),
+                "writes": materialization.get("writes") or {},
+                "error": materialization.get("error"),
+            },
+        )
     return candidate
 
 
@@ -2192,6 +2235,7 @@ def _project_learning_thor_relational_replay_candidate(
         "artifact_class": artifact_class,
         "replay_role": replay_role,
         "source_tier": package.get("source_tier"),
+        "event_date_from_path": package.get("event_date_from_path"),
         "era": package.get("era"),
         "raw_source": bool(package.get("raw_source")),
         "evidence_credit": package.get("evidence_credit"),

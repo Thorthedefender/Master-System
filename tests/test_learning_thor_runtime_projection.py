@@ -5,6 +5,9 @@ from pathlib import Path
 import server_runtime
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.migrations.msc_learning_thor_replay import (
+    materialize_learning_thor_replay_candidate,
+)
 
 
 class LearningThorReplayProjectionTests(unittest.TestCase):
@@ -137,6 +140,141 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
         self.assertEqual(relational["summary"]["relations"], 0)
         self.assertEqual(relational["summary"]["events"], 0)
         self.assertEqual(relational["summary"]["snapshots"], 0)
+
+    def test_approved_replay_materializes_evidence_only(self):
+        relation = server_runtime.RELATIONAL_STORE.create_relation(
+            person_a_id="person-thor",
+            person_b_id="person-ellie",
+            label="Learning Thor",
+            actor="owner-admin",
+        )
+        candidate = {
+            "candidate_id": "rel-ingest-materialize",
+            "artifact_id": "art-materialize",
+            "job_id": "job-materialize",
+            "source_name": "Learning Thor.zip",
+            "source_project": "Learning Thor",
+            "relative_path": "Thor-Ellie Timeline 2026-09-15.md",
+            "artifact_sha256": "d" * 64,
+            "confidence": 0.99,
+            "status": "approved",
+            "updated_at": "2026-09-28T12:00:00+00:00",
+            "payload": {
+                "schema": "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0",
+                "artifact_class": "CURRENT_TIMELINE",
+                "replay_role": "timeline_replay",
+                "source_tier": "TIMELINE_DERIVED_FROM_TIER1",
+                "event_date_from_path": "2026-09-15",
+                "era": "CURRENT_HOUSE_C_POST_BREAKUP",
+                "raw_source": False,
+                "evidence_credit": "eligible_once",
+                "canonical_reference_paths": [],
+                "source_person_labels": ["Thor", "Els"],
+            },
+        }
+
+        class MigrationBinding:
+            @staticmethod
+            def learning_thor_project_binding_for_job(job_id):
+                self.assertEqual(job_id, "job-materialize")
+                return {
+                    "plan_id": "migration-test",
+                    "relation_id": relation["relation_id"],
+                    "actor_person_id": "person-thor",
+                    "counterpart_person_id": "person-ellie",
+                    "bound": True,
+                }
+
+        materialized = materialize_learning_thor_replay_candidate(
+            candidate,
+            migration_store=MigrationBinding(),
+            relational_store=server_runtime.RELATIONAL_STORE,
+            actor="owner-admin",
+        )
+        self.assertEqual(materialized["status"], "materialized_evidence")
+        self.assertTrue(materialized["writes"]["evidence_event"])
+        self.assertFalse(materialized["writes"]["wall_state"])
+        self.assertFalse(materialized["writes"]["calibration_state"])
+        self.assertFalse(materialized["writes"]["forecast"])
+
+        state = server_runtime.RELATIONAL_STORE.state(
+            relation["relation_id"],
+            limit=20,
+        )
+        self.assertEqual(state["summary"]["events"], 1)
+        self.assertEqual(state["summary"]["snapshots"], 0)
+        event = state["events"][0]
+        self.assertEqual(event["event_origin"], "migrated_legacy_source")
+        self.assertEqual(event["source_tier"], "tier1")
+        self.assertEqual(event["event_time"], "2026-09-15")
+        self.assertEqual(event["actor_person_id"], "person-thor")
+        self.assertEqual(event["target_person_id"], "person-ellie")
+
+        again = materialize_learning_thor_replay_candidate(
+            candidate,
+            migration_store=MigrationBinding(),
+            relational_store=server_runtime.RELATIONAL_STORE,
+            actor="owner-admin",
+        )
+        self.assertTrue(again["deduplicated"])
+        state = server_runtime.RELATIONAL_STORE.state(
+            relation["relation_id"],
+            limit=20,
+        )
+        self.assertEqual(state["summary"]["events"], 1)
+
+    def test_approved_replay_without_source_time_waits_instead_of_guessing(self):
+        relation = server_runtime.RELATIONAL_STORE.create_relation(
+            person_a_id="person-thor",
+            person_b_id="person-ellie",
+            label="Learning Thor",
+            actor="owner-admin",
+        )
+        candidate = {
+            "candidate_id": "rel-ingest-no-time",
+            "artifact_id": "art-no-time",
+            "job_id": "job-no-time",
+            "source_name": "Learning Thor.zip",
+            "source_project": "Learning Thor",
+            "relative_path": "Calibration/LT-MUAC-0.3_R6.json",
+            "artifact_sha256": "e" * 64,
+            "confidence": 0.99,
+            "status": "approved",
+            "updated_at": "2026-09-28T12:00:00+00:00",
+            "payload": {
+                "schema": "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0",
+                "artifact_class": "CALIBRATION",
+                "replay_role": "calibration_review",
+                "source_tier": "TIER2_DERIVED",
+                "event_date_from_path": None,
+            },
+        }
+
+        class MigrationBinding:
+            @staticmethod
+            def learning_thor_project_binding_for_job(job_id):
+                return {
+                    "plan_id": "migration-test",
+                    "relation_id": relation["relation_id"],
+                    "actor_person_id": "person-thor",
+                    "counterpart_person_id": "person-ellie",
+                    "bound": True,
+                }
+
+        result = materialize_learning_thor_replay_candidate(
+            candidate,
+            migration_store=MigrationBinding(),
+            relational_store=server_runtime.RELATIONAL_STORE,
+            actor="owner-admin",
+        )
+        self.assertEqual(result["status"], "waiting_source_time")
+        self.assertFalse(result["materialized"])
+        state = server_runtime.RELATIONAL_STORE.state(
+            relation["relation_id"],
+            limit=20,
+        )
+        self.assertEqual(state["summary"]["events"], 0)
+        self.assertEqual(state["summary"]["snapshots"], 0)
 
     def test_non_learning_thor_job_does_not_cross_project(self):
         artifact = self.artifact("CURRENT_TIMELINE")

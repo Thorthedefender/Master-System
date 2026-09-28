@@ -263,6 +263,90 @@ class IngestContentAnalysisTests(unittest.TestCase):
                 result["learning_thor_control_state_candidate"]
             )
 
+    def test_learning_thor_current_day_register_extracts_review_candidate(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "GE_Current_Day_Event_Register_2026-09-14.jsonl"
+            rows = [
+                {
+                    "record_type": "REGISTER_METADATA",
+                    "schema": "LT-GE-CURRENT-DAY-EVENT-REGISTER-1.1",
+                    "date": "2026-09-14",
+                    "status": "OPEN",
+                    "processed_through": "2026-09-14T17:47:00-05:00",
+                },
+                {
+                    "record_type": "EVENT_PACKET",
+                    "event_sequence": 1,
+                    "channel": "The Squad",
+                    "start": "2026-09-14T07:04:00-05:00",
+                    "end": "2026-09-14T09:03:00-05:00",
+                    "exact_core": [
+                        {
+                            "time": "07:04",
+                            "speaker": "Thor",
+                            "text": "First day of training",
+                        },
+                        {
+                            "time": "07:39",
+                            "speaker": "Els",
+                            "reply_to": "Thor 07:04",
+                            "text": "Best of luck",
+                        },
+                    ],
+                },
+                {
+                    "record_type": "EVENT_PACKET",
+                    "event_sequence": 2,
+                    "status": "PENDING",
+                    "channel": "DM",
+                    "exact_core": [],
+                },
+            ]
+            path.write_text(
+                "\n".join(json.dumps(row) for row in rows) + "\n",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Growth Engine Runtime/Daily/"
+                    "GE_Current_Day_Event_Register_2026-09-14.jsonl"
+                ),
+                media_type="application/x-ndjson",
+            )
+            candidate = result[
+                "learning_thor_current_day_action_register_candidate"
+            ]
+            self.assertEqual(
+                candidate["source_schema"],
+                "LT-GE-CURRENT-DAY-EVENT-REGISTER-1.1",
+            )
+            self.assertEqual(candidate["packet_count"], 2)
+            self.assertEqual(candidate["complete_packet_count"], 1)
+            self.assertEqual(candidate["pending_packet_count"], 1)
+            self.assertTrue(
+                candidate["packets"][0][
+                    "evidence_eligible_after_owner_review"
+                ]
+            )
+            self.assertFalse(
+                candidate["packets"][1][
+                    "evidence_eligible_after_owner_review"
+                ]
+            )
+            self.assertFalse(candidate["authoritative"])
+            self.assertTrue(candidate["owner_review_required"])
+            self.assertFalse(
+                candidate["counterpart_relational_evidence"]
+            )
+            self.assertFalse(
+                candidate["pending_or_unseen_becomes_evidence"]
+            )
+            self.assertEqual(
+                candidate["packets"][0]["exact_core"][1]["speaker"],
+                "Els",
+            )
+
     def test_large_text_is_explicitly_deferred_not_marked_understood(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "large-config.json"

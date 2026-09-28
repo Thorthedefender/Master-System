@@ -171,69 +171,102 @@ def _canonical_messages(
     source_timezone: str | None,
     group_id: str,
 ) -> list[dict[str, Any]]:
-    lines = section.splitlines()
+    """Extract exact transcript text while excluding interpretive decode prose."""
+    message_region = re.split(
+        r"(?mi)^###\s+(?:decode|wall handling|wall result)\b",
+        section,
+        maxsplit=1,
+    )[0]
+    lines = message_region.splitlines()
     messages: list[dict[str, Any]] = []
     message_re = re.compile(
-        r"^\*\*(\d{1,2}):(\d{2})\s+"
-        r"([A-Za-z][A-Za-z0-9_.-]{0,80})"
-        r"(?:\s+[—-]\s+(.+?))?\*\*\s*$"
+        r"^\s*(?:[-*]\s*)?\*\*"
+        r"(\d{1,2}):(\d{2})\s+(.+?)\*\*(.*)$"
     )
     for index, line in enumerate(lines):
-        match = message_re.match(line.strip())
+        match = message_re.match(line)
         if not match:
             continue
-        hour, minute, speaker, descriptor = match.groups()
-        descriptor = str(descriptor or "").strip()
-        target = None
+        hour, minute, bold_label, tail = match.groups()
+        bold_label = str(bold_label or "").strip().rstrip(":")
+        tail = str(tail or "").strip()
+
+        reply_marker = re.search(
+            r"\s*[—–-]\s*(?:formal\s+)?reply\b",
+            bold_label,
+            flags=re.IGNORECASE,
+        )
+        if reply_marker:
+            speaker = bold_label[: reply_marker.start()].strip()
+            descriptor = (
+                bold_label[reply_marker.start() :].strip()
+                + " "
+                + tail
+            ).strip()
+        else:
+            speaker = bold_label
+            descriptor = tail
+        if not speaker or len(speaker) > 120:
+            continue
+
         target_match = re.search(
-            r"(?:formal\s+)?reply\s+to\s+"
+            r"(?:formal\s+)?reply(?:\s+to)?\s+"
             r"([A-Za-z][A-Za-z0-9_.-]{0,80})",
             descriptor,
             flags=re.IGNORECASE,
         )
-        if target_match:
-            target = target_match.group(1)
-        content: list[str] = []
-        modality = "text"
-        for following in lines[index + 1 : min(len(lines), index + 8)]:
-            clean = following.strip()
-            if not clean:
+        target = target_match.group(1) if target_match else None
+
+        # Only exact backtick-quoted source-visible message text crosses this
+        # bridge. Bracketed image descriptions remain derived timeline content.
+        content = [
+            " ".join(str(value).split())
+            for value in re.findall(r"`([^`]+)`", tail)
+            if str(value or "").strip()
+        ]
+        if not content:
+            for following in lines[
+                index + 1 : min(len(lines), index + 8)
+            ]:
+                clean = following.strip()
+                if not clean:
+                    if content:
+                        break
+                    continue
+                if clean.startswith("#") or message_re.match(following):
+                    break
+                content.extend(
+                    " ".join(str(value).split())
+                    for value in re.findall(r"`([^`]+)`", clean)
+                    if str(value or "").strip()
+                )
                 if content:
                     break
-                continue
-            if message_re.match(clean) or clean.startswith("#"):
-                break
-            if clean.startswith("`") and clean.endswith("`") and len(clean) >= 2:
-                content.append(clean[1:-1])
-                continue
-            if clean.startswith("[") and clean.endswith("]"):
-                modality = "image_description"
-                content.append(clean)
-                continue
-            if content:
-                break
-        if not content and not descriptor:
+        exact_text = "\n".join(content)[:4000]
+        if not exact_text:
             continue
+
         message_index = len(messages) + 1
         messages.append(
             {
                 "message_key": f"{group_id}-message-{message_index}",
                 "message_index": message_index,
-                "event_time": f"{event_date}T{int(hour):02d}:{minute}:00",
+                "event_time": (
+                    f"{event_date}T{int(hour):02d}:{minute}:00"
+                ),
                 "source_time_precision": "minute_local",
                 "source_timezone": source_timezone,
                 "speaker_label": speaker,
                 "target_label": target,
                 "reply_descriptor": descriptor or None,
                 "formal_reply": bool(target),
-                "modality": modality,
-                "text": "\n".join(content)[:4000] or None,
+                "modality": "text",
+                "text": exact_text,
             }
         )
         if len(messages) >= 80:
             break
     return messages
-
 
 def _canonical_interaction_decode_map(
     zf: Any,

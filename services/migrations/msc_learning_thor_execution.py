@@ -42,8 +42,8 @@ def execute_learning_thor_migration(
 ) -> dict[str, Any]:
     if str(plan.get("migration_type") or "") != "learning_thor":
         raise ValueError("plan is not a Learning Thor migration")
-    if str(plan.get("status") or "") != "approved":
-        raise ValueError("Learning Thor plan must be approved before execution")
+    if str(plan.get("status") or "") not in {"approved", "failed"}:
+        raise ValueError("Learning Thor plan must be approved before execution or retry")
 
     bundle = plan.get("bundle") if isinstance(plan.get("bundle"), dict) else {}
     source = bundle.get("source") if isinstance(bundle.get("source"), dict) else {}
@@ -52,7 +52,13 @@ def execute_learning_thor_migration(
         raise ValueError("Learning Thor plan has no source_id")
 
     translator = LearningThorSourceTranslator(discovery)
-    fresh = translator.translate(source_id)
+    try:
+        fresh = translator.translate(source_id)
+    except (KeyError, OSError, ValueError) as exc:
+        raise LearningThorMigrationExecutionError(
+            "Learning Thor source no longer matches the approved discovery record: "
+            + str(exc)
+        ) from exc
     if fresh["bundle_sha256"] != plan.get("bundle_sha256"):
         raise LearningThorMigrationExecutionError(
             "Learning Thor source inventory changed after plan approval"

@@ -2754,6 +2754,17 @@ def _record_learning_thor_materialization_projection(
             "wall_adapter": (
                 materialization.get("wall_adapter") or {}
             ),
+            "wall_snapshot_id": materialization.get("snapshot_id"),
+            "wall_migration_import_id": materialization.get(
+                "migration_wall_import_id"
+            ),
+            "wall_state_role": materialization.get("state_role"),
+            "wall_usable_as_current_seed": bool(
+                materialization.get("usable_as_current_seed")
+            ),
+            "wall_coordinate_count": int(
+                materialization.get("coordinate_count") or 0
+            ),
             "materialized": bool(materialization.get("materialized")),
             "writes": materialization.get("writes") or {},
             "measurement_cutover": (

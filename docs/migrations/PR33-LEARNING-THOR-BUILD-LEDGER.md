@@ -88,11 +88,12 @@ The remaining job is to turn the Learning Thor source architecture into **execut
   - tests + commit
   - **2026-09-28 result:** added `msc_learning_thor_current_heads.py` plus a durable relational migration-head seed ledger. Reviewed Current Heads now contributes formal-head lineage, runtime horizon, measurement architecture/cutover references, and safe head identifiers to native runtime boot/readback state; legacy numeric wall/calibration values remain excluded and the frozen Project Registry copy is retained. Native runtime boot receipts now include the migration seed through head resolution, and runtime-run metadata records the seed/horizon provenance. Added dispatch and dedicated safety/idempotency/binding tests, plus direct runtime-head seed visibility coverage; decoded relational state no longer leaks raw JSON storage columns. Implementation commit `260ebca`; cleanup commit follows with `[skip ci]`. Executable checkout validation remains deferred with Actions disabled.
 
-- [ ] **04 — Runtime / Writeback State adapter**
+- [x] **04 — Runtime / Writeback State adapter**
   - decode supported LT runtime/writeback schemas
   - translate verified receipts, feature status, head lineage, and persistence metadata into MSC runtime lineage/checkpoint state
   - reject unsupported/incomplete source shapes visibly
   - tests + commit
+  - **2026-09-28 result:** added `msc_learning_thor_runtime_state.py` with an explicit schema allowlist for runtime-state 1.2–1.4 and writeback-state 1.1–1.4. Reviewed records now materialize into a separate native migration runtime-checkpoint ledger carrying bounded legacy run/horizon lineage, receipt references, feature statuses, safe head references, persistence/readback metadata, and verification state. Verified writeback checkpoints and complete runtime checkpoints can seed native boot lineage, but legacy run IDs/receipts are never inserted as MSC runtime runs/receipts and no wall payload is promoted. Unsupported schemas raise visibly; incomplete/unchecked writeback shapes are rejected without a checkpoint write. Added dispatch plus version/safety/idempotency/runtime-head tests. Commit uses `[skip ci]`; real-corpus shape confirmation remains part of transaction 19 acceptance.
 
 - [ ] **05 — EOD Close adapter**
   - decode exact `LT-GE-EOD-CLOSE-1.2`

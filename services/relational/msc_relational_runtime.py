@@ -278,6 +278,34 @@ class RelationalRuntimeController:
                     created_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS relational_migration_runtime_checkpoints (
+                    checkpoint_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    source_schema TEXT NOT NULL,
+                    state_kind TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    legacy_run_id TEXT,
+                    source_status TEXT NOT NULL,
+                    source_horizon TEXT,
+                    boot_receipt_ref TEXT,
+                    writeback_receipt_ref TEXT,
+                    verification_state TEXT NOT NULL,
+                    usable_for_boot INTEGER NOT NULL,
+                    feature_status_json TEXT NOT NULL,
+                    head_lineage_json TEXT NOT NULL,
+                    persistence_json TEXT NOT NULL,
+                    verification_json TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,source_ref,source_revision_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_migration_runtime_checkpoint
+                    ON relational_migration_runtime_checkpoints(
+                        relation_id,usable_for_boot,local_date DESC,created_at DESC
+                    );
+
                 CREATE TABLE IF NOT EXISTS relational_temporal_samples (
                     sample_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -297,6 +325,206 @@ class RelationalRuntimeController:
                     );
                 """
             )
+
+    def register_migration_checkpoint(
+        self,
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_revision_id: str,
+        source_schema: str,
+        state_kind: str,
+        local_date: str,
+        legacy_run_id: str | None,
+        source_status: str,
+        source_horizon: str | None,
+        receipt_refs: dict[str, Any],
+        feature_status: list[dict[str, Any]],
+        head_lineage: dict[str, Any],
+        persistence: dict[str, Any],
+        verification_state: str,
+        verification: dict[str, Any],
+        usable_for_boot: bool,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        if state_kind not in {"runtime_state", "writeback_state"}:
+            raise ValueError("unsupported migration runtime checkpoint kind")
+        if verification_state not in {"VERIFIED", "FAILED", "UNVERIFIED"}:
+            raise ValueError("unsupported migration checkpoint verification state")
+        source_ref = str(source_ref or "").strip()
+        source_revision_id = str(source_revision_id or "").strip().lower()
+        source_schema = str(source_schema or "").strip()
+        local_date = str(local_date or "").strip()
+        if (
+            not source_ref
+            or len(source_revision_id) != 64
+            or not source_schema
+            or not local_date
+        ):
+            raise ValueError(
+                "migration runtime checkpoint requires source identity/schema/date"
+            )
+        if not isinstance(receipt_refs, dict):
+            raise ValueError("receipt_refs must be an object")
+        if not isinstance(feature_status, list):
+            raise ValueError("feature_status must be a list")
+        if not isinstance(head_lineage, dict):
+            raise ValueError("head_lineage must be an object")
+        if not isinstance(persistence, dict):
+            raise ValueError("persistence must be an object")
+        if not isinstance(verification, dict):
+            raise ValueError("verification must be an object")
+
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_migration_runtime_checkpoints
+                WHERE relation_id=? AND source_ref=? AND source_revision_id=?
+                """,
+                (relation_id, source_ref, source_revision_id),
+            ).fetchone()
+            if existing is None:
+                checkpoint_id = "rel-migration-runtime-" + uuid.uuid4().hex
+                created_at = utcnow()
+                c.execute(
+                    """
+                    INSERT INTO relational_migration_runtime_checkpoints(
+                        checkpoint_id,relation_id,source_ref,source_revision_id,
+                        source_schema,state_kind,local_date,legacy_run_id,
+                        source_status,source_horizon,boot_receipt_ref,
+                        writeback_receipt_ref,verification_state,usable_for_boot,
+                        feature_status_json,head_lineage_json,persistence_json,
+                        verification_json,metadata_json,created_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        checkpoint_id,
+                        relation_id,
+                        source_ref[:1600],
+                        source_revision_id,
+                        source_schema[:180],
+                        state_kind,
+                        local_date[:120],
+                        str(legacy_run_id or "")[:500] or None,
+                        str(source_status or "UNKNOWN")[:80],
+                        str(source_horizon or "")[:500] or None,
+                        str(receipt_refs.get("boot") or "")[:1000] or None,
+                        str(receipt_refs.get("writeback") or "")[:1000] or None,
+                        verification_state,
+                        1 if usable_for_boot else 0,
+                        _json(feature_status),
+                        _json(head_lineage),
+                        _json(persistence),
+                        _json(verification),
+                        _json(metadata or {}),
+                        created_at,
+                    ),
+                )
+                self.store._audit(
+                    c,
+                    relation_id,
+                    "MIGRATION_RUNTIME_CHECKPOINT_RECORDED",
+                    "migration_runtime_checkpoint",
+                    checkpoint_id,
+                    actor=actor,
+                    payload={
+                        "source_schema": source_schema,
+                        "state_kind": state_kind,
+                        "local_date": local_date,
+                        "verification_state": verification_state,
+                        "usable_for_boot": bool(usable_for_boot),
+                        "native_runtime_run_created": False,
+                    },
+                )
+                row = c.execute(
+                    """
+                    SELECT * FROM relational_migration_runtime_checkpoints
+                    WHERE checkpoint_id=?
+                    """,
+                    (checkpoint_id,),
+                ).fetchone()
+                deduplicated = False
+            else:
+                row = existing
+                deduplicated = True
+        item = self._migration_checkpoint_row(row)
+        item["deduplicated"] = deduplicated
+        return item
+
+    @staticmethod
+    def _migration_checkpoint_row(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["usable_for_boot"] = bool(item["usable_for_boot"])
+        item["feature_status"] = _decode(
+            item.pop("feature_status_json"),
+            [],
+        )
+        item["head_lineage"] = _decode(item.pop("head_lineage_json"), {})
+        item["persistence"] = _decode(item.pop("persistence_json"), {})
+        item["verification"] = _decode(item.pop("verification_json"), {})
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        return item
+
+    def latest_migration_checkpoint(
+        self,
+        relation_id: str,
+        *,
+        usable_only: bool = True,
+    ) -> dict[str, Any] | None:
+        where = "relation_id=?"
+        args: list[Any] = [relation_id]
+        if usable_only:
+            where += " AND usable_for_boot=1"
+        with self.store.connect() as c:
+            row = c.execute(
+                f"""
+                SELECT * FROM relational_migration_runtime_checkpoints
+                WHERE {where}
+                ORDER BY local_date DESC,created_at DESC
+                LIMIT 1
+                """,
+                tuple(args),
+            ).fetchone()
+        return self._migration_checkpoint_row(row) if row is not None else None
+
+    def migration_checkpoint_state(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        self.store.get_relation(relation_id)
+        limit = max(1, min(500, int(limit)))
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_migration_runtime_checkpoints
+                WHERE relation_id=?
+                ORDER BY local_date DESC,created_at DESC
+                LIMIT ?
+                """,
+                (relation_id, limit),
+            ).fetchall()
+        checkpoints = [self._migration_checkpoint_row(row) for row in rows]
+        return {
+            "ok": True,
+            "schema": "MSC-RELATIONAL-MIGRATION-RUNTIME-CHECKPOINTS-1.0",
+            "relation_id": relation_id,
+            "summary": {
+                "checkpoints": len(checkpoints),
+                "usable_for_boot": sum(
+                    1 for item in checkpoints if item["usable_for_boot"]
+                ),
+                "verified": sum(
+                    1
+                    for item in checkpoints
+                    if item["verification_state"] == "VERIFIED"
+                ),
+            },
+            "checkpoints": checkpoints,
+        }
 
     def _record_stage(
         self,
@@ -377,6 +605,15 @@ class RelationalRuntimeController:
                 """,
                 (relation_id,),
             ).fetchone()
+            migration_checkpoint = c.execute(
+                """
+                SELECT * FROM relational_migration_runtime_checkpoints
+                WHERE relation_id=? AND usable_for_boot=1
+                ORDER BY local_date DESC,created_at DESC
+                LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
         migration_seed_item = dict(migration_seed) if migration_seed else None
         if migration_seed_item is not None:
             migration_seed_item["seed"] = _decode(
@@ -387,6 +624,11 @@ class RelationalRuntimeController:
                 migration_seed_item.pop("metadata_json"),
                 {},
             )
+        migration_checkpoint_item = (
+            self._migration_checkpoint_row(migration_checkpoint)
+            if migration_checkpoint is not None
+            else None
+        )
         return {
             "prior_formal_eod": dict(previous) if previous else None,
             "formal_eod": dict(formal) if formal else None,
@@ -394,6 +636,7 @@ class RelationalRuntimeController:
             "latest_snapshot": dict(snapshot) if snapshot else None,
             "latest_forecast": dict(forecast) if forecast else None,
             "migration_head_seed": migration_seed_item,
+            "migration_runtime_checkpoint": migration_checkpoint_item,
         }
 
     def _write_receipt(

@@ -50,6 +50,9 @@ from services.migrations.msc_learning_thor_boot_manifest import (
 from services.migrations.msc_learning_thor_current_heads import (
     materialize_learning_thor_current_heads,
 )
+from services.migrations.msc_learning_thor_runtime_state import (
+    materialize_learning_thor_runtime_checkpoint,
+)
 from services.migrations.msc_learning_thor_project_state import (
     CANDIDATE_SCHEMA as LEARNING_THOR_PROJECT_STATE_CANDIDATE_SCHEMA,
     materialize_learning_thor_measurement_cutover,
@@ -1826,6 +1829,10 @@ def start_learning_thor_project_runtime(
     migration_head_seed = RELATIONAL_STORE.latest_migration_head_seed(
         relation_id
     )
+    migration_runtime_checkpoint = RELATIONAL_RUNTIME.latest_migration_checkpoint(
+        relation_id,
+        usable_only=True,
+    )
     runtime_metadata = {
         "migration_plan_id": plan_id,
         "source_project": "Learning Thor",
@@ -1837,6 +1844,21 @@ def start_learning_thor_project_runtime(
         "migration_runtime_horizon": (
             migration_head_seed.get("runtime_horizon")
             if isinstance(migration_head_seed, dict)
+            else None
+        ),
+        "migration_runtime_checkpoint_id": (
+            migration_runtime_checkpoint.get("checkpoint_id")
+            if isinstance(migration_runtime_checkpoint, dict)
+            else None
+        ),
+        "migration_runtime_checkpoint_schema": (
+            migration_runtime_checkpoint.get("source_schema")
+            if isinstance(migration_runtime_checkpoint, dict)
+            else None
+        ),
+        "migration_legacy_run_id": (
+            migration_runtime_checkpoint.get("legacy_run_id")
+            if isinstance(migration_runtime_checkpoint, dict)
             else None
         ),
         "project_id": project.get("project_id") or "learning-thor",
@@ -2705,6 +2727,9 @@ def _record_learning_thor_materialization_projection(
             "current_heads_adapter": (
                 materialization.get("current_heads_adapter") or {}
             ),
+            "runtime_writeback_adapter": (
+                materialization.get("runtime_writeback_adapter") or {}
+            ),
             "reason": materialization.get("reason"),
             "error": materialization.get("error"),
         },
@@ -2894,6 +2919,27 @@ def materialize_learning_thor_approved_project_states(
                 raise ValueError(
                     current_heads.get("error")
                     or "Learning Thor Current Heads adapter failed"
+                )
+            runtime_checkpoint = materialize_learning_thor_runtime_checkpoint(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_runtime=RELATIONAL_RUNTIME,
+                actor=actor,
+            )
+            result["runtime_writeback_adapter"] = runtime_checkpoint
+            runtime_checkpoint_status = str(
+                runtime_checkpoint.get("status") or ""
+            )
+            if runtime_checkpoint_status.startswith("waiting_"):
+                result["status"] = runtime_checkpoint_status
+                result["materialized"] = False
+            elif (
+                runtime_checkpoint_status.startswith("rejected_")
+                or runtime_checkpoint.get("ok") is False
+            ):
+                raise ValueError(
+                    runtime_checkpoint.get("reason")
+                    or "Learning Thor runtime/writeback state adapter failed"
                 )
             cutover = materialize_learning_thor_measurement_cutover(
                 candidate,

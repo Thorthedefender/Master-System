@@ -40,6 +40,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-project-state",
             "lt-boot-manifest",
             "lt-current-heads",
+            "lt-runtime-writeback-state",
             "lt-measurement-cutover",
             "lt-project-identity",
             "lt-project-runtime",
@@ -106,6 +107,27 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("lt-project-state", matched)
         self.assertIn("lt-current-heads", matched)
         self.assertIn("lt-measurement-cutover", matched)
+
+    def test_runtime_and_writeback_states_match_native_checkpoint_adapter(self):
+        for schema, filename in (
+            ("LT-GE-RUNTIME-STATE-1.4", "GE_Runtime_State.json"),
+            ("LT-GE-WRITEBACK-STATE-1.4", "GE_Writeback_State.json"),
+        ):
+            artifact, analysis = self.artifact(
+                "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+                schema,
+            )
+            artifact["relative_path"] = (
+                "Growth Engine Runtime/State/" + filename
+            )
+            matched = matching_artifact_adapters(
+                {"source_project": "Learning Thor"},
+                artifact,
+                analysis,
+            )
+            self.assertIn("lt-runtime-writeback-state", matched)
+            self.assertIn("lt-project-state", matched)
+            self.assertNotIn("lt-measurement-cutover", matched)
 
     def test_growth_daily_register_is_telemetry_not_system_definition(self):
         artifact, analysis = self.artifact(

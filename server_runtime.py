@@ -2108,6 +2108,153 @@ def _project_native_domain_candidate(
     return candidate
 
 
+
+_LEARNING_THOR_RELATIONAL_REPLAY_ROLES = {
+    "RAW_SCREENSHOT": "source_evidence",
+    "CURRENT_TIMELINE": "timeline_replay",
+    "CURRENT_WALL_OR_RECALCULATION": "snapshot_or_wall_review",
+    "CANONICAL_HISTORICAL_RECONSTRUCTION": "historical_reconstruction_review",
+    "CALIBRATION": "calibration_review",
+}
+
+
+def _project_learning_thor_relational_replay_candidate(
+    job: dict,
+    artifact: dict,
+    *,
+    canonical_primary_person_id: str | None,
+    canonical_person_ids: list[str],
+    identity_mentions: list[dict],
+    content_analysis: dict,
+    projection_fingerprint: str,
+) -> dict | None:
+    """Cross-project LT relational material without changing its primary route."""
+    if str(job.get("source_project") or "").strip().lower() != "learning thor":
+        return None
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    package = (
+        metadata.get("package")
+        if isinstance(metadata.get("package"), dict)
+        else {}
+    )
+    if not bool(package.get("trusted_package_manifest")):
+        return None
+
+    artifact_class = str(package.get("artifact_class") or "").strip().upper()
+    replay_role = _LEARNING_THOR_RELATIONAL_REPLAY_ROLES.get(artifact_class)
+    if not replay_role:
+        return None
+
+    artifact_id = str(artifact.get("id") or "").strip()
+    if not artifact_id:
+        return None
+    ingest_status = str(artifact.get("status") or "").strip().upper()
+    if ingest_status in {"REJECTED", "SUPERSEDED"}:
+        candidate = RELATIONAL_STORE.retire_ingest_candidate(
+            artifact_id,
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            reviewer="ingest",
+            note="Learning Thor source artifact retired",
+        )
+        INGEST_PROJECTION_STORE.record_projection(
+            artifact_id,
+            "learning_thor_relational_replay",
+            "rejected" if ingest_status == "REJECTED" else "superseded",
+            fingerprint=(
+                projection_fingerprint
+                or ("learning-thor-relational:" + artifact_id)
+            ),
+            detail={
+                "replay_role": replay_role,
+                "candidate_id": (
+                    candidate.get("candidate_id")
+                    if isinstance(candidate, dict)
+                    else None
+                ),
+                "authoritative_relational_write_performed": False,
+            },
+        )
+        return candidate
+
+    payload = {
+        "schema": "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0",
+        "source_project": "Learning Thor",
+        "artifact_class": artifact_class,
+        "replay_role": replay_role,
+        "source_tier": package.get("source_tier"),
+        "era": package.get("era"),
+        "raw_source": bool(package.get("raw_source")),
+        "evidence_credit": package.get("evidence_credit"),
+        "canonical_reference_paths": package.get("canonical_reference_paths") or [],
+        "source_person_labels": package.get("related_person_refs") or [],
+        "canonical_person_ids": canonical_person_ids,
+        "identity_mentions": identity_mentions,
+        "content_analysis": {
+            "status": content_analysis.get("status"),
+            "format": content_analysis.get("format"),
+            "parser": content_analysis.get("parser"),
+            "structure": content_analysis.get("structure") or {},
+            "document_candidate_available": bool(
+                isinstance(content_analysis.get("document_candidate"), dict)
+                and str(
+                    (content_analysis.get("document_candidate") or {}).get("text")
+                    or ""
+                ).strip()
+            ),
+        },
+        "migration_semantics": {
+            "primary_ingest_route_changed": False,
+            "owner_review_required": True,
+            "historical_state_auto_applied": False,
+            "wall_values_auto_applied": False,
+            "calibration_auto_applied": False,
+            "forecast_created": False,
+            "replay_reinfers": False,
+            "replay_recalibrates": False,
+        },
+    }
+    candidate = RELATIONAL_STORE.register_ingest_candidate(
+        artifact_id=artifact_id,
+        job_id=str(job.get("id") or artifact.get("job_id") or "") or None,
+        source_name=job.get("source_name"),
+        source_project=job.get("source_project"),
+        relative_path=str(artifact.get("relative_path") or artifact_id),
+        artifact_sha256=str(artifact.get("sha256") or ""),
+        person_id=canonical_primary_person_id,
+        confidence=float(artifact.get("confidence") or 0.5),
+        payload=payload,
+    )
+    _record_native_candidate_projection(
+        "relational",
+        candidate,
+        current_fingerprint=projection_fingerprint or None,
+    )
+    candidate_status = str(candidate.get("status") or "").strip().lower()
+    INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        "learning_thor_relational_replay",
+        _native_candidate_projection_status(candidate_status),
+        fingerprint=(
+            projection_fingerprint
+            or ("learning-thor-relational:" + artifact_id)
+        ),
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "candidate_status": candidate_status,
+            "artifact_class": artifact_class,
+            "replay_role": replay_role,
+            "primary_ingest_route_changed": False,
+            "owner_review_required": candidate_status == "pending",
+            "authoritative_relational_write_performed": False,
+        },
+    )
+    return candidate
+
+
 def _learning_register_job(job: dict) -> int:
     """Project ingest provenance into native MSC stores.
 
@@ -2400,6 +2547,20 @@ def _learning_register_job(job: dict) -> int:
                 projection_fingerprint=projection_fingerprint,
             )
             if isinstance(domain_candidate, dict):
+                native_domain_candidates_registered += 1
+            replay_candidate = _project_learning_thor_relational_replay_candidate(
+                job,
+                artifact,
+                canonical_primary_person_id=canonical_primary_person_id,
+                canonical_person_ids=canonical_person_ids,
+                identity_mentions=identity_mentions,
+                content_analysis=content_analysis,
+                projection_fingerprint=projection_fingerprint,
+            )
+            if (
+                isinstance(replay_candidate, dict)
+                and not isinstance(domain_candidate, dict)
+            ):
                 native_domain_candidates_registered += 1
         except Exception as exc:
             domain = str(artifact.get("domain") or "").strip().lower()

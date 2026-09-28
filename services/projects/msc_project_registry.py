@@ -21,6 +21,7 @@ from services.storage.msc_ingest_candidates import (
     list_ingest_candidates_for_job,
     register_ingest_candidate as register_native_ingest_candidate,
     review_ingest_candidate as review_native_ingest_candidate,
+    retire_ingest_candidate as retire_native_ingest_candidate,
 )
 
 
@@ -433,6 +434,22 @@ class ProjectRegistry:
             person_id=person_id,
             confidence=confidence,
             payload=payload,
+        )
+
+    def retire_ingest_candidate(
+        self,
+        artifact_id: str,
+        source_state: str,
+        *,
+        reviewer: str = "ingest",
+        note: str = "",
+    ) -> dict[str, Any] | None:
+        return retire_native_ingest_candidate(
+            self.connect,
+            artifact_id,
+            source_state,
+            reviewer=reviewer,
+            note=note,
         )
 
     def review_ingest_candidate(

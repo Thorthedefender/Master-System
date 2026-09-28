@@ -109,6 +109,33 @@ class ProjectRegistry:
                         ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS project_artifact_links (
+                    project_id TEXT NOT NULL,
+                    artifact_id TEXT NOT NULL,
+                    job_id TEXT,
+                    relative_path TEXT NOT NULL,
+                    artifact_sha256 TEXT NOT NULL,
+                    artifact_class TEXT,
+                    era TEXT,
+                    source_tier TEXT,
+                    domain TEXT,
+                    artifact_type TEXT,
+                    proposed_route TEXT,
+                    source_state TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(project_id,artifact_id),
+                    FOREIGN KEY(project_id) REFERENCES projects(project_id)
+                        ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_project_artifacts_class
+                    ON project_artifact_links(
+                        project_id,artifact_class,era,updated_at DESC
+                    );
+                CREATE INDEX IF NOT EXISTS idx_project_artifacts_job
+                    ON project_artifact_links(job_id,project_id);
+
                 CREATE TABLE IF NOT EXISTS project_runtime_runs (
                     project_id TEXT NOT NULL,
                     run_id TEXT NOT NULL,
@@ -409,6 +436,111 @@ class ProjectRegistry:
             )
         return self.get_project(project_id)
 
+    def link_artifact(
+        self,
+        project_id: str,
+        *,
+        artifact_id: str,
+        job_id: str | None,
+        relative_path: str,
+        artifact_sha256: str,
+        artifact_class: str | None = None,
+        era: str | None = None,
+        source_tier: str | None = None,
+        domain: str | None = None,
+        artifact_type: str | None = None,
+        proposed_route: str | None = None,
+        source_state: str = "active",
+        metadata: dict[str, Any] | None = None,
+        actor: str = "ingest",
+    ) -> dict[str, Any]:
+        self.get_project(project_id)
+        artifact_id = str(artifact_id or "").strip()
+        relative_path = str(relative_path or "").strip()
+        sha256 = str(artifact_sha256 or "").strip().lower()
+        state = str(source_state or "active").strip().lower()
+        if not artifact_id or not relative_path or len(sha256) != 64:
+            raise ValueError(
+                "project artifact requires artifact_id, relative_path, and SHA-256"
+            )
+        if state not in {"active", "rejected", "superseded", "archived"}:
+            raise ValueError("unsupported project artifact source_state")
+        ts = now()
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM project_artifact_links
+                WHERE project_id=? AND artifact_id=?
+                """,
+                (project_id, artifact_id),
+            ).fetchone()
+            c.execute(
+                """
+                INSERT INTO project_artifact_links(
+                    project_id,artifact_id,job_id,relative_path,artifact_sha256,
+                    artifact_class,era,source_tier,domain,artifact_type,
+                    proposed_route,source_state,metadata_json,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                ON CONFLICT(project_id,artifact_id) DO UPDATE SET
+                    job_id=excluded.job_id,
+                    relative_path=excluded.relative_path,
+                    artifact_sha256=excluded.artifact_sha256,
+                    artifact_class=excluded.artifact_class,
+                    era=excluded.era,
+                    source_tier=excluded.source_tier,
+                    domain=excluded.domain,
+                    artifact_type=excluded.artifact_type,
+                    proposed_route=excluded.proposed_route,
+                    source_state=excluded.source_state,
+                    metadata_json=excluded.metadata_json,
+                    updated_at=excluded.updated_at
+                """,
+                (
+                    project_id,
+                    artifact_id[:300],
+                    str(job_id or "")[:300] or None,
+                    relative_path[:1600],
+                    sha256[:64],
+                    str(artifact_class or "")[:180] or None,
+                    str(era or "")[:180] or None,
+                    str(source_tier or "")[:180] or None,
+                    str(domain or "")[:120] or None,
+                    str(artifact_type or "")[:180] or None,
+                    str(proposed_route or "")[:1600] or None,
+                    state,
+                    _json(metadata or {}),
+                    ts if existing is None else str(existing["created_at"]),
+                    ts,
+                ),
+            )
+            if existing is None:
+                self._event(
+                    c,
+                    project_id,
+                    "PROJECT_ARTIFACT_LINKED",
+                    actor,
+                    {
+                        "artifact_id": artifact_id,
+                        "job_id": job_id,
+                        "relative_path": relative_path,
+                        "artifact_class": artifact_class,
+                        "era": era,
+                        "source_state": state,
+                        "raw_bytes_copied": False,
+                    },
+                )
+            row = c.execute(
+                """
+                SELECT * FROM project_artifact_links
+                WHERE project_id=? AND artifact_id=?
+                """,
+                (project_id, artifact_id),
+            ).fetchone()
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["deduplicated"] = existing is not None
+        return item
+
     def register_ingest_candidate(
         self,
         *,
@@ -651,6 +783,15 @@ class ProjectRegistry:
                 """,
                 (project_id,),
             ).fetchall()
+            artifacts = c.execute(
+                """
+                SELECT * FROM project_artifact_links
+                WHERE project_id=?
+                ORDER BY relative_path,artifact_id
+                LIMIT 10000
+                """,
+                (project_id,),
+            ).fetchall()
             components = c.execute(
                 """
                 SELECT * FROM project_component_bindings
@@ -695,6 +836,15 @@ class ProjectRegistry:
         for item in project["people"]:
             item.pop("source_labels_json", None)
             item.pop("metadata_json", None)
+        project["artifacts"] = [
+            {
+                **dict(item),
+                "metadata": _decode(item["metadata_json"], {}),
+            }
+            for item in artifacts
+        ]
+        for item in project["artifacts"]:
+            item.pop("metadata_json", None)
         project["components"] = [
             {
                 **dict(item),
@@ -738,6 +888,12 @@ class ProjectRegistry:
             item.pop("detail_json", None)
         project["summary"] = {
             "people": len(project["people"]),
+            "artifacts": len(project["artifacts"]),
+            "active_artifacts": sum(
+                1
+                for item in project["artifacts"]
+                if item.get("source_state") == "active"
+            ),
             "components": len(project["components"]),
             "historical_states": len(project["historical_states"]),
             "runtime_runs": len(project["runtime_runs"]),
@@ -766,6 +922,12 @@ class ProjectRegistry:
                 ).fetchall()
             }
         projects = [self._project_row(row) or {} for row in rows]
+        with self.connect() as c:
+            artifact_count = int(
+                c.execute(
+                    "SELECT COUNT(*) FROM project_artifact_links"
+                ).fetchone()[0]
+            )
         candidate_counts = ingest_candidate_counts(self.connect)
         return {
             "ok": True,
@@ -774,6 +936,7 @@ class ProjectRegistry:
                 "projects": sum(counts.values()),
                 "active": counts.get("active", 0),
                 "archived": counts.get("archived", 0),
+                "artifact_links": artifact_count,
                 "pending_ingest_candidates": candidate_counts.get("pending", 0),
             },
             "projects": projects,

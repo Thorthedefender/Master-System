@@ -22,7 +22,7 @@ SCHEMA = "MSC-MIGRATION-PLANNER-1.0"
 IDENTITY_BUNDLE_SCHEMA = "MSC-IDENTITY-SEED-1.0"
 LEARNING_THOR_BUNDLE_SCHEMA = "MSC-LEARNING-THOR-MIGRATION-1.0"
 LT_PACKAGE_PREFIX = "MSC-LT-INGEST-"
-PLAN_STATES = {"draft", "approved", "applied", "rolled_back", "cancelled", "failed"}
+PLAN_STATES = {"draft", "approved", "running", "applied", "rolled_back", "cancelled", "failed"}
 EVIDENCE_CLASSES = {
     "observed", "inferred", "self_confirmed", "self_corrected",
     "first_person_self_attested", "third_party_reported", "documented_sourced",
@@ -519,6 +519,90 @@ class MigrationStore:
             ts = now()
             c.execute("UPDATE plans SET status='cancelled',updated_at=? WHERE plan_id=?", (ts, plan_id))
             self._audit(c, plan_id, "PLAN_CANCELLED", actor, {"note": str(note or "")[:4000]})
+        return self.get_plan(plan_id)
+
+    def mark_learning_thor_started(
+        self,
+        plan_id: str,
+        actor: str,
+        execution: dict[str, Any],
+    ) -> dict[str, Any]:
+        actor = str(actor or "").strip()
+        if not actor:
+            raise ValueError("actor is required")
+        plan = self.get_plan(plan_id)
+        if plan["migration_type"] != "learning_thor":
+            raise ValueError("plan is not a Learning Thor migration")
+        if plan["status"] == "running":
+            return plan
+        if plan["status"] != "approved":
+            raise ValueError("Learning Thor plan must be approved before execution")
+        if bundle_sha256(plan["bundle"]) != plan["bundle_sha256"]:
+            raise ValueError("stored bundle hash changed after approval")
+
+        job = execution.get("job") if isinstance(execution.get("job"), dict) else {}
+        job_id = str(job.get("id") or execution.get("job_id") or "").strip()
+        if not job_id:
+            raise ValueError("Learning Thor ingest execution returned no job id")
+        with self.connect() as c:
+            ts = now()
+            c.execute(
+                "UPDATE plans SET status='running',applied_by=?,applied_at=?,updated_at=?,failure=NULL WHERE plan_id=?",
+                (actor[:200], ts, ts, plan_id),
+            )
+            self._record_target(
+                c,
+                plan_id,
+                "ingest_job",
+                job_id,
+                {
+                    "source_name": job.get("source_name"),
+                    "source_project": job.get("source_project") or "Learning Thor",
+                    "ingest_status": job.get("status"),
+                    "deduplicated": bool(execution.get("deduplicated")),
+                },
+            )
+            self._audit(
+                c,
+                plan_id,
+                "LEARNING_THOR_INGEST_STARTED",
+                actor,
+                {
+                    "job_id": job_id,
+                    "source_name": job.get("source_name"),
+                    "ingest_status": job.get("status"),
+                    "deduplicated": bool(execution.get("deduplicated")),
+                },
+            )
+        return self.get_plan(plan_id)
+
+    def mark_learning_thor_failed(
+        self,
+        plan_id: str,
+        actor: str,
+        error: str,
+    ) -> dict[str, Any]:
+        actor = str(actor or "").strip()
+        if not actor:
+            raise ValueError("actor is required")
+        plan = self.get_plan(plan_id)
+        if plan["migration_type"] != "learning_thor":
+            raise ValueError("plan is not a Learning Thor migration")
+        if plan["status"] not in {"approved", "running", "failed"}:
+            raise ValueError("Learning Thor plan is not executing")
+        with self.connect() as c:
+            ts = now()
+            c.execute(
+                "UPDATE plans SET status='failed',failure=?,updated_at=? WHERE plan_id=?",
+                (str(error or "Learning Thor migration failed")[:4000], ts, plan_id),
+            )
+            self._audit(
+                c,
+                plan_id,
+                "LEARNING_THOR_INGEST_FAILED",
+                actor,
+                {"error": str(error or "")[:4000]},
+            )
         return self.get_plan(plan_id)
 
     def _record_target(self, c: sqlite3.Connection, plan_id: str, kind: str,

@@ -427,8 +427,33 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
             )
 
         previous = server_runtime.MIGRATION_STORE
+        previous_verify = server_runtime.RELATIONAL_RUNTIME.verify_consistency
         server_runtime.MIGRATION_STORE = StubMigrationStore()
         try:
+            server_runtime.RELATIONAL_RUNTIME.verify_consistency = (
+                lambda relation_id, run_id=None: {
+                    "ok": False,
+                    "relation_id": relation_id,
+                    "run_id": run_id,
+                    "errors": ["forced_runtime_failure"],
+                }
+            )
+            failed = server_runtime.start_learning_thor_project_runtime(
+                plan["plan_id"],
+                actor="owner-admin",
+                local_date="2026-09-28",
+            )
+            self.assertFalse(failed["ok"])
+            self.assertFalse(failed["deduplicated"])
+            self.assertTrue(failed["retryable"])
+            self.assertEqual(failed["status"], "FAIL")
+            self.assertIn("forced_runtime_failure", failed["error"])
+            self.assertEqual(
+                plan["targets"][-1]["metadata"]["status"],
+                "FAIL",
+            )
+
+            server_runtime.RELATIONAL_RUNTIME.verify_consistency = previous_verify
             first = server_runtime.start_learning_thor_project_runtime(
                 plan["plan_id"],
                 actor="owner-admin",
@@ -436,7 +461,9 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
             )
             self.assertTrue(first["ok"])
             self.assertFalse(first["deduplicated"])
+            self.assertFalse(first["retryable"])
             self.assertEqual(first["status"], "PASS")
+            self.assertNotEqual(first["run_id"], failed["run_id"])
             self.assertTrue(first["run_id"].startswith("rel-run-"))
             runtime_state = server_runtime.RELATIONAL_RUNTIME.run_state(
                 first["run_id"]
@@ -456,7 +483,35 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
             self.assertTrue(second["deduplicated"])
             self.assertEqual(second["run_id"], first["run_id"])
         finally:
+            server_runtime.RELATIONAL_RUNTIME.verify_consistency = previous_verify
             server_runtime.MIGRATION_STORE = previous
+
+    def test_learning_thor_runtime_completion_states_are_explicit(self):
+        self.assertEqual(
+            server_runtime._learning_thor_runtime_completion([])["state"],
+            "PENDING",
+        )
+        self.assertEqual(
+            server_runtime._learning_thor_runtime_completion(
+                [{"metadata": {"status": "RUNNING"}}]
+            )["state"],
+            "PENDING",
+        )
+        self.assertEqual(
+            server_runtime._learning_thor_runtime_completion(
+                [{"metadata": {"status": "FAIL"}}]
+            )["state"],
+            "FAILED",
+        )
+        self.assertEqual(
+            server_runtime._learning_thor_runtime_completion(
+                [
+                    {"metadata": {"status": "FAIL"}},
+                    {"metadata": {"status": "PASS"}},
+                ]
+            )["state"],
+            "PASS",
+        )
 
     def test_non_learning_thor_job_does_not_cross_project(self):
         artifact = self.artifact("CURRENT_TIMELINE")

@@ -1520,6 +1520,124 @@ def register_learning_thor_project_record(
     return PROJECT_REGISTRY.get_project(project_id)
 
 
+def _learning_thor_runtime_completion(runtime_runs: list[dict]) -> dict:
+    runs = [item for item in runtime_runs if isinstance(item, dict)]
+    passing_runs = [
+        item
+        for item in runs
+        if str((item.get("metadata") or {}).get("status") or "").upper()
+        == "PASS"
+    ]
+    latest_run = runs[-1] if runs else None
+    latest_status = (
+        str((latest_run.get("metadata") or {}).get("status") or "").upper()
+        if isinstance(latest_run, dict)
+        else ""
+    )
+    if passing_runs:
+        state = "PASS"
+    elif latest_status in {"FAIL", "FAILED", "ERROR", "BLOCKED"}:
+        state = "FAILED"
+    else:
+        state = "PENDING"
+    return {
+        "state": state,
+        "passing_runs": passing_runs,
+        "latest_run": latest_run,
+        "latest_status": latest_status or None,
+        "retryable": state != "PASS",
+    }
+
+
+def _latest_learning_thor_runtime_attempt(
+    plan_id: str,
+    relation_id: str,
+) -> dict | None:
+    with RELATIONAL_STORE.connect() as c:
+        rows = c.execute(
+            """
+            SELECT run_id,metadata_json
+            FROM relational_runtime_runs
+            WHERE relation_id=?
+            ORDER BY started_at DESC
+            LIMIT 50
+            """,
+            (relation_id,),
+        ).fetchall()
+    for row in rows:
+        try:
+            metadata = json.loads(row["metadata_json"] or "{}")
+        except Exception:
+            metadata = {}
+        if str(metadata.get("migration_plan_id") or "") != plan_id:
+            continue
+        try:
+            return RELATIONAL_RUNTIME.run_state(str(row["run_id"]))
+        except KeyError:
+            continue
+    return None
+
+
+def _record_learning_thor_runtime_attempt(
+    plan_id: str,
+    project: dict,
+    relation_id: str,
+    actor: str,
+    runtime: dict,
+) -> tuple[dict, dict]:
+    updated = MIGRATION_STORE.record_learning_thor_runtime_bootstrap(
+        plan_id,
+        actor,
+        runtime,
+    )
+    run = runtime.get("run") if isinstance(runtime.get("run"), dict) else {}
+    project_id = str(project.get("project_id") or "learning-thor")
+    runtime_metadata = {
+        "migration_plan_id": plan_id,
+        "mode": run.get("mode"),
+        "boot_receipt_id": run.get("boot_receipt_id"),
+        "writeback_receipt_id": run.get("writeback_receipt_id"),
+        "error_code": run.get("error_code"),
+        "verification": runtime.get("verification") or {},
+    }
+    try:
+        PROJECT_REGISTRY.record_runtime_run(
+            project_id,
+            run_id=str(run.get("run_id") or ""),
+            runtime_kind="relational_v2_2",
+            relation_id=relation_id,
+            status=run.get("status"),
+            local_date=run.get("local_date"),
+            metadata=runtime_metadata,
+            actor=actor,
+        )
+    except KeyError:
+        PROJECT_REGISTRY.register_project(
+            project_id=project_id,
+            title=str(project.get("title") or "Learning Thor"),
+            project_kind="chatgpt_project_migration",
+            source_project_label="Learning Thor",
+            source_migration_plan_id=plan_id,
+            primary_relation_id=relation_id,
+            metadata={
+                "blueprint_schema": project.get("schema"),
+                "migration_strategy": project.get("migration_strategy"),
+            },
+            actor=actor,
+        )
+        PROJECT_REGISTRY.record_runtime_run(
+            project_id,
+            run_id=str(run.get("run_id") or ""),
+            runtime_kind="relational_v2_2",
+            relation_id=relation_id,
+            status=run.get("status"),
+            local_date=run.get("local_date"),
+            metadata=runtime_metadata,
+            actor=actor,
+        )
+    return updated, run
+
+
 def start_learning_thor_project_runtime(
     plan_id: str,
     *,
@@ -1537,14 +1655,9 @@ def start_learning_thor_project_runtime(
         for item in (plan.get("targets") or [])
         if item.get("target_kind") == "relational_runtime_run"
     ]
-    passing_runs = [
-        item
-        for item in existing_runs
-        if str((item.get("metadata") or {}).get("status") or "").upper()
-        == "PASS"
-    ]
-    if passing_runs:
-        latest = passing_runs[-1]
+    runtime_completion = _learning_thor_runtime_completion(existing_runs)
+    if runtime_completion["state"] == "PASS":
+        latest = runtime_completion["passing_runs"][-1]
         return {
             "ok": True,
             "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
@@ -1704,85 +1817,70 @@ def start_learning_thor_project_runtime(
             "current direct/raw evidence event eligible for live V2.2 runtime"
         )
 
-    runtime = RELATIONAL_RUNTIME.cold_start(
-        relation_id,
-        local_date=local_date,
-        mode="learning_thor_migration_bootstrap",
-        metadata={
-            "migration_plan_id": plan_id,
-            "source_project": "Learning Thor",
-            "project_id": project.get("project_id") or "learning-thor",
-            "project_blueprint_schema": project.get("schema"),
-            "migrated_evidence_events": event_count,
-            "runtime_eligible_migrated_evidence_events": (
-                runtime_eligible_event_count
-            ),
-            "historical_or_nonlive_evidence_excluded": (
-                event_count - runtime_eligible_event_count
-            ),
-            "replay_reinfers": False,
-            "replay_recalibrates": False,
-            "historical_wall_values_auto_applied": False,
-            "calibration_values_auto_applied": False,
-        },
-    )
-    updated = MIGRATION_STORE.record_learning_thor_runtime_bootstrap(
+    runtime_metadata = {
+        "migration_plan_id": plan_id,
+        "source_project": "Learning Thor",
+        "project_id": project.get("project_id") or "learning-thor",
+        "project_blueprint_schema": project.get("schema"),
+        "migrated_evidence_events": event_count,
+        "runtime_eligible_migrated_evidence_events": (
+            runtime_eligible_event_count
+        ),
+        "historical_or_nonlive_evidence_excluded": (
+            event_count - runtime_eligible_event_count
+        ),
+        "replay_reinfers": False,
+        "replay_recalibrates": False,
+        "historical_wall_values_auto_applied": False,
+        "calibration_values_auto_applied": False,
+    }
+    try:
+        runtime = RELATIONAL_RUNTIME.cold_start(
+            relation_id,
+            local_date=local_date,
+            mode="learning_thor_migration_bootstrap",
+            metadata=runtime_metadata,
+        )
+    except Exception as exc:
+        runtime = _latest_learning_thor_runtime_attempt(plan_id, relation_id)
+        if runtime is None:
+            raise
+        updated, run = _record_learning_thor_runtime_attempt(
+            plan_id,
+            project,
+            relation_id,
+            actor,
+            runtime,
+        )
+        return {
+            "ok": False,
+            "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
+            "deduplicated": False,
+            "retryable": True,
+            "plan_id": plan_id,
+            "relation_id": relation_id,
+            "run_id": run.get("run_id"),
+            "status": run.get("status"),
+            "error": str(exc),
+            "runtime": runtime,
+            "materialization": materialization,
+            "project_state_materialization": project_state_materialization,
+            "plan": updated,
+        }
+
+    updated, run = _record_learning_thor_runtime_attempt(
         plan_id,
+        project,
+        relation_id,
         actor,
         runtime,
     )
-    run = runtime.get("run") if isinstance(runtime.get("run"), dict) else {}
-    project_id = str(project.get("project_id") or "learning-thor")
-    try:
-        PROJECT_REGISTRY.record_runtime_run(
-            project_id,
-            run_id=str(run.get("run_id") or ""),
-            runtime_kind="relational_v2_2",
-            relation_id=relation_id,
-            status=run.get("status"),
-            local_date=run.get("local_date"),
-            metadata={
-                "migration_plan_id": plan_id,
-                "mode": run.get("mode"),
-                "boot_receipt_id": run.get("boot_receipt_id"),
-                "writeback_receipt_id": run.get("writeback_receipt_id"),
-                "verification": runtime.get("verification") or {},
-            },
-            actor=actor,
-        )
-    except KeyError:
-        PROJECT_REGISTRY.register_project(
-            project_id=project_id,
-            title=str(project.get("title") or "Learning Thor"),
-            project_kind="chatgpt_project_migration",
-            source_project_label="Learning Thor",
-            source_migration_plan_id=plan_id,
-            primary_relation_id=relation_id,
-            metadata={
-                "blueprint_schema": project.get("schema"),
-                "migration_strategy": project.get("migration_strategy"),
-            },
-            actor=actor,
-        )
-        PROJECT_REGISTRY.record_runtime_run(
-            project_id,
-            run_id=str(run.get("run_id") or ""),
-            runtime_kind="relational_v2_2",
-            relation_id=relation_id,
-            status=run.get("status"),
-            local_date=run.get("local_date"),
-            metadata={
-                "migration_plan_id": plan_id,
-                "mode": run.get("mode"),
-                "boot_receipt_id": run.get("boot_receipt_id"),
-                "writeback_receipt_id": run.get("writeback_receipt_id"),
-            },
-            actor=actor,
-        )
+    status = str(run.get("status") or "").upper()
     return {
-        "ok": bool(runtime.get("ok")),
+        "ok": bool(runtime.get("ok")) and status == "PASS",
         "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
         "deduplicated": False,
+        "retryable": status != "PASS",
         "plan_id": plan_id,
         "relation_id": relation_id,
         "run_id": run.get("run_id"),
@@ -2106,14 +2204,13 @@ def learning_thor_migration_reconcile(
         for item in (plan.get("targets") or [])
         if item.get("target_kind") == "relational_runtime_run"
     ]
-    passing_runtime_runs = [
-        item
-        for item in runtime_runs
-        if str((item.get("metadata") or {}).get("status") or "").upper()
-        == "PASS"
-    ]
-    latest_runtime_run = runtime_runs[-1] if runtime_runs else None
-    runtime_passed = bool(passing_runtime_runs)
+    runtime_completion = _learning_thor_runtime_completion(runtime_runs)
+    passing_runtime_runs = runtime_completion["passing_runs"]
+    latest_runtime_run = runtime_completion["latest_run"]
+    latest_runtime_status = runtime_completion["latest_status"]
+    runtime_passed = runtime_completion["state"] == "PASS"
+    runtime_failed = runtime_completion["state"] == "FAILED"
+    runtime_pending = bool(runtime_runs) and runtime_completion["state"] == "PENDING"
 
     blockers = []
     if not artifacts:
@@ -2172,10 +2269,14 @@ def learning_thor_migration_reconcile(
         blockers.append("project_state_materialization_failed")
     if not relation_id:
         attention.append("project_identity_binding")
-    if runtime_runs and not runtime_passed:
+    if runtime_failed:
         blockers.append("native_runtime_bootstrap_failed")
     elif not runtime_passed:
-        attention.append("native_runtime_bootstrap")
+        attention.append(
+            "native_runtime_bootstrap_pending"
+            if runtime_pending
+            else "native_runtime_bootstrap"
+        )
 
     expected_artifacts = int(
         ((plan.get("summary") or {}).get("artifacts") or 0)
@@ -2330,11 +2431,7 @@ def learning_thor_migration_reconcile(
             "owner_review_gated": True,
         },
         "native_runtime_bootstrap": {
-            "status": "complete"
-            if runtime_passed
-            else "blocked"
-            if runtime_runs
-            else "review",
+            "status": runtime_completion["state"],
             "required": True,
             "passing_run_id": (
                 passing_runtime_runs[-1].get("target_ref")
@@ -2346,12 +2443,8 @@ def learning_thor_migration_reconcile(
                 if isinstance(latest_runtime_run, dict)
                 else None
             ),
-            "latest_status": (
-                (latest_runtime_run.get("metadata") or {}).get("status")
-                if isinstance(latest_runtime_run, dict)
-                else None
-            ),
-            "retry_allowed_after_failed_run": True,
+            "latest_status": latest_runtime_status,
+            "retry_allowed_after_failed_run": runtime_completion["retryable"],
         },
         "acceptance_reconcile": {
             "status": "complete" if complete else migration_status.lower(),
@@ -2398,6 +2491,8 @@ def learning_thor_migration_reconcile(
                 project_summary.get("project_bootstrap_ready")
             ),
             "native_runtime_runs": len(runtime_runs),
+            "native_runtime_state": runtime_completion["state"],
+            "native_runtime_latest_status": latest_runtime_status,
             "native_runtime_passed": runtime_passed,
             "native_runtime_run_id": (
                 passing_runtime_runs[-1].get("target_ref")

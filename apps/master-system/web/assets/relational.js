@@ -32,6 +32,23 @@
     $('m-gates').textContent=s.gates??0;
     $('m-eod').textContent=s.eod_closes??0;
 
+    const candidates=d.ingest_candidates||[];
+    $('candidate-count').textContent=candidates.length+' PENDING';
+    $('ingest-candidates').innerHTML=candidates.length?candidates.map(c=>{
+      const p=c.payload||{};
+      const replay=p.schema==='MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0';
+      const role=replay?(p.replay_role||p.artifact_class||'Learning Thor replay'):(p.domain||'relational candidate');
+      const date=replay?(p.event_date_from_path||'source date unavailable'):'';
+      const binding=replay?(p.project_role_binding||{}):{};
+      return '<div class="rel-item"><strong>'+esc(c.source_project||'Ingest')+' · '+esc(role)+'</strong>'+
+        '<span>'+esc(c.relative_path||c.artifact_id)+'</span>'+
+        '<small>'+esc(c.confidence)+' confidence · '+esc(date)+(replay?' · project '+(binding.bound?'bound':'not yet bound'):'')+'</small>'+
+        '<small class="mono">'+esc(c.candidate_id)+' · '+esc(c.artifact_id)+'</small>'+
+        '<div class="actions"><button class="btn primary" data-candidate-approve="'+esc(c.candidate_id)+'">Approve</button><button class="btn" data-candidate-reject="'+esc(c.candidate_id)+'">Reject</button></div></div>';
+    }).join(''):'<div class="notice">No pending relational ingest candidates.</div>';
+    document.querySelectorAll('[data-candidate-approve]').forEach(b=>b.onclick=()=>reviewCandidate(b.dataset.candidateApprove,'approve'));
+    document.querySelectorAll('[data-candidate-reject]').forEach(b=>b.onclick=()=>reviewCandidate(b.dataset.candidateReject,'reject'));
+
     $('events').innerHTML=(d.events||[]).length?(d.events||[]).map(e=>
       '<div class="rel-item"><strong>'+esc(e.event_time)+' · '+esc(e.modality)+'</strong><span>'+esc(e.summary||'No summary')+'</span><small>'+esc(e.source_tier)+' · '+esc(e.channel||'no channel')+' · available '+esc(e.available_to_engine_at)+'</small><small class="mono">'+esc(e.source_kind)+' · '+esc(e.source_ref)+' · '+esc(e.evidence_unit_id)+'</small></div>'
     ).join(''):'<div class="notice">No relational evidence events in this scope.</div>';
@@ -77,6 +94,25 @@
       setMode('LIVE','good');
       $('message').textContent='RC7/V2.2 + MUAC R6 relational state live. Process, formal selection, enactment, consent, calibration, and evidence remain separately attributable.';
     }catch(e){setMode('ERROR','bad');$('message').textContent='Relational node unavailable: '+e.message}
+  }
+
+  async function reviewCandidate(candidateId,action){
+    if(!candidateId)return;
+    if(action==='approve'&&!window.confirm('Approve this relational ingest candidate? Learning Thor replay approval may create immutable evidence in the bound relation, but will not install wall/calibration values.'))return;
+    try{
+      const x=await post('/api/relational/ingest-candidates/'+encodeURIComponent(candidateId)+'/review',{
+        action,
+        note: action==='approve'?'Approved from Relational Calibration review':'Rejected from Relational Calibration review'
+      });
+      const c=x.candidate||{};
+      const m=c.materialization||{};
+      if(m.status){
+        $('candidate-result').textContent='Candidate '+action+'d · materialization '+m.status+(m.event_id?' · event '+m.event_id:'')+(m.reason?' · '+m.reason:'');
+      }else{
+        $('candidate-result').textContent='Candidate '+action+'d.';
+      }
+      await refresh();
+    }catch(e){$('candidate-result').textContent='Candidate review failed: '+e.message}
   }
 
   async function addRelation(){

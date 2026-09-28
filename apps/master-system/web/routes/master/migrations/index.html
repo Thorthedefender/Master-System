@@ -5,7 +5,7 @@
 <title>Master System — Migrations</title>
 <link rel="stylesheet" href="/assets/master.css">
 <style>
-.metrics{grid-template-columns:repeat(6,1fr)}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan-list,.audit-list,.target-list,.source-list{display:grid;gap:8px}.plan,.target,.audit,.source-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0b1320}.plan.active{border-color:var(--accent)}.plan strong,.plan span,.plan small,.target strong,.target span,.target small,.audit strong,.audit span,.audit small,.source-item strong,.source-item span,.source-item small{display:block}.plan span,.plan small,.target span,.target small,.audit span,.audit small,.source-item span,.source-item small{color:var(--muted)}.plan small,.target small,.audit small{font-size:.76rem;margin-top:4px}.field{display:grid;gap:5px;margin-top:9px}.field textarea,.field input{background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px}.field textarea{min-height:320px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}@media(max-width:900px){.metrics{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}@media(max-width:560px){.metrics{grid-template-columns:1fr}}
+.metrics{grid-template-columns:repeat(6,1fr)}.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}.plan-list,.audit-list,.target-list,.source-list{display:grid;gap:8px}.plan,.target,.audit,.source-item{border:1px solid var(--line);border-radius:13px;padding:12px;background:#0b1320}.plan.active{border-color:var(--accent)}.plan strong,.plan span,.plan small,.target strong,.target span,.target small,.audit strong,.audit span,.audit small,.source-item strong,.source-item span,.source-item small{display:block}.plan span,.plan small,.target span,.target small,.audit span,.audit small,.source-item span,.source-item small{color:var(--muted)}.plan small,.target small,.audit small{font-size:.76rem;margin-top:4px}.field{display:grid;gap:5px;margin-top:9px}.field textarea,.field input,.field select{background:#08101b;border:1px solid var(--line);color:var(--text);border-radius:9px;padding:9px}.field textarea{min-height:320px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace}.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere}.good{color:var(--good)}.warn{color:var(--warn)}.bad{color:var(--bad)}@media(max-width:900px){.metrics{grid-template-columns:repeat(3,1fr)}.two{grid-template-columns:1fr}}@media(max-width:560px){.metrics{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -49,6 +49,20 @@
 </section>
 
 <section class="section card"><div class="label">Selected plan</div><h2 id="plan-title">Select a plan</h2><div id="plan-summary" class="notice">No plan selected.</div><div class="actions section" id="plan-actions"></div><div class="field"><label>Approval SHA-256</label><input id="approval-hash" class="mono" placeholder="Select a draft plan to populate its locked bundle hash"></div></section>
+
+<section class="section card" id="lt-project-bootstrap" hidden>
+<div class="label">Learning Thor project binding</div>
+<h2>Bind the ChatGPT project to MSC-native runtime</h2>
+<p style="color:var(--muted)">Learning Thor's accepted engine roles are mapped onto MSC's native relational, evidence, learning, memory, homeostasis, skills, calibration, historian, prediction, growth, and EOD systems. Source labels such as Thor / Els / Ellie / Elli remain migration hints until you explicitly choose canonical Human Identity people below.</p>
+<div class="notice" id="lt-project-summary">Select a Learning Thor plan.</div>
+<div class="source-list section" id="lt-project-components"></div>
+<div class="two section">
+  <div class="field"><label>Canonical actor</label><select id="lt-actor-person"><option value="">Choose Human Identity person…</option></select></div>
+  <div class="field"><label>Canonical counterpart</label><select id="lt-counterpart-person"><option value="">Choose Human Identity person…</option></select></div>
+</div>
+<div class="notice section" id="lt-label-resolutions">Source-label resolution has not been checked.</div>
+<div class="actions section"><button class="btn primary" id="lt-bind-project" type="button">Bind Learning Thor project</button><a class="btn" href="/master/people">Manage people</a><a class="btn" href="/master/relational">Relational runtime</a></div>
+</section>
 
 <section class="section two">
 <div class="card"><div class="label">Applied targets</div><h2>What the plan created</h2><div class="target-list" id="targets"></div></div>

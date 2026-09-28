@@ -1855,6 +1855,12 @@ def learning_thor_migration_reconcile(
         job_id,
         actor=actor,
     )
+    prediction_materialization = (
+        materialize_learning_thor_approved_predictions(
+            job_id,
+            actor=actor,
+        )
+    )
     project_state_materialization = (
         materialize_learning_thor_approved_project_states(
             job_id,
@@ -2154,6 +2160,10 @@ def learning_thor_migration_reconcile(
         attention.append("relational_replay_materialization")
     if int(replay_materialization.get("failed") or 0):
         blockers.append("relational_replay_materialization_failed")
+    if int(prediction_materialization.get("waiting") or 0):
+        attention.append("prediction_register_materialization")
+    if int(prediction_materialization.get("failed") or 0):
+        blockers.append("prediction_register_materialization_failed")
     if project_state_pending:
         attention.append("project_state_review")
     if int(project_state_materialization.get("waiting") or 0):
@@ -2263,6 +2273,26 @@ def learning_thor_migration_reconcile(
             "component_bindings": component_binding_count,
             "source_gaps": project_gaps,
             "owner_explicit_identity_binding_required": not bool(relation_id),
+            "prediction_register_materialization": {
+                "attempted": int(
+                    prediction_materialization.get("attempted") or 0
+                ),
+                "materialized": int(
+                    prediction_materialization.get("materialized") or 0
+                ),
+                "prediction_count": int(
+                    prediction_materialization.get("prediction_count") or 0
+                ),
+                "waiting": int(
+                    prediction_materialization.get("waiting") or 0
+                ),
+                "failed": int(
+                    prediction_materialization.get("failed") or 0
+                ),
+                "by_status": (
+                    prediction_materialization.get("by_status") or {}
+                ),
+            },
             "project_state_review_pending": len(project_state_pending),
             "project_state_materialization": {
                 "attempted": int(
@@ -4090,6 +4120,17 @@ def _learning_register_job(job: dict) -> int:
                                 "model_output_is_observation": False,
                                 "live_forecast_created": False,
                                 "simulation_moves_relational_state": False,
+                            },
+                        )
+                    )
+                if "lt-prediction-register" in matched_learning_thor_adapters:
+                    facet_specs.append(
+                        (
+                            "preregistered_prediction_source",
+                            {
+                                "naturalistic_only": True,
+                                "owner_review_required": True,
+                                "prediction_output_moves_formal_state": False,
                             },
                         )
                     )
@@ -8594,6 +8635,12 @@ class H(cognitive.H):
                         ingest_job_ref,
                         actor=actor,
                     )
+                    prediction_catchup = (
+                        materialize_learning_thor_approved_predictions(
+                            ingest_job_ref,
+                            actor=actor,
+                        )
+                    )
                     project_state_catchup = (
                         materialize_learning_thor_approved_project_states(
                             ingest_job_ref,
@@ -8607,6 +8654,9 @@ class H(cognitive.H):
                             "bootstrap": bootstrap,
                             "project": project_record,
                             "materialization": catchup,
+                            "prediction_materialization": (
+                                prediction_catchup
+                            ),
                             "project_state_materialization": (
                                 project_state_catchup
                             ),

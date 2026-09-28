@@ -612,7 +612,22 @@ class Handler(runtime.Handler):
         query = parse_qs(parsed.query)
         parts = [p for p in path.split("/") if p]
 
-        if path in {"/health", "/api/health"}:
+        if path == "/health":
+            # Docker/Compose liveness must remain constant-time and must not
+            # depend on queue size, projection backlog, or adapter registry
+            # scans. Operational diagnostics live on /api/health.
+            self._send(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "service": "msc-ingest-node",
+                    "version": "0.4.0",
+                    "liveness": True,
+                },
+            )
+            return
+
+        if path == "/api/health":
             self._send(
                 HTTPStatus.OK,
                 {

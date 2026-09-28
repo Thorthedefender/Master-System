@@ -158,6 +158,57 @@ class NativeIngestProjectionTests(unittest.TestCase):
                 "DECODER",
             )
 
+    def test_learning_thor_daily_growth_log_does_not_become_system_candidate(self):
+        with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:
+            store = IngestProjectionStore(
+                Path(td) / "ingest-projections.sqlite3"
+            )
+            job = {
+                "id": "ing-lt-growth-daily",
+                "source_name": "LearningThor.zip",
+                "source_sha256": "a" * 64,
+                "source_project": "Learning Thor",
+            }
+            artifact = {
+                "id": "art-lt-growth-daily",
+                "job_id": "ing-lt-growth-daily",
+                "relative_path": (
+                    "Growth Engine Runtime/Daily/"
+                    "GE_Current_Day_Event_Register_2026-09-14.jsonl"
+                ),
+                "sha256": "b" * 64,
+                "media_type": "application/x-ndjson",
+                "domain": "growth",
+                "artifact_type": "growth_data",
+                "status": "STAGED",
+                "disposition": "AUTO_STAGE",
+                "people": [],
+                "related_person_refs": ["Thor"],
+                "metadata": {
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "artifact_class": (
+                            "GROWTH_ENGINE_RUNTIME_OR_CONFIG"
+                        ),
+                    },
+                    "content_analysis": {
+                        "status": "parsed_sample",
+                        "system_definition_candidate": False,
+                        "system_signals": [],
+                    },
+                },
+            }
+            store.register_evidence(job, artifact)
+            store.register_context_projections(job, artifact)
+            state = store.artifact_state("art-lt-growth-daily")
+            self.assertIsNone(state["system_candidate"])
+            self.assertFalse(
+                any(
+                    item["destination"] == "system_registry"
+                    for item in state["projections"]
+                )
+            )
+
     def test_coverage_is_scoped_to_requested_artifact_ids(self):
         with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:
             store = IngestProjectionStore(Path(td) / "ingest-projections.sqlite3")

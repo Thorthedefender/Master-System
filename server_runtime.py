@@ -4161,6 +4161,113 @@ def _project_learning_thor_relational_replay_candidate(
     return candidate
 
 
+def _learning_thor_existing_screenshot_decode(
+    job: dict,
+    artifact: dict,
+    package: dict,
+) -> list[dict]:
+    """Recover canonical decode groups for pre-bridge staged screenshots."""
+    if not isinstance(package, dict):
+        return []
+    artifact_class = str(
+        package.get("artifact_class") or ""
+    ).strip().upper()
+    if artifact_class not in {
+        "RAW_SCREENSHOT",
+        "RAW_SCREENSHOT_CURRENT_RECOVERED",
+        "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+    }:
+        return []
+    if isinstance(package.get("canonical_interaction_decode"), list):
+        values = [
+            item
+            for item in package["canonical_interaction_decode"]
+            if isinstance(item, dict)
+        ]
+        if values:
+            return values[:2]
+
+    refs = {
+        str(value or "").replace("\\", "/").strip("/")
+        for value in (package.get("canonical_reference_paths") or [])
+        if str(value or "").strip()
+    }
+    if not refs:
+        return []
+    raw_path = str(
+        package.get("project_relative_path")
+        or artifact.get("relative_path")
+        or ""
+    ).replace("\\", "/")
+    filename = raw_path.rsplit("/", 1)[-1].strip().casefold()
+    if not filename:
+        return []
+
+    selected: list[dict] = []
+    seen: set[str] = set()
+    for sibling in job.get("artifacts") or []:
+        if not isinstance(sibling, dict):
+            continue
+        sibling_meta = (
+            sibling.get("metadata")
+            if isinstance(sibling.get("metadata"), dict)
+            else {}
+        )
+        sibling_package = (
+            sibling_meta.get("package")
+            if isinstance(sibling_meta.get("package"), dict)
+            else {}
+        )
+        sibling_path = str(
+            sibling_package.get("project_relative_path")
+            or sibling.get("relative_path")
+            or ""
+        ).replace("\\", "/").strip("/")
+        if sibling_path not in refs:
+            continue
+        sibling_analysis = (
+            sibling_meta.get("content_analysis")
+            if isinstance(
+                sibling_meta.get("content_analysis"),
+                dict,
+            )
+            else {}
+        )
+        groups = (
+            sibling_analysis.get(
+                "learning_thor_screenshot_decode_groups"
+            )
+            if isinstance(
+                sibling_analysis.get(
+                    "learning_thor_screenshot_decode_groups"
+                ),
+                list,
+            )
+            else []
+        )
+        for group in groups:
+            if not isinstance(group, dict):
+                continue
+            names = {
+                str(value or "").casefold()
+                for value in (
+                    group.get("linked_screenshot_names") or []
+                )
+            }
+            group_id = str(group.get("group_id") or "").strip()
+            if (
+                filename not in names
+                or not group_id
+                or group_id in seen
+            ):
+                continue
+            seen.add(group_id)
+            selected.append(group)
+            if len(selected) >= 2:
+                return selected
+    return selected
+
+
 def _learning_register_job(job: dict) -> int:
     """Project ingest provenance into native MSC stores.
 
@@ -4266,6 +4373,32 @@ def _learning_register_job(job: dict) -> int:
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
         package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+        fallback_screenshot_decode = (
+            _learning_thor_existing_screenshot_decode(
+                job,
+                artifact,
+                package,
+            )
+            if str(job.get("source_project") or "").strip().lower()
+            == "learning thor"
+            else []
+        )
+        if (
+            fallback_screenshot_decode
+            and not package.get(
+                "canonical_interaction_decode_available"
+            )
+        ):
+            package = {
+                **package,
+                "canonical_interaction_decode": (
+                    fallback_screenshot_decode
+                ),
+                "canonical_interaction_decode_available": True,
+                "canonical_decode_reconstructed_from_staged_sibling": True,
+            }
+            metadata = {**metadata, "package": package}
+            artifact["metadata"] = metadata
         content_analysis = (
             metadata.get("content_analysis")
             if isinstance(metadata.get("content_analysis"), dict)

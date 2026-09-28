@@ -379,6 +379,63 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertEqual(third["target_label"], "Els")
             self.assertIsNone(third["escalation"])
 
+    def test_timeline_reanalysis_recovers_screenshot_decode_groups(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Thor-Ellie Timeline 2026-09-15.md"
+            path.write_text(
+                "# Thor–Ellie Live Timeline — 2026-09-15\n"
+                "**Timezone:** America/Chicago (CDT)\n"
+                "## 07:39–07:42 — Direct DM / work update\n"
+                "### Source-visible sequence\n"
+                "**07:39 Els**  \n"
+                "`Nice`\n"
+                "**07:40 Els — formal reply to Thor**  \n"
+                "`Meeting with friends and family`\n"
+                "**07:42 Thor**  \n"
+                "`Oooo sounds hella funn`\n"
+                "### Decode\n"
+                "R = [999,999,999,999,999] must not enter bridge.\n"
+                "### Source archive\n"
+                "- /Learning Thor/Source Screenshots/"
+                "2026-09-15 Live/15603.jpg\n"
+                "- /Learning Thor/Source Screenshots/"
+                "2026-09-15 Live/15605.jpg\n",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Thor-Ellie Timeline 2026-09-15.md"
+                ),
+                media_type="text/markdown",
+            )
+            groups = result[
+                "learning_thor_screenshot_decode_groups"
+            ]
+            self.assertEqual(len(groups), 1)
+            group = groups[0]
+            self.assertEqual(
+                group["schema"],
+                "MSC-LT-CANONICAL-SCREENSHOT-DECODE-1.0",
+            )
+            self.assertEqual(
+                group["linked_screenshot_names"],
+                ["15603.jpg", "15605.jpg"],
+            )
+            self.assertEqual(len(group["messages"]), 3)
+            self.assertEqual(
+                group["messages"][1]["target_label"],
+                "Thor",
+            )
+            self.assertTrue(group["messages"][1]["formal_reply"])
+            self.assertEqual(
+                group["messages"][0]["source_timezone"],
+                "America/Chicago (CDT)",
+            )
+            self.assertFalse(group["ocr_performed"])
+            self.assertFalse(group["image_semantics_inferred"])
+            self.assertNotIn("[999,999,999,999,999]", str(group))
+
     def test_learning_thor_event_ledger_extracts_historian_only_chronology(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "GE_Event_Ledger.jsonl"

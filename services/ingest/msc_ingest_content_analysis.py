@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 import configparser
 import datetime
+import hashlib
 import json
 import os
 import re
@@ -1124,6 +1125,262 @@ def _lt_timeline_markdown_candidate(
     return events, samples
 
 
+def _learning_thor_screenshot_decode_groups(
+    text: str,
+    *,
+    relative_path: str,
+) -> list[dict[str, Any]]:
+    """Reconstruct package-style canonical screenshot groups during reanalysis.
+
+    This fallback exists for artifacts staged before package-time canonical
+    interaction decode metadata was introduced. It performs no OCR and only
+    keeps exact quoted/source-visible message text from timeline sections that
+    explicitly cite screenshot filenames.
+    """
+    normalized_path = str(relative_path or "").replace("\\", "/")
+    if (
+        "timeline" not in normalized_path.lower()
+        or Path(normalized_path).suffix.lower()
+        not in {".md", ".markdown", ".txt"}
+    ):
+        return []
+    if not re.search(
+        r"\d+\.(?:jpg|jpeg|png|webp)",
+        text,
+        flags=re.IGNORECASE,
+    ):
+        return []
+
+    timezone_match = re.search(
+        r"\*\*Timezone:\*\*\s*([^\n]+)",
+        text[:8000],
+        flags=re.IGNORECASE,
+    )
+    source_timezone = (
+        timezone_match.group(1).strip()[:200]
+        if timezone_match
+        else None
+    )
+    default_date_match = re.search(
+        r"20\d\d-\d\d-\d\d",
+        normalized_path,
+    )
+    if default_date_match is None:
+        default_date_match = re.search(
+            r"20\d\d-\d\d-\d\d",
+            text[:3000],
+        )
+    default_date = (
+        default_date_match.group(0)
+        if default_date_match
+        else None
+    )
+
+    headings = list(re.finditer(r"(?m)^##\s+(.+?)\s*$", text))
+    groups: list[dict[str, Any]] = []
+    seen_message_signatures: set[
+        tuple[str, str, str, str, str]
+    ] = set()
+    for section_index, heading_match in enumerate(headings, start=1):
+        start = heading_match.start()
+        end = (
+            headings[section_index].start()
+            if section_index < len(headings)
+            else len(text)
+        )
+        section = text[start:end]
+        screenshot_names = sorted(
+            set(
+                re.findall(
+                    r"(?<![A-Za-z0-9_.-])"
+                    r"(\d+\.(?:jpg|jpeg|png|webp))"
+                    r"(?![A-Za-z0-9_.-])",
+                    section,
+                    flags=re.IGNORECASE,
+                )
+            )
+        )
+        if not screenshot_names:
+            continue
+
+        heading = heading_match.group(1).strip()
+        heading_date_match = re.search(
+            r"20\d\d-\d\d-\d\d",
+            heading,
+        )
+        event_date = (
+            heading_date_match.group(0)
+            if heading_date_match
+            else default_date
+        )
+        if not event_date:
+            continue
+        lowered = heading.lower()
+        channel = (
+            "direct_dm"
+            if "direct dm" in lowered or "direct-dm" in lowered
+            else "group"
+            if any(
+                token in lowered
+                for token in ("the squad", "group", "large-group")
+            )
+            else None
+        )
+
+        # Message extraction stops before interpretive decode/wall subsections.
+        message_region = re.split(
+            r"(?mi)^###\s+(?:decode|wall handling|wall result)\b",
+            section,
+            maxsplit=1,
+        )[0]
+        lines = message_region.splitlines()
+        messages: list[dict[str, Any]] = []
+        for line_index, line in enumerate(lines):
+            line_match = re.match(
+                r"^\s*(?:[-*]\s*)?\*\*([^*]+)\*\*(.*)$",
+                line,
+            )
+            if not line_match:
+                continue
+            bold = line_match.group(1).strip()
+            tail = line_match.group(2).strip()
+            time_match = re.match(
+                r"^(\d{1,2}):(\d{2})(?:\s*[—–-]\s*|\s+)(.+)$",
+                bold,
+            )
+            if not time_match:
+                continue
+            hour, minute, label = time_match.groups()
+            label = label.strip().rstrip(":")
+            annotation_marker = re.search(
+                r"\s*[—–-]\s*(?:formal\s+)?reply\b",
+                label,
+                flags=re.IGNORECASE,
+            )
+            if annotation_marker:
+                speaker = label[:annotation_marker.start()].strip()
+                descriptor = (
+                    label[annotation_marker.start():].strip()
+                    + " "
+                    + tail
+                ).strip()
+            else:
+                speaker = label
+                descriptor = tail
+            if not speaker or len(speaker) > 120:
+                continue
+
+            snippets = re.findall(r"`([^`]+)`", tail)
+            if not snippets:
+                for following in lines[
+                    line_index + 1 : min(len(lines), line_index + 8)
+                ]:
+                    clean = following.strip()
+                    if not clean:
+                        if snippets:
+                            break
+                        continue
+                    if clean.startswith("#") or re.match(
+                        r"^\s*(?:[-*]\s*)?\*\*\d{1,2}:\d{2}",
+                        clean,
+                    ):
+                        break
+                    snippets.extend(
+                        re.findall(r"`([^`]+)`", clean)
+                    )
+                    if snippets:
+                        break
+            exact_text = "\n".join(
+                " ".join(str(item).split())
+                for item in snippets
+                if str(item or "").strip()
+            )[:4000]
+            if not exact_text:
+                continue
+
+            target_match = re.search(
+                r"(?:formal\s+)?reply(?:\s+to)?\s+"
+                r"([A-Za-z][A-Za-z0-9_.-]{0,80})",
+                descriptor,
+                flags=re.IGNORECASE,
+            )
+            target = target_match.group(1) if target_match else None
+            event_time = (
+                f"{event_date}T{int(hour):02d}:{minute}:00"
+            )
+            signature = (
+                event_time,
+                speaker.casefold(),
+                exact_text,
+                str(target or "").casefold(),
+                str(channel or ""),
+            )
+            if signature in seen_message_signatures:
+                continue
+            seen_message_signatures.add(signature)
+            messages.append(
+                {
+                    "message_index": len(messages) + 1,
+                    "event_time": event_time,
+                    "source_time_precision": "minute_local",
+                    "source_timezone": source_timezone,
+                    "speaker_label": speaker,
+                    "target_label": target,
+                    "reply_descriptor": (
+                        descriptor if target else None
+                    ),
+                    "formal_reply": bool(target),
+                    "modality": "text",
+                    "text": exact_text,
+                }
+            )
+            if len(messages) >= 80:
+                break
+        if not messages:
+            continue
+
+        group_seed = (
+            normalized_path
+            + "\n"
+            + heading
+            + "\n"
+            + "|".join(screenshot_names)
+        )
+        group_id = hashlib.sha256(
+            group_seed.encode("utf-8")
+        ).hexdigest()[:24]
+        for message_index, message in enumerate(messages, start=1):
+            message["message_key"] = (
+                f"{group_id}-message-{message_index}"
+            )
+        payload = {
+            "schema": "MSC-LT-CANONICAL-SCREENSHOT-DECODE-1.0",
+            "group_id": group_id,
+            "reference_path": normalized_path,
+            "reference_artifact_class": "CURRENT_TIMELINE",
+            "heading": heading[:1200],
+            "event_date": event_date,
+            "channel": channel,
+            "source_timezone": source_timezone,
+            "linked_screenshot_names": screenshot_names[:100],
+            "messages": messages,
+            "content_origin": "reanalyzed_canonical_reference_text",
+            "ocr_performed": False,
+            "image_semantics_inferred": False,
+        }
+        payload["section_sha256"] = hashlib.sha256(
+            json.dumps(
+                payload,
+                sort_keys=True,
+                ensure_ascii=False,
+            ).encode("utf-8")
+        ).hexdigest()
+        groups.append(payload)
+        if len(groups) >= 100:
+            break
+    return groups
+
+
 def _learning_thor_timeline_candidate(
     value: Any,
     *,
@@ -1719,6 +1976,12 @@ def analyze_content(
         text=text,
         relative_path=relative_path,
     )
+    screenshot_decode_groups = (
+        _learning_thor_screenshot_decode_groups(
+            text,
+            relative_path=relative_path,
+        )
+    )
     if parsed_value is not None:
         structured_document, person_candidates = _structured_candidates(
             parsed_value,
@@ -1760,6 +2023,9 @@ def analyze_content(
             prediction_register_candidate
         ),
         "learning_thor_timeline_candidate": timeline_candidate,
+        "learning_thor_screenshot_decode_groups": (
+            screenshot_decode_groups
+        ),
     }
     if error:
         result["parse_error"] = error[:1000]

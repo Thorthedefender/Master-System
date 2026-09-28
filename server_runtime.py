@@ -3795,6 +3795,84 @@ def _learning_register_job(job: dict) -> int:
                     },
                     actor="ingest",
                 )
+                facet_specs = []
+                if "lt-growth-telemetry" in matched_learning_thor_adapters:
+                    facet_specs.append(
+                        (
+                            "growth_telemetry",
+                            {
+                                "thor_side_only": True,
+                                "counterpart_state_mutation": False,
+                                "observational_relational_evidence": False,
+                            },
+                        )
+                    )
+                if "lt-model-artifact" in matched_learning_thor_adapters:
+                    facet_specs.append(
+                        (
+                            "non_observational_model",
+                            {
+                                "model_output_is_observation": False,
+                                "live_forecast_created": False,
+                                "simulation_moves_relational_state": False,
+                            },
+                        )
+                    )
+                if (
+                    "lt-current-day-action-register"
+                    in matched_learning_thor_adapters
+                ):
+                    facet_specs.append(
+                        (
+                            "current_day_action_register",
+                            {
+                                "auto_preserved_project_history": True,
+                                "relational_promotion_requires_source_anchor": True,
+                            },
+                        )
+                    )
+                if "lt-system-definition" in matched_learning_thor_adapters:
+                    facet_specs.append(
+                        (
+                            "system_definition_candidate",
+                            {
+                                "owner_confirmation_required": True,
+                            },
+                        )
+                    )
+                if "lt-project-state" in matched_learning_thor_adapters:
+                    facet_specs.append(
+                        (
+                            "legacy_project_state",
+                            {
+                                "frozen_historical_reference_only": True,
+                            },
+                        )
+                    )
+                if "lt-relational-replay" in matched_learning_thor_adapters:
+                    facet_specs.append(
+                        (
+                            "relational_replay_source",
+                            {
+                                "owner_review_required": True,
+                                "live_state_auto_mutation": False,
+                            },
+                        )
+                    )
+                for facet, facet_metadata in facet_specs:
+                    PROJECT_REGISTRY.set_artifact_facet(
+                        learning_thor_project_id,
+                        artifact_id,
+                        facet=facet,
+                        status=source_state,
+                        metadata={
+                            "native_adapter_ids": (
+                                matched_learning_thor_adapters
+                            ),
+                            **facet_metadata,
+                        },
+                        actor="ingest",
+                    )
                 INGEST_PROJECTION_STORE.record_projection(
                     artifact_id,
                     "learning_thor_project_artifact",
@@ -4400,7 +4478,23 @@ def _learning_register_job(job: dict) -> int:
             )
             candidate_ids = []
             adapter_learning_specs = []
-            if "lt-growth-telemetry" in matched_learning_thor_adapters:
+            if (
+                "lt-current-day-action-register"
+                in matched_learning_thor_adapters
+            ):
+                adapter_learning_specs.append(
+                    (
+                        "lt-current-day-action-register",
+                        "learning_thor.current_day_action_register",
+                        {
+                            "growth_runtime_source": True,
+                            "counterpart_relational_evidence": False,
+                            "pending_or_unseen_becomes_evidence": False,
+                            "automatic_relational_promotion": False,
+                        },
+                    )
+                )
+            elif "lt-growth-telemetry" in matched_learning_thor_adapters:
                 adapter_learning_specs.append(
                     (
                         "lt-growth-telemetry",
@@ -4426,6 +4520,14 @@ def _learning_register_job(job: dict) -> int:
                         },
                     )
                 )
+            document_candidate = (
+                content_analysis.get("document_candidate")
+                if isinstance(
+                    content_analysis.get("document_candidate"),
+                    dict,
+                )
+                else {}
+            )
             for adapter_id, feature_type, adapter_laws in adapter_learning_specs:
                 adapter_candidate = LEARNING_STORE.register_candidate_observation(
                     candidate_key=(
@@ -4455,6 +4557,27 @@ def _learning_register_job(job: dict) -> int:
                         "structure": content_analysis.get("structure") or {},
                         "system_signals": (
                             content_analysis.get("system_signals") or []
+                        ),
+                        "document_text": (
+                            str(document_candidate.get("text") or "")[:24000]
+                            or None
+                        ),
+                        "document_text_truncated": bool(
+                            document_candidate.get("truncated")
+                        ),
+                        "secret_like_lines_redacted": int(
+                            document_candidate.get(
+                                "secret_like_lines_redacted"
+                            )
+                            or 0
+                        ),
+                        "current_day_action_register": (
+                            content_analysis.get(
+                                "learning_thor_current_day_action_register_candidate"
+                            )
+                            if adapter_id
+                            == "lt-current-day-action-register"
+                            else None
                         ),
                         "owner_review_required": True,
                         "training_candidate_eligible": False,
@@ -4491,9 +4614,15 @@ def _learning_register_job(job: dict) -> int:
                             "authoritative_relational_write_performed": False,
                         },
                     )
+            suppress_generic_learning = bool({
+                "lt-growth-telemetry",
+                "lt-model-artifact",
+                "lt-current-day-action-register",
+            } & set(matched_learning_thor_adapters))
             analysis_status = str(content_analysis.get("status") or "")
             if (
                 source_status == "registered"
+                and not suppress_generic_learning
                 and analysis_status in {
                     "parsed", "parsed_sample", "structure_profiled",
                     "profiled", "parse_failed_profiled",

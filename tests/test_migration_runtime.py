@@ -341,7 +341,6 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         )
 
     def test_hash_approval_apply_and_rollback_over_http(self):
-    def test_hash_approval_apply_and_rollback_over_http(self):
         bundle = {
             "schema": "MSC-IDENTITY-SEED-1.0",
             "source": "runtime-test",

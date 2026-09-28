@@ -1441,6 +1441,10 @@ def learning_thor_migration_reconcile(
     # Repair idempotent native capture before measuring progress. This still uses
     # the Ingest HTTP contract; Master never opens ingest-owned SQLite.
     capture = capture_ingest_jobs([job_id])
+    replay_materialization = materialize_learning_thor_approved_replays(
+        job_id,
+        actor=actor,
+    )
     refreshed_status, refreshed_payload = _json_get(
         ingest_base
         + "/api/ingest/jobs/"
@@ -1675,6 +1679,10 @@ def learning_thor_migration_reconcile(
         attention.append("system_candidate_review")
     if native_candidate_pending:
         attention.append("native_domain_review")
+    if int(replay_materialization.get("waiting") or 0):
+        attention.append("relational_replay_materialization")
+    if int(replay_materialization.get("failed") or 0):
+        blockers.append("relational_replay_materialization_failed")
     if not relation_id:
         attention.append("project_identity_binding")
 
@@ -1828,6 +1836,15 @@ def learning_thor_migration_reconcile(
             "project_bootstrap_ready": bool(
                 project_summary.get("project_bootstrap_ready")
             ),
+            "relational_replay_materialization": {
+                "attempted": int(replay_materialization.get("attempted") or 0),
+                "materialized": int(
+                    replay_materialization.get("materialized") or 0
+                ),
+                "waiting": int(replay_materialization.get("waiting") or 0),
+                "failed": int(replay_materialization.get("failed") or 0),
+                "by_status": replay_materialization.get("by_status") or {},
+            },
             "workflow": workflow_counts,
         },
         "capture": capture,
@@ -1936,6 +1953,111 @@ def _record_native_candidate_projection(
     )
 
 
+def _record_learning_thor_materialization_projection(
+    candidate: dict,
+    materialization: dict,
+) -> None:
+    artifact_id = str(candidate.get("artifact_id") or "").strip()
+    if not artifact_id:
+        return
+    INGEST_PROJECTION_STORE.record_projection(
+        artifact_id,
+        "learning_thor_relational_materialization",
+        str(materialization.get("status") or "failed"),
+        fingerprint="learning-thor-materialization:" + artifact_id,
+        detail={
+            "candidate_id": candidate.get("candidate_id"),
+            "relation_id": materialization.get("relation_id"),
+            "event_id": materialization.get("event_id"),
+            "materialized": bool(materialization.get("materialized")),
+            "writes": materialization.get("writes") or {},
+            "reason": materialization.get("reason"),
+            "error": materialization.get("error"),
+        },
+    )
+
+
+def materialize_learning_thor_approved_replays(
+    job_id: str,
+    *,
+    actor: str = "owner-admin",
+) -> dict:
+    job_id = str(job_id or "").strip()
+    if not job_id:
+        return {
+            "ok": True,
+            "job_id": None,
+            "approved_candidates": 0,
+            "attempted": 0,
+            "materialized": 0,
+            "waiting": 0,
+            "failed": 0,
+            "by_status": {},
+            "results": [],
+        }
+    candidates = RELATIONAL_STORE.list_ingest_candidates_for_job(
+        job_id,
+        status="approved",
+        limit=10000,
+    )
+    selected = [
+        item
+        for item in candidates
+        if isinstance(item.get("payload"), dict)
+        and item["payload"].get("schema")
+        == "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0"
+    ]
+    results = []
+    by_status: dict[str, int] = {}
+    materialized = 0
+    failed = 0
+    waiting = 0
+    for candidate in selected:
+        try:
+            result = materialize_learning_thor_replay_candidate(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=actor,
+            )
+        except Exception as exc:
+            result = {
+                "ok": False,
+                "schema": "MSC-LEARNING-THOR-RELATIONAL-MATERIALIZATION-1.0",
+                "status": "failed",
+                "materialized": False,
+                "error": str(exc),
+            }
+        status = str(result.get("status") or "failed")
+        by_status[status] = by_status.get(status, 0) + 1
+        if result.get("materialized"):
+            materialized += 1
+        elif status == "failed":
+            failed += 1
+        elif status != "not_applicable":
+            waiting += 1
+        _record_learning_thor_materialization_projection(candidate, result)
+        if len(results) < 200:
+            results.append(
+                {
+                    "candidate_id": candidate.get("candidate_id"),
+                    "artifact_id": candidate.get("artifact_id"),
+                    **result,
+                }
+            )
+    return {
+        "ok": failed == 0,
+        "job_id": job_id,
+        "approved_candidates": len(candidates),
+        "attempted": len(selected),
+        "materialized": materialized,
+        "waiting": waiting,
+        "failed": failed,
+        "by_status": dict(sorted(by_status.items())),
+        "results": results,
+    }
+
+
 def _review_native_domain_ingest_candidate(
     domain: str,
     candidate_id: str,
@@ -1991,22 +2113,9 @@ def _review_native_domain_ingest_candidate(
                 "error": str(exc),
             }
         candidate["materialization"] = materialization
-        INGEST_PROJECTION_STORE.record_projection(
-            str(candidate.get("artifact_id") or ""),
-            "learning_thor_relational_materialization",
-            str(materialization.get("status") or "failed"),
-            fingerprint=(
-                "learning-thor-materialization:"
-                + str(candidate.get("artifact_id") or "")
-            ),
-            detail={
-                "candidate_id": candidate.get("candidate_id"),
-                "relation_id": materialization.get("relation_id"),
-                "event_id": materialization.get("event_id"),
-                "materialized": bool(materialization.get("materialized")),
-                "writes": materialization.get("writes") or {},
-                "error": materialization.get("error"),
-            },
+        _record_learning_thor_materialization_projection(
+            candidate,
+            materialization,
         )
     return candidate
 
@@ -6506,11 +6615,28 @@ class H(cognitive.H):
                         actor,
                         bootstrap,
                     )
+                    ingest_target = next(
+                        (
+                            item
+                            for item in (plan.get("targets") or [])
+                            if item.get("target_kind") == "ingest_job"
+                        ),
+                        None,
+                    )
+                    catchup = materialize_learning_thor_approved_replays(
+                        (
+                            ingest_target.get("target_ref")
+                            if isinstance(ingest_target, dict)
+                            else ""
+                        ),
+                        actor=actor,
+                    )
                     return self.json(
                         200,
                         {
-                            "ok": True,
+                            "ok": bool(catchup.get("ok", True)),
                             "bootstrap": bootstrap,
+                            "materialization": catchup,
                             "plan": plan,
                         },
                     )

@@ -2536,6 +2536,7 @@ def _learning_register_job(job: dict) -> int:
             else {}
         )
         projection_fingerprint = str(evidence_row.get("fingerprint") or "")
+        domain_candidate = None
         try:
             domain_candidate = _project_native_domain_candidate(
                 job,
@@ -2547,20 +2548,6 @@ def _learning_register_job(job: dict) -> int:
                 projection_fingerprint=projection_fingerprint,
             )
             if isinstance(domain_candidate, dict):
-                native_domain_candidates_registered += 1
-            replay_candidate = _project_learning_thor_relational_replay_candidate(
-                job,
-                artifact,
-                canonical_primary_person_id=canonical_primary_person_id,
-                canonical_person_ids=canonical_person_ids,
-                identity_mentions=identity_mentions,
-                content_analysis=content_analysis,
-                projection_fingerprint=projection_fingerprint,
-            )
-            if (
-                isinstance(replay_candidate, dict)
-                and not isinstance(domain_candidate, dict)
-            ):
                 native_domain_candidates_registered += 1
         except Exception as exc:
             domain = str(artifact.get("domain") or "").strip().lower()
@@ -2581,6 +2568,60 @@ def _learning_register_job(job: dict) -> int:
                 print(
                     f"[{domain}-node] ingest candidate projection failed "
                     f"artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
+        try:
+            replay_candidate = _project_learning_thor_relational_replay_candidate(
+                job,
+                artifact,
+                canonical_primary_person_id=canonical_primary_person_id,
+                canonical_person_ids=canonical_person_ids,
+                identity_mentions=identity_mentions,
+                content_analysis=content_analysis,
+                projection_fingerprint=projection_fingerprint,
+            )
+            if (
+                isinstance(replay_candidate, dict)
+                and not isinstance(domain_candidate, dict)
+            ):
+                native_domain_candidates_registered += 1
+        except Exception as exc:
+            package = (
+                metadata.get("package")
+                if isinstance(metadata.get("package"), dict)
+                else {}
+            )
+            artifact_class = str(
+                package.get("artifact_class") or ""
+            ).strip().upper()
+            if (
+                str(job.get("source_project") or "").strip().lower()
+                == "learning thor"
+                and artifact_class in _LEARNING_THOR_RELATIONAL_REPLAY_ROLES
+            ):
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    "learning_thor_relational_replay",
+                    "failed",
+                    fingerprint=(
+                        projection_fingerprint
+                        or ("learning-thor-relational:" + artifact_id)
+                    ),
+                    detail={
+                        "artifact_class": artifact_class,
+                        "replay_role": (
+                            _LEARNING_THOR_RELATIONAL_REPLAY_ROLES.get(
+                                artifact_class
+                            )
+                        ),
+                        "error": str(exc),
+                        "authoritative_relational_write_performed": False,
+                    },
+                )
+                print(
+                    "[relational-node] Learning Thor replay candidate "
+                    f"projection failed artifact={artifact_id}: {exc}",
                     flush=True,
                 )
 

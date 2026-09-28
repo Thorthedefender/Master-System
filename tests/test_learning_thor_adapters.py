@@ -84,6 +84,57 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("lt-project-state", matched)
         self.assertIn("lt-measurement-cutover", matched)
 
+    def test_growth_daily_register_is_telemetry_not_system_definition(self):
+        artifact, analysis = self.artifact(
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG"
+        )
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/Daily/"
+            "GE_Current_Day_Event_Register_2026-09-14.jsonl"
+        )
+        analysis[
+            "learning_thor_current_day_action_register_candidate"
+        ] = {
+            "source_schema": "LT-GE-CURRENT-DAY-EVENT-REGISTER-1.1",
+            "status": "candidate_ready",
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-project-artifact-index", matched)
+        self.assertIn("lt-growth-telemetry", matched)
+        self.assertIn("lt-current-day-action-register", matched)
+        self.assertNotIn("lt-system-definition", matched)
+
+    def test_growth_config_is_telemetry_and_system_definition(self):
+        artifact, analysis = self.artifact(
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG"
+        )
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/Config/GE_Subengine_Config.json"
+        )
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-growth-telemetry", matched)
+        self.assertIn("lt-system-definition", matched)
+
+    def test_simulation_is_model_artifact_not_relational_replay(self):
+        artifact, analysis = self.artifact("SIMULATION_OR_SANDBOX")
+        artifact["relative_path"] = "Learning_Thor_Simulator.json"
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-model-artifact", matched)
+        self.assertIn("lt-system-definition", matched)
+        self.assertNotIn("lt-relational-replay", matched)
+
     def test_untrusted_or_other_project_never_matches(self):
         artifact, analysis = self.artifact("DECODER")
         artifact["metadata"]["package"]["trusted_package_manifest"] = False

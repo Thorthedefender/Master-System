@@ -1,7 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const esc=v=>String(v??'—').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let state={plans:[],summary:{},selected:null,sources:null,translation:null};
+  let state={plans:[],summary:{},selected:null,currentPlan:null,sources:null,translation:null};
 
   async function req(url,opts={}){
     const r=await fetch(url,{cache:'no-store',...opts});let p={};try{p=await r.json()}catch(_){}
@@ -25,6 +25,7 @@
     state.selected=id;renderPlans();
     try{
       const x=await req('/api/migrations/plans/'+encodeURIComponent(id));const p=x.plan;
+      state.currentPlan=p;
       const summary=p.summary||{};
       $('plan-title').textContent=`${p.migration_type} · ${p.status}`;
       $('plan-summary').innerHTML=`<b>${esc(planSummary(p))}</b><br><span class="mono">${esc(p.bundle_sha256)}</span><br>created by ${esc(p.created_by)} · ${esc(p.created_at)}${p.failure?'<br><span class="bad">'+esc(p.failure)+'</span>':''}`;
@@ -32,6 +33,7 @@
       $('targets').innerHTML=(p.targets||[]).length?(p.targets||[]).map(t=>`<div class="target"><strong>${esc(t.target_kind)}</strong><span class="mono">${esc(t.target_ref)}</span><small>${esc(JSON.stringify(t.metadata||{}))}</small></div>`).join(''):'<div class="notice">No applied targets yet.</div>';
       $('audit').innerHTML=(p.audit||[]).length?(p.audit||[]).map(a=>`<div class="audit"><strong>${esc(a.event_type)}</strong><span>${esc(a.actor)} · ${esc(a.created_at)}</span><small>${esc(JSON.stringify(a.detail||{}))}</small></div>`).join(''):'<div class="notice">No audit entries.</div>';
       renderActions(p);
+      await renderLearningThorProject(p);
     }catch(e){$('status').textContent='Plan load failed: '+e.message}
   }
   function renderActions(p){
@@ -49,6 +51,84 @@
     if($('rollback-plan'))$('rollback-plan').onclick=rollbackPlan;
     if($('cancel-plan'))$('cancel-plan').onclick=cancelPlan;
   }
+  function resolutionText(preview){
+    const groups=preview?.source_label_resolutions||{};
+    const rows=[];
+    Object.entries(groups).forEach(([role,items])=>{
+      (items||[]).forEach(item=>{
+        const matches=item.matches||[];
+        const names=matches.map(x=>x.display_name+' ['+x.person_id+']').join(', ');
+        rows.push(`${item.source_label} → ${item.status||'unresolved'}${names?' · '+names:''}`);
+      });
+    });
+    return rows.join(' · ')||'No source-label resolution hints available.';
+  }
+  function personOptions(people){
+    return '<option value="">Choose Human Identity person…</option>'+(people||[]).filter(p=>String(p.status||'active').toLowerCase()==='active').map(p=>`<option value="${esc(p.person_id)}">${esc(p.display_name)} · ${esc(p.relationship_role||'person')}</option>`).join('');
+  }
+  async function renderLearningThorProject(p){
+    const root=$('lt-project-bootstrap');
+    if(!root)return;
+    if(p?.migration_type!=='learning_thor'){
+      root.hidden=true;
+      return;
+    }
+    root.hidden=false;
+    const project=p.bundle?.project||{};
+    const ps=project.summary||{};
+    const gaps=project.gaps||[];
+    const bound=(p.targets||[]).find(x=>x.target_kind==='relational_project');
+    $('lt-project-summary').innerHTML=`<b>${esc(project.title||'Learning Thor')}</b> · ${ps.required_source_covered??0}/${ps.required_components??0} required runtime source groups covered · ${gaps.length} source gap(s)${bound?'<br><span class="good">Bound to relational project '+esc(bound.target_ref)+'</span>':'<br><span class="warn">Canonical actor/counterpart binding still required.</span>'}`;
+    $('lt-project-components').innerHTML=(project.components||[]).map(c=>{
+      const impl=(c.implementation||[]).map(x=>x.split('/').pop()).join(', ');
+      const cls=c.source_status==='present'?'good':(c.required_source?'bad':'warn');
+      return `<div class="source-item"><strong>${esc(c.title||c.component_id)}</strong><span>${esc(c.binding_kind||'native')} → ${esc(impl||'MSC native runtime')}</span><small>${esc(c.source_artifact_count||0)} source artifact(s) · <span class="${cls}">${esc(c.source_status||'unknown')}</span>${c.owner_review_required?' · owner review gated':''}</small></div>`;
+    }).join('')||'<div class="notice">No project component blueprint is available.</div>';
+    try{
+      const [identity,preview]=await Promise.all([
+        req('/api/identity/state'),
+        post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/bootstrap-preview',{actor:'owner-admin'})
+      ]);
+      const options=personOptions(identity.people||[]);
+      $('lt-actor-person').innerHTML=options;
+      $('lt-counterpart-person').innerHTML=options;
+      $('lt-label-resolutions').textContent=resolutionText(preview);
+      const canBind=['running','applied'].includes(p.status)&&!bound;
+      $('lt-bind-project').disabled=!canBind;
+      $('lt-bind-project').textContent=bound?'Project already bound':canBind?'Bind Learning Thor project':'Start migration before binding project';
+    }catch(e){
+      $('lt-label-resolutions').textContent='Could not load Human Identity binding preview: '+e.message;
+      $('lt-bind-project').disabled=true;
+    }
+  }
+  async function bindLearningThorProject(){
+    const p=state.currentPlan;
+    if(!p||p.migration_type!=='learning_thor')return;
+    const actorPersonId=$('lt-actor-person').value;
+    const counterpartPersonId=$('lt-counterpart-person').value;
+    if(!actorPersonId||!counterpartPersonId){
+      $('status').textContent='Choose both canonical Human Identity people before binding Learning Thor.';
+      return;
+    }
+    if(actorPersonId===counterpartPersonId){
+      $('status').textContent='Actor and counterpart must be different canonical people.';
+      return;
+    }
+    const actorLabel=$('lt-actor-person').selectedOptions[0]?.textContent||actorPersonId;
+    const counterpartLabel=$('lt-counterpart-person').selectedOptions[0]?.textContent||counterpartPersonId;
+    if(!window.confirm(`Bind Learning Thor to ${actorLabel} ↔ ${counterpartLabel}? This creates/links the relational project, but does not import historical wall values or run analytics.`))return;
+    try{
+      const x=await post('/api/migrations/plans/'+encodeURIComponent(p.plan_id)+'/bootstrap',{
+        actor:'owner-admin',
+        actor_person_id:actorPersonId,
+        counterpart_person_id:counterpartPersonId
+      });
+      state.currentPlan=x.plan;
+      await selectPlan(p.plan_id);
+      $('status').textContent='Learning Thor project bound to canonical Human Identity people. Historical state and wall values were not auto-imported.';
+    }catch(e){$('status').textContent='Project binding failed: '+e.message}
+  }
+
   function renderSources(discovery){
     state.sources=discovery;
     const summary=discovery.summary||{};
@@ -189,5 +269,5 @@
     catch(e){$('status').textContent='Cancel failed: '+e.message}
   }
 
-  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('preview-translation').onclick=previewTranslation;$('use-preview').onclick=useTranslationPreview;$('create-plan').onclick=createPlan;refresh();
+  $('refresh').onclick=refresh;$('discover-sources').onclick=discoverSources;$('preview-translation').onclick=previewTranslation;$('use-preview').onclick=useTranslationPreview;$('create-plan').onclick=createPlan;$('lt-bind-project').onclick=bindLearningThorProject;refresh();
 })();

@@ -202,6 +202,24 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-wall-recalculation",
+        title="Learning Thor Wall / Recalculation Adapter",
+        owner="relational_wall+relational_runtime",
+        implementation="services/migrations/msc_learning_thor_wall.py",
+        purpose=(
+            "Translate exact reviewed Learning Thor wall/recalculation state "
+            "into immutable native migration snapshots. Historical snapshots "
+            "remain frozen; only an explicitly official current live wall with "
+            "a supported measurement architecture may seed current runtime state."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "relational_migration_wall_snapshot",
+            "relational_snapshot_coordinates",
+        ),
+        artifact_classes=("CURRENT_WALL_OR_RECALCULATION",),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-relational-replay",
         title="Learning Thor Relational Replay Adapter",
         owner="relational",
@@ -608,6 +626,18 @@ def matching_artifact_adapters(
                 )
             )
             if parsed_interaction or canonical_screenshot_decode:
+                matched.append(spec.adapter_id)
+            continue
+        if spec.adapter_id == "lt-wall-recalculation":
+            wall_candidate = analysis.get(
+                "learning_thor_wall_candidate"
+            )
+            if (
+                artifact_class == "CURRENT_WALL_OR_RECALCULATION"
+                and isinstance(wall_candidate, dict)
+                and wall_candidate.get("status") == "candidate_ready"
+                and int(wall_candidate.get("coordinate_count") or 0) > 0
+            ):
                 matched.append(spec.adapter_id)
             continue
         if spec.adapter_id == "lt-timeline-historian":

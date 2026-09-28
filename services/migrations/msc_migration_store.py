@@ -20,6 +20,8 @@ from services.storage.msc_sqlite import durable_connect
 
 SCHEMA = "MSC-MIGRATION-PLANNER-1.0"
 IDENTITY_BUNDLE_SCHEMA = "MSC-IDENTITY-SEED-1.0"
+LEARNING_THOR_BUNDLE_SCHEMA = "MSC-LEARNING-THOR-MIGRATION-1.0"
+LT_PACKAGE_PREFIX = "MSC-LT-INGEST-"
 PLAN_STATES = {"draft", "approved", "applied", "rolled_back", "cancelled", "failed"}
 EVIDENCE_CLASSES = {
     "observed", "inferred", "self_confirmed", "self_corrected",
@@ -124,6 +126,162 @@ def validate_identity_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
             "assertions": assertion_count,
             "explicit_person_ids": sum(1 for x in normalized_people if x["person_id"]),
             "generated_person_ids": sum(1 for x in normalized_people if not x["person_id"]),
+        },
+    }
+
+
+def validate_learning_thor_bundle(bundle: dict[str, Any]) -> dict[str, Any]:
+    """Validate and normalize a Learning Thor migration inventory bundle."""
+    if not isinstance(bundle, dict):
+        raise ValueError("bundle must be a JSON object")
+    if bundle.get("schema") != LEARNING_THOR_BUNDLE_SCHEMA:
+        raise ValueError(f"bundle schema must be {LEARNING_THOR_BUNDLE_SCHEMA}")
+
+    source = bundle.get("source")
+    if not isinstance(source, dict):
+        raise ValueError("bundle.source must be an object")
+    source_id = str(source.get("source_id") or "").strip()
+    relative_path = str(source.get("relative_path") or "").strip()
+    if not source_id or not relative_path:
+        raise ValueError("Learning Thor bundle source_id and relative_path are required")
+
+    package = bundle.get("package")
+    if not isinstance(package, dict):
+        raise ValueError("bundle.package must be an object")
+    package_version = str(package.get("version") or "").strip()
+    if not package_version.startswith(LT_PACKAGE_PREFIX):
+        raise ValueError("unsupported Learning Thor package version")
+
+    raw = bundle.get("artifacts")
+    if not isinstance(raw, list) or not raw:
+        raise ValueError("bundle.artifacts must contain at least one artifact")
+    artifacts: list[dict[str, Any]] = []
+    seen_paths: set[str] = set()
+    class_counts: dict[str, int] = {}
+    domain_counts: dict[str, int] = {}
+    total_bytes = 0
+    for index, artifact in enumerate(raw):
+        if not isinstance(artifact, dict):
+            raise ValueError(f"artifacts[{index}] must be an object")
+        path = str(artifact.get("relative_path") or "").replace("\\", "/").strip("/")
+        if not path or ".." in Path(path).parts:
+            raise ValueError(f"artifacts[{index}] has invalid relative_path")
+        if path in seen_paths:
+            raise ValueError(f"duplicate Learning Thor artifact path: {path}")
+        seen_paths.add(path)
+
+        digest = str(artifact.get("sha256") or "").strip().lower()
+        if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+            raise ValueError(f"artifacts[{index}] has invalid sha256")
+        size_bytes = int(artifact.get("size_bytes") or 0)
+        if size_bytes < 0:
+            raise ValueError(f"artifacts[{index}] has invalid size_bytes")
+        artifact_class = str(artifact.get("artifact_class") or "").strip().upper()
+        domain = str(artifact.get("domain") or "").strip().lower()
+        destination = str(artifact.get("destination") or "").strip()
+        if not artifact_class or not domain or not destination:
+            raise ValueError(
+                f"artifacts[{index}] requires artifact_class, domain and destination"
+            )
+        people = sorted({
+            str(value).strip()
+            for value in (artifact.get("related_person_refs") or [])
+            if str(value).strip()
+        })
+        refs = sorted({
+            str(value).replace("\\", "/").strip("/")
+            for value in (artifact.get("canonical_reference_paths") or [])
+            if str(value).strip()
+        })
+        item = {
+            "relative_path": path,
+            "sha256": digest,
+            "size_bytes": size_bytes,
+            "artifact_class": artifact_class,
+            "source_tier": str(artifact.get("source_tier") or ""),
+            "era": str(artifact.get("era") or ""),
+            "domain": domain,
+            "artifact_type": str(artifact.get("artifact_type") or ""),
+            "destination": destination,
+            "person_ref": artifact.get("person_ref"),
+            "related_person_refs": people,
+            "evidence_credit": str(artifact.get("evidence_credit") or ""),
+            "canonical_reference_paths": refs,
+        }
+        artifacts.append(item)
+        total_bytes += size_bytes
+        class_counts[artifact_class] = class_counts.get(artifact_class, 0) + 1
+        domain_counts[domain] = domain_counts.get(domain, 0) + 1
+
+    expected = int(package.get("raw_project_file_count") or 0)
+    if expected and expected != len(artifacts):
+        raise ValueError(
+            f"Learning Thor artifact count mismatch: {len(artifacts)} != {expected}"
+        )
+
+    raw_phases = bundle.get("phases") or []
+    if not isinstance(raw_phases, list) or not raw_phases:
+        raise ValueError("Learning Thor bundle requires migration phases")
+    phases: list[dict[str, Any]] = []
+    phase_names: set[str] = set()
+    for index, phase in enumerate(raw_phases):
+        if not isinstance(phase, dict):
+            raise ValueError(f"phases[{index}] must be an object")
+        name = str(phase.get("phase") or "").strip()
+        if not name or name in phase_names:
+            raise ValueError(f"phases[{index}] has missing or duplicate phase")
+        phase_names.add(name)
+        phases.append({
+            "phase": name,
+            "label": str(phase.get("label") or name),
+            "requires": [
+                str(value).strip()
+                for value in (phase.get("requires") or [])
+                if str(value).strip()
+            ],
+            "gate": str(phase.get("gate") or ""),
+        })
+    for phase in phases:
+        missing = [name for name in phase["requires"] if name not in phase_names]
+        if missing:
+            raise ValueError(
+                f"phase {phase['phase']} references unknown dependencies: "
+                + ", ".join(missing)
+            )
+
+    normalized = {
+        "schema": LEARNING_THOR_BUNDLE_SCHEMA,
+        "source": {
+            "source_id": source_id,
+            "relative_path": relative_path,
+            "sha256": source.get("sha256"),
+            "hash_status": str(source.get("hash_status") or ""),
+            "size_bytes": int(source.get("size_bytes") or 0),
+        },
+        "package": {
+            "kind": str(package.get("kind") or "learning-thor-full-ingest"),
+            "version": package_version,
+            "manifest_member": str(package.get("manifest_member") or ""),
+            "summary_member": str(package.get("summary_member") or ""),
+            "readme_member": package.get("readme_member"),
+            "raw_project_file_count": len(artifacts),
+            "raw_screenshot_count": int(package.get("raw_screenshot_count") or 0),
+            "historical_raw_screenshot_pixels_present": bool(
+                package.get("historical_raw_screenshot_pixels_present")
+            ),
+        },
+        "artifacts": artifacts,
+        "phases": phases,
+        "policy": bundle.get("policy") if isinstance(bundle.get("policy"), dict) else {},
+    }
+    return {
+        "bundle": normalized,
+        "summary": {
+            "artifacts": len(artifacts),
+            "bytes_declared": total_bytes,
+            "phases": len(phases),
+            "by_artifact_class": dict(sorted(class_counts.items())),
+            "by_domain": dict(sorted(domain_counts.items())),
         },
     }
 
@@ -238,6 +396,59 @@ class MigrationStore:
                 "bundle_sha256": digest, "summary": validated["summary"],
             })
             row = c.execute("SELECT * FROM plans WHERE plan_id=?", (plan_id,)).fetchone()
+        return self._plan_row(row) or {}
+
+
+    def create_learning_thor_plan(
+        self,
+        bundle: dict[str, Any],
+        created_by: str,
+    ) -> dict[str, Any]:
+        created_by = str(created_by or "").strip()
+        if not created_by:
+            raise ValueError("created_by is required")
+        validated = validate_learning_thor_bundle(bundle)
+        normalized = validated["bundle"]
+        digest = bundle_sha256(normalized)
+        ts = now()
+        plan_id = f"migration-{uuid.uuid4().hex}"
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO plans(
+                    plan_id,migration_type,bundle_schema,bundle_sha256,bundle_json,summary_json,
+                    status,created_by,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    plan_id,
+                    "learning_thor",
+                    LEARNING_THOR_BUNDLE_SCHEMA,
+                    digest,
+                    canonical_json(normalized),
+                    canonical_json(validated["summary"]),
+                    "draft",
+                    created_by[:200],
+                    ts,
+                    ts,
+                ),
+            )
+            self._audit(
+                c,
+                plan_id,
+                "PLAN_CREATED",
+                created_by,
+                {
+                    "bundle_sha256": digest,
+                    "summary": validated["summary"],
+                    "package_version": normalized["package"]["version"],
+                    "source_id": normalized["source"]["source_id"],
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM plans WHERE plan_id=?",
+                (plan_id,),
+            ).fetchone()
         return self._plan_row(row) or {}
 
     def get_plan(self, plan_id: str) -> dict[str, Any]:

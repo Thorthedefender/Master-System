@@ -14,6 +14,14 @@ from pathlib import Path
 from typing import Any
 
 from services.storage.msc_sqlite import durable_connect
+from services.storage.msc_ingest_candidates import (
+    ensure_ingest_candidate_schema,
+    ingest_candidate_counts,
+    list_ingest_candidates,
+    list_ingest_candidates_for_job,
+    register_ingest_candidate as register_native_ingest_candidate,
+    review_ingest_candidate as review_native_ingest_candidate,
+)
 
 
 SCHEMA = "MSC-PROJECT-REGISTRY-1.0"
@@ -114,6 +122,25 @@ class ProjectRegistry:
                         ON DELETE CASCADE
                 );
 
+                CREATE TABLE IF NOT EXISTS project_state_records (
+                    state_id TEXT PRIMARY KEY,
+                    project_id TEXT NOT NULL,
+                    state_kind TEXT NOT NULL,
+                    source_artifact_id TEXT NOT NULL,
+                    source_sha256 TEXT NOT NULL,
+                    source_schema TEXT NOT NULL,
+                    effective_date TEXT,
+                    status TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(project_id,state_kind,source_artifact_id,source_sha256),
+                    FOREIGN KEY(project_id) REFERENCES projects(project_id)
+                        ON DELETE CASCADE
+                );
+                CREATE INDEX IF NOT EXISTS idx_project_state_project
+                    ON project_state_records(project_id,state_kind,created_at DESC);
+
                 CREATE TABLE IF NOT EXISTS project_events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
                     project_id TEXT NOT NULL,
@@ -128,6 +155,7 @@ class ProjectRegistry:
                     ON project_events(project_id,event_id DESC);
                 """
             )
+        ensure_ingest_candidate_schema(self.connect)
 
     def _event(
         self,
@@ -380,6 +408,161 @@ class ProjectRegistry:
             )
         return self.get_project(project_id)
 
+    def register_ingest_candidate(
+        self,
+        *,
+        artifact_id: str,
+        job_id: str | None,
+        source_name: str | None,
+        source_project: str | None,
+        relative_path: str,
+        artifact_sha256: str,
+        person_id: str | None,
+        confidence: float,
+        payload: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        return register_native_ingest_candidate(
+            self.connect,
+            prefix="project",
+            artifact_id=artifact_id,
+            job_id=job_id,
+            source_name=source_name,
+            source_project=source_project,
+            relative_path=relative_path,
+            artifact_sha256=artifact_sha256,
+            person_id=person_id,
+            confidence=confidence,
+            payload=payload,
+        )
+
+    def review_ingest_candidate(
+        self,
+        candidate_id: str,
+        action: str,
+        *,
+        reviewer: str,
+        note: str = "",
+    ) -> dict[str, Any]:
+        return review_native_ingest_candidate(
+            self.connect,
+            candidate_id,
+            action,
+            reviewer=reviewer,
+            note=note,
+        )
+
+    def list_ingest_candidates(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        return list_ingest_candidates(
+            self.connect,
+            status=status,
+            limit=limit,
+        )
+
+    def list_ingest_candidates_for_job(
+        self,
+        job_id: str,
+        *,
+        status: str | None = None,
+        limit: int = 5000,
+    ) -> list[dict[str, Any]]:
+        return list_ingest_candidates_for_job(
+            self.connect,
+            job_id,
+            status=status,
+            limit=limit,
+        )
+
+    def materialize_historical_state(
+        self,
+        project_id: str,
+        *,
+        state_kind: str,
+        source_artifact_id: str,
+        source_sha256: str,
+        source_schema: str,
+        effective_date: str | None,
+        payload: dict[str, Any],
+        metadata: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        self.get_project(project_id)
+        state_kind = str(state_kind or "").strip().lower()
+        artifact_id = str(source_artifact_id or "").strip()
+        source_sha256 = str(source_sha256 or "").strip().lower()
+        source_schema = str(source_schema or "").strip()
+        if not state_kind or not artifact_id or len(source_sha256) != 64 or not source_schema:
+            raise ValueError(
+                "state_kind, source artifact identity, SHA-256, and schema are required"
+            )
+        if not isinstance(payload, dict):
+            raise ValueError("historical project state payload must be an object")
+        ts = now()
+        with self.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM project_state_records
+                WHERE project_id=? AND state_kind=?
+                  AND source_artifact_id=? AND source_sha256=?
+                """,
+                (project_id, state_kind, artifact_id, source_sha256),
+            ).fetchone()
+            if existing is None:
+                state_id = "project-state-" + __import__("uuid").uuid4().hex
+                c.execute(
+                    """
+                    INSERT INTO project_state_records(
+                        state_id,project_id,state_kind,source_artifact_id,
+                        source_sha256,source_schema,effective_date,status,
+                        payload_json,metadata_json,created_at
+                    ) VALUES(?,?,?,?,?,?,?,'frozen_historical_reference',?,?,?)
+                    """,
+                    (
+                        state_id,
+                        project_id,
+                        state_kind[:180],
+                        artifact_id[:300],
+                        source_sha256[:64],
+                        source_schema[:180],
+                        str(effective_date or "")[:120] or None,
+                        _json(payload),
+                        _json(metadata or {}),
+                        ts,
+                    ),
+                )
+                self._event(
+                    c,
+                    project_id,
+                    "PROJECT_HISTORICAL_STATE_MATERIALIZED",
+                    actor,
+                    {
+                        "state_id": state_id,
+                        "state_kind": state_kind,
+                        "source_artifact_id": artifact_id,
+                        "source_schema": source_schema,
+                        "effective_date": effective_date,
+                        "status": "frozen_historical_reference",
+                        "promoted_to_live_runtime": False,
+                    },
+                )
+                row = c.execute(
+                    "SELECT * FROM project_state_records WHERE state_id=?",
+                    (state_id,),
+                ).fetchone()
+                deduplicated = False
+            else:
+                row = existing
+                deduplicated = True
+        item = dict(row)
+        item["payload"] = _decode(item.pop("payload_json"), {})
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["deduplicated"] = deduplicated
+        return item
+
     def record_runtime_run(
         self,
         project_id: str,
@@ -458,6 +641,15 @@ class ProjectRegistry:
                 """,
                 (project_id,),
             ).fetchall()
+            states = c.execute(
+                """
+                SELECT * FROM project_state_records
+                WHERE project_id=?
+                ORDER BY COALESCE(effective_date,'' ) DESC,created_at DESC
+                LIMIT 500
+                """,
+                (project_id,),
+            ).fetchall()
             runs = c.execute(
                 """
                 SELECT * FROM project_runtime_runs
@@ -498,6 +690,17 @@ class ProjectRegistry:
         for item in project["components"]:
             item.pop("implementation_json", None)
             item.pop("metadata_json", None)
+        project["historical_states"] = [
+            {
+                **dict(item),
+                "payload": _decode(item["payload_json"], {}),
+                "metadata": _decode(item["metadata_json"], {}),
+            }
+            for item in states
+        ]
+        for item in project["historical_states"]:
+            item.pop("payload_json", None)
+            item.pop("metadata_json", None)
         project["runtime_runs"] = [
             {
                 **dict(item),
@@ -519,6 +722,7 @@ class ProjectRegistry:
         project["summary"] = {
             "people": len(project["people"]),
             "components": len(project["components"]),
+            "historical_states": len(project["historical_states"]),
             "runtime_runs": len(project["runtime_runs"]),
             "events": len(project["events"]),
         }
@@ -545,6 +749,7 @@ class ProjectRegistry:
                 ).fetchall()
             }
         projects = [self._project_row(row) or {} for row in rows]
+        candidate_counts = ingest_candidate_counts(self.connect)
         return {
             "ok": True,
             "schema": SCHEMA,
@@ -552,6 +757,11 @@ class ProjectRegistry:
                 "projects": sum(counts.values()),
                 "active": counts.get("active", 0),
                 "archived": counts.get("archived", 0),
+                "pending_ingest_candidates": candidate_counts.get("pending", 0),
             },
             "projects": projects,
+            "ingest_candidates": self.list_ingest_candidates(
+                status="pending",
+                limit=200,
+            ),
         }

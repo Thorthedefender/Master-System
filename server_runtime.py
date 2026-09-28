@@ -1650,9 +1650,40 @@ def learning_thor_migration_reconcile(
         if str(item.get("source_kind") or "") == "ingest_artifact"
         and str(item.get("source_ref") or "") in artifact_set
     ]
-    unresolved_mentions = sum(
-        1 for item in mentions
+    unresolved_rows = [
+        item
+        for item in mentions
         if str(item.get("status") or "").strip().lower() == "unresolved"
+    ]
+    reconcile_binding = (
+        MIGRATION_STORE.learning_thor_project_binding_for_job(job_id)
+        or {}
+    )
+    scoped_labels = (
+        reconcile_binding.get("source_label_bindings")
+        if isinstance(reconcile_binding.get("source_label_bindings"), dict)
+        else {}
+    )
+    scoped_normalized_labels = set()
+    for label in scoped_labels:
+        try:
+            normalized = str(
+                IDENTITY_STORE.resolve_reference(label).get("normalized")
+                or ""
+            ).strip()
+        except Exception:
+            normalized = ""
+        if normalized:
+            scoped_normalized_labels.add(normalized)
+    project_scoped_identity_resolved = sum(
+        1
+        for item in unresolved_rows
+        if str(item.get("normalized_text") or "").strip()
+        in scoped_normalized_labels
+    )
+    unresolved_mentions = max(
+        0,
+        len(unresolved_rows) - project_scoped_identity_resolved,
     )
 
     source_ids: set[str] = set()
@@ -1898,6 +1929,8 @@ def learning_thor_migration_reconcile(
             "status": "review" if unresolved_mentions else "complete",
             "mentions": len(mentions),
             "unresolved": unresolved_mentions,
+            "project_scoped_resolved": project_scoped_identity_resolved,
+            "global_aliases_created_by_migration": False,
         },
         "system_candidate_review": {
             "status": "blocked"
@@ -1973,6 +2006,10 @@ def learning_thor_migration_reconcile(
             "native_missing": int(coverage.get("missing") or 0),
             "identity_mentions": len(mentions),
             "identity_unresolved": unresolved_mentions,
+            "identity_project_scoped_resolved": (
+                project_scoped_identity_resolved
+            ),
+            "identity_global_aliases_created_by_migration": False,
             "learning_sources": len(source_ids),
             "learning_pending": learning_pending,
             "training_waiting": training_waiting,

@@ -1,6 +1,6 @@
 {
   "schema_version": "2.2.0",
-  "slice": "msc-migrations-v0.4-learning-thor",
+  "slice": "msc-migrations-v0.5-learning-thor-native-adapters",
   "route": "/master/migrations",
   "title": "MSC Migration Center",
   "status": "implemented",
@@ -23,7 +23,11 @@
     "learning_thor_execution": "services/migrations/msc_learning_thor_execution.py",
     "learning_thor_project": "services/migrations/msc_learning_thor_project.py",
     "learning_thor_bootstrap": "services/migrations/msc_learning_thor_bootstrap.py",
-    "learning_thor_replay": "services/migrations/msc_learning_thor_replay.py"
+    "learning_thor_replay": "services/migrations/msc_learning_thor_replay.py",
+    "learning_thor_adapters": "services/migrations/msc_learning_thor_adapters.py",
+    "learning_thor_action_register": "services/migrations/msc_learning_thor_action_register.py",
+    "learning_thor_prediction": "services/migrations/msc_learning_thor_prediction.py",
+    "project_registry": "services/projects/msc_project_registry.py"
   },
   "supported_migrations": [
     {
@@ -82,7 +86,13 @@
     "Learning Thor project runtime roles bind to existing MSC-native engines instead of cloning a parallel legacy runtime",
     "approved replay materialization writes provenance-bearing relational evidence events only; it does not write wall state, calibration state, forecasts, or inferred private state",
     "Learning Thor runtime bootstrap uses the existing V2.2 boot receipt, explicit stage/feature status, verified writeback, and final receipt contracts",
-    "runtime bootstrap fails closed while Learning Thor replay review/materialization is unresolved"
+    "runtime bootstrap fails closed while Learning Thor replay review/materialization is unresolved",
+    "Growth Engine daily/log/state telemetry is not a System Registry engine definition unless definition/config markers independently qualify it",
+    "forecast/simulation/model output is non-observational and never creates relationship evidence or state by itself",
+    "trusted current-day action registers may be auto-preserved as frozen project history because that write cannot mutate live relational state",
+    "only direct reviewed current raw evidence is eligible to feed live V2.2 heads; historical/recovered/derived/model evidence remains available to history/review but is runtime-ineligible",
+    "preregistered predictions enter the native Prediction Register only when evidence cutoff plus explicit hit and miss conditions are present",
+    "generic Learning training candidates are suppressed for specialized Growth/model/action-register adapter lanes to avoid duplicate review churn"
   ],
   "current_limits": [
     "The real private Learning Thor corpus remains the final acceptance gate",
@@ -94,5 +104,62 @@
     "source_root_env": "MSC_MIGRATION_SOURCE_ROOT",
     "container_mount": "/migration-sources:ro",
     "default_unraid_root": "/mnt/user/appdata/msc/migration-sources"
-  }
+  },
+  "native_adapters": [
+    {
+      "adapter_id": "lt-project-artifact-index",
+      "target": "Project Registry artifact corpus",
+      "behavior": "Links every trusted Learning Thor artifact by Ingest artifact ID/SHA/path/class/era/tier/route without copying raw bytes."
+    },
+    {
+      "adapter_id": "lt-system-definition",
+      "target": "Learning + System Registry",
+      "behavior": "Routes actual decoder/config/protocol/architecture/system definitions into owner review; daily/log/state Growth telemetry and model outputs are excluded from engine discovery."
+    },
+    {
+      "adapter_id": "lt-growth-telemetry",
+      "target": "Learning + Project Registry",
+      "behavior": "Creates typed Thor-side growth/runtime observations with no counterpart-state mutation and no generic training-candidate duplication."
+    },
+    {
+      "adapter_id": "lt-model-artifact",
+      "target": "Learning + Project Registry",
+      "behavior": "Preserves forecast/simulation/model output as explicitly non-observational model artifacts; no wall/gate/consent mutation and no generic training candidate."
+    },
+    {
+      "adapter_id": "lt-current-day-action-register",
+      "target": "Project Registry frozen history",
+      "behavior": "Auto-preserves trusted current-day Growth Engine registers as frozen project history; pending/unseen packets never become evidence and no relational action is auto-written."
+    },
+    {
+      "adapter_id": "lt-relational-replay",
+      "target": "Relational review/evidence",
+      "behavior": "Cross-projects trusted source evidence into owner-reviewed relational replay; approved materialization writes evidence only and separates live-eligible current raw evidence from frozen/recovered/history."
+    },
+    {
+      "adapter_id": "lt-project-state",
+      "target": "Project Registry frozen history",
+      "behavior": "Review-gated Current Heads/EOD/Daily/Runtime/Writeback records become frozen historical project state, not live wall/runtime state."
+    },
+    {
+      "adapter_id": "lt-measurement-cutover",
+      "target": "Relational measurement architecture ledger",
+      "behavior": "Translates the explicit reviewed LT-MUAC-0.2 → LT-MUAC-0.3_R6 cutover without rewriting historical snapshots or wall/calibration values."
+    },
+    {
+      "adapter_id": "lt-prediction-register",
+      "target": "Native Relational Prediction Register",
+      "behavior": "Owner-reviewed import of only naturalistic predictions carrying evidence cutoff plus explicit hit/miss conditions; incomplete/model-only entries remain model artifacts."
+    },
+    {
+      "adapter_id": "lt-project-identity",
+      "target": "Human Identity + Project Registry",
+      "behavior": "Binds explicit canonical actor/counterpart inside Learning Thor without creating global aliases for Thor/Els/Ellie/Elli."
+    },
+    {
+      "adapter_id": "lt-project-runtime",
+      "target": "MSC-native Relational V2.2 runtime",
+      "behavior": "Starts the existing cold-start control plane only after readiness gates and records the passing run/receipts as project/migration lineage."
+    }
+  ]
 }

@@ -3478,6 +3478,7 @@ def _learning_register_job(job: dict) -> int:
     system_candidates_registered = 0
     native_domain_candidates_registered = 0
     project_state_candidates_registered = 0
+    prediction_candidates_registered = 0
     learning_thor_adapter_matches: dict[str, int] = {}
     learning_thor_project_binding = {}
     if str(job.get("source_project") or "").strip().lower() == "learning thor":
@@ -4227,6 +4228,55 @@ def _learning_register_job(job: dict) -> int:
                 )
                 print(
                     "[relational-node] Learning Thor replay candidate "
+                    f"projection failed artifact={artifact_id}: {exc}",
+                    flush=True,
+                )
+
+        try:
+            prediction_candidate = None
+            if "lt-prediction-register" in matched_learning_thor_adapters:
+                prediction_candidate = (
+                    _project_learning_thor_prediction_candidate(
+                        job,
+                        artifact,
+                        canonical_primary_person_id=(
+                            canonical_primary_person_id
+                        ),
+                        content_analysis=content_analysis,
+                        projection_fingerprint=projection_fingerprint,
+                    )
+                )
+            if isinstance(prediction_candidate, dict):
+                prediction_candidates_registered += 1
+        except Exception as exc:
+            parsed_prediction = (
+                content_analysis.get(
+                    "learning_thor_prediction_register_candidate"
+                )
+                if isinstance(
+                    content_analysis.get(
+                        "learning_thor_prediction_register_candidate"
+                    ),
+                    dict,
+                )
+                else {}
+            )
+            if parsed_prediction:
+                INGEST_PROJECTION_STORE.record_projection(
+                    artifact_id,
+                    "learning_thor_prediction_register",
+                    "failed",
+                    fingerprint=(
+                        projection_fingerprint
+                        or ("learning-thor-prediction:" + artifact_id)
+                    ),
+                    detail={
+                        "error": str(exc),
+                        "prediction_register_write_performed": False,
+                    },
+                )
+                print(
+                    "[relational-node] Learning Thor prediction candidate "
                     f"projection failed artifact={artifact_id}: {exc}",
                     flush=True,
                 )
@@ -5044,6 +5094,7 @@ def _learning_register_job(job: dict) -> int:
             "system_candidates": system_candidates_registered,
             "native_domain_candidates": native_domain_candidates_registered,
             "project_state_candidates": project_state_candidates_registered,
+            "prediction_candidates": prediction_candidates_registered,
             "learning_thor_native_adapters": {
                 "matched_by_adapter": dict(
                     sorted(learning_thor_adapter_matches.items())

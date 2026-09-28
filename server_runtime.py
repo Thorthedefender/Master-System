@@ -51,6 +51,9 @@ from services.migrations.msc_learning_thor_interaction import (
     interaction_candidate_from_raw_screenshot,
     materialize_learning_thor_interaction_candidate,
 )
+from services.migrations.msc_learning_thor_wall import (
+    materialize_learning_thor_wall_candidate,
+)
 from services.migrations.msc_learning_thor_boot_manifest import (
     materialize_learning_thor_boot_manifest,
 )
@@ -2748,6 +2751,9 @@ def _record_learning_thor_materialization_projection(
             "raw_source_adapter": (
                 materialization.get("raw_source_adapter") or {}
             ),
+            "wall_adapter": (
+                materialization.get("wall_adapter") or {}
+            ),
             "materialized": bool(materialization.get("materialized")),
             "writes": materialization.get("writes") or {},
             "measurement_cutover": (
@@ -3278,6 +3284,11 @@ def _materialize_learning_thor_relational_candidate(
         if isinstance(payload.get("interaction_candidate"), dict)
         else None
     )
+    wall = (
+        payload.get("wall_candidate")
+        if isinstance(payload.get("wall_candidate"), dict)
+        else None
+    )
     facets: dict[str, dict] = {}
     artifact_class = str(
         payload.get("artifact_class") or ""
@@ -3314,6 +3325,18 @@ def _materialize_learning_thor_relational_candidate(
     ):
         facets["interaction_adapter"] = (
             materialize_learning_thor_interaction_candidate(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=actor,
+            )
+        )
+    if (
+        isinstance(wall, dict)
+        and wall.get("schema") == "MSC-LT-WALL-SNAPSHOT-CANDIDATE-1.0"
+    ):
+        facets["wall_adapter"] = (
+            materialize_learning_thor_wall_candidate(
                 candidate,
                 migration_store=MIGRATION_STORE,
                 relational_store=RELATIONAL_STORE,
@@ -3954,6 +3977,14 @@ def _project_learning_thor_relational_replay_candidate(
         )
         else None
     )
+    wall_candidate = (
+        content_analysis.get("learning_thor_wall_candidate")
+        if isinstance(
+            content_analysis.get("learning_thor_wall_candidate"),
+            dict,
+        )
+        else None
+    )
     if interaction_candidate is None and artifact_class in {
         "RAW_SCREENSHOT",
         "RAW_SCREENSHOT_CURRENT_RECOVERED",
@@ -4044,6 +4075,7 @@ def _project_learning_thor_relational_replay_candidate(
         "identity_mentions": identity_mentions,
         "timeline_candidate": timeline_candidate,
         "interaction_candidate": interaction_candidate,
+        "wall_candidate": wall_candidate,
         "content_analysis": {
             "status": content_analysis.get("status"),
             "format": content_analysis.get("format"),
@@ -4072,6 +4104,14 @@ def _project_learning_thor_relational_replay_candidate(
             ),
             "interaction_action_sensor_allowed_after_review": bool(
                 interaction_candidate
+            ),
+            "wall_snapshot_allowed_after_review": bool(
+                isinstance(wall_candidate, dict)
+                and wall_candidate.get("status") == "candidate_ready"
+            ),
+            "wall_current_seed_allowed": bool(
+                isinstance(wall_candidate, dict)
+                and wall_candidate.get("usable_as_current_seed")
             ),
             "derived_interaction_runtime_eligible": bool(
                 (
@@ -4152,6 +4192,18 @@ def _project_learning_thor_relational_replay_candidate(
                     (interaction_candidate or {}).get("source_policy")
                     or {}
                 ).get("runtime_eligible")
+            ),
+            "wall_candidate_status": (
+                (wall_candidate or {}).get("status")
+            ),
+            "wall_state_role": (
+                (wall_candidate or {}).get("state_role")
+            ),
+            "wall_coordinate_count": int(
+                (wall_candidate or {}).get("coordinate_count") or 0
+            ),
+            "wall_usable_as_current_seed": bool(
+                (wall_candidate or {}).get("usable_as_current_seed")
             ),
             "primary_ingest_route_changed": False,
             "owner_review_required": candidate_status == "pending",
@@ -4865,6 +4917,21 @@ def _learning_register_job(job: dict) -> int:
                                 ),
                                 "ocr_claimed": False,
                                 "image_semantics_inferred": False,
+                            },
+                        )
+                    )
+                if (
+                    "lt-wall-recalculation"
+                    in matched_learning_thor_adapters
+                ):
+                    facet_specs.append(
+                        (
+                            "wall_recalculation_source",
+                            {
+                                "owner_review_required": True,
+                                "exact_numeric_mapping_only": True,
+                                "historical_snapshots_frozen": True,
+                                "current_seed_requires_explicit_source_semantics": True,
                             },
                         )
                     )

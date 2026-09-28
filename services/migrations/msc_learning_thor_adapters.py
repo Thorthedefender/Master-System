@@ -95,7 +95,7 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
             "without converting pending/unseen packets or growth-runtime copies "
             "into live counterpart evidence."
         ),
-        owner_review_required=True,
+        owner_review_required=False,
         authoritative_write_scope=("project_historical_state",),
         control_schemas=(
             "LT-GE-CURRENT-DAY-EVENT-REGISTER-1.0",

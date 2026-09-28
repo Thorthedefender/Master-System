@@ -5,6 +5,8 @@ from pathlib import Path
 import server_runtime
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
+from services.relational.msc_relational_runtime import RelationalRuntimeController
+from services.migrations.msc_migration_store import MigrationStore
 from services.migrations.msc_learning_thor_replay import (
     materialize_learning_thor_replay_candidate,
 )
@@ -16,16 +18,26 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
         root = Path(self.temp.name)
         self.original_relational = server_runtime.RELATIONAL_STORE
         self.original_projection = server_runtime.INGEST_PROJECTION_STORE
+        self.original_migration = server_runtime.MIGRATION_STORE
+        self.original_runtime = server_runtime.RELATIONAL_RUNTIME
         server_runtime.RELATIONAL_STORE = RelationalCalibrationStore(
             root / "relational.sqlite3"
         )
         server_runtime.INGEST_PROJECTION_STORE = IngestProjectionStore(
             root / "projection.sqlite3"
         )
+        server_runtime.MIGRATION_STORE = MigrationStore(
+            root / "migration.sqlite3"
+        )
+        server_runtime.RELATIONAL_RUNTIME = RelationalRuntimeController(
+            server_runtime.RELATIONAL_STORE
+        )
 
     def tearDown(self):
         server_runtime.RELATIONAL_STORE = self.original_relational
         server_runtime.INGEST_PROJECTION_STORE = self.original_projection
+        server_runtime.MIGRATION_STORE = self.original_migration
+        server_runtime.RELATIONAL_RUNTIME = self.original_runtime
         self.temp.cleanup()
 
     @staticmethod
@@ -275,6 +287,133 @@ class LearningThorReplayProjectionTests(unittest.TestCase):
         )
         self.assertEqual(state["summary"]["events"], 0)
         self.assertEqual(state["summary"]["snapshots"], 0)
+
+    def test_learning_thor_runtime_bootstrap_is_gated_and_deduplicated(self):
+        relation = server_runtime.RELATIONAL_STORE.create_relation(
+            person_a_id="person-thor",
+            person_b_id="person-ellie",
+            label="Learning Thor",
+            actor="owner-admin",
+        )
+        server_runtime.RELATIONAL_STORE.record_event(
+            relation_id=relation["relation_id"],
+            source_kind="learning_thor_ingest_artifact",
+            source_ref="art-runtime-bootstrap",
+            source_revision_id="f" * 64,
+            evidence_unit_id="art-runtime-bootstrap",
+            event_time="2026-09-15",
+            available_to_engine_at="2026-09-28T12:00:00+00:00",
+            source_tier="tier1",
+            modality="document",
+            summary="Approved Learning Thor source evidence",
+            event_origin="migrated_legacy_source",
+            actor_person_id="person-thor",
+            target_person_id="person-ellie",
+            actor="owner-admin",
+        )
+
+        plan = {
+            "plan_id": "migration-runtime-test",
+            "migration_type": "learning_thor",
+            "status": "running",
+            "bundle": {
+                "project": {
+                    "schema": "MSC-LEARNING-THOR-PROJECT-BLUEPRINT-1.0",
+                    "project_id": "learning-thor",
+                    "gaps": [],
+                }
+            },
+            "targets": [
+                {
+                    "target_kind": "ingest_job",
+                    "target_ref": "job-runtime-test",
+                    "metadata": {},
+                },
+                {
+                    "target_kind": "relational_project",
+                    "target_ref": relation["relation_id"],
+                    "metadata": {
+                        "actor_person_id": "person-thor",
+                        "counterpart_person_id": "person-ellie",
+                    },
+                },
+            ],
+        }
+
+        class StubMigrationStore:
+            def get_plan(self, plan_id):
+                self.assert_plan(plan_id)
+                return plan
+
+            @staticmethod
+            def assert_plan(plan_id):
+                if plan_id != "migration-runtime-test":
+                    raise KeyError(plan_id)
+
+            def learning_thor_project_binding_for_job(self, job_id):
+                if job_id != "job-runtime-test":
+                    return None
+                return {
+                    "plan_id": plan["plan_id"],
+                    "relation_id": relation["relation_id"],
+                    "actor_person_id": "person-thor",
+                    "counterpart_person_id": "person-ellie",
+                    "bound": True,
+                }
+
+            def record_learning_thor_runtime_bootstrap(
+                self,
+                plan_id,
+                actor,
+                runtime,
+            ):
+                self.assert_plan(plan_id)
+                run = runtime["run"]
+                plan["targets"].append(
+                    {
+                        "target_kind": "relational_runtime_run",
+                        "target_ref": run["run_id"],
+                        "metadata": {
+                            "relation_id": run["relation_id"],
+                            "status": run["status"],
+                            "local_date": run["local_date"],
+                            "mode": run["mode"],
+                        },
+                    }
+                )
+                return plan
+
+        previous = server_runtime.MIGRATION_STORE
+        server_runtime.MIGRATION_STORE = StubMigrationStore()
+        try:
+            first = server_runtime.start_learning_thor_project_runtime(
+                plan["plan_id"],
+                actor="owner-admin",
+                local_date="2026-09-28",
+            )
+            self.assertTrue(first["ok"])
+            self.assertFalse(first["deduplicated"])
+            self.assertEqual(first["status"], "PASS")
+            self.assertTrue(first["run_id"].startswith("rel-run-"))
+            runtime_state = server_runtime.RELATIONAL_RUNTIME.run_state(
+                first["run_id"]
+            )
+            self.assertTrue(runtime_state["ok"])
+            self.assertEqual(
+                runtime_state["run"]["mode"],
+                "learning_thor_migration_bootstrap",
+            )
+            self.assertEqual(len(runtime_state["receipts"]), 2)
+
+            second = server_runtime.start_learning_thor_project_runtime(
+                plan["plan_id"],
+                actor="owner-admin",
+                local_date="2026-09-28",
+            )
+            self.assertTrue(second["deduplicated"])
+            self.assertEqual(second["run_id"], first["run_id"])
+        finally:
+            server_runtime.MIGRATION_STORE = previous
 
     def test_non_learning_thor_job_does_not_cross_project(self):
         artifact = self.artifact("CURRENT_TIMELINE")

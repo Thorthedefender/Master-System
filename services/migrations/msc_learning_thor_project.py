@@ -65,6 +65,7 @@ COMPONENTS = [
             "current_heads",
         ],
         "required_source": True,
+        "match_mode": "path_required",
         "binding_kind": "native",
     },
     {
@@ -169,6 +170,7 @@ COMPONENTS = [
             "gate",
         ],
         "required_source": True,
+        "match_mode": "path_required",
         "binding_kind": "native_authority_separated",
     },
     {
@@ -325,6 +327,7 @@ COMPONENTS = [
             "close receipt",
         ],
         "required_source": True,
+        "match_mode": "path_required",
         "binding_kind": "native",
     },
     {
@@ -384,10 +387,18 @@ def _artifact_matches(
     component: dict[str, Any],
 ) -> bool:
     artifact_class = str(artifact.get("artifact_class") or "").strip().upper()
-    if artifact_class in set(component.get("artifact_classes") or []):
-        return True
+    class_match = artifact_class in set(component.get("artifact_classes") or [])
     path = str(artifact.get("relative_path") or "").replace("\\", "/").lower()
-    return any(token in path for token in (component.get("path_tokens") or []))
+    path_match = any(
+        token in path
+        for token in (component.get("path_tokens") or [])
+    )
+    mode = str(component.get("match_mode") or "class_or_path").strip().lower()
+    if mode == "path_required":
+        return path_match
+    if mode == "class_and_path":
+        return class_match and path_match
+    return class_match or path_match
 
 
 def _architecture_markers(artifacts: list[dict[str, Any]]) -> list[str]:
@@ -442,6 +453,7 @@ def build_learning_thor_project(
             "legacy_roles": list(spec["legacy_roles"]),
             "implementation": list(spec["implementation"]),
             "binding_kind": spec["binding_kind"],
+            "match_mode": spec.get("match_mode") or "class_or_path",
             "runtime_binding": "implemented",
             "source_status": source_status,
             "source_artifact_count": len(paths),

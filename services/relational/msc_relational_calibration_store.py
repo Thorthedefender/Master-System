@@ -28,6 +28,7 @@ from services.storage.msc_ingest_candidates import (
     ensure_ingest_candidate_schema,
     ingest_candidate_counts,
     list_ingest_candidates,
+    list_ingest_candidates_for_job,
     register_ingest_candidate as register_native_ingest_candidate,
     retire_ingest_candidate as retire_native_ingest_candidate,
     review_ingest_candidate as review_native_ingest_candidate,
@@ -668,6 +669,20 @@ class RelationalCalibrationStore:
             person_id=person_id,
             confidence=confidence,
             payload=payload,
+        )
+
+    def list_ingest_candidates_for_job(
+        self,
+        job_id: str,
+        *,
+        status: str | None = None,
+        limit: int = 5000,
+    ) -> list[dict[str, Any]]:
+        return list_ingest_candidates_for_job(
+            self.connect,
+            job_id,
+            status=status,
+            limit=limit,
         )
 
     def review_ingest_candidate(

@@ -59,6 +59,10 @@ from services.migrations.msc_learning_thor_adapters import (
 from services.migrations.msc_learning_thor_action_register import (
     materialize_trusted_current_day_action_register,
 )
+from services.migrations.msc_learning_thor_prediction import (
+    CANDIDATE_SCHEMA as LEARNING_THOR_PREDICTION_CANDIDATE_SCHEMA,
+    materialize_learning_thor_predictions,
+)
 from services.ingest.msc_ingest_projection_store import IngestProjectionStore
 from services.system.msc_system_registry import SystemRegistry
 from services.storage.msc_ingest_candidates import ingest_candidate_counts_for_artifacts
@@ -71,6 +75,9 @@ from services.relational.msc_relational_calibration_overlay import RelationalCal
 from services.relational.msc_relational_historian import RelationalHistorian
 from services.relational.msc_relational_growth import RelationalGrowthEngine
 from services.relational.msc_relational_eod import RelationalEODCoordinator
+from services.relational.msc_relational_prediction_register import (
+    RelationalPredictionRegister,
+)
 from services.projects.msc_project_registry import ProjectRegistry
 from services.storage.msc_sqlite import sqlite_health
 
@@ -148,6 +155,7 @@ FINANCIAL_STORE = FinancialStore(cognitive.integrated.master.STATE_DIR / "financ
 CALENDAR_STORE = CalendarStore(cognitive.integrated.master.STATE_DIR / "calendar-node.sqlite3")
 RELATIONAL_STORE = RelationalCalibrationStore(cognitive.integrated.master.STATE_DIR / "relational-calibration.sqlite3")
 PROJECT_REGISTRY = ProjectRegistry(cognitive.integrated.master.STATE_DIR / "projects.sqlite3")
+RELATIONAL_PREDICTIONS = RelationalPredictionRegister(RELATIONAL_STORE)
 RELATIONAL_HISTORIAN = RelationalHistorian(RELATIONAL_STORE)
 RELATIONAL_GROWTH = RelationalGrowthEngine(
     RELATIONAL_STORE,

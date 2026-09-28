@@ -275,6 +275,7 @@ class RelationalHistorian:
                     "channels": set(),
                     "modalities": set(),
                     "domains": set(),
+                    "source_context_regimes": set(),
                     "annotation": annotations.get(episode_id),
                 },
             )
@@ -290,15 +291,27 @@ class RelationalHistorian:
             if row["channel"]:
                 item["channels"].add(str(row["channel"]))
             item["modalities"].add(str(row["modality"]))
+            event_metadata = _decode(row["metadata_json"], {})
+            if isinstance(event_metadata, dict):
+                source_regime = str(
+                    event_metadata.get("context_regime") or ""
+                ).strip().lower()
+                if source_regime:
+                    item["source_context_regimes"].add(source_regime)
             for action in actions_by_event.get(str(row["event_id"]), []):
                 item["domains"].add(str(action.get("domain") or "").lower())
 
         selected = []
         for episode in episodes.values():
             annotation = episode["annotation"]
-            episode_regime = (
-                str((annotation or {}).get("context_regime") or "unknown").lower()
+            source_regimes = sorted(
+                episode["source_context_regimes"]
             )
+            episode_regime = str(
+                (annotation or {}).get("context_regime")
+                or (source_regimes[0] if len(source_regimes) == 1 else "")
+                or "unknown"
+            ).lower()
             explicit_domains = set((annotation or {}).get("domains") or [])
             effective_domains = set(episode["domains"]) | explicit_domains
             if context_regime and episode_regime != str(context_regime).lower():
@@ -323,6 +336,7 @@ class RelationalHistorian:
                     "modalities": sorted(episode["modalities"]),
                     "domains": sorted(effective_domains),
                     "context_regime": episode_regime,
+                    "source_context_regimes": source_regimes,
                     "control_role": str(
                         (annotation or {}).get("control_role") or "unknown"
                     ),

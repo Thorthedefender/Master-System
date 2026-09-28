@@ -309,7 +309,7 @@ class IngestContentAnalysisTests(unittest.TestCase):
             result = analyze_content(
                 path,
                 relative_path=(
-                    "Growth Engine Runtime/Daily/"
+                    "Growth Engine Runtime/Timeline/"
                     "GE_Current_Day_Event_Register_2026-09-14.jsonl"
                 ),
                 media_type="application/x-ndjson",
@@ -346,6 +346,166 @@ class IngestContentAnalysisTests(unittest.TestCase):
                 candidate["packets"][0]["exact_core"][1]["speaker"],
                 "Els",
             )
+
+    def test_learning_thor_event_ledger_extracts_historian_only_chronology(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "GE_Event_Ledger.jsonl"
+            rows = [
+                {
+                    "record_type": "FORMAL_EOD_CHECKPOINT",
+                    "record_id": "GE-EOD-2026-09-14",
+                    "date": "2026-09-14",
+                    "source_horizon": "2026-09-14T20:10:00-05:00",
+                    "status": "IMMUTABLE_PRIOR_FOR_2026-09-15",
+                    "state": {"R": [50, 18, 15, 9, 3]},
+                },
+                {
+                    "record_type": "CROSS_DAY_BRANCH_RESOLUTION",
+                    "record_id": "GE-XDAY-1",
+                    "sent_at": "2026-09-14T19:07:00-05:00",
+                    "resolved_at": "2026-09-15T02:32:00-05:00",
+                    "resolution": "POSITIVE_RETURN_AND_SUSTAIN",
+                },
+                {
+                    "record_type": "CURRENT_DAY_PACKET_COMMIT",
+                    "record_id": "GE-PACKET-2026-09-15",
+                    "date": "2026-09-15",
+                    "processed_through": "2026-09-15T16:46:00-05:00",
+                    "status": "COMMITTED_TO_RUNTIME_INDEX",
+                    "wall_result": "CENTER_HOLD",
+                },
+            ]
+            path.write_text(
+                "\n".join(json.dumps(row) for row in rows) + "\n",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Growth Engine Runtime/Timeline/GE_Event_Ledger.jsonl"
+                ),
+                media_type="application/x-ndjson",
+            )
+            candidate = result["learning_thor_timeline_candidate"]
+            self.assertEqual(candidate["source_kind"], "event_ledger")
+            self.assertEqual(candidate["event_count"], 3)
+            self.assertEqual(candidate["temporal_sample_count"], 1)
+            self.assertFalse(candidate["runtime_eligible"])
+            self.assertTrue(candidate["historian_eligible"])
+            self.assertTrue(candidate["derived_chronology"])
+            self.assertEqual(
+                candidate["temporal_samples"][0]["sample_kind"],
+                "legacy_resolution_latency",
+            )
+            self.assertFalse(
+                candidate["temporal_samples"][0]["eligible"]
+            )
+            self.assertNotIn("[50, 18, 15, 9, 3]", str(candidate))
+
+    def test_learning_thor_timeline_index_extracts_checkpoint_without_live_promotion(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "GE_Timeline_Index.json"
+            path.write_text(
+                json.dumps({
+                    "schema": "LT-GE-TIMELINE-INDEX-1.2",
+                    "index_status": "FORMAL_EOD_CLOSED_2026_09_24",
+                    "as_of_date": "2026-09-24",
+                    "cursors": {
+                        "current_day_exact_relational_messages_processed_through": (
+                            "2026-09-24T19:22:00-05:00"
+                        )
+                    },
+                    "open_branches": {
+                        "schedule_followthrough": {
+                            "opened": "2026-09-24T19:22:00-05:00",
+                            "status": "OPEN",
+                        }
+                    },
+                }),
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Growth Engine Runtime/Timeline/GE_Timeline_Index.json"
+                ),
+                media_type="application/json",
+            )
+            candidate = result["learning_thor_timeline_candidate"]
+            self.assertEqual(candidate["source_kind"], "timeline_index")
+            self.assertEqual(
+                candidate["source_schema"],
+                "LT-GE-TIMELINE-INDEX-1.2",
+            )
+            self.assertEqual(candidate["event_count"], 2)
+            self.assertFalse(candidate["runtime_eligible"])
+            self.assertFalse(candidate["wall_state_mutated"])
+
+    def test_learning_thor_markdown_timeline_extracts_section_chronology_only(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Thor-Ellie Timeline 2026-09-24.md"
+            path.write_text(
+                "# Thor–Ellie Live Timeline — 2026-09-24\n"
+                "**Timezone:** America/Chicago (CDT)\n"
+                "## 08:04–08:24 — Direct DM / morning reciprocity\n"
+                "- 08:04 Thor: private source text should not be copied.\n"
+                "## 08:48–09:44 — Work / money / vehicle / schedule integration\n"
+                "- detailed interpretation and wall text stays out.\n",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Current Timeline/Thor-Ellie Timeline 2026-09-24.md"
+                ),
+                media_type="text/markdown",
+            )
+            candidate = result["learning_thor_timeline_candidate"]
+            self.assertEqual(candidate["source_kind"], "timeline_document")
+            self.assertEqual(candidate["event_count"], 2)
+            self.assertEqual(candidate["temporal_sample_count"], 2)
+            self.assertEqual(
+                candidate["events"][0]["channel"],
+                "direct_dm",
+            )
+            self.assertNotIn(
+                "private source text should not be copied",
+                str(candidate),
+            )
+            self.assertFalse(candidate["runtime_eligible"])
+
+    def test_historical_reconstruction_sections_are_historian_only(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Thor-Els Historical Reconstruction CURRENT.md"
+            path.write_text(
+                "# Learning Thor — Historical Reconstruction\n"
+                "## 2025-08-15 to 2025-08-18\n"
+                "Historical wall R [81,60,58,50,24].\n"
+                "## 2025-10-15 — promised follow-through\n"
+                "Derived interpretation only.\n",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=(
+                    "Historical Reconstruction/"
+                    "Thor-Els Historical Reconstruction CURRENT.md"
+                ),
+                media_type="text/markdown",
+            )
+            candidate = result["learning_thor_timeline_candidate"]
+            self.assertEqual(
+                candidate["source_kind"],
+                "historical_reconstruction",
+            )
+            self.assertEqual(candidate["event_count"], 2)
+            self.assertTrue(
+                all(
+                    not item["runtime_eligible"]
+                    for item in candidate["events"]
+                )
+            )
+            self.assertNotIn("[81,60,58,50,24]", str(candidate))
 
     def test_learning_thor_prediction_register_requires_falsifiable_fields(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:

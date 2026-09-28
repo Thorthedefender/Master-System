@@ -117,7 +117,7 @@ def materialize_learning_thor_timeline_candidate(
             source_kind="learning_thor_derived_timeline",
             source_ref=artifact_id,
             source_revision_id=sha256,
-            evidence_unit_id=(artifact_id + ":" + event_key)[:500],
+            evidence_unit_id=event_key[:500],
             event_time=event_time,
             available_to_engine_at=reviewed_at or event_time,
             source_tier=_tier(payload.get("source_tier")),

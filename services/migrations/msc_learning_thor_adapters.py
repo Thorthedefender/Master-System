@@ -461,6 +461,7 @@ def _system_definition_class_match(
         "/logs/",
         "/state/",
         "/eod/",
+        "/timeline/",
         "current_day_event_register",
         "daily_state",
         "persistence_journal",

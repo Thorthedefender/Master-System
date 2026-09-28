@@ -729,6 +729,11 @@ class MigrationStore:
             "relation_id": str(relation["target_ref"]),
             "actor_person_id": metadata.get("actor_person_id"),
             "counterpart_person_id": metadata.get("counterpart_person_id"),
+            "source_label_bindings": (
+                metadata.get("source_label_bindings")
+                if isinstance(metadata.get("source_label_bindings"), dict)
+                else {}
+            ),
             "bound": True,
             "source_aliases_mutated": False,
         }
@@ -879,6 +884,14 @@ class MigrationStore:
                         "label": relation.get("label") or "Learning Thor",
                         "actor_person_id": actor_person_id,
                         "counterpart_person_id": counterpart_person_id,
+                        "source_label_bindings": (
+                            bootstrap.get("source_label_bindings")
+                            if isinstance(
+                                bootstrap.get("source_label_bindings"),
+                                dict,
+                            )
+                            else {}
+                        ),
                         "owner_explicit": True,
                     },
                 )
@@ -958,6 +971,16 @@ class MigrationStore:
                     "relation_id": relation_id,
                     "actor_person_id": actor_person_id,
                     "counterpart_person_id": counterpart_person_id,
+                    "project_scoped_source_labels": sorted(
+                        (
+                            bootstrap.get("source_label_bindings")
+                            if isinstance(
+                                bootstrap.get("source_label_bindings"),
+                                dict,
+                            )
+                            else {}
+                        ).keys()
+                    ),
                     "component_bindings": len(
                         [
                             item

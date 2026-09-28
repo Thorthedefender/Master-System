@@ -219,6 +219,40 @@ class MigrationRuntimeApiTests(unittest.TestCase):
         )
         self.assertEqual(target["target_ref"], relation_id)
 
+        project = bound["project"]
+        self.assertEqual(project["project_id"], "learning-thor")
+        self.assertEqual(project["primary_relation_id"], relation_id)
+        people = {
+            item["role"]: item
+            for item in project["people"]
+        }
+        self.assertEqual(people["actor"]["person_id"], "person-lt-thor")
+        self.assertEqual(
+            people["counterpart"]["person_id"],
+            "person-lt-ellie",
+        )
+        self.assertEqual(
+            people["counterpart"]["source_labels"],
+            ["Elli", "Ellie", "Els"],
+        )
+        self.assertFalse(
+            people["counterpart"]["metadata"]["global_aliases_created"]
+        )
+        self.assertGreater(project["summary"]["components"], 0)
+
+        status, project_api = self.request(
+            "GET",
+            "/api/projects/learning-thor",
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            project_api["project"]["primary_relation_id"],
+            relation_id,
+        )
+        status, projects = self.request("GET", "/api/projects/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(projects["summary"]["projects"], 1)
+
     def test_hash_approval_apply_and_rollback_over_http(self):
         bundle = {
             "schema": "MSC-IDENTITY-SEED-1.0",

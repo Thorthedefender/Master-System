@@ -3139,6 +3139,8 @@ def _project_learning_thor_project_state_candidate(
 
 _LEARNING_THOR_RELATIONAL_REPLAY_ROLES = {
     "RAW_SCREENSHOT": "source_evidence",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED": "recovered_current_source_evidence",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED": "recovered_historical_source_evidence",
     "CURRENT_TIMELINE": "timeline_replay",
     "CURRENT_WALL_OR_RECALCULATION": "snapshot_or_wall_review",
     "CANONICAL_HISTORICAL_RECONSTRUCTION": "historical_reconstruction_review",

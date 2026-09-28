@@ -45,7 +45,8 @@
     "identity plans apply to Human Identity; Learning Thor plans revalidate and stream the original source to native Ingest",
     "Learning Thor plans remain running while native ingest, projection, identity, system-candidate, learning and relational phases progress",
     "target IDs and ingest job lineage are recorded",
-    "identity rollback is compensating; Learning Thor recovery stays on native ingest/reconciliation paths"
+    "identity rollback is compensating; Learning Thor recovery stays on native ingest/reconciliation paths",
+    "owner can reconcile a running Learning Thor plan against its exact Ingest job until native completion or owner review is reached"
   ],
   "migration_rules": [
     "Discovery never imports or mutates source files",
@@ -69,9 +70,9 @@
     "Production access is owner-admin gated"
   ],
   "current_limits": [
-    "Learning Thor plan start is implemented; full phase-by-phase runtime reconciliation is still being completed in PR #33",
     "The real private Learning Thor corpus remains the final acceptance gate",
-    "Unknown non-identity/non-Learning-Thor legacy schemas remain discovery-only"
+    "Unknown non-identity/non-Learning-Thor legacy schemas remain discovery-only",
+    "Learning Thor completion requires scoped native reconciliation and owner resolution of any review queues; it is not inferred from upload success"
   ],
   "deployment": {
     "source_root_env": "MSC_MIGRATION_SOURCE_ROOT",

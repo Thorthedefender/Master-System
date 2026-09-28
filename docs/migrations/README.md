@@ -126,7 +126,8 @@ GET  /api/migrations/plans/<plan_id>
 POST /api/migrations/plans
 POST /api/migrations/plans/<plan_id>/approve
 POST /api/migrations/plans/<plan_id>/apply
-POST /api/migrations/plans/<plan_id>/rollback
+POST /api/migrations/plans/<plan_id>/reconcile   # Learning Thor
+POST /api/migrations/plans/<plan_id>/rollback    # identity_seed only
 POST /api/migrations/plans/<plan_id>/cancel
 ```
 
@@ -156,7 +157,8 @@ Lifecycle:
 7. Record the returned Ingest job as migration lineage.
 8. Let native Ingest own unpacking, member hash verification, classification, workflow and handoff.
 9. Let Master-owned Evidence, Learning, Memory, Identity, System Registry and specialist stores consume the normal native projection path.
-10. Reconcile the migration without requiring an external adapter for native completion.
+10. Reconcile the migration against its exact Ingest job without requiring an external adapter for native completion.
+11. Keep the plan `running` while processing or owner review remains; mark it `applied` only after scoped native completion.
 
 The migration layer never opens `ingest.sqlite3` and never writes directly to downstream Fabric stores.
 

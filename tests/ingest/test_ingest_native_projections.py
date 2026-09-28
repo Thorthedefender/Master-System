@@ -96,6 +96,68 @@ class NativeIngestProjectionTests(unittest.TestCase):
                 "pending_content_analysis",
             )
 
+    def test_trusted_learning_thor_decoder_forces_system_registry_candidate(self):
+        with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:
+            store = IngestProjectionStore(
+                Path(td) / "ingest-projections.sqlite3"
+            )
+            job = {
+                "id": "ing-lt-decoder",
+                "source_name": "LearningThor.zip",
+                "source_sha256": "a" * 64,
+                "source_project": "Learning Thor",
+            }
+            artifact = {
+                "id": "art-lt-decoder",
+                "job_id": "ing-lt-decoder",
+                "relative_path": "Decoder/Learning_Thor_Decoder.md",
+                "sha256": "b" * 64,
+                "media_type": "text/markdown",
+                "domain": "archive",
+                "artifact_type": "decoder_model",
+                "status": "STAGED",
+                "disposition": "AUTO_STAGE",
+                "people": [],
+                "related_person_refs": [],
+                "metadata": {
+                    "package": {
+                        "trusted_package_manifest": True,
+                        "artifact_class": "DECODER",
+                    },
+                    "content_analysis": {
+                        "status": "parsed",
+                        "system_definition_candidate": False,
+                        "system_signals": [],
+                    },
+                },
+            }
+            store.register_evidence(job, artifact)
+            store.register_context_projections(job, artifact)
+            state = store.artifact_state("art-lt-decoder")
+            self.assertIsNotNone(state["system_candidate"])
+            self.assertEqual(
+                state["system_candidate"]["analysis_status"],
+                "candidate_ready_for_owner_review",
+            )
+            projection = next(
+                item
+                for item in state["projections"]
+                if item["destination"] == "system_registry"
+            )
+            self.assertEqual(
+                projection["status"],
+                "candidate_ready_for_owner_review",
+            )
+            self.assertTrue(
+                projection["detail"][
+                    "trusted_learning_thor_system_candidate"
+                ]
+            )
+            self.assertEqual(
+                projection["detail"]["artifact_class"],
+                "DECODER",
+            )
+
     def test_coverage_is_scoped_to_requested_artifact_ids(self):
         with tempfile.TemporaryDirectory(prefix="msc-native-projection-") as td:
             store = IngestProjectionStore(Path(td) / "ingest-projections.sqlite3")

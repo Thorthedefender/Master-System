@@ -468,6 +468,14 @@ class IngestContentAnalysisTests(unittest.TestCase):
                 candidate["events"][0]["channel"],
                 "direct_dm",
             )
+            self.assertEqual(
+                candidate["source_timezone"],
+                "America/Chicago (CDT)",
+            )
+            self.assertEqual(
+                candidate["events"][0]["source_timezone"],
+                "America/Chicago (CDT)",
+            )
             self.assertNotIn(
                 "private source text should not be copied",
                 str(candidate),

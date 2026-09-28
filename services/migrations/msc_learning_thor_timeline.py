@@ -140,6 +140,7 @@ def materialize_learning_thor_timeline_candidate(
                 "source_time_precision": source_event.get(
                     "source_time_precision"
                 ),
+                "source_timezone": source_event.get("source_timezone"),
                 "historian_eligible": True,
                 "runtime_eligible": False,
                 "derived_chronology": True,
@@ -155,6 +156,7 @@ def materialize_learning_thor_timeline_candidate(
                 "source_project": "Learning Thor",
                 "source_status": source_event.get("source_status"),
                 "context_regime": source_event.get("context_regime"),
+                "source_timezone": source_event.get("source_timezone"),
                 "owner_approved_source": True,
                 "legacy_numeric_state_promoted": False,
                 "live_runtime_exclusion_reason": (

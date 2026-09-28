@@ -762,6 +762,16 @@ def _lt_timeline_markdown_candidate(
     if date_match is None:
         date_match = re.search(r"20\d\d-\d\d-\d\d", text[:4000])
     default_date = date_match.group(0) if date_match else None
+    timezone_match = re.search(
+        r"\*\*Timezone:\*\*\s*([^\n]+)",
+        text[:5000],
+        flags=re.IGNORECASE,
+    )
+    source_timezone = (
+        timezone_match.group(1).strip()[:200]
+        if timezone_match
+        else None
+    )
     events: list[dict[str, Any]] = []
     samples: list[dict[str, Any]] = []
     for raw in text.splitlines():
@@ -811,6 +821,7 @@ def _lt_timeline_markdown_candidate(
                 "legacy_record_type": "TIMELINE_SECTION",
                 "event_time": event_time,
                 "source_time_precision": precision,
+                "source_timezone": source_timezone,
                 "channel": channel,
                 "context_regime": (
                     "historical_reconstruction"
@@ -1099,6 +1110,14 @@ def _learning_thor_timeline_candidate(
         "status": "candidate_ready",
         "source_kind": source_kind,
         "source_schema": source_schema,
+        "source_timezone": next(
+            (
+                str(item.get("source_timezone"))
+                for item in events
+                if item.get("source_timezone")
+            ),
+            None,
+        ),
         "relative_path": str(relative_path or ""),
         "event_count": len(events),
         "temporal_sample_count": len(samples),

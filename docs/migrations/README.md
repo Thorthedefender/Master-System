@@ -96,9 +96,12 @@ API:
 POST /api/migrations/translate
 ```
 
-## Executable migration plan
+## Executable migration plans
 
-The first executable migration type is:
+MSC currently supports two executable migration plan types.
+
+### Human Identity seed
+
 
 ```text
 migration_type: identity_seed
@@ -127,6 +130,38 @@ POST /api/migrations/plans/<plan_id>/rollback
 POST /api/migrations/plans/<plan_id>/cancel
 ```
 
+## Learning Thor migration
+
+A recognized Learning Thor full-ingest ZIP is now a first-class migration source.
+
+Discovery only recognizes the package when the expected control files are present and the package summary declares a supported `MSC-LT-INGEST-*` version. Preview then reuses the trusted Ingest package parser rather than inventing a parallel interpretation.
+
+The preview produces:
+
+- `MSC-LEARNING-THOR-MIGRATION-1.0`;
+- a canonical SHA-256 for the migration bundle;
+- the trusted artifact inventory with declared SHA-256 and size;
+- artifact class, source tier, era, domain, destination and person references;
+- canonical decode references for historical screenshot evidence;
+- explicit migration phases from source verification through acceptance reconciliation.
+
+Lifecycle:
+
+1. Discover the package read-only.
+2. Preview and verify the trusted corpus inventory.
+3. Create a draft Learning Thor plan.
+4. Approve the exact bundle SHA-256.
+5. Revalidate the package after approval.
+6. Stream the original ZIP to the normal Ingest upload API with `source_project=Learning Thor`.
+7. Record the returned Ingest job as migration lineage.
+8. Let native Ingest own unpacking, member hash verification, classification, workflow and handoff.
+9. Let Master-owned Evidence, Learning, Memory, Identity, System Registry and specialist stores consume the normal native projection path.
+10. Reconcile the migration without requiring an external adapter for native completion.
+
+The migration layer never opens `ingest.sqlite3` and never writes directly to downstream Fabric stores.
+
+Learning Thor migration is deliberately not given Human Identity rollback semantics. If corpus execution fails, retry is permitted only after the exact approved bundle revalidates. Native ingest/reconciliation recovery remains the source of truth for corpus progress.
+
 ## What is intentionally not automatic
 
 - discovering a file does not translate it;
@@ -134,9 +169,12 @@ POST /api/migrations/plans/<plan_id>/cancel
 - creating a plan does not approve it;
 - approving a plan does not apply it;
 - applying identity data does not promote it into Medical, Learning, Memory, or World state;
+- discovering or previewing a Learning Thor package does not start Ingest;
+- approving a Learning Thor plan does not start Ingest until explicit apply;
+- Learning Thor migration does not auto-approve Learning observations, identity ambiguity, system definitions, or training candidates;
 - repository test databases and fixtures are never imported as owner data;
 - unknown schemas are never mapped by guesswork.
 
 ## Next migration adapters
 
-Future adapters may target Medical, Learning Fabric, Memory Fabric, World Model, and other specialist nodes, but each adapter must preserve the same boundaries: source provenance, explicit mapping, owner approval, target lineage, and non-destructive rollback.
+Future adapters may target other specialist nodes and legacy formats, but each adapter must preserve the same boundaries: source provenance, explicit mapping or trusted-format recognition, owner approval, target lineage, and domain-appropriate recovery/rollback semantics.

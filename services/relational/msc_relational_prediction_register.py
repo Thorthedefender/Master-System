@@ -108,6 +108,40 @@ class RelationalPredictionRegister:
         code = str(code or "").strip()
         if not code:
             raise ValueError("prediction code is required")
+        normalized_hits = list(hit_conditions)
+        normalized_misses = list(miss_conditions)
+        with self.store.connect() as c:
+            existing_row = c.execute(
+                """
+                SELECT * FROM relational_predictions
+                WHERE relation_id=? AND code=?
+                """,
+                (relation_id, code),
+            ).fetchone()
+        if existing_row is not None:
+            existing = self._prediction(existing_row)
+            expected = {
+                "title": str(title or "").strip()[:500],
+                "prediction_text": str(prediction_text or "").strip()[:12000],
+                "evidence_cutoff": str(evidence_cutoff or "").strip()[:120],
+                "observation_window": (
+                    str(observation_window or "").strip()[:1000] or None
+                ),
+                "hit_conditions": normalized_hits,
+                "miss_conditions": normalized_misses,
+                "naturalistic_only": True,
+            }
+            actual = {
+                key: existing.get(key)
+                for key in expected
+            }
+            if actual != expected:
+                raise ValueError(
+                    "prediction code already exists with different frozen definition"
+                )
+            existing["deduplicated"] = True
+            return existing
+
         forecast = self.store.create_forecast(
             relation_id=relation_id,
             evidence_cutoff=evidence_cutoff,
@@ -165,7 +199,9 @@ class RelationalPredictionRegister:
                 "SELECT * FROM relational_predictions WHERE prediction_id=?",
                 (prediction_id,),
             ).fetchone()
-        return self._prediction(row)
+        item = self._prediction(row)
+        item["deduplicated"] = False
+        return item
 
     @staticmethod
     def _prediction(row) -> dict[str, Any]:

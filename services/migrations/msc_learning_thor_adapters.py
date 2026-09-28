@@ -313,6 +313,62 @@ def _package(artifact: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def _system_definition_class_match(
+    artifact_class: str,
+    relative_path: str,
+    content_analysis: dict[str, Any],
+) -> bool:
+    artifact_class = str(artifact_class or "").strip().upper()
+    path = str(relative_path or "").replace("\\", "/").lower()
+    if artifact_class in {
+        "DECODER",
+        "CALIBRATION",
+        "PROTOCOL_OR_ARCHITECTURE",
+        "PROJECT_CONTROL_LIST",
+        "MODEL_OR_PROJECT_ARTIFACT",
+        "SIMULATION_OR_SANDBOX",
+        "FORECAST_OR_PREDICTION",
+    }:
+        return True
+    if artifact_class not in {
+        "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
+        "PERSONAL_GROWTH_RUNTIME",
+    }:
+        return False
+    # Runtime telemetry/log/state files are not definitions. Config/contracts/
+    # manifests/schemas and explicit architecture/handoff files are.
+    blocked_segments = (
+        "/daily/",
+        "/logs/",
+        "/state/",
+        "/eod/",
+        "current_day_event_register",
+        "daily_state",
+        "persistence_journal",
+        "health_and_errors",
+        "final_run_receipt",
+    )
+    if any(token in path for token in blocked_segments):
+        return False
+    definition_markers = (
+        "/config/",
+        "/manifests/",
+        "/schemas/",
+        "contract",
+        "architecture",
+        "handoff",
+        "feature_registry",
+        "execution_plan",
+        "boot_manifest",
+        "subengine_config",
+        "dashboard_schema",
+    )
+    return (
+        any(token in path for token in definition_markers)
+        or bool(content_analysis.get("system_definition_candidate"))
+    )
+
+
 def matching_artifact_adapters(
     job: dict[str, Any],
     artifact: dict[str, Any],
@@ -327,6 +383,17 @@ def matching_artifact_adapters(
 
     artifact_class = str(package.get("artifact_class") or "").strip().upper()
     analysis = content_analysis if isinstance(content_analysis, dict) else {}
+    relative_path = str(artifact.get("relative_path") or "")
+    action_register = (
+        analysis.get("learning_thor_current_day_action_register_candidate")
+        if isinstance(
+            analysis.get(
+                "learning_thor_current_day_action_register_candidate"
+            ),
+            dict,
+        )
+        else {}
+    )
     control = (
         analysis.get("learning_thor_control_state_candidate")
         if isinstance(
@@ -336,6 +403,9 @@ def matching_artifact_adapters(
         else {}
     )
     control_schema = str(control.get("schema") or "").strip()
+    action_register_schema = str(
+        action_register.get("source_schema") or ""
+    ).strip()
 
     matched: list[str] = []
     for spec in ADAPTERS:
@@ -344,10 +414,21 @@ def matching_artifact_adapters(
         if spec.match_all_trusted:
             matched.append(spec.adapter_id)
             continue
+        if spec.adapter_id == "lt-system-definition":
+            if _system_definition_class_match(
+                artifact_class,
+                relative_path,
+                analysis,
+            ):
+                matched.append(spec.adapter_id)
+            continue
         if spec.artifact_classes and artifact_class in spec.artifact_classes:
             matched.append(spec.adapter_id)
             continue
-        if spec.control_schemas and control_schema in spec.control_schemas:
+        if spec.control_schemas and (
+            control_schema in spec.control_schemas
+            or action_register_schema in spec.control_schemas
+        ):
             matched.append(spec.adapter_id)
     return matched
 

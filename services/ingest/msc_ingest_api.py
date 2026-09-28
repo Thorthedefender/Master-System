@@ -29,7 +29,9 @@ from msc_ingest_upload import (
 )
 
 
-REVIEW = IngestReview(runtime.STORE)
+# API module import must remain bounded. Historical job reconciliation is
+# performed by the post-listen legacy bootstrap worker instead.
+REVIEW = IngestReview(runtime.STORE, reconcile_existing=False)
 DELIVERY = IngestDelivery(runtime.STORE)
 _ADAPTER_RETRY_LOCK = threading.Lock()
 _ADAPTER_RETRY_ACTIVE: set[str] = set()

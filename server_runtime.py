@@ -1520,8 +1520,14 @@ def start_learning_thor_project_runtime(
         for item in (plan.get("targets") or [])
         if item.get("target_kind") == "relational_runtime_run"
     ]
-    if existing_runs:
-        latest = existing_runs[-1]
+    passing_runs = [
+        item
+        for item in existing_runs
+        if str((item.get("metadata") or {}).get("status") or "").upper()
+        == "PASS"
+    ]
+    if passing_runs:
+        latest = passing_runs[-1]
         return {
             "ok": True,
             "schema": "MSC-LEARNING-THOR-RUNTIME-BOOTSTRAP-1.0",
@@ -1530,7 +1536,7 @@ def start_learning_thor_project_runtime(
             "run_id": latest.get("target_ref"),
             "relation_id": (latest.get("metadata") or {}).get("relation_id"),
             "status": (latest.get("metadata") or {}).get("status"),
-            "detail": "Learning Thor migration already has a recorded native runtime bootstrap",
+            "detail": "Learning Thor migration already has a passing native runtime bootstrap",
             "plan": plan,
         }
 
@@ -2055,6 +2061,19 @@ def learning_thor_migration_reconcile(
     expected_component_bindings = int(
         project_summary.get("components") or 0
     )
+    runtime_runs = [
+        item
+        for item in (plan.get("targets") or [])
+        if item.get("target_kind") == "relational_runtime_run"
+    ]
+    passing_runtime_runs = [
+        item
+        for item in runtime_runs
+        if str((item.get("metadata") or {}).get("status") or "").upper()
+        == "PASS"
+    ]
+    latest_runtime_run = runtime_runs[-1] if runtime_runs else None
+    runtime_passed = bool(passing_runtime_runs)
 
     blockers = []
     if not artifacts:
@@ -2109,6 +2128,10 @@ def learning_thor_migration_reconcile(
         blockers.append("project_state_materialization_failed")
     if not relation_id:
         attention.append("project_identity_binding")
+    if runtime_runs and not runtime_passed:
+        blockers.append("native_runtime_bootstrap_failed")
+    elif not runtime_passed:
+        attention.append("native_runtime_bootstrap")
 
     expected_artifacts = int(
         ((plan.get("summary") or {}).get("artifacts") or 0)
@@ -2242,6 +2265,30 @@ def learning_thor_migration_reconcile(
             else "complete",
             "owner_review_gated": True,
         },
+        "native_runtime_bootstrap": {
+            "status": "complete"
+            if runtime_passed
+            else "blocked"
+            if runtime_runs
+            else "review",
+            "required": True,
+            "passing_run_id": (
+                passing_runtime_runs[-1].get("target_ref")
+                if passing_runtime_runs
+                else None
+            ),
+            "latest_run_id": (
+                latest_runtime_run.get("target_ref")
+                if isinstance(latest_runtime_run, dict)
+                else None
+            ),
+            "latest_status": (
+                (latest_runtime_run.get("metadata") or {}).get("status")
+                if isinstance(latest_runtime_run, dict)
+                else None
+            ),
+            "retry_allowed_after_failed_run": True,
+        },
         "acceptance_reconcile": {
             "status": "complete" if complete else migration_status.lower(),
             "blockers": blockers,
@@ -2285,6 +2332,13 @@ def learning_thor_migration_reconcile(
             "project_relation_id": relation_id or None,
             "project_bootstrap_ready": bool(
                 project_summary.get("project_bootstrap_ready")
+            ),
+            "native_runtime_runs": len(runtime_runs),
+            "native_runtime_passed": runtime_passed,
+            "native_runtime_run_id": (
+                passing_runtime_runs[-1].get("target_ref")
+                if passing_runtime_runs
+                else None
             ),
             "relational_replay_materialization": {
                 "attempted": int(replay_materialization.get("attempted") or 0),

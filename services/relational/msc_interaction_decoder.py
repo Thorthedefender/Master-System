@@ -19,6 +19,7 @@ TELEGRAM_DELIVERY_SCHEMA = "MSC-TELEGRAM-DELIVERY-1.0"
 TELEGRAM_SEEN_SCHEMA = "MSC-TELEGRAM-SEEN-1.0"
 TELEGRAM_REPLY_TARGET_SCHEMA = "MSC-TELEGRAM-REPLY-TARGET-1.0"
 TELEGRAM_ADJACENCY_SCHEMA = "MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0"
+CHANNEL_CLASSIFICATION_SCHEMA = "MSC-CHANNEL-CLASSIFICATION-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -415,6 +416,144 @@ def decode_seen_receipts(
         "checkmark_derived": False,
         "seen_implies_reply": False,
         "read_receipt_moves_relational_state": False,
+    }
+
+
+
+def decode_channel_classification(
+    channel: str | None = None,
+    *,
+    channel_type: str | None = None,
+    participant_count: int | None = None,
+    private_group: bool | None = None,
+    big_group: bool | None = None,
+    presence_only: bool | None = None,
+    source_confidence: str | None = None,
+) -> dict[str, Any]:
+    """Classify source-declared channel topology without inventing exposure.
+
+    Channel topology is contextual evidence. Even an explicitly classified
+    direct DM does not prove that the message was seen, replied to, welcomed,
+    or relationally consequential. Generic group labels remain unresolved
+    unless the source explicitly distinguishes private-group from big-group.
+    """
+    raw_channel = str(channel or "").strip() or None
+    declared_type = str(channel_type or "").strip() or None
+    confidence = str(source_confidence or "").strip() or None
+
+    count = None
+    if participant_count is not None:
+        if isinstance(participant_count, bool):
+            raise ValueError("participant_count must be a positive integer")
+        try:
+            count = int(participant_count)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                "participant_count must be a positive integer"
+            ) from exc
+        if count < 1:
+            raise ValueError("participant_count must be a positive integer")
+
+    if private_group is True and big_group is True:
+        raise ValueError(
+            "channel cannot be both private_group and big_group"
+        )
+    if presence_only is True and (
+        private_group is True or big_group is True
+    ):
+        raise ValueError(
+            "presence-only telemetry cannot also be a group channel"
+        )
+
+    aliases = {
+        "dm": "direct_dm",
+        "direct_dm": "direct_dm",
+        "direct_message": "direct_dm",
+        "telegram_dm": "direct_dm",
+        "private_group": "private_group",
+        "private_chat_group": "private_group",
+        "small_private_group": "private_group",
+        "big_group": "big_group",
+        "large_group": "big_group",
+        "public_group": "big_group",
+        "presence": "presence",
+        "presence_only": "presence",
+        "online_status": "presence",
+        "last_seen": "presence",
+        "group": "group_unspecified",
+        "telegram_group": "group_unspecified",
+        "group_unspecified": "group_unspecified",
+    }
+
+    def normalized(value: str | None) -> str | None:
+        if not value:
+            return None
+        return re.sub(r"[^a-z0-9]+", "_", value.casefold()).strip("_")
+
+    declared_key = normalized(declared_type)
+    channel_key = normalized(raw_channel)
+    declared_class = aliases.get(declared_key or "")
+    raw_class = aliases.get(channel_key or "")
+
+    if presence_only is True:
+        classification = "presence"
+        basis = "explicit_presence_only"
+    elif big_group is True:
+        classification = "big_group"
+        basis = "explicit_big_group_flag"
+    elif private_group is True:
+        classification = "private_group"
+        basis = "explicit_private_group_flag"
+    elif declared_class:
+        classification = declared_class
+        basis = "explicit_channel_type"
+    elif raw_class:
+        classification = raw_class
+        basis = "canonical_channel_label"
+    else:
+        classification = "unknown"
+        basis = "insufficient_source_metadata"
+
+    if (
+        declared_class
+        and raw_class
+        and declared_class != raw_class
+        and "group_unspecified" not in {declared_class, raw_class}
+    ):
+        raise ValueError(
+            "declared channel type conflicts with canonical channel label"
+        )
+
+    topology_known = classification not in {
+        "unknown",
+        "group_unspecified",
+    }
+    return {
+        "schema": CHANNEL_CLASSIFICATION_SCHEMA,
+        "platform": "telegram",
+        "classification": classification,
+        "raw_channel": raw_channel,
+        "declared_channel_type": declared_type,
+        "participant_count": count,
+        "source_confidence": confidence,
+        "classification_basis": basis,
+        "topology_known": topology_known,
+        "is_direct_dm": classification == "direct_dm",
+        "is_group": classification in {
+            "private_group",
+            "big_group",
+            "group_unspecified",
+        },
+        "is_private_group": classification == "private_group",
+        "is_big_group": classification == "big_group",
+        "is_presence_only": classification == "presence",
+        "group_size_inferred_from_participant_count": False,
+        "channel_classification_proves_specific_exposure": False,
+        "channel_classification_proves_seen": False,
+        "channel_classification_proves_reply": False,
+        "channel_classification_proves_intent": False,
+        "channel_classification_proves_consent": False,
+        "channel_classification_moves_relational_state": False,
     }
 
 
@@ -862,6 +1001,17 @@ def decode_interaction_observation(
             "reply_at": observation.get("reply_at"),
             "sent_at": observation.get("event_time"),
             "channel": observation.get("channel"),
+            "channel_type": (
+                observation.get("channel_type")
+                or observation.get("channel_class")
+            ),
+            "participant_count": observation.get("participant_count"),
+            "private_group": observation.get("private_group"),
+            "big_group": observation.get("big_group"),
+            "presence_only": observation.get("presence_only"),
+            "channel_source_confidence": observation.get(
+                "channel_source_confidence"
+            ),
             "formal_reply": bool(
                 observation.get("formal_reply") is True
                 or observation.get("response_mode") == "formal_reply"
@@ -914,6 +1064,9 @@ def decode_interaction_observation(
         "presence": packet["presence"],
         "timing": packet["timing"],
         "channel": packet.get("channel"),
+        "channel_classification": packet.get(
+            "channel_classification"
+        ),
         "formal_reply_target": observation.get("reply_to"),
         "reply_target": packet.get("reply_target"),
         "adjacency": packet.get("adjacency"),
@@ -1026,6 +1179,18 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Produce a deterministic decoder record from structured source metadata."""
     if not isinstance(packet, dict):
         raise ValueError("packet must be an object")
+    channel_classification = decode_channel_classification(
+        packet.get("channel"),
+        channel_type=(
+            packet.get("channel_type")
+            or packet.get("channel_class")
+        ),
+        participant_count=packet.get("participant_count"),
+        private_group=packet.get("private_group"),
+        big_group=packet.get("big_group"),
+        presence_only=packet.get("presence_only"),
+        source_confidence=packet.get("channel_source_confidence"),
+    )
     reply_target = decode_reply_target(
         formal_reply=(
             packet.get("formal_reply") is True
@@ -1093,6 +1258,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         "presence": presence,
         "timing": timing,
         "channel": packet.get("channel"),
+        "channel_classification": channel_classification,
         "formal_reply_target": packet.get("formal_reply_target"),
         "reply_target": reply_target,
         "adjacency": adjacency,

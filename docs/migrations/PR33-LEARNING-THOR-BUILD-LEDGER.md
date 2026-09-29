@@ -322,8 +322,14 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `ef2610c`, `9209067`, `a1c4c84`, `f80409e`, `10e804d`, `992b7b9` (all `[skip ci]`).
   - regression fixtures: `tests/test_interaction_decoder.py` pins multi-candidate ambiguity and single-candidate nonresolution; `tests/test_learning_thor_interaction.py` pins candidate-set persistence plus separate unresolved formal-reply state in both event coverage and Action Sensor metadata.
   - verification: exact six-file transaction diff; PR mergeable/clean; zero Actions runs across all six implementation/test/contract commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **32 — LT-AUDIT-MIG-065 — Channel classification**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **32 — LT-AUDIT-MIG-065 — Channel classification**
+  - foundation reconciled: transaction 08 preserved raw channel labels, but there was no first-class topology contract and generic group labels could not distinguish private-group from big-group semantics.
+  - **2026-09-29 result:** added `MSC-CHANNEL-CLASSIFICATION-1.0` in the deterministic interaction decoder. Source-declared/canonical metadata can classify `direct_dm`, `private_group`, `big_group`, and `presence`; a generic group remains `group_unspecified`, and unrecognized topology remains `unknown`. Participant count is preserved when supplied but is never used to guess private-vs-big group topology.
+  - Learning Thor canonical screenshot/reference extraction now preserves `channel_type` plus `channel_source_confidence`; the raw channel label remains intact. The migration bridge carries the classification into immutable Evidence coverage and Action Sensor metadata, and direct-DM counterpart binding now keys off the explicit decoder classification rather than a loose string alias set.
+  - authority boundary: channel topology is contextual evidence only. Classification alone cannot prove specific exposure, SeenAt, reply, semantic intent, consent, selection, enactment, or relational/wall/gate/calibration movement. Generic group labels fail closed instead of being promoted to a stronger topology.
+  - implementation chain: `b5ed9e4`, `15d4008`, `c722d8c`, `5e7ab1f`, `3c2d668`, `643e999`, `5a8ce19` (all `[skip ci]`).
+  - regression fixtures: `tests/test_interaction_decoder.py`, `tests/ingest/test_learning_thor_package.py`, and `tests/test_learning_thor_interaction.py`.
+  - verification: exact seven-file implementation/test/contract diff; PR mergeable; zero Actions runs across all seven commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **33 — LT-AUDIT-MIG-066 — Big-group exposure nonproof**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **34 — LT-AUDIT-MIG-067 — Direct-DM specificity**

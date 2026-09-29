@@ -15,6 +15,7 @@
       "GET /api/relational/state",
       "GET /api/relational/decisions",
       "GET /api/relational/text-evidence",
+      "GET /api/relational/text-corrections",
       "GET /api/relational/corrections",
       "GET /api/relational/evidence-known-at",
       "GET /api/relational/replay",
@@ -130,7 +131,10 @@
     "downstream records affected by a correction are disclosed for owner-governed recomputation and are not silently rewritten",
     "exact raw message text is persisted without trimming, correction, or normalization and is hash-verifiable independently of summaries or derived interpretation",
     "normalized text, when present, is a separate field with its own schema/hash and never overwrites raw text",
-    "visible typos, whitespace, line breaks, punctuation, and Unicode in the source transcript remain part of the immutable raw-text payload"
+    "visible typos, whitespace, line breaks, punctuation, and Unicode in the source transcript remain part of the immutable raw-text payload",
+    "adjacent typo/correction turns remain separate immutable raw messages while their correction-sequence interpretation is stored separately",
+    "a likely typo correction is treated as one semantic evidence unit rather than two independent relational signals",
+    "ordinary adjacent messages are not classified as corrections solely because they are nearby"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -221,6 +221,31 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         self.assertTrue(bool(actions[2]["sustain"]))
         self.assertIsNone(actions[2]["escalation"])
 
+        reply_event = self.store._event(events[1])
+        reply_target = reply_event["coverage"]["telegram_reply_target"]
+        self.assertEqual(
+            reply_target["schema"],
+            "MSC-TELEGRAM-REPLY-TARGET-1.0",
+        )
+        self.assertTrue(reply_target["established"])
+        self.assertEqual(reply_target["target_label"], "Thor")
+        self.assertEqual(
+            reply_target["target_descriptor"],
+            "Thor 07:04",
+        )
+        self.assertFalse(reply_target["target_message_resolved"])
+        self.assertFalse(reply_target["adjacency_inferred"])
+        self.assertFalse(reply_target["reply_target_moves_relational_state"])
+
+        action_metadata = json.loads(actions[1]["metadata_json"])
+        self.assertTrue(
+            action_metadata["telegram_reply_target"]["established"]
+        )
+        self.assertEqual(
+            action_metadata["telegram_reply_target"]["target_label"],
+            "Thor",
+        )
+
     def test_materialization_is_idempotent_for_events_and_actions(self):
         first = materialize_learning_thor_interaction_candidate(
             self.candidate(),
@@ -613,7 +638,20 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                     "source_timezone": "America/Chicago (CDT)",
                     "speaker_label": "Els",
                     "target_label": "Thor",
-                    "reply_descriptor": "formal reply to Thor",
+                    "reply_descriptor": "formal reply to Thor 07:04",
+                    "reply_target_metadata": {
+                        "schema": "MSC-LT-TELEGRAM-REPLY-METADATA-1.0",
+                        "explicit_reply_metadata": True,
+                        "formal_reply": True,
+                        "target_label": "Thor",
+                        "target_time_label": "07:04",
+                        "target_message_key": None,
+                        "raw_reply_descriptor": "formal reply to Thor 07:04",
+                        "source_confidence": (
+                            "canonical_reference_explicit_reply_metadata"
+                        ),
+                        "adjacency_inferred": False,
+                    },
                     "formal_reply": True,
                     "modality": "text",
                     "text": "Meeting with friends and family",
@@ -661,6 +699,17 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             ).hexdigest(),
         )
         self.assertFalse(obs["normalization_performed"])
+        self.assertTrue(obs["explicit_reply_metadata"])
+        self.assertEqual(obs["reply_target_time_label"], "07:04")
+        self.assertIsNone(obs["reply_target_message_key"])
+        self.assertEqual(
+            obs["reply_to"],
+            "formal reply to Thor 07:04",
+        )
+        self.assertEqual(
+            obs["reply_target_source_confidence"],
+            "canonical_reference_explicit_reply_metadata",
+        )
 
         delivery_obs = current["observations"][1]
         self.assertEqual(delivery_obs["speaker_label"], "Thor")

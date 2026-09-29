@@ -211,6 +211,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py`, `tests/ingest/test_learning_thor_package.py`, and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact seven implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all seven implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 33 / LT-AUDIT-MIG-066 / CAP-066 — Big-group exposure nonproof**
+  - disposition: `MIGRATE` as explicit viewer-exposure uncertainty layered on transaction-32 channel topology
+  - implementation chain: `abee118`, `8733606`, `24b79f8`, `b285356`, `ae5e64c`
+  - native owner: MSC Evidence / Exposure Decoder
+  - parity disposition: `MSC-TELEGRAM-EXPOSURE-1.0` preserves big-group activity while leaving target-specific viewing unresolved unless viewer-specific source evidence names the viewer. Group membership, group activity, participant count, and co-presence never establish a person-specific message view.
+  - positive-evidence disposition: an exact viewer-specific read receipt may establish that named viewer's exposure. That result remains exposure-only evidence and cannot be inflated into reply, intent, consent, selection, enactment, or relational-state movement.
+  - migration disposition: reviewed Learning Thor interactions persist the exposure record into Evidence coverage and Action Sensor metadata, including cases where an explicit target label exists but no target-view evidence does.
+  - representative fixture: a Sept. 23-style big-group message can be targeted/labeled to Els while `target_specific_exposure_established=false`; adding a viewer-specific Els receipt changes only the exposure fact.
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

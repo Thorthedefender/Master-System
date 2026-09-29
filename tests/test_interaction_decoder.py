@@ -167,6 +167,46 @@ class InteractionDecoderTests(unittest.TestCase):
                 seen_by="Els",
             )
 
+    def test_seen_at_rejects_impossible_message_chronology(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "SeenAt cannot precede SentAt",
+        ):
+            decode_seen_receipts(
+                sent_at="2026-09-13T10:47:00-05:00",
+                seen_at="2026-09-13T10:46:00-05:00",
+                seen_by="Els",
+            )
+        with self.assertRaisesRegex(
+            ValueError,
+            "SeenAt cannot follow ReplyAt",
+        ):
+            decode_seen_receipts(
+                sent_at="2026-09-13T10:47:00-05:00",
+                reply_at="2026-09-13T11:34:00-05:00",
+                seen_at="2026-09-13T11:35:00-05:00",
+                seen_by="Els",
+            )
+
+    def test_mixed_timezone_group_receipts_do_not_fake_earliest_view(self):
+        decoded = decode_seen_receipts(
+            seen_receipts=[
+                {
+                    "seen_by": "Els",
+                    "seen_at": "2026-09-13T11:35:00-05:00",
+                },
+                {
+                    "seen_by": "Friend",
+                    "seen_at": "2026-09-13T11:36:00",
+                },
+            ]
+        )
+        self.assertIsNone(decoded["earliest_seen_at"])
+        self.assertEqual(
+            decoded["earliest_seen_precision"],
+            "mixed_timezone_unresolved",
+        )
+
     def test_presence_does_not_prove_message_view(self):
         presence = decode_presence(
             online=True,

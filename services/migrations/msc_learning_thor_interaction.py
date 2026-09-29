@@ -614,6 +614,11 @@ def materialize_learning_thor_interaction_candidate(
                 "sustain_basis": decoded.get("sustain_basis"),
                 "runtime_eligible": runtime_eligible,
                 "raw_source": raw_source,
+                "raw_text_schema": source.get("raw_text_schema"),
+                "raw_text_sha256": source.get("raw_text_sha256"),
+                "raw_text_normalization_performed": bool(
+                    source.get("normalization_performed", False)
+                ),
                 "derived_runtime_copy": bool(
                     policy.get("derived_runtime_copy")
                 ),
@@ -654,7 +659,15 @@ def materialize_learning_thor_interaction_candidate(
             },
             metadata={
                 "source_project": "Learning Thor",
-                "message_text": source.get("text"),
+                "message_text": (
+                    source.get("raw_text")
+                    if isinstance(source.get("raw_text"), str)
+                    else source.get("text")
+                ),
+                "message_text_role": "legacy_compatibility_copy",
+                "raw_text_payload_authority": "evidence_text_payloads",
+                "raw_text_schema": source.get("raw_text_schema"),
+                "raw_text_sha256": source.get("raw_text_sha256"),
                 "source_status": source.get("status"),
                 "source_time_precision": source.get(
                     "source_time_precision"

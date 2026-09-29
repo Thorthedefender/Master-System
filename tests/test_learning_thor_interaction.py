@@ -357,10 +357,6 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             actor="owner-admin",
         )
         self.assertTrue(result["materialized"])
-        event = next(
-            item for item in result["events"]
-            if item["evidence_unit_id"] == source["observation_key"]
-        ) if "events" in result else None
         with self.store.connect() as c:
             event_row = c.execute(
                 """
@@ -389,6 +385,18 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         self.assertFalse(payload["normalization_performed"])
         self.assertIsNone(payload["normalized_text"])
         self.assertTrue(payload["raw_text_hash_verified"])
+        with self.store.connect() as c:
+            stored_event = c.execute(
+                "SELECT metadata_json FROM evidence_events WHERE event_id=?",
+                (event_row["event_id"],),
+            ).fetchone()
+        import json
+        metadata = json.loads(stored_event["metadata_json"])
+        self.assertEqual(metadata["message_text"], exact)
+        self.assertEqual(
+            metadata["raw_text_payload_authority"],
+            "evidence_text_payloads",
+        )
         with self.assertRaisesRegex(
             ValueError,
             "raw text payload is immutable",

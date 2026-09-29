@@ -2257,13 +2257,20 @@ class RelationalCalibrationStore:
             ),
             "historical_replay_must_preserve_prior_version": True,
         }
-        source = {
-            "reanalysis_of_decision_id": prior["decision_id"],
-            "prior_record_fingerprint": prior.get(
-                "record_fingerprint"
-            ),
-            "validation_id": validation_id,
-        }
+        source = (
+            dict(prior.get("source") or {})
+            if isinstance(prior.get("source"), dict)
+            else {}
+        )
+        source.update(
+            {
+                "reanalysis_of_decision_id": prior["decision_id"],
+                "prior_record_fingerprint": prior.get(
+                    "record_fingerprint"
+                ),
+                "validation_id": validation_id,
+            }
+        )
 
         new_decision = self.record_decision(
             relation_id=relation_id,

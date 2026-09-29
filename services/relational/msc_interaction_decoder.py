@@ -20,6 +20,7 @@ TELEGRAM_SEEN_SCHEMA = "MSC-TELEGRAM-SEEN-1.0"
 TELEGRAM_REPLY_TARGET_SCHEMA = "MSC-TELEGRAM-REPLY-TARGET-1.0"
 TELEGRAM_ADJACENCY_SCHEMA = "MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0"
 CHANNEL_CLASSIFICATION_SCHEMA = "MSC-CHANNEL-CLASSIFICATION-1.0"
+TELEGRAM_EXPOSURE_SCHEMA = "MSC-TELEGRAM-EXPOSURE-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -557,6 +558,97 @@ def decode_channel_classification(
     }
 
 
+
+def decode_exposure_context(
+    channel_classification: dict[str, Any],
+    *,
+    target_label: str | None = None,
+    seen_by: list[str] | None = None,
+    group_activity_observed: bool | None = None,
+    source_confidence: str | None = None,
+) -> dict[str, Any]:
+    """Resolve viewer-specific exposure without promoting group co-presence.
+
+    A message existing in a group, even a known big group, establishes channel
+    context and group activity only. Specific exposure requires viewer-specific
+    source evidence such as an exact read receipt naming that viewer.
+    """
+    if not isinstance(channel_classification, dict):
+        raise ValueError("channel_classification must be an object")
+    classification = str(
+        channel_classification.get("classification") or "unknown"
+    ).strip() or "unknown"
+    target = str(target_label or "").strip() or None
+    confidence = str(source_confidence or "").strip() or None
+
+    viewers: list[str] = []
+    for value in seen_by or []:
+        clean = str(value or "").strip()
+        if clean and clean.casefold() not in {
+            item.casefold() for item in viewers
+        }:
+            viewers.append(clean)
+
+    target_seen = bool(
+        target
+        and any(
+            viewer.casefold() == target.casefold()
+            for viewer in viewers
+        )
+    )
+    viewer_specific = bool(viewers)
+    group_activity = bool(
+        group_activity_observed is True
+        or classification in {
+            "private_group",
+            "big_group",
+            "group_unspecified",
+        }
+    )
+
+    if target_seen:
+        state = "target_specific_exposure_established"
+        basis = "viewer_specific_read_evidence"
+    elif classification == "big_group":
+        state = "big_group_specific_exposure_unresolved"
+        basis = "big_group_context_without_target_view_evidence"
+    elif classification in {"private_group", "group_unspecified"}:
+        state = "group_specific_exposure_unresolved"
+        basis = "group_context_without_target_view_evidence"
+    elif classification == "direct_dm":
+        state = "direct_channel_exposure_unresolved"
+        basis = "direct_channel_without_target_view_evidence"
+    elif classification == "presence":
+        state = "presence_context_only"
+        basis = "presence_is_not_message_exposure"
+    else:
+        state = "exposure_unknown"
+        basis = "insufficient_source_metadata"
+
+    return {
+        "schema": TELEGRAM_EXPOSURE_SCHEMA,
+        "platform": "telegram",
+        "state": state,
+        "basis": basis,
+        "channel_classification": classification,
+        "target_label": target,
+        "viewer_specific_exposure_labels": viewers,
+        "viewer_specific_exposure_established": viewer_specific,
+        "target_specific_exposure_established": target_seen,
+        "group_activity_observed": group_activity,
+        "source_confidence": confidence,
+        "big_group_presence_proves_specific_exposure": False,
+        "group_activity_proves_specific_exposure": False,
+        "channel_membership_proves_specific_exposure": False,
+        "presence_proves_specific_message_seen": False,
+        "specific_exposure_requires_viewer_evidence": True,
+        "exposure_proves_reply": False,
+        "exposure_proves_intent": False,
+        "exposure_proves_consent": False,
+        "exposure_moves_relational_state": False,
+    }
+
+
 def decode_reply_target(
     *,
     formal_reply: bool | None = None,
@@ -1012,6 +1104,12 @@ def decode_interaction_observation(
             "channel_source_confidence": observation.get(
                 "channel_source_confidence"
             ),
+            "group_activity_observed": observation.get(
+                "group_activity_observed"
+            ),
+            "exposure_source_confidence": observation.get(
+                "exposure_source_confidence"
+            ),
             "formal_reply": bool(
                 observation.get("formal_reply") is True
                 or observation.get("response_mode") == "formal_reply"
@@ -1067,6 +1165,7 @@ def decode_interaction_observation(
         "channel_classification": packet.get(
             "channel_classification"
         ),
+        "exposure": packet.get("exposure"),
         "formal_reply_target": observation.get("reply_to"),
         "reply_target": packet.get("reply_target"),
         "adjacency": packet.get("adjacency"),
@@ -1231,6 +1330,19 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         raw_seen_label=packet.get("raw_seen_label"),
         source_confidence=packet.get("seen_source_confidence"),
     )
+    exposure = decode_exposure_context(
+        channel_classification,
+        target_label=packet.get("target_label"),
+        seen_by=read_receipts.get("seen_by"),
+        group_activity_observed=packet.get(
+            "group_activity_observed"
+        ),
+        source_confidence=(
+            packet.get("exposure_source_confidence")
+            or packet.get("seen_source_confidence")
+            or packet.get("channel_source_confidence")
+        ),
+    )
     delivery = decode_delivery_state(
         checkmarks=packet.get("checkmarks"),
         ui_signal=packet.get("delivery_ui_signal"),
@@ -1259,6 +1371,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         "timing": timing,
         "channel": packet.get("channel"),
         "channel_classification": channel_classification,
+        "exposure": exposure,
         "formal_reply_target": packet.get("formal_reply_target"),
         "reply_target": reply_target,
         "adjacency": adjacency,

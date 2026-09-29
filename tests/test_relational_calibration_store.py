@@ -861,7 +861,7 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             },
             source_ref="user-correction:lt-speaker-1",
             source_revision_id="correction-v1",
-            correction_time="2026-09-29T10:00:00-05:00",
+            correction_time="2026-09-28T10:00:00-05:00",
             source_recheck={
                 "status": "verified",
                 "checked_by": "owner-admin",
@@ -960,7 +960,7 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             },
             source_ref="user-correction:pending-1",
             source_revision_id="correction-v1",
-            correction_time="2026-09-29T11:00:00-05:00",
+            correction_time="2026-09-28T11:00:00-05:00",
             source_recheck={
                 "status": "conflict_preserved",
                 "checked_by": "owner-admin",
@@ -989,6 +989,28 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             after["user_corrections"],
             before["user_corrections"] + 1,
         )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "idempotency_key is already bound",
+        ):
+            self.store.ingest_user_correction(
+                relation_id=self.relation_id,
+                claim={
+                    "summary": "Different correction payload.",
+                    "field": "context",
+                    "corrected_value": "travel",
+                },
+                source_ref="user-correction:pending-1",
+                source_revision_id="correction-v1",
+                correction_time="2026-09-28T11:00:00-05:00",
+                source_recheck={
+                    "status": "conflict_preserved",
+                    "checked_by": "owner-admin",
+                },
+                idempotency_key="lt-correction-pending-1",
+                target_event_id=event["event_id"],
+            )
 
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()

@@ -292,7 +292,7 @@ class RelationalRuntimeTests(unittest.TestCase):
             },
             "source_ref": "runtime-user-correction-1",
             "source_revision_id": "correction-v1",
-            "correction_time": "2026-09-29T12:00:00-05:00",
+            "correction_time": "2026-09-28T12:00:00-05:00",
             "source_recheck": {
                 "status": "verified",
                 "checked_by": "owner-admin",

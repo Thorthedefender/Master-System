@@ -2524,6 +2524,26 @@ class RelationalCalibrationStore:
                     "SELECT * FROM evidence_events WHERE event_id=?",
                     (correction["correction_event_id"],),
                 ).fetchone()
+                if event_row is None:
+                    raise RuntimeError(
+                        "correction event lineage is missing"
+                    )
+                same_request = (
+                    correction["relation_id"] == relation_id
+                    and correction.get("target_event_id")
+                    == target_event_id
+                    and correction.get("target_decision_id")
+                    == target_decision_id
+                    and correction["claim"] == claim_payload
+                    and str(event_row["source_ref"]) == source_ref
+                    and str(event_row["source_revision_id"])
+                    == source_revision_id
+                )
+                if not same_request:
+                    raise ValueError(
+                        "idempotency_key is already bound to a different "
+                        "user correction"
+                    )
                 decision_row = (
                     c.execute(
                         """

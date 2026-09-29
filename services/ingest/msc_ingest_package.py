@@ -209,13 +209,40 @@ def _canonical_messages(
         if not speaker or len(speaker) > 120:
             continue
 
+        reply_descriptor = re.sub(
+            r"`[^`]*`",
+            "",
+            descriptor,
+        ).strip()
+        reply_descriptor = reply_descriptor.rstrip(":").strip() or None
         target_match = re.search(
             r"(?:formal\s+)?reply(?:\s+to)?\s+"
-            r"([A-Za-z][A-Za-z0-9_.-]{0,80})",
-            descriptor,
+            r"([A-Za-z][A-Za-z0-9_.-]{0,80})"
+            r"(?:\s+(\d{1,2}:\d{2}))?",
+            reply_descriptor or "",
             flags=re.IGNORECASE,
         )
         target = target_match.group(1) if target_match else None
+        target_time_label = (
+            target_match.group(2) if target_match else None
+        )
+        reply_target_metadata = (
+            {
+                "schema": "MSC-LT-TELEGRAM-REPLY-METADATA-1.0",
+                "explicit_reply_metadata": True,
+                "formal_reply": True,
+                "target_label": target,
+                "target_time_label": target_time_label,
+                "target_message_key": None,
+                "raw_reply_descriptor": reply_descriptor,
+                "source_confidence": (
+                    "canonical_reference_explicit_reply_metadata"
+                ),
+                "adjacency_inferred": False,
+            }
+            if target
+            else None
+        )
 
         # Only exact backtick-quoted source-visible message text crosses this
         # bridge. Bracketed image descriptions remain derived timeline content.
@@ -258,8 +285,9 @@ def _canonical_messages(
                 "source_timezone": source_timezone,
                 "speaker_label": speaker,
                 "target_label": target,
-                "reply_descriptor": descriptor or None,
-                "formal_reply": bool(target),
+                "reply_descriptor": reply_descriptor,
+                "reply_target_metadata": reply_target_metadata,
+                "formal_reply": bool(reply_target_metadata),
                 "modality": "text",
                 "text": exact_text,
             }

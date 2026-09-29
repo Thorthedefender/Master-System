@@ -61,6 +61,15 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - acceptance linkage: PAT-003 is represented directly by the direct-screenshot Tier-1 vs longitudinal-report Tier-2 fixture, with an additional consumer test proving downstream code cannot override an authoritative lower tier.
   - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
 
+- [x] **Transaction 19 / LT-AUDIT-MIG-052 / CAP-052 — Provenance lineage graph**
+  - disposition: `MIGRATE` using transaction-08 lineage UI foundation plus transactions 14–18 authoritative source/provenance state
+  - implementation: `72e3086`
+  - native owner: MSC Evidence / Provenance
+  - parity disposition: native ingest now reconstructs one bounded, queryable `MSC-PROVENANCE-LINEAGE-GRAPH-1.0` from durable source/projection state. The graph links immutable container identity, path-independent exact content identity, source occurrence, immutable archive object, ingest artifact, Evidence Governor anchor/duplicate-credit authority, Evidence Engine source-tier authority, and every native projection. Derived projection nodes are explicitly non-authoritative over source facts. Missing lineage pieces remain named unknowns with no inferred replacements.
+  - UI disposition: the existing Fabric Visualizer merges provenance nodes/edges into the ingest-lineage view and provides dedicated source/occurrence/archive/anchor/tier lanes plus inspector links back to Ingest.
+  - regression fixture: `tests/ingest/test_provenance_lineage_graph.py`
+  - execution validation: exact four-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

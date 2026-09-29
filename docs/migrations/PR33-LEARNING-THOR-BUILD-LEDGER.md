@@ -212,8 +212,12 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - regression fixture: `tests/ingest/test_source_tier_assignment.py` covers the canonical Tier 1/2/3 hierarchy, unsupported Tier-1 claims, unresolved provenance, PAT-003 direct screenshot vs longitudinal-report separation, and a consumer test proving a raw-looking artifact cannot override an authoritative Tier-3 decision. Transaction-17 episode fixture was updated to supply its authoritative Tier-1 assignment.
   - implementation commit: `897a890` (`feat(evidence): enforce authoritative source tiers [skip ci]`)
   - verification: exact nine-file GitHub diff; PR mergeable; zero Actions runs. Executable test execution remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **19 — LT-AUDIT-MIG-052 — Provenance lineage graph**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **19 — LT-AUDIT-MIG-052 — Provenance lineage graph**
+  - foundation reconciled: transaction 08 already exposed a cross-Fabric job/artifact/projection visualizer, while transactions 14–18 made immutable archive, source identity, duplicate anchor, episode, and source-tier authority durable. Transaction 19 turns those source facts into one explicit provenance-lineage read model instead of leaving them as disconnected metadata fields.
+  - **2026-09-29 result:** added `MSC-PROVENANCE-LINEAGE-GRAPH-1.0` to the native ingest projection store. Each registered artifact now exposes a bounded source-container -> exact-content/source-occurrence -> immutable-archive -> ingest-artifact -> evidence-anchor/source-tier -> native-projection graph. Missing source components remain explicit partial/unknown state; the graph never fabricates absent lineage, embeds raw bytes, reassigns duplicate credit, or permits derived projections to rewrite source facts. The existing Fabric Visualizer now merges these authoritative provenance nodes/edges into the owner UI with dedicated layout lanes and inspector links. Added regression coverage for a complete Learning Thor screenshot lineage and a legacy/missing-source case that must remain visibly partial.
+  - implementation commit: `72e3086` (`feat(evidence): expose authoritative provenance lineage [skip ci]`)
+  - regression fixture: `tests/ingest/test_provenance_lineage_graph.py`
+  - verification: exact four-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **20 — LT-AUDIT-MIG-053 — Coverage vector**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **21 — LT-AUDIT-MIG-054 — Bitemporal event clocks**

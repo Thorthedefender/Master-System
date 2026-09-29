@@ -18,6 +18,7 @@ TEXT_CORRECTION_SCHEMA = "MSC-TEXT-CORRECTION-SEQUENCE-1.0"
 TELEGRAM_DELIVERY_SCHEMA = "MSC-TELEGRAM-DELIVERY-1.0"
 TELEGRAM_SEEN_SCHEMA = "MSC-TELEGRAM-SEEN-1.0"
 TELEGRAM_REPLY_TARGET_SCHEMA = "MSC-TELEGRAM-REPLY-TARGET-1.0"
+TELEGRAM_ADJACENCY_SCHEMA = "MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -501,6 +502,67 @@ def decode_reply_target(
     }
 
 
+
+def decode_ambiguous_adjacency(
+    *,
+    current_message_key: str | None = None,
+    adjacent_prior_message_keys: list[str] | None = None,
+    source_confidence: str | None = None,
+) -> dict[str, Any]:
+    """Preserve adjacency candidates without manufacturing a reply target."""
+    current_key = str(current_message_key or "").strip() or None
+    if adjacent_prior_message_keys is None:
+        raw_candidates: list[str] = []
+    elif isinstance(adjacent_prior_message_keys, list):
+        raw_candidates = adjacent_prior_message_keys
+    else:
+        raise ValueError("adjacent_prior_message_keys must be a list")
+
+    candidates: list[str] = []
+    seen: set[str] = set()
+    for value in raw_candidates:
+        key = str(value or "").strip()
+        if not key or key == current_key or key in seen:
+            continue
+        seen.add(key)
+        candidates.append(key)
+
+    if len(candidates) >= 2:
+        state = "ambiguous_multiple_adjacent_candidates"
+        ambiguous = True
+    elif len(candidates) == 1:
+        state = "single_adjacent_candidate_unresolved"
+        ambiguous = False
+    else:
+        state = "no_adjacent_candidate"
+        ambiguous = False
+
+    return {
+        "schema": TELEGRAM_ADJACENCY_SCHEMA,
+        "platform": "telegram",
+        "current_message_key": current_key,
+        "adjacent_prior_message_keys": candidates,
+        "candidate_count": len(candidates),
+        "state": state,
+        "ambiguous": ambiguous,
+        "selected_target_message_key": None,
+        "target_message_resolved": False,
+        "response_linkage_established": False,
+        "directed_target_established": False,
+        "formal_reply_is_direct_evidence": False,
+        "adjacency_observed": bool(candidates),
+        "adjacency_inferred_as_reply": False,
+        "adjacency_can_establish_reply_target": False,
+        "requires_explicit_reply_metadata": True,
+        "source_confidence": (
+            str(source_confidence or "").strip() or None
+        ),
+        "semantic_intent_inferred": False,
+        "consent_inferred": False,
+        "relational_state_mutated": False,
+    }
+
+
 def decode_delivery_state(
     *,
     checkmarks: int | None = None,
@@ -821,6 +883,15 @@ def decode_interaction_observation(
             "reply_target_source_confidence": observation.get(
                 "reply_target_source_confidence"
             ),
+            "current_message_key": observation.get(
+                "observation_key"
+            ) or observation.get("message_key"),
+            "adjacent_prior_message_keys": observation.get(
+                "adjacent_prior_message_keys"
+            ),
+            "adjacency_source_confidence": observation.get(
+                "adjacency_source_confidence"
+            ),
             "explicit_reply_metadata": observation.get(
                 "explicit_reply_metadata"
             ),
@@ -845,6 +916,7 @@ def decode_interaction_observation(
         "channel": packet.get("channel"),
         "formal_reply_target": observation.get("reply_to"),
         "reply_target": packet.get("reply_target"),
+        "adjacency": packet.get("adjacency"),
         "response": response,
         "initiator": observation.get("initiator"),
         "sustain": observation.get("sustain"),
@@ -975,6 +1047,15 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
             else bool(packet.get("formal_reply_target"))
         ),
     )
+    adjacency = decode_ambiguous_adjacency(
+        current_message_key=packet.get("current_message_key"),
+        adjacent_prior_message_keys=packet.get(
+            "adjacent_prior_message_keys"
+        ),
+        source_confidence=packet.get(
+            "adjacency_source_confidence"
+        ),
+    )
     read_receipts = decode_seen_receipts(
         sent_at=packet.get("sent_at"),
         reply_at=packet.get("reply_at"),
@@ -1014,6 +1095,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         "channel": packet.get("channel"),
         "formal_reply_target": packet.get("formal_reply_target"),
         "reply_target": reply_target,
+        "adjacency": adjacency,
         "source_tier": packet.get("source_tier") or "tier3",
         "ui_metadata_moves_relational_state": False,
         "presence_proves_view": False,

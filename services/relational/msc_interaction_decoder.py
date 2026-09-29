@@ -17,6 +17,7 @@ SCHEMA = "MSC-INTERACTION-DECODER-1.0"
 TEXT_CORRECTION_SCHEMA = "MSC-TEXT-CORRECTION-SEQUENCE-1.0"
 TELEGRAM_DELIVERY_SCHEMA = "MSC-TELEGRAM-DELIVERY-1.0"
 TELEGRAM_SEEN_SCHEMA = "MSC-TELEGRAM-SEEN-1.0"
+TELEGRAM_REPLY_TARGET_SCHEMA = "MSC-TELEGRAM-REPLY-TARGET-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -416,6 +417,85 @@ def decode_seen_receipts(
     }
 
 
+def decode_reply_target(
+    *,
+    formal_reply: bool | None = None,
+    target_descriptor: str | None = None,
+    target_label: str | None = None,
+    target_message_key: str | None = None,
+    target_event_time: str | None = None,
+    raw_reply_descriptor: str | None = None,
+    source_confidence: str | None = None,
+    explicit_reply_metadata: bool | None = None,
+) -> dict[str, Any]:
+    """Decode explicit Telegram reply linkage without using adjacency.
+
+    A reply target is direct evidence only when the source explicitly carries
+    reply metadata. A nearby message, a target label, or chronological order
+    never manufactures a formal reply target.
+    """
+    descriptor = str(target_descriptor or "").strip() or None
+    label = str(target_label or "").strip() or None
+    message_key = str(target_message_key or "").strip() or None
+    event_time = str(target_event_time or "").strip() or None
+    raw_descriptor = str(
+        raw_reply_descriptor or target_descriptor or ""
+    ).strip() or None
+    confidence = str(source_confidence or "").strip() or None
+
+    formal = formal_reply is True
+    if explicit_reply_metadata is None:
+        metadata_present = bool(formal and (descriptor or label or message_key))
+    else:
+        metadata_present = bool(explicit_reply_metadata)
+
+    if metadata_present and not formal:
+        raise ValueError(
+            "explicit Telegram reply metadata requires formal_reply=true"
+        )
+    if formal and not (descriptor or label or message_key):
+        raise ValueError(
+            "formal Telegram reply requires an explicit target descriptor"
+        )
+    if event_time and _dt(event_time) is None:
+        raise ValueError("reply target event time must be an ISO timestamp")
+
+    established = bool(
+        formal
+        and metadata_present
+        and (descriptor or label or message_key)
+    )
+    resolution = (
+        "message_key"
+        if established and message_key
+        else "target_label_or_descriptor"
+        if established
+        else "unresolved"
+    )
+    return {
+        "schema": TELEGRAM_REPLY_TARGET_SCHEMA,
+        "platform": "telegram",
+        "established": established,
+        "formal_reply": formal,
+        "explicit_reply_metadata": metadata_present,
+        "target_descriptor": descriptor,
+        "target_label": label,
+        "target_message_key": message_key,
+        "target_event_time": event_time,
+        "target_resolution": resolution,
+        "target_message_resolved": bool(established and message_key),
+        "raw_reply_descriptor": raw_descriptor,
+        "source_confidence": confidence,
+        "formal_reply_is_direct_evidence": established,
+        "adjacency_inferred": False,
+        "adjacency_can_establish_reply_target": False,
+        "cross_chat_inference_is_formal_reply": False,
+        "reply_target_proves_semantic_intent": False,
+        "reply_target_proves_consent": False,
+        "reply_target_moves_relational_state": False,
+    }
+
+
 def decode_delivery_state(
     *,
     checkmarks: int | None = None,
@@ -715,7 +795,27 @@ def decode_interaction_observation(
             "reply_at": observation.get("reply_at"),
             "sent_at": observation.get("event_time"),
             "channel": observation.get("channel"),
+            "formal_reply": bool(
+                observation.get("formal_reply") is True
+                or observation.get("response_mode") == "formal_reply"
+            ),
             "formal_reply_target": observation.get("reply_to"),
+            "target_label": observation.get("target_label"),
+            "reply_target_message_key": observation.get(
+                "reply_target_message_key"
+            ),
+            "reply_target_event_time": observation.get(
+                "reply_target_event_time"
+            ),
+            "raw_reply_descriptor": observation.get(
+                "raw_reply_descriptor"
+            ) or observation.get("reply_descriptor"),
+            "reply_target_source_confidence": observation.get(
+                "reply_target_source_confidence"
+            ),
+            "explicit_reply_metadata": observation.get(
+                "explicit_reply_metadata"
+            ),
             "source_tier": observation.get("source_tier") or "tier3",
         }
     )
@@ -736,6 +836,7 @@ def decode_interaction_observation(
         "timing": packet["timing"],
         "channel": packet.get("channel"),
         "formal_reply_target": observation.get("reply_to"),
+        "reply_target": packet.get("reply_target"),
         "response": response,
         "initiator": observation.get("initiator"),
         "sustain": observation.get("sustain"),
@@ -822,7 +923,20 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
     for item in rows:
         item.setdefault("cross_chat_link", "unresolved")
         item.setdefault("formal_reply_target", None)
-        item["formal_reply_is_direct_evidence"] = bool(item.get("formal_reply_target"))
+        reply_target = decode_reply_target(
+            formal_reply=bool(item.get("formal_reply_target")),
+            target_descriptor=item.get("formal_reply_target"),
+            target_label=item.get("target_label"),
+            target_message_key=item.get("reply_target_message_key"),
+            target_event_time=item.get("reply_target_event_time"),
+            raw_reply_descriptor=item.get("raw_reply_descriptor"),
+            source_confidence=item.get("reply_target_source_confidence"),
+            explicit_reply_metadata=bool(item.get("formal_reply_target")),
+        )
+        item["reply_target"] = reply_target
+        item["formal_reply_is_direct_evidence"] = reply_target[
+            "formal_reply_is_direct_evidence"
+        ]
         item["cross_chat_inference_is_formal_reply"] = False
     return rows
 
@@ -831,6 +945,26 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Produce a deterministic decoder record from structured source metadata."""
     if not isinstance(packet, dict):
         raise ValueError("packet must be an object")
+    reply_target = decode_reply_target(
+        formal_reply=(
+            packet.get("formal_reply") is True
+            or bool(packet.get("formal_reply_target"))
+        ),
+        target_descriptor=(
+            packet.get("formal_reply_target")
+            or packet.get("reply_to")
+        ),
+        target_label=packet.get("target_label"),
+        target_message_key=packet.get("reply_target_message_key"),
+        target_event_time=packet.get("reply_target_event_time"),
+        raw_reply_descriptor=packet.get("raw_reply_descriptor"),
+        source_confidence=packet.get("reply_target_source_confidence"),
+        explicit_reply_metadata=(
+            packet.get("explicit_reply_metadata")
+            if packet.get("explicit_reply_metadata") is not None
+            else bool(packet.get("formal_reply_target"))
+        ),
+    )
     read_receipts = decode_seen_receipts(
         sent_at=packet.get("sent_at"),
         reply_at=packet.get("reply_at"),
@@ -869,6 +1003,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         "timing": timing,
         "channel": packet.get("channel"),
         "formal_reply_target": packet.get("formal_reply_target"),
+        "reply_target": reply_target,
         "source_tier": packet.get("source_tier") or "tier3",
         "ui_metadata_moves_relational_state": False,
         "presence_proves_view": False,

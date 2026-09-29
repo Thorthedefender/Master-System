@@ -17,6 +17,7 @@ from services.storage.msc_sqlite import durable_connect
 
 SCHEMA = "MSC-INGEST-NATIVE-PROJECTION-1.0"
 PROVENANCE_GRAPH_SCHEMA = "MSC-PROVENANCE-LINEAGE-GRAPH-1.0"
+COVERAGE_VECTOR_SCHEMA = "MSC-EVIDENCE-COVERAGE-VECTOR-1.0"
 _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES = {
     "DECODER",
     "PROTOCOL_OR_ARCHITECTURE",
@@ -254,6 +255,335 @@ class IngestProjectionStore:
         item["detail"] = self._loads(item.pop("detail_json"), {})
         return item
 
+
+    @staticmethod
+    def _coverage_dimension(
+        *,
+        observed: int = 0,
+        unknown: int = 0,
+        unsampled: int = 0,
+        censored: int = 0,
+        basis: str,
+    ) -> dict[str, Any]:
+        observed = max(0, int(observed))
+        unknown = max(0, int(unknown))
+        unsampled = max(0, int(unsampled))
+        censored = max(0, int(censored))
+        total = observed + unknown + unsampled + censored
+        if total == 0 or unsampled == total:
+            state = "unsampled"
+        elif observed == total:
+            state = "observed"
+        elif censored == total:
+            state = "censored"
+        elif unknown == total:
+            state = "unknown"
+        else:
+            state = "partial"
+        return {
+            "state": state,
+            "sample_count": total,
+            "observed_count": observed,
+            "unknown_count": unknown,
+            "unsampled_count": unsampled,
+            "censored_count": censored,
+            "basis": str(basis or ""),
+            "absence_is_negative_evidence": False,
+        }
+
+    def evidence_coverage_vector(self, artifact_id: str) -> dict[str, Any]:
+        """Return Evidence Engine observability coverage for one source artifact.
+
+        This is deliberately distinct from projection-completion coverage. It
+        records which fields were actually sampled/observable in source-backed
+        windows and preserves unknown, unsampled, and censored states as
+        non-negative evidence.
+        """
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
+
+        with self.connect() as c:
+            row = c.execute(
+                "SELECT * FROM ingest_evidence WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+        if row is None:
+            return {
+                "ok": False,
+                "schema": COVERAGE_VECTOR_SCHEMA,
+                "artifact_id": artifact_id,
+                "status": "missing_evidence_registration",
+                "sample_windows": [],
+                "dimensions": {},
+                "unknown_dimensions": [],
+                "coverage_percentage": None,
+                "coverage_percentage_reason": (
+                    "No evidence registration exists; a sampling denominator "
+                    "cannot be invented."
+                ),
+                "policy": {
+                    "authority": "evidence_engine",
+                    "missing_is_not_negative_evidence": True,
+                    "unsampled_is_not_inactivity": True,
+                    "censored_is_not_negative_evidence": True,
+                    "derived_engines_may_rewrite": False,
+                },
+            }
+
+        evidence = dict(row)
+        metadata = self._loads(evidence.get("metadata_json") or "{}", {})
+        if not isinstance(metadata, dict):
+            metadata = {}
+        package = (
+            metadata.get("package")
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        source_identity = (
+            metadata.get("source_identity")
+            if isinstance(metadata.get("source_identity"), dict)
+            else {}
+        )
+        source_tier = (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        )
+        sections = (
+            package.get("canonical_interaction_decode")
+            if isinstance(package.get("canonical_interaction_decode"), list)
+            else []
+        )
+
+        sample_windows: list[dict[str, Any]] = []
+        samples: list[tuple[dict[str, Any], dict[str, Any]]] = []
+        for section_index, raw_section in enumerate(sections, start=1):
+            if not isinstance(raw_section, dict):
+                continue
+            messages = (
+                raw_section.get("messages")
+                if isinstance(raw_section.get("messages"), list)
+                else []
+            )
+            clean_messages = [
+                message for message in messages if isinstance(message, dict)
+            ]
+            event_times = sorted(
+                str(message.get("event_time") or "").strip()
+                for message in clean_messages
+                if str(message.get("event_time") or "").strip()
+            )
+            group_id = str(raw_section.get("group_id") or "").strip()
+            section_sha = str(
+                raw_section.get("section_sha256") or ""
+            ).strip()
+            window_id = (
+                "lt-window:" + group_id
+                if group_id
+                else (
+                    "lt-window:sha256:" + section_sha
+                    if section_sha
+                    else f"artifact-window:{artifact_id}:{section_index}"
+                )
+            )
+            sample_windows.append(
+                {
+                    "window_id": window_id,
+                    "sampling_basis": "package_canonical_reference_text",
+                    "event_date": raw_section.get("event_date"),
+                    "event_time_start": event_times[0] if event_times else None,
+                    "event_time_end": event_times[-1] if event_times else None,
+                    "source_timezone": raw_section.get("source_timezone"),
+                    "channel": raw_section.get("channel"),
+                    "sample_count": len(clean_messages),
+                    "sample_state": (
+                        "observed" if clean_messages else "unsampled"
+                    ),
+                    "group_id": group_id or None,
+                    "reference_path": raw_section.get("reference_path"),
+                }
+            )
+            for message in clean_messages:
+                samples.append((raw_section, message))
+
+        if not sample_windows:
+            sample_windows.append(
+                {
+                    "window_id": "artifact-window:" + artifact_id,
+                    "sampling_basis": "artifact_source_only",
+                    "event_date": package.get("event_date_from_path") or None,
+                    "event_time_start": None,
+                    "event_time_end": None,
+                    "source_timezone": None,
+                    "channel": None,
+                    "sample_count": 0,
+                    "sample_state": "unsampled",
+                    "group_id": None,
+                    "reference_path": None,
+                }
+            )
+
+        sample_count = len(samples)
+        if sample_count:
+            text_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("text") or "").strip()
+            )
+            time_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("event_time") or "").strip()
+            )
+            channel_observed = sum(
+                1
+                for section, _ in samples
+                if str(section.get("channel") or "").strip()
+            )
+            speaker_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("speaker_label") or "").strip()
+            )
+            timezone_observed = sum(
+                1
+                for section, message in samples
+                if str(
+                    message.get("source_timezone")
+                    or section.get("source_timezone")
+                    or ""
+                ).strip()
+            )
+            reply_target_observed = sum(
+                1
+                for _, message in samples
+                if str(message.get("target_label") or "").strip()
+            )
+
+            dimensions = {
+                "source_material": self._coverage_dimension(
+                    observed=1,
+                    basis="registered immutable source artifact",
+                ),
+                "canonical_message_text": self._coverage_dimension(
+                    observed=text_observed,
+                    unknown=sample_count - text_observed,
+                    basis="exact source-visible canonical reference text",
+                ),
+                "event_time": self._coverage_dimension(
+                    observed=time_observed,
+                    unknown=sample_count - time_observed,
+                    basis="source-visible canonical message timestamp",
+                ),
+                "channel": self._coverage_dimension(
+                    observed=channel_observed,
+                    unknown=sample_count - channel_observed,
+                    basis="canonical interaction section channel",
+                ),
+                "speaker": self._coverage_dimension(
+                    observed=speaker_observed,
+                    unknown=sample_count - speaker_observed,
+                    basis="source-visible canonical speaker label",
+                ),
+                "source_timezone": self._coverage_dimension(
+                    observed=timezone_observed,
+                    unknown=sample_count - timezone_observed,
+                    basis="canonical reference source timezone",
+                ),
+                "reply_target": self._coverage_dimension(
+                    observed=reply_target_observed,
+                    unknown=sample_count - reply_target_observed,
+                    basis=(
+                        "explicit formal reply target only; adjacency does not "
+                        "resolve target"
+                    ),
+                ),
+            }
+        else:
+            dimensions = {
+                "source_material": self._coverage_dimension(
+                    observed=1,
+                    basis="registered source artifact",
+                ),
+                "canonical_message_text": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "event_time": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "channel": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "speaker": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "source_timezone": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+                "reply_target": self._coverage_dimension(
+                    unsampled=1,
+                    basis="no canonical message sample window",
+                ),
+            }
+
+        semantic_states = [
+            item["state"]
+            for key, item in dimensions.items()
+            if key != "source_material"
+        ]
+        if not sample_count:
+            status = "unsampled"
+        elif all(state == "observed" for state in semantic_states):
+            status = "observed"
+        else:
+            status = "partial"
+
+        unknown_dimensions = sorted(
+            key
+            for key, item in dimensions.items()
+            if item["state"] in {"partial", "unknown", "unsampled", "censored"}
+        )
+        return {
+            "ok": True,
+            "schema": COVERAGE_VECTOR_SCHEMA,
+            "artifact_id": artifact_id,
+            "status": status,
+            "authority": "evidence_engine",
+            "source": {
+                "source_project": evidence.get("source_project"),
+                "relative_path": evidence.get("relative_path"),
+                "content_identity": source_identity.get("content_identity"),
+                "occurrence_identity": source_identity.get("occurrence_identity"),
+                "source_tier": source_tier.get("normalized_tier"),
+            },
+            "sample_windows": sample_windows,
+            "declared_sample_count": sample_count,
+            "dimensions": dimensions,
+            "unknown_dimensions": unknown_dimensions,
+            "coverage_percentage": None,
+            "coverage_percentage_reason": (
+                "The source-project contract does not provide a complete real-world "
+                "sampling denominator; MSC reports explicit sampled/unknown states "
+                "instead of inventing a completeness percentage."
+            ),
+            "policy": {
+                "authority": "evidence_engine",
+                "missing_is_not_negative_evidence": True,
+                "unknown_is_not_negative_evidence": True,
+                "unsampled_is_not_inactivity": True,
+                "censored_is_not_negative_evidence": True,
+                "adjacency_does_not_resolve_reply_target": True,
+                "derived_engines_may_rewrite": False,
+                "pipeline_completion_coverage_is_separate": True,
+            },
+        }
+
     def register_evidence(self, job: dict[str, Any], artifact: dict[str, Any]) -> dict[str, Any]:
         artifact_id = str(artifact.get("id") or "").strip()
         if not artifact_id:
@@ -317,6 +647,14 @@ class IngestProjectionStore:
                 "source_project": job.get("source_project"),
                 "raw_bytes_owner": "ingest",
             },
+        )
+        coverage_vector = self.evidence_coverage_vector(artifact_id)
+        self.record_projection(
+            artifact_id,
+            "evidence_coverage",
+            str(coverage_vector.get("status") or "unknown"),
+            fingerprint=fingerprint,
+            detail=coverage_vector,
         )
         source_tier_assignment = (
             metadata.get("source_tier_assignment")
@@ -1027,6 +1365,7 @@ class IngestProjectionStore:
             "schema": SCHEMA,
             "artifact_id": artifact_id,
             "evidence": evidence,
+            "evidence_coverage_vector": self.evidence_coverage_vector(artifact_id),
             "provenance_lineage": self.provenance_lineage(artifact_id),
             "projections": projection_rows,
             "system_candidate": system_item,

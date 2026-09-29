@@ -4,6 +4,7 @@ from services.relational.msc_interaction_decoder import (
     classify_spike,
     decode_ambiguous_adjacency,
     decode_channel_classification,
+    decode_exposure_context,
     decode_availability_willingness,
     decode_delivery_state,
     decode_domain_response,
@@ -346,6 +347,68 @@ class InteractionDecoderTests(unittest.TestCase):
                 private_group=True,
                 big_group=True,
             )
+
+
+    def test_big_group_activity_does_not_prove_specific_viewer_exposure(self):
+        channel = decode_channel_classification(
+            "Telegram group",
+            channel_type="big_group",
+            participant_count=80,
+        )
+        unresolved = decode_exposure_context(
+            channel,
+            target_label="Els",
+            seen_by=[],
+            group_activity_observed=True,
+            source_confidence="tier1_group_screenshot",
+        )
+        self.assertEqual(
+            unresolved["schema"],
+            "MSC-TELEGRAM-EXPOSURE-1.0",
+        )
+        self.assertEqual(
+            unresolved["state"],
+            "big_group_specific_exposure_unresolved",
+        )
+        self.assertTrue(unresolved["group_activity_observed"])
+        self.assertFalse(
+            unresolved["target_specific_exposure_established"]
+        )
+        self.assertFalse(
+            unresolved["big_group_presence_proves_specific_exposure"]
+        )
+        self.assertFalse(
+            unresolved["group_activity_proves_specific_exposure"]
+        )
+        self.assertTrue(
+            unresolved["specific_exposure_requires_viewer_evidence"]
+        )
+        self.assertFalse(unresolved["exposure_moves_relational_state"])
+
+        established = decode_exposure_context(
+            channel,
+            target_label="Els",
+            seen_by=["Els"],
+            group_activity_observed=True,
+            source_confidence="tier1_message_details",
+        )
+        self.assertEqual(
+            established["state"],
+            "target_specific_exposure_established",
+        )
+        self.assertTrue(
+            established["target_specific_exposure_established"]
+        )
+        self.assertEqual(
+            established["viewer_specific_exposure_labels"],
+            ["Els"],
+        )
+        self.assertEqual(
+            established["basis"],
+            "viewer_specific_read_evidence",
+        )
+        self.assertFalse(established["exposure_proves_reply"])
+        self.assertFalse(established["exposure_proves_intent"])
 
     def test_presence_does_not_prove_message_view(self):
         presence = decode_presence(

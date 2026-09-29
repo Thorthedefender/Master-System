@@ -194,8 +194,12 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - regression fixture: `tests/ingest/test_source_identity.py` verifies stable identity, path-independent content identity, distinct occurrence identity for byte-identical logical paths, exact-revisit stability, and trusted-manifest hash alignment
   - implementation commit: `84ccdca` (`feat(ingest): persist source identity semantics [skip ci]`)
   - verification: exact two-file GitHub diff; PR mergeable; zero Actions runs. Executable test execution remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **16 — LT-AUDIT-MIG-049 — Duplicate detection**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **16 — LT-AUDIT-MIG-049 — Duplicate detection**
+  - foundation reconciled: transaction 08 provided SHA-based source preservation and trusted-package duplicate hints; transactions 14–15 made immutable content/occurrence identity explicit. Transaction 16 adds Evidence Governor authority and effective evidence-credit enforcement.
+  - **2026-09-28 result:** added durable `evidence_anchors` / `evidence_occurrences` state owned by the Evidence Governor. Exact-byte duplicates share a stable evidence anchor; the first occurrence receives canonical anchor credit and later occurrences receive `zero_incremental_duplicate` / 0.0 credit while remaining preserved for provenance. Trusted Learning Thor manifest duplicate groups can also collapse byte-different representations such as crop/re-encode variants into one anchor without inventing perceptual similarity; absent exact identity or an explicit trusted grouping, byte-different sources remain independent. Artifact metadata/source identity now carry the anchor and final credit decision. Native projection preserves duplicate provenance/project indexing but suppresses duplicate context/system candidates, Learning Thor semantic adapters, generic Learning candidates, and extracted semantic-memory contribution; Learning records the duplicate source as superseded/zero-credit rather than as fresh evidence.
+  - regression fixture: `tests/ingest/test_duplicate_detection.py` covers PAT-001 style exact duplicate ingestion, stable one-anchor/two-occurrence state, zero incremental credit, exact revisit idempotence, trusted byte-different duplicate groups, and fail-open separation for unrelated byte-different sources
+  - implementation commit: `0a7344b` (`feat(ingest): enforce duplicate evidence credit [skip ci]`)
+  - verification: exact four-file GitHub diff; PR mergeable; zero Actions runs. Executable test execution remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **17 — LT-AUDIT-MIG-050 — Episode/burst grouping**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **18 — LT-AUDIT-MIG-051 — Source-tier assignment**

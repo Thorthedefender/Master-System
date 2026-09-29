@@ -34,6 +34,15 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixture: `tests/ingest/test_source_identity.py`
   - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
 
+- [x] **Transaction 16 / LT-AUDIT-MIG-049 / CAP-049 — Duplicate detection**
+  - disposition: `MIGRATE` using transaction-08 source preservation plus transaction-15 source identity
+  - implementation: `0a7344b`
+  - native owner: MSC Ingest Evidence / Evidence Governor
+  - parity disposition: one underlying exact source receives one evidence anchor; later exact-byte occurrences remain auditable but receive zero incremental evidentiary credit. Trusted manifest-declared duplicate groups may also unify byte-different crops/re-encodes; no perceptual duplicate is invented without trusted source semantics. Zero-credit duplicates cannot create second semantic Learning/relational/system contributions, while provenance and project occurrence history remain preserved.
+  - regression fixture: `tests/ingest/test_duplicate_detection.py`
+  - acceptance linkage: PAT-001 duplicate screenshot fixture is represented directly by the one-anchor / second-copy-zero-credit regression path.
+  - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

@@ -121,6 +121,18 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_relational_calibration_store.py` and `tests/test_relational_runtime.py`; production explicit-source preservation received a separate hardening commit after review.
   - execution validation: exact five-file transaction diff; PR mergeable; zero Actions runs across both implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 25 / LT-AUDIT-MIG-058 / CAP-058 — User correction ingestion**
+  - disposition: `MIGRATE` as an append-only Evidence Engine Correction Handler over immutable source events and versioned Decision Store lineage
+  - implementation chain: `0ffe545`, `8cc497c`, `a8a8b48`, `7177ab5`, `96ec4e8`
+  - native owner: MSC Evidence / Correction Handler, with any derived replacement gated by the original decision's owning engine
+  - parity disposition: `MSC-EVIDENCE-USER-CORRECTION-1.0` records the user's correction claim as its own bitemporal evidence event with source provenance, target lineage, source-recheck receipt, and idempotency identity. The original raw event is never edited or marked superseded. A correction may remain pending owner recomputation when it does not carry an approved replacement.
+  - derived-version disposition: an accepted replacement requires an active accepted target decision plus explicit owning-engine approval. The next derived version freezes the prior decision, correction evidence, source-recheck, and owner-validation context while preserving prior accepted history for cutoff replay. User correction does not require a model/schema version change merely to represent corrected evidence; versioning comes from the Decision Store lineage.
+  - affected-state disposition: Action Sensor observations plus formal/process state records that directly reference the old decision are returned as affected downstream references. They are not silently rewritten; owner-governed recompute is explicitly separate from correction ingestion.
+  - idempotency disposition: retries resolve target lineage before active-state enforcement, so a correction remains safely retryable after it has inactivated the prior decision. Same-key requests must match correction claim/source/lineage/source-tier/source-recheck/owner-validation/replacement semantics; conflicting reuse is rejected.
+  - API/state: `POST /api/relational/corrections`, `GET /api/relational/corrections`, relational correction inventory/counts, and route invariants expose the durable correction state without granting presentation layers authority to rewrite evidence.
+  - regression fixtures: `tests/test_relational_calibration_store.py` and `tests/test_relational_runtime.py`.
+  - execution validation: exact five-file transaction delta; PR mergeable; zero Actions runs across all five implementation/hardening commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

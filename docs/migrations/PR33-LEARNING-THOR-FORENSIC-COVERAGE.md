@@ -233,6 +233,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 35 / LT-AUDIT-MIG-068 / CAP-068 — Presence/online telemetry separation**
+  - disposition: `MIGRATE` as a first-class presence-context lane separate from message exposure/read state
+  - implementation chain: `94c5891`, `3871d98`, `e5743ac`, `704a29c`, `7049de9`
+  - native owner: MSC Evidence / Presence Decoder
+  - parity disposition: `MSC-TELEGRAM-PRESENCE-1.0` preserves online, exact/coarse last-seen, raw status, observation time, and source confidence as non-message-specific context. Normalized exact presence times are ISO-validated.
+  - separation disposition: presence telemetry is persisted independently in Evidence coverage and Action Sensor metadata; it never creates message SeenAt, viewer receipts, or target exposure. A presence-only event can be `online_now` while read receipts remain empty and message exposure remains unresolved/context-only.
+  - authority disposition: online/last-seen context cannot prove a specific message view, reply, intent, consent, selection, enactment, or relational/wall/gate/calibration movement.
+  - representative fixture: a Sept. 23 Els `online` observation persists as presence context with `receipt_count=0` and `telegram_seen_at=null`.
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

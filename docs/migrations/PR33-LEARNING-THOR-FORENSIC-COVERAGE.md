@@ -222,6 +222,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 34 / LT-AUDIT-MIG-067 / CAP-067 — Direct-DM specificity**
+  - disposition: `MIGRATE` as dyad-specific channel scope separated from viewer exposure
+  - implementation chain: `c1deefd`, `dcf0d8e`, `217110c`, `fc928f8`, `f7ee34e`
+  - native owner: MSC Evidence / Exposure Decoder
+  - parity disposition: direct-DM sources carry `recipient_scope=single_counterpart` and `specific_recipient_channel_established=true`, while `target_specific_exposure_established` remains false without viewer-specific read evidence. Channel specificity therefore cannot masquerade as SeenAt or reply.
+  - identity disposition: when the source omits the DM target label, Learning Thor migration may bind the other participant only through the explicit project-scoped actor/counterpart relation. The exposure record preserves the recipient person id, binding basis, `project_relation_only` identity scope, and `global_identity_alias_created=false`.
+  - authority disposition: direct-DM specificity proves neither view nor response and cannot by itself establish intent, consent, selection, enactment, or relational/wall/gate/calibration movement.
+  - representative fixture: a Thor direct-DM row with no source target label binds to the project counterpart but remains `direct_channel_exposure_unresolved` until read evidence exists.
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

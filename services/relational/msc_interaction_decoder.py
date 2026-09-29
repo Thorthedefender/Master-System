@@ -15,6 +15,7 @@ from typing import Any, Iterable
 
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
 TEXT_CORRECTION_SCHEMA = "MSC-TEXT-CORRECTION-SEQUENCE-1.0"
+TELEGRAM_DELIVERY_SCHEMA = "MSC-TELEGRAM-DELIVERY-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -267,21 +268,81 @@ def decode_delivery_state(
     exact_seen_at: str | None = None,
     reply_at: str | None = None,
 ) -> dict[str, Any]:
-    """Decode message delivery/read state without overusing presence metadata."""
-    seen = bool(exact_seen_at or reply_at or (checkmarks is not None and int(checkmarks) >= 2))
-    if seen:
+    """Decode Telegram checkmark state without rewriting what was visible.
+
+    A later reply or exact read receipt may establish eventual exposure, but it
+    never changes the checkmark state that was observed in the screenshot.
+    """
+    count = None
+    if checkmarks is not None:
+        if isinstance(checkmarks, bool):
+            raise ValueError("checkmarks must be 1, 2, or null")
+        try:
+            count = int(checkmarks)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("checkmarks must be 1, 2, or null") from exc
+        if count not in {1, 2}:
+            raise ValueError("checkmarks must be 1, 2, or null")
+
+    if count == 1:
+        capture_state = "sent_unseen_at_capture"
+        ui_signal = "✓"
+        seen_at_capture = False
+    elif count == 2:
+        capture_state = "seen_at_or_before_capture"
+        ui_signal = "✓✓"
+        seen_at_capture = True
+    else:
+        capture_state = "unresolved_at_capture"
+        ui_signal = None
+        seen_at_capture = None
+
+    eventual_seen = bool(
+        seen_at_capture is True
+        or exact_seen_at
+        or reply_at
+    )
+    if exact_seen_at:
+        eventual_seen_basis = "exact_seen_at"
+        seen_precision = "exact"
+    elif reply_at:
+        eventual_seen_basis = "reply_proves_prior_exposure"
+        seen_precision = "bounded_by_reply"
+    elif seen_at_capture is True:
+        eventual_seen_basis = "two_checkmarks_at_capture"
+        seen_precision = "at_or_before_capture"
+    else:
+        eventual_seen_basis = None
+        seen_precision = "unknown"
+
+    if eventual_seen:
         state = "seen"
-    elif checkmarks == 1:
+    elif count == 1:
         state = "sent_unseen"
     else:
         state = "unknown"
+
     return {
+        "schema": TELEGRAM_DELIVERY_SCHEMA,
+        "platform": "telegram",
         "state": state,
-        "sent": checkmarks is not None or seen,
-        "seen": seen,
+        "capture_state": capture_state,
+        "checkmark_count": count,
+        "ui_signal": ui_signal,
+        "sent": count is not None or eventual_seen,
+        "seen": eventual_seen,
+        "seen_at_capture": seen_at_capture,
         "seen_at": exact_seen_at,
-        "seen_precision": "exact" if exact_seen_at else ("bounded_by_reply" if reply_at else "unknown"),
-        "no_response_inference_allowed": not seen,
+        "seen_precision": seen_precision,
+        "eventual_seen_established": eventual_seen,
+        "eventual_seen_basis": eventual_seen_basis,
+        "no_response_inference_allowed": not eventual_seen,
+        "no_response_inference_allowed_at_capture": (
+            count == 1
+        ),
+        "sent_or_delivered_proves_seen": False,
+        "seen_proves_replied": False,
+        "delivery_ui_moves_relational_state": False,
     }
 
 
@@ -458,6 +519,7 @@ def decode_interaction_observation(
         {
             "checkmarks": observation.get("checkmarks"),
             "seen_at": observation.get("seen_at"),
+            "reply_at": observation.get("reply_at"),
             "sent_at": observation.get("event_time"),
             "channel": observation.get("channel"),
             "formal_reply_target": observation.get("reply_to"),

@@ -52,6 +52,15 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - acceptance linkage: PAT-007 episode grouping is represented directly by the ten-turn/one-anchor regression path.
   - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
 
+- [x] **Transaction 18 / LT-AUDIT-MIG-051 / CAP-051 — Source-tier assignment**
+  - disposition: `MIGRATE` using transaction-08 source/provenance fields but replacing adapter-local tier guesses with Evidence Engine authority
+  - implementation: `897a890`
+  - native owner: MSC Evidence / Evidence Governor
+  - parity disposition: one persisted source-tier assignment controls downstream use. Tier 1 is restricted to direct observable source provenance; Tier 2 covers direct user report/recollection/context/longitudinal priors; Tier 3 covers derived/model/simulator/runtime output. Declared labels remain provenance, not authority. Unsupported Tier-1 claims and ambiguous provenance remain unresolved, and Learning Thor materializers visibly wait instead of silently promoting/defaulting.
+  - regression fixture: `tests/ingest/test_source_tier_assignment.py`
+  - acceptance linkage: PAT-003 is represented directly by the direct-screenshot Tier-1 vs longitudinal-report Tier-2 fixture, with an additional consumer test proving downstream code cannot override an authoritative lower tier.
+  - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

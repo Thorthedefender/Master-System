@@ -146,7 +146,24 @@ def interaction_candidate_from_raw_screenshot(
             target = str(
                 message.get("target_label") or ""
             ).strip() or None
-            formal_reply = bool(message.get("formal_reply") and target)
+            reply_metadata = (
+                message.get("reply_target_metadata")
+                if isinstance(message.get("reply_target_metadata"), dict)
+                else {}
+            )
+            explicit_reply_metadata = bool(
+                reply_metadata.get("explicit_reply_metadata")
+                or (
+                    message.get("formal_reply")
+                    and message.get("reply_descriptor")
+                    and target
+                )
+            )
+            formal_reply = bool(
+                message.get("formal_reply")
+                and target
+                and explicit_reply_metadata
+            )
             observations.append(
                 {
                     "observation_key": message_key[:500],
@@ -159,9 +176,29 @@ def interaction_candidate_from_raw_screenshot(
                     "speaker_label": speaker,
                     "target_label": target,
                     "reply_to": (
-                        message.get("reply_descriptor")
+                        reply_metadata.get("raw_reply_descriptor")
+                        or message.get("reply_descriptor")
                         if formal_reply
                         else None
+                    ),
+                    "raw_reply_descriptor": (
+                        reply_metadata.get("raw_reply_descriptor")
+                        or message.get("reply_descriptor")
+                        if formal_reply
+                        else None
+                    ),
+                    "explicit_reply_metadata": explicit_reply_metadata,
+                    "reply_target_time_label": reply_metadata.get(
+                        "target_time_label"
+                    ),
+                    "reply_target_message_key": reply_metadata.get(
+                        "target_message_key"
+                    ),
+                    "reply_target_event_time": reply_metadata.get(
+                        "target_event_time"
+                    ),
+                    "reply_target_source_confidence": (
+                        reply_metadata.get("source_confidence")
                     ),
                     "modality": message.get("modality") or "text",
                     "checkmarks": message.get("checkmarks"),
@@ -705,6 +742,7 @@ def materialize_learning_thor_interaction_candidate(
                 "speaker_label": speaker_label,
                 "target_label": target_label or None,
                 "reply_to": source.get("reply_to"),
+                "telegram_reply_target": decoded.get("reply_target"),
                 "telegram_delivery": decoded.get("delivery"),
                 "telegram_checkmark_count": (
                     decoded.get("delivery") or {}
@@ -915,6 +953,7 @@ def materialize_learning_thor_interaction_candidate(
                 "telegram_read_receipts": decoded.get(
                     "read_receipts"
                 ),
+                "telegram_reply_target": decoded.get("reply_target"),
                 "text_correction_membership": (
                     correction_membership.get(key) or []
                 ),

@@ -207,6 +207,19 @@ class InteractionDecoderTests(unittest.TestCase):
             "mixed_timezone_unresolved",
         )
 
+        packet = decode_packet(
+            {
+                "seen_receipts": decoded["receipts"],
+                "channel": "telegram_group",
+            }
+        )
+        self.assertTrue(packet["delivery"]["seen"])
+        self.assertEqual(
+            packet["delivery"]["eventual_seen_basis"],
+            "message_read_receipt",
+        )
+        self.assertIsNone(packet["delivery"]["seen_at"])
+
     def test_presence_does_not_prove_message_view(self):
         presence = decode_presence(
             online=True,

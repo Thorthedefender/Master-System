@@ -167,6 +167,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact six-file transaction diff; PR mergeable; zero Actions runs across all thirteen commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 29 / LT-AUDIT-MIG-062 / CAP-062 — Telegram SeenAt decode**
+  - disposition: `MIGRATE` as first-class message-specific Telegram read-receipt telemetry layered over transaction-28 delivery-state capture
+  - implementation chain: `44174d1`, `b687a74`, `92b5a06`, `612a6fa`, `7094a0d`, `2fb5786`, `cad3c05`, `a68ab4d`, `7b9b3b0`, `c6bbb89`, `9720eee`
+  - native owner: MSC Evidence / Telegram Decoder
+  - parity disposition: `MSC-TELEGRAM-SEEN-1.0` records exact message-details/read-view telemetry as independent viewer-specific receipts containing SeenBy, SeenAt, timezone/precision, raw UI label, and source confidence. It is stored separately from SentAt/ReplyAt and is explicitly neither presence-derived nor checkmark-derived.
+  - representative fixture: Sept. 13 `SentAt 10:47 → SeenAt 11:35 EXACT` remains a factual timing update with no ReplyAt supplied. Event coverage and Action Sensor metadata preserve the exact read record while timing uses SeenAt independently for post-view calculations.
+  - group/viewer disposition: multiple SeenBy viewers retain separate timestamps. Comparable receipts can yield earliest SeenAt; mixed timezone awareness is preserved as unresolved aggregate ordering rather than guessed. Viewer-specific receipt presence still proves viewer-specific exposure.
+  - validation/authority disposition: malformed SeenAt values and impossible comparable chronology are rejected. Header presence and two-check state cannot manufacture exact message SeenAt. Exact read telemetry proves exposure timing only and does not by itself create response, intent, consent, selection, enactment, wall, gate, or calibration movement.
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`, including PAT-012-style SeenAt separation.
+  - execution validation: exact six-file transaction diff; PR mergeable; zero Actions runs across all eleven commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

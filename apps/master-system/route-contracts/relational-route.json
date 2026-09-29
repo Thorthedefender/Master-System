@@ -142,7 +142,11 @@
     "Telegram exact SeenAt from message-details/read-view telemetry is stored as message-specific Tier-1 read evidence separate from SentAt and ReplyAt",
     "Telegram SeenBy may contain multiple viewers with separate timestamps; viewer-specific receipts remain distinct",
     "profile online/last-seen presence and two-check delivery state cannot manufacture an exact message SeenAt timestamp",
-    "exact message read telemetry establishes exposure timing but does not itself prove reply, intent, consent, selection, or enactment"
+    "exact message read telemetry establishes exposure timing but does not itself prove reply, intent, consent, selection, or enactment",
+    "Telegram chronological adjacency alone never establishes a formal reply target or exact response linkage",
+    "when multiple adjacent prior messages are plausible and reply metadata is absent, all candidate message keys remain preserved and selected target stays unresolved",
+    "a single adjacent candidate remains unresolved unless explicit Telegram reply metadata establishes the target",
+    "ambiguous adjacency metadata does not itself move relational, consent, selection, enactment, wall, gate, or calibration state"
   ],
   "public_facing": false,
   "learning_thor_migration": {

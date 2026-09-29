@@ -385,6 +385,70 @@ class RelationalRuntimeTests(unittest.TestCase):
             item["authority"]["presentation_may_rewrite_raw_text"]
         )
 
+    def test_text_correction_sequence_endpoint_is_read_only_interpretation(self):
+        relation = self.create_relation()
+        event_ids = []
+        for key, text_value in (
+            ("runtime-typo", "A but"),
+            ("runtime-correction", "Bit"),
+        ):
+            status, event_payload = self.request(
+                "POST",
+                "/api/relational/events",
+                {
+                    "relation_id": relation["relation_id"],
+                    "source_kind": "learning_thor_interaction",
+                    "source_ref": "runtime-text-correction",
+                    "source_revision_id": "a" * 64,
+                    "evidence_unit_id": key,
+                    "event_time": "2026-09-22T08:13:00-05:00",
+                    "available_to_engine_at": "2026-09-22T08:13:00-05:00",
+                    "source_tier": "tier1",
+                    "modality": "text",
+                    "summary": key,
+                },
+            )
+            self.assertEqual(status, 201, event_payload)
+            event_id = event_payload["event"]["event_id"]
+            event_ids.append(event_id)
+            server_runtime.RELATIONAL_STORE.record_text_evidence(
+                relation_id=relation["relation_id"],
+                event_id=event_id,
+                raw_text=text_value,
+                content_origin="runtime_test_fixture",
+            )
+        server_runtime.RELATIONAL_STORE.record_text_correction_sequence(
+            relation_id=relation["relation_id"],
+            sequence_key="runtime-a-but-bit",
+            original_event_id=event_ids[0],
+            correction_event_id=event_ids[1],
+            classification="likely_token_correction",
+            interpretation_status="likely_unconfirmed",
+            confidence=0.9,
+            normalized_interpretation="A bit",
+            normalization_schema=(
+                "MSC-TEXT-CORRECTION-NORMALIZATION-1.0"
+            ),
+            target_span={
+                "kind": "final_token",
+                "original": "but",
+                "replacement": "Bit",
+                "edit_distance": 1,
+            },
+            basis={"adjacent_messages": True},
+        )
+        status, payload = self.request(
+            "GET",
+            "/api/relational/text-corrections?relation_id="
+            + relation["relation_id"],
+        )
+        self.assertEqual(status, 200, payload)
+        self.assertEqual(len(payload["text_corrections"]), 1)
+        item = payload["text_corrections"][0]
+        self.assertEqual(item["normalized_interpretation"], "A bit")
+        self.assertTrue(item["authority"]["raw_messages_preserved"])
+        self.assertFalse(item["authority"]["wall_state_auto_mutated"])
+
     def test_bitemporal_knowledge_view_endpoint_respects_availability(self):
         relation = self.create_relation()
         for payload in (

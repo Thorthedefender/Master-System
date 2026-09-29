@@ -21,6 +21,7 @@ TELEGRAM_REPLY_TARGET_SCHEMA = "MSC-TELEGRAM-REPLY-TARGET-1.0"
 TELEGRAM_ADJACENCY_SCHEMA = "MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0"
 CHANNEL_CLASSIFICATION_SCHEMA = "MSC-CHANNEL-CLASSIFICATION-1.0"
 TELEGRAM_EXPOSURE_SCHEMA = "MSC-TELEGRAM-EXPOSURE-1.0"
+TELEGRAM_PRESENCE_SCHEMA = "MSC-TELEGRAM-PRESENCE-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -931,26 +932,50 @@ def decode_presence(
     exact_last_seen_at: str | None = None,
     coarse_last_seen: str | None = None,
     raw_status_text: str | None = None,
+    observed_at: str | None = None,
+    source_confidence: str | None = None,
 ) -> dict[str, Any]:
+    exact = str(exact_last_seen_at or "").strip() or None
+    observed = str(observed_at or "").strip() or None
+    coarse = str(coarse_last_seen or "").strip() or None
+    raw = str(raw_status_text or "").strip() or None
+    confidence = str(source_confidence or "").strip() or None
+    if exact and _dt(exact) is None:
+        raise ValueError("exact last-seen time must be an ISO timestamp")
+    if observed and _dt(observed) is None:
+        raise ValueError("presence observed_at must be an ISO timestamp")
+
     if online is True:
         state = "online_now"
         precision = "screenshot_time"
-    elif exact_last_seen_at:
+    elif exact:
         state = "last_seen_exact"
         precision = "exact"
-    elif coarse_last_seen:
+    elif coarse:
         state = "last_seen_coarse"
         precision = "coarse"
     else:
         state = "presence_unknown"
         precision = "unknown"
     return {
+        "schema": TELEGRAM_PRESENCE_SCHEMA,
+        "platform": "telegram",
         "state": state,
         "precision": precision,
-        "last_seen_at": exact_last_seen_at,
-        "coarse_last_seen": coarse_last_seen,
-        "raw_status_text": raw_status_text,
+        "online": online is True,
+        "last_seen_at": exact,
+        "coarse_last_seen": coarse,
+        "raw_status_text": raw,
+        "observed_at": observed,
+        "source_confidence": confidence,
+        "message_specific": False,
+        "presence_context_only": True,
         "proves_specific_message_seen": False,
+        "creates_message_seen_at": False,
+        "proves_reply": False,
+        "proves_intent": False,
+        "proves_consent": False,
+        "presence_moves_relational_state": False,
     }
 
 
@@ -1127,6 +1152,18 @@ def decode_interaction_observation(
             ),
             "exposure_source_confidence": observation.get(
                 "exposure_source_confidence"
+            ),
+            "online": observation.get("online"),
+            "exact_last_seen_at": observation.get(
+                "exact_last_seen_at"
+            ),
+            "coarse_last_seen": observation.get("coarse_last_seen"),
+            "raw_status_text": observation.get("raw_status_text"),
+            "presence_observed_at": observation.get(
+                "presence_observed_at"
+            ),
+            "presence_source_confidence": observation.get(
+                "presence_source_confidence"
             ),
             "formal_reply": bool(
                 observation.get("formal_reply") is True
@@ -1375,6 +1412,8 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         exact_last_seen_at=packet.get("exact_last_seen_at"),
         coarse_last_seen=packet.get("coarse_last_seen"),
         raw_status_text=packet.get("raw_status_text"),
+        observed_at=packet.get("presence_observed_at"),
+        source_confidence=packet.get("presence_source_confidence"),
     )
     timing = decode_response_timing(
         sent_at=packet.get("sent_at"),

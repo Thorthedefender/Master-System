@@ -142,6 +142,19 @@ class RelationalEODTests(unittest.TestCase):
         self.assertFalse(
             record["live_calibration_overlay"]["simulation_output_promotes_wall"]
         )
+        self.assertEqual(
+            record["source_horizon_stamp"]["schema"],
+            "MSC-SOURCE-HORIZON-1.0",
+        )
+        self.assertEqual(
+            record["writeback_verification"]["source_horizon"],
+            record["source_horizon_stamp"],
+        )
+        self.assertEqual(
+            record["formal_eod_head_promotion"]["source_horizon"],
+            record["source_horizon_stamp"],
+        )
+        self.assertTrue(record["close_rules"]["source_horizon_stamped"])
 
         snapshot = self.store.get_snapshot(self.snapshot["snapshot_id"])
         self.assertTrue(snapshot["immutable"])
@@ -164,6 +177,30 @@ class RelationalEODTests(unittest.TestCase):
         repeated = self.close()
         self.assertTrue(repeated["deduplicated"])
         self.assertEqual(repeated["eod_record_id"], record["eod_record_id"])
+
+    def test_nonlive_historical_event_does_not_advance_live_eod_horizon(self):
+        historical = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_migration",
+            source_ref="historical-recovered",
+            source_revision_id="f" * 64,
+            evidence_unit_id="historical-only",
+            event_time="2026-09-12T12:00:00-05:00",
+            available_to_engine_at="2026-09-15T20:05:00-05:00",
+            source_tier="tier2",
+            modality="text",
+            summary="Recovered historical event",
+            event_origin="migrated_legacy_derivation",
+            runtime_eligible=False,
+        )
+        self.assertGreater(historical["ingest_sequence"], 0)
+
+        record = self.close()
+        stamp = record["source_horizon_stamp"]
+        self.assertEqual(stamp["through_ingest_sequence"], 0)
+        self.assertEqual(stamp["included_event_count"], 0)
+        self.assertEqual(record["source_horizon_sequence"], 0)
+        self.assertEqual(record["status"], "PASS")
 
     def test_eod_preserves_unresolved_and_cross_day_branches(self):
         record = self.close(

@@ -312,8 +312,7 @@ def _bitemporal_clock_descriptor(
         "ingested_at_utc": ingested_utc_text,
         "event_timezone": (
             resolved_timezone
-            or _timezone_name(event_timezone)
-            or None
+            or (_clean(event_timezone, 200) or None)
         ),
         "valid_to_knowledge_lag_seconds": (
             available_utc - event_utc

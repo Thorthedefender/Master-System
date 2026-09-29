@@ -354,8 +354,15 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `94c5891`, `3871d98`, `e5743ac`, `704a29c`, `7049de9` (all `[skip ci]`).
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **36 — LT-AUDIT-MIG-069 — Source-horizon stamping**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **36 — LT-AUDIT-MIG-069 — Source-horizon stamping**
+  - foundation reconciled: MSC runtime already froze a live `source_horizon_sequence` and EOD stored a declared `source_horizon`, but live features/dashboard outputs did not carry a structured stamp showing exactly which evidence window produced them.
+  - **2026-09-29 result:** added `MSC-SOURCE-HORIZON-1.0` to the relational runtime. Each run freezes the runtime-eligible evidence set through its ingest sequence plus event-time, `AvailableToEngineAt`, and ingest-time horizons. Boot/writeback receipts, every feature output, every dashboard section, and run-state metadata carry the same structured stamp.
+  - late-recovered safety: the stamp preserves event-time horizon separately from knowledge/availability horizon, so a source recovered later can be placed at its historical EventTime without pretending it was known earlier.
+  - formal EOD now requires the verified runtime horizon stamp, persists it through writeback verification/head promotion/next-day checkpoint data, and ignores runtime-ineligible historical migration rows when checking whether the live event-ledger horizon advanced.
+  - authority boundary: horizon metadata describes the included source window only; it does not itself move relational state or upgrade evidence authority.
+  - implementation chain: `3b57de0`, `e2635aa`, `947fdb8`, `753a129`, `ee81ea0` (all `[skip ci]`).
+  - regression fixtures: `tests/test_relational_runtime_controller.py` and `tests/test_relational_eod.py`.
+  - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **37 — LT-AUDIT-MIG-070 — Screenshot archive linkage**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **38 — LT-AUDIT-MIG-071 — Contextual telemetry low-weight lane**

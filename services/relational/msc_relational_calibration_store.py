@@ -42,6 +42,7 @@ BITEMPORAL_CLOCK_SCHEMA = "MSC-EVIDENCE-BITEMPORAL-CLOCK-1.0"
 DERIVED_DECISION_RECORD_SCHEMA = "MSC-DERIVED-DECISION-RECORD-1.0"
 REPLAY_SCHEMA = "MSC-HISTORIAN-REPLAY-1.0"
 REANALYSIS_SCHEMA = "MSC-HISTORIAN-REANALYSIS-1.0"
+USER_CORRECTION_SCHEMA = "MSC-EVIDENCE-USER-CORRECTION-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -500,6 +501,28 @@ class RelationalCalibrationStore:
                     ON derived_decisions(
                         relation_id,event_id,engine,decision_kind,accepted,active,version DESC
                     );
+
+                CREATE TABLE IF NOT EXISTS user_corrections (
+                    correction_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    correction_event_id TEXT NOT NULL UNIQUE,
+                    target_event_id TEXT,
+                    target_decision_id TEXT,
+                    claim_json TEXT NOT NULL,
+                    source_recheck_json TEXT NOT NULL,
+                    owner_validation_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    derived_decision_id TEXT,
+                    idempotency_key TEXT NOT NULL UNIQUE,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(correction_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(target_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(target_decision_id) REFERENCES derived_decisions(decision_id),
+                    FOREIGN KEY(derived_decision_id) REFERENCES derived_decisions(decision_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_user_corrections
+                    ON user_corrections(relation_id,created_at DESC);
 
                 CREATE TABLE IF NOT EXISTS action_observations (
                     action_id TEXT PRIMARY KEY,
@@ -2354,6 +2377,528 @@ class RelationalCalibrationStore:
             },
         }
 
+    @staticmethod
+    def _correction(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        item["claim"] = _decode(item.pop("claim_json"), {})
+        item["source_recheck"] = _decode(
+            item.pop("source_recheck_json"),
+            {},
+        )
+        item["owner_validation"] = _decode(
+            item.pop("owner_validation_json"),
+            {},
+        )
+        return item
+
+    def correction_records(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        limit = max(1, min(2000, int(limit)))
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            rows = c.execute(
+                """
+                SELECT * FROM user_corrections
+                WHERE relation_id=?
+                ORDER BY created_at DESC,correction_id DESC
+                LIMIT ?
+                """,
+                (relation_id, limit),
+            ).fetchall()
+        return [self._correction(row) for row in rows]
+
+    def ingest_user_correction(
+        self,
+        *,
+        relation_id: str,
+        claim: dict[str, Any],
+        source_ref: str,
+        source_revision_id: str,
+        correction_time: str,
+        source_recheck: dict[str, Any],
+        idempotency_key: str,
+        target_event_id: str | None = None,
+        target_decision_id: str | None = None,
+        replacement_decision: Any = None,
+        replacement_confidence: float | None = None,
+        owner_validation: dict[str, Any] | None = None,
+        source_tier: str = "tier2",
+        available_to_engine_at: str | None = None,
+        event_timezone: str | None = None,
+        model_epoch: str | None = None,
+        decision_schema: str | None = None,
+        architecture_version: str | None = None,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        """Record a user correction without rewriting its target source.
+
+        The correction is new evidence. It may create a new derived decision
+        version only after source re-check and owning-engine validation.
+        Downstream recomputation is disclosed, never performed implicitly.
+        """
+        relation_id = _clean(relation_id, 300)
+        source_ref = _clean(source_ref, 1600)
+        source_revision_id = _clean(source_revision_id, 500)
+        correction_time = _clean(correction_time, 120)
+        available = _clean(
+            available_to_engine_at or correction_time,
+            120,
+        )
+        idempotency = _clean(idempotency_key, 500)
+        tier = _clean(source_tier, 20).lower()
+        claim_payload = dict(claim) if isinstance(claim, dict) else {}
+        recheck = (
+            dict(source_recheck)
+            if isinstance(source_recheck, dict)
+            else {}
+        )
+        owner_receipt = (
+            dict(owner_validation)
+            if isinstance(owner_validation, dict)
+            else {}
+        )
+        target_event_id = _clean(target_event_id, 300) or None
+        target_decision_id = _clean(target_decision_id, 300) or None
+
+        if not relation_id or not source_ref or not source_revision_id:
+            raise ValueError(
+                "correction relation and source provenance are required"
+            )
+        if not correction_time or not idempotency:
+            raise ValueError(
+                "correction_time and idempotency_key are required"
+            )
+        if tier not in SOURCE_TIERS:
+            raise ValueError("unsupported source_tier")
+        if not claim_payload:
+            raise ValueError("correction claim is required")
+        if not target_event_id and not target_decision_id:
+            raise ValueError(
+                "correction must target an evidence event or derived decision"
+            )
+
+        recheck_status = _clean(recheck.get("status"), 80).lower()
+        rechecked_by = _clean(recheck.get("checked_by"), 300)
+        if recheck_status not in {"verified", "conflict_preserved"}:
+            raise ValueError(
+                "source_recheck status must be verified or conflict_preserved"
+            )
+        if not rechecked_by:
+            raise ValueError("source_recheck.checked_by is required")
+        recheck_receipt = {
+            **recheck,
+            "status": recheck_status,
+            "checked_by": rechecked_by,
+            "checked_at": (
+                _clean(recheck.get("checked_at"), 120)
+                or now()
+            ),
+            "raw_source_mutated": False,
+        }
+
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            existing = c.execute(
+                """
+                SELECT * FROM user_corrections
+                WHERE idempotency_key=?
+                """,
+                (idempotency,),
+            ).fetchone()
+            if existing is not None:
+                correction = self._correction(existing)
+                event_row = c.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (correction["correction_event_id"],),
+                ).fetchone()
+                decision_row = (
+                    c.execute(
+                        """
+                        SELECT * FROM derived_decisions
+                        WHERE decision_id=?
+                        """,
+                        (correction["derived_decision_id"],),
+                    ).fetchone()
+                    if correction.get("derived_decision_id")
+                    else None
+                )
+                return {
+                    "ok": True,
+                    "schema": USER_CORRECTION_SCHEMA,
+                    "deduplicated": True,
+                    "correction": correction,
+                    "correction_event": (
+                        self._event(event_row)
+                        if event_row is not None
+                        else None
+                    ),
+                    "new_decision": (
+                        self._decision(decision_row)
+                        if decision_row is not None
+                        else None
+                    ),
+                }
+
+            target_event = None
+            if target_event_id:
+                row = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id=? AND relation_id=?
+                    """,
+                    (target_event_id, relation_id),
+                ).fetchone()
+                if row is None:
+                    raise KeyError(target_event_id)
+                target_event = self._event(row)
+
+            prior_decision = None
+            if target_decision_id:
+                row = c.execute(
+                    """
+                    SELECT * FROM derived_decisions
+                    WHERE decision_id=? AND relation_id=?
+                    """,
+                    (target_decision_id, relation_id),
+                ).fetchone()
+                if row is None:
+                    raise KeyError(target_decision_id)
+                prior_decision = self._decision(row)
+                if (
+                    not prior_decision["accepted"]
+                    or not prior_decision["active"]
+                ):
+                    raise ValueError(
+                        "correction target decision must be active and accepted"
+                    )
+                prior_event_id = prior_decision.get("event_id")
+                if (
+                    target_event_id
+                    and prior_event_id
+                    and target_event_id != prior_event_id
+                ):
+                    raise ValueError(
+                        "correction event and decision targets must share lineage"
+                    )
+                if not target_event_id and prior_event_id:
+                    target_event_id = prior_event_id
+                    row = c.execute(
+                        """
+                        SELECT * FROM evidence_events
+                        WHERE event_id=? AND relation_id=?
+                        """,
+                        (target_event_id, relation_id),
+                    ).fetchone()
+                    target_event = (
+                        self._event(row)
+                        if row is not None
+                        else None
+                    )
+
+        wants_replacement = replacement_decision is not None
+        validation_receipt: dict[str, Any] = {}
+        if wants_replacement:
+            if prior_decision is None:
+                raise ValueError(
+                    "replacement decision requires target_decision_id"
+                )
+            validation_status = _clean(
+                owner_receipt.get("status"),
+                80,
+            ).lower()
+            owner_engine = _clean(
+                owner_receipt.get("owner_engine"),
+                80,
+            ).lower()
+            validation_id = _clean(
+                owner_receipt.get("validation_id"),
+                300,
+            )
+            validated_by = _clean(
+                owner_receipt.get("validated_by"),
+                300,
+            )
+            if validation_status != "approved":
+                raise ValueError(
+                    "correction replacement requires approved owner validation"
+                )
+            if owner_engine != prior_decision["engine"]:
+                raise ValueError(
+                    "correction replacement must be approved by owning engine"
+                )
+            if not validation_id or not validated_by:
+                raise ValueError(
+                    "owner validation requires validation_id and validated_by"
+                )
+            validation_receipt = {
+                **owner_receipt,
+                "status": "approved",
+                "owner_engine": owner_engine,
+                "validation_id": validation_id,
+                "validated_by": validated_by,
+                "validated_at": (
+                    _clean(owner_receipt.get("validated_at"), 120)
+                    or now()
+                ),
+            }
+
+        correction_id = "rel-correction-" + uuid.uuid4().hex
+        event_identity = hashlib.sha256(
+            idempotency.encode("utf-8")
+        ).hexdigest()
+        correction_event = self.record_event(
+            relation_id=relation_id,
+            source_kind="user_correction",
+            source_ref=source_ref,
+            source_revision_id=source_revision_id,
+            evidence_unit_id="user-correction:" + event_identity,
+            event_time=correction_time,
+            available_to_engine_at=available,
+            event_timezone=event_timezone,
+            source_tier=tier,
+            modality="user_correction",
+            summary=(
+                _clean(claim_payload.get("summary"), 8000)
+                or "User correction received."
+            ),
+            causal_parent_ids=(
+                [target_event_id]
+                if target_event_id
+                else []
+            ),
+            metadata={
+                "schema": USER_CORRECTION_SCHEMA,
+                "correction_id": correction_id,
+                "claim": claim_payload,
+                "source_recheck": recheck_receipt,
+                "target_event_id": target_event_id,
+                "target_decision_id": target_decision_id,
+                "raw_source_mutated": False,
+            },
+            actor=actor,
+        )
+
+        new_decision = None
+        status = "recorded_pending_owner_recompute"
+        if wants_replacement and prior_decision is not None:
+            prior_snapshot = {
+                "decision_id": prior_decision["decision_id"],
+                "version": int(prior_decision["version"]),
+                "decision": prior_decision["decision"],
+                "record_fingerprint": prior_decision.get(
+                    "record_fingerprint"
+                ),
+                "model_epoch": prior_decision["model_epoch"],
+                "decision_schema": prior_decision.get(
+                    "decision_schema"
+                ),
+                "architecture_version": prior_decision.get(
+                    "architecture_version"
+                ),
+            }
+            new_decision = self.record_decision(
+                relation_id=relation_id,
+                event_id=prior_decision.get("event_id"),
+                engine=prior_decision["engine"],
+                decision_kind=prior_decision["decision_kind"],
+                decision=replacement_decision,
+                confidence=(
+                    replacement_confidence
+                    if replacement_confidence is not None
+                    else prior_decision["confidence"]
+                ),
+                source_tier=tier,
+                model_epoch=(
+                    _clean(model_epoch, 200)
+                    or prior_decision["model_epoch"]
+                ),
+                decision_schema=(
+                    _clean(decision_schema, 300)
+                    or prior_decision["decision_schema"]
+                ),
+                architecture_version=(
+                    _clean(architecture_version, 200)
+                    or prior_decision["architecture_version"]
+                    or ARCHITECTURE
+                ),
+                prestate={
+                    "mode": "user_correction",
+                    "prior_decision": prior_snapshot,
+                    "correction_event_id": correction_event[
+                        "event_id"
+                    ],
+                    "correction_claim": claim_payload,
+                    "source_recheck": recheck_receipt,
+                    "owner_validation": validation_receipt,
+                    "raw_source_mutated": False,
+                },
+                source={
+                    "correction_event_id": correction_event[
+                        "event_id"
+                    ],
+                    "correction_source_ref": source_ref,
+                    "correction_source_revision_id": (
+                        source_revision_id
+                    ),
+                },
+                accepted=True,
+                supersedes_decision_id=prior_decision[
+                    "decision_id"
+                ],
+                actor=actor,
+            )
+            status = "derived_version_created"
+
+        downstream: dict[str, list[str]] = {
+            "action_observation_ids": [],
+            "formal_state_ids": [],
+            "process_state_ids": [],
+        }
+        if target_decision_id:
+            with self.connect() as c:
+                downstream["action_observation_ids"] = [
+                    str(row["action_id"])
+                    for row in c.execute(
+                        """
+                        SELECT action_id FROM action_observations
+                        WHERE relation_id=? AND decision_id=?
+                        ORDER BY created_at,action_id
+                        """,
+                        (relation_id, target_decision_id),
+                    ).fetchall()
+                ]
+                downstream["formal_state_ids"] = [
+                    str(row["formal_state_id"])
+                    for row in c.execute(
+                        """
+                        SELECT formal_state_id FROM formal_state_records
+                        WHERE relation_id=? AND source_decision_id=?
+                        ORDER BY created_at,formal_state_id
+                        """,
+                        (relation_id, target_decision_id),
+                    ).fetchall()
+                ]
+                downstream["process_state_ids"] = [
+                    str(row["process_state_id"])
+                    for row in c.execute(
+                        """
+                        SELECT process_state_id FROM process_state_records
+                        WHERE relation_id=? AND source_decision_id=?
+                        ORDER BY created_at,process_state_id
+                        """,
+                        (relation_id, target_decision_id),
+                    ).fetchall()
+                ]
+
+        with self.connect() as c:
+            c.execute(
+                """
+                INSERT INTO user_corrections(
+                    correction_id,relation_id,correction_event_id,
+                    target_event_id,target_decision_id,claim_json,
+                    source_recheck_json,owner_validation_json,status,
+                    derived_decision_id,idempotency_key,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    correction_id,
+                    relation_id,
+                    correction_event["event_id"],
+                    target_event_id,
+                    target_decision_id,
+                    _json(claim_payload),
+                    _json(recheck_receipt),
+                    _json(validation_receipt),
+                    status,
+                    (
+                        new_decision["decision_id"]
+                        if new_decision is not None
+                        else None
+                    ),
+                    idempotency,
+                    now(),
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "USER_CORRECTION_INGESTED",
+                "user_correction",
+                correction_id,
+                actor=actor,
+                payload={
+                    "schema": USER_CORRECTION_SCHEMA,
+                    "correction_event_id": correction_event[
+                        "event_id"
+                    ],
+                    "target_event_id": target_event_id,
+                    "target_decision_id": target_decision_id,
+                    "status": status,
+                    "derived_decision_id": (
+                        new_decision["decision_id"]
+                        if new_decision is not None
+                        else None
+                    ),
+                    "raw_source_mutated": False,
+                    "downstream_recompute_required": any(
+                        downstream.values()
+                    ),
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM user_corrections
+                WHERE correction_id=?
+                """,
+                (correction_id,),
+            ).fetchone()
+
+        return {
+            "ok": True,
+            "schema": USER_CORRECTION_SCHEMA,
+            "deduplicated": False,
+            "correction": self._correction(row),
+            "correction_event": correction_event,
+            "target_event": target_event,
+            "prior_decision": prior_decision,
+            "new_decision": new_decision,
+            "affected_downstream": downstream,
+            "effects": {
+                "raw_source_mutated": False,
+                "target_event_superseded": False,
+                "derived_version_created": (
+                    new_decision is not None
+                ),
+                "downstream_recompute_required": any(
+                    downstream.values()
+                ),
+                "downstream_recomputed_automatically": False,
+                "calibration_auto_changed": False,
+                "live_state_auto_mutated": False,
+            },
+            "policy": {
+                "correction_is_new_evidence": True,
+                "raw_source_remains_immutable": True,
+                "source_recheck_required": True,
+                "derived_replacement_requires_owning_engine": True,
+                "prior_decision_history_preserved": True,
+                "affected_downstream_recompute_is_owner_governed": True,
+            },
+        }
+
     def record_action_observation(
         self,
         *,
@@ -4112,6 +4657,13 @@ class RelationalCalibrationStore:
                 """,
                 (*params, limit),
             ).fetchall()
+            corrections = c.execute(
+                f"""
+                SELECT * FROM user_corrections
+                {where} ORDER BY created_at DESC,correction_id DESC LIMIT ?
+                """,
+                (*params, limit),
+            ).fetchall()
             audit = c.execute(
                 f"SELECT * FROM audit_log {where} ORDER BY seq DESC LIMIT ?",
                 (*params, limit),
@@ -4120,6 +4672,9 @@ class RelationalCalibrationStore:
                 "relations": c.execute("SELECT COUNT(*) n FROM relations").fetchone()["n"],
                 "events": c.execute("SELECT COUNT(*) n FROM evidence_events").fetchone()["n"],
                 "decisions": c.execute("SELECT COUNT(*) n FROM derived_decisions").fetchone()["n"],
+                "user_corrections": c.execute(
+                    "SELECT COUNT(*) n FROM user_corrections"
+                ).fetchone()["n"],
                 "actions": c.execute("SELECT COUNT(*) n FROM action_observations").fetchone()["n"],
                 "gates": c.execute("SELECT COUNT(*) n FROM gates WHERE active=1").fetchone()["n"],
                 "snapshots": c.execute("SELECT COUNT(*) n FROM snapshots").fetchone()["n"],
@@ -4145,6 +4700,9 @@ class RelationalCalibrationStore:
             "summary": {key: int(value) for key, value in counts.items()},
             "relations": [self._relation(row) for row in relations],
             "events": [self._event(row) for row in events],
+            "user_corrections": [
+                self._correction(row) for row in corrections
+            ],
             "active_gates": [self._gate(row) for row in gates],
             "formal_states": [
                 {**dict(row), "active": bool(row["active"])}
@@ -4217,6 +4775,10 @@ class RelationalCalibrationStore:
                 "reanalysis_creates_new_decision_version": True,
                 "reanalysis_rewrites_raw_source": False,
                 "reanalysis_auto_mutates_live_state": False,
+                "user_correction_is_append_only_evidence": True,
+                "user_correction_rewrites_raw_source": False,
+                "user_correction_requires_source_recheck": True,
+                "user_correction_downstream_recompute_is_owner_governed": True,
                 "timing_changes_consent": False,
                 "actor_internal_state_moves_counterpart_state": False,
                 "calibration_owns_numeric_magnitude": True,

@@ -827,6 +827,169 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
                 },
             )
 
+    def test_user_correction_preserves_raw_source_and_versions_decision(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="lt-correction-original",
+            source_revision_id="d" * 64,
+            evidence_unit_id="lt-correction-message",
+            event_time="2026-09-15T08:00:00-05:00",
+            available_to_engine_at="2026-09-15T08:02:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Original raw source stays immutable.",
+        )
+        original = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="evidence",
+            decision_kind="speaker_attribution",
+            decision={"speaker": "unknown"},
+            confidence=0.5,
+            source_tier="tier1",
+            model_epoch="evidence-1",
+            decision_schema="MSC-EVIDENCE-ATTRIBUTION-1.0",
+            prestate={"speaker": "unknown"},
+        )
+        correction = self.store.ingest_user_correction(
+            relation_id=self.relation_id,
+            claim={
+                "summary": "User corrected the speaker attribution.",
+                "field": "speaker",
+                "corrected_value": "Els",
+            },
+            source_ref="user-correction:lt-speaker-1",
+            source_revision_id="correction-v1",
+            correction_time="2026-09-29T10:00:00-05:00",
+            source_recheck={
+                "status": "verified",
+                "checked_by": "owner-admin",
+                "basis": "source screenshot rechecked",
+            },
+            idempotency_key="lt-correction-speaker-1",
+            target_event_id=event["event_id"],
+            target_decision_id=original["decision_id"],
+            replacement_decision={"speaker": "Els"},
+            replacement_confidence=1.0,
+            owner_validation={
+                "status": "approved",
+                "owner_engine": "evidence",
+                "validation_id": "lt-correction-validation-1",
+                "validated_by": "owner-admin",
+            },
+        )
+        self.assertEqual(
+            correction["schema"],
+            "MSC-EVIDENCE-USER-CORRECTION-1.0",
+        )
+        self.assertEqual(
+            correction["correction"]["status"],
+            "derived_version_created",
+        )
+        self.assertEqual(
+            correction["correction_event"]["source_kind"],
+            "user_correction",
+        )
+        self.assertIsNone(
+            correction["correction_event"]["supersedes_event_id"]
+        )
+        self.assertFalse(
+            correction["effects"]["raw_source_mutated"]
+        )
+        new = correction["new_decision"]
+        self.assertEqual(
+            new["supersedes_decision_id"],
+            original["decision_id"],
+        )
+        self.assertEqual(new["version"], original["version"] + 1)
+        self.assertEqual(
+            new["prestate"]["state"]["correction_event_id"],
+            correction["correction_event"]["event_id"],
+        )
+
+        with self.store.connect() as c:
+            raw = c.execute(
+                """
+                SELECT source_ref,source_revision_id,summary,
+                       supersedes_event_id
+                FROM evidence_events WHERE event_id=?
+                """,
+                (event["event_id"],),
+            ).fetchone()
+        self.assertEqual(raw["source_ref"], "lt-correction-original")
+        self.assertEqual(raw["source_revision_id"], "d" * 64)
+        self.assertEqual(
+            raw["summary"],
+            "Original raw source stays immutable.",
+        )
+        self.assertIsNone(raw["supersedes_event_id"])
+
+        records = self.store.decision_records(self.relation_id)
+        prior = next(
+            item for item in records
+            if item["decision_id"] == original["decision_id"]
+        )
+        self.assertTrue(prior["accepted"])
+        self.assertFalse(prior["active"])
+        self.assertTrue(new["active"])
+
+        historical = self.store.replay(
+            self.relation_id,
+            knowledge_cutoff="2026-09-20T00:00:00-05:00",
+        )
+        selected = [
+            item for item in historical["decisions"]
+            if item["decision_kind"] == "speaker_attribution"
+        ]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(
+            selected[0]["decision_id"],
+            original["decision_id"],
+        )
+
+    def test_user_correction_can_remain_pending_without_rewriting_state(self):
+        event = self.event("correction-pending")
+        before = self.store.state(self.relation_id)["summary"]
+        result = self.store.ingest_user_correction(
+            relation_id=self.relation_id,
+            claim={
+                "summary": "Context correction pending owner recompute.",
+                "field": "context",
+                "corrected_value": "training",
+            },
+            source_ref="user-correction:pending-1",
+            source_revision_id="correction-v1",
+            correction_time="2026-09-29T11:00:00-05:00",
+            source_recheck={
+                "status": "conflict_preserved",
+                "checked_by": "owner-admin",
+            },
+            idempotency_key="lt-correction-pending-1",
+            target_event_id=event["event_id"],
+        )
+        self.assertEqual(
+            result["correction"]["status"],
+            "recorded_pending_owner_recompute",
+        )
+        self.assertIsNone(result["new_decision"])
+        self.assertFalse(
+            result["effects"]["downstream_recomputed_automatically"]
+        )
+        after = self.store.state(self.relation_id)["summary"]
+        self.assertEqual(
+            after["events"],
+            before["events"] + 1,
+        )
+        self.assertEqual(
+            after["decisions"],
+            before["decisions"],
+        )
+        self.assertEqual(
+            after["user_corrections"],
+            before["user_corrections"] + 1,
+        )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

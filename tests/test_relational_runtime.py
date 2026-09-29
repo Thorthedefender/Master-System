@@ -244,6 +244,106 @@ class RelationalRuntimeTests(unittest.TestCase):
             item["effects"]["live_state_auto_mutated"]
         )
 
+    def test_user_correction_api_preserves_source_and_versions_decision(self):
+        relation = self.create_relation()
+        status, event_payload = self.request(
+            "POST",
+            "/api/relational/events",
+            {
+                "relation_id": relation["relation_id"],
+                "source_kind": "learning_thor_interaction",
+                "source_ref": "runtime-correction-original",
+                "source_revision_id": "e" * 64,
+                "evidence_unit_id": "runtime-correction-message",
+                "event_time": "2026-09-27T08:00:00-05:00",
+                "available_to_engine_at": "2026-09-27T08:05:00-05:00",
+                "source_tier": "tier1",
+                "modality": "text",
+                "summary": "Original runtime correction source.",
+            },
+        )
+        self.assertEqual(status, 201, event_payload)
+        event = event_payload["event"]
+
+        status, decision_payload = self.request(
+            "POST",
+            "/api/relational/decisions",
+            {
+                "relation_id": relation["relation_id"],
+                "event_id": event["event_id"],
+                "engine": "evidence",
+                "decision_kind": "runtime_correction_fixture",
+                "decision": {"value": "old"},
+                "confidence": 0.5,
+                "source_tier": "tier1",
+                "model_epoch": "runtime-evidence-1",
+                "decision_schema": "MSC-RUNTIME-CORRECTION-1.0",
+                "prestate": {"value": "unknown"},
+            },
+        )
+        self.assertEqual(status, 201, decision_payload)
+        original = decision_payload["decision"]
+
+        body = {
+            "relation_id": relation["relation_id"],
+            "claim": {
+                "summary": "User supplied corrected interpretation.",
+                "corrected_value": "new",
+            },
+            "source_ref": "runtime-user-correction-1",
+            "source_revision_id": "correction-v1",
+            "correction_time": "2026-09-29T12:00:00-05:00",
+            "source_recheck": {
+                "status": "verified",
+                "checked_by": "owner-admin",
+            },
+            "idempotency_key": "runtime-correction-1",
+            "target_event_id": event["event_id"],
+            "target_decision_id": original["decision_id"],
+            "replacement_decision": {"value": "new"},
+            "replacement_confidence": 1.0,
+            "owner_validation": {
+                "status": "approved",
+                "owner_engine": "evidence",
+                "validation_id": "runtime-correction-validation",
+                "validated_by": "owner-admin",
+            },
+        }
+        status, payload = self.request(
+            "POST",
+            "/api/relational/corrections",
+            body,
+        )
+        self.assertEqual(status, 201, payload)
+        item = payload["correction"]
+        self.assertFalse(item["effects"]["raw_source_mutated"])
+        self.assertEqual(
+            item["new_decision"]["supersedes_decision_id"],
+            original["decision_id"],
+        )
+
+        status, duplicate = self.request(
+            "POST",
+            "/api/relational/corrections",
+            body,
+        )
+        self.assertEqual(status, 201, duplicate)
+        self.assertTrue(
+            duplicate["correction"]["deduplicated"]
+        )
+
+        status, inventory = self.request(
+            "GET",
+            "/api/relational/corrections?relation_id="
+            + relation["relation_id"],
+        )
+        self.assertEqual(status, 200, inventory)
+        self.assertEqual(len(inventory["corrections"]), 1)
+        self.assertEqual(
+            inventory["corrections"][0]["target_decision_id"],
+            original["decision_id"],
+        )
+
     def test_bitemporal_knowledge_view_endpoint_respects_availability(self):
         relation = self.create_relation()
         for payload in (

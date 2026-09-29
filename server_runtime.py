@@ -9127,6 +9127,61 @@ class H(cognitive.H):
                     {"ok": True, "reanalysis": item},
                 )
 
+            if route == "/api/relational/corrections":
+                item = RELATIONAL_STORE.ingest_user_correction(
+                    relation_id=body.get("relation_id"),
+                    claim=(
+                        body.get("claim")
+                        if isinstance(body.get("claim"), dict)
+                        else {}
+                    ),
+                    source_ref=body.get("source_ref"),
+                    source_revision_id=body.get("source_revision_id"),
+                    correction_time=body.get("correction_time"),
+                    available_to_engine_at=body.get(
+                        "available_to_engine_at"
+                    ),
+                    event_timezone=body.get("event_timezone"),
+                    source_tier=body.get("source_tier") or "tier2",
+                    idempotency_key=body.get("idempotency_key"),
+                    target_event_id=body.get("target_event_id"),
+                    target_decision_id=body.get(
+                        "target_decision_id"
+                    ),
+                    source_recheck=(
+                        body.get("source_recheck")
+                        if isinstance(
+                            body.get("source_recheck"),
+                            dict,
+                        )
+                        else {}
+                    ),
+                    replacement_decision=body.get(
+                        "replacement_decision"
+                    ),
+                    replacement_confidence=body.get(
+                        "replacement_confidence"
+                    ),
+                    owner_validation=(
+                        body.get("owner_validation")
+                        if isinstance(
+                            body.get("owner_validation"),
+                            dict,
+                        )
+                        else {}
+                    ),
+                    model_epoch=body.get("model_epoch"),
+                    decision_schema=body.get("decision_schema"),
+                    architecture_version=body.get(
+                        "architecture_version"
+                    ),
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "correction": item},
+                )
+
             if route == "/api/relational/actions":
                 item = RELATIONAL_STORE.record_action_observation(
                     relation_id=body.get("relation_id"),
@@ -10213,6 +10268,47 @@ class H(cognitive.H):
                 )
             except KeyError:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+        if parsed.path == "/api/relational/corrections":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "corrections": (
+                            RELATIONAL_STORE.correction_records(
+                                relation_id,
+                                limit=limit,
+                            )
+                        ),
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_correction_query",
+                        "detail": str(exc),
+                    },
+                )
         if parsed.path == "/api/relational/decisions":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

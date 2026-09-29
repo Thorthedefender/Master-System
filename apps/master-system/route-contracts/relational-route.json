@@ -14,6 +14,7 @@
     "api": [
       "GET /api/relational/state",
       "GET /api/relational/decisions",
+      "GET /api/relational/corrections",
       "GET /api/relational/evidence-known-at",
       "GET /api/relational/replay",
       "GET /api/relational/historian",
@@ -34,6 +35,7 @@
       "POST /api/relational/transactions/<id>/{validate|commit|abort}",
       "POST /api/relational/decisions",
       "POST /api/relational/reanalysis",
+      "POST /api/relational/corrections",
       "POST /api/relational/actions",
       "POST /api/relational/gates",
       "POST /api/relational/snapshots",
@@ -121,7 +123,10 @@
     "replay emits a frozen event/decision/calibration/schema version manifest and fingerprint",
     "historical reanalysis requires explicit owning-engine validation and creates a new derived decision version",
     "reanalysis preserves raw source and prior accepted decision history; replay remains able to reproduce the prior version at an earlier cutoff",
-    "reanalysis does not automatically recalibrate, rewrite snapshots, or mutate the live wall"
+    "reanalysis does not automatically recalibrate, rewrite snapshots, or mutate the live wall",
+    "user correction is appended as new evidence and never edits or supersedes the original raw evidence event",
+    "a correction may supersede an accepted derived interpretation only after source re-check and owning-engine approval",
+    "downstream records affected by a correction are disclosed for owner-governed recomputation and are not silently rewritten"
   ],
   "public_facing": false,
   "learning_thor_migration": {

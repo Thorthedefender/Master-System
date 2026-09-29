@@ -855,6 +855,80 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "tier1_screenshot_visible",
         )
 
+    def test_big_group_activity_persists_without_specific_exposure_credit(self):
+        candidate = self.candidate()
+        candidate["payload"]["interaction_candidate"]["observations"] = [
+            {
+                "observation_key": "big-group-message-1",
+                "event_time": "2026-09-23T18:42:00-05:00",
+                "channel": "The Squad",
+                "channel_type": "big_group",
+                "channel_source_confidence": "canonical_reference_heading",
+                "group_activity_observed": True,
+                "speaker_label": "Thor",
+                "target_label": "Els",
+                "modality": "text",
+                "text": "Group message visible in source",
+            }
+        ]
+
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+
+        with self.store.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND evidence_unit_id=?
+                """,
+                (
+                    self.relation["relation_id"],
+                    "big-group-message-1",
+                ),
+            ).fetchone()
+            action_row = c.execute(
+                """
+                SELECT metadata_json
+                FROM action_observations
+                WHERE event_id=?
+                """,
+                (event_row["event_id"],),
+            ).fetchone()
+
+        event = self.store._event(event_row)
+        exposure = event["coverage"]["telegram_exposure"]
+        self.assertEqual(
+            exposure["state"],
+            "big_group_specific_exposure_unresolved",
+        )
+        self.assertTrue(exposure["group_activity_observed"])
+        self.assertFalse(
+            exposure["target_specific_exposure_established"]
+        )
+        self.assertFalse(
+            exposure["big_group_presence_proves_specific_exposure"]
+        )
+        self.assertFalse(
+            exposure["group_activity_proves_specific_exposure"]
+        )
+        self.assertFalse(exposure["exposure_moves_relational_state"])
+
+        action_metadata = json.loads(action_row["metadata_json"])
+        self.assertEqual(
+            action_metadata["telegram_exposure"]["state"],
+            "big_group_specific_exposure_unresolved",
+        )
+        self.assertFalse(
+            action_metadata["telegram_exposure"][
+                "target_specific_exposure_established"
+            ]
+        )
+
     def test_telegram_exact_seen_at_persists_separately_from_send_and_reply(self):
         candidate = self.candidate()
         observations = candidate["payload"]["interaction_candidate"][

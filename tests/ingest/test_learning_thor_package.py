@@ -164,6 +164,23 @@ class LearningThorPackageTests(unittest.TestCase):
             "Thor",
         )
         self.assertTrue(decode["messages"][1]["formal_reply"])
+        reply = decode["messages"][1]["reply_target_metadata"]
+        self.assertEqual(
+            reply["schema"],
+            "MSC-LT-TELEGRAM-REPLY-METADATA-1.0",
+        )
+        self.assertTrue(reply["explicit_reply_metadata"])
+        self.assertEqual(reply["target_label"], "Thor")
+        self.assertIsNone(reply["target_message_key"])
+        self.assertEqual(
+            reply["raw_reply_descriptor"],
+            "(formal reply to Thor)",
+        )
+        self.assertFalse(reply["adjacency_inferred"])
+        self.assertEqual(
+            reply["source_confidence"],
+            "canonical_reference_explicit_reply_metadata",
+        )
         self.assertFalse(decode["ocr_performed"])
         self.assertFalse(decode["image_semantics_inferred"])
 

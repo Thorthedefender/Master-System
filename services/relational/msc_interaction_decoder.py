@@ -490,6 +490,8 @@ def decode_reply_target(
         "raw_reply_descriptor": raw_descriptor,
         "source_confidence": confidence,
         "formal_reply_is_direct_evidence": established,
+        "response_linkage_established": established,
+        "directed_target_established": established,
         "adjacency_inferred": False,
         "adjacency_can_establish_reply_target": False,
         "cross_chat_inference_is_formal_reply": False,

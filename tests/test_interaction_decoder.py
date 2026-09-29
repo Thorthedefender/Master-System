@@ -3,6 +3,7 @@ import unittest
 from services.relational.msc_interaction_decoder import (
     classify_spike,
     decode_ambiguous_adjacency,
+    decode_channel_classification,
     decode_availability_willingness,
     decode_delivery_state,
     decode_domain_response,
@@ -270,6 +271,80 @@ class InteractionDecoderTests(unittest.TestCase):
                 formal_reply=False,
                 target_label="Thor",
                 explicit_reply_metadata=True,
+            )
+
+
+    def test_channel_classification_preserves_topology_without_exposure_inference(self):
+        direct = decode_channel_classification(
+            "direct_dm",
+            source_confidence="canonical_reference_heading",
+        )
+        self.assertEqual(direct["schema"], "MSC-CHANNEL-CLASSIFICATION-1.0")
+        self.assertEqual(direct["classification"], "direct_dm")
+        self.assertTrue(direct["topology_known"])
+        self.assertTrue(direct["is_direct_dm"])
+        self.assertFalse(
+            direct["channel_classification_proves_specific_exposure"]
+        )
+        self.assertFalse(direct["channel_classification_proves_seen"])
+        self.assertFalse(direct["channel_classification_proves_reply"])
+        self.assertFalse(
+            direct["channel_classification_moves_relational_state"]
+        )
+
+        private_group = decode_channel_classification(
+            "Telegram group",
+            channel_type="private group",
+            participant_count=4,
+        )
+        self.assertEqual(
+            private_group["classification"],
+            "private_group",
+        )
+        self.assertTrue(private_group["is_group"])
+        self.assertTrue(private_group["is_private_group"])
+        self.assertFalse(
+            private_group["group_size_inferred_from_participant_count"]
+        )
+
+        big_group = decode_channel_classification(
+            "Telegram group",
+            channel_type="large-group",
+            participant_count=80,
+        )
+        self.assertEqual(big_group["classification"], "big_group")
+        self.assertTrue(big_group["is_big_group"])
+        self.assertFalse(
+            big_group["channel_classification_proves_specific_exposure"]
+        )
+
+        presence = decode_channel_classification(
+            "online status",
+            presence_only=True,
+        )
+        self.assertEqual(presence["classification"], "presence")
+        self.assertTrue(presence["is_presence_only"])
+        self.assertFalse(presence["channel_classification_proves_seen"])
+
+        unresolved = decode_channel_classification("group")
+        self.assertEqual(
+            unresolved["classification"],
+            "group_unspecified",
+        )
+        self.assertFalse(unresolved["topology_known"])
+
+        unknown = decode_channel_classification("The Squad")
+        self.assertEqual(unknown["classification"], "unknown")
+        self.assertFalse(unknown["topology_known"])
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "both private_group and big_group",
+        ):
+            decode_channel_classification(
+                "group",
+                private_group=True,
+                big_group=True,
             )
 
     def test_presence_does_not_prove_message_view(self):

@@ -6,6 +6,7 @@ from typing import Any
 
 from services.ingest.msc_source_tier import authoritative_source_tier
 from services.relational.msc_interaction_decoder import (
+    decode_channel_classification,
     decode_interaction_observation,
     decode_text_correction_sequence,
 )
@@ -108,6 +109,12 @@ def interaction_candidate_from_raw_screenshot(
             continue
         group_ref = "lt-raw-screenshot-group:" + group_id
         channel = str(section.get("channel") or "").strip() or None
+        channel_type = str(
+            section.get("channel_type") or channel or ""
+        ).strip() or None
+        channel_source_confidence = str(
+            section.get("channel_source_confidence") or ""
+        ).strip() or None
         linked_names = list(
             section.get("linked_screenshot_names") or []
         )[:100]
@@ -173,6 +180,10 @@ def interaction_candidate_from_raw_screenshot(
                     ),
                     "source_timezone": message.get("source_timezone"),
                     "channel": channel,
+                    "channel_type": channel_type,
+                    "channel_source_confidence": (
+                        channel_source_confidence
+                    ),
                     "speaker_label": speaker,
                     "target_label": target,
                     "reply_to": (
@@ -627,15 +638,24 @@ def materialize_learning_thor_interaction_candidate(
         target_label = str(source.get("target_label") or "").strip()
         target_id = _resolve_person(target_label, label_bindings)
         channel = str(source.get("channel") or "").strip() or None
+        channel_classification = decode_channel_classification(
+            channel,
+            channel_type=(
+                source.get("channel_type")
+                or source.get("channel_class")
+            ),
+            participant_count=source.get("participant_count"),
+            private_group=source.get("private_group"),
+            big_group=source.get("big_group"),
+            presence_only=source.get("presence_only"),
+            source_confidence=source.get(
+                "channel_source_confidence"
+            ),
+        )
         if (
             target_id is None
-            and channel
-            and channel.lower() in {
-                "dm",
-                "direct dm",
-                "direct_dm",
-                "telegram dm",
-            }
+            and channel_classification.get("classification")
+            == "direct_dm"
         ):
             target_id = _other_bound_person(
                 speaker_id,
@@ -810,6 +830,9 @@ def materialize_learning_thor_interaction_candidate(
                 "speaker_label": speaker_label,
                 "target_label": target_label or None,
                 "reply_to": source.get("reply_to"),
+                "channel_classification": decoded.get(
+                    "channel_classification"
+                ),
                 "telegram_reply_target": decoded.get("reply_target"),
                 "telegram_ambiguous_adjacency": decoded.get(
                     "adjacency"
@@ -1017,6 +1040,9 @@ def materialize_learning_thor_interaction_candidate(
                 "episode_longitudinal_anchor_credit": 1.0,
                 "turn_incremental_longitudinal_credit": 0.0,
                 "source_policy": policy,
+                "channel_classification": decoded.get(
+                    "channel_classification"
+                ),
                 "telegram_delivery": decoded.get("delivery"),
                 "telegram_delivery_source_confidence": source.get(
                     "delivery_source_confidence"

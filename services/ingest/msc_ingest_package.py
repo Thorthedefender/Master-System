@@ -134,11 +134,32 @@ def _reference_map(zf: Any, manifest_rows: list[dict[str, Any]], raw_prefix: str
 
 
 def _canonical_channel(heading: str) -> str | None:
-    lowered = str(heading or "").lower()
+    lowered = str(heading or "").casefold()
     if "direct dm" in lowered or "direct-dm" in lowered:
         return "direct_dm"
-    if any(token in lowered for token in ("the squad", "group", "large-group")):
-        return "group"
+    if any(
+        token in lowered
+        for token in ("private group", "private-group")
+    ):
+        return "private_group"
+    if any(
+        token in lowered
+        for token in (
+            "big group",
+            "big-group",
+            "large group",
+            "large-group",
+            "public group",
+        )
+    ):
+        return "big_group"
+    if any(
+        token in lowered
+        for token in ("presence only", "online status", "last seen")
+    ):
+        return "presence"
+    if "the squad" in lowered or "group" in lowered:
+        return "group_unspecified"
     return None
 
 
@@ -393,6 +414,7 @@ def _canonical_interaction_decode_map(
             )
             if not messages:
                 continue
+            canonical_channel = _canonical_channel(heading)
             canonical_payload = {
                 "schema": "MSC-LT-CANONICAL-SCREENSHOT-DECODE-1.0",
                 "group_id": group_id,
@@ -402,7 +424,13 @@ def _canonical_interaction_decode_map(
                 ).strip().upper(),
                 "heading": heading[:1200],
                 "event_date": event_date,
-                "channel": _canonical_channel(heading),
+                "channel": canonical_channel,
+                "channel_type": canonical_channel,
+                "channel_source_confidence": (
+                    "canonical_reference_heading"
+                    if canonical_channel
+                    else None
+                ),
                 "source_timezone": timezone,
                 "linked_screenshot_names": linked[:100],
                 "messages": messages,

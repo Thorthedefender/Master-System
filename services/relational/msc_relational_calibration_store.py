@@ -1867,7 +1867,7 @@ class RelationalCalibrationStore:
         with self.connect() as c:
             events = c.execute(
                 """
-                SELECT event_id,relation_id
+                SELECT event_id,relation_id,ingest_sequence
                 FROM evidence_events
                 WHERE event_id IN (?,?)
                 """,
@@ -1883,6 +1883,17 @@ class RelationalCalibrationStore:
             ):
                 raise ValueError(
                     "text correction sequence crosses relations"
+                )
+            sequence_by_event = {
+                str(row["event_id"]): int(row["ingest_sequence"])
+                for row in events
+            }
+            if (
+                sequence_by_event[original_event_id]
+                >= sequence_by_event[correction_event_id]
+            ):
+                raise ValueError(
+                    "text correction sequence must follow source order"
                 )
             payload_rows = c.execute(
                 """
@@ -1907,13 +1918,22 @@ class RelationalCalibrationStore:
                 """
                 SELECT * FROM evidence_text_correction_sequences
                 WHERE sequence_key=?
+                   OR (
+                        original_event_id=?
+                        AND correction_event_id=?
+                   )
                 """,
-                (sequence_key,),
+                (
+                    sequence_key,
+                    original_event_id,
+                    correction_event_id,
+                ),
             ).fetchone()
             if existing is not None:
                 item = self._text_correction_sequence(existing)
                 same = (
-                    item["relation_id"] == relation_id
+                    item["sequence_key"] == sequence_key
+                    and item["relation_id"] == relation_id
                     and item["original_event_id"] == original_event_id
                     and item["correction_event_id"]
                     == correction_event_id

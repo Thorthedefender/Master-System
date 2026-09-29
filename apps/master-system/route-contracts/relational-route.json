@@ -13,6 +13,7 @@
     "current_measurement_architecture": "MSC-MUAC-0.3_R6",
     "api": [
       "GET /api/relational/state",
+      "GET /api/relational/evidence-known-at",
       "GET /api/relational/replay",
       "GET /api/relational/historian",
       "GET /api/relational/growth",
@@ -108,7 +109,8 @@
     "forecasts cannot consume evidence that became available after their cutoff",
     "simulation output is not evidence and cannot promote its own calibration",
     "formal EOD closes require verified runtime writeback",
-    "dashboard output never becomes evidence"
+    "dashboard output never becomes evidence",
+    "late-recovered evidence is placed by EventTime but cannot enter a knowledge view before AvailableToEngineAt"
   ],
   "public_facing": false,
   "learning_thor_migration": {

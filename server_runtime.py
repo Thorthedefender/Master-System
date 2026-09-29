@@ -10172,6 +10172,35 @@ class H(cognitive.H):
                 )
             except KeyError:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+        if parsed.path == "/api/relational/evidence-known-at":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            cutoff = str((query.get("cutoff") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            if not cutoff:
+                return self.json(400, {"ok": False, "error": "knowledge_cutoff_required"})
+            try:
+                limit = int((query.get("limit") or ["1000"])[0])
+                return self.json(
+                    200,
+                    RELATIONAL_STORE.events_as_known_at(
+                        relation_id,
+                        cutoff,
+                        limit=limit,
+                    ),
+                )
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_bitemporal_query",
+                        "detail": str(exc),
+                    },
+                )
         if parsed.path == "/api/relational/state":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip() or None

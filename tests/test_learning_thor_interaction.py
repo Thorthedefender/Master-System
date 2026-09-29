@@ -629,6 +629,10 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "section_sha256": "c" * 64,
             "reference_path": "Thor-Ellie Timeline 2026-09-15.md",
             "channel": "direct_dm",
+            "channel_type": "direct_dm",
+            "channel_source_confidence": (
+                "canonical_reference_heading"
+            ),
             "linked_screenshot_names": ["15621.jpg", "15623.jpg"],
             "messages": [
                 {
@@ -691,6 +695,12 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         )
         self.assertEqual(obs["source_revision_id"], "c" * 64)
         self.assertEqual(obs["source_timezone"], "America/Chicago (CDT)")
+        self.assertEqual(obs["channel"], "direct_dm")
+        self.assertEqual(obs["channel_type"], "direct_dm")
+        self.assertEqual(
+            obs["channel_source_confidence"],
+            "canonical_reference_heading",
+        )
         self.assertEqual(obs["raw_text"], "Meeting with friends and family")
         self.assertEqual(
             obs["raw_text_sha256"],
@@ -736,6 +746,10 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         ]
         source = observations[0]
         source["channel"] = "direct_dm"
+        source["channel_type"] = "direct_dm"
+        source["channel_source_confidence"] = (
+            "canonical_reference_heading"
+        )
         source["checkmarks"] = 1
         source["delivery_source_confidence"] = (
             "tier1_screenshot_visible"
@@ -790,6 +804,22 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             delivery["no_response_inference_allowed"]
         )
         self.assertFalse(delivery["delivery_ui_moves_relational_state"])
+        channel = event["coverage"]["channel_classification"]
+        self.assertEqual(
+            channel["schema"],
+            "MSC-CHANNEL-CLASSIFICATION-1.0",
+        )
+        self.assertEqual(channel["classification"], "direct_dm")
+        self.assertEqual(
+            channel["source_confidence"],
+            "canonical_reference_heading",
+        )
+        self.assertFalse(
+            channel["channel_classification_proves_specific_exposure"]
+        )
+        self.assertFalse(
+            channel["channel_classification_moves_relational_state"]
+        )
         self.assertEqual(
             event["coverage"][
                 "telegram_delivery_source_confidence"
@@ -798,6 +828,17 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         )
 
         action_metadata = json.loads(action_row["metadata_json"])
+        self.assertEqual(
+            action_metadata["channel_classification"][
+                "classification"
+            ],
+            "direct_dm",
+        )
+        self.assertFalse(
+            action_metadata["channel_classification"][
+                "channel_classification_proves_seen"
+            ]
+        )
         self.assertEqual(
             action_metadata["telegram_delivery"]["capture_state"],
             "sent_unseen_at_capture",

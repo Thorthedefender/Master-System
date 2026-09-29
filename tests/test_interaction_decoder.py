@@ -9,6 +9,7 @@ from services.relational.msc_interaction_decoder import (
     decode_packet,
     decode_presence,
     decode_response_timing,
+    decode_text_correction_sequence,
     merge_channel_events,
 )
 
@@ -129,6 +130,58 @@ class InteractionDecoderTests(unittest.TestCase):
         self.assertFalse(decoded["partner_selection_inferred"])
         self.assertFalse(decoded["enactment_inferred"])
         self.assertFalse(decoded["wall_state_mutated"])
+
+    def test_adjacent_typo_correction_is_separate_from_raw_text(self):
+        decoded = decode_text_correction_sequence(
+            {
+                "observation_key": "els-0813-a",
+                "event_time": "2026-09-22T08:13:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "text": "A but",
+            },
+            {
+                "observation_key": "els-0813-b",
+                "event_time": "2026-09-22T08:13:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "text": "Bit",
+            },
+        )
+        self.assertTrue(decoded["established"])
+        self.assertEqual(decoded["classification"], "likely_token_correction")
+        self.assertEqual(decoded["interpretation_status"], "likely_unconfirmed")
+        self.assertEqual(decoded["normalized_interpretation"], "A bit")
+        self.assertEqual(decoded["target_span"]["original"], "but")
+        self.assertEqual(decoded["target_span"]["replacement"], "Bit")
+        self.assertFalse(
+            decoded["authority"]["independent_relational_evidence"]
+        )
+        self.assertTrue(decoded["authority"]["raw_messages_preserved"])
+        self.assertFalse(decoded["authority"]["raw_message_superseded"])
+
+    def test_ordinary_adjacent_messages_are_not_typo_corrections(self):
+        decoded = decode_text_correction_sequence(
+            {
+                "observation_key": "els-0834-a",
+                "event_time": "2026-09-22T08:34:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "text": "Probably yes",
+            },
+            {
+                "observation_key": "els-0834-b",
+                "event_time": "2026-09-22T08:34:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "text": "I need to finish my car",
+            },
+        )
+        self.assertFalse(decoded["established"])
+        self.assertEqual(decoded["classification"], "not_established")
+        self.assertTrue(
+            decoded["authority"]["independent_relational_evidence"]
+        )
 
     def test_trigger_fed_spike_does_not_become_structural_state(self):
         spike = classify_spike(

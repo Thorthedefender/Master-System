@@ -2511,66 +2511,6 @@ class RelationalCalibrationStore:
                 (relation_id,),
             ).fetchone() is None:
                 raise KeyError(relation_id)
-            existing = c.execute(
-                """
-                SELECT * FROM user_corrections
-                WHERE idempotency_key=?
-                """,
-                (idempotency,),
-            ).fetchone()
-            if existing is not None:
-                correction = self._correction(existing)
-                event_row = c.execute(
-                    "SELECT * FROM evidence_events WHERE event_id=?",
-                    (correction["correction_event_id"],),
-                ).fetchone()
-                if event_row is None:
-                    raise RuntimeError(
-                        "correction event lineage is missing"
-                    )
-                same_request = (
-                    correction["relation_id"] == relation_id
-                    and correction.get("target_event_id")
-                    == target_event_id
-                    and correction.get("target_decision_id")
-                    == target_decision_id
-                    and correction["claim"] == claim_payload
-                    and str(event_row["source_ref"]) == source_ref
-                    and str(event_row["source_revision_id"])
-                    == source_revision_id
-                )
-                if not same_request:
-                    raise ValueError(
-                        "idempotency_key is already bound to a different "
-                        "user correction"
-                    )
-                decision_row = (
-                    c.execute(
-                        """
-                        SELECT * FROM derived_decisions
-                        WHERE decision_id=?
-                        """,
-                        (correction["derived_decision_id"],),
-                    ).fetchone()
-                    if correction.get("derived_decision_id")
-                    else None
-                )
-                return {
-                    "ok": True,
-                    "schema": USER_CORRECTION_SCHEMA,
-                    "deduplicated": True,
-                    "correction": correction,
-                    "correction_event": (
-                        self._event(event_row)
-                        if event_row is not None
-                        else None
-                    ),
-                    "new_decision": (
-                        self._decision(decision_row)
-                        if decision_row is not None
-                        else None
-                    ),
-                }
 
             target_event = None
             if target_event_id:
@@ -2627,6 +2567,104 @@ class RelationalCalibrationStore:
                         if row is not None
                         else None
                     )
+
+            existing = c.execute(
+                """
+                SELECT * FROM user_corrections
+                WHERE idempotency_key=?
+                """,
+                (idempotency,),
+            ).fetchone()
+            if existing is not None:
+                correction = self._correction(existing)
+                event_row = c.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (correction["correction_event_id"],),
+                ).fetchone()
+                if event_row is None:
+                    raise RuntimeError(
+                        "correction event lineage is missing"
+                    )
+                decision_row = (
+                    c.execute(
+                        """
+                        SELECT * FROM derived_decisions
+                        WHERE decision_id=?
+                        """,
+                        (correction["derived_decision_id"],),
+                    ).fetchone()
+                    if correction.get("derived_decision_id")
+                    else None
+                )
+                existing_recheck = correction["source_recheck"]
+                existing_owner = correction["owner_validation"]
+                replacement_matches = (
+                    (
+                        replacement_decision is None
+                        and decision_row is None
+                    )
+                    or (
+                        replacement_decision is not None
+                        and decision_row is not None
+                        and self._decision(decision_row)["decision"]
+                        == replacement_decision
+                    )
+                )
+                same_request = (
+                    correction["relation_id"] == relation_id
+                    and correction.get("target_event_id")
+                    == target_event_id
+                    and correction.get("target_decision_id")
+                    == target_decision_id
+                    and correction["claim"] == claim_payload
+                    and str(event_row["source_ref"]) == source_ref
+                    and str(event_row["source_revision_id"])
+                    == source_revision_id
+                    and str(event_row["source_tier"]) == tier
+                    and existing_recheck.get("status")
+                    == recheck_status
+                    and existing_recheck.get("checked_by")
+                    == rechecked_by
+                    and replacement_matches
+                )
+                if replacement_decision is not None:
+                    same_request = (
+                        same_request
+                        and existing_owner.get("status")
+                        == _clean(owner_receipt.get("status"), 80).lower()
+                        and existing_owner.get("owner_engine")
+                        == _clean(
+                            owner_receipt.get("owner_engine"),
+                            80,
+                        ).lower()
+                        and existing_owner.get("validation_id")
+                        == _clean(
+                            owner_receipt.get("validation_id"),
+                            300,
+                        )
+                        and existing_owner.get("validated_by")
+                        == _clean(
+                            owner_receipt.get("validated_by"),
+                            300,
+                        )
+                    )
+                if not same_request:
+                    raise ValueError(
+                        "idempotency_key is already bound to a different "
+                        "user correction"
+                    )
+                return {
+                    "ok": True,
+                    "schema": USER_CORRECTION_SCHEMA,
+                    "deduplicated": True,
+                    "correction": correction,
+                    "correction_event": self._event(event_row),
+                    "new_decision": (
+                        self._decision(decision_row)
+                        if decision_row is not None
+                        else None
+                    ),
+                }
 
         wants_replacement = replacement_decision is not None
         validation_receipt: dict[str, Any] = {}

@@ -792,6 +792,38 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             original["decision_id"],
         )
 
+        duplicate = self.store.ingest_user_correction(
+            relation_id=self.relation_id,
+            claim={
+                "summary": "User corrected the speaker attribution.",
+                "field": "speaker",
+                "corrected_value": "Els",
+            },
+            source_ref="user-correction:lt-speaker-1",
+            source_revision_id="correction-v1",
+            correction_time="2026-09-28T10:00:00-05:00",
+            source_recheck={
+                "status": "verified",
+                "checked_by": "owner-admin",
+                "basis": "source screenshot rechecked",
+            },
+            idempotency_key="lt-correction-speaker-1",
+            target_decision_id=original["decision_id"],
+            replacement_decision={"speaker": "Els"},
+            replacement_confidence=1.0,
+            owner_validation={
+                "status": "approved",
+                "owner_engine": "evidence",
+                "validation_id": "lt-correction-validation-1",
+                "validated_by": "owner-admin",
+            },
+        )
+        self.assertTrue(duplicate["deduplicated"])
+        self.assertEqual(
+            duplicate["correction"]["correction_id"],
+            correction["correction"]["correction_id"],
+        )
+
     def test_reanalysis_requires_changed_version_descriptor(self):
         event = self.event("reanalysis-same-version")
         original = self.store.record_decision(

@@ -89,6 +89,16 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_relational_calibration_store.py`, `tests/test_learning_thor_interaction.py`, `tests/test_relational_runtime.py`.
   - execution validation: exact seven-file transaction diff; PR mergeable; zero Actions runs across the implementation chain. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 22 / LT-AUDIT-MIG-055 / CAP-055 — Derived decision record**
+  - disposition: `MIGRATE` by hardening the existing relational `derived_decisions` foundation into the RC7 source + prestate + schema/model-version record contract
+  - implementation: `292c46d`
+  - native owner: MSC Evidence / Decision Store; the named engine remains the interpretation owner but presentation/downstream consumers cannot redefine the frozen decision record
+  - parity disposition: `MSC-DERIVED-DECISION-RECORD-1.0` freezes the decision payload together with authoritative source provenance, explicit prestate, decision schema, model epoch, architecture version, confidence/source tier, version, and a SHA-256 record fingerprint. Event-backed records capture immutable source identity plus bitemporal clock context; snapshot prestates freeze the referenced coordinates and hash, while explicit prestates receive their own hash. Missing source/prestate/schema is rejected for new records rather than silently inferred.
+  - version-lineage disposition: a second accepted interpretation must explicitly supersede the current accepted record in the same event/engine/decision-kind lineage. Superseded records remain historically accepted but become inactive and link to their replacement; rejected candidates cannot rewrite accepted history and cross-lineage supersession is forbidden. Legacy database rows remain labeled legacy/unversioned. Existing replay now consumes only accepted active records.
+  - inspection/API: `decision_records()` plus `GET /api/relational/decisions` expose current/history records without mutating them; POST creation requires the new provenance/prestate/schema contract.
+  - regression fixtures: `tests/test_relational_calibration_store.py`, including a representative Learning Thor source fixture, and `tests/test_relational_runtime.py`.
+  - execution validation: exact five-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

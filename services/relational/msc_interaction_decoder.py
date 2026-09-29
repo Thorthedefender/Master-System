@@ -353,13 +353,16 @@ def decode_delivery_state(
         "sent": count is not None or eventual_seen,
         "seen": eventual_seen,
         "seen_at_capture": seen_at_capture,
+        "capture_read_state_known": (
+            seen_at_capture is not None
+        ),
         "seen_at": exact_seen_at,
         "seen_precision": seen_precision,
         "eventual_seen_established": eventual_seen,
         "eventual_seen_basis": eventual_seen_basis,
         "no_response_inference_allowed": not eventual_seen,
         "no_response_inference_allowed_at_capture": (
-            count == 1
+            seen_at_capture is not True
         ),
         "sent_or_delivered_proves_seen": False,
         "seen_proves_replied": False,

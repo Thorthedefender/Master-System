@@ -10298,6 +10298,51 @@ class H(cognitive.H):
                         "error": "text_evidence_not_found",
                     },
                 )
+        if parsed.path == "/api/relational/text-corrections":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            event_id = str(
+                (query.get("event_id") or [""])[0]
+            ).strip() or None
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "text_corrections": (
+                            RELATIONAL_STORE.text_correction_sequences(
+                                relation_id,
+                                event_id=event_id,
+                                limit=limit,
+                            )
+                        ),
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "relational_entity_not_found",
+                    },
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_text_correction_query",
+                        "detail": str(exc),
+                    },
+                )
         if parsed.path == "/api/relational/corrections":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

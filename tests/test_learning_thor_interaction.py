@@ -1,5 +1,6 @@
 import copy
 import hashlib
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -390,12 +391,15 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                 "SELECT metadata_json FROM evidence_events WHERE event_id=?",
                 (event_row["event_id"],),
             ).fetchone()
-        import json
         metadata = json.loads(stored_event["metadata_json"])
         self.assertEqual(metadata["message_text"], exact)
         self.assertEqual(
             metadata["raw_text_payload_authority"],
             "evidence_text_payloads",
+        )
+        self.assertEqual(
+            metadata["raw_text_sha256"],
+            hashlib.sha256(exact.encode("utf-8")).hexdigest(),
         )
         with self.assertRaisesRegex(
             ValueError,
@@ -407,6 +411,41 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                 raw_text=exact.strip(),
                 content_origin="learning_thor_message_source",
             )
+
+    def test_raw_text_hash_mismatch_rejects_before_event_write(self):
+        candidate = self.candidate()
+        source = candidate["payload"]["interaction_candidate"][
+            "observations"
+        ][0]
+        source["raw_text"] = source["text"]
+        source["raw_text_sha256"] = "0" * 64
+        with self.assertRaisesRegex(
+            ValueError,
+            "raw_text SHA-256",
+        ):
+            materialize_learning_thor_interaction_candidate(
+                candidate,
+                migration_store=self.binding(),
+                relational_store=self.store,
+                actor="owner-admin",
+            )
+        with self.store.connect() as c:
+            event_count = c.execute(
+                """
+                SELECT COUNT(*) FROM evidence_events
+                WHERE relation_id=?
+                """,
+                (self.relation["relation_id"],),
+            ).fetchone()[0]
+            text_count = c.execute(
+                """
+                SELECT COUNT(*) FROM evidence_text_payloads
+                WHERE relation_id=?
+                """,
+                (self.relation["relation_id"],),
+            ).fetchone()[0]
+        self.assertEqual(event_count, 0)
+        self.assertEqual(text_count, 0)
 
     def test_screenshot_canonical_decode_builds_raw_tier_candidate(self):
         section = {

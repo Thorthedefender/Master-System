@@ -470,6 +470,33 @@ def materialize_learning_thor_interaction_candidate(
                 counterpart_id=counterpart_id,
             )
 
+        exact_text = (
+            source.get("raw_text")
+            if isinstance(source.get("raw_text"), str)
+            else (
+                source.get("text")
+                if isinstance(source.get("text"), str)
+                else None
+            )
+        )
+        exact_text_sha256 = (
+            hashlib.sha256(
+                exact_text.encode("utf-8")
+            ).hexdigest()
+            if exact_text is not None
+            else None
+        )
+        declared_text_sha256 = str(
+            source.get("raw_text_sha256") or ""
+        ).strip().lower() or None
+        if (
+            declared_text_sha256 is not None
+            and declared_text_sha256 != exact_text_sha256
+        ):
+            raise ValueError(
+                "raw_text SHA-256 does not match exact message text"
+            )
+
         decoder_input = {
             **source,
             "source_tier": source_tier,
@@ -614,8 +641,15 @@ def materialize_learning_thor_interaction_candidate(
                 "sustain_basis": decoded.get("sustain_basis"),
                 "runtime_eligible": runtime_eligible,
                 "raw_source": raw_source,
-                "raw_text_schema": source.get("raw_text_schema"),
-                "raw_text_sha256": source.get("raw_text_sha256"),
+                "raw_text_schema": (
+                    source.get("raw_text_schema")
+                    or (
+                        "MSC-EVIDENCE-RAW-TEXT-1.0"
+                        if exact_text is not None
+                        else None
+                    )
+                ),
+                "raw_text_sha256": exact_text_sha256,
                 "raw_text_normalization_performed": bool(
                     source.get("normalization_performed", False)
                 ),
@@ -659,15 +693,18 @@ def materialize_learning_thor_interaction_candidate(
             },
             metadata={
                 "source_project": "Learning Thor",
-                "message_text": (
-                    source.get("raw_text")
-                    if isinstance(source.get("raw_text"), str)
-                    else source.get("text")
-                ),
+                "message_text": exact_text,
                 "message_text_role": "legacy_compatibility_copy",
                 "raw_text_payload_authority": "evidence_text_payloads",
-                "raw_text_schema": source.get("raw_text_schema"),
-                "raw_text_sha256": source.get("raw_text_sha256"),
+                "raw_text_schema": (
+                    source.get("raw_text_schema")
+                    or (
+                        "MSC-EVIDENCE-RAW-TEXT-1.0"
+                        if exact_text is not None
+                        else None
+                    )
+                ),
+                "raw_text_sha256": exact_text_sha256,
                 "source_status": source.get("status"),
                 "source_time_precision": source.get(
                     "source_time_precision"
@@ -710,15 +747,6 @@ def materialize_learning_thor_interaction_candidate(
         )
         events.append(event)
 
-        exact_text = (
-            source.get("raw_text")
-            if isinstance(source.get("raw_text"), str)
-            else (
-                source.get("text")
-                if isinstance(source.get("text"), str)
-                else None
-            )
-        )
         if exact_text is not None:
             text_record = relational_store.record_text_evidence(
                 relation_id=relation_id,
@@ -729,7 +757,7 @@ def materialize_learning_thor_interaction_candidate(
                     or policy.get("content_origin")
                     or "learning_thor_message_source"
                 ),
-                expected_sha256=source.get("raw_text_sha256"),
+                expected_sha256=exact_text_sha256,
                 actor=str(actor or "owner-admin"),
             )
             text_records.append(text_record)

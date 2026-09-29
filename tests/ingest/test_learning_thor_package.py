@@ -153,6 +153,11 @@ class LearningThorPackageTests(unittest.TestCase):
         )
         decode = screenshot["canonical_interaction_decode"][0]
         self.assertEqual(decode["channel"], "direct_dm")
+        self.assertEqual(decode["channel_type"], "direct_dm")
+        self.assertEqual(
+            decode["channel_source_confidence"],
+            "canonical_reference_heading",
+        )
         self.assertEqual(
             decode["source_timezone"],
             "America/Chicago (CDT)",

@@ -244,6 +244,18 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 36 / LT-AUDIT-MIG-069 / CAP-069 — Source-horizon stamping**
+  - disposition: `MIGRATE` as a structured runtime/EOD source-window contract
+  - implementation chain: `3b57de0`, `e2635aa`, `947fdb8`, `753a129`, `ee81ea0`
+  - native owner: MSC Evidence / Horizon Manager through Relational Runtime + EOD
+  - parity disposition: `MSC-SOURCE-HORIZON-1.0` freezes the runtime-eligible input set by ingest sequence and separately records event-time, AvailableToEngineAt, and ingest-time horizons. The stamp is attached to run metadata, boot/writeback receipts, all feature outputs, and every dashboard section.
+  - bitemporal disposition: late-recovered evidence may carry an earlier EventTime while entering the knowledge horizon later; the stamp preserves both facts and therefore does not backdate engine knowledge.
+  - EOD disposition: formal close requires the verified runtime stamp and carries it through writeback verification, formal-head promotion, and next-day checkpoint lineage. Runtime-ineligible historical migration evidence remains queryable but cannot advance the live runtime/EOD horizon.
+  - authority disposition: horizon stamps describe source inclusion only and cannot themselves move relational, consent, wall, gate, or calibration state.
+  - representative fixture: one current event plus one later-recovered prior-day event produce an ingest horizon at the recovered row, an EventTime horizon at the current event, and an AvailableToEngineAt horizon at the later recovery.
+  - regression fixtures: `tests/test_relational_runtime_controller.py` and `tests/test_relational_eod.py`.
+  - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

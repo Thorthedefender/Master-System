@@ -412,6 +412,120 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                 content_origin="learning_thor_message_source",
             )
 
+    def test_learning_thor_typo_correction_sequence_preserves_both_turns(self):
+        candidate = self.candidate()
+        interaction = candidate["payload"]["interaction_candidate"]
+        interaction["observations"] = [
+            {
+                "observation_key": "els-0813-status",
+                "message_index": 1,
+                "event_time": "2026-09-22T08:13:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "target_label": "Thor",
+                "modality": "text",
+                "text": "Morning not really",
+            },
+            {
+                "observation_key": "els-0813-typo",
+                "message_index": 2,
+                "event_time": "2026-09-22T08:13:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "target_label": "Thor",
+                "modality": "text",
+                "text": "A but",
+            },
+            {
+                "observation_key": "els-0813-correction",
+                "message_index": 3,
+                "event_time": "2026-09-22T08:13:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "target_label": "Thor",
+                "modality": "text",
+                "text": "Bit",
+            },
+        ]
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+        self.assertEqual(result["event_count"], 3)
+        self.assertEqual(result["text_payload_count"], 3)
+        self.assertEqual(result["text_correction_sequence_count"], 1)
+
+        with self.store.connect() as c:
+            events = {
+                row["evidence_unit_id"]: row
+                for row in c.execute(
+                    """
+                    SELECT event_id,evidence_unit_id,supersedes_event_id
+                    FROM evidence_events
+                    WHERE relation_id=?
+                    """,
+                    (self.relation["relation_id"],),
+                ).fetchall()
+            }
+        typo = self.store.text_evidence_for_event(
+            events["els-0813-typo"]["event_id"]
+        )
+        correction = self.store.text_evidence_for_event(
+            events["els-0813-correction"]["event_id"]
+        )
+        self.assertEqual(typo["raw_text"], "A but")
+        self.assertEqual(correction["raw_text"], "Bit")
+        self.assertIsNone(events["els-0813-typo"]["supersedes_event_id"])
+        self.assertIsNone(
+            events["els-0813-correction"]["supersedes_event_id"]
+        )
+
+        sequences = self.store.text_correction_sequences(
+            self.relation["relation_id"]
+        )
+        self.assertEqual(len(sequences), 1)
+        sequence = sequences[0]
+        self.assertEqual(
+            sequence["classification"],
+            "likely_token_correction",
+        )
+        self.assertEqual(
+            sequence["interpretation_status"],
+            "likely_unconfirmed",
+        )
+        self.assertEqual(
+            sequence["normalized_interpretation"],
+            "A bit",
+        )
+        self.assertEqual(
+            sequence["original_event_id"],
+            events["els-0813-typo"]["event_id"],
+        )
+        self.assertEqual(
+            sequence["correction_event_id"],
+            events["els-0813-correction"]["event_id"],
+        )
+        self.assertTrue(
+            sequence["authority"]["raw_messages_preserved"]
+        )
+        self.assertFalse(
+            sequence["authority"]["raw_messages_superseded"]
+        )
+
+        second = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertEqual(
+            second["deduplicated_text_correction_sequences"],
+            1,
+        )
+
     def test_raw_text_hash_mismatch_rejects_before_event_write(self):
         candidate = self.candidate()
         source = candidate["payload"]["interaction_candidate"][

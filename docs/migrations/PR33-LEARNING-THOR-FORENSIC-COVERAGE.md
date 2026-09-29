@@ -156,6 +156,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py`, `tests/test_learning_thor_interaction.py`, and `tests/test_relational_runtime.py`.
   - execution validation: exact eight-file transaction diff; PR mergeable; zero Actions runs across all eleven commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 28 / LT-AUDIT-MIG-061 / CAP-061 — Telegram sent/delivered decode**
+  - disposition: `MIGRATE` by hardening the existing interaction delivery decoder into a capture-preserving Telegram UI state model
+  - implementation chain: `7be9adf`, `29aa6f6`, `391b3e3`, `f7ebea7`, `e40c734`, `ed9e716`, `e13af80`, `1d1c43a`, `355a79b`, `479153d`, `ee7713f`, `f2b6c2d`, `477aeeb`
+  - native owner: MSC Evidence / Telegram Decoder
+  - parity disposition: `MSC-TELEGRAM-DELIVERY-1.0` maps literal/numeric one-check to `sent_unseen_at_capture` and two-check to `seen_at_or_before_capture`. It preserves the visible screenshot state independently from later read/reply evidence and never invents exact read time from two checks.
+  - temporal disposition: later exact read or reply evidence may establish `eventual_seen_established` with its own basis while the original capture state remains frozen. This specifically prevents a later reply from retroactively converting an earlier one-check screenshot into a two-check capture.
+  - uncertainty/authority disposition: one-check and unresolved checkmark state both forbid nonresponse inference at capture. Sent/delivered does not prove seen; seen does not prove replied; delivery UI does not automatically alter relational, consent, selection, enactment, wall, gate, or calibration state.
+  - source validation/persistence: literal `✓` / `✓✓` and numeric counts are cross-validated; contradictory or unsupported descriptors are rejected. Canonical Learning Thor candidates carry delivery UI and source confidence, while materialized event coverage and Action Sensor metadata durably preserve the decoded capture/effective state and source-confidence lineage.
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact six-file transaction diff; PR mergeable; zero Actions runs across all thirteen commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

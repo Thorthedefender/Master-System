@@ -765,6 +765,94 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "tier1_screenshot_visible",
         )
 
+    def test_telegram_exact_seen_at_persists_separately_from_send_and_reply(self):
+        candidate = self.candidate()
+        observations = candidate["payload"]["interaction_candidate"][
+            "observations"
+        ]
+        source = observations[0]
+        source["channel"] = "direct_dm"
+        source["event_time"] = "2026-09-13T10:47:00-05:00"
+        source["checkmarks"] = 2
+        source["seen_at"] = "2026-09-13T11:35:00-05:00"
+        source["seen_by"] = "Els"
+        source["seen_timezone"] = "America/Chicago"
+        source["raw_seen_label"] = "read at 11:35"
+        source["seen_source_confidence"] = (
+            "tier1_message_details"
+        )
+        source["reply_at"] = None
+
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+        with self.store.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND evidence_unit_id=?
+                """,
+                (
+                    self.relation["relation_id"],
+                    source["observation_key"],
+                ),
+            ).fetchone()
+            action_row = c.execute(
+                """
+                SELECT metadata_json
+                FROM action_observations
+                WHERE event_id=?
+                """,
+                (event_row["event_id"],),
+            ).fetchone()
+
+        event = self.store._event(event_row)
+        receipts = event["coverage"]["telegram_read_receipts"]
+        self.assertEqual(receipts["receipt_count"], 1)
+        self.assertEqual(
+            receipts["earliest_seen_at"],
+            "2026-09-13T11:35:00-05:00",
+        )
+        receipt = receipts["receipts"][0]
+        self.assertEqual(receipt["seen_by"], "Els")
+        self.assertEqual(receipt["seen_precision"], "exact")
+        self.assertEqual(
+            receipt["source_confidence"],
+            "tier1_message_details",
+        )
+        self.assertEqual(
+            receipt["raw_seen_label"],
+            "read at 11:35",
+        )
+        self.assertFalse(receipt["presence_derived"])
+        self.assertFalse(receipt["checkmark_derived"])
+        self.assertEqual(
+            event["event_time"],
+            "2026-09-13T10:47:00-05:00",
+        )
+        self.assertIsNone(
+            event["metadata"]["decoder"]["timing"]["reply_at"]
+        )
+        self.assertEqual(
+            event["metadata"]["decoder"]["timing"]["seen_at"],
+            "2026-09-13T11:35:00-05:00",
+        )
+        self.assertFalse(
+            receipts["read_receipt_moves_relational_state"]
+        )
+
+        action_metadata = json.loads(action_row["metadata_json"])
+        self.assertEqual(
+            action_metadata["telegram_read_receipts"][
+                "earliest_seen_at"
+            ],
+            "2026-09-13T11:35:00-05:00",
+        )
+
     def test_overlapping_screenshots_dedupe_canonical_group_actions(self):
         first = self.candidate()
         first["artifact_id"] = "raw-screenshot-a"

@@ -349,6 +349,32 @@ class InteractionDecoderTests(unittest.TestCase):
             )
 
 
+    def test_direct_dm_is_recipient_specific_without_seen_credit(self):
+        channel = decode_channel_classification(
+            "direct_dm",
+            source_confidence="canonical_reference_heading",
+        )
+        exposure = decode_exposure_context(
+            channel,
+            target_label="Els",
+            seen_by=[],
+            source_confidence="canonical_reference_heading",
+        )
+        self.assertEqual(
+            exposure["state"],
+            "direct_channel_exposure_unresolved",
+        )
+        self.assertEqual(exposure["recipient_scope"], "single_counterpart")
+        self.assertTrue(
+            exposure["specific_recipient_channel_established"]
+        )
+        self.assertFalse(
+            exposure["target_specific_exposure_established"]
+        )
+        self.assertFalse(exposure["direct_dm_specificity_proves_seen"])
+        self.assertFalse(exposure["direct_dm_specificity_proves_reply"])
+        self.assertFalse(exposure["exposure_moves_relational_state"])
+
     def test_big_group_activity_does_not_prove_specific_viewer_exposure(self):
         channel = decode_channel_classification(
             "Telegram group",

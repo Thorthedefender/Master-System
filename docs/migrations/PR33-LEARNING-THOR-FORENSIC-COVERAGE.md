@@ -200,6 +200,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact six-file transaction diff; PR mergeable/clean; zero Actions runs across all six commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 32 / LT-AUDIT-MIG-065 / CAP-065 — Channel classification**
+  - disposition: `MIGRATE` as first-class source-topology state owned by the Evidence Channel Decoder
+  - implementation chain: `b5ed9e4`, `15d4008`, `c722d8c`, `5e7ab1f`, `3c2d668`, `643e999`, `5a8ce19`
+  - native owner: MSC Evidence / Channel Decoder
+  - parity disposition: `MSC-CHANNEL-CLASSIFICATION-1.0` distinguishes `direct_dm`, `private_group`, `big_group`, and `presence` only when supported by explicit/canonical source metadata. Generic group labels remain `group_unspecified`; unknown labels remain `unknown`. Participant counts are preserved but never converted into a guessed group class.
+  - source-bridge disposition: canonical Learning Thor screenshot/reference headings now carry `channel_type` and `channel_source_confidence` while retaining the raw channel label. Reviewed materialization stores the decoder result in Evidence coverage and Action Sensor metadata; direct-DM counterpart binding keys off the explicit channel class.
+  - representative fixtures: canonical direct-DM source metadata persists end to end; dedicated decoder fixtures distinguish private-group, big-group, presence, unresolved generic group, and unknown topology without upgrading weak metadata.
+  - authority disposition: channel type is context, not behavioral proof. It cannot by itself establish specific exposure, SeenAt, reply, intent, consent, selection, enactment, or relational/wall/gate/calibration movement.
+  - regression fixtures: `tests/test_interaction_decoder.py`, `tests/ingest/test_learning_thor_package.py`, and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact seven implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all seven implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

@@ -151,7 +151,9 @@
     "generic group labels remain unresolved rather than being guessed as private-group or big-group topology",
     "channel classification alone never proves specific exposure, SeenAt, reply, intent, consent, selection, enactment, or relational, wall, gate, or calibration movement",
     "big-group message activity, membership, co-presence, or channel participation does not prove that a specific person viewed a specific message",
-    "specific big-group exposure requires viewer-specific source evidence; exact viewer receipts may establish exposure timing but still do not prove reply, intent, consent, selection, or enactment"
+    "specific big-group exposure requires viewer-specific source evidence; exact viewer receipts may establish exposure timing but still do not prove reply, intent, consent, selection, or enactment",
+    "a direct-DM source establishes a single-counterpart channel scope, not a SeenAt or reply claim",
+    "Learning Thor direct-DM counterpart identity may resolve only through the explicit project relation binding and never through a new global alias"
   ],
   "public_facing": false,
   "learning_thor_migration": {

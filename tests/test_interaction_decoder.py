@@ -80,6 +80,22 @@ class InteractionDecoderTests(unittest.TestCase):
         ):
             decode_delivery_state(checkmarks=3)
 
+        signal_only = decode_delivery_state(ui_signal="✓")
+        self.assertEqual(signal_only["checkmark_count"], 1)
+        self.assertEqual(
+            signal_only["capture_state"],
+            "sent_unseen_at_capture",
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "conflicts with delivery_ui_signal",
+        ):
+            decode_delivery_state(
+                checkmarks=1,
+                ui_signal="✓✓",
+            )
+
     def test_presence_does_not_prove_message_view(self):
         presence = decode_presence(
             online=True,

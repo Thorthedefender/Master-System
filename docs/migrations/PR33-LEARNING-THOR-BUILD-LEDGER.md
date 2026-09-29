@@ -338,8 +338,14 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `abee118`, `8733606`, `24b79f8`, `b285356`, `ae5e64c` (all `[skip ci]`).
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **34 — LT-AUDIT-MIG-067 — Direct-DM specificity**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **34 — LT-AUDIT-MIG-067 — Direct-DM specificity**
+  - foundation reconciled: transaction 08 already used direct-DM source context and transaction 32 classified it, but recipient specificity and exposure authority were not represented as separate facts.
+  - **2026-09-29 result:** `MSC-TELEGRAM-EXPOSURE-1.0` now marks direct-DM sources as `recipient_scope=single_counterpart` with `specific_recipient_channel_established=true` while leaving message exposure unresolved until viewer/read evidence exists. Direct-DM specificity therefore identifies channel scope without manufacturing SeenAt or reply.
+  - Learning Thor materialization resolves a missing DM target only through the explicit project relation binding, persists the bound recipient person id and binding basis into the exposure record, labels the identity scope `project_relation_only`, and records that no global identity alias was created.
+  - authority boundary: direct-DM specificity cannot prove viewing, reply, intent, consent, selection, enactment, or relational/wall/gate/calibration movement.
+  - implementation chain: `c1deefd`, `dcf0d8e`, `217110c`, `fc928f8`, `f7ee34e` (all `[skip ci]`).
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **35 — LT-AUDIT-MIG-068 — Presence/online telemetry separation**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **36 — LT-AUDIT-MIG-069 — Source-horizon stamping**

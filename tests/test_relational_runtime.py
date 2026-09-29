@@ -123,6 +123,63 @@ class RelationalRuntimeTests(unittest.TestCase):
         self.assertEqual(len(replay["events"]), 1)
         self.assertEqual(len(replay["decisions"]), 1)
 
+    def test_bitemporal_knowledge_view_endpoint_respects_availability(self):
+        relation = self.create_relation()
+        for payload in (
+            {
+                "source_ref": "known-source",
+                "source_revision_id": "known-v1",
+                "evidence_unit_id": "known-event",
+                "event_time": "2026-09-27T08:00:00-05:00",
+                "available_to_engine_at": "2026-09-27T08:05:00-05:00",
+            },
+            {
+                "source_ref": "late-source",
+                "source_revision_id": "late-v1",
+                "evidence_unit_id": "late-event",
+                "event_time": "2026-09-26T07:00:00-05:00",
+                "available_to_engine_at": "2026-09-28T09:00:00-05:00",
+            },
+        ):
+            status, body = self.request(
+                "POST",
+                "/api/relational/events",
+                {
+                    "relation_id": relation["relation_id"],
+                    "source_kind": "ingest_artifact",
+                    "source_tier": "tier1",
+                    "modality": "message",
+                    "summary": "Bitemporal endpoint fixture.",
+                    **payload,
+                },
+            )
+            self.assertEqual(status, 201, body)
+            self.assertEqual(
+                body["event"]["bitemporal_clock"]["status"],
+                "valid",
+            )
+
+        status, view = self.request(
+            "GET",
+            "/api/relational/evidence-known-at?relation_id="
+            + relation["relation_id"]
+            + "&cutoff=2026-09-27T23:59:59Z",
+        )
+        self.assertEqual(status, 200, view)
+        self.assertEqual(
+            [item["evidence_unit_id"] for item in view["events"]],
+            ["known-event"],
+        )
+        self.assertEqual(
+            view["summary"]["excluded_available_after_cutoff"],
+            1,
+        )
+        self.assertFalse(
+            view["policy"][
+                "late_recovered_evidence_rewrites_prior_knowledge"
+            ]
+        )
+
     def test_runtime_requires_canonical_people_for_relation(self):
         status, payload = self.request(
             "POST",

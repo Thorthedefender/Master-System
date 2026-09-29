@@ -616,10 +616,20 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                     "reply_descriptor": "formal reply to Thor",
                     "formal_reply": True,
                     "modality": "text",
-                    "checkmarks": 1,
+                    "text": "Meeting with friends and family",
+                },
+                {
+                    "message_key": "group-raw-1-message-2",
+                    "event_time": "2026-09-15T07:41:00",
+                    "source_time_precision": "minute_local",
+                    "source_timezone": "America/Chicago (CDT)",
+                    "speaker_label": "Thor",
+                    "target_label": "Els",
+                    "formal_reply": False,
+                    "modality": "text",
                     "delivery_ui_signal": "✓",
                     "source_confidence": "tier1_screenshot_visible",
-                    "text": "Meeting with friends and family",
+                    "text": "Hows your day today?",
                 }
             ],
         }
@@ -651,10 +661,13 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             ).hexdigest(),
         )
         self.assertFalse(obs["normalization_performed"])
-        self.assertEqual(obs["checkmarks"], 1)
-        self.assertEqual(obs["delivery_ui_signal"], "✓")
+
+        delivery_obs = current["observations"][1]
+        self.assertEqual(delivery_obs["speaker_label"], "Thor")
+        self.assertIsNone(delivery_obs["checkmarks"])
+        self.assertEqual(delivery_obs["delivery_ui_signal"], "✓")
         self.assertEqual(
-            obs["delivery_source_confidence"],
+            delivery_obs["delivery_source_confidence"],
             "tier1_screenshot_visible",
         )
 

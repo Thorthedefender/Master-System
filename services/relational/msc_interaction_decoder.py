@@ -632,6 +632,22 @@ def decode_exposure_context(
         "basis": basis,
         "channel_classification": classification,
         "target_label": target,
+        "recipient_scope": (
+            "single_counterpart"
+            if classification == "direct_dm"
+            else "multi_party"
+            if classification in {
+                "private_group",
+                "big_group",
+                "group_unspecified",
+            }
+            else "presence_context"
+            if classification == "presence"
+            else "unknown"
+        ),
+        "specific_recipient_channel_established": (
+            classification == "direct_dm"
+        ),
         "viewer_specific_exposure_labels": viewers,
         "viewer_specific_exposure_established": viewer_specific,
         "target_specific_exposure_established": target_seen,
@@ -640,6 +656,8 @@ def decode_exposure_context(
         "big_group_presence_proves_specific_exposure": False,
         "group_activity_proves_specific_exposure": False,
         "channel_membership_proves_specific_exposure": False,
+        "direct_dm_specificity_proves_seen": False,
+        "direct_dm_specificity_proves_reply": False,
         "presence_proves_specific_message_seen": False,
         "specific_exposure_requires_viewer_evidence": True,
         "exposure_proves_reply": False,

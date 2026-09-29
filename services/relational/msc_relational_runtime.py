@@ -19,6 +19,7 @@ from services.relational.msc_relational_calibration_store import RelationalCalib
 SCHEMA = "MSC-RELATIONAL-RUNTIME-1.0"
 BOOT_SCHEMA = "MSC-RELATIONAL-BOOT-RECEIPT-1.0"
 WRITEBACK_SCHEMA = "MSC-RELATIONAL-WRITEBACK-RECEIPT-1.0"
+SOURCE_HORIZON_SCHEMA = "MSC-SOURCE-HORIZON-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -548,6 +549,122 @@ class RelationalRuntimeController:
                 (run_id, phase, ordinal, stage, status, _json(detail), utcnow()),
             )
         return StageResult(stage, status, detail)
+
+
+    def _source_horizon_stamp(
+        self,
+        relation_id: str,
+        through_sequence: int,
+    ) -> dict[str, Any]:
+        """Freeze the runtime-visible evidence horizon for one run."""
+        sequence = max(0, int(through_sequence or 0))
+        args = (relation_id, sequence)
+        with self.store.connect() as c:
+            count = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM evidence_events
+                    WHERE relation_id=? AND runtime_eligible=1
+                      AND ingest_sequence<=?
+                    """,
+                    args,
+                ).fetchone()[0]
+            )
+            latest = c.execute(
+                """
+                SELECT event_id,ingest_sequence,event_time,
+                       available_to_engine_at,ingested_at
+                FROM evidence_events
+                WHERE relation_id=? AND runtime_eligible=1
+                  AND ingest_sequence<=?
+                ORDER BY ingest_sequence DESC
+                LIMIT 1
+                """,
+                args,
+            ).fetchone()
+            event_horizon = c.execute(
+                """
+                SELECT event_id,event_time
+                FROM evidence_events
+                WHERE relation_id=? AND runtime_eligible=1
+                  AND ingest_sequence<=?
+                ORDER BY julianday(event_time) DESC,ingest_sequence DESC
+                LIMIT 1
+                """,
+                args,
+            ).fetchone()
+            knowledge_horizon = c.execute(
+                """
+                SELECT event_id,available_to_engine_at
+                FROM evidence_events
+                WHERE relation_id=? AND runtime_eligible=1
+                  AND ingest_sequence<=?
+                ORDER BY julianday(available_to_engine_at) DESC,
+                         ingest_sequence DESC
+                LIMIT 1
+                """,
+                args,
+            ).fetchone()
+            ingest_horizon = c.execute(
+                """
+                SELECT event_id,ingested_at
+                FROM evidence_events
+                WHERE relation_id=? AND runtime_eligible=1
+                  AND ingest_sequence<=?
+                ORDER BY julianday(ingested_at) DESC,ingest_sequence DESC
+                LIMIT 1
+                """,
+                args,
+            ).fetchone()
+
+        return {
+            "schema": SOURCE_HORIZON_SCHEMA,
+            "relation_id": relation_id,
+            "runtime_eligible_only": True,
+            "through_ingest_sequence": sequence,
+            "included_event_count": count,
+            "latest_ingested_event_id": (
+                str(latest["event_id"]) if latest is not None else None
+            ),
+            "event_time_horizon": (
+                str(event_horizon["event_time"])
+                if event_horizon is not None
+                else None
+            ),
+            "event_time_horizon_event_id": (
+                str(event_horizon["event_id"])
+                if event_horizon is not None
+                else None
+            ),
+            "available_to_engine_horizon": (
+                str(knowledge_horizon["available_to_engine_at"])
+                if knowledge_horizon is not None
+                else None
+            ),
+            "available_to_engine_horizon_event_id": (
+                str(knowledge_horizon["event_id"])
+                if knowledge_horizon is not None
+                else None
+            ),
+            "ingested_at_horizon": (
+                str(ingest_horizon["ingested_at"])
+                if ingest_horizon is not None
+                else None
+            ),
+            "ingested_at_horizon_event_id": (
+                str(ingest_horizon["event_id"])
+                if ingest_horizon is not None
+                else None
+            ),
+            "inclusion_rule": (
+                "runtime_eligible=1 and "
+                "ingest_sequence<=through_ingest_sequence"
+            ),
+            "late_recovered_event_safe": True,
+            "event_time_is_not_knowledge_time": True,
+            "horizon_stamp_moves_relational_state": False,
+        }
 
     def _latest_heads(self, relation_id: str, local_date: str) -> dict[str, Any]:
         with self.store.connect() as c:
@@ -1082,6 +1199,12 @@ class RelationalRuntimeController:
         source_horizon = int(
             ((heads.get("latest_event") or {}).get("ingest_sequence") or 0)
         )
+        source_horizon_stamp = self._source_horizon_stamp(
+            relation_id,
+            source_horizon,
+        )
+        run_metadata = dict(metadata or {})
+        run_metadata["source_horizon"] = source_horizon_stamp
         with self.store.connect() as c:
             c.execute(
                 """
@@ -1104,7 +1227,7 @@ class RelationalRuntimeController:
                     None,
                     started,
                     None,
-                    _json(metadata or {}),
+                    _json(run_metadata),
                 ),
             )
 
@@ -1184,6 +1307,7 @@ class RelationalRuntimeController:
             "local_date": local_date,
             "relation_id": relation_id,
             "source_horizon_sequence": source_horizon,
+            "source_horizon": source_horizon_stamp,
             "heads": heads,
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
@@ -1233,6 +1357,7 @@ class RelationalRuntimeController:
                 detail = {
                     "reason": "source ingestion is owned by MSC Ingest; runtime consumes committed events",
                     "source_horizon_sequence": source_horizon,
+                    "source_horizon": source_horizon_stamp,
                 }
             elif stage == "BUILD_ACTOR_RUNTIME":
                 status = "PARTIAL"
@@ -1358,6 +1483,12 @@ class RelationalRuntimeController:
         with self.store.connect() as c:
             for key, spec in FEATURE_REGISTRY.items():
                 status, output = self._feature_status(key, relation_state, heads)
+                output = (
+                    dict(output)
+                    if isinstance(output, dict)
+                    else {"value": output}
+                )
+                output["source_horizon"] = source_horizon_stamp
                 c.execute(
                     """
                     INSERT OR REPLACE INTO relational_feature_results(
@@ -1409,6 +1540,12 @@ class RelationalRuntimeController:
                     status, payload = "UNKNOWN", {"reason": "written after post-commit verification"}
                 else:
                     status, payload = "PARTIAL", {"explicit": True}
+                payload = (
+                    dict(payload)
+                    if isinstance(payload, dict)
+                    else {"value": payload}
+                )
+                payload["source_horizon"] = source_horizon_stamp
                 c.execute(
                     """
                     INSERT OR REPLACE INTO relational_dashboard_audit(
@@ -1453,6 +1590,7 @@ class RelationalRuntimeController:
             "local_date": local_date,
             "boot_receipt_id": boot_receipt,
             "source_horizon_sequence": source_horizon,
+            "source_horizon": source_horizon_stamp,
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
             "all_features_emitted": set(feature_results) == set(FEATURE_REGISTRY),
@@ -1463,7 +1601,10 @@ class RelationalRuntimeController:
         )
         dashboard["FINAL_RUN_RECEIPT"] = {
             "status": "PASS",
-            "payload": {"receipt_id": final_receipt},
+            "payload": {
+                "receipt_id": final_receipt,
+                "source_horizon": source_horizon_stamp,
+            },
         }
         with self.store.connect() as c:
             c.execute(
@@ -1472,7 +1613,14 @@ class RelationalRuntimeController:
                 SET status='PASS',payload_json=?,created_at=?
                 WHERE run_id=? AND section_key='FINAL_RUN_RECEIPT'
                 """,
-                (_json({"receipt_id": final_receipt}), utcnow(), run_id),
+                (
+                    _json({
+                        "receipt_id": final_receipt,
+                        "source_horizon": source_horizon_stamp,
+                    }),
+                    utcnow(),
+                    run_id,
+                ),
             )
             c.execute(
                 """
@@ -1574,6 +1722,9 @@ class RelationalRuntimeController:
             "ok": run_item["status"] == "PASS",
             "schema": SCHEMA,
             "run": run_item,
+            "source_horizon": (
+                run_item.get("metadata", {}).get("source_horizon")
+            ),
             "stages": [
                 {**dict(row), "detail": _decode(row["detail_json"], {})}
                 for row in stages
@@ -1596,5 +1747,6 @@ class RelationalRuntimeController:
                 "silent_dashboard_omission_forbidden": True,
                 "writeback_readback_required": True,
                 "receipt_coherence_required": True,
+                "analysis_outputs_source_horizon_stamped": True,
             },
         }

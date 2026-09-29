@@ -53,15 +53,23 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
     NativeAdapterSpec(
         adapter_id="lt-growth-telemetry",
         title="Learning Thor Thor-Side Growth Telemetry Adapter",
-        owner="learning+project_registry",
-        implementation="server_runtime.py",
+        owner="learning+relational_growth+homeostasis+skills+project_registry",
+        implementation="services/migrations/msc_learning_thor_growth.py",
         purpose=(
             "Project trusted Growth Engine and personal-growth runtime artifacts "
-            "into an owner-reviewed Thor-side telemetry learning lane. These "
-            "artifacts never move counterpart relational state."
+            "into an owner-reviewed Thor-side telemetry lane and translate exact "
+            "reviewed regulation state into native historical Growth, Homeostasis, "
+            "and Skill provenance without promoting historical telemetry to live "
+            "state or moving counterpart relational state."
         ),
         owner_review_required=True,
-        authoritative_write_scope=("learning_observation_candidate", "project_artifact_link"),
+        authoritative_write_scope=(
+            "learning_observation_candidate",
+            "project_artifact_link",
+            "relational_growth_opportunity",
+            "homeostasis_historical",
+            "skill_historical",
+        ),
         artifact_classes=(
             "GROWTH_ENGINE_RUNTIME_OR_CONFIG",
             "PERSONAL_GROWTH_RUNTIME",

@@ -79,6 +79,9 @@ from services.migrations.msc_learning_thor_calibration import (
 from services.migrations.msc_learning_thor_boundary import (
     materialize_learning_thor_boundary_candidate,
 )
+from services.migrations.msc_learning_thor_growth import (
+    materialize_learning_thor_growth_observation,
+)
 from services.migrations.msc_learning_thor_adapters import (
     adapter_state as learning_thor_adapter_state,
     learning_thor_system_profile,
@@ -5854,6 +5857,13 @@ def _learning_register_job(job: dict) -> int:
                             == "lt-current-day-action-register"
                             else None
                         ),
+                        "growth_telemetry_candidate": (
+                            content_analysis.get(
+                                "learning_thor_growth_telemetry_candidate"
+                            )
+                            if adapter_id == "lt-growth-telemetry"
+                            else None
+                        ),
                         "owner_review_required": True,
                         "training_candidate_eligible": False,
                         "raw_source_embedded": False,
@@ -7228,6 +7238,15 @@ def materialize_approved_learning_observation(
         raise ValueError("approved observation is missing provenance identity")
     source = LEARNING_STORE.get_source(source_id)
     feature_type = str(observation.get("feature_type") or "learning.observation")
+    growth_migration = None
+    if feature_type == "learning_thor.growth_telemetry_artifact":
+        growth_migration = materialize_learning_thor_growth_observation(
+            observation,
+            source=source,
+            migration_store=MIGRATION_STORE,
+            growth_engine=RELATIONAL_GROWTH,
+            actor="owner-admin",
+        )
     if feature_type in NON_MEMORY_LEARNING_FEATURES:
         return {
             "ok": True,
@@ -7326,6 +7345,7 @@ def materialize_approved_learning_observation(
         "observation_id": observation_id,
         "memory": memory,
         "world": world,
+        "growth_migration": growth_migration,
     }
 
 

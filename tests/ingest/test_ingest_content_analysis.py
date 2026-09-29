@@ -338,6 +338,85 @@ Sole authority for hard boundaries, consent requirements, reopening/closure, and
                 "0",
             )
 
+    def test_daily_growth_tracker_extracts_historical_thor_regulation(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Daily Growth Tracker 2026-09-12.md"
+            path.write_text(
+                """# Learning Thor — Daily Growth Tracker — 2026-09-12
+
+**Day classification:** Major Systems-Decompression Day
+**Scope:** Thor growth + relational-model integration through ~21:35 CDT
+**Source rule:** Thor first-person internal telemetry may be modeled directly where reported. Ellie hidden private state remains unknown unless explicitly disclosed.
+
+## 3. Growth through decontamination of “romance”
+
+The emerging rule is:
+
+`signal -> correct router -> correct layer -> local update -> observe next return`
+
+---
+
+## 5. Sept. 12 live relational cue as a regulation test
+
+Growth classification:
+
+- **Activation magnitude:** low-to-moderate compared with historical episodes
+- **Propagation breadth of anxiety:** much narrower
+- **Recovery latency:** short / largely self-contained
+- **Connection-security availability:** remained online
+- **Self-worth insulation:** substantially improved
+
+---
+
+## 6. Science
+
+Placeholder.
+
+---
+
+## 12. Current growth classification
+
+**Overall:** MAJOR INTEGRATION / ARCHITECTURE-VALIDATION / FAULT-CONTAINMENT DAY
+
+- Self-observation: HIGH
+- Correct-attribution skill: HIGH and accelerating
+- Branch-specific containment: STRONG
+- Outcome fixation: materially reduced
+- Pressure-control awareness: STRONG
+- Autonomy framing: strengthening
+- Automaticity: emerging, not complete
+- Anxiety generalization: greatly reduced relative to breakup baseline
+- Hope: high, increasingly compatible with uncertainty
+
+---
+
+## 13. Next observations
+
+Do not convert improved Thor regulation into inferred Ellie-state movement.
+""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=path.name,
+                media_type="text/markdown",
+            )
+            candidate = result["learning_thor_growth_telemetry_candidate"]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertTrue(candidate["historical_at_import"])
+            self.assertFalse(candidate["current_telemetry_observed"])
+            self.assertFalse(candidate["counterpart_state_mutation"])
+            self.assertEqual(candidate["growth_status"], "INTEGRATION")
+            self.assertEqual(len(candidate["regulation_telemetry"]), 5)
+            self.assertEqual(
+                candidate["growth_classifications"]["Correct-attribution skill"],
+                "HIGH and accelerating",
+            )
+            self.assertEqual(
+                len(candidate["historical_skill"]["procedure"]),
+                5,
+            )
+
     def test_learning_thor_current_day_register_extracts_review_candidate(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "GE_Current_Day_Event_Register_2026-09-14.jsonl"

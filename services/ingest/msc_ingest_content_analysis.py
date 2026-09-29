@@ -502,6 +502,139 @@ def _learning_thor_calibration_state_candidate(
     }
 
 
+def _learning_thor_growth_telemetry_candidate(
+    text: str,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Extract explicit Thor-side regulation state from the Sept. 12 tracker."""
+    normalized_path = str(relative_path or "").replace("\\", "/").lower()
+    basename = normalized_path.rsplit("/", 1)[-1]
+    if not re.fullmatch(
+        r"daily[ _-]+growth[ _-]+tracker[ _-]+2026-09-12\.md",
+        basename,
+    ):
+        return None
+    if (
+        "# Learning Thor — Daily Growth Tracker — 2026-09-12" not in text
+        or "Thor first-person internal telemetry may be modeled directly where reported."
+        not in text
+    ):
+        return {
+            "schema": "MSC-LT-GROWTH-TELEMETRY-CANDIDATE-1.0",
+            "status": "candidate_incomplete",
+            "relative_path": str(relative_path or ""),
+            "missing_required": ["canonical_growth_tracker_markers"],
+            "owner_review_required": True,
+            "historical_at_import": True,
+            "counterpart_state_mutation": False,
+        }
+
+    regulation_section = re.search(
+        r"(?ms)^## 5\. Sept\. 12 live relational cue as a regulation test\s*$"
+        r"(.*?)(?=^---\s*$\n\n## 6\.)",
+        text,
+    )
+    current_section = re.search(
+        r"(?ms)^## 12\. Current growth classification\s*$"
+        r"(.*?)(?=^---\s*$\n\n## 13\.)",
+        text,
+    )
+    missing = []
+    telemetry = {}
+    if regulation_section is None:
+        missing.append("regulation_test_section")
+    else:
+        for label, key in (
+            ("Activation magnitude", "activation_magnitude"),
+            ("Propagation breadth of anxiety", "propagation_breadth"),
+            ("Recovery latency", "recovery_latency"),
+            ("Connection-security availability", "connection_security_availability"),
+            ("Self-worth insulation", "self_worth_insulation"),
+        ):
+            match = re.search(
+                rf"(?mi)^-\s+\*\*{re.escape(label)}:\*\*\s*(.+?)\s*$",
+                regulation_section.group(1),
+            )
+            if match is None:
+                missing.append("telemetry:" + key)
+            else:
+                telemetry[key] = match.group(1).strip()
+
+    classifications = {}
+    overall = None
+    if current_section is None:
+        missing.append("current_growth_classification_section")
+    else:
+        overall_match = re.search(
+            r"(?mi)^\*\*Overall:\*\*\s*(.+?)\s*$",
+            current_section.group(1),
+        )
+        overall = overall_match.group(1).strip() if overall_match else None
+        if not overall:
+            missing.append("overall_classification")
+        for line in current_section.group(1).splitlines():
+            match = re.match(r"^\s*-\s+([^:\n]+):\s*(.+?)\s*$", line)
+            if match:
+                classifications[match.group(1).strip()] = match.group(2).strip()
+
+    procedure_match = re.search(
+        r"`signal\s*->\s*correct router\s*->\s*correct layer\s*->\s*"
+        r"local update\s*->\s*observe next return`",
+        text,
+        flags=re.I,
+    )
+    if procedure_match is None:
+        missing.append("explicit_routing_procedure")
+        procedure = []
+    else:
+        procedure = [
+            "Inspect the signal.",
+            "Route it to the correct subsystem.",
+            "Resolve the correct layer.",
+            "Apply only the local update.",
+            "Observe the next return.",
+        ]
+
+    skill_level = classifications.get("Correct-attribution skill")
+    if not skill_level:
+        missing.append("correct_attribution_skill")
+    observed_at = "2026-09-12T21:35:00-05:00"
+    return {
+        "schema": "MSC-LT-GROWTH-TELEMETRY-CANDIDATE-1.0",
+        "status": "candidate_ready" if not missing else "candidate_incomplete",
+        "relative_path": str(relative_path or ""),
+        "source_date": "2026-09-12",
+        "observed_at": observed_at,
+        "historical_at_import": True,
+        "source_contract": "LT-DAILY-GROWTH-TRACKER-2026-09-12",
+        "growth_status": "INTEGRATION",
+        "overall_classification": overall,
+        "regulation_telemetry": telemetry,
+        "growth_classifications": classifications,
+        "historical_skill": {
+            "name": "Correct attribution and local diagnostic routing",
+            "source_level": skill_level,
+            "procedure": procedure,
+        },
+        "homeostasis_resource": {
+            "resource_id": "thor-regulation",
+            "resource_kind": "actor_regulation",
+            "state": {
+                **telemetry,
+                "historical": True,
+                "source_date": "2026-09-12",
+            },
+        },
+        "missing_required": missing,
+        "owner_review_required": True,
+        "authoritative": False,
+        "current_telemetry_observed": False,
+        "counterpart_state_mutation": False,
+        "ellie_state_inference_allowed": False,
+    }
+
+
 def _learning_thor_boundary_gate_candidate(
     text: str,
     *,
@@ -2292,6 +2425,7 @@ def analyze_content(
     control_state_candidate = None
     calibration_state_candidate = None
     boundary_gate_candidate = None
+    growth_telemetry_candidate = None
     current_day_action_register_candidate = None
     interaction_candidate = None
     prediction_register_candidate = (
@@ -2310,6 +2444,10 @@ def analyze_content(
         relative_path=relative_path,
     )
     boundary_gate_candidate = _learning_thor_boundary_gate_candidate(
+        text,
+        relative_path=relative_path,
+    )
+    growth_telemetry_candidate = _learning_thor_growth_telemetry_candidate(
         text,
         relative_path=relative_path,
     )
@@ -2371,6 +2509,7 @@ def analyze_content(
         "learning_thor_timeline_candidate": timeline_candidate,
         "learning_thor_wall_candidate": wall_candidate,
         "learning_thor_boundary_gate_candidate": boundary_gate_candidate,
+        "learning_thor_growth_telemetry_candidate": growth_telemetry_candidate,
         "learning_thor_screenshot_decode_groups": (
             screenshot_decode_groups
         ),

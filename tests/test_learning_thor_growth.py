@@ -85,7 +85,9 @@ class LearningThorGrowthAdapterTests(unittest.TestCase):
             "status": "candidate_ready",
             "relative_path": "Daily Growth Tracker 2026-09-12.md",
             "source_date": "2026-09-12",
-            "observed_at": "2026-09-12T21:35:00-05:00",
+            "observed_at": "2026-09-12",
+            "observed_at_precision": "date",
+            "source_scope_end": "~21:35 CDT",
             "historical_at_import": True,
             "source_contract": "LT-DAILY-GROWTH-TRACKER-2026-09-12",
             "growth_status": "INTEGRATION",
@@ -165,6 +167,17 @@ class LearningThorGrowthAdapterTests(unittest.TestCase):
         self.assertFalse(result["current_telemetry_observed"])
         self.assertFalse(result["counterpart_state_mutation"])
         self.assertFalse(result["writes"]["homeostasis_current"])
+        opportunity = self.growth.state(
+            self.relation["relation_id"]
+        )["opportunities"][0]
+        self.assertEqual(
+            opportunity["evidence"]["observed_at_precision"],
+            "date",
+        )
+        self.assertEqual(
+            opportunity["evidence"]["source_scope_end"],
+            "~21:35 CDT",
+        )
         self.assertFalse(result["writes"]["skill_active"])
 
         growth = self.growth.state(self.relation["relation_id"])

@@ -86,8 +86,14 @@ def materialize_learning_thor_growth_observation(
     observation_id = str(observation.get("observation_id") or "").strip()
     artifact_id = str(source.get("source_ref") or "").strip()
     observed_at = str(candidate.get("observed_at") or "").strip()
+    observed_at_precision = str(
+        candidate.get("observed_at_precision") or ""
+    ).strip()
+    source_scope_end = str(candidate.get("source_scope_end") or "").strip()
     if not observation_id or not artifact_id or not observed_at:
         raise ValueError("growth observation lacks provenance identity")
+    if observed_at_precision != "date":
+        raise ValueError("growth observation time precision contract changed")
 
     telemetry = (
         candidate.get("regulation_telemetry")
@@ -106,6 +112,8 @@ def materialize_learning_thor_growth_observation(
         "source_contract": candidate.get("source_contract"),
         "source_date": candidate.get("source_date"),
         "observed_at": observed_at,
+        "observed_at_precision": observed_at_precision,
+        "source_scope_end": source_scope_end or None,
         "historical_at_import": True,
         "overall_classification": candidate.get("overall_classification"),
         "regulation_telemetry": telemetry,

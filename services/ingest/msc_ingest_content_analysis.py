@@ -599,13 +599,15 @@ def _learning_thor_growth_telemetry_candidate(
     skill_level = classifications.get("Correct-attribution skill")
     if not skill_level:
         missing.append("correct_attribution_skill")
-    observed_at = "2026-09-12T21:35:00-05:00"
+    observed_at = "2026-09-12"
     return {
         "schema": "MSC-LT-GROWTH-TELEMETRY-CANDIDATE-1.0",
         "status": "candidate_ready" if not missing else "candidate_incomplete",
         "relative_path": str(relative_path or ""),
         "source_date": "2026-09-12",
         "observed_at": observed_at,
+        "observed_at_precision": "date",
+        "source_scope_end": "~21:35 CDT",
         "historical_at_import": True,
         "source_contract": "LT-DAILY-GROWTH-TRACKER-2026-09-12",
         "growth_status": "INTEGRATION",
@@ -624,6 +626,8 @@ def _learning_thor_growth_telemetry_candidate(
                 **telemetry,
                 "historical": True,
                 "source_date": "2026-09-12",
+                "source_scope_end": "~21:35 CDT",
+                "observed_at_precision": "date",
             },
         },
         "missing_required": missing,

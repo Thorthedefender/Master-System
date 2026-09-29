@@ -404,6 +404,9 @@ Do not convert improved Thor regulation into inferred Ellie-state movement.
             candidate = result["learning_thor_growth_telemetry_candidate"]
             self.assertEqual(candidate["status"], "candidate_ready")
             self.assertTrue(candidate["historical_at_import"])
+            self.assertEqual(candidate["observed_at"], "2026-09-12")
+            self.assertEqual(candidate["observed_at_precision"], "date")
+            self.assertEqual(candidate["source_scope_end"], "~21:35 CDT")
             self.assertFalse(candidate["current_telemetry_observed"])
             self.assertFalse(candidate["counterpart_state_mutation"])
             self.assertEqual(candidate["growth_status"], "INTEGRATION")

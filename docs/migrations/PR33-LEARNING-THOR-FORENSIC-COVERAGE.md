@@ -144,6 +144,18 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_learning_thor_interaction.py` and `tests/test_relational_runtime.py`, including PAT-009-style typo/whitespace/newline/Unicode preservation and bad-hash no-write behavior.
   - execution validation: exact six-file transaction diff; PR mergeable; zero Actions runs across all three implementation/hardening commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 27 / LT-AUDIT-MIG-060 / CAP-060 — Typo/correction-sequence handling**
+  - disposition: `MIGRATE` as separate Text Decoder correction-sequence lineage layered over transaction-26 immutable raw text
+  - implementation chain: `e84eeab`, `8b6cb41`, `393c67d`, `6ef8e19`, `581971d`, `b750f44`, `359b4ff`, `c91b8b8`, `2c71860`, `111afb5`, `810c85c`
+  - native owner: MSC Evidence / Text Decoder
+  - parity disposition: `MSC-TEXT-CORRECTION-SEQUENCE-1.0` conservatively detects explicit corrections and narrowly bounded same-speaker/same-channel adjacent token repairs without treating proximity alone as correction evidence. The source-like `A but` → `Bit` fixture resolves only to `likely_token_correction / likely_unconfirmed`; candidate normalization `A bit` remains a separate derived interpretation.
+  - raw-source disposition: both turns retain independent immutable `MSC-EVIDENCE-RAW-TEXT-1.0` payloads and evidence events. No event is source-superseded or rewritten. Sequence persistence links both event/text IDs, confidence, target span, and basis, enforces source order, and deduplicates deterministic re-materialization.
+  - evidence-unit disposition: sequence members are explicitly marked `independent_relational_evidence=false`; the correction pair is one semantic evidence unit for downstream weighting even though both raw observations remain inspectable. The decoder never automatically changes wall, calibration, gate, consent, or selection state.
+  - false-positive disposition: ordinary same-minute adjacency such as `Probably yes` followed by `I need to finish my car` is not classified as a typo correction; unmarked inferred corrections require a real 0–120 second timing gap plus the narrow token-edit rule.
+  - API/state: `GET /api/relational/text-corrections` plus relational sequence inventory/counts expose the interpretation without granting UI/presentation authority over raw transcript evidence.
+  - regression fixtures: `tests/test_interaction_decoder.py`, `tests/test_learning_thor_interaction.py`, and `tests/test_relational_runtime.py`.
+  - execution validation: exact eight-file transaction diff; PR mergeable; zero Actions runs across all eleven commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

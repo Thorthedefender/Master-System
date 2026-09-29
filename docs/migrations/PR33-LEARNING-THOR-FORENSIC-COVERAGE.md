@@ -110,6 +110,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_relational_calibration_store.py` and `tests/test_relational_runtime.py`.
   - execution validation: exact five-file transaction diff; PR mergeable; zero Actions runs across both commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 24 / LT-AUDIT-MIG-057 / CAP-057 — Reanalysis mode**
+  - disposition: `MIGRATE` using transaction-22 immutable/versioned decision records plus transaction-23 cutoff-exact replay
+  - implementation chain: `f1f8189`, `fb03b39`
+  - native owner: MSC Historian / Reanalysis with the original decision engine as mandatory validation owner
+  - parity disposition: `MSC-HISTORIAN-REANALYSIS-1.0` accepts an explicit reinterpretation only against the active accepted prior decision. The request must name a changed model/schema/architecture descriptor, rationale, and approved validation receipt; the receipt's owning engine must match the prior decision engine. Acceptance creates the next decision version through the Decision Store and explicitly supersedes the prior version without deleting its historical accepted state.
+  - source/prestate disposition: reanalysis freezes the prior decision descriptor and fingerprint, validation receipt, rationale, and source-event clock as prestate and carries forward frozen source provenance, including explicit-source decisions without event ids. Raw source is never rewritten.
+  - history/authority disposition: replay and reanalysis remain separate modes. Earlier knowledge cutoffs continue to reproduce the prior decision version. Reanalysis does not automatically recalibrate, rewrite snapshots, mutate live state, or rewrite prior forecast knowledge; downstream recompute is separately owner-governed.
+  - API: `POST /api/relational/reanalysis` exposes the gated operation and the Relational route contract pins these authority boundaries.
+  - regression fixtures: `tests/test_relational_calibration_store.py` and `tests/test_relational_runtime.py`; production explicit-source preservation received a separate hardening commit after review.
+  - execution validation: exact five-file transaction diff; PR mergeable; zero Actions runs across both implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

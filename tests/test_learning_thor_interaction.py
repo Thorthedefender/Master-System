@@ -902,6 +902,104 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "2026-09-13T11:35:00-05:00",
         )
 
+    def test_multiple_adjacent_turns_preserve_unresolved_reply_target(self):
+        candidate = self.candidate()
+        candidate["payload"]["interaction_candidate"]["observations"] = [
+            {
+                "observation_key": "thor-1105-a",
+                "event_time": "2026-09-12T11:05:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Thor",
+                "target_label": "Els",
+                "modality": "text",
+                "text": "You're going back home to Latvia today...",
+            },
+            {
+                "observation_key": "thor-1105-b",
+                "event_time": "2026-09-12T11:05:20-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Thor",
+                "target_label": "Els",
+                "modality": "text",
+                "text": "I'm sure you're excited to get home hehe",
+            },
+            {
+                "observation_key": "els-1119-y",
+                "event_time": "2026-09-12T11:19:00-05:00",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "target_label": "Thor",
+                "modality": "text",
+                "text": "Yea",
+                "formal_reply": False,
+                "explicit_reply_metadata": False,
+            },
+        ]
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+        with self.store.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND evidence_unit_id=?
+                """,
+                (
+                    self.relation["relation_id"],
+                    "els-1119-y",
+                ),
+            ).fetchone()
+            action_row = c.execute(
+                """
+                SELECT metadata_json
+                FROM action_observations
+                WHERE event_id=?
+                """,
+                (event_row["event_id"],),
+            ).fetchone()
+
+        event = self.store._event(event_row)
+        adjacency = event["coverage"][
+            "telegram_ambiguous_adjacency"
+        ]
+        self.assertTrue(adjacency["ambiguous"])
+        self.assertEqual(
+            adjacency["adjacent_prior_message_keys"],
+            ["thor-1105-a", "thor-1105-b"],
+        )
+        self.assertIsNone(
+            adjacency["selected_target_message_key"]
+        )
+        self.assertFalse(adjacency["target_message_resolved"])
+        self.assertFalse(
+            adjacency["response_linkage_established"]
+        )
+        self.assertFalse(
+            adjacency["adjacency_can_establish_reply_target"]
+        )
+        self.assertFalse(
+            event["coverage"]["telegram_reply_target"][
+                "established"
+            ]
+        )
+
+        action_metadata = json.loads(action_row["metadata_json"])
+        self.assertEqual(
+            action_metadata["telegram_ambiguous_adjacency"][
+                "state"
+            ],
+            "ambiguous_multiple_adjacent_candidates",
+        )
+        self.assertIsNone(
+            action_metadata["telegram_ambiguous_adjacency"][
+                "selected_target_message_key"
+            ]
+        )
+
     def test_overlapping_screenshots_dedupe_canonical_group_actions(self):
         first = self.candidate()
         first["artifact_id"] = "raw-screenshot-a"

@@ -159,198 +159,684 @@ The remaining job is to turn the Learning Thor source architecture into **execut
   - tests + commit
   - **2026-09-28 result:** added exact extraction for the RC7 B0/B1/B2/B3/B4/BLOCKED behavioral-envelope contract and the Sept. 13 cold-start regression Sirius competition. Native Relational Growth now has separate historical envelope-policy and historical competition ledgers. RC7 policy is preserved as source history and never replaces the live envelope algorithm. The Sept. 13 three-candidate competition preserves source statuses, scores (19/17/15), Sirius PASS/no-probing note, legacy selected objective, and selection basis, but creates no live candidate or selection. Because the source competition did not assign per-candidate B-levels, MSC records `behavioral_envelope=null` rather than inventing one; automatic live promotion is forbidden and owner review remains explicit. Added extraction, dispatch, history/idempotency, no-live-reopen, and fail-closed tests. Implementation commit `0d3bf4e`; `[skip ci]` enforced with zero Actions runs. Executable checkout validation remains deferred while Actions are disabled.
 
-## 2026-09-28 source-project migration surface re-audit
+## 2026-09-28 source-project forensic audit reset
 
-The original post-transaction-13 plan was too narrow. A direct audit of the Learning Thor master ingest found **173 named source artifacts**:
+The corpus-only re-audit that produced the provisional 14–31 plan is superseded by the **actual source-project forensic audit** supplied in two volumes on 2026-09-28.
 
-- 70 `GROWTH_REPAIR_RUNTIME`
-- 38 `MANUAL_PROTOCOL_ARCHITECTURE`
-- 26 `CURRENT_WALL`
-- 14 `CURRENT_TIMELINE`
-- 10 `HISTORICAL_RECONSTRUCTION`
-- 9 `CALIBRATION`
-- 2 `PREDICTION_REGISTER_FORECAST`
-- 2 `SIMULATION_SANDBOX_MODEL`
-- 2 `PROJECT_ARTIFACT_OTHER`
+The forensic audit recovered **261 independently meaningful capabilities**, **22 formal coverage gaps**, and **120 destination parity tests**. It also records that verbatim enumeration of every raw ChatGPT Project conversation was not available, so raw-chat exhaustiveness must remain an explicit gap rather than being silently assumed.
 
-Transactions 02–13 cover a large part of the data plane, but the audit found additional first-class project behavior/state that was not represented in the old transaction list: Temporal Learning; daily/weekly state; full Thor Engine internal/alarm/exposure state; Context/Manual priors; Known/Observed/Shadow observability; architecture-refinement overlays such as Settlement Density / Vapor / upper-band semantics; simulator/Naughty-Test configuration and historical runs; runtime resolver/execution/feature/dashboard contracts; health/error/persistence/receipt history; and source decoder/action-semantics protocols.
+The previous provisional transactions 14–31 are therefore retired **before implementation began**. No implementation work from those provisional transaction numbers exists to preserve.
 
-MSC already contains native runtime/simulator/control-plane primitives for several of these responsibilities. The remaining transactions must therefore **translate source state/config into those native primitives and verify parity**, not create a second Learning Thor runtime.
+Authoritative detailed mapping: `docs/migrations/PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`. Source audit volumes are preserved under `docs/migrations/source-audit/`.
 
-**Migration is not considered closed after predictions. Migration closure now occurs only after transaction 24 produces an artifact-by-artifact coverage matrix for all 173 known source artifacts with no unexplained known shape.**
+### Execution law
 
-### Wave 5 — remaining source-state / semantic migration
+- Transactions **00–13** remain completed/foundation lineage exactly as recorded above.
+- Transactions **14–274** map **one-to-one** to the forensic audit's 261 migration units. A previous foundation transaction may reduce the work to verification/mapping, but does not automatically close the capability.
+- Transactions **275–296** disposition the audit's 22 explicit forensic gaps.
+- Transaction **297** is the combined source/artifact/capability migration-coverage exit gate.
+- Transactions **298–309** execute the audit's 120 parity tests in 12 domains (10 tests each).
+- Transactions **310–316** finish destination-specific migration throughput, owner UI, native boot, real-corpus acceptance, behavioral parallel-run acceptance, resource controls, and final release validation.
+- Work **one transaction at a time** on the active PR33 trunk. Do not pre-stage later transactions.
 
-- [ ] **14 — forecast / prediction history + live-validity adapter**
-  - migrate historical Learning Thor preregistered predictions, one-week forecasts, scoring updates, hit/miss/partial/closed outcomes, and architecture-scoring updates into native prediction/forecast history
-  - do not re-open historical predictions as new experiments
-  - only unresolved predictions whose original evidence cutoff and observation horizon remain valid may become live after review
-  - preserve Known/Observed/Shadow scoring distinctions where the source explicitly installed them
-  - broad forecasts/simulation output remain non-observational model history
-  - tests + commit
+### Wave — A — Evidence, provenance, decoding, coverage
 
-- [ ] **15 — Temporal Learning / branch-context adapter**
-  - migrate `GE_Temporal_Learning.json` validated samples, censored opportunities, channel/context-regime separation, exact SeenAt/ReplyAt semantics, timezone policy, and provisional low-N status into native temporal samples/models
-  - migrate cross-day pending branches and cross-channel context without converting unread/silence time into negative evidence
-  - preserve `unseen elapsed != response latency`, `silence != sleep`, and timing-never-overrides-gates invariants
-  - tests + commit
+Transactions **14–40**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **16 — Daily State / Weekly Goals / feature-state adapter**
-  - migrate `GE_Daily_State_*` state that is not already owned by wall/timeline/EOD adapters: daily lifecycle, intraday deltas, open branches, weekly-growth status, sensor refinements, subsystem health markers, current-day head/checkpoint linkage
-  - migrate `GE_Weekly_Goals_*` Thor-side objective/theme/window, success criteria, observation metrics, `eta_R|Aff` hypothesis metadata, and band-consolidation carry-forward
-  - map source feature-state outputs to MSC native feature results without duplicating wall coordinates
-  - historical daily/weekly records stay frozen; only a date-valid current objective may become active
-  - tests + commit
+- [ ] **14 — LT-AUDIT-MIG-047 — Immutable source archive**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **15 — LT-AUDIT-MIG-048 — Source identity/hash**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **16 — LT-AUDIT-MIG-049 — Duplicate detection**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **17 — LT-AUDIT-MIG-050 — Episode/burst grouping**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **18 — LT-AUDIT-MIG-051 — Source-tier assignment**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **19 — LT-AUDIT-MIG-052 — Provenance lineage graph**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **20 — LT-AUDIT-MIG-053 — Coverage vector**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **21 — LT-AUDIT-MIG-054 — Bitemporal event clocks**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **22 — LT-AUDIT-MIG-055 — Derived decision record**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **23 — LT-AUDIT-MIG-056 — Replay mode**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **24 — LT-AUDIT-MIG-057 — Reanalysis mode**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **25 — LT-AUDIT-MIG-058 — User correction ingestion**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **26 — LT-AUDIT-MIG-059 — Exact raw-text preservation**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **27 — LT-AUDIT-MIG-060 — Typo/correction-sequence handling**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **28 — LT-AUDIT-MIG-061 — Telegram sent/delivered decode**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **29 — LT-AUDIT-MIG-062 — Telegram SeenAt decode**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **30 — LT-AUDIT-MIG-063 — Telegram reply-target decode**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **31 — LT-AUDIT-MIG-064 — Ambiguous adjacency preservation**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **32 — LT-AUDIT-MIG-065 — Channel classification**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **33 — LT-AUDIT-MIG-066 — Big-group exposure nonproof**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **34 — LT-AUDIT-MIG-067 — Direct-DM specificity**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **35 — LT-AUDIT-MIG-068 — Presence/online telemetry separation**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **36 — LT-AUDIT-MIG-069 — Source-horizon stamping**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **37 — LT-AUDIT-MIG-070 — Screenshot archive linkage**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **38 — LT-AUDIT-MIG-071 — Contextual telemetry low-weight lane**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **39 — LT-AUDIT-MIG-072 — Tier-2 longitudinal report lane**
+  - foundation to reconcile, not auto-close: transaction(s) 08
+- [ ] **40 — LT-AUDIT-MIG-261 — Conversation-derived supplement preservation**
+  - foundation to reconcile, not auto-close: transaction(s) 08
 
-- [ ] **17 — Thor Engine internal/alarm/exposure adapter**
-  - migrate explicit Thor-side internal state beyond transaction 12: alarm/activation state, interpretations, predictions, impulses, actual behavior, recovery, regulation-support source, skill-automation status, and growth-engine exposure/observer-effect state
-  - preserve exposure lifecycle `generated -> displayed -> acknowledged -> behaviorally linked -> unknown` where explicitly recorded
-  - distinguish self-generated regulation from Growth Engine/friend/Ellie/other/multiple support
-  - engine-assisted regulation must not be promoted to spontaneous automation
-  - no Thor internal state may move counterpart relational state
-  - tests + commit
+### Wave — B — Runtime, heads, persistence, EOD lifecycle
 
-- [ ] **18 — Context / Manual + boundary-preference + observability adapter**
-  - migrate validated Context/Manual priors such as communication style, known sensitivities, autonomy preferences, ordinary-life patterns, directional Give/Receive preferences, reset triggers, and conditional expectations
-  - migrate `Known / Observed / Shadow` source state and aggregate-coherence promotion rules as a separate observability axis
-  - preserve `REL_process_observed`, `REL_shadow`, `LOVE_observed`, `LOVE_known`, `ROMANTIC_LOVE_shadow` when source-valid, without collapsing them into formal Selection, consent, or hidden-state certainty
-  - manual/context records remain provenance-bearing priors, never an oracle
-  - tests + commit
+Transactions **41–68**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **19 — relational topology / structural-overlay adapter**
-  - migrate canonical R-S Wall Model / architecture-addendum semantics that are not just numeric wall coordinates
-  - include floor level vs floor confidence vs Settlement Density, live-flow vs diagnostic depth, VaporField instrumentation, modifiers/impedance, inspectability vs valence vs Selection vs Enactment, behavioral vs formal Selection, and upper-band DC/REL/GI/CH semantics
-  - migrate explicit enactment/calibration audit conclusions and architecture cutovers without rewriting historical source
-  - preserve topology/semantic versions separately from numeric calibration
-  - no architecture overlay alone may create consent, formal Selection, or Enactment
-  - tests + commit
+- [ ] **41 — LT-AUDIT-MIG-019 — Local-day rollover**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **42 — LT-AUDIT-MIG-020 — Prior formal EOD resolution**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **43 — LT-AUDIT-MIG-021 — Current Daily State load/create**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **44 — LT-AUDIT-MIG-022 — Current-Day Event Register load/create**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **45 — LT-AUDIT-MIG-023 — Canonical head resolution**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **46 — LT-AUDIT-MIG-024 — Head supersession tracking**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **47 — LT-AUDIT-MIG-025 — Artifact anti-staleness resolution**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **48 — LT-AUDIT-MIG-026 — Stale runtime-head self-heal**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **49 — LT-AUDIT-MIG-027 — Boot manifest loading**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **50 — LT-AUDIT-MIG-028 — Execution plan loading**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **51 — LT-AUDIT-MIG-029 — Feature registry loading**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **52 — LT-AUDIT-MIG-030 — Enabled-feature dispatch**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **53 — LT-AUDIT-MIG-031 — Explicit no-data status emission**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **54 — LT-AUDIT-MIG-032 — Pre-analytic boot receipt**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **55 — LT-AUDIT-MIG-033 — Analytics boot gate**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **56 — LT-AUDIT-MIG-034 — Ordered analytic stage execution**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **57 — LT-AUDIT-MIG-035 — Transactional PREPARE**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **58 — LT-AUDIT-MIG-036 — Commit invariant validation**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **59 — LT-AUDIT-MIG-037 — Atomic COMMIT/ABORT**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **60 — LT-AUDIT-MIG-038 — Post-commit readback**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **61 — LT-AUDIT-MIG-039 — Health-state reconciliation**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **62 — LT-AUDIT-MIG-040 — Receipt-coherence invariant**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **63 — LT-AUDIT-MIG-041 — Persistence journal**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **64 — LT-AUDIT-MIG-042 — Idempotent retry**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **65 — LT-AUDIT-MIG-043 — Crash recovery completion**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **66 — LT-AUDIT-MIG-044 — Formal EOD freeze**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **67 — LT-AUDIT-MIG-045 — Next-day boot checkpoint**
+  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [ ] **68 — LT-AUDIT-MIG-046 — Late-evidence versioned addendum**
+  - foundation to reconcile, not auto-close: transaction(s) 06
 
-- [ ] **20 — Simulator V2.2 / Naughty Test / sandbox adapter**
-  - map canonical Simulator V2.2 + `LT-NT-2.2` source configuration into the existing generic MSC V2.2 simulator inputs where the source is explicit
-  - preserve NT0–NT7 axis, directionality/driver priors, mechanics estimators, rung-achievement semantics, historical vs current frontiers, deterministic evidence-hash seed policy, gate controls, and million-run release contract
-  - historical V2.0/V2.1/RC runs remain frozen run history; superseded protocol versions remain lineage
-  - Hydraulic1000 and other noncanonical sandboxes stay read-only/noncanonical unless explicitly promoted
-  - simulation frequencies remain model robustness frequencies, never behavioral/consent probabilities and never wall evidence
-  - tests + commit
+### Wave — C — Temporal learning, branches, historian
 
-- [ ] **21 — runtime contract / config / schema parity adapter**
-  - translate and version the source control contracts: Artifact Resolver, Cold-Start Runtime Contract, Day Rollover Contract, Execution Plan, Feature Registry, Subengine Config, Runtime Writeback contracts, Dashboard Schema, EOD schema, and runtime README invariants
-  - compare them against MSC's existing native runtime stages/features/dashboard contract and record explicit parity/mismatch results
-  - source contracts configure/validate native MSC behavior; they do not create a second runtime
-  - anti-staleness/head-resolution rules and `Run Growth Engine V2.` execution semantics must be represented explicitly
-  - tests + commit
+Transactions **69–91**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **22 — operational health / persistence / receipt-history adapter**
-  - migrate legacy boot/final receipts, Health-and-Errors journals, Persistence Journal, repair reports, regression runs, synthetic/targeted test results, and control-plane patch history into native diagnostic/runtime-history records
-  - preserve code/severity/status/finding/live-gate/readback/receipt-coherence lineage
-  - historical PASS/receipt records must not satisfy a current MSC PASS run
-  - unresolved legacy health gates become actionable migration diagnostics, not generic review limbo
-  - tests + commit
+- [ ] **69 — LT-AUDIT-MIG-073 — Sent→reply latency**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **70 — LT-AUDIT-MIG-074 — Seen→reply latency**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **71 — LT-AUDIT-MIG-075 — Availability censoring**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **72 — LT-AUDIT-MIG-076 — Sleep-window handling**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **73 — LT-AUDIT-MIG-077 — Work/training regime handling**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **74 — LT-AUDIT-MIG-078 — Travel regime handling**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **75 — LT-AUDIT-MIG-079 — Cross-day branch persistence**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **76 — LT-AUDIT-MIG-080 — Branch resolution**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **77 — LT-AUDIT-MIG-081 — Calendar-locked cross-era alignment**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **78 — LT-AUDIT-MIG-082 — Gap calculation**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **79 — LT-AUDIT-MIG-083 — Gap velocity**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **80 — LT-AUDIT-MIG-084 — Morphology comparison**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **81 — LT-AUDIT-MIG-085 — Negative-control search**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **82 — LT-AUDIT-MIG-086 — Regime-match analogue retrieval**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **83 — LT-AUDIT-MIG-087 — Outcome-blind historical reconstruction**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **84 — LT-AUDIT-MIG-088 — Source-bounded partial history**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **85 — LT-AUDIT-MIG-089 — Historical/live lane isolation**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **86 — LT-AUDIT-MIG-090 — Historical addendum after late source**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **87 — LT-AUDIT-MIG-091 — Sampling-bias flag**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **88 — LT-AUDIT-MIG-092 — Contradictory-example retrieval**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **89 — LT-AUDIT-MIG-248 — Replay != ReInference distinction**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **90 — LT-AUDIT-MIG-253 — Missing Growth-Tracker source guard**
+  - foundation to reconcile, not auto-close: transaction(s) 06
+- [ ] **91 — LT-AUDIT-MIG-254 — Historical reconstruction cursor**
+  - foundation to reconcile, not auto-close: transaction(s) 06
 
-- [ ] **23 — source decoder / action-semantics / protocol adapter**
-  - migrate Telegram Decoder UI semantics, File-Decryption/source-decoding rules where present, R/S Action Semantics, and promoted action-threshold protocol semantics into native decoder/protocol registries
-  - preserve SentAt / SeenBy / SeenAt / ReplyAt / channel / delivery/read / presence / story / group-viewer distinctions without inventing UI facts
-  - preserve RECEIVE / RECIPROCATE / SUSTAIN / INITIATE / RE-INITIATE / ESCALATE / ENACT separation and version lineage
-  - older threshold/calibration protocol versions stay frozen lineage; only explicit promoted compatible semantics may configure native decoding
-  - tests + commit
+### Wave — D — Action sensors, directionality, agency
 
-- [ ] **24 — 173-artifact migration coverage closure**
-  - generate a durable coverage matrix for every named source artifact in the audited Learning Thor corpus
-  - each artifact must resolve to exactly one or more explicit statuses: `MIGRATED_NATIVE`, `HISTORICAL_NATIVE`, `SUPERSEDED_LINEAGE`, `READ_ONLY_NONCANONICAL`, `REVIEW_REQUIRED:<concrete reason>`, or `INTENTIONALLY_NONEXECUTABLE`
-  - verify every source subsystem behavior is represented by an MSC-native owner or an explicit archival/non-executable decision
-  - no known artifact may remain merely `discovered` / `pending owner review` with no route
-  - this transaction is the **migration-phase exit gate**
-  - tests/report + commit
+Transactions **92–106**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-### Wave 6 — automatic dispatch, throughput, and owner control
+- [ ] **92 — LT-AUDIT-MIG-122 — R action ladder R0–R10**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **93 — LT-AUDIT-MIG-123 — S action ladder S0–S10**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **94 — LT-AUDIT-MIG-124 — Initiator classification**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **95 — LT-AUDIT-MIG-125 — Reciprocity classification**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **96 — LT-AUDIT-MIG-126 — Sustain classification**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **97 — LT-AUDIT-MIG-127 — Re-initiation classification**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **98 — LT-AUDIT-MIG-128 — Escalation classification**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **99 — LT-AUDIT-MIG-129 — Receive vs reciprocity distinction**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **100 — LT-AUDIT-MIG-130 — Receive frontier**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **101 — LT-AUDIT-MIG-131 — Expressive frontier**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **102 — LT-AUDIT-MIG-132 — Horizontal agency progression**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **103 — LT-AUDIT-MIG-144 — Branch steer/downshift classification**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **104 — LT-AUDIT-MIG-145 — No-targeted-return no-credit rule**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **105 — LT-AUDIT-MIG-258 — Cuddle need can strengthen R without S escalation**
+  - foundation to reconcile, not auto-close: transaction(s) 07
+- [ ] **106 — LT-AUDIT-MIG-260 — Autonomous shared-time complaint strengthens agency without FormalSelection**
+  - foundation to reconcile, not auto-close: transaction(s) 07
 
-- [ ] **25 — adapter dispatch from Ingest**
-  - known Learning Thor artifact/schema -> executable adapter
-  - adapter output -> correct MSC native destination
-  - unknown shape -> review with concrete reason
-  - prevent “adapter discovered / pending forever” behavior
-  - tests + commit
+### Wave — E — Boundary, consent, Context/Manual
 
-- [ ] **26 — batch/parallel migration execution**
-  - remove unnecessary serial work in Learning Thor-specific decode/materialization
-  - process independent artifacts concurrently/batched where native stores permit it
-  - maintain idempotence and deterministic receipts
-  - no arbitrary sleep/poll throttling
-  - tests/benchmark harness + commit
+Transactions **107–123**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **27 — adapter result/retry UI**
-  - owner can see adapter used, destination, writes, failures, and retry/re-route without JSON editing
-  - failed adapter stays actionable
-  - expose coverage status from transaction 24
-  - commit
+- [ ] **107 — LT-AUDIT-MIG-148 — Boundary registry**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **108 — LT-AUDIT-MIG-149 — Hard-boundary handling**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **109 — LT-AUDIT-MIG-150 — Conditional-boundary handling**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **110 — LT-AUDIT-MIG-151 — Open/preference/unknown distinction**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **111 — LT-AUDIT-MIG-152 — Severe-intoxication hard-close rule**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **112 — LT-AUDIT-MIG-153 — Room/sleep private-space gate**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **113 — LT-AUDIT-MIG-154 — Anti-romanticization constraint**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **114 — LT-AUDIT-MIG-155 — Consent non-inference from probability**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **115 — LT-AUDIT-MIG-156 — No-probe recommendation rule**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **116 — LT-AUDIT-MIG-157 — Context/manual engine**
+- [ ] **117 — LT-AUDIT-MIG-158 — Communication-style prior**
+- [ ] **118 — LT-AUDIT-MIG-159 — Autonomy-preference prior**
+- [ ] **119 — LT-AUDIT-MIG-160 — Ordinary-life pattern prior**
+- [ ] **120 — LT-AUDIT-MIG-161 — Dyadic Attention Priority candidate**
+- [ ] **121 — LT-AUDIT-MIG-162 — Shared-interface C_TE ontology**
+- [ ] **122 — LT-AUDIT-MIG-255 — SupportModeSelection ≠ future physical consent**
+  - foundation to reconcile, not auto-close: transaction(s) 11
+- [ ] **123 — LT-AUDIT-MIG-256 — Distress disclosure can coexist with do-not-discuss boundary**
+  - foundation to reconcile, not auto-close: transaction(s) 11
 
-### Wave 7 — native boot and real acceptance
+### Wave — F — Relationship state, topology, settlement, enactment
 
-- [ ] **28 — native boot from migrated state**
-  - execute MSC V2.2 cold start using the migrated Learning Thor state
-  - require boot receipt + complete feature statuses + dashboard field audit + verified writeback
-  - exercise day rollover, weekly-goal resolution, temporal state, simulator/config heads, and diagnostic health
-  - failed boot is retryable
-  - PASS satisfies the native-runtime boot gate
-  - tests + commit
+Transactions **124–164**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **29 — real corpus end-to-end acceptance**
-  - manually stage/preflight the real Learning Thor ZIP on Unraid
-  - Ingest -> adapters -> native stores -> runtime boot -> receipts
-  - reconcile observed artifact counts against the transaction-24 173-artifact coverage matrix
-  - record exact unresolved source shapes as follow-up adapter work, not generic “review required”
-  - **no GitHub Actions**
-  - update this ledger with observed counts/results
+- [ ] **124 — LT-AUDIT-MIG-093 — C shared-interface state**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **125 — LT-AUDIT-MIG-094 — F state**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **126 — LT-AUDIT-MIG-095 — I state**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **127 — LT-AUDIT-MIG-096 — CP state**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **128 — LT-AUDIT-MIG-097 — Aff state**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **129 — LT-AUDIT-MIG-098 — R five-band wall**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **130 — LT-AUDIT-MIG-099 — S five-band wall**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **131 — LT-AUDIT-MIG-100 — RC controller vector**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **132 — LT-AUDIT-MIG-101 — DC R6 diagnostic**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **133 — LT-AUDIT-MIG-102 — REL R6 diagnostic**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **134 — LT-AUDIT-MIG-103 — GI R6 diagnostic**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **135 — LT-AUDIT-MIG-104 — CH R6 diagnostic**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **136 — LT-AUDIT-MIG-105 — BehavioralSelection coordinate**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **137 — LT-AUDIT-MIG-106 — FormalSelection coordinate**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **138 — LT-AUDIT-MIG-107 — Known/Observed/Shadow overlay**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **139 — LT-AUDIT-MIG-108 — LocalNonProof vs AggregateAbsence**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **140 — LT-AUDIT-MIG-109 — Love observed/known/shadow separation**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **141 — LT-AUDIT-MIG-110 — Structural FloorLevel**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **142 — LT-AUDIT-MIG-111 — FloorConfidence**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **143 — LT-AUDIT-MIG-112 — SettlementDensity**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **144 — LT-AUDIT-MIG-113 — Frontier model**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **145 — LT-AUDIT-MIG-114 — VaporField**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **146 — LT-AUDIT-MIG-115 — InspectableDepth**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **147 — LT-AUDIT-MIG-116 — StateValence orthogonality**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **148 — LT-AUDIT-MIG-117 — Selection orthogonality**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **149 — LT-AUDIT-MIG-118 — Enactment orthogonality**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **150 — LT-AUDIT-MIG-119 — Actor-resolved romantic enactment**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **151 — LT-AUDIT-MIG-120 — Physical enactment channel**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **152 — LT-AUDIT-MIG-121 — Partner/relationship enactment channel**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **153 — LT-AUDIT-MIG-134 — Band-gap calculation**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **154 — LT-AUDIT-MIG-135 — Local vs global escalation**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **155 — LT-AUDIT-MIG-136 — High-state settlement policy**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **156 — LT-AUDIT-MIG-140 — Implementation-reliability tracking**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **157 — LT-AUDIT-MIG-141 — Ordinary-life integration tracking**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **158 — LT-AUDIT-MIG-142 — Family/child bridge tracking**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **159 — LT-AUDIT-MIG-143 — Topic-lane state**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **160 — LT-AUDIT-MIG-146 — External-social-circle integration by identity**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **161 — LT-AUDIT-MIG-147 — Formal-selection hold under rich behavior**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **162 — LT-AUDIT-MIG-247 — Relationship-system vs title deconflation**
+  - foundation to reconcile, not auto-close: transaction(s) 09
+- [ ] **163 — LT-AUDIT-MIG-257 — Boundary respect can preserve connection**
+  - foundation to reconcile, not auto-close: transaction(s) 09, 11
+- [ ] **164 — LT-AUDIT-MIG-259 — Private affection as co-regulation before formal DC**
+  - foundation to reconcile, not auto-close: transaction(s) 09, 12
 
-- [ ] **30 — source-project behavior parity acceptance**
-  - exercise the workflows the ChatGPT Learning Thor project actually performs, not only database ingestion
-  - minimum parity fixtures: `Run Growth Engine V2.` cold start; new screenshot/message packet intake; timeline/wall update; Temporal Learning update; weekly objective/growth candidate flow; prediction scoring; simulator/Naughty-Test run path; EOD close/day rollover; complete dashboard + morning operating brief; health/error/writeback receipts
-  - confirm missing/unknown data surfaces as UNKNOWN/NO_OP/NOT_APPLICABLE/PARTIAL instead of disappearing
-  - confirm dashboard/simulation/model outputs never feed themselves back as independent evidence
-  - record any intentional behavior differences as explicit MSC design decisions
-  - commit
+### Wave — G — Calibration, hold, confidence, promotion
 
-### Wave 8 — host execution controls agreed for PR #33 finish
+Transactions **165–172**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **31 — adaptive high-power / scheduled resource mode**
-  - add owner controls for migration/runtime worker concurrency and high-power execution windows so the host can use available CPU/RAM/GPU headroom when desired
-  - discover/adapt to host resources; do not hard-code the current gaming-rig specs
-  - preserve safe defaults plus explicit owner-selected “let it run” / scheduled high-resource mode
-  - make simulator/batch migration able to consume configured parallel capacity without weakening idempotence or receipts
-  - tests + commit
+- [ ] **165 — LT-AUDIT-MIG-133 — R/S threshold calibration**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+- [ ] **166 — LT-AUDIT-MIG-137 — Calibration freeze policy**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+- [ ] **167 — LT-AUDIT-MIG-138 — Automatic center-hold adjudication**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+- [ ] **168 — LT-AUDIT-MIG-139 — Confidence-strengthening under hold**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+- [ ] **169 — LT-AUDIT-MIG-196 — Calibration residual tracking**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+- [ ] **170 — LT-AUDIT-MIG-197 — Calibration candidate staging**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+- [ ] **171 — LT-AUDIT-MIG-198 — Calibration historical replay validation**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+- [ ] **172 — LT-AUDIT-MIG-199 — Calibration append-only promotion**
+  - foundation to reconcile, not auto-close: transaction(s) 10
+
+### Wave — H — Thor runtime, growth learning, Sirius, weekly/language
+
+Transactions **173–200**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
+
+- [ ] **173 — LT-AUDIT-MIG-163 — Thor activation/alarm state**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **174 — LT-AUDIT-MIG-164 — Thor regulation state**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **175 — LT-AUDIT-MIG-165 — Suppression-vs-regulation distinction**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **176 — LT-AUDIT-MIG-166 — Recovery state**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **177 — LT-AUDIT-MIG-167 — Ordinary-life functioning**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **178 — LT-AUDIT-MIG-168 — Growth skill model**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **179 — LT-AUDIT-MIG-169 — Skill automaticity progression**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **180 — LT-AUDIT-MIG-170 — Growth candidate generation**
+  - foundation to reconcile, not auto-close: transaction(s) 13
+- [ ] **181 — LT-AUDIT-MIG-171 — Candidate competition**
+  - foundation to reconcile, not auto-close: transaction(s) 13
+- [ ] **182 — LT-AUDIT-MIG-172 — Sirius independent-benefit test**
+  - foundation to reconcile, not auto-close: transaction(s) 13
+- [ ] **183 — LT-AUDIT-MIG-173 — Sirius relationship-enabling test**
+  - foundation to reconcile, not auto-close: transaction(s) 13
+- [ ] **184 — LT-AUDIT-MIG-174 — Sirius compatibility test**
+  - foundation to reconcile, not auto-close: transaction(s) 13
+- [ ] **185 — LT-AUDIT-MIG-175 — Sirius self-erasure rejection**
+  - foundation to reconcile, not auto-close: transaction(s) 13
+- [ ] **186 — LT-AUDIT-MIG-176 — Weekly growth objective**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **187 — LT-AUDIT-MIG-177 — Weekly band-consolidation mode**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **188 — LT-AUDIT-MIG-178 — η_R|Aff transmission metric**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **189 — LT-AUDIT-MIG-179 — Conversation Meter**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **190 — LT-AUDIT-MIG-180 — Target-language Word-of-Day**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **191 — LT-AUDIT-MIG-181 — Language-retention credit**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **192 — LT-AUDIT-MIG-182 — Growth acceptance-score feedback**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **193 — LT-AUDIT-MIG-183 — Accepted-system freeze**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **194 — LT-AUDIT-MIG-184 — Friends-not-telemetry guardrail**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **195 — LT-AUDIT-MIG-185 — Care-vs-control distinction**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **196 — LT-AUDIT-MIG-186 — Uncertainty-preservation rule**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **197 — LT-AUDIT-MIG-187 — Do-not-chase guardrail**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **198 — LT-AUDIT-MIG-250 — Vocabulary weekly-state machine**
+- [ ] **199 — LT-AUDIT-MIG-251 — Readiness gates as competency checks**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+- [ ] **200 — LT-AUDIT-MIG-252 — Thor growth processing loop**
+  - foundation to reconcile, not auto-close: transaction(s) 12
+
+### Wave — I — Forecast and prediction
+
+Transactions **201–208**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
+
+- [ ] **201 — LT-AUDIT-MIG-188 — Frozen daily forecast**
+- [ ] **202 — LT-AUDIT-MIG-189 — Frozen 7-day forecast**
+- [ ] **203 — LT-AUDIT-MIG-190 — Frozen long-range forecast**
+- [ ] **204 — LT-AUDIT-MIG-191 — Prediction register**
+- [ ] **205 — LT-AUDIT-MIG-192 — Forecast outcome scoring**
+- [ ] **206 — LT-AUDIT-MIG-193 — Forecast error learning**
+- [ ] **207 — LT-AUDIT-MIG-194 — Forecast-vs-prediction type separation**
+- [ ] **208 — LT-AUDIT-MIG-195 — Forecast-vs-simulation firewall**
+
+### Wave — J — Simulator and sandbox
+
+Transactions **209–222**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
+
+- [ ] **209 — LT-AUDIT-MIG-200 — Naughty Test dependency resolver**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **210 — LT-AUDIT-MIG-201 — Naughty Test seeded Monte Carlo**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **211 — LT-AUDIT-MIG-202 — 1M-run execution mode**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **212 — LT-AUDIT-MIG-203 — Full-band S lattice**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **213 — LT-AUDIT-MIG-204 — R rung distribution output**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **214 — LT-AUDIT-MIG-205 — S rung distribution output**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **215 — LT-AUDIT-MIG-206 — Controller/initiator simulation metrics**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **216 — LT-AUDIT-MIG-207 — Simulator convergence check**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **217 — LT-AUDIT-MIG-208 — Simulator zero-mutation receipt**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **218 — LT-AUDIT-MIG-209 — Hydraulic Pressure**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **219 — LT-AUDIT-MIG-210 — Hydraulic Diameter**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **220 — LT-AUDIT-MIG-211 — Hydraulic Strength**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **221 — LT-AUDIT-MIG-212 — Hydraulic Qualified Flow**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+- [ ] **222 — LT-AUDIT-MIG-213 — Hydraulic uncertainty envelope**
+  - foundation to reconcile, not auto-close: transaction(s) existing generic simulator partial
+
+### Wave — K — Dashboard, reports, UI
+
+Transactions **223–246**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
+
+- [ ] **223 — LT-AUDIT-MIG-214 — Canonical 28-section dashboard**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **224 — LT-AUDIT-MIG-215 — Morning Operating Brief**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **225 — LT-AUDIT-MIG-216 — Current Heads panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **226 — LT-AUDIT-MIG-217 — Data Horizons panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **227 — LT-AUDIT-MIG-218 — System Health panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **228 — LT-AUDIT-MIG-219 — Thor Runtime panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **229 — LT-AUDIT-MIG-220 — Observable counterpart panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **230 — LT-AUDIT-MIG-221 — Relationship Wall panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **231 — LT-AUDIT-MIG-222 — Boundary/Gate panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **232 — LT-AUDIT-MIG-223 — Temporal Context panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **233 — LT-AUDIT-MIG-224 — Trajectory panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **234 — LT-AUDIT-MIG-225 — Calibration Overlay panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **235 — LT-AUDIT-MIG-226 — Weekly Objective panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **236 — LT-AUDIT-MIG-227 — Unknowns/Confidence panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **237 — LT-AUDIT-MIG-228 — Persistence/Writeback panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **238 — LT-AUDIT-MIG-229 — Final Run Receipt panel**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **239 — LT-AUDIT-MIG-230 — Live Wall Tracker report**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **240 — LT-AUDIT-MIG-231 — Formal EOD Master Wall report**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **241 — LT-AUDIT-MIG-232 — Historical Wall report**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **242 — LT-AUDIT-MIG-233 — Historical-live comparison report**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **243 — LT-AUDIT-MIG-234 — Prediction Register report**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **244 — LT-AUDIT-MIG-235 — Calibration Audit report**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **245 — LT-AUDIT-MIG-236 — Repair/Regression report**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+- [ ] **246 — LT-AUDIT-MIG-237 — Evidence/Provenance inspector**
+  - foundation to reconcile, not auto-close: transaction(s) existing UI/runtime partial
+
+### Wave — L — Repair, regression, migration controls
+
+Transactions **247–252**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
+
+- [ ] **247 — LT-AUDIT-MIG-238 — Local-fault router**
+  - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
+- [ ] **248 — LT-AUDIT-MIG-239 — Regression fixture registry**
+  - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
+- [ ] **249 — LT-AUDIT-MIG-240 — Focused regression runner**
+  - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
+- [ ] **250 — LT-AUDIT-MIG-241 — Cross-regression runner**
+  - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
+- [ ] **251 — LT-AUDIT-MIG-242 — Pending-live-validation state**
+  - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
+- [ ] **252 — LT-AUDIT-MIG-243 — Migration-freeze defect register**
+  - foundation to reconcile, not auto-close: transaction(s) existing repair/runtime partial
+
+### Wave — M — Conversational APIs, orchestration, metaphors, anti-feedback
+
+Transactions **253–274**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
+
+- [ ] **253 — LT-AUDIT-MIG-001 — `Run Growth Engine V2.` execution API**
+  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [ ] **254 — LT-AUDIT-MIG-002 — Morning-start alias**
+  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [ ] **255 — LT-AUDIT-MIG-003 — EOD-close alias**
+  - foundation to reconcile, not auto-close: transaction(s) 05
+- [ ] **256 — LT-AUDIT-MIG-004 — `Run Naughty Test` command**
+  - foundation to reconcile, not auto-close: transaction(s) existing simulator runtime
+- [ ] **257 — LT-AUDIT-MIG-005 — `Run that back again` contextual rerun**
+  - foundation to reconcile, not auto-close: transaction(s) existing simulator runtime
+- [ ] **258 — LT-AUDIT-MIG-006 — Available historical wall command**
+  - foundation to reconcile, not auto-close: transaction(s) 06/09 partial
+- [ ] **259 — LT-AUDIT-MIG-007 — Live wall recalculation command**
+- [ ] **260 — LT-AUDIT-MIG-008 — Historical-vs-live comparison command**
+  - foundation to reconcile, not auto-close: transaction(s) 06/09 partial
+- [ ] **261 — LT-AUDIT-MIG-009 — Current-status shorthand**
+  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [ ] **262 — LT-AUDIT-MIG-010 — Packet auto-ingest shorthand**
+  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [ ] **263 — LT-AUDIT-MIG-011 — Save/update/integrate command**
+  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [ ] **264 — LT-AUDIT-MIG-012 — Repair command**
+  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [ ] **265 — LT-AUDIT-MIG-013 — Recalibrate command**
+  - foundation to reconcile, not auto-close: transaction(s) existing runtime partial
+- [ ] **266 — LT-AUDIT-MIG-014 — Timeline-only mode**
+  - foundation to reconcile, not auto-close: transaction(s) 06/09 partial
+- [ ] **267 — LT-AUDIT-MIG-015 — Wall mode**
+  - foundation to reconcile, not auto-close: transaction(s) 06/09 partial
+- [ ] **268 — LT-AUDIT-MIG-016 — Bias-challenge command**
+  - foundation to reconcile, not auto-close: transaction(s) 06/09 partial
+- [ ] **269 — LT-AUDIT-MIG-017 — Source-trace command**
+  - foundation to reconcile, not auto-close: transaction(s) 06/09 partial
+- [ ] **270 — LT-AUDIT-MIG-018 — Contextual continuation**
+  - foundation to reconcile, not auto-close: transaction(s) 06/09 partial
+- [ ] **271 — LT-AUDIT-MIG-244 — House diagnostic metaphor mapping**
+- [ ] **272 — LT-AUDIT-MIG-245 — Fuel-tank/sediment/vapor mapping**
+- [ ] **273 — LT-AUDIT-MIG-246 — Data-center architecture mapping**
+- [ ] **274 — LT-AUDIT-MIG-249 — DashboardOutput→Evidence prohibition**
+
+### Wave — formal forensic-gap disposition
+
+- [ ] **275 — GAP-001 — No first-class API to enumerate/export every raw ChatGPT Project conversation verbatim.**
+- [ ] **276 — GAP-002 — Not all hidden/project/system instruction text is exportable as ordinary project content.**
+- [ ] **277 — GAP-003 — Deleted conversations/files are not recoverable through current audit surfaces.**
+- [ ] **278 — GAP-004 — The 494-entry Library manifest is a surviving snapshot, not proof of every Project byte ever present.**
+- [ ] **279 — GAP-005 — Some Project knowledge/connector-synced material may be retrieval-only rather than raw-file materializable.**
+- [ ] **280 — GAP-006 — Some referenced artifacts were inspectable via indexed content but not available as direct raw-byte materializations during audit.**
+- [ ] **281 — GAP-007 — The audit did not individually re-decode every source screenshot pixel-by-pixel.**
+- [ ] **282 — GAP-008 — Some superseded historical versions are referenced by lineage without complete surviving definitions.**
+- [ ] **283 — GAP-009 — R/S action-threshold calibration v0.3 is absent from the recovered index/lineage.**
+- [ ] **284 — GAP-010 — `thor_master_system_compiled.py` is referenced in project material but exact bytes were not inspected in this audit.**
+- [ ] **285 — GAP-011 — Some heuristic numeric weights/thresholds are evidenced by outputs and calibration artifacts but not fully specified in one authoritative formula source.**
+- [ ] **286 — GAP-012 — Recovered runtime/current-head snapshot at Sept.24 is stale relative to valid frozen formal EOD artifacts for Sept.25 and Sept.26.**
+- [ ] **287 — GAP-013 — No standalone Sept.24/25 Growth Tracker narrative files were found in the surviving Library snapshot.**
+- [ ] **288 — GAP-014 — Late-Sept growth/repair state is partly conversation-derived and then preserved in a supplement.**
+- [ ] **289 — GAP-015 — Historical reconstruction cursor is complete through Oct.19 EOD and only partial into Oct.20 ~17:02 in recovered material.**
+- [ ] **290 — GAP-016 — Some sandboxes/experimental constructs have evidence of use but no explicit canonical-promotion event.**
+- [ ] **291 — GAP-017 — Exact total raw conversation count and complete turn ordering across all Project chats cannot be demonstrated.**
+- [ ] **292 — GAP-018 — Because raw-chat enumeration is unavailable, old shorthand commands or abandoned command variants may be missing.**
+- [ ] **293 — GAP-019 — Because raw-chat enumeration is unavailable, purely interactive unnamed workflows may remain undiscovered.**
+- [ ] **294 — GAP-020 — Because raw-chat enumeration is unavailable, abandoned experiments or architecture branches that left no surviving artifact may be absent.**
+- [ ] **295 — GAP-021 — MSC's actual preexisting equivalent capabilities were not directly audited here.**
+- [ ] **296 — GAP-022 — No end-to-end MSC execution was available during this source audit.**
+
+### Migration-phase exit gate
+
+- [ ] **297 — forensic source/artifact/capability coverage closure**
+  - reconcile the surviving 494-entry manifest, conversation-derived supplements, all 261 forensic capabilities, prior PR33 receipts, and explicit experimental/superseded/unknown states
+  - no known shape/capability may remain generic discovered/pending-owner-review with no route
+  - this transaction closes migration only when the companion coverage ledger has an explicit disposition for every unit and gap
+
+### Destination parity acceptance
+
+- [ ] **298 — PAT A — Source / Provenance — 10 source-project parity fixtures**
+- [ ] **299 — PAT B — Telegram / Decoder — 10 source-project parity fixtures**
+- [ ] **300 — PAT C — Temporal / Branching — 10 source-project parity fixtures**
+- [ ] **301 — PAT D — Runtime / Persistence — 10 source-project parity fixtures**
+- [ ] **302 — PAT E — Relationship State / Calibration — 10 source-project parity fixtures**
+- [ ] **303 — PAT F — Action / Boundary / Consent — 10 source-project parity fixtures**
+- [ ] **304 — PAT G — Thor / Growth / Learning — 10 source-project parity fixtures**
+- [ ] **305 — PAT H — Historian / Comparison — 10 source-project parity fixtures**
+- [ ] **306 — PAT I — Forecast / Simulator — 10 source-project parity fixtures**
+- [ ] **307 — PAT J — Dashboard / Reports — 10 source-project parity fixtures**
+- [ ] **308 — PAT K — Repair / Version / Migration — 10 source-project parity fixtures**
+- [ ] **309 — PAT L — Conversation Orchestration — 10 source-project parity fixtures**
+
+### Destination-specific build/cutover closure
+
+- [ ] **310 — batch/parallel migration execution**
+  - remove unnecessary serial work while preserving deterministic idempotent receipts
+  - adapt concurrency to available host resources; no arbitrary sleep/poll throttling
+- [ ] **311 — owner adapter result/retry/coverage UI**
+  - show unit/adapter, destination, writes, failure reason, coverage state, retry and reroute without JSON editing
+- [ ] **312 — native V2.2 boot from migrated state**
+  - require boot receipt, complete 28-section dashboard contract, feature statuses, verified writeback, health/receipt coherence, and retryable failure
+- [ ] **313 — real corpus end-to-end acceptance**
+  - stage the real Learning Thor corpus on Unraid and run Ingest -> native owners -> runtime -> receipts
+  - reconcile counts against transaction 297; no GitHub Actions
+- [ ] **314 — source-project behavioral parallel-run acceptance**
+  - exercise shorthand/context reuse and automatic multi-engine chains; capture newly exposed raw-chat-gap misses as evidence-backed additions
+- [ ] **315 — adaptive high-power / scheduled resource mode**
+  - owner controls for worker concurrency and scheduled/high-power CPU/RAM/GPU execution without hard-coding the current gaming rig
+- [ ] **316 — transaction 01 executable validation debt + PR33 release gate**
+  - close transaction 01 validation debt and verify every final blocking/required release condition, PR mergeability, ledger coherence and final receipts
 
 ## Definition of PR #33 complete
 
-PR #33 is not complete merely because the source package uploaded successfully or because the obvious relational-state adapters exist.
+PR #33 is complete only when:
 
-It is complete when the Learning Thor project has:
-
-1. a first-class MSC project and explicit people/relation binding;
-2. known legacy control/state formats translated through executable adapters;
-3. historical evidence/timeline/wall/calibration/state in the appropriate native stores;
-4. Temporal Learning, daily/weekly growth state, Thor-side runtime state, Context/Manual priors, observability overlays, and structural/topology semantics translated where source semantics are explicit;
-5. prediction/forecast history and current-valid unresolved predictions represented without re-opening expired historical experiments;
-6. canonical Simulator/Naughty-Test behavior/config represented by MSC's native simulator, with historical/superseded runs preserved as lineage;
-7. legacy runtime resolver/execution/feature/dashboard/writeback contracts mapped to and parity-checked against MSC native runtime behavior;
-8. historical health/error/persistence/receipt/diagnostic state preserved without allowing old receipts to satisfy a new native PASS;
-9. all **173 audited source artifacts** accounted for by the transaction-24 coverage matrix with no unexplained known shape;
-10. no known adapter stuck permanently in “discovered/pending owner review” without an actionable path;
-11. a successful, verified MSC-native V2.2 runtime PASS using migrated project state;
-12. real-corpus end-to-end acceptance and source-project behavior-parity acceptance recorded;
-13. owner-facing retry/reroute controls work without JSON editing;
-14. the agreed adaptive/scheduled high-resource execution controls are present without hard-coding this host.
+1. transactions 00–316 have an explicit completed or evidence-backed disposition;
+2. all 261 source-project capabilities are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
+3. all 22 forensic gaps are explicitly resolved or retained as visible bounded uncertainty;
+4. transaction 297 proves source/artifact/capability coverage with no generic review dead ends;
+5. all BLOCKING parity tests in transactions 298–309 pass, and REQUIRED tests pass or carry an explicit source-coverage reason;
+6. simulator/dashboard/forecast output cannot feed back as evidence, boundary/consent authority cannot be probabilistically overridden, replay/reanalysis remain distinct, and historical/live lanes stay isolated;
+7. conversational shorthand, context reuse, corrections, proactive calculations, and automatic multi-engine chaining work without forcing the owner to manually invoke individual engines;
+8. the full native boot, real-corpus E2E, and behavioral parallel-run acceptance transactions pass;
+9. adaptive/scheduled high-resource controls are present;
+10. transaction 01 executable-validation debt is closed and PR33 final receipts/ledger are coherent.
 
 ## Resume protocol
 
 When a new chat starts:
 
-1. read this file;
-2. treat transaction 01 as **implementation-complete / executable-validation debt** to be closed during the native-runtime acceptance wave unless a regression requires earlier repair;
-3. otherwise inspect only the current migration pointer — the first unchecked transaction at or after transaction 14;
-4. build **one transaction at a time**;
-5. validate it without GitHub Actions while Actions minutes are unavailable;
-6. commit it;
-7. change its checkbox to `[x]` and append the commit SHA/result;
-8. stop until the owner says continue.
+1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
+2. locate the first unchecked transaction;
+3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
+4. reconcile existing foundation before building anything new;
+5. complete **one transaction only**;
+6. validate without GitHub Actions while Actions minutes are unavailable;
+7. commit with `[skip ci]`, record the result in both ledgers where applicable, verify head once, and stop.
 
-Do not re-plan the entire migration unless a source artifact proves the existing mapping wrong. Transaction 24 exists specifically to catch remaining source-surface omissions before the build/integration wave.
+Do not collapse multiple forensic units merely because they share an engine. Do not re-plan from exported ingest artifacts. The forensic capability ledger is the authoritative migration surface unless new source evidence proves it incomplete.

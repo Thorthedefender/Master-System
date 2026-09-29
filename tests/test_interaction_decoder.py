@@ -18,23 +18,67 @@ class InteractionDecoderTests(unittest.TestCase):
     def test_delivery_keeps_sent_seen_and_reply_semantics_separate(self):
         unseen = decode_delivery_state(checkmarks=1)
         self.assertEqual(unseen["state"], "sent_unseen")
-        self.assertFalse(unseen["seen"])
-        self.assertTrue(unseen["no_response_inference_allowed"])
-
-        seen = decode_delivery_state(
-            checkmarks=2,
-            exact_seen_at="2026-09-12T16:00:00+00:00",
+        self.assertEqual(
+            unseen["capture_state"],
+            "sent_unseen_at_capture",
         )
+        self.assertEqual(unseen["ui_signal"], "✓")
+        self.assertFalse(unseen["seen"])
+        self.assertFalse(unseen["seen_at_capture"])
+        self.assertTrue(unseen["no_response_inference_allowed"])
+        self.assertTrue(
+            unseen["no_response_inference_allowed_at_capture"]
+        )
+        self.assertFalse(unseen["sent_or_delivered_proves_seen"])
+
+        seen = decode_delivery_state(checkmarks=2)
         self.assertEqual(seen["state"], "seen")
+        self.assertEqual(
+            seen["capture_state"],
+            "seen_at_or_before_capture",
+        )
+        self.assertEqual(seen["ui_signal"], "✓✓")
         self.assertTrue(seen["seen"])
-        self.assertEqual(seen["seen_precision"], "exact")
+        self.assertTrue(seen["seen_at_capture"])
+        self.assertEqual(
+            seen["seen_precision"],
+            "at_or_before_capture",
+        )
+        self.assertEqual(
+            seen["eventual_seen_basis"],
+            "two_checkmarks_at_capture",
+        )
 
         reply_bounded = decode_delivery_state(
             checkmarks=1,
             reply_at="2026-09-12T16:03:00+00:00",
         )
         self.assertTrue(reply_bounded["seen"])
-        self.assertEqual(reply_bounded["seen_precision"], "bounded_by_reply")
+        self.assertEqual(
+            reply_bounded["capture_state"],
+            "sent_unseen_at_capture",
+        )
+        self.assertFalse(reply_bounded["seen_at_capture"])
+        self.assertEqual(
+            reply_bounded["eventual_seen_basis"],
+            "reply_proves_prior_exposure",
+        )
+        self.assertEqual(
+            reply_bounded["seen_precision"],
+            "bounded_by_reply",
+        )
+        self.assertTrue(
+            reply_bounded["no_response_inference_allowed_at_capture"]
+        )
+        self.assertFalse(
+            reply_bounded["no_response_inference_allowed"]
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "checkmarks must be 1, 2, or null",
+        ):
+            decode_delivery_state(checkmarks=3)
 
     def test_presence_does_not_prove_message_view(self):
         presence = decode_presence(

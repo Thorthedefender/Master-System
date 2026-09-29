@@ -508,6 +508,36 @@ def _preserve_immutable_artifact_source(
         temp.unlink(missing_ok=True)
 
 
+def _evidence_governor_metadata(decision: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "schema": str(decision.get("schema") or ""),
+        "evidence_anchor_id": str(decision.get("anchor_id") or ""),
+        "anchor_basis": str(decision.get("anchor_basis") or ""),
+        "canonical_artifact_id": str(
+            decision.get("canonical_artifact_id") or ""
+        ),
+        "canonical_content_sha256": str(
+            decision.get("canonical_content_sha256") or ""
+        ),
+        "duplicate_of_artifact_id": (
+            str(decision.get("duplicate_of_artifact_id") or "") or None
+        ),
+        "credit_status": str(decision.get("credit_status") or ""),
+        "incremental_evidence_credit": float(
+            decision.get("incremental_evidence_credit") or 0.0
+        ),
+        "is_canonical_anchor": bool(decision.get("is_canonical_anchor")),
+        "duplicate_credit_decided": bool(
+            decision.get("duplicate_credit_decided")
+        ),
+        "decision_basis": str(decision.get("decision_basis") or ""),
+        "manifest_declared_credit": (
+            str(decision.get("manifest_declared_credit") or "") or None
+        ),
+        "derived_engines_may_override": False,
+    }
+
+
 def _safe_relative(name: str) -> str:
     name = name.replace("\\", "/")
     path = PurePosixPath(name)
@@ -762,6 +792,34 @@ def _record_staged_artifact(
     # Resume an interrupted job without duplicating already verified artifacts.
     existing = STORE.artifact_by_identity(job_id, relative_path, sha256)
     if existing:
+        governor_decision = STORE.assign_evidence_anchor(
+            existing["id"],
+            content_sha256=sha256,
+            occurrence_identity=source_identity["occurrence_identity"],
+            trusted_manifest=bool(hints.get("trusted_package_manifest")),
+            project_relative_path=str(
+                hints.get("project_relative_path") or relative_path
+            ),
+            duplicate_group_size=int(
+                hints.get("duplicate_group_size") or 1
+            ),
+            duplicate_paths=hints.get("duplicate_paths") or "",
+            manifest_declared_credit=(
+                str(hints.get("evidence_credit") or "") or None
+            ),
+        )
+        governor_metadata = _evidence_governor_metadata(
+            governor_decision
+        )
+        source_identity = {
+            **source_identity,
+            "evidence_anchor_id": governor_metadata["evidence_anchor_id"],
+            "duplicate_credit_decided": True,
+            "credit_status": governor_metadata["credit_status"],
+            "incremental_evidence_credit": governor_metadata[
+                "incremental_evidence_credit"
+            ],
+        }
         existing_metadata = (
             dict(existing.get("metadata") or {})
             if isinstance(existing.get("metadata"), dict)
@@ -773,6 +831,9 @@ def _record_staged_artifact(
             metadata_changed = True
         if existing_metadata.get("source_identity") != source_identity:
             existing_metadata["source_identity"] = source_identity
+            metadata_changed = True
+        if existing_metadata.get("evidence_governor") != governor_metadata:
+            existing_metadata["evidence_governor"] = governor_metadata
             metadata_changed = True
         if metadata_changed:
             existing = STORE.replace_artifact_metadata(
@@ -867,6 +928,38 @@ def _record_staged_artifact(
         "metadata": artifact_metadata,
     }
     STORE.add_artifact(artifact)
+    governor_decision = STORE.assign_evidence_anchor(
+        artifact_id,
+        content_sha256=sha256,
+        occurrence_identity=source_identity["occurrence_identity"],
+        trusted_manifest=bool(hints.get("trusted_package_manifest")),
+        project_relative_path=str(
+            hints.get("project_relative_path") or relative_path
+        ),
+        duplicate_group_size=int(hints.get("duplicate_group_size") or 1),
+        duplicate_paths=hints.get("duplicate_paths") or "",
+        manifest_declared_credit=(
+            str(hints.get("evidence_credit") or "") or None
+        ),
+    )
+    governor_metadata = _evidence_governor_metadata(governor_decision)
+    source_identity = {
+        **source_identity,
+        "evidence_anchor_id": governor_metadata["evidence_anchor_id"],
+        "duplicate_credit_decided": True,
+        "credit_status": governor_metadata["credit_status"],
+        "incremental_evidence_credit": governor_metadata[
+            "incremental_evidence_credit"
+        ],
+    }
+    artifact_metadata["source_identity"] = source_identity
+    artifact_metadata["evidence_governor"] = governor_metadata
+    artifact = STORE.replace_artifact_metadata(
+        artifact_id,
+        artifact_metadata,
+        note="Evidence Governor duplicate decision",
+        queue_projection=False,
+    )
     superseded = []
     if hints.get("trusted_package_manifest"):
         superseded = STORE.supersede_unresolved_by_sha(
@@ -921,8 +1014,14 @@ def _record_staged_artifact(
                 "occurrence_identity": source_identity["occurrence_identity"],
                 "container_identity": source_identity["container_identity"],
                 "logical_path": source_identity["logical_path"],
-                "duplicate_credit_decided": False,
+                "duplicate_credit_decided": True,
+                "evidence_anchor_id": source_identity["evidence_anchor_id"],
+                "credit_status": source_identity["credit_status"],
+                "incremental_evidence_credit": source_identity[
+                    "incremental_evidence_credit"
+                ],
             },
+            "evidence_governor": governor_metadata,
         },
     )
     return artifact

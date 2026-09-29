@@ -4542,6 +4542,20 @@ def _learning_register_job(job: dict) -> int:
         artifact_count += 1
 
         metadata = artifact.get("metadata") if isinstance(artifact.get("metadata"), dict) else {}
+        evidence_governor = (
+            metadata.get("evidence_governor")
+            if isinstance(metadata.get("evidence_governor"), dict)
+            else {}
+        )
+        duplicate_zero_credit = (
+            str(evidence_governor.get("credit_status") or "")
+            == "zero_incremental_duplicate"
+            and float(
+                evidence_governor.get("incremental_evidence_credit") or 0.0
+            ) == 0.0
+        )
+        artifact["evidence_governor"] = evidence_governor
+        artifact["duplicate_zero_credit"] = duplicate_zero_credit
         multimodal = metadata.get("multimodal") if isinstance(metadata.get("multimodal"), dict) else {}
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
@@ -4822,7 +4836,39 @@ def _learning_register_job(job: dict) -> int:
         # Master-owned evidence/projection state never depends on an external
         # adapter being configured.
         native_state = INGEST_PROJECTION_STORE.register_evidence(job, artifact)
-        INGEST_PROJECTION_STORE.register_context_projections(job, artifact)
+        if not duplicate_zero_credit:
+            INGEST_PROJECTION_STORE.register_context_projections(job, artifact)
+        else:
+            INGEST_PROJECTION_STORE.record_projection(
+                artifact_id,
+                "semantic_evidence_credit",
+                "zero_incremental_duplicate",
+                fingerprint=(
+                    str(
+                        (
+                            native_state.get("evidence")
+                            if isinstance(native_state, dict)
+                            else {}
+                        ).get("fingerprint")
+                        or ""
+                    )
+                    or ("duplicate-zero-credit:" + artifact_id)
+                ),
+                detail={
+                    "evidence_anchor_id": evidence_governor.get(
+                        "evidence_anchor_id"
+                    ),
+                    "canonical_artifact_id": evidence_governor.get(
+                        "canonical_artifact_id"
+                    ),
+                    "duplicate_of_artifact_id": evidence_governor.get(
+                        "duplicate_of_artifact_id"
+                    ),
+                    "incremental_evidence_credit": 0.0,
+                    "provenance_occurrence_preserved": True,
+                    "semantic_projection_suppressed": True,
+                },
+            )
         evidence_row = (
             native_state.get("evidence")
             if isinstance(native_state, dict) and isinstance(native_state.get("evidence"), dict)
@@ -4834,6 +4880,12 @@ def _learning_register_job(job: dict) -> int:
             artifact,
             content_analysis,
         )
+        if duplicate_zero_credit:
+            matched_learning_thor_adapters = [
+                adapter_id
+                for adapter_id in matched_learning_thor_adapters
+                if adapter_id == "lt-project-artifact-index"
+            ]
         for adapter_id in matched_learning_thor_adapters:
             learning_thor_adapter_matches[adapter_id] = (
                 learning_thor_adapter_matches.get(adapter_id, 0) + 1
@@ -4938,6 +4990,18 @@ def _learning_register_job(job: dict) -> int:
                             or []
                         ),
                         "raw_bytes_copied": False,
+                        "evidence_anchor_id": evidence_governor.get(
+                            "evidence_anchor_id"
+                        ),
+                        "evidence_credit_status": evidence_governor.get(
+                            "credit_status"
+                        ),
+                        "incremental_evidence_credit": evidence_governor.get(
+                            "incremental_evidence_credit"
+                        ),
+                        "duplicate_of_artifact_id": evidence_governor.get(
+                            "duplicate_of_artifact_id"
+                        ),
                     },
                     actor="ingest",
                 )
@@ -5497,6 +5561,7 @@ def _learning_register_job(job: dict) -> int:
         source_status = (
             "superseded" if ingest_status == "SUPERSEDED"
             else "rejected" if ingest_status == "REJECTED"
+            else "superseded" if duplicate_zero_credit
             else "registered"
         )
 
@@ -5598,6 +5663,18 @@ def _learning_register_job(job: dict) -> int:
                 "artifact_type": artifact.get("artifact_type"),
                 "ingest_status": ingest_status or None,
                 "disposition": artifact.get("disposition"),
+                "evidence_anchor_id": evidence_governor.get(
+                    "evidence_anchor_id"
+                ),
+                "evidence_credit_status": evidence_governor.get(
+                    "credit_status"
+                ),
+                "incremental_evidence_credit": evidence_governor.get(
+                    "incremental_evidence_credit"
+                ),
+                "duplicate_of_artifact_id": evidence_governor.get(
+                    "duplicate_of_artifact_id"
+                ),
                 "canonical_person_ids": canonical_person_ids,
                 "unresolved_person_mentions": [
                     str(item.get("raw_text") or "")
@@ -5755,6 +5832,8 @@ def _learning_register_job(job: dict) -> int:
                     "raw_person_mentions": source_raw_mentions,
                     "identity_mentions": identity_mentions,
                     "package": package,
+                    "evidence_governor": evidence_governor,
+                    "duplicate_zero_credit": duplicate_zero_credit,
                 },
             )
             candidate_ids = []
@@ -5926,7 +6005,7 @@ def _learning_register_job(job: dict) -> int:
                             "authoritative_relational_write_performed": False,
                         },
                     )
-            suppress_generic_learning = bool({
+            suppress_generic_learning = duplicate_zero_credit or bool({
                 "lt-growth-telemetry",
                 "lt-model-artifact",
                 "lt-current-day-action-register",

@@ -70,6 +70,15 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixture: `tests/ingest/test_provenance_lineage_graph.py`
   - execution validation: exact four-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 20 / LT-AUDIT-MIG-053 / CAP-053 — Coverage vector**
+  - disposition: `MIGRATE` using transaction-08 evidence coverage fields while separating source observability from native projection-completion accounting
+  - implementation: `bed28aa`
+  - native owner: MSC Evidence / Coverage
+  - parity disposition: each ingest artifact now exposes an Evidence Engine-owned `MSC-EVIDENCE-COVERAGE-VECTOR-1.0`. Canonical source-backed interaction groups define explicit sample windows; dimensions retain observed/partial/unknown/unsampled/censored counts and never convert missing visibility into inactivity or negative evidence. Explicit formal-reply targets are counted only when source-visible; adjacency remains unresolved. Source-only artifacts remain unsampled. MSC does not fabricate a global completeness percentage when the real-world sampling denominator is unknown, and derived engines may not rewrite the vector.
+  - integration disposition: the vector is stored as an `evidence_coverage` native projection and returned through per-artifact native ingest state; existing `coverage()` continues to mean pipeline completion and is not overloaded with evidentiary semantics.
+  - regression fixture: `tests/ingest/test_evidence_coverage_vector.py`
+  - execution validation: exact two-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

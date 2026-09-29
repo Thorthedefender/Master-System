@@ -218,8 +218,12 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation commit: `72e3086` (`feat(evidence): expose authoritative provenance lineage [skip ci]`)
   - regression fixture: `tests/ingest/test_provenance_lineage_graph.py`
   - verification: exact four-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **20 — LT-AUDIT-MIG-053 — Coverage vector**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **20 — LT-AUDIT-MIG-053 — Coverage vector**
+  - foundation reconciled: transaction 08 already carried ad-hoc coverage fields into relational evidence and the native projection store already had a separate `coverage()` method for pipeline-completion accounting. Transaction 20 explicitly separates evidentiary observability from workflow completion so missing source visibility cannot be misread as a negative observation.
+  - **2026-09-29 result:** added `MSC-EVIDENCE-COVERAGE-VECTOR-1.0` as an Evidence Engine-owned per-artifact state model. Trusted canonical interaction sections become explicit sample windows with bounded source date/time, timezone, channel, sample count, and stable source grouping. The vector records source material, exact canonical text, event time, channel, speaker, timezone, and explicit reply-target visibility as `observed`, `partial`, `unknown`, `unsampled`, or `censored` states. An absent formal reply target remains unknown rather than becoming a no-directedness claim; source-only artifacts remain unsampled rather than inactive. MSC intentionally reports no synthetic global coverage percentage when the real-world sampling denominator is unknown. The vector is persisted as the `evidence_coverage` native projection and returned in artifact state; existing pipeline-completion coverage remains unchanged.
+  - implementation commit: `bed28aa` (`feat(evidence): preserve source coverage vectors [skip ci]`)
+  - regression fixture: `tests/ingest/test_evidence_coverage_vector.py`
+  - verification: exact two-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **21 — LT-AUDIT-MIG-054 — Bitemporal event clocks**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **22 — LT-AUDIT-MIG-055 — Derived decision record**

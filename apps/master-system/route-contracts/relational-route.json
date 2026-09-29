@@ -134,7 +134,11 @@
     "visible typos, whitespace, line breaks, punctuation, and Unicode in the source transcript remain part of the immutable raw-text payload",
     "adjacent typo/correction turns remain separate immutable raw messages while their correction-sequence interpretation is stored separately",
     "a likely typo correction is treated as one semantic evidence unit rather than two independent relational signals",
-    "ordinary adjacent messages are not classified as corrections solely because they are nearby"
+    "ordinary adjacent messages are not classified as corrections solely because they are nearby",
+    "Telegram one-check means sent/not-yet-seen at the captured UI state and carries zero nonresponse inference while unseen",
+    "Telegram two-check means seen/read at or before capture but does not create an exact SeenAt timestamp unless separate message-level timing evidence exists",
+    "later reply/read evidence may establish eventual exposure without rewriting an earlier captured one-check state",
+    "Telegram delivery/read UI metadata does not by itself move relational, consent, selection, or enactment state"
   ],
   "public_facing": false,
   "learning_thor_migration": {

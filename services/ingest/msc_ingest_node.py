@@ -419,6 +419,95 @@ def _copy_source_archive_verified(source: Path, target: Path, expected_sha256: s
         raise
 
 
+def _preserve_immutable_artifact_source(
+    source: Path,
+    *,
+    job_id: str,
+    relative_path: str,
+    expected_sha256: str,
+    expected_size: int,
+) -> tuple[dict[str, Any], bool]:
+    """Preserve exact artifact bytes outside mutable staging.
+
+    The archive is content-addressed inside the ingest job, never overwritten,
+    and verified both when first written and whenever reused.
+    """
+    digest = str(expected_sha256 or "").strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("artifact source archive requires a full sha256")
+    if int(expected_size) < 0:
+        raise ValueError("artifact source archive requires a non-negative size")
+
+    archive_root = SOURCE_ARCHIVE_DIR / job_id / "artifacts"
+    target = archive_root / digest[:2] / digest
+    target.parent.mkdir(parents=True, exist_ok=True)
+
+    def descriptor() -> dict[str, Any]:
+        return {
+            "schema": "MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0",
+            "archive_path": str(target),
+            "relative_path": str(relative_path),
+            "sha256": digest,
+            "size_bytes": int(expected_size),
+            "immutable": True,
+            "write_once": True,
+            "content_addressed": True,
+            "derived_engines_may_rewrite": False,
+        }
+
+    def verify_existing() -> None:
+        if target.is_symlink() or not target.is_file():
+            raise ValueError("immutable artifact source archive target is not a regular file")
+        if int(target.stat().st_size) != int(expected_size):
+            raise ValueError("immutable artifact source archive size mismatch")
+        if sha256_file(target) != digest:
+            raise ValueError("immutable artifact source archive hash mismatch")
+        # Reassert the intended filesystem guard without changing content.
+        target.chmod(
+            stat.S_IRUSR
+            | stat.S_IRGRP
+            | stat.S_IROTH
+        )
+
+    if target.exists() or target.is_symlink():
+        verify_existing()
+        return descriptor(), True
+
+    temp = target.with_name(
+        "." + target.name + "." + uuid.uuid4().hex + ".tmp"
+    )
+    copied_hash = hashlib.sha256()
+    copied_size = 0
+    try:
+        with source.open("rb") as src, temp.open("xb") as dst:
+            for chunk in iter(lambda: src.read(1024 * 1024), b""):
+                copied_hash.update(chunk)
+                copied_size += len(chunk)
+                dst.write(chunk)
+            dst.flush()
+            os.fsync(dst.fileno())
+        if copied_size != int(expected_size):
+            raise ValueError("artifact source changed while immutable archive copy was written")
+        if copied_hash.hexdigest() != digest:
+            raise ValueError("artifact source hash changed while immutable archive copy was written")
+        temp.chmod(
+            stat.S_IRUSR
+            | stat.S_IRGRP
+            | stat.S_IROTH
+        )
+        try:
+            # Same-directory hard-link creation is atomic and refuses to
+            # overwrite an existing content-addressed archive object.
+            os.link(temp, target)
+        except FileExistsError:
+            verify_existing()
+            return descriptor(), True
+        verify_existing()
+        return descriptor(), False
+    finally:
+        temp.unlink(missing_ok=True)
+
+
 def _safe_relative(name: str) -> str:
     name = name.replace("\\", "/")
     path = PurePosixPath(name)
@@ -582,10 +671,30 @@ def _record_staged_artifact(
     hints = _manifest_hints(manifest, relative_path)
     verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+    archive_descriptor, archive_reused = _preserve_immutable_artifact_source(
+        work_path,
+        job_id=job_id,
+        relative_path=relative_path,
+        expected_sha256=sha256,
+        expected_size=size_bytes,
+    )
 
     # Resume an interrupted job without duplicating already verified artifacts.
     existing = STORE.artifact_by_identity(job_id, relative_path, sha256)
     if existing:
+        existing_metadata = (
+            dict(existing.get("metadata") or {})
+            if isinstance(existing.get("metadata"), dict)
+            else {}
+        )
+        if existing_metadata.get("raw_source_archive") != archive_descriptor:
+            existing_metadata["raw_source_archive"] = archive_descriptor
+            existing = STORE.replace_artifact_metadata(
+                existing["id"],
+                existing_metadata,
+                note="immutable raw source archive linked during ingest resume",
+                queue_projection=False,
+            )
         staged_value = existing.get("staged_path")
         staged = Path(staged_value) if staged_value else None
         if staged and staged.is_file() and sha256_file(staged) == sha256:
@@ -616,6 +725,7 @@ def _record_staged_artifact(
         sample_text=sample_text,
     )
     artifact_metadata = dict(metadata or {})
+    artifact_metadata["raw_source_archive"] = archive_descriptor
     artifact_metadata["multimodal"] = multimodal
     try:
         artifact_metadata["content_analysis"] = analyze_content(
@@ -707,6 +817,14 @@ def _record_staged_artifact(
             "related_person_refs": list(hints.get("related_person_refs") or []),
             "canonical_decode_available": bool(hints.get("canonical_decode_available")),
             "superseded_prior_artifacts": superseded,
+            "raw_source_archive": {
+                "schema": archive_descriptor["schema"],
+                "archive_path": archive_descriptor["archive_path"],
+                "sha256": archive_descriptor["sha256"],
+                "size_bytes": archive_descriptor["size_bytes"],
+                "immutable": True,
+                "reused": archive_reused,
+            },
         },
     )
     return artifact

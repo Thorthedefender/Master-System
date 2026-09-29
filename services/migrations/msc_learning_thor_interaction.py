@@ -164,6 +164,15 @@ def interaction_candidate_from_raw_screenshot(
                         else None
                     ),
                     "modality": message.get("modality") or "text",
+                    "checkmarks": message.get("checkmarks"),
+                    "delivery_ui_signal": message.get(
+                        "delivery_ui_signal"
+                    ),
+                    "seen_at": message.get("seen_at"),
+                    "reply_at": message.get("reply_at"),
+                    "delivery_source_confidence": message.get(
+                        "source_confidence"
+                    ),
                     "text": raw_text,
                     "raw_text": raw_text,
                     "raw_text_sha256": raw_text_sha256,
@@ -688,6 +697,13 @@ def materialize_learning_thor_interaction_candidate(
                 "speaker_label": speaker_label,
                 "target_label": target_label or None,
                 "reply_to": source.get("reply_to"),
+                "telegram_delivery": decoded.get("delivery"),
+                "telegram_checkmark_count": (
+                    decoded.get("delivery") or {}
+                ).get("checkmark_count"),
+                "telegram_delivery_capture_state": (
+                    decoded.get("delivery") or {}
+                ).get("capture_state"),
                 "directedness_basis": decoded.get("directedness_basis"),
                 "reciprocity_basis": decoded.get("reciprocity_basis"),
                 "initiator_basis": decoded.get("initiator_basis"),
@@ -875,6 +891,7 @@ def materialize_learning_thor_interaction_candidate(
                 "episode_longitudinal_anchor_credit": 1.0,
                 "turn_incremental_longitudinal_credit": 0.0,
                 "source_policy": policy,
+                "telegram_delivery": decoded.get("delivery"),
                 "text_correction_membership": (
                     correction_membership.get(key) or []
                 ),

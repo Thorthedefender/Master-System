@@ -147,10 +147,11 @@ The remaining job is to turn the Learning Thor source architecture into **execut
 
 ### Wave 4 — growth / Sirius / prediction adapters
 
-- [ ] **12 — Thor regulation/growth adapter**
+- [x] **12 — Thor regulation/growth adapter**
   - translate Learning Thor actor-regulation / personal-growth state into native relational growth plus Homeostasis/Skill fabrics where the source fields are explicit
   - keep historical telemetry distinct from live telemetry
   - tests + commit
+  - **2026-09-28 result:** added exact extraction of the Sept. 12 Daily Growth Tracker's explicit Thor-side regulation fields and current-growth classifications, then materialized reviewed source state into native Relational Growth plus separate historical-only Homeostasis and Skill lanes. Historical Growth imports remain `current_telemetry_observed=false`; Homeostasis history is excluded from `latest_resources()` / current regulation, and historical skills are excluded from active matching, invocation, and procedural-memory creation. No Ellie/counterpart state is inferred or mutated, no Sirius candidate is created, and missing candidate metrics are not invented. The source's `~21:35 CDT` scope is preserved as approximate source metadata rather than an exact event timestamp. Added extraction, historical/live separation, idempotency, and fail-closed tests. Implementation commit `10d0af5`; time-precision follow-up `8d36d6b`. Both use `[skip ci]`; zero Actions runs observed. Executable checkout validation remains deferred while Actions are disabled.
 
 - [ ] **13 — Sirius / behavioral-envelope adapter**
   - translate explicit Sirius / behavioral-envelope / candidate-competition source state into native growth/sustainability structures

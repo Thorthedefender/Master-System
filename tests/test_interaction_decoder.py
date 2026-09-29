@@ -440,15 +440,34 @@ class InteractionDecoderTests(unittest.TestCase):
         presence = decode_presence(
             online=True,
             raw_status_text="online",
+            observed_at="2026-09-12T16:01:00+00:00",
+            source_confidence="tier1_profile_status",
+        )
+        self.assertEqual(
+            presence["schema"],
+            "MSC-TELEGRAM-PRESENCE-1.0",
         )
         self.assertEqual(presence["state"], "online_now")
+        self.assertTrue(presence["presence_context_only"])
+        self.assertFalse(presence["message_specific"])
         self.assertFalse(presence["proves_specific_message_seen"])
+        self.assertFalse(presence["creates_message_seen_at"])
+        self.assertFalse(presence["proves_reply"])
+        self.assertFalse(presence["presence_moves_relational_state"])
 
         exact = decode_presence(
-            exact_last_seen_at="2026-09-12T16:02:00+00:00"
+            exact_last_seen_at="2026-09-12T16:02:00+00:00",
+            source_confidence="tier1_profile_status",
         )
         self.assertEqual(exact["precision"], "exact")
         self.assertFalse(exact["proves_specific_message_seen"])
+        self.assertFalse(exact["creates_message_seen_at"])
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "exact last-seen time",
+        ):
+            decode_presence(exact_last_seen_at="yesterday afternoon")
 
     def test_post_view_latency_is_preferred_over_send_to_reply(self):
         timing = decode_response_timing(

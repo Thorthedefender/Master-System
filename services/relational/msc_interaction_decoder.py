@@ -16,6 +16,7 @@ from typing import Any, Iterable
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
 TEXT_CORRECTION_SCHEMA = "MSC-TEXT-CORRECTION-SEQUENCE-1.0"
 TELEGRAM_DELIVERY_SCHEMA = "MSC-TELEGRAM-DELIVERY-1.0"
+TELEGRAM_SEEN_SCHEMA = "MSC-TELEGRAM-SEEN-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -259,6 +260,122 @@ def decode_text_correction_sequence(
             "independent_relational_evidence": False,
             "raw_message_superseded": False,
         },
+    }
+
+
+
+def decode_seen_receipts(
+    *,
+    seen_at: str | None = None,
+    seen_by: str | None = None,
+    seen_receipts: list[dict[str, Any]] | None = None,
+    seen_timezone: str | None = None,
+    raw_seen_label: str | None = None,
+    source_confidence: str | None = None,
+) -> dict[str, Any]:
+    """Decode message-specific Telegram read receipts independently of presence."""
+    raw_receipts: list[dict[str, Any]] = []
+    if seen_receipts is not None:
+        if not isinstance(seen_receipts, list):
+            raise ValueError("seen_receipts must be a list")
+        raw_receipts.extend(seen_receipts)
+    elif seen_at or seen_by or raw_seen_label:
+        raw_receipts.append(
+            {
+                "seen_at": seen_at,
+                "seen_by": seen_by,
+                "seen_timezone": seen_timezone,
+                "raw_seen_label": raw_seen_label,
+                "source_confidence": source_confidence,
+            }
+        )
+
+    receipts: list[dict[str, Any]] = []
+    for index, raw in enumerate(raw_receipts, start=1):
+        if not isinstance(raw, dict):
+            raise ValueError("seen receipt entries must be objects")
+        timestamp = str(raw.get("seen_at") or "").strip()
+        viewer = str(
+            raw.get("seen_by")
+            or raw.get("viewer")
+            or raw.get("viewer_label")
+            or ""
+        ).strip() or None
+        timezone = str(
+            raw.get("seen_timezone")
+            or raw.get("timezone")
+            or seen_timezone
+            or ""
+        ).strip() or None
+        raw_label = str(
+            raw.get("raw_seen_label")
+            or raw.get("raw_label")
+            or raw_seen_label
+            or ""
+        ).strip() or None
+        confidence = str(
+            raw.get("source_confidence")
+            or source_confidence
+            or ""
+        ).strip() or None
+
+        parsed = _dt(timestamp)
+        if parsed is None:
+            raise ValueError(
+                "SeenAt requires an ISO timestamp when read telemetry exists"
+            )
+        has_offset = parsed.utcoffset() is not None
+        precision = (
+            "exact"
+            if has_offset or timezone
+            else "exact_clock_timezone_unresolved"
+        )
+        receipts.append(
+            {
+                "receipt_index": index,
+                "seen_by": viewer,
+                "seen_at": timestamp,
+                "seen_timezone": timezone,
+                "seen_precision": precision,
+                "raw_seen_label": raw_label,
+                "source_confidence": confidence,
+                "message_specific": True,
+                "presence_derived": False,
+                "checkmark_derived": False,
+            }
+        )
+
+    seen_times = [
+        (_dt(item["seen_at"]), item["seen_at"])
+        for item in receipts
+    ]
+    seen_times = [
+        pair for pair in seen_times if pair[0] is not None
+    ]
+    earliest_seen_at = (
+        min(seen_times, key=lambda pair: pair[0])[1]
+        if seen_times
+        else None
+    )
+    viewers = [
+        item["seen_by"]
+        for item in receipts
+        if item.get("seen_by")
+    ]
+    return {
+        "schema": TELEGRAM_SEEN_SCHEMA,
+        "platform": "telegram",
+        "receipts": receipts,
+        "receipt_count": len(receipts),
+        "seen_by": viewers,
+        "earliest_seen_at": earliest_seen_at,
+        "exact_message_seen": bool(receipts),
+        "multi_viewer": len(receipts) > 1,
+        "message_specific": True,
+        "presence_derived": False,
+        "checkmark_derived": False,
+        "seen_implies_reply": False,
+        "read_receipt_moves_relational_state": False,
     }
 
 
@@ -546,6 +663,13 @@ def decode_interaction_observation(
                 "delivery_ui_signal"
             ),
             "seen_at": observation.get("seen_at"),
+            "seen_by": observation.get("seen_by"),
+            "seen_receipts": observation.get("seen_receipts"),
+            "seen_timezone": observation.get("seen_timezone"),
+            "raw_seen_label": observation.get("raw_seen_label"),
+            "seen_source_confidence": observation.get(
+                "seen_source_confidence"
+            ),
             "reply_at": observation.get("reply_at"),
             "sent_at": observation.get("event_time"),
             "channel": observation.get("channel"),
@@ -665,10 +789,18 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     """Produce a deterministic decoder record from structured source metadata."""
     if not isinstance(packet, dict):
         raise ValueError("packet must be an object")
+    read_receipts = decode_seen_receipts(
+        seen_at=packet.get("seen_at"),
+        seen_by=packet.get("seen_by"),
+        seen_receipts=packet.get("seen_receipts"),
+        seen_timezone=packet.get("seen_timezone"),
+        raw_seen_label=packet.get("raw_seen_label"),
+        source_confidence=packet.get("seen_source_confidence"),
+    )
     delivery = decode_delivery_state(
         checkmarks=packet.get("checkmarks"),
         ui_signal=packet.get("delivery_ui_signal"),
-        exact_seen_at=packet.get("seen_at"),
+        exact_seen_at=read_receipts.get("earliest_seen_at"),
         reply_at=packet.get("reply_at"),
     )
     presence = decode_presence(
@@ -679,12 +811,13 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     )
     timing = decode_response_timing(
         sent_at=packet.get("sent_at"),
-        seen_at=packet.get("seen_at"),
+        seen_at=read_receipts.get("earliest_seen_at"),
         reply_at=packet.get("reply_at"),
     )
     return {
         "schema": SCHEMA,
         "delivery": delivery,
+        "read_receipts": read_receipts,
         "presence": presence,
         "timing": timing,
         "channel": packet.get("channel"),

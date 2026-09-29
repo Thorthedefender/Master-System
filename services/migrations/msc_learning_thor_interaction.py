@@ -87,6 +87,7 @@ def interaction_candidate_from_raw_screenshot(
         and evidence_credit not in {"zero_additional_credit", "none"}
     )
     observations: list[dict[str, Any]] = []
+    episodes: list[dict[str, Any]] = []
     for section in sections[:2]:
         if not isinstance(section, dict):
             continue
@@ -109,6 +110,7 @@ def interaction_candidate_from_raw_screenshot(
             if isinstance(section.get("messages"), list)
             else []
         )
+        episode_start = len(observations)
         for message in messages[:80]:
             if not isinstance(message, dict):
                 continue
@@ -181,6 +183,58 @@ def interaction_candidate_from_raw_screenshot(
                     ),
                 }
             )
+
+        section_observations = observations[episode_start:]
+        if section_observations:
+            episode_id = "lt-episode:" + group_id
+            longitudinal_anchor_id = (
+                "lt-longitudinal-anchor:" + group_id
+            )
+            member_count = len(section_observations)
+            event_times = sorted(
+                str(item.get("event_time") or "")
+                for item in section_observations
+                if str(item.get("event_time") or "")
+            )
+            for member_index, item in enumerate(
+                section_observations,
+                start=1,
+            ):
+                item.update(
+                    {
+                        "episode_id": episode_id,
+                        "episode_member_index": member_index,
+                        "episode_member_count": member_count,
+                        "longitudinal_anchor_id": longitudinal_anchor_id,
+                        "longitudinal_replication_unit": "episode",
+                        "episode_longitudinal_anchor_credit": 1.0,
+                        "turn_incremental_longitudinal_credit": 0.0,
+                    }
+                )
+            episodes.append(
+                {
+                    "schema": "MSC-EVIDENCE-EPISODE-1.0",
+                    "episode_id": episode_id,
+                    "canonical_group_id": group_id,
+                    "source_ref": group_ref,
+                    "source_revision_id": section_sha,
+                    "canonical_reference_path": reference_path,
+                    "channel": channel,
+                    "linked_screenshot_names": linked_names,
+                    "member_count": member_count,
+                    "event_time_start": (
+                        event_times[0] if event_times else None
+                    ),
+                    "event_time_end": (
+                        event_times[-1] if event_times else None
+                    ),
+                    "longitudinal_anchor_id": longitudinal_anchor_id,
+                    "longitudinal_anchor_credit": 1.0,
+                    "turn_incremental_longitudinal_credit": 0.0,
+                    "grouping_basis": "canonical_decode_group",
+                    "cross_day_replication_required_for_new_anchor": True,
+                }
+            )
     if not observations:
         return None
     return {
@@ -188,7 +242,10 @@ def interaction_candidate_from_raw_screenshot(
         "status": "candidate_ready",
         "source_kind": "raw_screenshot_canonical_decode",
         "observation_count": len(observations),
+        "episode_count": len(episodes),
+        "longitudinal_anchor_count": len(episodes),
         "unresolved_time_count": 0,
+        "episodes": episodes,
         "observations": observations,
         "source_policy": {
             "raw_source": raw_source,
@@ -201,6 +258,8 @@ def interaction_candidate_from_raw_screenshot(
             "evidence_credit": package.get("evidence_credit"),
             "content_origin": "package_canonical_reference_text",
             "ocr_performed": False,
+            "longitudinal_replication_unit": "episode",
+            "turns_in_same_episode_are_independent_anchors": False,
         },
         "authoritative": False,
         "owner_review_required": True,
@@ -311,8 +370,21 @@ def materialize_learning_thor_interaction_candidate(
         if isinstance(interaction.get("observations"), list)
         else []
     )
+    episode_definitions = (
+        interaction.get("episodes")
+        if isinstance(interaction.get("episodes"), list)
+        else []
+    )
+    episode_by_id = {
+        str(item.get("episode_id") or "").strip(): item
+        for item in episode_definitions
+        if isinstance(item, dict)
+        and str(item.get("episode_id") or "").strip()
+    }
     events = []
     actions = []
+    episode_records = []
+    materialized_episode_ids: set[str] = set()
     unresolved_labels = []
     reviewed_at = str(candidate.get("updated_at") or "").strip()
 
@@ -370,6 +442,95 @@ def materialize_learning_thor_interaction_candidate(
         event_revision = str(
             source.get("source_revision_id") or sha256
         ).strip().lower()[:500]
+        canonical_group_id = str(
+            source.get("canonical_group_id") or ""
+        ).strip()
+        episode_id = str(source.get("episode_id") or "").strip()
+        if not episode_id:
+            episode_id = (
+                "lt-episode:" + canonical_group_id
+                if canonical_group_id
+                else (
+                    artifact_id
+                    + ":packet:"
+                    + str(
+                        source.get("event_sequence")
+                        or source.get("packet_index")
+                        or "0"
+                    )
+                )
+            )[:500]
+        longitudinal_anchor_id = str(
+            source.get("longitudinal_anchor_id")
+            or ("episode-anchor:" + episode_id)
+        ).strip()[:500]
+        episode_definition = (
+            episode_by_id.get(episode_id)
+            if isinstance(episode_by_id.get(episode_id), dict)
+            else {}
+        )
+        if episode_id not in materialized_episode_ids:
+            episode_record = relational_store.record_evidence_episode(
+                relation_id=relation_id,
+                episode_id=episode_id,
+                source_kind="learning_thor_interaction",
+                source_ref=str(
+                    episode_definition.get("source_ref")
+                    or event_source_ref
+                )[:1600],
+                source_revision_id=str(
+                    episode_definition.get("source_revision_id")
+                    or event_revision
+                ).lower()[:500],
+                longitudinal_anchor_id=longitudinal_anchor_id,
+                member_count=max(
+                    1,
+                    int(
+                        episode_definition.get("member_count")
+                        or source.get("episode_member_count")
+                        or 1
+                    ),
+                ),
+                grouping_basis=str(
+                    episode_definition.get("grouping_basis")
+                    or (
+                        "canonical_decode_group"
+                        if canonical_group_id
+                        else "packet_group"
+                    )
+                ),
+                event_time_start=(
+                    episode_definition.get("event_time_start")
+                    or event_time
+                ),
+                event_time_end=(
+                    episode_definition.get("event_time_end")
+                    or event_time
+                ),
+                longitudinal_anchor_credit=float(
+                    episode_definition.get(
+                        "longitudinal_anchor_credit"
+                    )
+                    or 1.0
+                ),
+                runtime_eligible=runtime_eligible,
+                metadata={
+                    "source_project": "Learning Thor",
+                    "canonical_group_id": canonical_group_id or None,
+                    "canonical_reference_path": (
+                        source.get("canonical_reference_path")
+                    ),
+                    "linked_screenshot_names": (
+                        source.get("linked_screenshot_names") or []
+                    ),
+                    "cross_day_replication_required_for_new_anchor": True,
+                    "turns_in_same_episode_are_independent_anchors": False,
+                },
+                actor=str(actor or "owner-admin"),
+            )
+            episode_records.append(episode_record)
+            materialized_episode_ids.add(episode_id)
+
         event = relational_store.record_event(
             relation_id=relation_id,
             source_kind="learning_thor_interaction",
@@ -388,11 +549,7 @@ def materialize_learning_thor_interaction_candidate(
             )[:8000],
             event_origin=event_origin,
             runtime_eligible=runtime_eligible,
-            episode_id=(
-                artifact_id
-                + ":packet:"
-                + str(source.get("event_sequence") or source.get("packet_index") or "0")
-            )[:500],
+            episode_id=episode_id,
             channel=channel,
             actor_person_id=speaker_id,
             target_person_id=target_id,
@@ -410,6 +567,18 @@ def materialize_learning_thor_interaction_candidate(
                 "derived_runtime_copy": bool(
                     policy.get("derived_runtime_copy")
                 ),
+                "episode_id": episode_id,
+                "episode_member_index": source.get(
+                    "episode_member_index"
+                ),
+                "episode_member_count": source.get(
+                    "episode_member_count"
+                ),
+                "longitudinal_anchor_id": longitudinal_anchor_id,
+                "longitudinal_replication_unit": "episode",
+                "episode_longitudinal_anchor_credit": 1.0,
+                "turn_incremental_longitudinal_credit": 0.0,
+                "turns_in_same_episode_are_independent_anchors": False,
             },
             source_cursor={
                 "migration_plan_id": binding.get("plan_id"),
@@ -422,6 +591,14 @@ def materialize_learning_thor_interaction_candidate(
                     "canonical_reference_path"
                 ),
                 "canonical_group_id": source.get("canonical_group_id"),
+                "episode_id": episode_id,
+                "longitudinal_anchor_id": longitudinal_anchor_id,
+                "episode_member_index": source.get(
+                    "episode_member_index"
+                ),
+                "episode_member_count": source.get(
+                    "episode_member_count"
+                ),
                 "packet_index": source.get("packet_index"),
                 "message_index": source.get("message_index"),
             },
@@ -441,6 +618,11 @@ def materialize_learning_thor_interaction_candidate(
                 "linked_screenshot_names": source.get(
                     "linked_screenshot_names"
                 ) or [],
+                "episode_id": episode_id,
+                "longitudinal_anchor_id": longitudinal_anchor_id,
+                "longitudinal_replication_unit": "episode",
+                "episode_longitudinal_anchor_credit": 1.0,
+                "turn_incremental_longitudinal_credit": 0.0,
                 "decoder": decoded,
                 "owner_approved_source": True,
                 "live_runtime_exclusion_reason": (
@@ -506,6 +688,17 @@ def materialize_learning_thor_interaction_candidate(
                 "linked_screenshot_names": source.get(
                     "linked_screenshot_names"
                 ) or [],
+                "episode_id": episode_id,
+                "episode_member_index": source.get(
+                    "episode_member_index"
+                ),
+                "episode_member_count": source.get(
+                    "episode_member_count"
+                ),
+                "longitudinal_anchor_id": longitudinal_anchor_id,
+                "longitudinal_replication_unit": "episode",
+                "episode_longitudinal_anchor_credit": 1.0,
+                "turn_incremental_longitudinal_credit": 0.0,
                 "source_policy": policy,
                 "decoder_schema": decoded.get("schema"),
                 "directedness_basis": decoded.get("directedness_basis"),
@@ -542,6 +735,13 @@ def materialize_learning_thor_interaction_candidate(
         "artifact_id": artifact_id,
         "event_count": len(events),
         "action_observation_count": len(actions),
+        "episode_count": len(episode_records),
+        "longitudinal_anchor_count": len({
+            str(item.get("longitudinal_anchor_id") or "")
+            for item in episode_records
+            if str(item.get("longitudinal_anchor_id") or "")
+        }),
+        "turn_incremental_longitudinal_credit": 0.0,
         "runtime_eligible_events": sum(
             1 for item in events if item.get("runtime_eligible")
         ),
@@ -555,6 +755,7 @@ def materialize_learning_thor_interaction_candidate(
         "source_policy": policy,
         "writes": {
             "relational_evidence_events": True,
+            "relational_evidence_episodes": True,
             "relational_action_observations": True,
             "live_runtime_evidence": runtime_eligible,
             "wall_state": False,

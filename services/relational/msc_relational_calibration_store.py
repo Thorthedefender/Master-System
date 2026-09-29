@@ -278,6 +278,37 @@ class RelationalCalibrationStore:
                 CREATE INDEX IF NOT EXISTS idx_rel_event_episode
                     ON evidence_events(episode_id,event_time);
 
+                CREATE TABLE IF NOT EXISTS evidence_episodes (
+                    episode_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    longitudinal_anchor_id TEXT NOT NULL,
+                    event_time_start TEXT,
+                    event_time_end TEXT,
+                    member_count INTEGER NOT NULL,
+                    longitudinal_anchor_credit REAL NOT NULL,
+                    grouping_basis TEXT NOT NULL,
+                    runtime_eligible INTEGER NOT NULL DEFAULT 1,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    UNIQUE(
+                        relation_id,source_kind,source_ref,source_revision_id,
+                        longitudinal_anchor_id
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_episode_relation_time
+                    ON evidence_episodes(
+                        relation_id,event_time_start,event_time_end
+                    );
+                CREATE INDEX IF NOT EXISTS idx_rel_episode_anchor
+                    ON evidence_episodes(
+                        relation_id,longitudinal_anchor_id
+                    );
+
                 CREATE TABLE IF NOT EXISTS runtime_transactions (
                     transaction_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -911,6 +942,187 @@ class RelationalCalibrationStore:
                 (max(1, min(500, int(limit))),),
             ).fetchall()
         return [self._relation(row) for row in rows]
+
+    def record_evidence_episode(
+        self,
+        *,
+        relation_id: str,
+        episode_id: str,
+        source_kind: str,
+        source_ref: str,
+        source_revision_id: str,
+        longitudinal_anchor_id: str,
+        member_count: int,
+        grouping_basis: str,
+        event_time_start: str | None = None,
+        event_time_end: str | None = None,
+        longitudinal_anchor_credit: float = 1.0,
+        runtime_eligible: bool = True,
+        metadata: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        """Persist an episode as one longitudinal evidence anchor.
+
+        Member events remain individually queryable, but longitudinal replication
+        is counted at the episode level. Replaying the same deterministic episode
+        is idempotent and cannot mint a second longitudinal anchor.
+        """
+        relation_id = _clean(relation_id, 300)
+        episode_id = _clean(episode_id, 500)
+        source_kind = _clean(source_kind, 120).lower()
+        source_ref = _clean(source_ref, 1600)
+        source_revision_id = _clean(source_revision_id, 500)
+        longitudinal_anchor_id = _clean(longitudinal_anchor_id, 500)
+        grouping_basis = _clean(grouping_basis, 200)
+        if not all(
+            (
+                relation_id,
+                episode_id,
+                source_kind,
+                source_ref,
+                source_revision_id,
+                longitudinal_anchor_id,
+                grouping_basis,
+            )
+        ):
+            raise ValueError("required evidence episode fields are missing")
+        count = int(member_count)
+        if count < 1:
+            raise ValueError("evidence episode member_count must be positive")
+        credit = max(0.0, min(1.0, float(longitudinal_anchor_credit)))
+        start = _clean(event_time_start, 120) or None
+        end = _clean(event_time_end, 120) or None
+        if start and end and end < start:
+            raise ValueError("evidence episode end precedes start")
+        ts = now()
+
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+
+            existing = c.execute(
+                "SELECT * FROM evidence_episodes WHERE episode_id=?",
+                (episode_id,),
+            ).fetchone()
+            if existing is not None:
+                identity = (
+                    str(existing["relation_id"]),
+                    str(existing["source_kind"]),
+                    str(existing["source_ref"]),
+                    str(existing["source_revision_id"]),
+                    str(existing["longitudinal_anchor_id"]),
+                )
+                expected = (
+                    relation_id,
+                    source_kind,
+                    source_ref,
+                    source_revision_id,
+                    longitudinal_anchor_id,
+                )
+                if identity != expected:
+                    raise ValueError(
+                        "evidence episode id is already bound to another source"
+                    )
+                item = dict(existing)
+                item["metadata"] = _decode(
+                    item.pop("metadata_json"),
+                    {},
+                )
+                item["runtime_eligible"] = bool(
+                    item.get("runtime_eligible", 1)
+                )
+                item["deduplicated"] = True
+                return item
+
+            c.execute(
+                """
+                INSERT INTO evidence_episodes(
+                    episode_id,relation_id,source_kind,source_ref,
+                    source_revision_id,longitudinal_anchor_id,
+                    event_time_start,event_time_end,member_count,
+                    longitudinal_anchor_credit,grouping_basis,
+                    runtime_eligible,metadata_json,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    episode_id,
+                    relation_id,
+                    source_kind,
+                    source_ref,
+                    source_revision_id,
+                    longitudinal_anchor_id,
+                    start,
+                    end,
+                    count,
+                    credit,
+                    grouping_basis,
+                    1 if runtime_eligible else 0,
+                    _json(metadata or {}),
+                    ts,
+                    ts,
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "EVIDENCE_EPISODE_RECORDED",
+                "evidence_episode",
+                episode_id,
+                actor=actor,
+                payload={
+                    "source_kind": source_kind,
+                    "source_ref": source_ref,
+                    "source_revision_id": source_revision_id,
+                    "longitudinal_anchor_id": longitudinal_anchor_id,
+                    "member_count": count,
+                    "longitudinal_anchor_credit": credit,
+                    "grouping_basis": grouping_basis,
+                    "runtime_eligible": bool(runtime_eligible),
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM evidence_episodes WHERE episode_id=?",
+                (episode_id,),
+            ).fetchone()
+
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["runtime_eligible"] = bool(item.get("runtime_eligible", 1))
+        item["deduplicated"] = False
+        return item
+
+    def list_evidence_episodes(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        with self.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM evidence_episodes
+                WHERE relation_id=?
+                ORDER BY event_time_start,created_at,episode_id
+                LIMIT ?
+                """,
+                (
+                    _clean(relation_id, 300),
+                    max(1, min(5000, int(limit))),
+                ),
+            ).fetchall()
+        result = []
+        for row in rows:
+            item = dict(row)
+            item["metadata"] = _decode(item.pop("metadata_json"), {})
+            item["runtime_eligible"] = bool(
+                item.get("runtime_eligible", 1)
+            )
+            item["deduplicated"] = False
+            result.append(item)
+        return result
 
     def record_event(
         self,

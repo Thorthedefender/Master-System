@@ -4285,6 +4285,22 @@ def _project_learning_thor_relational_replay_candidate(
                 (interaction_candidate or {}).get("observation_count")
                 or 0
             ),
+            "interaction_episode_count": int(
+                (interaction_candidate or {}).get("episode_count")
+                or 0
+            ),
+            "interaction_longitudinal_anchor_count": int(
+                (interaction_candidate or {}).get(
+                    "longitudinal_anchor_count"
+                )
+                or 0
+            ),
+            "interaction_longitudinal_replication_unit": (
+                (
+                    (interaction_candidate or {}).get("source_policy")
+                    or {}
+                ).get("longitudinal_replication_unit")
+            ),
             "raw_screenshot_decode_available": bool(
                 package.get("canonical_interaction_decode_available")
                 or (

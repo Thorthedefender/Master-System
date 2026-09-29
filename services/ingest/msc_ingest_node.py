@@ -554,6 +554,79 @@ def _manifest_hints(manifest: Optional[dict[str, Any]], relative_path: str) -> d
     return hints
 
 
+def _source_identity_descriptor(
+    *,
+    job_id: str,
+    relative_path: str,
+    sha256: str,
+    size_bytes: int,
+    hints: dict[str, Any],
+) -> dict[str, Any]:
+    """Return immutable byte identity plus deterministic source occurrence identity.
+
+    Content identity is deliberately path-independent. Occurrence identity keeps
+    container + logical path separate so the next Evidence Governor layer can
+    decide duplicate/evidence credit without identity silently making that choice.
+    """
+    digest = str(sha256 or "").strip().lower()
+    if len(digest) != 64 or any(ch not in "0123456789abcdef" for ch in digest):
+        raise ValueError("source identity requires a full sha256")
+    if int(size_bytes) < 0:
+        raise ValueError("source identity requires a non-negative size")
+    logical_path = _safe_relative(relative_path)
+
+    job = STORE.get_job(job_id, include_artifacts=False)
+    if not isinstance(job, dict):
+        raise ValueError("source identity requires a persisted ingest job")
+    container_sha256 = str(job.get("source_sha256") or "").strip().lower()
+    if (
+        len(container_sha256) != 64
+        or any(ch not in "0123456789abcdef" for ch in container_sha256)
+    ):
+        raise ValueError("source identity requires the immutable container sha256")
+
+    occurrence_seed = json.dumps(
+        {
+            "container_sha256": container_sha256,
+            "logical_path": logical_path,
+            "content_sha256": digest,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    occurrence_sha256 = hashlib.sha256(occurrence_seed).hexdigest()
+
+    trusted_manifest = bool(hints.get("trusted_package_manifest"))
+    declared_sha256 = str(hints.get("expected_sha256") or "").strip().lower()
+    manifest_hash_verified = bool(
+        trusted_manifest
+        and declared_sha256
+        and declared_sha256 == digest
+    )
+
+    return {
+        "schema": "MSC-SOURCE-IDENTITY-1.0",
+        "identity_authority": "evidence_engine",
+        "hash_algorithm": "sha256",
+        "content_sha256": digest,
+        "content_identity": "sha256:" + digest,
+        "content_identity_path_independent": True,
+        "size_bytes": int(size_bytes),
+        "occurrence_sha256": occurrence_sha256,
+        "occurrence_identity": "source-occurrence:sha256:" + occurrence_sha256,
+        "container_sha256": container_sha256,
+        "container_identity": "sha256:" + container_sha256,
+        "logical_path": logical_path,
+        "trusted_manifest": trusted_manifest,
+        "manifest_declared_sha256": declared_sha256 or None,
+        "manifest_hash_verified": manifest_hash_verified,
+        "evidence_anchor_decision": "pending_evidence_governor",
+        "duplicate_credit_decided": False,
+        "derived_engines_may_rewrite": False,
+    }
+
+
 def _read_sidecar_manifest(source: Path) -> Optional[dict[str, Any]]:
     candidates = [
         source.with_name(source.name + ".ingest.json"),
@@ -671,6 +744,13 @@ def _record_staged_artifact(
     hints = _manifest_hints(manifest, relative_path)
     verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+    source_identity = _source_identity_descriptor(
+        job_id=job_id,
+        relative_path=relative_path,
+        sha256=sha256,
+        size_bytes=size_bytes,
+        hints=hints,
+    )
     archive_descriptor, archive_reused = _preserve_immutable_artifact_source(
         work_path,
         job_id=job_id,
@@ -687,12 +767,21 @@ def _record_staged_artifact(
             if isinstance(existing.get("metadata"), dict)
             else {}
         )
+        metadata_changed = False
         if existing_metadata.get("raw_source_archive") != archive_descriptor:
             existing_metadata["raw_source_archive"] = archive_descriptor
+            metadata_changed = True
+        if existing_metadata.get("source_identity") != source_identity:
+            existing_metadata["source_identity"] = source_identity
+            metadata_changed = True
+        if metadata_changed:
             existing = STORE.replace_artifact_metadata(
                 existing["id"],
                 existing_metadata,
-                note="immutable raw source archive linked during ingest resume",
+                note=(
+                    "immutable source archive/source identity linked "
+                    "during ingest resume"
+                ),
                 queue_projection=False,
             )
         staged_value = existing.get("staged_path")
@@ -726,6 +815,7 @@ def _record_staged_artifact(
     )
     artifact_metadata = dict(metadata or {})
     artifact_metadata["raw_source_archive"] = archive_descriptor
+    artifact_metadata["source_identity"] = source_identity
     artifact_metadata["multimodal"] = multimodal
     try:
         artifact_metadata["content_analysis"] = analyze_content(
@@ -824,6 +914,14 @@ def _record_staged_artifact(
                 "size_bytes": archive_descriptor["size_bytes"],
                 "immutable": True,
                 "reused": archive_reused,
+            },
+            "source_identity": {
+                "schema": source_identity["schema"],
+                "content_identity": source_identity["content_identity"],
+                "occurrence_identity": source_identity["occurrence_identity"],
+                "container_identity": source_identity["container_identity"],
+                "logical_path": source_identity["logical_path"],
+                "duplicate_credit_decided": False,
             },
         },
     )

@@ -238,13 +238,26 @@ class IngestContentAnalysisTests(unittest.TestCase):
                 [14, 7, 6, 4, 1],
             )
 
-    def test_large_calibration_state_is_not_promoted_to_control_state_candidate(self):
+    def test_calibration_state_uses_bounded_lineage_candidate_only(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "GE_Calibration_State.json"
             path.write_text(
                 json.dumps({
                     "schema": "LT-GE-CALIBRATION-STATE-1.0",
                     "status": "ACTIVE_VALIDATED_BASELINE",
+                    "active_action_threshold_calibration": {
+                        "name": "Learning_Thor_RS_Action_Threshold_Calibration_v0.8.md",
+                        "file_id": "file-calibration-v08",
+                        "status": "VALIDATED_AND_PROMOTED",
+                        "version": "LT-RS-CAL-0.8",
+                        "semantic_schema": "LT-RS-ACTION-SEM-0.1",
+                        "timeline_horizon": "2026-09-12T15:57:00-05:00",
+                    },
+                    "validation": {
+                        "historical_replay": "PASS",
+                        "monotonic_S_lattice": "PASS",
+                        "promotion_status": "VALIDATED_AND_PROMOTED",
+                    },
                     "live_validation_overlay": {
                         "messages": ["private source text must stay review-only"]
                     },
@@ -262,6 +275,19 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertIsNone(
                 result["learning_thor_control_state_candidate"]
             )
+            candidate = result[
+                "learning_thor_calibration_state_candidate"
+            ]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertTrue(candidate["bounded_lineage_only"])
+            self.assertEqual(
+                candidate["data"][
+                    "active_action_threshold_calibration"
+                ]["version"],
+                "LT-RS-CAL-0.8",
+            )
+            self.assertNotIn("live_validation_overlay", candidate["data"])
+            self.assertNotIn("private source text", str(candidate))
 
     def test_learning_thor_current_day_register_extracts_review_candidate(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:

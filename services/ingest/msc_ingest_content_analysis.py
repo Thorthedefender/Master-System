@@ -363,6 +363,145 @@ def _learning_thor_control_state_candidate(
     }
 
 
+def _learning_thor_calibration_state_candidate(
+    value: Any,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Extract bounded LT calibration lineage without copying live source text."""
+    if not isinstance(value, dict):
+        return None
+    if str(value.get("schema") or "").strip() != "LT-GE-CALIBRATION-STATE-1.0":
+        return None
+    normalized_path = str(relative_path or "").replace("\\", "/").lower()
+    if (
+        "growth engine runtime/calibration/" not in normalized_path
+        or not normalized_path.endswith("ge_calibration_state.json")
+    ):
+        return None
+
+    active = (
+        value.get("active_action_threshold_calibration")
+        if isinstance(value.get("active_action_threshold_calibration"), dict)
+        else {}
+    )
+    validation = (
+        value.get("validation")
+        if isinstance(value.get("validation"), dict)
+        else {}
+    )
+    known = (
+        value.get("known_frontiers")
+        if isinstance(value.get("known_frontiers"), dict)
+        else {}
+    )
+    rules = (
+        value.get("write_rules")
+        if isinstance(value.get("write_rules"), dict)
+        else {}
+    )
+
+    def scalar(item: Any, limit: int = 1200) -> Any:
+        if item is None or isinstance(item, (bool, int, float)):
+            return item
+        if isinstance(item, str):
+            clean = item.strip()
+            return clean[:limit] if clean else None
+        return None
+
+    def scalar_list(item: Any, limit: int = 50) -> list[Any]:
+        if not isinstance(item, list):
+            return []
+        out = []
+        for child in item[:limit]:
+            safe = scalar(child)
+            if safe is not None:
+                out.append(safe)
+        return out
+
+    active_safe = {
+        key: scalar(active.get(key))
+        for key in (
+            "name",
+            "file_id",
+            "status",
+            "version",
+            "semantic_schema",
+            "timeline_horizon",
+            "formal_wall",
+        )
+        if scalar(active.get(key)) is not None
+    }
+    prior_layers = scalar_list(active.get("includes_prior_layers"))
+    if prior_layers:
+        active_safe["includes_prior_layers"] = prior_layers
+
+    known_safe = {}
+    for key, child in known.items():
+        safe = scalar(child)
+        if safe is not None:
+            known_safe[str(key)[:200]] = safe
+            continue
+        values = scalar_list(child)
+        if values:
+            known_safe[str(key)[:200]] = values
+
+    validation_safe = {
+        str(key)[:200]: safe
+        for key, child in validation.items()
+        if (safe := scalar(child)) is not None
+    }
+    rules_safe = {
+        str(key)[:200]: bool(child)
+        for key, child in rules.items()
+        if isinstance(child, bool)
+    }
+
+    data = {
+        "schema": "LT-GE-CALIBRATION-STATE-1.0",
+        "status": scalar(value.get("status")),
+        "promotion_policy": scalar(value.get("promotion_policy"), 2000),
+        "active_action_threshold_calibration": active_safe,
+        "calibration_horizon": scalar(value.get("calibration_horizon")),
+        "known_frontiers": known_safe,
+        "validation": validation_safe,
+        "write_rules": rules_safe,
+        "calibration_version": scalar(value.get("calibration_version")),
+        "promoted_calibration_horizon": scalar(
+            value.get("promoted_calibration_horizon")
+        ),
+        "live_validation_horizon": scalar(value.get("live_validation_horizon")),
+        "omitted_source_sections": [
+            "live_validation_overlay",
+            "live_validation_anchors",
+            "resolved_ui_timing_telemetry",
+        ],
+    }
+    required = {
+        "version": (
+            active_safe.get("version")
+            or data.get("calibration_version")
+        ),
+        "semantic_schema": active_safe.get("semantic_schema"),
+        "source_horizon": (
+            active_safe.get("timeline_horizon")
+            or data.get("calibration_horizon")
+            or data.get("promoted_calibration_horizon")
+        ),
+    }
+    missing = [key for key, child in required.items() if not child]
+    return {
+        "schema": "LT-GE-CALIBRATION-STATE-1.0",
+        "status": "candidate_ready" if not missing else "candidate_incomplete",
+        "relative_path": str(relative_path or ""),
+        "authoritative": False,
+        "owner_review_required": True,
+        "bounded_lineage_only": True,
+        "missing_required": missing,
+        "data": data,
+    }
+
+
 def _markdown_labeled_block(
     section: str,
     labels: tuple[str, ...],
@@ -1967,6 +2106,7 @@ def analyze_content(
     document_candidate = _document_candidate(text, suffix)
     person_candidates: list[dict[str, Any]] = []
     control_state_candidate = None
+    calibration_state_candidate = None
     current_day_action_register_candidate = None
     interaction_candidate = None
     prediction_register_candidate = (
@@ -2001,6 +2141,12 @@ def analyze_content(
             parsed_value,
             relative_path=relative_path,
         )
+        calibration_state_candidate = (
+            _learning_thor_calibration_state_candidate(
+                parsed_value,
+                relative_path=relative_path,
+            )
+        )
         current_day_action_register_candidate = (
             _learning_thor_current_day_action_register_candidate(
                 parsed_value,
@@ -2023,6 +2169,9 @@ def analyze_content(
         "person_candidates": person_candidates,
         "review_candidate_text_extracted": bool(document_candidate),
         "learning_thor_control_state_candidate": control_state_candidate,
+        "learning_thor_calibration_state_candidate": (
+            calibration_state_candidate
+        ),
         "learning_thor_current_day_action_register_candidate": (
             current_day_action_register_candidate
         ),

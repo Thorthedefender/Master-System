@@ -72,6 +72,10 @@ from services.migrations.msc_learning_thor_project_state import (
     materialize_learning_thor_project_state_candidate,
     state_kind_for_schema,
 )
+from services.migrations.msc_learning_thor_calibration import (
+    materialize_learning_thor_calibration_candidate,
+    materialize_learning_thor_r6_calibration_overlays,
+)
 from services.migrations.msc_learning_thor_adapters import (
     adapter_state as learning_thor_adapter_state,
     learning_thor_system_profile,
@@ -3050,6 +3054,40 @@ def materialize_learning_thor_approved_project_states(
                     cutover.get("error")
                     or "Learning Thor measurement cutover failed"
                 )
+            calibration_lineage = (
+                materialize_learning_thor_calibration_candidate(
+                    candidate,
+                    migration_store=MIGRATION_STORE,
+                    calibration_registry=RELATIONAL_CALIBRATION,
+                    actor=actor,
+                )
+            )
+            result["calibration_adapter"] = calibration_lineage
+            r6_overlays = (
+                materialize_learning_thor_r6_calibration_overlays(
+                    candidate,
+                    migration_store=MIGRATION_STORE,
+                    calibration_overlay=RELATIONAL_OVERLAY,
+                    actor=actor,
+                )
+            )
+            result["r6_calibration_overlays"] = r6_overlays
+            for calibration_result in (
+                calibration_lineage,
+                r6_overlays,
+            ):
+                calibration_status = str(
+                    calibration_result.get("status") or ""
+                )
+                if calibration_status.startswith("waiting_"):
+                    result["status"] = calibration_status
+                    result["materialized"] = False
+                elif calibration_result.get("ok") is False:
+                    raise ValueError(
+                        calibration_result.get("error")
+                        or calibration_result.get("reason")
+                        or "Learning Thor calibration adapter failed"
+                    )
         except Exception as exc:
             result = {
                 "ok": False,
@@ -3148,6 +3186,22 @@ def _review_project_ingest_candidate(
                 actor=reviewer,
             )
             materialization["measurement_cutover"] = cutover
+            materialization["calibration_adapter"] = (
+                materialize_learning_thor_calibration_candidate(
+                    candidate,
+                    migration_store=MIGRATION_STORE,
+                    calibration_registry=RELATIONAL_CALIBRATION,
+                    actor=reviewer,
+                )
+            )
+            materialization["r6_calibration_overlays"] = (
+                materialize_learning_thor_r6_calibration_overlays(
+                    candidate,
+                    migration_store=MIGRATION_STORE,
+                    calibration_overlay=RELATIONAL_OVERLAY,
+                    actor=reviewer,
+                )
+            )
         except Exception as exc:
             materialization = {
                 "ok": False,
@@ -3704,6 +3758,15 @@ def _project_learning_thor_project_state_candidate(
         )
         else None
     )
+    calibration_state = (
+        content_analysis.get("learning_thor_calibration_state_candidate")
+        if isinstance(
+            content_analysis.get("learning_thor_calibration_state_candidate"),
+            dict,
+        )
+        else None
+    )
+    control = control or calibration_state
     if not control:
         return None
     source_schema = str(control.get("schema") or "").strip()

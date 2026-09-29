@@ -328,6 +328,7 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
             "LT-GE-BOOT-MANIFEST-1.4",
             "LT-GE-CURRENT-HEADS-1.1",
             "LT-GE-EOD-CLOSE-1.2",
+            "LT-GE-CALIBRATION-STATE-1.0",
             "LT-GE-DAILY-STATE-1.1",
             "LT-GE-DAILY-STATE-1.2",
             "LT-GE-RUNTIME-STATE-1.2",
@@ -352,6 +353,28 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         owner_review_required=True,
         authoritative_write_scope=("measurement_architecture_cutover",),
         control_schemas=("LT-GE-CURRENT-HEADS-1.1",),
+    ),
+    NativeAdapterSpec(
+        adapter_id="lt-calibration-state",
+        title="Learning Thor Calibration / R6 Measurement Adapter",
+        owner="relational_calibration",
+        implementation="services/migrations/msc_learning_thor_calibration.py",
+        purpose=(
+            "Import the promoted LT calibration as immutable source lineage and "
+            "translate the exact LT-MUAC-0.3_R6 mid/upper measurement centers and "
+            "declared tolerances into MSC native calibration overlays. Missing R "
+            "lattice values are never invented and legacy promotion does not create "
+            "a runnable MSC simulation profile."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "relational_calibration_source_lineage",
+            "relational_calibration_overlay",
+        ),
+        control_schemas=(
+            "LT-GE-CALIBRATION-STATE-1.0",
+            "LT-GE-CURRENT-HEADS-1.1",
+        ),
     ),
     NativeAdapterSpec(
         adapter_id="lt-project-identity",
@@ -592,7 +615,16 @@ def matching_artifact_adapters(
         )
         else {}
     )
+    calibration = (
+        analysis.get("learning_thor_calibration_state_candidate")
+        if isinstance(
+            analysis.get("learning_thor_calibration_state_candidate"),
+            dict,
+        )
+        else {}
+    )
     control_schema = str(control.get("schema") or "").strip()
+    calibration_schema = str(calibration.get("schema") or "").strip()
     action_register_schema = str(
         action_register.get("source_schema") or ""
     ).strip()
@@ -676,6 +708,7 @@ def matching_artifact_adapters(
             continue
         if spec.control_schemas and (
             control_schema in spec.control_schemas
+            or calibration_schema in spec.control_schemas
             or action_register_schema in spec.control_schemas
         ):
             matched.append(spec.adapter_id)

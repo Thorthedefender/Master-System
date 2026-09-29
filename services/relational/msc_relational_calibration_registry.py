@@ -60,6 +60,27 @@ class RelationalCalibrationRegistry:
                 CREATE INDEX IF NOT EXISTS idx_rel_calibration_profile_current
                     ON relational_calibration_profiles(relation_id,status,created_at DESC);
 
+                CREATE TABLE IF NOT EXISTS relational_calibration_source_lineage (
+                    lineage_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    version TEXT NOT NULL,
+                    semantic_schema TEXT NOT NULL,
+                    source_status TEXT NOT NULL,
+                    source_kind TEXT NOT NULL,
+                    source_ref TEXT NOT NULL,
+                    source_revision_id TEXT NOT NULL,
+                    source_horizon TEXT NOT NULL,
+                    legacy_promoted INTEGER NOT NULL,
+                    runnable_profile_created INTEGER NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,source_ref,source_revision_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_calibration_source_lineage
+                    ON relational_calibration_source_lineage(
+                        relation_id,created_at DESC
+                    );
+
                 CREATE TABLE IF NOT EXISTS relational_simulation_runs (
                     simulation_run_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -256,6 +277,138 @@ class RelationalCalibrationRegistry:
         item = dict(row)
         item["payload"] = _decode(item.pop("payload_json"), {})
         return item
+
+    def register_source_calibration(
+        self,
+        *,
+        relation_id: str,
+        version: str,
+        semantic_schema: str,
+        source_status: str,
+        source_kind: str,
+        source_ref: str,
+        source_revision_id: str,
+        source_horizon: str,
+        legacy_promoted: bool,
+        payload: dict[str, Any],
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        """Import immutable calibration lineage without creating a runnable profile."""
+        self.store.get_relation(relation_id)
+        version = str(version or "").strip()
+        semantic_schema = str(semantic_schema or "").strip()
+        source_status = str(source_status or "").strip()
+        source_kind = str(source_kind or "").strip()
+        source_ref = str(source_ref or "").strip()
+        source_revision_id = str(source_revision_id or "").strip().lower()
+        source_horizon = str(source_horizon or "").strip()
+        if not all(
+            (
+                version,
+                semantic_schema,
+                source_status,
+                source_kind,
+                source_ref,
+                source_revision_id,
+                source_horizon,
+            )
+        ):
+            raise ValueError("source calibration identity/provenance fields are required")
+        if len(source_revision_id) != 64:
+            raise ValueError("source_revision_id must be a sha256")
+        normalized_payload = dict(payload or {})
+        normalized_payload["runnable_profile_created"] = False
+        normalized_payload["source_lineage_only"] = True
+
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_calibration_source_lineage
+                WHERE relation_id=? AND source_ref=? AND source_revision_id=?
+                """,
+                (relation_id, source_ref, source_revision_id),
+            ).fetchone()
+            if row is not None:
+                item = self._source_calibration(row)
+                item["deduplicated"] = True
+                return item
+
+            lineage_id = "rel-cal-source-" + uuid.uuid4().hex
+            c.execute(
+                """
+                INSERT INTO relational_calibration_source_lineage(
+                    lineage_id,relation_id,version,semantic_schema,
+                    source_status,source_kind,source_ref,source_revision_id,
+                    source_horizon,legacy_promoted,runnable_profile_created,
+                    payload_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    lineage_id,
+                    relation_id,
+                    version,
+                    semantic_schema,
+                    source_status,
+                    source_kind,
+                    source_ref,
+                    source_revision_id,
+                    source_horizon,
+                    int(bool(legacy_promoted)),
+                    0,
+                    _json(normalized_payload),
+                    _now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "CALIBRATION_SOURCE_LINEAGE_IMPORTED",
+                "calibration_source_lineage",
+                lineage_id,
+                actor=actor,
+                payload={
+                    "version": version,
+                    "legacy_promoted": bool(legacy_promoted),
+                    "runnable_profile_created": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_calibration_source_lineage
+                WHERE lineage_id=?
+                """,
+                (lineage_id,),
+            ).fetchone()
+        item = self._source_calibration(row)
+        item["deduplicated"] = False
+        return item
+
+    @staticmethod
+    def _source_calibration(row) -> dict[str, Any]:
+        item = dict(row)
+        item["legacy_promoted"] = bool(item["legacy_promoted"])
+        item["runnable_profile_created"] = bool(
+            item["runnable_profile_created"]
+        )
+        item["payload"] = _decode(item.pop("payload_json"), {})
+        return item
+
+    def source_calibrations(
+        self,
+        relation_id: str,
+        *,
+        limit: int = 20,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM relational_calibration_source_lineage
+                WHERE relation_id=? ORDER BY created_at DESC LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+        return [self._source_calibration(row) for row in rows]
 
     def evidence_fingerprint(
         self,

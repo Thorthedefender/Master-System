@@ -21,6 +21,7 @@ _STATE_KIND_BY_SCHEMA = {
     "LT-GE-BOOT-MANIFEST-1.4": "legacy_boot_manifest",
     "LT-GE-CURRENT-HEADS-1.1": "legacy_current_heads",
     "LT-GE-EOD-CLOSE-1.2": "legacy_eod_close",
+    "LT-GE-CALIBRATION-STATE-1.0": "legacy_calibration_state",
     "LT-GE-DAILY-STATE-1.1": "legacy_daily_state",
     "LT-GE-DAILY-STATE-1.2": "legacy_daily_state",
     "LT-GE-RUNTIME-STATE-1.2": "legacy_runtime_state",
@@ -38,7 +39,12 @@ def state_kind_for_schema(schema: str) -> str | None:
 
 
 def effective_date_for_state(data: dict[str, Any]) -> str | None:
-    for key in ("as_of_local_date", "date"):
+    for key in (
+        "as_of_local_date",
+        "date",
+        "calibration_horizon",
+        "promoted_calibration_horizon",
+    ):
         value = str(data.get(key) or "").strip()
         if value:
             return value

@@ -47,6 +47,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-runtime-writeback-state",
             "lt-eod-close",
             "lt-measurement-cutover",
+            "lt-calibration-state",
             "lt-project-identity",
             "lt-project-runtime",
         }.issubset(ids))
@@ -202,6 +203,25 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("lt-project-state", matched)
         self.assertIn("lt-current-heads", matched)
         self.assertIn("lt-measurement-cutover", matched)
+        self.assertIn("lt-calibration-state", matched)
+
+    def test_calibration_state_matches_bounded_native_adapter(self):
+        artifact, analysis = self.artifact("CALIBRATION")
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/Calibration/GE_Calibration_State.json"
+        )
+        analysis["learning_thor_calibration_state_candidate"] = {
+            "schema": "LT-GE-CALIBRATION-STATE-1.0",
+            "status": "candidate_ready",
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-calibration-state", matched)
+        self.assertIn("lt-project-state", matched)
+        self.assertIn("lt-system-definition", matched)
 
     def test_runtime_and_writeback_states_match_native_checkpoint_adapter(self):
         for schema, filename in (

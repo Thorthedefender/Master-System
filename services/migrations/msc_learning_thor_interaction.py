@@ -852,6 +852,7 @@ def materialize_learning_thor_interaction_candidate(
                     "channel_classification"
                 ),
                 "telegram_exposure": decoded.get("exposure"),
+                "telegram_presence": decoded.get("presence"),
                 "telegram_reply_target": decoded.get("reply_target"),
                 "telegram_ambiguous_adjacency": decoded.get(
                     "adjacency"
@@ -1063,6 +1064,7 @@ def materialize_learning_thor_interaction_candidate(
                     "channel_classification"
                 ),
                 "telegram_exposure": decoded.get("exposure"),
+                "telegram_presence": decoded.get("presence"),
                 "telegram_delivery": decoded.get("delivery"),
                 "telegram_delivery_source_confidence": source.get(
                     "delivery_source_confidence"

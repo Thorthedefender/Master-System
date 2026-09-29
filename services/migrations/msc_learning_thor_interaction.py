@@ -704,6 +704,9 @@ def materialize_learning_thor_interaction_candidate(
                 "telegram_delivery_capture_state": (
                     decoded.get("delivery") or {}
                 ).get("capture_state"),
+                "telegram_delivery_source_confidence": source.get(
+                    "delivery_source_confidence"
+                ),
                 "directedness_basis": decoded.get("directedness_basis"),
                 "reciprocity_basis": decoded.get("reciprocity_basis"),
                 "initiator_basis": decoded.get("initiator_basis"),
@@ -892,6 +895,9 @@ def materialize_learning_thor_interaction_candidate(
                 "turn_incremental_longitudinal_credit": 0.0,
                 "source_policy": policy,
                 "telegram_delivery": decoded.get("delivery"),
+                "telegram_delivery_source_confidence": source.get(
+                    "delivery_source_confidence"
+                ),
                 "text_correction_membership": (
                     correction_membership.get(key) or []
                 ),

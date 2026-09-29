@@ -9101,6 +9101,32 @@ class H(cognitive.H):
                 )
                 return self.json(201, {"ok": True, "decision": item})
 
+            if route == "/api/relational/reanalysis":
+                validation = (
+                    body.get("validation")
+                    if isinstance(body.get("validation"), dict)
+                    else {}
+                )
+                item = RELATIONAL_STORE.reanalyze_decision(
+                    relation_id=body.get("relation_id"),
+                    prior_decision_id=body.get("prior_decision_id"),
+                    decision=body.get("decision"),
+                    confidence=float(body.get("confidence", 0.5)),
+                    model_epoch=body.get("model_epoch"),
+                    decision_schema=body.get("decision_schema"),
+                    architecture_version=(
+                        body.get("architecture_version")
+                        or "MSC-RC7-GENERIC-1.0"
+                    ),
+                    rationale=body.get("rationale") or "",
+                    validation=validation,
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "reanalysis": item},
+                )
+
             if route == "/api/relational/actions":
                 item = RELATIONAL_STORE.record_action_observation(
                     relation_id=body.get("relation_id"),

@@ -623,6 +623,210 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             first["policy"]["new_interpretation_requires_reanalysis"]
         )
 
+    def test_reanalysis_requires_owner_validation_and_versions_interpretation(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="lt-reanalysis-source",
+            source_revision_id="b" * 64,
+            evidence_unit_id="lt-reanalysis-message",
+            event_time="2026-09-12T08:00:00-05:00",
+            available_to_engine_at="2026-09-12T08:05:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            channel="direct_dm",
+            summary="Learning Thor reanalysis fixture.",
+        )
+        original = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="reply_latency_interpretation",
+            decision={"class": "unresolved"},
+            confidence=0.55,
+            source_tier="tier1",
+            model_epoch="lt-temporal-1",
+            decision_schema="LT-TEMPORAL-1.0",
+            prestate={"basis": "original_interpretation"},
+        )
+        with self.store.connect() as c:
+            c.execute(
+                "UPDATE derived_decisions SET created_at=? WHERE decision_id=?",
+                (
+                    "2026-09-12T14:00:00+00:00",
+                    original["decision_id"],
+                ),
+            )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "owning engine",
+        ):
+            self.store.reanalyze_decision(
+                relation_id=self.relation_id,
+                prior_decision_id=original["decision_id"],
+                decision={"class": "post_view"},
+                confidence=0.9,
+                model_epoch="lt-temporal-2",
+                decision_schema="LT-TEMPORAL-2.0",
+                rationale="Recovered decoder evidence.",
+                validation={
+                    "validation_id": "val-wrong-owner",
+                    "status": "approved",
+                    "owner_engine": "historian",
+                    "validated_by": "owner-admin",
+                },
+            )
+
+        before = self.store.state(self.relation_id)["summary"]
+        result = self.store.reanalyze_decision(
+            relation_id=self.relation_id,
+            prior_decision_id=original["decision_id"],
+            decision={"class": "post_view"},
+            confidence=0.9,
+            model_epoch="lt-temporal-2",
+            decision_schema="LT-TEMPORAL-2.0",
+            rationale=(
+                "Recovered source makes the prior unresolved timing "
+                "interpretation obsolete."
+            ),
+            validation={
+                "validation_id": "val-lt-reanalysis-1",
+                "status": "approved",
+                "owner_engine": "temporal",
+                "validated_by": "owner-admin",
+                "basis": {
+                    "replay_checked": True,
+                    "source_rechecked": True,
+                },
+            },
+        )
+        self.assertEqual(
+            result["schema"],
+            "MSC-HISTORIAN-REANALYSIS-1.0",
+        )
+        self.assertEqual(result["mode"], "reanalysis")
+        self.assertEqual(result["status"], "accepted")
+        self.assertEqual(
+            result["prior_decision"]["decision_id"],
+            original["decision_id"],
+        )
+        new = result["new_decision"]
+        self.assertEqual(new["version"], original["version"] + 1)
+        self.assertEqual(
+            new["supersedes_decision_id"],
+            original["decision_id"],
+        )
+        self.assertEqual(new["model_epoch"], "lt-temporal-2")
+        self.assertEqual(
+            new["decision_schema"],
+            "LT-TEMPORAL-2.0",
+        )
+        self.assertEqual(
+            new["prestate"]["state"]["mode"],
+            "historical_reanalysis",
+        )
+        self.assertEqual(
+            new["prestate"]["state"]["prior_decision"][
+                "record_fingerprint"
+            ],
+            original["record_fingerprint"],
+        )
+        self.assertFalse(
+            result["effects"]["raw_source_mutated"]
+        )
+        self.assertFalse(
+            result["effects"]["calibration_auto_changed"]
+        )
+        self.assertFalse(
+            result["effects"]["snapshot_auto_changed"]
+        )
+        self.assertFalse(
+            result["effects"]["live_state_auto_mutated"]
+        )
+
+        records = self.store.decision_records(self.relation_id)
+        old = next(
+            item for item in records
+            if item["decision_id"] == original["decision_id"]
+        )
+        self.assertTrue(old["accepted"])
+        self.assertFalse(old["active"])
+        self.assertTrue(new["active"])
+
+        with self.store.connect() as c:
+            source_row = c.execute(
+                """
+                SELECT source_ref,source_revision_id,summary
+                FROM evidence_events WHERE event_id=?
+                """,
+                (event["event_id"],),
+            ).fetchone()
+        self.assertEqual(
+            source_row["source_ref"],
+            "lt-reanalysis-source",
+        )
+        self.assertEqual(
+            source_row["source_revision_id"],
+            "b" * 64,
+        )
+
+        after = self.store.state(self.relation_id)["summary"]
+        self.assertEqual(before["events"], after["events"])
+        self.assertEqual(
+            before["calibrations"] if "calibrations" in before else None,
+            after["calibrations"] if "calibrations" in after else None,
+        )
+
+        historical = self.store.replay(
+            self.relation_id,
+            knowledge_cutoff="2026-09-13T00:00:00+00:00",
+        )
+        selected = [
+            item for item in historical["decisions"]
+            if item["decision_kind"] == "reply_latency_interpretation"
+        ]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(
+            selected[0]["decision_id"],
+            original["decision_id"],
+        )
+
+    def test_reanalysis_requires_changed_version_descriptor(self):
+        event = self.event("reanalysis-same-version")
+        original = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="historian",
+            decision_kind="pattern_read",
+            decision={"class": "original"},
+            confidence=0.5,
+            source_tier="tier2",
+            model_epoch="historian-1",
+            decision_schema="MSC-HISTORIAN-PATTERN-1.0",
+            prestate={"basis": "original"},
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "requires a changed model",
+        ):
+            self.store.reanalyze_decision(
+                relation_id=self.relation_id,
+                prior_decision_id=original["decision_id"],
+                decision={"class": "same-version"},
+                confidence=0.6,
+                model_epoch=original["model_epoch"],
+                decision_schema=original["decision_schema"],
+                architecture_version=original["architecture_version"],
+                rationale="No version change fixture.",
+                validation={
+                    "validation_id": "val-same-version",
+                    "status": "approved",
+                    "owner_engine": "historian",
+                    "validated_by": "owner-admin",
+                },
+            )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

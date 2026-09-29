@@ -33,6 +33,7 @@
       "POST /api/relational/transactions",
       "POST /api/relational/transactions/<id>/{validate|commit|abort}",
       "POST /api/relational/decisions",
+      "POST /api/relational/reanalysis",
       "POST /api/relational/actions",
       "POST /api/relational/gates",
       "POST /api/relational/snapshots",
@@ -117,7 +118,10 @@
     "superseding a decision does not erase its historical accepted status",
     "replay is read-only and never re-infers, recalibrates, or mutates the live lane",
     "historical replay selects the latest accepted derived decision version that existed by the replay knowledge cutoff, not the version active today",
-    "replay emits a frozen event/decision/calibration/schema version manifest and fingerprint"
+    "replay emits a frozen event/decision/calibration/schema version manifest and fingerprint",
+    "historical reanalysis requires explicit owning-engine validation and creates a new derived decision version",
+    "reanalysis preserves raw source and prior accepted decision history; replay remains able to reproduce the prior version at an earlier cutoff",
+    "reanalysis does not automatically recalibrate, rewrite snapshots, or mutate the live wall"
   ],
   "public_facing": false,
   "learning_thor_migration": {

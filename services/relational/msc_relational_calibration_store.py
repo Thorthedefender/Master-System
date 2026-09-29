@@ -41,6 +41,7 @@ SCHEMA = "MSC-RELATIONAL-CALIBRATION-1.0"
 BITEMPORAL_CLOCK_SCHEMA = "MSC-EVIDENCE-BITEMPORAL-CLOCK-1.0"
 DERIVED_DECISION_RECORD_SCHEMA = "MSC-DERIVED-DECISION-RECORD-1.0"
 REPLAY_SCHEMA = "MSC-HISTORIAN-REPLAY-1.0"
+REANALYSIS_SCHEMA = "MSC-HISTORIAN-REANALYSIS-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -2083,6 +2084,269 @@ class RelationalCalibrationStore:
             ).fetchall()
         return [self._decision(row) for row in rows]
 
+    def reanalyze_decision(
+        self,
+        *,
+        relation_id: str,
+        prior_decision_id: str,
+        decision: Any,
+        confidence: float,
+        model_epoch: str,
+        decision_schema: str,
+        rationale: str,
+        validation: dict[str, Any],
+        architecture_version: str = ARCHITECTURE,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        """Accept one explicit historical reinterpretation as a new version.
+
+        Reanalysis is not replay and is never automatic. The currently active
+        accepted decision is compared against the new interpretation under an
+        explicitly approved owner-engine validation receipt. Raw source and
+        historical replay records remain immutable.
+        """
+        relation_id = _clean(relation_id, 300)
+        prior_decision_id = _clean(prior_decision_id, 300)
+        new_model = _clean(model_epoch, 200)
+        new_schema = _clean(decision_schema, 300)
+        new_architecture = _clean(architecture_version, 200)
+        rationale_text = _clean(rationale, 8000)
+        validation_input = (
+            dict(validation)
+            if isinstance(validation, dict)
+            else {}
+        )
+
+        if not relation_id or not prior_decision_id:
+            raise ValueError(
+                "relation_id and prior_decision_id are required"
+            )
+        if not new_model or not new_schema or not new_architecture:
+            raise ValueError(
+                "reanalysis requires model, decision schema, and "
+                "architecture versions"
+            )
+        if not rationale_text:
+            raise ValueError("reanalysis rationale is required")
+        if not validation_input:
+            raise ValueError(
+                "historical reanalysis requires an owner validation receipt"
+            )
+
+        with self.connect() as c:
+            prior_row = c.execute(
+                """
+                SELECT * FROM derived_decisions
+                WHERE decision_id=? AND relation_id=?
+                """,
+                (prior_decision_id, relation_id),
+            ).fetchone()
+            if prior_row is None:
+                raise KeyError(prior_decision_id)
+            prior = self._decision(prior_row)
+            if not prior["accepted"] or not prior["active"]:
+                raise ValueError(
+                    "historical reanalysis requires the active accepted "
+                    "decision version"
+                )
+
+            event = None
+            if prior.get("event_id"):
+                event_row = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id=? AND relation_id=?
+                    """,
+                    (prior["event_id"], relation_id),
+                ).fetchone()
+                if event_row is None:
+                    raise KeyError(prior["event_id"])
+                event = self._event(event_row)
+
+        validation_status = _clean(
+            validation_input.get("status"),
+            80,
+        ).lower()
+        owner_engine = _clean(
+            validation_input.get("owner_engine"),
+            80,
+        ).lower()
+        validated_by = _clean(
+            validation_input.get("validated_by"),
+            300,
+        )
+        validation_id = _clean(
+            validation_input.get("validation_id"),
+            300,
+        )
+        if validation_status != "approved":
+            raise ValueError(
+                "historical reanalysis validation status must be approved"
+            )
+        if owner_engine != prior["engine"]:
+            raise ValueError(
+                "historical reanalysis must be approved by the owning engine"
+            )
+        if not validated_by or not validation_id:
+            raise ValueError(
+                "historical reanalysis validation requires validation_id "
+                "and validated_by"
+            )
+
+        version_changed = any(
+            (
+                str(prior.get("model_epoch") or "") != new_model,
+                str(prior.get("decision_schema") or "") != new_schema,
+                str(prior.get("architecture_version") or "")
+                != new_architecture,
+            )
+        )
+        if not version_changed:
+            raise ValueError(
+                "historical reanalysis requires a changed model, decision "
+                "schema, or architecture version"
+            )
+
+        validation_receipt = {
+            "validation_id": validation_id,
+            "status": "approved",
+            "owner_engine": owner_engine,
+            "validated_by": validated_by,
+            "validated_at": (
+                _clean(validation_input.get("validated_at"), 120)
+                or now()
+            ),
+            "basis": (
+                validation_input.get("basis")
+                if isinstance(validation_input.get("basis"), dict)
+                else {}
+            ),
+        }
+        prior_snapshot = {
+            "decision_id": prior["decision_id"],
+            "event_id": prior.get("event_id"),
+            "engine": prior["engine"],
+            "decision_kind": prior["decision_kind"],
+            "version": int(prior["version"]),
+            "decision": prior["decision"],
+            "confidence": prior["confidence"],
+            "source_tier": prior["source_tier"],
+            "model_epoch": prior["model_epoch"],
+            "record_schema": prior.get("record_schema"),
+            "decision_schema": prior.get("decision_schema"),
+            "architecture_version": prior.get(
+                "architecture_version"
+            ),
+            "record_fingerprint": prior.get(
+                "record_fingerprint"
+            ),
+            "created_at": prior["created_at"],
+        }
+        prestate = {
+            "mode": "historical_reanalysis",
+            "prior_decision": prior_snapshot,
+            "prior_decision_sha256": hashlib.sha256(
+                _json(prior_snapshot).encode("utf-8")
+            ).hexdigest(),
+            "validation": validation_receipt,
+            "rationale": rationale_text,
+            "source_event_clock": (
+                event.get("bitemporal_clock")
+                if event is not None
+                else None
+            ),
+            "historical_replay_must_preserve_prior_version": True,
+        }
+        source = {
+            "reanalysis_of_decision_id": prior["decision_id"],
+            "prior_record_fingerprint": prior.get(
+                "record_fingerprint"
+            ),
+            "validation_id": validation_id,
+        }
+
+        new_decision = self.record_decision(
+            relation_id=relation_id,
+            event_id=prior.get("event_id"),
+            engine=prior["engine"],
+            decision_kind=prior["decision_kind"],
+            decision=decision,
+            confidence=confidence,
+            source_tier=prior["source_tier"],
+            model_epoch=new_model,
+            decision_schema=new_schema,
+            prestate=prestate,
+            source=source,
+            architecture_version=new_architecture,
+            accepted=True,
+            supersedes_decision_id=prior["decision_id"],
+            actor=actor,
+        )
+
+        with self.connect() as c:
+            self._audit(
+                c,
+                relation_id,
+                "HISTORICAL_REANALYSIS_ACCEPTED",
+                "derived_decision",
+                new_decision["decision_id"],
+                actor=actor,
+                payload={
+                    "schema": REANALYSIS_SCHEMA,
+                    "prior_decision_id": prior["decision_id"],
+                    "new_decision_id": new_decision[
+                        "decision_id"
+                    ],
+                    "engine": prior["engine"],
+                    "decision_kind": prior["decision_kind"],
+                    "prior_version": int(prior["version"]),
+                    "new_version": int(new_decision["version"]),
+                    "prior_model_epoch": prior[
+                        "model_epoch"
+                    ],
+                    "new_model_epoch": new_model,
+                    "prior_decision_schema": prior.get(
+                        "decision_schema"
+                    ),
+                    "new_decision_schema": new_schema,
+                    "validation_id": validation_id,
+                    "validated_by": validated_by,
+                    "raw_source_mutated": False,
+                    "live_state_auto_mutated": False,
+                },
+            )
+
+        return {
+            "ok": True,
+            "schema": REANALYSIS_SCHEMA,
+            "mode": "reanalysis",
+            "status": "accepted",
+            "relation_id": relation_id,
+            "source_event": event,
+            "prior_decision": prior,
+            "new_decision": new_decision,
+            "validation": validation_receipt,
+            "rationale": rationale_text,
+            "effects": {
+                "new_derived_version_created": True,
+                "prior_decision_erased": False,
+                "raw_source_mutated": False,
+                "calibration_auto_changed": False,
+                "snapshot_auto_changed": False,
+                "live_state_auto_mutated": False,
+                "prior_forecast_knowledge_rewritten": False,
+            },
+            "policy": {
+                "replay_is_not_reanalysis": True,
+                "reanalysis_requires_explicit_validation": True,
+                "validation_owner_must_match_decision_engine": True,
+                "source_and_prior_decision_are_frozen_inputs": True,
+                "new_interpretation_is_versioned": True,
+                "historical_replay_preserves_prior_version_by_cutoff": True,
+                "downstream_recompute_requires_separate_owner_action": True,
+            },
+        }
+
     def record_action_observation(
         self,
         *,
@@ -3942,6 +4206,10 @@ class RelationalCalibrationStore:
                 "replay_current_decision_overrides_historical_cutoff": False,
                 "replay_mutates_live_lane": False,
                 "replay_emits_frozen_version_manifest": True,
+                "reanalysis_requires_owner_validation": True,
+                "reanalysis_creates_new_decision_version": True,
+                "reanalysis_rewrites_raw_source": False,
+                "reanalysis_auto_mutates_live_state": False,
                 "timing_changes_consent": False,
                 "actor_internal_state_moves_counterpart_state": False,
                 "calibration_owns_numeric_magnitude": True,

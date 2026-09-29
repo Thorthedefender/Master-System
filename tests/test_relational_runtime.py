@@ -171,6 +171,79 @@ class RelationalRuntimeTests(unittest.TestCase):
             "2026-09-30T00:00:00Z",
         )
 
+    def test_reanalysis_endpoint_creates_versioned_owner_validated_decision(self):
+        relation = self.create_relation()
+        status, event_payload = self.request(
+            "POST",
+            "/api/relational/events",
+            {
+                "relation_id": relation["relation_id"],
+                "source_kind": "learning_thor_interaction",
+                "source_ref": "lt-runtime-reanalysis",
+                "source_revision_id": "c" * 64,
+                "evidence_unit_id": "lt-runtime-reanalysis-message",
+                "event_time": "2026-09-27T08:00:00-05:00",
+                "available_to_engine_at": "2026-09-27T08:05:00-05:00",
+                "source_tier": "tier1",
+                "modality": "text",
+                "summary": "Runtime reanalysis source.",
+            },
+        )
+        self.assertEqual(status, 201, event_payload)
+        event = event_payload["event"]
+
+        status, original_payload = self.request(
+            "POST",
+            "/api/relational/decisions",
+            {
+                "relation_id": relation["relation_id"],
+                "event_id": event["event_id"],
+                "engine": "temporal",
+                "decision_kind": "runtime_reanalysis_fixture",
+                "decision": {"class": "unresolved"},
+                "confidence": 0.5,
+                "source_tier": "tier1",
+                "model_epoch": "runtime-model-1",
+                "decision_schema": "MSC-RUNTIME-REANALYSIS-1.0",
+                "prestate": {"state": "unknown"},
+            },
+        )
+        self.assertEqual(status, 201, original_payload)
+        original = original_payload["decision"]
+
+        status, payload = self.request(
+            "POST",
+            "/api/relational/reanalysis",
+            {
+                "relation_id": relation["relation_id"],
+                "prior_decision_id": original["decision_id"],
+                "decision": {"class": "post_view"},
+                "confidence": 0.95,
+                "model_epoch": "runtime-model-2",
+                "decision_schema": "MSC-RUNTIME-REANALYSIS-2.0",
+                "rationale": "Owner-validated historical reinterpretation.",
+                "validation": {
+                    "validation_id": "runtime-reanalysis-validation",
+                    "status": "approved",
+                    "owner_engine": "temporal",
+                    "validated_by": "owner-admin",
+                },
+            },
+        )
+        self.assertEqual(status, 201, payload)
+        item = payload["reanalysis"]
+        self.assertEqual(item["mode"], "reanalysis")
+        self.assertEqual(
+            item["new_decision"]["supersedes_decision_id"],
+            original["decision_id"],
+        )
+        self.assertTrue(
+            item["policy"]["replay_is_not_reanalysis"]
+        )
+        self.assertFalse(
+            item["effects"]["live_state_auto_mutated"]
+        )
+
     def test_bitemporal_knowledge_view_endpoint_respects_availability(self):
         relation = self.create_relation()
         for payload in (

@@ -243,6 +243,8 @@ class InteractionDecoderTests(unittest.TestCase):
         )
         self.assertFalse(decoded["target_message_resolved"])
         self.assertTrue(decoded["formal_reply_is_direct_evidence"])
+        self.assertTrue(decoded["response_linkage_established"])
+        self.assertTrue(decoded["directed_target_established"])
         self.assertFalse(decoded["adjacency_inferred"])
         self.assertFalse(decoded["adjacency_can_establish_reply_target"])
         self.assertFalse(decoded["reply_target_proves_semantic_intent"])

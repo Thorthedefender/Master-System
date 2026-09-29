@@ -705,6 +705,24 @@ def materialize_learning_thor_interaction_candidate(
             ),
         }
         decoded = decode_interaction_observation(decoder_input)
+        exposure = (
+            dict(decoded.get("exposure"))
+            if isinstance(decoded.get("exposure"), dict)
+            else {}
+        )
+        if (
+            channel_classification.get("classification") == "direct_dm"
+            and target_id
+        ):
+            exposure["recipient_person_id"] = target_id
+            exposure["recipient_binding_basis"] = (
+                "explicit_project_label"
+                if target_label
+                else "project_scoped_direct_dm_counterpart"
+            )
+            exposure["recipient_identity_scope"] = "project_relation_only"
+            exposure["global_identity_alias_created"] = False
+            decoded["exposure"] = exposure
         response = decoded["response"]
 
         event_source_ref = str(

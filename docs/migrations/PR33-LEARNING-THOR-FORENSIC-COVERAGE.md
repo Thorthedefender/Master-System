@@ -178,6 +178,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`, including PAT-012-style SeenAt separation.
   - execution validation: exact six-file transaction diff; PR mergeable; zero Actions runs across all eleven commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 30 / LT-AUDIT-MIG-063 / CAP-063 — Telegram reply-target decode**
+  - disposition: `MIGRATE` as first-class explicit reply linkage; adjacency remains explicitly non-authoritative
+  - implementation chain: `1accb4c`, `c046c5f`, `26caa40`, `7145e12`, `60bfb4d`, `d8a7d1e`, `747aa44`, `4bd3bfb`, `dc3dd26`
+  - native owner: MSC Evidence / Telegram Decoder
+  - parity disposition: `MSC-TELEGRAM-REPLY-TARGET-1.0` records whether explicit reply metadata establishes formal reply linkage, the directed target label/descriptor, optional source clock label, optional source-provided target event/message identity, resolution status, raw reply descriptor, and source confidence. Package canonical references emit `MSC-LT-TELEGRAM-REPLY-METADATA-1.0` before native decoding.
+  - resolution disposition: a source-visible `formal reply to Thor 07:04` preserves the target name and clock token without pretending that `07:04` is a canonical message ID. `target_message_resolved` stays false unless the source actually supplies a target message key; no chronological/adjacency lookup silently fills it.
+  - evidence boundary: explicit reply metadata is direct evidence of reply linkage and directed targeting. A target label by itself, adjacent turns, chronological ordering, or cross-chat proximity is not a formal reply. The record does not prove semantic intent, consent, partner selection, enactment, or any wall/gate/calibration movement.
+  - persistence: decoded reply-target state is written into migrated Evidence coverage and Action Sensor metadata independently from Telegram Sent/Seen state. Reviewed legacy action-register rows with explicit `response_mode=formal_reply` + `reply_to` remain compatible without granting inference authority to adjacency.
+  - regression fixtures: `tests/test_interaction_decoder.py`, `tests/ingest/test_learning_thor_package.py`, and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact six implementation/test files changed; every transaction commit uses `[skip ci]`; no Actions execution was invoked. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

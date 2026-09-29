@@ -1167,21 +1167,43 @@ def fabric_ingest_lineage_state(limit: int = 25) -> dict:
     jobs = payload.get("jobs") if isinstance(payload.get("jobs"), list) else []
     nodes: list[dict] = []
     edges: list[dict] = []
+    node_index: dict[str, dict] = {}
+    edge_ids: set[str] = set()
     artifact_ids: set[str] = set()
     job_ids: set[str] = set()
 
     def add_node(node_id: str, kind: str, title: str, status_value: str = "", **detail) -> None:
-        nodes.append({
+        node_id = str(node_id or "").strip()
+        if not node_id:
+            return
+        if node_id in node_index:
+            current = node_index[node_id]
+            if not str(current.get("status") or "") and status_value:
+                current["status"] = str(status_value)
+            if isinstance(current.get("detail"), dict):
+                current["detail"].update(detail)
+            return
+        item = {
             "id": node_id,
             "kind": kind,
             "title": str(title or node_id),
             "status": str(status_value or ""),
             "detail": detail,
-        })
+        }
+        nodes.append(item)
+        node_index[node_id] = item
 
     def add_edge(source: str, target: str, kind: str, **detail) -> None:
+        source = str(source or "").strip()
+        target = str(target or "").strip()
+        if not source or not target:
+            return
+        edge_id = f"{source}->{target}:{kind}"
+        if edge_id in edge_ids:
+            return
+        edge_ids.add(edge_id)
         edges.append({
-            "id": f"{source}->{target}:{kind}",
+            "id": edge_id,
             "source": source,
             "target": target,
             "kind": kind,
@@ -1238,6 +1260,38 @@ def fabric_ingest_lineage_state(limit: int = 25) -> dict:
             add_edge(job_node, artifact_node, "contains")
 
             native = INGEST_PROJECTION_STORE.artifact_state(artifact_id)
+            lineage = (
+                native.get("provenance_lineage")
+                if isinstance(native.get("provenance_lineage"), dict)
+                else {}
+            )
+            for lineage_node in lineage.get("nodes") or []:
+                if not isinstance(lineage_node, dict):
+                    continue
+                add_node(
+                    str(lineage_node.get("id") or ""),
+                    str(lineage_node.get("kind") or "provenance"),
+                    str(lineage_node.get("title") or lineage_node.get("id") or ""),
+                    str(lineage_node.get("status") or ""),
+                    **(
+                        lineage_node.get("detail")
+                        if isinstance(lineage_node.get("detail"), dict)
+                        else {}
+                    ),
+                )
+            for lineage_edge in lineage.get("edges") or []:
+                if not isinstance(lineage_edge, dict):
+                    continue
+                add_edge(
+                    str(lineage_edge.get("source") or ""),
+                    str(lineage_edge.get("target") or ""),
+                    str(lineage_edge.get("kind") or "provenance"),
+                    **(
+                        lineage_edge.get("detail")
+                        if isinstance(lineage_edge.get("detail"), dict)
+                        else {}
+                    ),
+                )
             for projection in native.get("projections") or []:
                 if not isinstance(projection, dict):
                     continue
@@ -1392,6 +1446,9 @@ def fabric_ingest_lineage_state(limit: int = 25) -> dict:
         "policy": {
             "ingest_access": "http_api_only",
             "master_owned_projection_stores": True,
+            "provenance_lineage_schema": "MSC-PROVENANCE-LINEAGE-GRAPH-1.0",
+            "source_fact_authority": "evidence_engine",
+            "derived_engines_may_rewrite_source_facts": False,
             "raw_source_bytes_embedded": False,
             "external_adapters_required": False,
         },

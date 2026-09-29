@@ -16,6 +16,7 @@ from services.storage.msc_sqlite import durable_connect
 
 
 SCHEMA = "MSC-INGEST-NATIVE-PROJECTION-1.0"
+PROVENANCE_GRAPH_SCHEMA = "MSC-PROVENANCE-LINEAGE-GRAPH-1.0"
 _LEARNING_THOR_SYSTEM_ARTIFACT_CLASSES = {
     "DECODER",
     "PROTOCOL_OR_ARCHITECTURE",
@@ -546,6 +547,423 @@ class IngestProjectionStore:
             detail=detail or {},
         )
 
+
+    def provenance_lineage(self, artifact_id: str) -> dict[str, Any]:
+        """Return a bounded read-model graph over authoritative source lineage.
+
+        The graph is reconstructed from durable native evidence/projection state.
+        It never mutates source identity, duplicate credit, tier authority, or raw
+        archive facts, and it never invents missing lineage components.
+        """
+        artifact_id = str(artifact_id or "").strip()
+        if not artifact_id:
+            raise ValueError("artifact_id is required")
+
+        with self.connect() as c:
+            evidence_row = c.execute(
+                "SELECT * FROM ingest_evidence WHERE artifact_id=?",
+                (artifact_id,),
+            ).fetchone()
+            projection_rows = c.execute(
+                """
+                SELECT * FROM ingest_projections
+                WHERE artifact_id=? ORDER BY destination
+                """,
+                (artifact_id,),
+            ).fetchall()
+
+        if evidence_row is None:
+            return {
+                "ok": False,
+                "schema": PROVENANCE_GRAPH_SCHEMA,
+                "artifact_id": artifact_id,
+                "lineage_complete": False,
+                "nodes": [],
+                "edges": [],
+                "summary": {"nodes": 0, "edges": 0, "by_kind": {}},
+                "uncertainty": {
+                    "status": "missing_evidence_registration",
+                    "missing_authoritative_components": ["ingest_evidence"],
+                    "inferred_components": [],
+                    "unknowns_preserved": True,
+                },
+                "policy": {
+                    "source_fact_authority": "evidence_engine",
+                    "derived_engines_may_rewrite_source_facts": False,
+                    "graph_is_read_model": True,
+                    "raw_source_bytes_embedded": False,
+                    "missing_components_are_inferred": False,
+                },
+            }
+
+        evidence = dict(evidence_row)
+        metadata = self._loads(evidence.get("metadata_json") or "{}", {})
+        if not isinstance(metadata, dict):
+            metadata = {}
+        source = self._loads(evidence.get("source_json") or "{}", {})
+        if not isinstance(source, dict):
+            source = {}
+        source_identity = (
+            metadata.get("source_identity")
+            if isinstance(metadata.get("source_identity"), dict)
+            else {}
+        )
+        archive = (
+            metadata.get("raw_source_archive")
+            if isinstance(metadata.get("raw_source_archive"), dict)
+            else {}
+        )
+        governor = (
+            metadata.get("evidence_governor")
+            if isinstance(metadata.get("evidence_governor"), dict)
+            else {}
+        )
+        source_tier = (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        )
+
+        nodes: list[dict[str, Any]] = []
+        edges: list[dict[str, Any]] = []
+        node_ids: set[str] = set()
+        edge_ids: set[str] = set()
+
+        def add_node(
+            node_id: str,
+            kind: str,
+            title: str,
+            status: str = "",
+            **detail: Any,
+        ) -> str:
+            node_id = str(node_id or "").strip()
+            if not node_id:
+                return ""
+            if node_id not in node_ids:
+                node_ids.add(node_id)
+                nodes.append(
+                    {
+                        "id": node_id,
+                        "kind": kind,
+                        "title": str(title or node_id),
+                        "status": str(status or ""),
+                        "detail": detail,
+                    }
+                )
+            return node_id
+
+        def add_edge(source_id: str, target_id: str, kind: str, **detail: Any) -> None:
+            source_id = str(source_id or "").strip()
+            target_id = str(target_id or "").strip()
+            if not source_id or not target_id:
+                return
+            edge_id = f"{source_id}->{target_id}:{kind}"
+            if edge_id in edge_ids:
+                return
+            edge_ids.add(edge_id)
+            edges.append(
+                {
+                    "id": edge_id,
+                    "source": source_id,
+                    "target": target_id,
+                    "kind": kind,
+                    "detail": detail,
+                }
+            )
+
+        artifact_node = add_node(
+            "artifact:" + artifact_id,
+            "artifact",
+            str(evidence.get("relative_path") or artifact_id),
+            "registered",
+            artifact_id=artifact_id,
+            job_id=evidence.get("job_id"),
+            sha256=evidence.get("sha256"),
+            domain=evidence.get("domain"),
+            artifact_type=evidence.get("artifact_type"),
+            source_project=evidence.get("source_project"),
+            authority="ingest_evidence",
+        )
+
+        container_identity = str(
+            source_identity.get("container_identity") or ""
+        ).strip()
+        container_node = ""
+        if container_identity:
+            container_node = add_node(
+                "source-container:" + container_identity,
+                "source_container",
+                str(source.get("name") or "Source container"),
+                "immutable",
+                identity=container_identity,
+                sha256=source_identity.get("container_sha256") or source.get("sha256"),
+                project=source.get("project"),
+                authority=str(
+                    source_identity.get("identity_authority") or "evidence_engine"
+                ),
+                derived_engines_may_rewrite=False,
+            )
+
+        content_identity = str(source_identity.get("content_identity") or "").strip()
+        content_node = ""
+        if content_identity:
+            content_node = add_node(
+                "source-content:" + content_identity,
+                "source_content",
+                "Exact source content",
+                "immutable",
+                identity=content_identity,
+                sha256=source_identity.get("content_sha256") or evidence.get("sha256"),
+                size_bytes=source_identity.get("size_bytes"),
+                hash_algorithm=source_identity.get("hash_algorithm") or "sha256",
+                path_independent=bool(
+                    source_identity.get("content_identity_path_independent", True)
+                ),
+                authority=str(
+                    source_identity.get("identity_authority") or "evidence_engine"
+                ),
+                derived_engines_may_rewrite=False,
+            )
+
+        occurrence_identity = str(
+            source_identity.get("occurrence_identity") or ""
+        ).strip()
+        occurrence_node = ""
+        if occurrence_identity:
+            occurrence_node = add_node(
+                occurrence_identity,
+                "source_occurrence",
+                str(
+                    source_identity.get("logical_path")
+                    or evidence.get("relative_path")
+                    or occurrence_identity
+                ),
+                "preserved",
+                identity=occurrence_identity,
+                occurrence_sha256=source_identity.get("occurrence_sha256"),
+                logical_path=source_identity.get("logical_path"),
+                trusted_manifest=bool(source_identity.get("trusted_manifest")),
+                manifest_declared_sha256=source_identity.get(
+                    "manifest_declared_sha256"
+                ),
+                manifest_hash_verified=bool(
+                    source_identity.get("manifest_hash_verified")
+                ),
+                authority=str(
+                    source_identity.get("identity_authority") or "evidence_engine"
+                ),
+                derived_engines_may_rewrite=False,
+            )
+
+        archive_node = ""
+        archive_path = str(archive.get("archive_path") or "").strip()
+        if archive:
+            archive_node = add_node(
+                "source-archive:" + artifact_id,
+                "immutable_archive",
+                "Immutable source archive",
+                "verified" if archive.get("verified", True) else "unverified",
+                schema=archive.get("schema"),
+                archive_path=archive_path or None,
+                sha256=archive.get("sha256"),
+                size_bytes=archive.get("size_bytes"),
+                immutable=bool(archive.get("immutable", True)),
+                write_once=bool(archive.get("write_once", True)),
+                derived_engines_may_rewrite=False,
+            )
+
+        anchor_id = str(
+            governor.get("evidence_anchor_id")
+            or source_identity.get("evidence_anchor_id")
+            or ""
+        ).strip()
+        anchor_node = ""
+        if anchor_id:
+            anchor_node = add_node(
+                anchor_id,
+                "evidence_anchor",
+                "Evidence anchor",
+                str(governor.get("credit_status") or "assigned"),
+                anchor_id=anchor_id,
+                anchor_basis=governor.get("anchor_basis"),
+                canonical_artifact_id=governor.get("canonical_artifact_id"),
+                canonical_content_sha256=governor.get(
+                    "canonical_content_sha256"
+                ),
+                credit_status=governor.get("credit_status"),
+                incremental_evidence_credit=governor.get(
+                    "incremental_evidence_credit"
+                ),
+                is_canonical_anchor=bool(governor.get("is_canonical_anchor")),
+                authority="evidence_governor",
+                derived_engines_may_override=False,
+            )
+
+        tier_node = ""
+        if source_tier:
+            tier_status = str(source_tier.get("status") or "unresolved").strip()
+            normalized_tier = str(
+                source_tier.get("normalized_tier") or ""
+            ).strip().lower()
+            tier_node = add_node(
+                "source-tier:" + artifact_id,
+                "source_tier_assignment",
+                (
+                    "Source tier " + normalized_tier.upper()
+                    if normalized_tier
+                    else "Source tier unresolved"
+                ),
+                tier_status,
+                schema=source_tier.get("schema"),
+                normalized_tier=normalized_tier or None,
+                declared_source_tier=source_tier.get("declared_source_tier"),
+                decision_basis=source_tier.get("decision_basis"),
+                authority=source_tier.get("assignment_authority")
+                or source_tier.get("tier_authority")
+                or "evidence_engine",
+                downstream_reinterpretation_allowed=False,
+            )
+
+        if container_node and occurrence_node:
+            add_edge(
+                container_node,
+                occurrence_node,
+                "contains_occurrence",
+                authority="evidence_engine",
+            )
+        if content_node and occurrence_node:
+            add_edge(
+                content_node,
+                occurrence_node,
+                "instantiates_occurrence",
+                authority="evidence_engine",
+            )
+        if occurrence_node and archive_node:
+            add_edge(
+                occurrence_node,
+                archive_node,
+                "archived_as",
+                immutable=True,
+            )
+        if occurrence_node:
+            add_edge(
+                occurrence_node,
+                artifact_node,
+                "ingested_as",
+                source_facts_rewriteable=False,
+            )
+        if anchor_node:
+            add_edge(
+                artifact_node,
+                anchor_node,
+                "credited_to",
+                credit_status=governor.get("credit_status"),
+                incremental_evidence_credit=governor.get(
+                    "incremental_evidence_credit"
+                ),
+            )
+        if tier_node:
+            add_edge(
+                artifact_node,
+                tier_node,
+                "assigned_source_tier",
+                reinterpretation_allowed=False,
+            )
+
+        duplicate_of = str(
+            governor.get("duplicate_of_artifact_id") or ""
+        ).strip()
+        if duplicate_of and duplicate_of != artifact_id:
+            canonical_node = add_node(
+                "artifact:" + duplicate_of,
+                "artifact_reference",
+                "Canonical evidence artifact",
+                "canonical_reference",
+                artifact_id=duplicate_of,
+                authority="evidence_governor",
+            )
+            add_edge(
+                artifact_node,
+                canonical_node,
+                "duplicate_of",
+                authority="evidence_governor",
+                incremental_evidence_credit=governor.get(
+                    "incremental_evidence_credit"
+                ),
+            )
+
+        for raw in projection_rows:
+            projection = dict(raw)
+            destination = str(projection.get("destination") or "").strip()
+            if not destination:
+                continue
+            projection_node = add_node(
+                f"projection:{artifact_id}:{destination}",
+                "native_projection",
+                destination.replace("_", " ").title(),
+                str(projection.get("status") or ""),
+                artifact_id=artifact_id,
+                destination=destination,
+                fingerprint=projection.get("fingerprint"),
+                projection_detail=self._loads(
+                    projection.get("detail_json") or "{}", {}
+                ),
+                authority="derived_projection",
+            )
+            add_edge(
+                artifact_node,
+                projection_node,
+                "projects_to",
+                source_facts_rewriteable=False,
+            )
+
+        missing: list[str] = []
+        for label, node_id in (
+            ("source_container_identity", container_node),
+            ("source_content_identity", content_node),
+            ("source_occurrence_identity", occurrence_node),
+            ("immutable_source_archive", archive_node),
+            ("evidence_anchor", anchor_node),
+            ("source_tier_assignment", tier_node),
+        ):
+            if not node_id:
+                missing.append(label)
+
+        by_kind: dict[str, int] = {}
+        for node in nodes:
+            by_kind[str(node.get("kind") or "unknown")] = (
+                by_kind.get(str(node.get("kind") or "unknown"), 0) + 1
+            )
+
+        return {
+            "ok": True,
+            "schema": PROVENANCE_GRAPH_SCHEMA,
+            "artifact_id": artifact_id,
+            "lineage_complete": not missing,
+            "nodes": nodes,
+            "edges": edges,
+            "summary": {
+                "nodes": len(nodes),
+                "edges": len(edges),
+                "by_kind": by_kind,
+            },
+            "uncertainty": {
+                "status": "complete" if not missing else "partial",
+                "missing_authoritative_components": missing,
+                "inferred_components": [],
+                "unknowns_preserved": True,
+            },
+            "policy": {
+                "source_fact_authority": "evidence_engine",
+                "duplicate_credit_authority": "evidence_governor",
+                "source_tier_authority": "evidence_engine",
+                "derived_engines_may_rewrite_source_facts": False,
+                "graph_is_read_model": True,
+                "raw_source_bytes_embedded": False,
+                "missing_components_are_inferred": False,
+            },
+        }
+
     def artifact_state(self, artifact_id: str) -> dict[str, Any]:
         with self.connect() as c:
             row = c.execute(
@@ -609,6 +1027,7 @@ class IngestProjectionStore:
             "schema": SCHEMA,
             "artifact_id": artifact_id,
             "evidence": evidence,
+            "provenance_lineage": self.provenance_lineage(artifact_id),
             "projections": projection_rows,
             "system_candidate": system_item,
             "required_core_destinations": sorted(required),

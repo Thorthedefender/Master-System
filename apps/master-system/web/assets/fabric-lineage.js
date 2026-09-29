@@ -51,13 +51,20 @@
 
   const columnFor=node=>({
     ingest_job:0,
-    artifact:1,
-    native_projection:2,
-    learning_candidate:3,
-    identity_mention:3,
-    system_candidate:3,
-    memory_record:4
-  }[node.kind] ?? 4);
+    source_container:0,
+    source_content:0,
+    source_occurrence:1,
+    immutable_archive:2,
+    artifact:2,
+    artifact_reference:2,
+    evidence_anchor:3,
+    source_tier_assignment:3,
+    native_projection:4,
+    learning_candidate:5,
+    identity_mention:5,
+    system_candidate:5,
+    memory_record:6
+  }[node.kind] ?? 6);
 
   function ensurePositions(){
     if(!data)return;
@@ -130,7 +137,11 @@
 
   function linkFor(node){
     if(!node)return null;
-    if(node.kind==='ingest_job'||node.kind==='artifact')return'/master/ingest';
+    if([
+      'ingest_job','artifact','artifact_reference','source_container',
+      'source_content','source_occurrence','immutable_archive','evidence_anchor',
+      'source_tier_assignment'
+    ].includes(node.kind))return'/master/ingest';
     if(node.kind==='identity_mention')return'/master/people';
     if(node.kind==='learning_candidate')return'/master/learning';
     if(node.kind==='system_candidate')return'/master/learning';

@@ -173,9 +173,9 @@ def interaction_candidate_from_raw_screenshot(
                     "seen_receipts": message.get("seen_receipts"),
                     "seen_timezone": message.get("seen_timezone"),
                     "raw_seen_label": message.get("raw_seen_label"),
-                    "seen_source_confidence": message.get(
-                        "seen_source_confidence"
-                        or "source_confidence"
+                    "seen_source_confidence": (
+                        message.get("seen_source_confidence")
+                        or message.get("source_confidence")
                     ),
                     "reply_at": message.get("reply_at"),
                     "delivery_source_confidence": message.get(

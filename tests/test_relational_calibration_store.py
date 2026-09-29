@@ -465,6 +465,18 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             1,
         )
 
+        sequence_only = self.store.replay(
+            self.relation_id,
+            through_sequence=event["ingest_sequence"],
+        )
+        self.assertFalse(
+            sequence_only["horizon"]["historical_version_exact"]
+        )
+        self.assertEqual(
+            sequence_only["horizon"]["decision_version_horizon"],
+            "current_accepted_versions_for_event_subset",
+        )
+
         current = self.store.replay(self.relation_id)
         selected_current = [
             item for item in current["decisions"]

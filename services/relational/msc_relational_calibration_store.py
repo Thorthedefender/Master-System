@@ -3069,6 +3069,20 @@ class RelationalCalibrationStore:
             "replay_fingerprint": replay_fingerprint,
             "horizon": {
                 "through_sequence": through_sequence,
+                "knowledge_cutoff": cutoff_text,
+                "historical_version_exact": (
+                    cutoff_text is not None
+                    or through_sequence is None
+                ),
+                "decision_version_horizon": (
+                    "knowledge_cutoff"
+                    if cutoff_text is not None
+                    else (
+                        "current_accepted_versions_for_event_subset"
+                        if through_sequence is not None
+                        else "current_frozen_record_set"
+                    )
+                ),
                 "effective_sequence": max(
                     (
                         int(item["ingest_sequence"])
@@ -3076,7 +3090,6 @@ class RelationalCalibrationStore:
                     ),
                     default=0,
                 ),
-                "knowledge_cutoff": cutoff_text,
                 "event_count": len(events),
                 "decision_count": len(decisions),
                 "calibration_count": len(calibrations),
@@ -3100,6 +3113,7 @@ class RelationalCalibrationStore:
                 "replay_uses_frozen_calibration_versions": True,
                 "replay_uses_recorded_schema_model_versions": True,
                 "current_active_decision_does_not_override_cutoff": True,
+                "sequence_only_horizon_is_not_claimed_version_exact": True,
                 "replay_may_create_new_interpretation": False,
                 "replay_may_mutate_live_lane": False,
                 "new_interpretation_requires_reanalysis": True,

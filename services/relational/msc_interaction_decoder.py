@@ -10,9 +10,11 @@ selection from UI metadata or timing.
 from __future__ import annotations
 
 import datetime
+import re
 from typing import Any, Iterable
 
 SCHEMA = "MSC-INTERACTION-DECODER-1.0"
+TEXT_CORRECTION_SCHEMA = "MSC-TEXT-CORRECTION-SEQUENCE-1.0"
 
 
 def _dt(value: str | None) -> datetime.datetime | None:
@@ -23,6 +25,236 @@ def _dt(value: str | None) -> datetime.datetime | None:
         return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+
+def _edit_distance(left: str, right: str) -> int:
+    if left == right:
+        return 0
+    if not left:
+        return len(right)
+    if not right:
+        return len(left)
+    previous = list(range(len(right) + 1))
+    for i, lch in enumerate(left, start=1):
+        current = [i]
+        for j, rch in enumerate(right, start=1):
+            current.append(
+                min(
+                    current[-1] + 1,
+                    previous[j] + 1,
+                    previous[j - 1] + (lch != rch),
+                )
+            )
+        previous = current
+    return previous[-1]
+
+
+def _replacement_case(
+    original_token: str,
+    replacement_token: str,
+) -> str:
+    if original_token.islower():
+        return replacement_token.lower()
+    if original_token.isupper():
+        return replacement_token.upper()
+    if original_token.istitle():
+        return replacement_token.capitalize()
+    return replacement_token
+
+
+def decode_text_correction_sequence(
+    prior: dict[str, Any],
+    current: dict[str, Any],
+) -> dict[str, Any]:
+    """Decode a narrow adjacent source-text correction without rewriting source."""
+    if not isinstance(prior, dict) or not isinstance(current, dict):
+        raise ValueError("correction sequence members must be objects")
+
+    prior_text = (
+        prior.get("raw_text")
+        if isinstance(prior.get("raw_text"), str)
+        else prior.get("text")
+        if isinstance(prior.get("text"), str)
+        else None
+    )
+    current_text = (
+        current.get("raw_text")
+        if isinstance(current.get("raw_text"), str)
+        else current.get("text")
+        if isinstance(current.get("text"), str)
+        else None
+    )
+    prior_key = str(
+        prior.get("observation_key") or prior.get("message_key") or ""
+    ).strip()
+    current_key = str(
+        current.get("observation_key") or current.get("message_key") or ""
+    ).strip()
+    prior_speaker = str(prior.get("speaker_label") or "").strip()
+    current_speaker = str(current.get("speaker_label") or "").strip()
+    prior_channel = str(prior.get("channel") or "").strip()
+    current_channel = str(current.get("channel") or "").strip()
+
+    base = {
+        "schema": TEXT_CORRECTION_SCHEMA,
+        "established": False,
+        "classification": "not_established",
+        "interpretation_status": "none",
+        "confidence": 0.0,
+        "prior_message_key": prior_key or None,
+        "correction_message_key": current_key or None,
+        "normalized_interpretation": None,
+        "normalization_schema": None,
+        "target_span": None,
+        "basis": {
+            "adjacent_messages": True,
+            "same_speaker": bool(
+                prior_speaker
+                and current_speaker
+                and prior_speaker.casefold()
+                == current_speaker.casefold()
+            ),
+            "same_channel": bool(
+                not prior_channel
+                or not current_channel
+                or prior_channel.casefold()
+                == current_channel.casefold()
+            ),
+        },
+        "authority": {
+            "raw_messages_preserved": True,
+            "raw_message_superseded": False,
+            "normalized_interpretation_is_separate": True,
+            "independent_relational_evidence": True,
+            "semantic_relational_state_mutated": False,
+        },
+    }
+    if prior_text is None or current_text is None:
+        return base
+    if not base["basis"]["same_speaker"] or not base["basis"]["same_channel"]:
+        return base
+
+    explicit_target = str(
+        current.get("correction_of_message_key")
+        or current.get("correction_of")
+        or ""
+    ).strip()
+    explicit = bool(explicit_target and explicit_target == prior_key)
+    stripped_current = current_text.strip()
+    marker_explicit = bool(
+        stripped_current.startswith("*")
+        and stripped_current[1:].strip()
+    )
+
+    prior_time = _dt(prior.get("event_time"))
+    current_time = _dt(current.get("event_time"))
+    seconds_apart = None
+    if prior_time is not None and current_time is not None:
+        try:
+            seconds_apart = (current_time - prior_time).total_seconds()
+        except TypeError:
+            seconds_apart = None
+    tight_time = bool(
+        seconds_apart is None or 0 <= seconds_apart <= 120
+    )
+    base["basis"]["seconds_apart"] = seconds_apart
+    base["basis"]["tight_time_window"] = tight_time
+
+    correction_token = (
+        stripped_current[1:].strip()
+        if marker_explicit
+        else stripped_current
+    )
+    prior_match = re.search(r"(\S+)$", prior_text.rstrip())
+    single_token = bool(
+        correction_token
+        and len(correction_token.split()) == 1
+        and len(correction_token) <= 64
+    )
+    target_token = prior_match.group(1) if prior_match else ""
+    distance = (
+        _edit_distance(
+            target_token.casefold(),
+            correction_token.casefold(),
+        )
+        if target_token and single_token
+        else None
+    )
+    likely_token = bool(
+        not explicit
+        and not marker_explicit
+        and tight_time
+        and single_token
+        and target_token
+        and distance is not None
+        and 1 <= distance <= 2
+    )
+    if not explicit and not marker_explicit and not likely_token:
+        return base
+
+    replacement = (
+        _replacement_case(target_token, correction_token)
+        if target_token
+        else correction_token
+    )
+    normalized = (
+        prior_text[:prior_match.start(1)] + replacement
+        if prior_match is not None
+        else None
+    )
+    reviewed_normalized = current.get("normalized_sequence_text")
+    if isinstance(reviewed_normalized, str):
+        normalized = reviewed_normalized
+
+    if explicit or marker_explicit:
+        classification = "explicit_source_correction"
+        status = "explicit"
+        confidence = 1.0
+    else:
+        classification = "likely_token_correction"
+        status = "likely_unconfirmed"
+        confidence = 0.9 if seconds_apart == 0 else 0.8
+
+    return {
+        **base,
+        "established": True,
+        "classification": classification,
+        "interpretation_status": status,
+        "confidence": confidence,
+        "normalized_interpretation": normalized,
+        "normalization_schema": (
+            "MSC-TEXT-CORRECTION-NORMALIZATION-1.0"
+            if normalized is not None
+            else None
+        ),
+        "target_span": (
+            {
+                "kind": "final_token",
+                "original": target_token,
+                "replacement": correction_token,
+                "edit_distance": distance,
+            }
+            if target_token
+            else None
+        ),
+        "basis": {
+            **base["basis"],
+            "explicit_link": explicit,
+            "asterisk_marker": marker_explicit,
+            "single_token_repair": single_token,
+            "edit_distance": distance,
+            "source_reviewed_normalization": isinstance(
+                reviewed_normalized,
+                str,
+            ),
+        },
+        "authority": {
+            **base["authority"],
+            "independent_relational_evidence": False,
+            "raw_message_superseded": False,
+        },
+    }
 
 
 def decode_delivery_state(

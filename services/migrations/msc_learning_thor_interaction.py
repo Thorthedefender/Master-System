@@ -169,6 +169,14 @@ def interaction_candidate_from_raw_screenshot(
                         "delivery_ui_signal"
                     ),
                     "seen_at": message.get("seen_at"),
+                    "seen_by": message.get("seen_by"),
+                    "seen_receipts": message.get("seen_receipts"),
+                    "seen_timezone": message.get("seen_timezone"),
+                    "raw_seen_label": message.get("raw_seen_label"),
+                    "seen_source_confidence": message.get(
+                        "seen_source_confidence"
+                        or "source_confidence"
+                    ),
                     "reply_at": message.get("reply_at"),
                     "delivery_source_confidence": message.get(
                         "source_confidence"
@@ -707,6 +715,12 @@ def materialize_learning_thor_interaction_candidate(
                 "telegram_delivery_source_confidence": source.get(
                     "delivery_source_confidence"
                 ),
+                "telegram_read_receipts": decoded.get(
+                    "read_receipts"
+                ),
+                "telegram_seen_at": (
+                    decoded.get("read_receipts") or {}
+                ).get("earliest_seen_at"),
                 "directedness_basis": decoded.get("directedness_basis"),
                 "reciprocity_basis": decoded.get("reciprocity_basis"),
                 "initiator_basis": decoded.get("initiator_basis"),
@@ -897,6 +911,9 @@ def materialize_learning_thor_interaction_candidate(
                 "telegram_delivery": decoded.get("delivery"),
                 "telegram_delivery_source_confidence": source.get(
                     "delivery_source_confidence"
+                ),
+                "telegram_read_receipts": decoded.get(
+                    "read_receipts"
                 ),
                 "text_correction_membership": (
                     correction_membership.get(key) or []

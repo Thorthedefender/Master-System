@@ -266,6 +266,8 @@ def decode_text_correction_sequence(
 
 def decode_seen_receipts(
     *,
+    sent_at: str | None = None,
+    reply_at: str | None = None,
     seen_at: str | None = None,
     seen_by: str | None = None,
     seen_receipts: list[dict[str, Any]] | None = None,
@@ -290,6 +292,8 @@ def decode_seen_receipts(
             }
         )
 
+    sent_time = _dt(sent_at)
+    reply_time = _dt(reply_at)
     receipts: list[dict[str, Any]] = []
     for index, raw in enumerate(raw_receipts, start=1):
         if not isinstance(raw, dict):
@@ -325,6 +329,20 @@ def decode_seen_receipts(
                 "SeenAt requires an ISO timestamp when read telemetry exists"
             )
         has_offset = parsed.utcoffset() is not None
+        if sent_time is not None:
+            comparable = (
+                (sent_time.utcoffset() is None)
+                == (parsed.utcoffset() is None)
+            )
+            if comparable and parsed < sent_time:
+                raise ValueError("SeenAt cannot precede SentAt")
+        if reply_time is not None:
+            comparable = (
+                (reply_time.utcoffset() is None)
+                == (parsed.utcoffset() is None)
+            )
+            if comparable and parsed > reply_time:
+                raise ValueError("SeenAt cannot follow ReplyAt")
         precision = (
             "exact"
             if has_offset or timezone
@@ -345,18 +363,36 @@ def decode_seen_receipts(
             }
         )
 
-    seen_times = [
-        (_dt(item["seen_at"]), item["seen_at"])
-        for item in receipts
-    ]
-    seen_times = [
-        pair for pair in seen_times if pair[0] is not None
-    ]
-    earliest_seen_at = (
-        min(seen_times, key=lambda pair: pair[0])[1]
-        if seen_times
-        else None
-    )
+    aware_seen_times = []
+    naive_seen_times = []
+    for item in receipts:
+        parsed = _dt(item["seen_at"])
+        if parsed is None:
+            continue
+        pair = (parsed, item["seen_at"])
+        if parsed.utcoffset() is None:
+            naive_seen_times.append(pair)
+        else:
+            aware_seen_times.append(pair)
+    if aware_seen_times and naive_seen_times:
+        earliest_seen_at = None
+        earliest_seen_precision = "mixed_timezone_unresolved"
+    else:
+        seen_times = aware_seen_times or naive_seen_times
+        earliest_seen_at = (
+            min(seen_times, key=lambda pair: pair[0])[1]
+            if seen_times
+            else None
+        )
+        earliest_seen_precision = (
+            "exact"
+            if aware_seen_times
+            else (
+                "exact_clock_timezone_unresolved"
+                if naive_seen_times
+                else "unknown"
+            )
+        )
     viewers = [
         item["seen_by"]
         for item in receipts
@@ -369,6 +405,7 @@ def decode_seen_receipts(
         "receipt_count": len(receipts),
         "seen_by": viewers,
         "earliest_seen_at": earliest_seen_at,
+        "earliest_seen_precision": earliest_seen_precision,
         "exact_message_seen": bool(receipts),
         "multi_viewer": len(receipts) > 1,
         "message_specific": True,
@@ -790,6 +827,8 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(packet, dict):
         raise ValueError("packet must be an object")
     read_receipts = decode_seen_receipts(
+        sent_at=packet.get("sent_at"),
+        reply_at=packet.get("reply_at"),
         seen_at=packet.get("seen_at"),
         seen_by=packet.get("seen_by"),
         seen_receipts=packet.get("seen_receipts"),

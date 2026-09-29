@@ -421,6 +421,7 @@ def decode_delivery_state(
     checkmarks: int | None = None,
     ui_signal: str | None = None,
     exact_seen_at: str | None = None,
+    read_receipt_seen: bool = False,
     reply_at: str | None = None,
 ) -> dict[str, Any]:
     """Decode Telegram checkmark state without rewriting what was visible.
@@ -472,11 +473,15 @@ def decode_delivery_state(
     eventual_seen = bool(
         seen_at_capture is True
         or exact_seen_at
+        or read_receipt_seen
         or reply_at
     )
     if exact_seen_at:
         eventual_seen_basis = "exact_seen_at"
         seen_precision = "exact"
+    elif read_receipt_seen:
+        eventual_seen_basis = "message_read_receipt"
+        seen_precision = "viewer_specific"
     elif reply_at:
         eventual_seen_basis = "reply_proves_prior_exposure"
         seen_precision = "bounded_by_reply"
@@ -840,6 +845,9 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         checkmarks=packet.get("checkmarks"),
         ui_signal=packet.get("delivery_ui_signal"),
         exact_seen_at=read_receipts.get("earliest_seen_at"),
+        read_receipt_seen=bool(
+            read_receipts.get("exact_message_seen")
+        ),
         reply_at=packet.get("reply_at"),
     )
     presence = decode_presence(

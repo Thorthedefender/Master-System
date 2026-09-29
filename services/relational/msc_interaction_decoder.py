@@ -265,6 +265,7 @@ def decode_text_correction_sequence(
 def decode_delivery_state(
     *,
     checkmarks: int | None = None,
+    ui_signal: str | None = None,
     exact_seen_at: str | None = None,
     reply_at: str | None = None,
 ) -> dict[str, Any]:
@@ -273,6 +274,17 @@ def decode_delivery_state(
     A later reply or exact read receipt may establish eventual exposure, but it
     never changes the checkmark state that was observed in the screenshot.
     """
+    signal = str(ui_signal or "").strip() or None
+    if signal not in {None, "✓", "✓✓"}:
+        raise ValueError(
+            "Telegram delivery_ui_signal must be ✓, ✓✓, or null"
+        )
+    signal_count = (
+        1 if signal == "✓"
+        else 2 if signal == "✓✓"
+        else None
+    )
+
     count = None
     if checkmarks is not None:
         if isinstance(checkmarks, bool):
@@ -283,6 +295,12 @@ def decode_delivery_state(
             raise ValueError("checkmarks must be 1, 2, or null") from exc
         if count not in {1, 2}:
             raise ValueError("checkmarks must be 1, 2, or null")
+    if count is None:
+        count = signal_count
+    elif signal_count is not None and count != signal_count:
+        raise ValueError(
+            "Telegram checkmark count conflicts with delivery_ui_signal"
+        )
 
     if count == 1:
         capture_state = "sent_unseen_at_capture"
@@ -328,7 +346,10 @@ def decode_delivery_state(
         "state": state,
         "capture_state": capture_state,
         "checkmark_count": count,
-        "ui_signal": ui_signal,
+        "ui_signal": (
+            signal
+            or ("✓" if count == 1 else "✓✓" if count == 2 else None)
+        ),
         "sent": count is not None or eventual_seen,
         "seen": eventual_seen,
         "seen_at_capture": seen_at_capture,
@@ -518,6 +539,9 @@ def decode_interaction_observation(
     packet = decode_packet(
         {
             "checkmarks": observation.get("checkmarks"),
+            "delivery_ui_signal": observation.get(
+                "delivery_ui_signal"
+            ),
             "seen_at": observation.get("seen_at"),
             "reply_at": observation.get("reply_at"),
             "sent_at": observation.get("event_time"),
@@ -640,6 +664,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("packet must be an object")
     delivery = decode_delivery_state(
         checkmarks=packet.get("checkmarks"),
+        ui_signal=packet.get("delivery_ui_signal"),
         exact_seen_at=packet.get("seen_at"),
         reply_at=packet.get("reply_at"),
     )

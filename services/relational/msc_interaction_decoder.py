@@ -422,6 +422,7 @@ def decode_reply_target(
     formal_reply: bool | None = None,
     target_descriptor: str | None = None,
     target_label: str | None = None,
+    target_time_label: str | None = None,
     target_message_key: str | None = None,
     target_event_time: str | None = None,
     raw_reply_descriptor: str | None = None,
@@ -436,6 +437,7 @@ def decode_reply_target(
     """
     descriptor = str(target_descriptor or "").strip() or None
     label = str(target_label or "").strip() or None
+    time_label = str(target_time_label or "").strip() or None
     message_key = str(target_message_key or "").strip() or None
     event_time = str(target_event_time or "").strip() or None
     raw_descriptor = str(
@@ -480,6 +482,7 @@ def decode_reply_target(
         "explicit_reply_metadata": metadata_present,
         "target_descriptor": descriptor,
         "target_label": label,
+        "target_time_label": time_label,
         "target_message_key": message_key,
         "target_event_time": event_time,
         "target_resolution": resolution,
@@ -801,6 +804,9 @@ def decode_interaction_observation(
             ),
             "formal_reply_target": observation.get("reply_to"),
             "target_label": observation.get("target_label"),
+            "reply_target_time_label": observation.get(
+                "reply_target_time_label"
+            ),
             "reply_target_message_key": observation.get(
                 "reply_target_message_key"
             ),
@@ -927,6 +933,7 @@ def merge_channel_events(events: Iterable[dict[str, Any]]) -> list[dict[str, Any
             formal_reply=bool(item.get("formal_reply_target")),
             target_descriptor=item.get("formal_reply_target"),
             target_label=item.get("target_label"),
+            target_time_label=item.get("reply_target_time_label"),
             target_message_key=item.get("reply_target_message_key"),
             target_event_time=item.get("reply_target_event_time"),
             raw_reply_descriptor=item.get("raw_reply_descriptor"),
@@ -955,6 +962,7 @@ def decode_packet(packet: dict[str, Any]) -> dict[str, Any]:
             or packet.get("reply_to")
         ),
         target_label=packet.get("target_label"),
+        target_time_label=packet.get("reply_target_time_label"),
         target_message_key=packet.get("reply_target_message_key"),
         target_event_time=packet.get("reply_target_event_time"),
         raw_reply_descriptor=packet.get("raw_reply_descriptor"),

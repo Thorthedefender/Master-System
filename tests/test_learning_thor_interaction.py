@@ -463,7 +463,7 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                 row["evidence_unit_id"]: row
                 for row in c.execute(
                     """
-                    SELECT event_id,evidence_unit_id,supersedes_event_id
+                    SELECT *
                     FROM evidence_events
                     WHERE relation_id=?
                     """,
@@ -478,6 +478,43 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         )
         self.assertEqual(typo["raw_text"], "A but")
         self.assertEqual(correction["raw_text"], "Bit")
+        self.assertIsNone(typo["normalized_text"])
+        self.assertIsNone(correction["normalized_text"])
+        typo_event = self.store._event(events["els-0813-typo"])
+        correction_event = self.store._event(
+            events["els-0813-correction"]
+        )
+        self.assertFalse(
+            typo_event["coverage"][
+                "text_correction_independent_relational_evidence"
+            ]
+        )
+        self.assertFalse(
+            correction_event["coverage"][
+                "text_correction_independent_relational_evidence"
+            ]
+        )
+        with self.store.connect() as c:
+            action_rows = c.execute(
+                """
+                SELECT event_id,metadata_json
+                FROM action_observations
+                WHERE event_id IN (?,?)
+                """,
+                (
+                    events["els-0813-typo"]["event_id"],
+                    events["els-0813-correction"]["event_id"],
+                ),
+            ).fetchall()
+        self.assertEqual(len(action_rows), 2)
+        self.assertTrue(
+            all(
+                not json.loads(row["metadata_json"])[
+                    "independent_relational_evidence"
+                ]
+                for row in action_rows
+            )
+        )
         self.assertIsNone(events["els-0813-typo"]["supersedes_event_id"])
         self.assertIsNone(
             events["els-0813-correction"]["supersedes_event_id"]

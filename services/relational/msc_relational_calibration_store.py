@@ -44,6 +44,7 @@ REPLAY_SCHEMA = "MSC-HISTORIAN-REPLAY-1.0"
 REANALYSIS_SCHEMA = "MSC-HISTORIAN-REANALYSIS-1.0"
 USER_CORRECTION_SCHEMA = "MSC-EVIDENCE-USER-CORRECTION-1.0"
 RAW_TEXT_SCHEMA = "MSC-EVIDENCE-RAW-TEXT-1.0"
+TEXT_CORRECTION_SEQUENCE_SCHEMA = "MSC-EVIDENCE-TEXT-CORRECTION-SEQUENCE-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -435,6 +436,36 @@ class RelationalCalibrationStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_text_payload_relation
                     ON evidence_text_payloads(relation_id,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS evidence_text_correction_sequences (
+                    sequence_id TEXT PRIMARY KEY,
+                    sequence_key TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    original_event_id TEXT NOT NULL,
+                    correction_event_id TEXT NOT NULL,
+                    original_text_payload_id TEXT NOT NULL,
+                    correction_text_payload_id TEXT NOT NULL,
+                    classification TEXT NOT NULL,
+                    interpretation_status TEXT NOT NULL,
+                    confidence REAL NOT NULL,
+                    normalized_interpretation TEXT,
+                    normalization_schema TEXT,
+                    target_span_json TEXT NOT NULL,
+                    basis_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(original_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(correction_event_id) REFERENCES evidence_events(event_id),
+                    FOREIGN KEY(original_text_payload_id)
+                        REFERENCES evidence_text_payloads(text_payload_id),
+                    FOREIGN KEY(correction_text_payload_id)
+                        REFERENCES evidence_text_payloads(text_payload_id),
+                    UNIQUE(original_event_id, correction_event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_text_correction_relation
+                    ON evidence_text_correction_sequences(
+                        relation_id,created_at DESC
+                    );
 
                 CREATE TABLE IF NOT EXISTS evidence_episodes (
                     episode_id TEXT PRIMARY KEY,
@@ -1747,6 +1778,271 @@ class RelationalCalibrationStore:
         item = self._text_payload(row)
         item["deduplicated"] = False
         return item
+
+    @staticmethod
+    def _text_correction_sequence(
+        row: sqlite3.Row,
+    ) -> dict[str, Any]:
+        item = dict(row)
+        item["target_span"] = _decode(
+            item.pop("target_span_json"),
+            None,
+        )
+        item["basis"] = _decode(item.pop("basis_json"), {})
+        item["schema"] = TEXT_CORRECTION_SEQUENCE_SCHEMA
+        item["confidence"] = float(item["confidence"])
+        item["authority"] = {
+            "owner": "evidence_engine_text_decoder",
+            "raw_messages_preserved": True,
+            "raw_messages_superseded": False,
+            "normalized_interpretation_is_separate": True,
+            "sequence_is_single_semantic_evidence_unit": True,
+            "wall_state_auto_mutated": False,
+        }
+        return item
+
+    def record_text_correction_sequence(
+        self,
+        *,
+        relation_id: str,
+        sequence_key: str,
+        original_event_id: str,
+        correction_event_id: str,
+        classification: str,
+        interpretation_status: str,
+        confidence: float,
+        normalized_interpretation: str | None = None,
+        normalization_schema: str | None = None,
+        target_span: dict[str, Any] | None = None,
+        basis: dict[str, Any] | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
+        sequence_key = _clean(sequence_key, 500)
+        original_event_id = _clean(original_event_id, 300)
+        correction_event_id = _clean(correction_event_id, 300)
+        classification = _clean(classification, 120)
+        interpretation_status = _clean(
+            interpretation_status,
+            120,
+        )
+        normalization_schema = (
+            _clean(normalization_schema, 300) or None
+        )
+        normalized = (
+            normalized_interpretation
+            if isinstance(normalized_interpretation, str)
+            else None
+        )
+        if not all(
+            (
+                relation_id,
+                sequence_key,
+                original_event_id,
+                correction_event_id,
+                classification,
+                interpretation_status,
+            )
+        ):
+            raise ValueError(
+                "text correction sequence identity is required"
+            )
+        if original_event_id == correction_event_id:
+            raise ValueError(
+                "text correction sequence requires distinct events"
+            )
+        if not 0 <= float(confidence) <= 1:
+            raise ValueError(
+                "text correction sequence confidence must be 0..1"
+            )
+        if normalized is not None and not normalization_schema:
+            raise ValueError(
+                "normalized correction interpretation requires schema"
+            )
+        if normalized is None and normalization_schema:
+            raise ValueError(
+                "normalization schema requires normalized interpretation"
+            )
+
+        with self.connect() as c:
+            events = c.execute(
+                """
+                SELECT event_id,relation_id
+                FROM evidence_events
+                WHERE event_id IN (?,?)
+                """,
+                (original_event_id, correction_event_id),
+            ).fetchall()
+            if len(events) != 2:
+                raise KeyError(
+                    "text correction sequence event lineage is missing"
+                )
+            if any(
+                row["relation_id"] != relation_id
+                for row in events
+            ):
+                raise ValueError(
+                    "text correction sequence crosses relations"
+                )
+            payload_rows = c.execute(
+                """
+                SELECT text_payload_id,event_id
+                FROM evidence_text_payloads
+                WHERE event_id IN (?,?)
+                """,
+                (original_event_id, correction_event_id),
+            ).fetchall()
+            payload_by_event = {
+                str(row["event_id"]): str(row["text_payload_id"])
+                for row in payload_rows
+            }
+            if (
+                original_event_id not in payload_by_event
+                or correction_event_id not in payload_by_event
+            ):
+                raise ValueError(
+                    "text correction sequence requires exact raw text payloads"
+                )
+            existing = c.execute(
+                """
+                SELECT * FROM evidence_text_correction_sequences
+                WHERE sequence_key=?
+                """,
+                (sequence_key,),
+            ).fetchone()
+            if existing is not None:
+                item = self._text_correction_sequence(existing)
+                same = (
+                    item["relation_id"] == relation_id
+                    and item["original_event_id"] == original_event_id
+                    and item["correction_event_id"]
+                    == correction_event_id
+                    and item["classification"] == classification
+                    and item["interpretation_status"]
+                    == interpretation_status
+                    and item["confidence"] == float(confidence)
+                    and item["normalized_interpretation"]
+                    == normalized
+                    and item["normalization_schema"]
+                    == normalization_schema
+                    and item["target_span"] == (target_span or None)
+                    and item["basis"] == (basis or {})
+                )
+                if not same:
+                    raise ValueError(
+                        "text correction sequence key is already bound "
+                        "to different semantics"
+                    )
+                item["deduplicated"] = True
+                return item
+
+            sequence_id = "rel-text-correction-" + uuid.uuid4().hex
+            created_at = now()
+            c.execute(
+                """
+                INSERT INTO evidence_text_correction_sequences(
+                    sequence_id,sequence_key,relation_id,
+                    original_event_id,correction_event_id,
+                    original_text_payload_id,correction_text_payload_id,
+                    classification,interpretation_status,confidence,
+                    normalized_interpretation,normalization_schema,
+                    target_span_json,basis_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    sequence_id,
+                    sequence_key,
+                    relation_id,
+                    original_event_id,
+                    correction_event_id,
+                    payload_by_event[original_event_id],
+                    payload_by_event[correction_event_id],
+                    classification,
+                    interpretation_status,
+                    float(confidence),
+                    normalized,
+                    normalization_schema,
+                    _json(target_span or None),
+                    _json(basis or {}),
+                    created_at,
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "TEXT_CORRECTION_SEQUENCE_RECORDED",
+                "evidence_text_correction_sequence",
+                sequence_id,
+                actor=actor,
+                payload={
+                    "schema": TEXT_CORRECTION_SEQUENCE_SCHEMA,
+                    "sequence_key": sequence_key,
+                    "original_event_id": original_event_id,
+                    "correction_event_id": correction_event_id,
+                    "classification": classification,
+                    "interpretation_status": interpretation_status,
+                    "confidence": float(confidence),
+                    "raw_messages_mutated": False,
+                    "raw_messages_superseded": False,
+                    "normalized_interpretation_is_separate": True,
+                    "wall_state_auto_mutated": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM evidence_text_correction_sequences
+                WHERE sequence_id=?
+                """,
+                (sequence_id,),
+            ).fetchone()
+        item = self._text_correction_sequence(row)
+        item["deduplicated"] = False
+        return item
+
+    def text_correction_sequences(
+        self,
+        relation_id: str,
+        *,
+        event_id: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        event_id = _clean(event_id, 300) or None
+        limit = max(1, min(2000, int(limit)))
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            if event_id:
+                rows = c.execute(
+                    """
+                    SELECT * FROM evidence_text_correction_sequences
+                    WHERE relation_id=?
+                      AND (
+                        original_event_id=?
+                        OR correction_event_id=?
+                      )
+                    ORDER BY created_at DESC,sequence_id DESC
+                    LIMIT ?
+                    """,
+                    (relation_id, event_id, event_id, limit),
+                ).fetchall()
+            else:
+                rows = c.execute(
+                    """
+                    SELECT * FROM evidence_text_correction_sequences
+                    WHERE relation_id=?
+                    ORDER BY created_at DESC,sequence_id DESC
+                    LIMIT ?
+                    """,
+                    (relation_id, limit),
+                ).fetchall()
+        return [
+            self._text_correction_sequence(row)
+            for row in rows
+        ]
 
     def events_as_known_at(
         self,
@@ -4919,6 +5215,13 @@ class RelationalCalibrationStore:
                 """,
                 (*params, limit),
             ).fetchall()
+            text_correction_sequences = c.execute(
+                f"""
+                SELECT * FROM evidence_text_correction_sequences
+                {where} ORDER BY created_at DESC,sequence_id DESC LIMIT ?
+                """,
+                (*params, limit),
+            ).fetchall()
             gates = c.execute(
                 f"SELECT * FROM gates {where + (' AND ' if where else 'WHERE ')} active=1 ORDER BY updated_at DESC LIMIT ?",
                 (*params, limit),
@@ -4975,6 +5278,10 @@ class RelationalCalibrationStore:
                 "text_payloads": c.execute(
                     "SELECT COUNT(*) n FROM evidence_text_payloads"
                 ).fetchone()["n"],
+                "text_correction_sequences": c.execute(
+                    "SELECT COUNT(*) n "
+                    "FROM evidence_text_correction_sequences"
+                ).fetchone()["n"],
                 "decisions": c.execute("SELECT COUNT(*) n FROM derived_decisions").fetchone()["n"],
                 "user_corrections": c.execute(
                     "SELECT COUNT(*) n FROM user_corrections"
@@ -5006,6 +5313,10 @@ class RelationalCalibrationStore:
             "events": [self._event(row) for row in events],
             "text_payloads": [
                 self._text_payload(row) for row in text_payloads
+            ],
+            "text_correction_sequences": [
+                self._text_correction_sequence(row)
+                for row in text_correction_sequences
             ],
             "user_corrections": [
                 self._correction(row) for row in corrections
@@ -5089,6 +5400,9 @@ class RelationalCalibrationStore:
                 "exact_raw_text_persisted_separately": True,
                 "raw_text_normalization_overwrites_source": False,
                 "raw_text_hash_verified_on_read": True,
+                "typo_correction_sequence_rewrites_raw_text": False,
+                "typo_correction_normalization_is_separate": True,
+                "typo_correction_sequence_is_single_semantic_unit": True,
                 "timing_changes_consent": False,
                 "actor_internal_state_moves_counterpart_state": False,
                 "calibration_owns_numeric_magnitude": True,

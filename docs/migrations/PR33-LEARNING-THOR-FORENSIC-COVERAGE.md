@@ -189,6 +189,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_interaction_decoder.py`, `tests/ingest/test_learning_thor_package.py`, and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact six implementation/test files changed; every transaction commit uses `[skip ci]`; no Actions execution was invoked. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 31 / LT-AUDIT-MIG-064 / CAP-064 — Ambiguous adjacency preservation**
+  - disposition: `MIGRATE` as explicit unresolved-adjacency state layered beside transaction-30 formal reply linkage
+  - implementation chain: `ef2610c`, `9209067`, `a1c4c84`, `f80409e`, `10e804d`, `992b7b9`
+  - native owner: MSC Evidence / Telegram Decoder
+  - parity disposition: `MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0` preserves ordered nearby candidate message keys whenever explicit Telegram reply metadata is absent. Two or more candidates remain `ambiguous_multiple_adjacent_candidates`; one candidate remains `single_adjacent_candidate_unresolved`. In every adjacency-only case the selected target is null, target-message resolution is false, and response linkage is not established.
+  - source-order disposition: Learning Thor materialization derives only a contiguous same-channel, opposite-speaker prior-message window from canonical source order and stops at channel/speaker boundaries. It preserves that window as ambiguity context; it does not promote chronology into formal reply metadata. Explicit reply packets bypass this lane and retain transaction-30 authority.
+  - representative fixture: two Thor 11:05 DM turns followed by Els `Yea` at 11:19 without formal reply metadata preserve both prior message keys as candidates while `telegram_reply_target.established=false`.
+  - authority disposition: adjacency cannot establish formal reply, directed response target, intent, consent, selection, enactment, or any wall/gate/calibration movement. Event coverage and Action Sensor metadata retain the ambiguity object so downstream consumers cannot treat a null target as permission to guess.
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact six-file transaction diff; PR mergeable/clean; zero Actions runs across all six commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

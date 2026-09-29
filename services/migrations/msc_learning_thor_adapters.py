@@ -76,6 +76,23 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-sirius-behavioral-envelope",
+        title="Learning Thor Sirius / Behavioral Envelope Adapter",
+        owner="relational_growth",
+        implementation="services/migrations/msc_learning_thor_sirius.py",
+        purpose=(
+            "Preserve exact Learning Thor behavioral-envelope policy and "
+            "Sirius-filtered historical candidate competitions inside the native "
+            "Growth engine without inventing missing per-candidate envelope labels "
+            "or reopening historical objectives as live selections."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=(
+            "relational_growth_envelope_policy_history",
+            "relational_growth_historical_competition",
+        ),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-prediction-register",
         title="Learning Thor Naturalistic Prediction Register Adapter",
         owner="relational_prediction_register",
@@ -689,6 +706,18 @@ def matching_artifact_adapters(
                 isinstance(boundary_candidate, dict)
                 and boundary_candidate.get("status") == "candidate_ready"
                 and int(boundary_candidate.get("gate_count") or 0) > 0
+            ):
+                matched.append(spec.adapter_id)
+            continue
+        if spec.adapter_id == "lt-sirius-behavioral-envelope":
+            sirius_candidate = analysis.get(
+                "learning_thor_sirius_behavioral_envelope_candidate"
+            )
+            if (
+                isinstance(sirius_candidate, dict)
+                and sirius_candidate.get("status") == "candidate_ready"
+                and str(sirius_candidate.get("candidate_kind") or "")
+                in {"envelope_policy", "historical_competition"}
             ):
                 matched.append(spec.adapter_id)
             continue

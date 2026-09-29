@@ -82,6 +82,9 @@ from services.migrations.msc_learning_thor_boundary import (
 from services.migrations.msc_learning_thor_growth import (
     materialize_learning_thor_growth_observation,
 )
+from services.migrations.msc_learning_thor_sirius import (
+    materialize_learning_thor_sirius_observation,
+)
 from services.migrations.msc_learning_thor_adapters import (
     adapter_state as learning_thor_adapter_state,
     learning_thor_system_profile,
@@ -5785,6 +5788,22 @@ def _learning_register_job(job: dict) -> int:
                         },
                     )
                 )
+            if (
+                "lt-sirius-behavioral-envelope"
+                in matched_learning_thor_adapters
+            ):
+                adapter_learning_specs.append(
+                    (
+                        "lt-sirius-behavioral-envelope",
+                        "learning_thor.sirius_behavioral_envelope_artifact",
+                        {
+                            "historical_source_only": True,
+                            "per_candidate_envelope_invention_allowed": False,
+                            "automatic_live_promotion": False,
+                            "counterpart_state_mutation": False,
+                        },
+                    )
+                )
             if "lt-model-artifact" in matched_learning_thor_adapters:
                 adapter_learning_specs.append(
                     (
@@ -5862,6 +5881,14 @@ def _learning_register_job(job: dict) -> int:
                                 "learning_thor_growth_telemetry_candidate"
                             )
                             if adapter_id == "lt-growth-telemetry"
+                            else None
+                        ),
+                        "sirius_behavioral_envelope_candidate": (
+                            content_analysis.get(
+                                "learning_thor_sirius_behavioral_envelope_candidate"
+                            )
+                            if adapter_id
+                            == "lt-sirius-behavioral-envelope"
                             else None
                         ),
                         "owner_review_required": True,
@@ -7239,8 +7266,17 @@ def materialize_approved_learning_observation(
     source = LEARNING_STORE.get_source(source_id)
     feature_type = str(observation.get("feature_type") or "learning.observation")
     growth_migration = None
+    sirius_migration = None
     if feature_type == "learning_thor.growth_telemetry_artifact":
         growth_migration = materialize_learning_thor_growth_observation(
+            observation,
+            source=source,
+            migration_store=MIGRATION_STORE,
+            growth_engine=RELATIONAL_GROWTH,
+            actor="owner-admin",
+        )
+    if feature_type == "learning_thor.sirius_behavioral_envelope_artifact":
+        sirius_migration = materialize_learning_thor_sirius_observation(
             observation,
             source=source,
             migration_store=MIGRATION_STORE,
@@ -7346,6 +7382,7 @@ def materialize_approved_learning_observation(
         "memory": memory,
         "world": world,
         "growth_migration": growth_migration,
+        "sirius_migration": sirius_migration,
     }
 
 

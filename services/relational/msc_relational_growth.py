@@ -110,6 +110,37 @@ class RelationalGrowthEngine:
                     learning_observation_id TEXT,
                     created_at TEXT NOT NULL
                 );
+
+                CREATE TABLE IF NOT EXISTS relational_growth_envelope_policies (
+                    policy_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL UNIQUE,
+                    source_contract TEXT NOT NULL,
+                    definitions_json TEXT NOT NULL,
+                    action_frontier_not_consent INTEGER NOT NULL,
+                    historical_source INTEGER NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_growth_envelope_policy
+                    ON relational_growth_envelope_policies(relation_id,created_at DESC);
+
+                CREATE TABLE IF NOT EXISTS relational_growth_historical_competitions (
+                    competition_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_ref TEXT NOT NULL UNIQUE,
+                    source_date TEXT NOT NULL,
+                    sirius_status TEXT NOT NULL,
+                    sirius_note TEXT NOT NULL,
+                    candidates_json TEXT NOT NULL,
+                    selected_title TEXT,
+                    selected_basis TEXT NOT NULL,
+                    behavioral_envelope_assigned INTEGER NOT NULL,
+                    owner_review_required INTEGER NOT NULL,
+                    automatic_live_promotion INTEGER NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_growth_historical_competition
+                    ON relational_growth_historical_competitions(relation_id,source_date DESC);
                 """
             )
 
@@ -676,6 +707,247 @@ class RelationalGrowthEngine:
             "counterpart_state_mutation": False,
         }
 
+    def record_historical_envelope_policy(
+        self,
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_contract: str,
+        definitions: list[dict[str, Any]],
+        action_frontier_not_consent: bool,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        """Preserve a historical envelope contract without replacing live code."""
+        self.store.get_relation(relation_id)
+        source_ref = str(source_ref or "").strip()
+        source_contract = str(source_contract or "").strip()
+        if not source_ref or not source_contract:
+            raise ValueError("source_ref and source_contract are required")
+        if not isinstance(definitions, list):
+            raise ValueError("definitions must be a list")
+        normalized = []
+        for item in definitions:
+            if not isinstance(item, dict):
+                raise ValueError("envelope definition must be an object")
+            envelope = str(item.get("envelope") or "").strip().upper()
+            label = str(item.get("label") or "").strip()
+            description = str(item.get("description") or "").strip()
+            if envelope not in ENVELOPES or not label or not description:
+                raise ValueError("invalid behavioral envelope definition")
+            normalized.append(
+                {
+                    "envelope": envelope,
+                    "label": label[:120],
+                    "description": description[:1000],
+                }
+            )
+        if {item["envelope"] for item in normalized} != ENVELOPES:
+            raise ValueError("historical envelope policy must define all envelopes")
+        normalized.sort(key=lambda item: item["envelope"])
+        with self.store.connect() as c:
+            existing = c.execute(
+                """SELECT * FROM relational_growth_envelope_policies
+                   WHERE source_ref=?""",
+                (source_ref,),
+            ).fetchone()
+            if existing is not None:
+                item = dict(existing)
+                item["definitions"] = _decode(
+                    item.pop("definitions_json"),
+                    [],
+                )
+                item["action_frontier_not_consent"] = bool(
+                    item["action_frontier_not_consent"]
+                )
+                item["historical_source"] = bool(item["historical_source"])
+                return {
+                    "ok": True,
+                    "policy": item,
+                    "deduplicated": True,
+                    "live_envelope_logic_mutated": False,
+                }
+            policy_id = "rel-growth-policy-" + uuid.uuid4().hex
+            c.execute(
+                """INSERT INTO relational_growth_envelope_policies
+                   VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    policy_id,
+                    relation_id,
+                    source_ref,
+                    source_contract,
+                    _json(normalized),
+                    int(bool(action_frontier_not_consent)),
+                    1,
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "GROWTH_HISTORICAL_ENVELOPE_POLICY_RECORDED",
+                "growth_envelope_policy",
+                policy_id,
+                actor=actor,
+                payload={
+                    "source_ref": source_ref,
+                    "source_contract": source_contract,
+                    "live_envelope_logic_mutated": False,
+                },
+            )
+            row = c.execute(
+                "SELECT * FROM relational_growth_envelope_policies WHERE policy_id=?",
+                (policy_id,),
+            ).fetchone()
+        item = dict(row)
+        item["definitions"] = _decode(item.pop("definitions_json"), [])
+        item["action_frontier_not_consent"] = bool(
+            item["action_frontier_not_consent"]
+        )
+        item["historical_source"] = bool(item["historical_source"])
+        return {
+            "ok": True,
+            "policy": item,
+            "deduplicated": False,
+            "live_envelope_logic_mutated": False,
+        }
+
+    def record_historical_competition(
+        self,
+        *,
+        relation_id: str,
+        source_ref: str,
+        source_date: str,
+        sirius_status: str,
+        sirius_note: str,
+        candidates: list[dict[str, Any]],
+        selected_title: str | None,
+        selected_basis: str,
+        behavioral_envelope_assigned: bool,
+        owner_review_required: bool,
+        actor: str = "owner",
+    ) -> dict[str, Any]:
+        """Preserve legacy candidate competition without reopening it live."""
+        self.store.get_relation(relation_id)
+        source_ref = str(source_ref or "").strip()
+        source_date = str(source_date or "").strip()
+        sirius_status = str(sirius_status or "").strip().upper()
+        sirius_note = str(sirius_note or "").strip()
+        selected_title = str(selected_title or "").strip() or None
+        selected_basis = str(selected_basis or "").strip()
+        if not source_ref or not source_date or not sirius_status:
+            raise ValueError("source_ref, source_date, and sirius_status are required")
+        if not isinstance(candidates, list) or not candidates:
+            raise ValueError("historical competition candidates are required")
+        normalized = []
+        selected_count = 0
+        for item in candidates:
+            if not isinstance(item, dict):
+                raise ValueError("historical competition candidate must be an object")
+            title = str(item.get("title") or "").strip()
+            source_status = str(item.get("source_status") or "").strip()
+            if not title or not source_status:
+                raise ValueError("historical candidate title/status are required")
+            source_score = float(item.get("source_score"))
+            selected = bool(item.get("selected"))
+            selected_count += int(selected)
+            if item.get("behavioral_envelope") not in {None, ""}:
+                raise ValueError("source did not assign a per-candidate envelope")
+            normalized.append(
+                {
+                    "title": title[:500],
+                    "source_status": source_status[:120],
+                    "source_score": source_score,
+                    "selected": selected,
+                    "behavioral_envelope": None,
+                }
+            )
+        if selected_count != 1 or selected_title is None:
+            raise ValueError("historical competition must identify one selected objective")
+        selected_rows = [
+            item for item in normalized
+            if item["selected"] and item["title"] == selected_title
+        ]
+        if len(selected_rows) != 1:
+            raise ValueError("selected objective does not match competition table")
+        if behavioral_envelope_assigned:
+            raise ValueError("historical source did not assign a behavioral envelope")
+        with self.store.connect() as c:
+            existing = c.execute(
+                """SELECT * FROM relational_growth_historical_competitions
+                   WHERE source_ref=?""",
+                (source_ref,),
+            ).fetchone()
+            if existing is not None:
+                item = dict(existing)
+                item["candidates"] = _decode(item.pop("candidates_json"), [])
+                for key in (
+                    "behavioral_envelope_assigned",
+                    "owner_review_required",
+                    "automatic_live_promotion",
+                ):
+                    item[key] = bool(item[key])
+                return {
+                    "ok": True,
+                    "competition": item,
+                    "deduplicated": True,
+                    "live_candidate_created": False,
+                    "live_selection_created": False,
+                }
+            competition_id = "rel-growth-competition-" + uuid.uuid4().hex
+            c.execute(
+                """INSERT INTO relational_growth_historical_competitions
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    competition_id,
+                    relation_id,
+                    source_ref,
+                    source_date,
+                    sirius_status,
+                    sirius_note[:2000],
+                    _json(normalized),
+                    selected_title,
+                    selected_basis[:4000],
+                    0,
+                    int(bool(owner_review_required)),
+                    0,
+                    now(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "GROWTH_HISTORICAL_COMPETITION_RECORDED",
+                "growth_historical_competition",
+                competition_id,
+                actor=actor,
+                payload={
+                    "source_ref": source_ref,
+                    "sirius_status": sirius_status,
+                    "selected_title": selected_title,
+                    "automatic_live_promotion": False,
+                },
+            )
+            row = c.execute(
+                """SELECT * FROM relational_growth_historical_competitions
+                   WHERE competition_id=?""",
+                (competition_id,),
+            ).fetchone()
+        item = dict(row)
+        item["candidates"] = _decode(item.pop("candidates_json"), [])
+        for key in (
+            "behavioral_envelope_assigned",
+            "owner_review_required",
+            "automatic_live_promotion",
+        ):
+            item[key] = bool(item[key])
+        return {
+            "ok": True,
+            "competition": item,
+            "deduplicated": False,
+            "live_candidate_created": False,
+            "live_selection_created": False,
+        }
+
     def state(self, relation_id: str, *, limit: int = 100) -> dict[str, Any]:
         limit = max(1, min(500, int(limit)))
         with self.store.connect() as c:
@@ -707,6 +979,36 @@ class RelationalGrowthEngine:
                 """,
                 (relation_id, limit),
             ).fetchall()
+            envelope_policies = c.execute(
+                """SELECT * FROM relational_growth_envelope_policies
+                   WHERE relation_id=? ORDER BY created_at DESC LIMIT ?""",
+                (relation_id, limit),
+            ).fetchall()
+            historical_competitions = c.execute(
+                """SELECT * FROM relational_growth_historical_competitions
+                   WHERE relation_id=? ORDER BY source_date DESC,created_at DESC LIMIT ?""",
+                (relation_id, limit),
+            ).fetchall()
+        decoded_policies = []
+        for row in envelope_policies:
+            item = dict(row)
+            item["definitions"] = _decode(item.pop("definitions_json"), [])
+            item["action_frontier_not_consent"] = bool(
+                item["action_frontier_not_consent"]
+            )
+            item["historical_source"] = bool(item["historical_source"])
+            decoded_policies.append(item)
+        decoded_competitions = []
+        for row in historical_competitions:
+            item = dict(row)
+            item["candidates"] = _decode(item.pop("candidates_json"), [])
+            for key in (
+                "behavioral_envelope_assigned",
+                "owner_review_required",
+                "automatic_live_promotion",
+            ):
+                item[key] = bool(item[key])
+            decoded_competitions.append(item)
         homeostasis = None
         if self.homeostasis_store is not None:
             try:
@@ -724,11 +1026,15 @@ class RelationalGrowthEngine:
                 "eligible_candidates": sum(1 for row in candidates if row["status"] in {"eligible", "selected"}),
                 "selections": len(selections),
                 "feedback": len(feedback),
+                "historical_envelope_policies": len(decoded_policies),
+                "historical_competitions": len(decoded_competitions),
             },
             "opportunities": [self._opportunity(row) for row in opportunities],
             "candidates": [self._candidate(row) for row in candidates],
             "selections": [dict(row) for row in selections],
             "feedback": [dict(row) for row in feedback],
+            "historical_envelope_policies": decoded_policies,
+            "historical_competitions": decoded_competitions,
             "homeostasis": homeostasis,
             "laws": {
                 "historical_vulnerability_can_be_active_without_current_telemetry": False,
@@ -736,6 +1042,8 @@ class RelationalGrowthEngine:
                 "relationship_probing_allowed": False,
                 "manufactured_relationship_experiment_allowed": False,
                 "automatic_execution": False,
+                "historical_competition_auto_promotion": False,
+                "historical_policy_replaces_live_envelope_logic": False,
                 "actor_growth_moves_counterpart_state": False,
                 "learning_feedback_requires_review": True,
             },

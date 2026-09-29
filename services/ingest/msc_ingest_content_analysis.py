@@ -502,6 +502,186 @@ def _learning_thor_calibration_state_candidate(
     }
 
 
+def _learning_thor_sirius_behavioral_envelope_candidate(
+    text: str,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Extract exact Sirius/envelope source state without reopening it live."""
+    normalized_path = str(relative_path or "").replace("\\", "/").lower()
+    basename = normalized_path.rsplit("/", 1)[-1]
+
+    if basename == "learning_thor_growth_engine_v2_rc7_handoff.md":
+        section = re.search(
+            r"(?ms)^## 13\. Behavioral Envelope\s*$\n"
+            r"(.*?)(?=^---\s*$\n\n## 14\.)",
+            text,
+        )
+        expected = (
+            ("B0", "Native", "ordinary/current/free appropriate behavior."),
+            ("B1", "Gentle expansion", "slightly beyond baseline, low-cost/natural."),
+            ("B2", "Measured stretch", "more vulnerable/direct, reversible, inside gates."),
+            ("B3", "Frontier", "weak/uncertain evidence; observe rather than force."),
+            ("B4", "Outside", "conflicts with gates, unsupported assumptions, escalation, or pressure."),
+            ("BLOCKED", "", "hard boundary / consent conflict."),
+        )
+        missing = []
+        definitions = []
+        body = section.group(1) if section is not None else ""
+        if section is None:
+            missing.append("behavioral_envelope_section")
+        for envelope, label, description in expected:
+            source_label = envelope + ((" " + label) if label else "")
+            match = re.search(
+                rf"(?mi)^-\s+\*\*{re.escape(source_label)}:\*\*\s*(.+?)\s*$",
+                body,
+            )
+            if match is None:
+                missing.append("envelope:" + envelope)
+                continue
+            actual = re.sub(r"\s+", " ", match.group(1).strip()).lower()
+            if actual != description.lower():
+                missing.append("envelope_changed:" + envelope)
+                continue
+            definitions.append(
+                {
+                    "envelope": envelope,
+                    "label": label or "Blocked",
+                    "description": match.group(1).strip(),
+                }
+            )
+        action_frontier_not_consent = (
+            "Action frontier never substitutes for consent frontier." in body
+        )
+        if not action_frontier_not_consent:
+            missing.append("action_frontier_not_consent")
+        return {
+            "schema": "MSC-LT-SIRIUS-BEHAVIORAL-ENVELOPE-CANDIDATE-1.0",
+            "candidate_kind": "envelope_policy",
+            "status": "candidate_ready" if not missing else "candidate_incomplete",
+            "relative_path": str(relative_path or ""),
+            "source_contract": "LT-GROWTH-ENGINE-RC7-BEHAVIORAL-ENVELOPE",
+            "source_date": "2026-09-12",
+            "historical_at_import": True,
+            "definitions": definitions,
+            "envelope_count": len(definitions),
+            "action_frontier_not_consent": action_frontier_not_consent,
+            "live_envelope_logic_mutation": False,
+            "missing_required": missing,
+            "owner_review_required": True,
+            "authoritative": False,
+        }
+
+    if basename == "ge_cold_start_regression_run_02_2026-09-13.md":
+        required_header = (
+            "# Learning Thor — Growth Engine V2 Cold-Start Regression Run 02"
+        )
+        sirius_note = (
+            "Candidate objectives filtered for independent Thor benefit / "
+            "no relationship probing."
+        )
+        sirius_line = (
+            "| `RUN_SIRIUS_SUSTAINABILITY` | **PASS** | "
+            + sirius_note
+            + " |"
+        )
+        missing = []
+        if required_header not in text:
+            missing.append("regression_run_header")
+        if sirius_line not in text:
+            missing.append("sirius_pass_stage")
+        section = re.search(
+            r"(?ms)^## Candidate competition\s*$\n"
+            r"(.*?)(?=^### Selected objective\s*$)",
+            text,
+        )
+        expected_rows = (
+            (
+                "Hold operating point / measure → match-hold → measure",
+                "INTEGRATION",
+                19.0,
+            ),
+            (
+                "Epistemic bias lockout / keep desire separate from evidence",
+                "MAINTENANCE_INTEGRATION",
+                17.0,
+            ),
+            (
+                "Localize new negatives instead of globalizing the system",
+                "WATCH_INTEGRATION",
+                15.0,
+            ),
+        )
+        parsed_rows = {}
+        if section is None:
+            missing.append("candidate_competition_section")
+        else:
+            for line in section.group(1).splitlines():
+                if not line.strip().startswith("|"):
+                    continue
+                cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+                if len(cells) != 3 or cells[0] in {"Candidate", "---"}:
+                    continue
+                try:
+                    score = float(cells[2])
+                except ValueError:
+                    continue
+                parsed_rows[cells[0]] = (cells[1], score)
+        candidates = []
+        for title, source_status, source_score in expected_rows:
+            actual = parsed_rows.get(title)
+            if actual is None:
+                missing.append("competition_candidate_missing:" + title)
+                continue
+            if actual != (source_status, source_score):
+                missing.append("competition_candidate_changed:" + title)
+                continue
+            candidates.append(
+                {
+                    "title": title,
+                    "source_status": source_status,
+                    "source_score": source_score,
+                    "selected": title == expected_rows[0][0],
+                    "behavioral_envelope": None,
+                }
+            )
+        selected_marker = (
+            "**Hold operating point / `measure -> match-hold -> measure`.**"
+        )
+        selected_title = expected_rows[0][0] if selected_marker in text else None
+        if selected_title is None:
+            missing.append("selected_objective")
+        basis_match = re.search(
+            r"(?mi)^Basis:\s*(.+?)\s*$",
+            text,
+        )
+        selected_basis = basis_match.group(1).strip() if basis_match else ""
+        if not selected_basis:
+            missing.append("selected_basis")
+        return {
+            "schema": "MSC-LT-SIRIUS-BEHAVIORAL-ENVELOPE-CANDIDATE-1.0",
+            "candidate_kind": "historical_competition",
+            "status": "candidate_ready" if not missing else "candidate_incomplete",
+            "relative_path": str(relative_path or ""),
+            "source_contract": "LT-GE-COLD-START-RUN-02-SIRIUS-COMPETITION",
+            "source_date": "2026-09-13",
+            "historical_at_import": True,
+            "sirius_status": "PASS" if sirius_line in text else "UNKNOWN",
+            "sirius_note": sirius_note if sirius_line in text else "",
+            "candidates": candidates,
+            "candidate_count": len(candidates),
+            "selected_title": selected_title,
+            "selected_basis": selected_basis,
+            "behavioral_envelope_assigned": False,
+            "automatic_live_promotion": False,
+            "owner_review_required": True,
+            "authoritative": False,
+            "missing_required": missing,
+        }
+
+    return None
+
+
 def _learning_thor_growth_telemetry_candidate(
     text: str,
     *,
@@ -2430,6 +2610,7 @@ def analyze_content(
     calibration_state_candidate = None
     boundary_gate_candidate = None
     growth_telemetry_candidate = None
+    sirius_behavioral_envelope_candidate = None
     current_day_action_register_candidate = None
     interaction_candidate = None
     prediction_register_candidate = (
@@ -2454,6 +2635,12 @@ def analyze_content(
     growth_telemetry_candidate = _learning_thor_growth_telemetry_candidate(
         text,
         relative_path=relative_path,
+    )
+    sirius_behavioral_envelope_candidate = (
+        _learning_thor_sirius_behavioral_envelope_candidate(
+            text,
+            relative_path=relative_path,
+        )
     )
     screenshot_decode_groups = (
         _learning_thor_screenshot_decode_groups(
@@ -2514,6 +2701,9 @@ def analyze_content(
         "learning_thor_wall_candidate": wall_candidate,
         "learning_thor_boundary_gate_candidate": boundary_gate_candidate,
         "learning_thor_growth_telemetry_candidate": growth_telemetry_candidate,
+        "learning_thor_sirius_behavioral_envelope_candidate": (
+            sirius_behavioral_envelope_candidate
+        ),
         "learning_thor_screenshot_decode_groups": (
             screenshot_decode_groups
         ),

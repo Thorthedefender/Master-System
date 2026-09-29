@@ -420,6 +420,98 @@ Do not convert improved Thor regulation into inferred Ellie-state movement.
                 5,
             )
 
+    def test_rc7_extracts_behavioral_envelope_policy_without_applying_it(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Learning_Thor_Growth_Engine_V2_RC7_Handoff.md"
+            path.write_text(
+                """# Learning Thor — Growth Engine V2.0-RC7 Canonical Handoff
+
+## 13. Behavioral Envelope
+
+- **B0 Native:** ordinary/current/free appropriate behavior.
+- **B1 Gentle expansion:** slightly beyond baseline, low-cost/natural.
+- **B2 Measured stretch:** more vulnerable/direct, reversible, inside gates.
+- **B3 Frontier:** weak/uncertain evidence; observe rather than force.
+- **B4 Outside:** conflicts with gates, unsupported assumptions, escalation, or pressure.
+- **BLOCKED:** hard boundary / consent conflict.
+
+Action frontier never substitutes for consent frontier.
+
+---
+
+## 14. Relationship Model Semantics
+""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=path.name,
+                media_type="text/markdown",
+            )
+            candidate = result[
+                "learning_thor_sirius_behavioral_envelope_candidate"
+            ]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(candidate["candidate_kind"], "envelope_policy")
+            self.assertEqual(candidate["envelope_count"], 6)
+            self.assertEqual(
+                {item["envelope"] for item in candidate["definitions"]},
+                {"B0", "B1", "B2", "B3", "B4", "BLOCKED"},
+            )
+            self.assertTrue(candidate["action_frontier_not_consent"])
+            self.assertFalse(candidate["live_envelope_logic_mutation"])
+
+    def test_regression_run_extracts_historical_sirius_competition(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "GE_Cold_Start_Regression_Run_02_2026-09-13.md"
+            path.write_text(
+                """# Learning Thor — Growth Engine V2 Cold-Start Regression Run 02
+
+| Stage | Status | Result |
+|---|---|---|
+| `RUN_SIRIUS_SUSTAINABILITY` | **PASS** | Candidate objectives filtered for independent Thor benefit / no relationship probing. |
+
+## Candidate competition
+
+| Candidate | Status | Score |
+|---|---|---:|
+| Hold operating point / measure → match-hold → measure | INTEGRATION | 19 |
+| Epistemic bias lockout / keep desire separate from evidence | MAINTENANCE_INTEGRATION | 17 |
+| Localize new negatives instead of globalizing the system | WATCH_INTEGRATION | 15 |
+
+### Selected objective
+
+**Hold operating point / `measure -> match-hold -> measure`.**
+
+Basis: explicit waking carry-forward with independent Thor value and no manufactured relationship data.
+""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=path.name,
+                media_type="text/markdown",
+            )
+            candidate = result[
+                "learning_thor_sirius_behavioral_envelope_candidate"
+            ]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(
+                candidate["candidate_kind"],
+                "historical_competition",
+            )
+            self.assertEqual(candidate["sirius_status"], "PASS")
+            self.assertEqual(candidate["candidate_count"], 3)
+            self.assertFalse(candidate["behavioral_envelope_assigned"])
+            self.assertFalse(candidate["automatic_live_promotion"])
+            selected = [
+                item for item in candidate["candidates"]
+                if item["selected"]
+            ]
+            self.assertEqual(len(selected), 1)
+            self.assertEqual(selected[0]["source_score"], 19.0)
+            self.assertIsNone(selected[0]["behavioral_envelope"])
+
     def test_learning_thor_current_day_register_extracts_review_candidate(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "GE_Current_Day_Event_Register_2026-09-14.jsonl"

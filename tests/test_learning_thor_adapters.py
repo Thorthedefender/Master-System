@@ -49,6 +49,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-measurement-cutover",
             "lt-calibration-state",
             "lt-boundary-consent-authority",
+            "lt-sirius-behavioral-envelope",
             "lt-project-identity",
             "lt-project-runtime",
         }.issubset(ids))
@@ -240,6 +241,50 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             analysis,
         )
         self.assertIn("lt-boundary-consent-authority", matched)
+        self.assertIn("lt-growth-telemetry", matched)
+
+    def test_rc7_envelope_policy_matches_sirius_adapter(self):
+        artifact, analysis = self.artifact("PERSONAL_GROWTH_RUNTIME")
+        artifact["relative_path"] = (
+            "Learning_Thor_Growth_Engine_V2_RC7_Handoff.md"
+        )
+        analysis["learning_thor_sirius_behavioral_envelope_candidate"] = {
+            "schema": (
+                "MSC-LT-SIRIUS-BEHAVIORAL-ENVELOPE-CANDIDATE-1.0"
+            ),
+            "status": "candidate_ready",
+            "candidate_kind": "envelope_policy",
+            "envelope_count": 6,
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-sirius-behavioral-envelope", matched)
+
+    def test_regression_competition_matches_sirius_adapter(self):
+        artifact, analysis = self.artifact(
+            "GROWTH_ENGINE_RUNTIME_OR_CONFIG"
+        )
+        artifact["relative_path"] = (
+            "Growth Engine Runtime/Logs/"
+            "GE_Cold_Start_Regression_Run_02_2026-09-13.md"
+        )
+        analysis["learning_thor_sirius_behavioral_envelope_candidate"] = {
+            "schema": (
+                "MSC-LT-SIRIUS-BEHAVIORAL-ENVELOPE-CANDIDATE-1.0"
+            ),
+            "status": "candidate_ready",
+            "candidate_kind": "historical_competition",
+            "candidate_count": 3,
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-sirius-behavioral-envelope", matched)
         self.assertIn("lt-growth-telemetry", matched)
 
     def test_runtime_and_writeback_states_match_native_checkpoint_adapter(self):

@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from services.ingest.msc_source_tier import assign_source_tier
 from services.migrations.msc_learning_thor_interaction import (
     CANDIDATE_SCHEMA,
     REPLAY_SCHEMA,
@@ -64,6 +65,12 @@ class LearningThorEpisodeGroupingTests(unittest.TestCase):
             "artifact_class": "RAW_SCREENSHOT",
             "raw_source": True,
             "source_tier": "TIER1_RAW_SCREENSHOT",
+            "source_tier_assignment": assign_source_tier(
+                declared_source_tier="RAW_SOURCE",
+                artifact_class="RAW_SCREENSHOT",
+                raw_source=True,
+                trusted_manifest=True,
+            ),
             "evidence_credit": "eligible_once",
             "canonical_interaction_decode_available": True,
             "canonical_interaction_decode": [section],

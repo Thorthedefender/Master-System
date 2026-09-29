@@ -3847,6 +3847,11 @@ def _project_learning_thor_project_state_candidate(
         "event_date_from_path": package.get("event_date_from_path"),
         "artifact_class": package.get("artifact_class"),
         "source_tier": package.get("source_tier"),
+        "source_tier_assignment": (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        ),
         "control_state_status": control.get("status"),
         "truncated": bool(control.get("truncated")),
         "redacted_secret_like_keys": int(
@@ -3983,6 +3988,11 @@ def _project_learning_thor_prediction_candidate(
         "artifact_class": package.get("artifact_class"),
         "event_date_from_path": package.get("event_date_from_path"),
         "source_tier": package.get("source_tier"),
+        "source_tier_assignment": (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        ),
         "migration_semantics": {
             "owner_review_required": True,
             "naturalistic_only": True,
@@ -4057,6 +4067,16 @@ def _project_learning_thor_relational_replay_candidate(
         if isinstance(metadata.get("package"), dict)
         else {}
     )
+    source_tier_assignment = (
+        metadata.get("source_tier_assignment")
+        if isinstance(metadata.get("source_tier_assignment"), dict)
+        else {}
+    )
+    if source_tier_assignment:
+        package = {
+            **package,
+            "source_tier_assignment": source_tier_assignment,
+        }
     if not bool(package.get("trusted_package_manifest")):
         return None
 
@@ -4154,6 +4174,7 @@ def _project_learning_thor_relational_replay_candidate(
         "artifact_class": artifact_class,
         "replay_role": replay_role,
         "source_tier": package.get("source_tier"),
+        "source_tier_assignment": source_tier_assignment,
         "event_date_from_path": package.get("event_date_from_path"),
         "era": package.get("era"),
         "raw_source": bool(package.get("raw_source")),
@@ -4576,6 +4597,16 @@ def _learning_register_job(job: dict) -> int:
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
         package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+        source_tier_assignment = (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        )
+        if source_tier_assignment:
+            package = {
+                **package,
+                "source_tier_assignment": source_tier_assignment,
+            }
         fallback_screenshot_decode = (
             _learning_thor_existing_screenshot_decode(
                 job,
@@ -4955,10 +4986,14 @@ def _learning_register_job(job: dict) -> int:
                     )
                     or None,
                     era=str(package_metadata.get("era") or "") or None,
-                    source_tier=str(
-                        package_metadata.get("source_tier") or ""
-                    )
-                    or None,
+                    source_tier=(
+                        str(
+                            source_tier_assignment.get("normalized_tier")
+                            or package_metadata.get("source_tier")
+                            or ""
+                        )
+                        or None
+                    ),
                     domain=str(artifact.get("domain") or "") or None,
                     artifact_type=str(
                         artifact.get("artifact_type") or ""
@@ -4990,6 +5025,10 @@ def _learning_register_job(job: dict) -> int:
                         "raw_source": bool(
                             package_metadata.get("raw_source")
                         ),
+                        "declared_source_tier": package_metadata.get(
+                            "source_tier"
+                        ),
+                        "source_tier_assignment": source_tier_assignment,
                         "evidence_credit": package_metadata.get(
                             "evidence_credit"
                         ),
@@ -5938,6 +5977,7 @@ def _learning_register_job(job: dict) -> int:
                             "event_date_from_path"
                         ),
                         "source_tier": package.get("source_tier"),
+                        "source_tier_assignment": source_tier_assignment,
                         "thor_growth_evidence": bool(
                             package.get("thor_growth_evidence")
                         ),

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from services.ingest.msc_source_tier import authoritative_source_tier
 from services.relational.msc_interaction_decoder import (
     decode_interaction_observation,
 )
@@ -72,18 +73,21 @@ def interaction_candidate_from_raw_screenshot(
         return None
 
     raw_source = bool(package.get("raw_source"))
-    source_tier_raw = str(package.get("source_tier") or "").upper()
+    source_tier_assignment = (
+        package.get("source_tier_assignment")
+        if isinstance(package.get("source_tier_assignment"), dict)
+        else {}
+    )
+    normalized_source_tier = authoritative_source_tier(
+        source_tier_assignment
+    )
     evidence_credit = str(
         package.get("evidence_credit") or ""
     ).strip().lower()
     runtime_eligible = bool(
         artifact_class == "RAW_SCREENSHOT"
         and raw_source
-        and (
-            "RAW" in source_tier_raw
-            or "TIER1" in source_tier_raw
-            or "TIER_1" in source_tier_raw
-        )
+        and normalized_source_tier == "tier1"
         and evidence_credit not in {"zero_additional_credit", "none"}
     )
     observations: list[dict[str, Any]] = []
@@ -253,7 +257,8 @@ def interaction_candidate_from_raw_screenshot(
             "derived_runtime_copy": False,
             "runtime_eligible": runtime_eligible,
             "event_origin": "migrated_legacy_source",
-            "source_tier": "tier1",
+            "source_tier": normalized_source_tier,
+            "source_tier_assignment": source_tier_assignment,
             "artifact_class": artifact_class,
             "evidence_credit": package.get("evidence_credit"),
             "content_origin": "package_canonical_reference_text",
@@ -358,12 +363,24 @@ def materialize_learning_thor_interaction_candidate(
             else "migrated_legacy_derivation"
         )
     ).strip()
-    source_tier = str(
-        policy.get("source_tier")
-        or ("tier1" if raw_source else "tier2")
-    ).strip().lower()
-    if source_tier not in {"tier1", "tier2", "tier3"}:
-        raise ValueError("unsupported interaction source tier")
+    source_tier = authoritative_source_tier(
+        policy.get("source_tier_assignment")
+        or payload.get("source_tier_assignment")
+    )
+    if source_tier is None:
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_source_tier",
+            "materialized": False,
+            "relation_id": relation_id,
+            "artifact_id": artifact_id,
+            "declared_source_tier": payload.get("source_tier"),
+            "reason": (
+                "Evidence Engine source-tier assignment is unresolved; "
+                "interaction materialization will not guess or promote a tier"
+            ),
+        }
 
     observations = (
         interaction.get("observations")

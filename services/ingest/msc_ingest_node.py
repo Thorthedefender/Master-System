@@ -27,6 +27,7 @@ from msc_ingest_package import parse_learning_thor_package, verify_manifest_arti
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
+from msc_source_tier import assign_source_tier
 
 
 HOST = os.getenv("MSC_INGEST_HOST", "0.0.0.0")
@@ -774,6 +775,14 @@ def _record_staged_artifact(
     hints = _manifest_hints(manifest, relative_path)
     verify_manifest_artifact(hints, sha256=sha256, size_bytes=size_bytes)
     classification = classify_artifact(relative_path, hints=hints, sample_text=sample_text)
+    source_tier_assignment = assign_source_tier(
+        declared_source_tier=hints.get("source_tier"),
+        artifact_class=hints.get("artifact_class"),
+        raw_source=bool(hints.get("raw_source")),
+        trusted_manifest=bool(hints.get("trusted_package_manifest")),
+        source_kind=hints.get("source_kind"),
+        content_origin=hints.get("content_origin"),
+    )
     source_identity = _source_identity_descriptor(
         job_id=job_id,
         relative_path=relative_path,
@@ -835,6 +844,9 @@ def _record_staged_artifact(
         if existing_metadata.get("evidence_governor") != governor_metadata:
             existing_metadata["evidence_governor"] = governor_metadata
             metadata_changed = True
+        if existing_metadata.get("source_tier_assignment") != source_tier_assignment:
+            existing_metadata["source_tier_assignment"] = source_tier_assignment
+            metadata_changed = True
         if metadata_changed:
             existing = STORE.replace_artifact_metadata(
                 existing["id"],
@@ -877,6 +889,7 @@ def _record_staged_artifact(
     artifact_metadata = dict(metadata or {})
     artifact_metadata["raw_source_archive"] = archive_descriptor
     artifact_metadata["source_identity"] = source_identity
+    artifact_metadata["source_tier_assignment"] = source_tier_assignment
     artifact_metadata["multimodal"] = multimodal
     try:
         artifact_metadata["content_analysis"] = analyze_content(
@@ -1021,6 +1034,7 @@ def _record_staged_artifact(
                     "incremental_evidence_credit"
                 ],
             },
+            "source_tier_assignment": source_tier_assignment,
             "evidence_governor": governor_metadata,
         },
     )

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from services.ingest.msc_source_tier import authoritative_source_tier
+
 
 SCHEMA = "MSC-LEARNING-THOR-RELATIONAL-MATERIALIZATION-1.0"
 
@@ -32,7 +34,9 @@ def _runtime_eligible(payload: dict[str, Any]) -> bool:
         payload.get("artifact_class") or ""
     ).strip().upper()
     era = str(payload.get("era") or "").strip().upper()
-    source_tier = str(payload.get("source_tier") or "").strip().upper()
+    source_tier = authoritative_source_tier(
+        payload.get("source_tier_assignment")
+    )
     if artifact_class not in _RUNTIME_ELIGIBLE_CLASSES:
         return False
     if era.startswith("HISTORICAL"):
@@ -49,22 +53,7 @@ def _runtime_eligible(payload: dict[str, Any]) -> bool:
     # Live relational analytics consume only reviewed direct/raw source evidence.
     # Derived/model/calibration tiers remain visible to historian/review but not
     # live runtime heads.
-    return (
-        "RAW" in source_tier
-        or "TIER1" in source_tier
-        or "TIER_1" in source_tier
-    )
-
-
-def _tier(value: Any) -> str:
-    text = str(value or "").strip().lower()
-    if "tier1" in text or "tier_1" in text:
-        return "tier1"
-    if "tier2" in text or "tier_2" in text:
-        return "tier2"
-    if "tier3" in text or "tier_3" in text:
-        return "tier3"
-    return "tier2"
+    return source_tier == "tier1"
 
 
 def materialize_learning_thor_replay_candidate(
@@ -144,6 +133,24 @@ def materialize_learning_thor_replay_candidate(
         str(binding.get("counterpart_person_id") or "").strip() or None
     )
     reviewed_at = str(candidate.get("updated_at") or "").strip() or event_time
+    source_tier = authoritative_source_tier(
+        payload.get("source_tier_assignment")
+    )
+    if source_tier is None:
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_source_tier",
+            "materialized": False,
+            "relation_id": relation_id,
+            "artifact_id": artifact_id,
+            "artifact_class": artifact_class,
+            "declared_source_tier": payload.get("source_tier"),
+            "reason": (
+                "Evidence Engine source-tier assignment is unresolved; "
+                "materialization will not guess or promote a tier"
+            ),
+        }
     runtime_eligible = _runtime_eligible(payload)
 
     event = relational_store.record_event(
@@ -154,7 +161,7 @@ def materialize_learning_thor_replay_candidate(
         evidence_unit_id=artifact_id,
         event_time=event_time,
         available_to_engine_at=reviewed_at,
-        source_tier=_tier(payload.get("source_tier")),
+        source_tier=source_tier,
         modality=(
             "image"
             if "SCREENSHOT" in artifact_class
@@ -178,6 +185,9 @@ def materialize_learning_thor_replay_candidate(
             "era": payload.get("era"),
             "raw_source": bool(payload.get("raw_source")),
             "evidence_credit": payload.get("evidence_credit"),
+            "source_tier_assignment": payload.get(
+                "source_tier_assignment"
+            ),
             "runtime_eligible": runtime_eligible,
             "source_time_precision": (
                 "date"

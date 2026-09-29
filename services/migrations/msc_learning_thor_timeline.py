@@ -9,19 +9,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from services.ingest.msc_source_tier import authoritative_source_tier
+
 
 SCHEMA = "MSC-LEARNING-THOR-TIMELINE-MATERIALIZATION-1.0"
 CANDIDATE_SCHEMA = "MSC-LT-TIMELINE-CANDIDATE-1.0"
 REPLAY_SCHEMA = "MSC-LEARNING-THOR-RELATIONAL-REPLAY-CANDIDATE-1.0"
-
-
-def _tier(value: Any) -> str:
-    text = str(value or "").strip().lower()
-    if "tier1" in text or "tier_1" in text or "raw" in text:
-        return "tier1"
-    if "tier3" in text or "tier_3" in text:
-        return "tier3"
-    return "tier2"
 
 
 def materialize_learning_thor_timeline_candidate(
@@ -99,6 +92,24 @@ def materialize_learning_thor_timeline_candidate(
             "reason": "timeline candidate contains no usable chronology",
         }
 
+    source_tier = authoritative_source_tier(
+        payload.get("source_tier_assignment")
+    )
+    if source_tier is None:
+        return {
+            "ok": True,
+            "schema": SCHEMA,
+            "status": "waiting_source_tier",
+            "materialized": False,
+            "relation_id": relation_id,
+            "artifact_id": artifact_id,
+            "declared_source_tier": payload.get("source_tier"),
+            "reason": (
+                "Evidence Engine source-tier assignment is unresolved; "
+                "historian materialization will not guess a tier"
+            ),
+        }
+
     reviewed_at = str(candidate.get("updated_at") or "").strip()
     event_ids: dict[str, str] = {}
     event_results = []
@@ -120,7 +131,7 @@ def materialize_learning_thor_timeline_candidate(
             evidence_unit_id=event_key[:500],
             event_time=event_time,
             available_to_engine_at=reviewed_at or event_time,
-            source_tier=_tier(payload.get("source_tier")),
+            source_tier=source_tier,
             modality="timeline_record",
             summary=summary,
             event_origin="migrated_legacy_derivation",

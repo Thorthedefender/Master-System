@@ -317,6 +317,33 @@ class IngestProjectionStore:
                 "raw_bytes_owner": "ingest",
             },
         )
+        source_tier_assignment = (
+            metadata.get("source_tier_assignment")
+            if isinstance(metadata.get("source_tier_assignment"), dict)
+            else {}
+        )
+        if source_tier_assignment:
+            normalized_tier = str(
+                source_tier_assignment.get("normalized_tier") or ""
+            ).strip().lower()
+            status = str(
+                source_tier_assignment.get("status") or "unresolved"
+            ).strip().lower()
+            self.record_projection(
+                artifact_id,
+                "source_tier",
+                (
+                    "assigned_" + normalized_tier
+                    if normalized_tier in {"tier1", "tier2", "tier3"}
+                    else "unresolved"
+                ),
+                fingerprint=fingerprint,
+                detail={
+                    **source_tier_assignment,
+                    "assignment_status": status,
+                    "downstream_reinterpretation_allowed": False,
+                },
+            )
         return self.artifact_state(artifact_id)
 
     def register_context_projections(self, job: dict[str, Any], artifact: dict[str, Any]) -> None:

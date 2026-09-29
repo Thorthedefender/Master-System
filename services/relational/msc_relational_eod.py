@@ -447,6 +447,23 @@ class RelationalEODCoordinator:
             relation_id,
             run_id=str(run["run_id"]),
         )
+        run_metadata = _decode(run.get("metadata_json"), {})
+        source_horizon_stamp = run_metadata.get("source_horizon")
+        if (
+            not isinstance(source_horizon_stamp, dict)
+            or source_horizon_stamp.get("schema")
+            != "MSC-SOURCE-HORIZON-1.0"
+            or int(
+                source_horizon_stamp.get("through_ingest_sequence")
+                or 0
+            )
+            != int(run["source_horizon_sequence"])
+        ):
+            raise RuntimeError(
+                "formal EOD requires a verified runtime source-horizon stamp"
+            )
+        verification = dict(verification)
+        verification["source_horizon"] = source_horizon_stamp
         if not verification["ok"]:
             raise RuntimeError(
                 "formal EOD blocked by runtime writeback verification: "
@@ -457,7 +474,8 @@ class RelationalEODCoordinator:
             latest_event = c.execute(
                 """
                 SELECT MAX(ingest_sequence) AS horizon
-                FROM evidence_events WHERE relation_id=?
+                FROM evidence_events
+                WHERE relation_id=? AND runtime_eligible=1
                 """,
                 (relation_id,),
             ).fetchone()
@@ -508,12 +526,14 @@ class RelationalEODCoordinator:
             "status": "PASS_VERIFIED",
             "close_id": close_id,
             "snapshot_id": snapshot_id,
+            "source_horizon": source_horizon_stamp,
         }
         checkpoint = {
             "checkpoint_id": checkpoint_id,
             "date": next_date,
             "status": "PREPARED",
             "prior_formal_eod_close_id": close_id,
+            "prior_source_horizon": source_horizon_stamp,
         }
 
         with self.store.connect() as c:
@@ -631,6 +651,7 @@ class RelationalEODCoordinator:
             raise RuntimeError("EOD writeback readback verification failed")
 
         record["deduplicated"] = False
+        record["source_horizon_stamp"] = source_horizon_stamp
         record["close_rules"] = {
             "formal_head_promoted": True,
             "feature_state_committed": True,
@@ -640,6 +661,7 @@ class RelationalEODCoordinator:
             "every_write_readback_verified": True,
             "close_can_pass_with_failed_writeback": False,
             "simulation_output_promotes_wall": False,
+            "source_horizon_stamped": True,
         }
         return record
 

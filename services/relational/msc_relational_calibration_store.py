@@ -2537,13 +2537,6 @@ class RelationalCalibrationStore:
                 if row is None:
                     raise KeyError(target_decision_id)
                 prior_decision = self._decision(row)
-                if (
-                    not prior_decision["accepted"]
-                    or not prior_decision["active"]
-                ):
-                    raise ValueError(
-                        "correction target decision must be active and accepted"
-                    )
                 prior_event_id = prior_decision.get("event_id")
                 if (
                     target_event_id
@@ -2665,6 +2658,14 @@ class RelationalCalibrationStore:
                         else None
                     ),
                 }
+
+            if prior_decision is not None and (
+                not prior_decision["accepted"]
+                or not prior_decision["active"]
+            ):
+                raise ValueError(
+                    "correction target decision must be active and accepted"
+                )
 
         wants_replacement = replacement_decision is not None
         validation_receipt: dict[str, Any] = {}

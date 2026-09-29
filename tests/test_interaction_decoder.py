@@ -9,6 +9,7 @@ from services.relational.msc_interaction_decoder import (
     decode_packet,
     decode_presence,
     decode_response_timing,
+    decode_seen_receipts,
     decode_text_correction_sequence,
     merge_channel_events,
 )
@@ -104,6 +105,66 @@ class InteractionDecoderTests(unittest.TestCase):
             decode_delivery_state(
                 checkmarks=1,
                 ui_signal="✓✓",
+            )
+
+    def test_exact_seen_at_is_message_specific_and_separate(self):
+        decoded = decode_seen_receipts(
+            seen_at="2026-09-13T11:35:00-05:00",
+            seen_by="Els",
+            seen_timezone="America/Chicago",
+            raw_seen_label="read at 11:35",
+            source_confidence="tier1_message_details",
+        )
+        self.assertEqual(decoded["schema"], "MSC-TELEGRAM-SEEN-1.0")
+        self.assertTrue(decoded["exact_message_seen"])
+        self.assertEqual(decoded["receipt_count"], 1)
+        self.assertEqual(
+            decoded["earliest_seen_at"],
+            "2026-09-13T11:35:00-05:00",
+        )
+        receipt = decoded["receipts"][0]
+        self.assertEqual(receipt["seen_by"], "Els")
+        self.assertEqual(receipt["seen_precision"], "exact")
+        self.assertEqual(receipt["raw_seen_label"], "read at 11:35")
+        self.assertFalse(receipt["presence_derived"])
+        self.assertFalse(receipt["checkmark_derived"])
+        self.assertFalse(decoded["seen_implies_reply"])
+        self.assertFalse(decoded["read_receipt_moves_relational_state"])
+
+    def test_group_seen_by_preserves_independent_viewer_times(self):
+        decoded = decode_seen_receipts(
+            seen_receipts=[
+                {
+                    "seen_by": "Els",
+                    "seen_at": "2026-09-13T11:35:00-05:00",
+                    "source_confidence": "tier1_message_details",
+                },
+                {
+                    "seen_by": "Friend",
+                    "seen_at": "2026-09-13T11:36:00-05:00",
+                    "source_confidence": "tier1_message_details",
+                },
+            ]
+        )
+        self.assertTrue(decoded["multi_viewer"])
+        self.assertEqual(decoded["receipt_count"], 2)
+        self.assertEqual(decoded["seen_by"], ["Els", "Friend"])
+        self.assertEqual(
+            [item["seen_at"] for item in decoded["receipts"]],
+            [
+                "2026-09-13T11:35:00-05:00",
+                "2026-09-13T11:36:00-05:00",
+            ],
+        )
+
+    def test_seen_at_rejects_unparseable_timestamp(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "SeenAt requires an ISO timestamp",
+        ):
+            decode_seen_receipts(
+                seen_at="yesterday sometime",
+                seen_by="Els",
             )
 
     def test_presence_does_not_prove_message_view(self):

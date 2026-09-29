@@ -528,6 +528,72 @@ def materialize_learning_thor_interaction_candidate(
                 "role": "correction_turn",
             }
         )
+    adjacency_by_key: dict[str, dict[str, Any]] = {}
+    for current_index in range(1, len(observations)):
+        current = observations[current_index]
+        if not isinstance(current, dict):
+            continue
+        if (
+            current.get("explicit_reply_metadata")
+            or current.get("formal_reply")
+            or current.get("response_mode") == "formal_reply"
+        ):
+            continue
+        current_key = str(
+            current.get("observation_key")
+            or current.get("message_key")
+            or ""
+        ).strip()
+        current_speaker = str(
+            current.get("speaker_label") or ""
+        ).strip()
+        current_channel = str(
+            current.get("channel") or ""
+        ).strip()
+        if not current_key or not current_speaker:
+            continue
+
+        candidates: list[str] = []
+        for prior_index in range(current_index - 1, -1, -1):
+            prior = observations[prior_index]
+            if not isinstance(prior, dict):
+                break
+            prior_channel = str(
+                prior.get("channel") or ""
+            ).strip()
+            if (
+                current_channel
+                and prior_channel
+                and current_channel.casefold()
+                != prior_channel.casefold()
+            ):
+                break
+            prior_speaker = str(
+                prior.get("speaker_label") or ""
+            ).strip()
+            if (
+                prior_speaker
+                and prior_speaker.casefold()
+                == current_speaker.casefold()
+            ):
+                break
+            prior_key = str(
+                prior.get("observation_key")
+                or prior.get("message_key")
+                or ""
+            ).strip()
+            if prior_key:
+                candidates.insert(0, prior_key)
+            if len(candidates) >= 12:
+                break
+        if candidates:
+            adjacency_by_key[current_key] = {
+                "adjacent_prior_message_keys": candidates,
+                "adjacency_source_confidence": (
+                    "canonical_source_sequence_order"
+                ),
+            }
+
     episode_by_id = {
         str(item.get("episode_id") or "").strip(): item
         for item in episode_definitions
@@ -604,8 +670,10 @@ def materialize_learning_thor_interaction_candidate(
                 "raw_text SHA-256 does not match exact message text"
             )
 
+        adjacency_context = adjacency_by_key.get(key) or {}
         decoder_input = {
             **source,
+            **adjacency_context,
             "source_tier": source_tier,
             "target_class": (
                 source.get("target_class")
@@ -743,6 +811,9 @@ def materialize_learning_thor_interaction_candidate(
                 "target_label": target_label or None,
                 "reply_to": source.get("reply_to"),
                 "telegram_reply_target": decoded.get("reply_target"),
+                "telegram_ambiguous_adjacency": decoded.get(
+                    "adjacency"
+                ),
                 "telegram_delivery": decoded.get("delivery"),
                 "telegram_checkmark_count": (
                     decoded.get("delivery") or {}
@@ -954,6 +1025,9 @@ def materialize_learning_thor_interaction_candidate(
                     "read_receipts"
                 ),
                 "telegram_reply_target": decoded.get("reply_target"),
+                "telegram_ambiguous_adjacency": decoded.get(
+                    "adjacency"
+                ),
                 "text_correction_membership": (
                     correction_membership.get(key) or []
                 ),

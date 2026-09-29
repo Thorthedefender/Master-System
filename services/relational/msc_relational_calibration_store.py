@@ -40,6 +40,7 @@ from services.storage.msc_ingest_candidates import (
 SCHEMA = "MSC-RELATIONAL-CALIBRATION-1.0"
 BITEMPORAL_CLOCK_SCHEMA = "MSC-EVIDENCE-BITEMPORAL-CLOCK-1.0"
 DERIVED_DECISION_RECORD_SCHEMA = "MSC-DERIVED-DECISION-RECORD-1.0"
+REPLAY_SCHEMA = "MSC-HISTORIAN-REPLAY-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -2814,46 +2815,145 @@ class RelationalCalibrationStore:
         item["frozen"] = bool(item["frozen"])
         return item
 
-    def replay(self, relation_id: str, *, through_sequence: int | None = None) -> dict[str, Any]:
-        """Return the accepted historical trace without re-inference/recalibration."""
+    def replay(
+        self,
+        relation_id: str,
+        *,
+        through_sequence: int | None = None,
+        knowledge_cutoff: str | None = None,
+    ) -> dict[str, Any]:
+        """Reproduce a frozen historical trace without re-inference.
+
+        Event eligibility is constrained by the requested ingest horizon and,
+        when supplied, the bitemporal knowledge cutoff. For every derived
+        decision lineage, replay selects the latest accepted version that
+        existed by that cutoff, even if a later reanalysis is active today.
+        """
+        relation_id = _clean(relation_id, 300)
+        cutoff_text = _clean(knowledge_cutoff, 120) or None
+        cutoff = (
+            _instant(cutoff_text, "knowledge_cutoff")
+            if cutoff_text
+            else None
+        )
+        if through_sequence is not None and int(through_sequence) < 0:
+            raise ValueError("through_sequence must be non-negative")
+
         with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+
             args: list[Any] = [relation_id]
             where = "relation_id=?"
             if through_sequence is not None:
                 where += " AND ingest_sequence<=?"
                 args.append(int(through_sequence))
-            events = c.execute(
-                f"SELECT * FROM evidence_events WHERE {where} ORDER BY ingest_sequence",
+            event_rows = c.execute(
+                f"""
+                SELECT * FROM evidence_events
+                WHERE {where}
+                ORDER BY ingest_sequence
+                """,
                 tuple(args),
             ).fetchall()
-            decisions = c.execute(
+            decision_rows = c.execute(
                 """
                 SELECT * FROM derived_decisions
-                WHERE relation_id=? AND accepted=1 AND active=1
-                ORDER BY created_at,version
+                WHERE relation_id=? AND accepted=1
+                ORDER BY created_at,version,decision_id
                 """,
                 (relation_id,),
             ).fetchall()
-            calibrations = c.execute(
+            calibration_rows = c.execute(
                 """
                 SELECT * FROM calibration_decisions
-                WHERE relation_id=? ORDER BY created_at
+                WHERE relation_id=?
+                ORDER BY created_at,calibration_id
                 """,
                 (relation_id,),
             ).fetchall()
-        event_ids = {row["event_id"] for row in events}
-        return {
-            "ok": True,
-            "schema": SCHEMA,
-            "mode": "replay",
-            "reinference": False,
-            "recalibration": False,
-            "events": [self._event(row) for row in events],
-            "decisions": [
-                self._decision(row) for row in decisions
-                if row["event_id"] is None or row["event_id"] in event_ids
-            ],
-            "calibrations": [
+
+        events: list[dict[str, Any]] = []
+        excluded_after_cutoff = 0
+        excluded_unresolved_clock = 0
+        for row in event_rows:
+            item = self._event(row)
+            if cutoff is not None:
+                clock = item.get("bitemporal_clock") or {}
+                if str(clock.get("status") or "") != "valid":
+                    excluded_unresolved_clock += 1
+                    continue
+                available = _instant(
+                    clock.get("available_to_engine_at_utc"),
+                    "available_to_engine_at_utc",
+                )
+                if available > cutoff:
+                    excluded_after_cutoff += 1
+                    continue
+            events.append(item)
+
+        event_ids = {item["event_id"] for item in events}
+        selected_by_lineage: dict[
+            tuple[str | None, str, str],
+            sqlite3.Row,
+        ] = {}
+        excluded_decisions_after_cutoff = 0
+        for row in decision_rows:
+            if row["event_id"] is not None and row["event_id"] not in event_ids:
+                continue
+            if cutoff is not None:
+                created = _instant(
+                    row["created_at"],
+                    "derived_decision.created_at",
+                )
+                if created > cutoff:
+                    excluded_decisions_after_cutoff += 1
+                    continue
+            key = (
+                row["event_id"],
+                str(row["engine"]),
+                str(row["decision_kind"]),
+            )
+            prior = selected_by_lineage.get(key)
+            if (
+                prior is None
+                or int(row["version"]) > int(prior["version"])
+                or (
+                    int(row["version"]) == int(prior["version"])
+                    and str(row["created_at"]) > str(prior["created_at"])
+                )
+            ):
+                selected_by_lineage[key] = row
+
+        decisions = [
+            self._decision(row)
+            for row in sorted(
+                selected_by_lineage.values(),
+                key=lambda item: (
+                    str(item["created_at"]),
+                    int(item["version"]),
+                    str(item["decision_id"]),
+                ),
+            )
+        ]
+
+        calibrations: list[dict[str, Any]] = []
+        excluded_calibrations_after_cutoff = 0
+        for row in calibration_rows:
+            if row["event_id"] is not None and row["event_id"] not in event_ids:
+                continue
+            if cutoff is not None:
+                created = _instant(
+                    row["created_at"],
+                    "calibration_decision.created_at",
+                )
+                if created > cutoff:
+                    excluded_calibrations_after_cutoff += 1
+                    continue
+            calibrations.append(
                 {
                     **dict(row),
                     "before": _decode(row["before_json"], None),
@@ -2861,9 +2961,149 @@ class RelationalCalibrationStore:
                     "after": _decode(row["after_json"], None),
                     "hard_evidence": bool(row["hard_evidence"]),
                 }
-                for row in calibrations
-                if row["event_id"] is None or row["event_id"] in event_ids
-            ],
+            )
+
+        snapshot_ids = sorted(
+            {
+                str(value)
+                for item in calibrations
+                for value in (
+                    item.get("pre_snapshot_id"),
+                    item.get("post_snapshot_id"),
+                )
+                if str(value or "").strip()
+            }
+        )
+        snapshot_versions: list[dict[str, Any]] = []
+        if snapshot_ids:
+            placeholders = ",".join("?" for _ in snapshot_ids)
+            with self.connect() as c:
+                snapshot_rows = c.execute(
+                    f"""
+                    SELECT snapshot_id,snapshot_kind,as_of_time,model_epoch,
+                           architecture_version,measurement_architecture,
+                           immutable
+                    FROM snapshots
+                    WHERE relation_id=? AND snapshot_id IN ({placeholders})
+                    ORDER BY as_of_time,snapshot_id
+                    """,
+                    (relation_id, *snapshot_ids),
+                ).fetchall()
+            snapshot_versions = [
+                {
+                    **dict(row),
+                    "immutable": bool(row["immutable"]),
+                }
+                for row in snapshot_rows
+            ]
+
+        decision_manifest = [
+            {
+                "decision_id": item["decision_id"],
+                "event_id": item["event_id"],
+                "engine": item["engine"],
+                "decision_kind": item["decision_kind"],
+                "version": int(item["version"]),
+                "record_schema": item.get("record_schema"),
+                "decision_schema": item.get("decision_schema"),
+                "model_epoch": item.get("model_epoch"),
+                "architecture_version": item.get(
+                    "architecture_version"
+                ),
+                "record_fingerprint": item.get(
+                    "record_fingerprint"
+                ),
+            }
+            for item in decisions
+        ]
+        calibration_manifest = [
+            {
+                "calibration_id": item["calibration_id"],
+                "event_id": item["event_id"],
+                "model_epoch": item["model_epoch"],
+                "pre_snapshot_id": item["pre_snapshot_id"],
+                "post_snapshot_id": item["post_snapshot_id"],
+            }
+            for item in calibrations
+        ]
+        event_manifest = [
+            {
+                "ingest_sequence": int(item["ingest_sequence"]),
+                "event_id": item["event_id"],
+                "source_ref": item["source_ref"],
+                "source_revision_id": item["source_revision_id"],
+                "event_time": item["event_time"],
+                "available_to_engine_at": item[
+                    "available_to_engine_at"
+                ],
+            }
+            for item in events
+        ]
+        manifest = {
+            "schema": REPLAY_SCHEMA,
+            "relation_id": relation_id,
+            "through_sequence": through_sequence,
+            "knowledge_cutoff": cutoff_text,
+            "events": event_manifest,
+            "decisions": decision_manifest,
+            "calibrations": calibration_manifest,
+            "snapshot_versions": snapshot_versions,
+        }
+        replay_fingerprint = hashlib.sha256(
+            _json(manifest).encode("utf-8")
+        ).hexdigest()
+
+        return {
+            "ok": True,
+            "schema": REPLAY_SCHEMA,
+            "mode": "replay",
+            "read_only": True,
+            "historical_lane_only": True,
+            "reinference": False,
+            "recalibration": False,
+            "live_state_mutated": False,
+            "events": events,
+            "decisions": decisions,
+            "calibrations": calibrations,
+            "version_manifest": manifest,
+            "replay_fingerprint": replay_fingerprint,
+            "horizon": {
+                "through_sequence": through_sequence,
+                "effective_sequence": max(
+                    (
+                        int(item["ingest_sequence"])
+                        for item in events
+                    ),
+                    default=0,
+                ),
+                "knowledge_cutoff": cutoff_text,
+                "event_count": len(events),
+                "decision_count": len(decisions),
+                "calibration_count": len(calibrations),
+            },
+            "exclusions": {
+                "events_available_after_cutoff": (
+                    excluded_after_cutoff
+                ),
+                "events_with_unresolved_clock": (
+                    excluded_unresolved_clock
+                ),
+                "decisions_created_after_cutoff": (
+                    excluded_decisions_after_cutoff
+                ),
+                "calibrations_created_after_cutoff": (
+                    excluded_calibrations_after_cutoff
+                ),
+            },
+            "policy": {
+                "replay_uses_frozen_decisions": True,
+                "replay_uses_frozen_calibration_versions": True,
+                "replay_uses_recorded_schema_model_versions": True,
+                "current_active_decision_does_not_override_cutoff": True,
+                "replay_may_create_new_interpretation": False,
+                "replay_may_mutate_live_lane": False,
+                "new_interpretation_requires_reanalysis": True,
+            },
         }
 
     def register_migration_head_seed(
@@ -3685,6 +3925,9 @@ class RelationalCalibrationStore:
                 "dashboard_creates_evidence": False,
                 "replay_reinfers": False,
                 "replay_recalibrates": False,
+                "replay_current_decision_overrides_historical_cutoff": False,
+                "replay_mutates_live_lane": False,
+                "replay_emits_frozen_version_manifest": True,
                 "timing_changes_consent": False,
                 "actor_internal_state_moves_counterpart_state": False,
                 "calibration_owns_numeric_magnitude": True,

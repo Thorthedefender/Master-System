@@ -10365,11 +10365,30 @@ class H(cognitive.H):
             if not relation_id:
                 return self.json(400, {"ok": False, "error": "relation_id_required"})
             through_raw = str((query.get("through_sequence") or [""])[0]).strip()
+            knowledge_cutoff = str(
+                (query.get("knowledge_cutoff") or [""])[0]
+            ).strip() or None
             try:
                 through = int(through_raw) if through_raw else None
-                return self.json(200, RELATIONAL_STORE.replay(relation_id, through_sequence=through))
-            except ValueError:
-                return self.json(400, {"ok": False, "error": "invalid_relational_sequence"})
+                return self.json(
+                    200,
+                    RELATIONAL_STORE.replay(
+                        relation_id,
+                        through_sequence=through,
+                        knowledge_cutoff=knowledge_cutoff,
+                    ),
+                )
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_relational_replay_query",
+                        "detail": str(exc),
+                    },
+                )
         snapshot_prefix = "/api/relational/snapshots/"
         if route.startswith(snapshot_prefix):
             snapshot_id = urllib.parse.unquote(route[len(snapshot_prefix):])

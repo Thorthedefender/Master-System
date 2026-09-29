@@ -114,7 +114,10 @@
     "late-recovered evidence is placed by EventTime but cannot enter a knowledge view before AvailableToEngineAt",
     "accepted derived decisions freeze source provenance, prestate, decision schema, model epoch, and architecture version",
     "derived decision supersession is explicit and cannot cross event, engine, or decision-kind lineage",
-    "superseding a decision does not erase its historical accepted status"
+    "superseding a decision does not erase its historical accepted status",
+    "replay is read-only and never re-infers, recalibrates, or mutates the live lane",
+    "historical replay selects the latest accepted derived decision version that existed by the replay knowledge cutoff, not the version active today",
+    "replay emits a frozen event/decision/calibration/schema version manifest and fingerprint"
   ],
   "public_facing": false,
   "learning_thor_migration": {

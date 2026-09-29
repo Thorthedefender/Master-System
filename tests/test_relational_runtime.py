@@ -150,6 +150,26 @@ class RelationalRuntimeTests(unittest.TestCase):
         self.assertFalse(replay["recalibration"])
         self.assertEqual(len(replay["events"]), 1)
         self.assertEqual(len(replay["decisions"]), 1)
+        self.assertEqual(replay["schema"], "MSC-HISTORIAN-REPLAY-1.0")
+        self.assertTrue(replay["read_only"])
+        self.assertFalse(replay["live_state_mutated"])
+        self.assertEqual(len(replay["replay_fingerprint"]), 64)
+        self.assertEqual(
+            replay["version_manifest"]["decisions"][0]["decision_id"],
+            decision["decision_id"],
+        )
+
+        status, bounded = self.request(
+            "GET",
+            "/api/relational/replay?relation_id="
+            + relation["relation_id"]
+            + "&knowledge_cutoff=2026-09-30T00:00:00Z",
+        )
+        self.assertEqual(status, 200, bounded)
+        self.assertEqual(
+            bounded["horizon"]["knowledge_cutoff"],
+            "2026-09-30T00:00:00Z",
+        )
 
     def test_bitemporal_knowledge_view_endpoint_respects_availability(self):
         relation = self.create_relation()

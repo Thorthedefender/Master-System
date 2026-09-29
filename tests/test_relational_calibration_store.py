@@ -404,6 +404,213 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             ]
         )
 
+    def test_replay_uses_decision_version_that_existed_at_cutoff(self):
+        event = self.event("replay-cutoff")
+        d1 = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="replay_fixture",
+            decision={"class": "original"},
+            confidence=0.6,
+            source_tier="tier2",
+            model_epoch="epoch-original",
+            decision_schema="MSC-REPLAY-FIXTURE-1.0",
+            prestate={"state": "before-original"},
+        )
+        d2 = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="replay_fixture",
+            decision={"class": "reanalyzed"},
+            confidence=0.9,
+            source_tier="tier1",
+            model_epoch="epoch-new",
+            decision_schema="MSC-REPLAY-FIXTURE-2.0",
+            prestate={"prior_decision_id": d1["decision_id"]},
+            supersedes_decision_id=d1["decision_id"],
+        )
+        with self.store.connect() as c:
+            c.execute(
+                "UPDATE derived_decisions SET created_at=? WHERE decision_id=?",
+                ("2026-09-12T16:10:00+00:00", d1["decision_id"]),
+            )
+            c.execute(
+                "UPDATE derived_decisions SET created_at=? WHERE decision_id=?",
+                ("2026-09-14T16:10:00+00:00", d2["decision_id"]),
+            )
+
+        historical = self.store.replay(
+            self.relation_id,
+            knowledge_cutoff="2026-09-13T00:00:00+00:00",
+        )
+        self.assertEqual(historical["schema"], "MSC-HISTORIAN-REPLAY-1.0")
+        self.assertTrue(historical["read_only"])
+        self.assertTrue(historical["historical_lane_only"])
+        self.assertFalse(historical["reinference"])
+        self.assertFalse(historical["recalibration"])
+        selected = [
+            item for item in historical["decisions"]
+            if item["decision_kind"] == "replay_fixture"
+        ]
+        self.assertEqual(len(selected), 1)
+        self.assertEqual(selected[0]["decision_id"], d1["decision_id"])
+        self.assertEqual(
+            selected[0]["decision_schema"],
+            "MSC-REPLAY-FIXTURE-1.0",
+        )
+        self.assertEqual(
+            historical["exclusions"]["decisions_created_after_cutoff"],
+            1,
+        )
+
+        current = self.store.replay(self.relation_id)
+        selected_current = [
+            item for item in current["decisions"]
+            if item["decision_kind"] == "replay_fixture"
+        ]
+        self.assertEqual(len(selected_current), 1)
+        self.assertEqual(
+            selected_current[0]["decision_id"],
+            d2["decision_id"],
+        )
+
+    def test_replay_knowledge_cutoff_excludes_late_event_and_calibration(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="lt-replay-late-source",
+            source_revision_id="a" * 64,
+            evidence_unit_id="lt-replay-late-message",
+            event_time="2026-09-10T12:00:00-05:00",
+            available_to_engine_at="2026-09-14T09:00:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Late recovered Learning Thor replay fixture.",
+        )
+        pre = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="pre_event",
+            as_of_time="2026-09-10T12:00:00-05:00",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": 1,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                }
+            ],
+            model_epoch="epoch-replay",
+            event_id=event["event_id"],
+        )
+        post = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="post_event",
+            as_of_time="2026-09-10T12:01:00-05:00",
+            coordinates=[
+                {
+                    "node_key": "C",
+                    "coordinate_key": "value",
+                    "value": 2,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                }
+            ],
+            model_epoch="epoch-replay",
+            event_id=event["event_id"],
+        )
+        cal = self.store.record_calibration(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            pre_snapshot_id=pre["snapshot_id"],
+            post_snapshot_id=post["snapshot_id"],
+            node_key="C",
+            coordinate_key="value",
+            before=1,
+            delta=1,
+            after=2,
+            confidence=0.8,
+            rationale="Replay calibration fixture.",
+            model_epoch="epoch-replay",
+        )
+        with self.store.connect() as c:
+            c.execute(
+                "UPDATE calibration_decisions SET created_at=? "
+                "WHERE calibration_id=?",
+                ("2026-09-14T14:05:00+00:00", cal["calibration_id"]),
+            )
+
+        before = self.store.state(self.relation_id)["summary"]
+        with self.store.connect() as c:
+            audit_before = c.execute(
+                "SELECT COUNT(*) FROM audit_log WHERE relation_id=?",
+                (self.relation_id,),
+            ).fetchone()[0]
+
+        replay = self.store.replay(
+            self.relation_id,
+            knowledge_cutoff="2026-09-13T23:59:59-05:00",
+        )
+        self.assertNotIn(
+            event["event_id"],
+            [item["event_id"] for item in replay["events"]],
+        )
+        self.assertEqual(
+            replay["exclusions"]["events_available_after_cutoff"],
+            1,
+        )
+        self.assertEqual(len(replay["calibrations"]), 0)
+
+        after = self.store.state(self.relation_id)["summary"]
+        with self.store.connect() as c:
+            audit_after = c.execute(
+                "SELECT COUNT(*) FROM audit_log WHERE relation_id=?",
+                (self.relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(before, after)
+        self.assertEqual(audit_before, audit_after)
+        self.assertFalse(replay["live_state_mutated"])
+
+    def test_replay_manifest_fingerprints_frozen_versions(self):
+        event = self.event("replay-manifest")
+        decision = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="historian",
+            decision_kind="historical_reproduction",
+            decision={"status": "frozen"},
+            confidence=1.0,
+            source_tier="tier1",
+            model_epoch="lt-rc7",
+            decision_schema="LT-HISTORIAN-REPLAY-1.0",
+            prestate={"source_horizon": event["ingest_sequence"]},
+        )
+        first = self.store.replay(self.relation_id)
+        second = self.store.replay(self.relation_id)
+        self.assertEqual(
+            first["replay_fingerprint"],
+            second["replay_fingerprint"],
+        )
+        manifest = first["version_manifest"]
+        item = next(
+            row for row in manifest["decisions"]
+            if row["decision_id"] == decision["decision_id"]
+        )
+        self.assertEqual(item["model_epoch"], "lt-rc7")
+        self.assertEqual(
+            item["decision_schema"],
+            "LT-HISTORIAN-REPLAY-1.0",
+        )
+        self.assertEqual(
+            item["record_fingerprint"],
+            decision["record_fingerprint"],
+        )
+        self.assertTrue(
+            first["policy"]["new_interpretation_requires_reanalysis"]
+        )
+
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()
         action = self.store.record_action_observation(

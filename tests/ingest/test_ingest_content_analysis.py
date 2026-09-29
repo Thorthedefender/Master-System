@@ -289,6 +289,55 @@ class IngestContentAnalysisTests(unittest.TestCase):
             self.assertNotIn("live_validation_overlay", candidate["data"])
             self.assertNotIn("private source text", str(candidate))
 
+    def test_rc7_handoff_extracts_boundary_authority_not_state_evidence(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Learning_Thor_Growth_Engine_V2_RC7_Handoff.md"
+            path.write_text(
+                """# Learning Thor — Growth Engine V2.0-RC7 Canonical Handoff
+
+**Status:** ARCHITECTURE FROZEN / ACCEPTED
+**Current production-compatible checkpoint:** Sept. 12 through 11:20 CDT
+
+### Boundary & Consent Engine
+Sole authority for hard boundaries, consent requirements, reopening/closure, and gate state.
+
+## 16. Current Gates
+
+- Friendship / messaging: OPEN
+- Post-breakup space: SATISFIED
+- Dating / relationship: OFF
+- Romantic partner selection: NOT DEMONSTRATED
+- R-domain Selection: MAINTAINED > 0
+- Room-sharing: CLOSED / CONDITIONAL
+- Severe-intoxication physical/sexual contact: HARD CLOSED
+- Sober physical affection: INDEPENDENT CONSENT REQUIRED / UNRESOLVED
+- Specific sexual consent: action-specific / unresolved
+- R Enactment: 0
+- S Enactment: 0
+
+---
+
+## 17. Sept. 12 Native-Cutover Anchor
+""",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path=path.name,
+                media_type="text/markdown",
+            )
+            candidate = result["learning_thor_boundary_gate_candidate"]
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(candidate["gate_count"], 7)
+            keys = {item["gate_key"] for item in candidate["gates"]}
+            self.assertIn("specific_sexual_consent", keys)
+            self.assertNotIn("romantic_partner_selection", keys)
+            self.assertFalse(candidate["state_evidence_promoted_to_gate"])
+            self.assertEqual(
+                candidate["excluded_non_authority_lines"]["R Enactment"],
+                "0",
+            )
+
     def test_learning_thor_current_day_register_extracts_review_candidate(self):
         with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
             path = Path(td) / "GE_Current_Day_Event_Register_2026-09-14.jsonl"

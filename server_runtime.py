@@ -76,6 +76,9 @@ from services.migrations.msc_learning_thor_calibration import (
     materialize_learning_thor_calibration_candidate,
     materialize_learning_thor_r6_calibration_overlays,
 )
+from services.migrations.msc_learning_thor_boundary import (
+    materialize_learning_thor_boundary_candidate,
+)
 from services.migrations.msc_learning_thor_adapters import (
     adapter_state as learning_thor_adapter_state,
     learning_thor_system_profile,
@@ -3354,6 +3357,11 @@ def _materialize_learning_thor_relational_candidate(
         if isinstance(payload.get("wall_candidate"), dict)
         else None
     )
+    boundary = (
+        payload.get("boundary_gate_candidate")
+        if isinstance(payload.get("boundary_gate_candidate"), dict)
+        else None
+    )
     facets: dict[str, dict] = {}
     artifact_class = str(
         payload.get("artifact_class") or ""
@@ -3402,6 +3410,18 @@ def _materialize_learning_thor_relational_candidate(
     ):
         facets["wall_adapter"] = (
             materialize_learning_thor_wall_candidate(
+                candidate,
+                migration_store=MIGRATION_STORE,
+                relational_store=RELATIONAL_STORE,
+                actor=actor,
+            )
+        )
+    if (
+        isinstance(boundary, dict)
+        and boundary.get("schema") == "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0"
+    ):
+        facets["boundary_consent_adapter"] = (
+            materialize_learning_thor_boundary_candidate(
                 candidate,
                 migration_store=MIGRATION_STORE,
                 relational_store=RELATIONAL_STORE,
@@ -4059,6 +4079,14 @@ def _project_learning_thor_relational_replay_candidate(
         )
         else None
     )
+    boundary_candidate = (
+        content_analysis.get("learning_thor_boundary_gate_candidate")
+        if isinstance(
+            content_analysis.get("learning_thor_boundary_gate_candidate"),
+            dict,
+        )
+        else None
+    )
     if interaction_candidate is None and artifact_class in {
         "RAW_SCREENSHOT",
         "RAW_SCREENSHOT_CURRENT_RECOVERED",
@@ -4072,6 +4100,8 @@ def _project_learning_thor_relational_replay_candidate(
         replay_role = "timeline_historian_import"
     if not replay_role and interaction_candidate:
         replay_role = "interaction_action_sensor"
+    if not replay_role and boundary_candidate:
+        replay_role = "boundary_consent_authority"
     if not replay_role:
         return None
 
@@ -4150,6 +4180,7 @@ def _project_learning_thor_relational_replay_candidate(
         "timeline_candidate": timeline_candidate,
         "interaction_candidate": interaction_candidate,
         "wall_candidate": wall_candidate,
+        "boundary_gate_candidate": boundary_candidate,
         "content_analysis": {
             "status": content_analysis.get("status"),
             "format": content_analysis.get("format"),
@@ -4187,6 +4218,12 @@ def _project_learning_thor_relational_replay_candidate(
                 isinstance(wall_candidate, dict)
                 and wall_candidate.get("usable_as_current_seed")
             ),
+            "boundary_gate_write_allowed_after_review": bool(
+                isinstance(boundary_candidate, dict)
+                and boundary_candidate.get("status") == "candidate_ready"
+                and int(boundary_candidate.get("gate_count") or 0) > 0
+            ),
+            "state_evidence_promoted_to_gate": False,
             "derived_interaction_runtime_eligible": bool(
                 (
                     interaction_candidate.get("source_policy")
@@ -4278,6 +4315,12 @@ def _project_learning_thor_relational_replay_candidate(
             ),
             "wall_usable_as_current_seed": bool(
                 (wall_candidate or {}).get("usable_as_current_seed")
+            ),
+            "boundary_candidate_status": (
+                (boundary_candidate or {}).get("status")
+            ),
+            "boundary_gate_count": int(
+                (boundary_candidate or {}).get("gate_count") or 0
             ),
             "primary_ingest_route_changed": False,
             "owner_review_required": candidate_status == "pending",
@@ -5212,6 +5255,7 @@ def _learning_register_job(job: dict) -> int:
                     "lt-timeline-historian",
                     "lt-interaction-action-sensor",
                     "lt-raw-evidence-bridge",
+                    "lt-boundary-consent-authority",
                 )
             ):
                 replay_candidate = _project_learning_thor_relational_replay_candidate(
@@ -5247,6 +5291,8 @@ def _learning_register_job(job: dict) -> int:
                     or "lt-interaction-action-sensor"
                     in matched_learning_thor_adapters
                     or "lt-raw-evidence-bridge"
+                    in matched_learning_thor_adapters
+                    or "lt-boundary-consent-authority"
                     in matched_learning_thor_adapters
                 )
             ):

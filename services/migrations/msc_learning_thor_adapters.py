@@ -377,6 +377,19 @@ ADAPTERS: tuple[NativeAdapterSpec, ...] = (
         ),
     ),
     NativeAdapterSpec(
+        adapter_id="lt-boundary-consent-authority",
+        title="Learning Thor Boundary / Consent Authority Adapter",
+        owner="relational_boundary_consent",
+        implementation="services/migrations/msc_learning_thor_boundary.py",
+        purpose=(
+            "Translate the canonical RC7 Current Gates authority section into "
+            "MSC native gate state after owner review. Selection, enactment, and "
+            "other evidence-state lines remain outside boundary authority."
+        ),
+        owner_review_required=True,
+        authoritative_write_scope=("relational_gate",),
+    ),
+    NativeAdapterSpec(
         adapter_id="lt-project-identity",
         title="Learning Thor Project-Scoped Identity Adapter",
         owner="human_identity+project_registry",
@@ -658,6 +671,17 @@ def matching_artifact_adapters(
                 )
             )
             if parsed_interaction or canonical_screenshot_decode:
+                matched.append(spec.adapter_id)
+            continue
+        if spec.adapter_id == "lt-boundary-consent-authority":
+            boundary_candidate = analysis.get(
+                "learning_thor_boundary_gate_candidate"
+            )
+            if (
+                isinstance(boundary_candidate, dict)
+                and boundary_candidate.get("status") == "candidate_ready"
+                and int(boundary_candidate.get("gate_count") or 0) > 0
+            ):
                 matched.append(spec.adapter_id)
             continue
         if spec.adapter_id == "lt-wall-recalculation":

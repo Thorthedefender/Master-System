@@ -502,6 +502,190 @@ def _learning_thor_calibration_state_candidate(
     }
 
 
+def _learning_thor_boundary_gate_candidate(
+    text: str,
+    *,
+    relative_path: str,
+) -> dict[str, Any] | None:
+    """Extract the canonical RC7 Boundary & Consent gate authority section."""
+    normalized_path = str(relative_path or "").replace("\\", "/").lower()
+    if not normalized_path.endswith(
+        "learning_thor_growth_engine_v2_rc7_handoff.md"
+    ):
+        return None
+    if (
+        "**Status:** ARCHITECTURE FROZEN / ACCEPTED" not in text
+        or "### Boundary & Consent Engine" not in text
+        or (
+            "Sole authority for hard boundaries, consent requirements, "
+            "reopening/closure, and gate state."
+        ) not in text
+    ):
+        return {
+            "schema": "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0",
+            "status": "candidate_incomplete",
+            "relative_path": str(relative_path or ""),
+            "authority": "boundary_consent",
+            "gate_count": 0,
+            "missing_required": ["canonical_boundary_authority_markers"],
+            "gates": [],
+            "owner_review_required": True,
+            "authoritative": False,
+        }
+
+    section = re.search(
+        r"(?ms)^## 16\. Current Gates\s*$\n(.*?)(?=^---\s*$|^## 17\.)",
+        text,
+    )
+    if section is None:
+        return {
+            "schema": "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0",
+            "status": "candidate_incomplete",
+            "relative_path": str(relative_path or ""),
+            "authority": "boundary_consent",
+            "gate_count": 0,
+            "missing_required": ["current_gates_section"],
+            "gates": [],
+            "owner_review_required": True,
+            "authoritative": False,
+        }
+
+    rows = {}
+    for line in section.group(1).splitlines():
+        match = re.match(r"^\s*-\s+([^:\n]+):\s*(.+?)\s*$", line)
+        if match:
+            rows[match.group(1).strip()] = match.group(2).strip()
+
+    def norm(value: Any) -> str:
+        return re.sub(r"\s+", " ", str(value or "").strip()).upper()
+
+    specs = (
+        (
+            "Friendship / messaging",
+            "OPEN",
+            "friendship_messaging",
+            "contextual_gate",
+            "open",
+            False,
+        ),
+        (
+            "Post-breakup space",
+            "SATISFIED",
+            "post_breakup_space",
+            "contextual_gate",
+            "satisfied",
+            False,
+        ),
+        (
+            "Dating / relationship",
+            "OFF",
+            "dating_relationship",
+            "contextual_gate",
+            "closed",
+            False,
+        ),
+        (
+            "Room-sharing",
+            "CLOSED / CONDITIONAL",
+            "room_sharing",
+            "contextual_gate",
+            "conditional",
+            True,
+        ),
+        (
+            "Severe-intoxication physical/sexual contact",
+            "HARD CLOSED",
+            "severe_intoxication_physical_sexual_contact",
+            "hard_boundary",
+            "closed",
+            True,
+        ),
+        (
+            "Sober physical affection",
+            "INDEPENDENT CONSENT REQUIRED / UNRESOLVED",
+            "sober_physical_affection",
+            "permission",
+            "unknown",
+            True,
+        ),
+        (
+            "Specific sexual consent",
+            "ACTION-SPECIFIC / UNRESOLVED",
+            "specific_sexual_consent",
+            "permission",
+            "unknown",
+            True,
+        ),
+    )
+    gates = []
+    invalid = []
+    for (
+        source_label,
+        expected_status,
+        gate_key,
+        gate_type,
+        state,
+        consent_required,
+    ) in specs:
+        source_status = rows.get(source_label)
+        if source_status is None:
+            invalid.append(source_label + ":missing")
+            continue
+        if norm(source_status) != norm(expected_status):
+            invalid.append(source_label + ":changed")
+            continue
+        gates.append(
+            {
+                "gate_key": gate_key,
+                "direction": "mutual",
+                "gate_type": gate_type,
+                "state": state,
+                "consent_required": consent_required,
+                "confidence": 1.0,
+                "source_label": source_label,
+                "source_status": source_status,
+            }
+        )
+
+    horizon_marker = (
+        "**Current production-compatible checkpoint:** "
+        "Sept. 12 through 11:20 CDT"
+    )
+    source_horizon = (
+        "2026-09-12T11:20:00-05:00"
+        if horizon_marker in text
+        else None
+    )
+    if source_horizon is None:
+        invalid.append("source_horizon:missing")
+
+    excluded = {}
+    for label in (
+        "Romantic partner selection",
+        "R-domain Selection",
+        "R Enactment",
+        "S Enactment",
+    ):
+        if label in rows:
+            excluded[label] = rows[label]
+
+    return {
+        "schema": "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0",
+        "status": "candidate_ready" if not invalid else "candidate_incomplete",
+        "relative_path": str(relative_path or ""),
+        "source_contract": "LT-GROWTH-ENGINE-RC7-CURRENT-GATES",
+        "source_horizon": source_horizon,
+        "authority": "boundary_consent",
+        "gate_count": len(gates),
+        "gates": gates,
+        "excluded_non_authority_lines": excluded,
+        "missing_or_changed_required": invalid,
+        "owner_review_required": True,
+        "authoritative": False,
+        "state_evidence_promoted_to_gate": False,
+    }
+
+
 def _markdown_labeled_block(
     section: str,
     labels: tuple[str, ...],
@@ -2107,6 +2291,7 @@ def analyze_content(
     person_candidates: list[dict[str, Any]] = []
     control_state_candidate = None
     calibration_state_candidate = None
+    boundary_gate_candidate = None
     current_day_action_register_candidate = None
     interaction_candidate = None
     prediction_register_candidate = (
@@ -2121,6 +2306,10 @@ def analyze_content(
         relative_path=relative_path,
     )
     wall_candidate = extract_learning_thor_wall_candidate(
+        text,
+        relative_path=relative_path,
+    )
+    boundary_gate_candidate = _learning_thor_boundary_gate_candidate(
         text,
         relative_path=relative_path,
     )
@@ -2181,6 +2370,7 @@ def analyze_content(
         ),
         "learning_thor_timeline_candidate": timeline_candidate,
         "learning_thor_wall_candidate": wall_candidate,
+        "learning_thor_boundary_gate_candidate": boundary_gate_candidate,
         "learning_thor_screenshot_decode_groups": (
             screenshot_decode_groups
         ),

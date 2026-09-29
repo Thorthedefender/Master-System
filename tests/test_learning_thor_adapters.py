@@ -48,6 +48,7 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
             "lt-eod-close",
             "lt-measurement-cutover",
             "lt-calibration-state",
+            "lt-boundary-consent-authority",
             "lt-project-identity",
             "lt-project-runtime",
         }.issubset(ids))
@@ -222,6 +223,24 @@ class LearningThorNativeAdapterTests(unittest.TestCase):
         self.assertIn("lt-calibration-state", matched)
         self.assertIn("lt-project-state", matched)
         self.assertIn("lt-system-definition", matched)
+
+    def test_rc7_handoff_matches_boundary_authority_adapter(self):
+        artifact, analysis = self.artifact("PERSONAL_GROWTH_RUNTIME")
+        artifact["relative_path"] = (
+            "Learning_Thor_Growth_Engine_V2_RC7_Handoff.md"
+        )
+        analysis["learning_thor_boundary_gate_candidate"] = {
+            "schema": "MSC-LT-BOUNDARY-GATE-CANDIDATE-1.0",
+            "status": "candidate_ready",
+            "gate_count": 7,
+        }
+        matched = matching_artifact_adapters(
+            {"source_project": "Learning Thor"},
+            artifact,
+            analysis,
+        )
+        self.assertIn("lt-boundary-consent-authority", matched)
+        self.assertIn("lt-growth-telemetry", matched)
 
     def test_runtime_and_writeback_states_match_native_checkpoint_adapter(self):
         for schema, filename in (

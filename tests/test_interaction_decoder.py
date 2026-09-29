@@ -8,6 +8,7 @@ from services.relational.msc_interaction_decoder import (
     decode_interaction_observation,
     decode_packet,
     decode_presence,
+    decode_reply_target,
     decode_response_timing,
     decode_seen_receipts,
     decode_text_correction_sequence,
@@ -220,6 +221,54 @@ class InteractionDecoderTests(unittest.TestCase):
         )
         self.assertIsNone(packet["delivery"]["seen_at"])
 
+    def test_explicit_reply_metadata_establishes_target_without_adjacency(self):
+        decoded = decode_reply_target(
+            formal_reply=True,
+            target_descriptor="Thor 07:04",
+            target_label="Thor",
+            raw_reply_descriptor="formal reply to Thor 07:04",
+            source_confidence="tier1_reply_metadata",
+            explicit_reply_metadata=True,
+        )
+        self.assertEqual(
+            decoded["schema"],
+            "MSC-TELEGRAM-REPLY-TARGET-1.0",
+        )
+        self.assertTrue(decoded["established"])
+        self.assertEqual(decoded["target_label"], "Thor")
+        self.assertEqual(decoded["target_descriptor"], "Thor 07:04")
+        self.assertEqual(
+            decoded["target_resolution"],
+            "target_label_or_descriptor",
+        )
+        self.assertFalse(decoded["target_message_resolved"])
+        self.assertTrue(decoded["formal_reply_is_direct_evidence"])
+        self.assertFalse(decoded["adjacency_inferred"])
+        self.assertFalse(decoded["adjacency_can_establish_reply_target"])
+        self.assertFalse(decoded["reply_target_proves_semantic_intent"])
+        self.assertFalse(decoded["reply_target_proves_consent"])
+        self.assertFalse(decoded["reply_target_moves_relational_state"])
+
+    def test_target_label_without_reply_metadata_is_not_formal_reply(self):
+        decoded = decode_reply_target(
+            formal_reply=False,
+            target_label="Thor",
+            explicit_reply_metadata=False,
+        )
+        self.assertFalse(decoded["established"])
+        self.assertFalse(decoded["formal_reply_is_direct_evidence"])
+        self.assertEqual(decoded["target_resolution"], "unresolved")
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "requires formal_reply=true",
+        ):
+            decode_reply_target(
+                formal_reply=False,
+                target_label="Thor",
+                explicit_reply_metadata=True,
+            )
+
     def test_presence_does_not_prove_message_view(self):
         presence = decode_presence(
             online=True,
@@ -309,6 +358,16 @@ class InteractionDecoderTests(unittest.TestCase):
         self.assertEqual(decoded["response"]["reciprocity_level"], 1)
         self.assertTrue(decoded["sustain"])
         self.assertIsNone(decoded["escalation"])
+        self.assertTrue(decoded["reply_target"]["established"])
+        self.assertEqual(
+            decoded["reply_target"]["target_descriptor"],
+            "Thor 07:04",
+        )
+        self.assertEqual(decoded["reply_target"]["target_label"], None)
+        self.assertTrue(
+            decoded["reply_target"]["formal_reply_is_direct_evidence"]
+        )
+        self.assertFalse(decoded["reply_target"]["adjacency_inferred"])
         self.assertFalse(decoded["semantic_text_interpretation_performed"])
         self.assertFalse(decoded["consent_inferred"])
         self.assertFalse(decoded["partner_selection_inferred"])

@@ -26,6 +26,14 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixture: `tests/ingest/test_immutable_source_archive.py`
   - execution validation: GitHub diff/mergeability and zero-Actions verified; local executable checkout blocked by environment DNS, so executable test remains deferred rather than falsely claimed.
 
+- [x] **Transaction 15 / LT-AUDIT-MIG-048 / CAP-048 — Source identity/hash**
+  - disposition: `MIGRATE` using transaction-08 SHA-256 foundation
+  - implementation: `84ccdca`
+  - native owner: MSC Ingest Evidence / Identity
+  - parity disposition: content identity is path-independent and derived only from exact source bytes; source-occurrence identity is deterministic over immutable container hash + logical path + content hash. Manifest-declared SHA-256 is retained/verified when present. Derived engines cannot rewrite source identity. Duplicate/evidence-credit decisions are explicitly deferred to the Evidence Governor rather than being silently inferred from byte identity.
+  - regression fixture: `tests/ingest/test_source_identity.py`
+  - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

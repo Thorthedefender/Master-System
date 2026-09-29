@@ -855,6 +855,89 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "tier1_screenshot_visible",
         )
 
+    def test_presence_telemetry_persists_without_message_seen_state(self):
+        candidate = self.candidate()
+        candidate["payload"]["interaction_candidate"]["observations"] = [
+            {
+                "observation_key": "presence-els-1",
+                "event_time": "2026-09-23T17:58:00-05:00",
+                "channel": "presence",
+                "channel_type": "presence",
+                "channel_source_confidence": "tier1_profile_status",
+                "speaker_label": "Els",
+                "target_label": None,
+                "modality": "presence",
+                "online": True,
+                "raw_status_text": "online",
+                "presence_observed_at": "2026-09-23T17:58:00-05:00",
+                "presence_source_confidence": "tier1_profile_status",
+            }
+        ]
+
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+
+        with self.store.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND evidence_unit_id=?
+                """,
+                (
+                    self.relation["relation_id"],
+                    "presence-els-1",
+                ),
+            ).fetchone()
+            action_row = c.execute(
+                """
+                SELECT metadata_json
+                FROM action_observations
+                WHERE event_id=?
+                """,
+                (event_row["event_id"],),
+            ).fetchone()
+
+        event = self.store._event(event_row)
+        presence = event["coverage"]["telegram_presence"]
+        self.assertEqual(
+            presence["schema"],
+            "MSC-TELEGRAM-PRESENCE-1.0",
+        )
+        self.assertEqual(presence["state"], "online_now")
+        self.assertTrue(presence["presence_context_only"])
+        self.assertFalse(presence["proves_specific_message_seen"])
+        self.assertFalse(presence["creates_message_seen_at"])
+        self.assertFalse(presence["presence_moves_relational_state"])
+        self.assertEqual(
+            event["coverage"]["telegram_read_receipts"][
+                "receipt_count"
+            ],
+            0,
+        )
+        self.assertIsNone(
+            event["coverage"]["telegram_seen_at"]
+        )
+        self.assertEqual(
+            event["coverage"]["telegram_exposure"]["state"],
+            "presence_context_only",
+        )
+
+        action_metadata = json.loads(action_row["metadata_json"])
+        self.assertEqual(
+            action_metadata["telegram_presence"]["state"],
+            "online_now",
+        )
+        self.assertFalse(
+            action_metadata["telegram_presence"][
+                "proves_specific_message_seen"
+            ]
+        )
+
     def test_direct_dm_binds_project_counterpart_without_seen_credit(self):
         candidate = self.candidate()
         candidate["payload"]["interaction_candidate"]["observations"] = [

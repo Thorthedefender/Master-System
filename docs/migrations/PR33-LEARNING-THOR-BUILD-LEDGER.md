@@ -159,73 +159,198 @@ The remaining job is to turn the Learning Thor source architecture into **execut
   - tests + commit
   - **2026-09-28 result:** added exact extraction for the RC7 B0/B1/B2/B3/B4/BLOCKED behavioral-envelope contract and the Sept. 13 cold-start regression Sirius competition. Native Relational Growth now has separate historical envelope-policy and historical competition ledgers. RC7 policy is preserved as source history and never replaces the live envelope algorithm. The Sept. 13 three-candidate competition preserves source statuses, scores (19/17/15), Sirius PASS/no-probing note, legacy selected objective, and selection basis, but creates no live candidate or selection. Because the source competition did not assign per-candidate B-levels, MSC records `behavioral_envelope=null` rather than inventing one; automatic live promotion is forbidden and owner review remains explicit. Added extraction, dispatch, history/idempotency, no-live-reopen, and fail-closed tests. Implementation commit `0d3bf4e`; `[skip ci]` enforced with zero Actions runs. Executable checkout validation remains deferred while Actions are disabled.
 
-- [ ] **14 — forecast / prediction adapter**
-  - migrate historical Learning Thor forecast/prediction definitions and outcomes into native prediction/forecast history without re-opening historical predictions as new live experiments
-  - current unresolved predictions only become live when their source cutoff/horizon is valid
+## 2026-09-28 source-project migration surface re-audit
+
+The original post-transaction-13 plan was too narrow. A direct audit of the Learning Thor master ingest found **173 named source artifacts**:
+
+- 70 `GROWTH_REPAIR_RUNTIME`
+- 38 `MANUAL_PROTOCOL_ARCHITECTURE`
+- 26 `CURRENT_WALL`
+- 14 `CURRENT_TIMELINE`
+- 10 `HISTORICAL_RECONSTRUCTION`
+- 9 `CALIBRATION`
+- 2 `PREDICTION_REGISTER_FORECAST`
+- 2 `SIMULATION_SANDBOX_MODEL`
+- 2 `PROJECT_ARTIFACT_OTHER`
+
+Transactions 02–13 cover a large part of the data plane, but the audit found additional first-class project behavior/state that was not represented in the old transaction list: Temporal Learning; daily/weekly state; full Thor Engine internal/alarm/exposure state; Context/Manual priors; Known/Observed/Shadow observability; architecture-refinement overlays such as Settlement Density / Vapor / upper-band semantics; simulator/Naughty-Test configuration and historical runs; runtime resolver/execution/feature/dashboard contracts; health/error/persistence/receipt history; and source decoder/action-semantics protocols.
+
+MSC already contains native runtime/simulator/control-plane primitives for several of these responsibilities. The remaining transactions must therefore **translate source state/config into those native primitives and verify parity**, not create a second Learning Thor runtime.
+
+**Migration is not considered closed after predictions. Migration closure now occurs only after transaction 24 produces an artifact-by-artifact coverage matrix for all 173 known source artifacts with no unexplained known shape.**
+
+### Wave 5 — remaining source-state / semantic migration
+
+- [ ] **14 — forecast / prediction history + live-validity adapter**
+  - migrate historical Learning Thor preregistered predictions, one-week forecasts, scoring updates, hit/miss/partial/closed outcomes, and architecture-scoring updates into native prediction/forecast history
+  - do not re-open historical predictions as new experiments
+  - only unresolved predictions whose original evidence cutoff and observation horizon remain valid may become live after review
+  - preserve Known/Observed/Shadow scoring distinctions where the source explicitly installed them
+  - broad forecasts/simulation output remain non-observational model history
   - tests + commit
 
-### Wave 5 — automatic dispatch and throughput
+- [ ] **15 — Temporal Learning / branch-context adapter**
+  - migrate `GE_Temporal_Learning.json` validated samples, censored opportunities, channel/context-regime separation, exact SeenAt/ReplyAt semantics, timezone policy, and provisional low-N status into native temporal samples/models
+  - migrate cross-day pending branches and cross-channel context without converting unread/silence time into negative evidence
+  - preserve `unseen elapsed != response latency`, `silence != sleep`, and timing-never-overrides-gates invariants
+  - tests + commit
 
-- [ ] **15 — adapter dispatch from Ingest**
+- [ ] **16 — Daily State / Weekly Goals / feature-state adapter**
+  - migrate `GE_Daily_State_*` state that is not already owned by wall/timeline/EOD adapters: daily lifecycle, intraday deltas, open branches, weekly-growth status, sensor refinements, subsystem health markers, current-day head/checkpoint linkage
+  - migrate `GE_Weekly_Goals_*` Thor-side objective/theme/window, success criteria, observation metrics, `eta_R|Aff` hypothesis metadata, and band-consolidation carry-forward
+  - map source feature-state outputs to MSC native feature results without duplicating wall coordinates
+  - historical daily/weekly records stay frozen; only a date-valid current objective may become active
+  - tests + commit
+
+- [ ] **17 — Thor Engine internal/alarm/exposure adapter**
+  - migrate explicit Thor-side internal state beyond transaction 12: alarm/activation state, interpretations, predictions, impulses, actual behavior, recovery, regulation-support source, skill-automation status, and growth-engine exposure/observer-effect state
+  - preserve exposure lifecycle `generated -> displayed -> acknowledged -> behaviorally linked -> unknown` where explicitly recorded
+  - distinguish self-generated regulation from Growth Engine/friend/Ellie/other/multiple support
+  - engine-assisted regulation must not be promoted to spontaneous automation
+  - no Thor internal state may move counterpart relational state
+  - tests + commit
+
+- [ ] **18 — Context / Manual + boundary-preference + observability adapter**
+  - migrate validated Context/Manual priors such as communication style, known sensitivities, autonomy preferences, ordinary-life patterns, directional Give/Receive preferences, reset triggers, and conditional expectations
+  - migrate `Known / Observed / Shadow` source state and aggregate-coherence promotion rules as a separate observability axis
+  - preserve `REL_process_observed`, `REL_shadow`, `LOVE_observed`, `LOVE_known`, `ROMANTIC_LOVE_shadow` when source-valid, without collapsing them into formal Selection, consent, or hidden-state certainty
+  - manual/context records remain provenance-bearing priors, never an oracle
+  - tests + commit
+
+- [ ] **19 — relational topology / structural-overlay adapter**
+  - migrate canonical R-S Wall Model / architecture-addendum semantics that are not just numeric wall coordinates
+  - include floor level vs floor confidence vs Settlement Density, live-flow vs diagnostic depth, VaporField instrumentation, modifiers/impedance, inspectability vs valence vs Selection vs Enactment, behavioral vs formal Selection, and upper-band DC/REL/GI/CH semantics
+  - migrate explicit enactment/calibration audit conclusions and architecture cutovers without rewriting historical source
+  - preserve topology/semantic versions separately from numeric calibration
+  - no architecture overlay alone may create consent, formal Selection, or Enactment
+  - tests + commit
+
+- [ ] **20 — Simulator V2.2 / Naughty Test / sandbox adapter**
+  - map canonical Simulator V2.2 + `LT-NT-2.2` source configuration into the existing generic MSC V2.2 simulator inputs where the source is explicit
+  - preserve NT0–NT7 axis, directionality/driver priors, mechanics estimators, rung-achievement semantics, historical vs current frontiers, deterministic evidence-hash seed policy, gate controls, and million-run release contract
+  - historical V2.0/V2.1/RC runs remain frozen run history; superseded protocol versions remain lineage
+  - Hydraulic1000 and other noncanonical sandboxes stay read-only/noncanonical unless explicitly promoted
+  - simulation frequencies remain model robustness frequencies, never behavioral/consent probabilities and never wall evidence
+  - tests + commit
+
+- [ ] **21 — runtime contract / config / schema parity adapter**
+  - translate and version the source control contracts: Artifact Resolver, Cold-Start Runtime Contract, Day Rollover Contract, Execution Plan, Feature Registry, Subengine Config, Runtime Writeback contracts, Dashboard Schema, EOD schema, and runtime README invariants
+  - compare them against MSC's existing native runtime stages/features/dashboard contract and record explicit parity/mismatch results
+  - source contracts configure/validate native MSC behavior; they do not create a second runtime
+  - anti-staleness/head-resolution rules and `Run Growth Engine V2.` execution semantics must be represented explicitly
+  - tests + commit
+
+- [ ] **22 — operational health / persistence / receipt-history adapter**
+  - migrate legacy boot/final receipts, Health-and-Errors journals, Persistence Journal, repair reports, regression runs, synthetic/targeted test results, and control-plane patch history into native diagnostic/runtime-history records
+  - preserve code/severity/status/finding/live-gate/readback/receipt-coherence lineage
+  - historical PASS/receipt records must not satisfy a current MSC PASS run
+  - unresolved legacy health gates become actionable migration diagnostics, not generic review limbo
+  - tests + commit
+
+- [ ] **23 — source decoder / action-semantics / protocol adapter**
+  - migrate Telegram Decoder UI semantics, File-Decryption/source-decoding rules where present, R/S Action Semantics, and promoted action-threshold protocol semantics into native decoder/protocol registries
+  - preserve SentAt / SeenBy / SeenAt / ReplyAt / channel / delivery/read / presence / story / group-viewer distinctions without inventing UI facts
+  - preserve RECEIVE / RECIPROCATE / SUSTAIN / INITIATE / RE-INITIATE / ESCALATE / ENACT separation and version lineage
+  - older threshold/calibration protocol versions stay frozen lineage; only explicit promoted compatible semantics may configure native decoding
+  - tests + commit
+
+- [ ] **24 — 173-artifact migration coverage closure**
+  - generate a durable coverage matrix for every named source artifact in the audited Learning Thor corpus
+  - each artifact must resolve to exactly one or more explicit statuses: `MIGRATED_NATIVE`, `HISTORICAL_NATIVE`, `SUPERSEDED_LINEAGE`, `READ_ONLY_NONCANONICAL`, `REVIEW_REQUIRED:<concrete reason>`, or `INTENTIONALLY_NONEXECUTABLE`
+  - verify every source subsystem behavior is represented by an MSC-native owner or an explicit archival/non-executable decision
+  - no known artifact may remain merely `discovered` / `pending owner review` with no route
+  - this transaction is the **migration-phase exit gate**
+  - tests/report + commit
+
+### Wave 6 — automatic dispatch, throughput, and owner control
+
+- [ ] **25 — adapter dispatch from Ingest**
   - known Learning Thor artifact/schema -> executable adapter
   - adapter output -> correct MSC native destination
   - unknown shape -> review with concrete reason
   - prevent “adapter discovered / pending forever” behavior
   - tests + commit
 
-- [ ] **16 — batch/parallel migration execution**
+- [ ] **26 — batch/parallel migration execution**
   - remove unnecessary serial work in Learning Thor-specific decode/materialization
   - process independent artifacts concurrently/batched where native stores permit it
   - maintain idempotence and deterministic receipts
   - no arbitrary sleep/poll throttling
   - tests/benchmark harness + commit
 
-- [ ] **17 — adapter result/retry UI**
+- [ ] **27 — adapter result/retry UI**
   - owner can see adapter used, destination, writes, failures, and retry/re-route without JSON editing
   - failed adapter stays actionable
+  - expose coverage status from transaction 24
   - commit
 
-### Wave 6 — native boot and real acceptance
+### Wave 7 — native boot and real acceptance
 
-- [ ] **18 — native boot from migrated state**
+- [ ] **28 — native boot from migrated state**
   - execute MSC V2.2 cold start using the migrated Learning Thor state
-  - require boot receipt + feature status + verified writeback
+  - require boot receipt + complete feature statuses + dashboard field audit + verified writeback
+  - exercise day rollover, weekly-goal resolution, temporal state, simulator/config heads, and diagnostic health
   - failed boot is retryable
-  - PASS satisfies migration phase
+  - PASS satisfies the native-runtime boot gate
   - tests + commit
 
-- [ ] **19 — real corpus end-to-end acceptance**
+- [ ] **29 — real corpus end-to-end acceptance**
   - manually stage/preflight the real Learning Thor ZIP on Unraid
   - Ingest -> adapters -> native stores -> runtime boot -> receipts
+  - reconcile observed artifact counts against the transaction-24 173-artifact coverage matrix
   - record exact unresolved source shapes as follow-up adapter work, not generic “review required”
   - **no GitHub Actions**
   - update this ledger with observed counts/results
 
+- [ ] **30 — source-project behavior parity acceptance**
+  - exercise the workflows the ChatGPT Learning Thor project actually performs, not only database ingestion
+  - minimum parity fixtures: `Run Growth Engine V2.` cold start; new screenshot/message packet intake; timeline/wall update; Temporal Learning update; weekly objective/growth candidate flow; prediction scoring; simulator/Naughty-Test run path; EOD close/day rollover; complete dashboard + morning operating brief; health/error/writeback receipts
+  - confirm missing/unknown data surfaces as UNKNOWN/NO_OP/NOT_APPLICABLE/PARTIAL instead of disappearing
+  - confirm dashboard/simulation/model outputs never feed themselves back as independent evidence
+  - record any intentional behavior differences as explicit MSC design decisions
+  - commit
+
+### Wave 8 — host execution controls agreed for PR #33 finish
+
+- [ ] **31 — adaptive high-power / scheduled resource mode**
+  - add owner controls for migration/runtime worker concurrency and high-power execution windows so the host can use available CPU/RAM/GPU headroom when desired
+  - discover/adapt to host resources; do not hard-code the current gaming-rig specs
+  - preserve safe defaults plus explicit owner-selected “let it run” / scheduled high-resource mode
+  - make simulator/batch migration able to consume configured parallel capacity without weakening idempotence or receipts
+  - tests + commit
+
 ## Definition of PR #33 complete
 
-PR #33 is not complete merely because the source package uploaded successfully.
+PR #33 is not complete merely because the source package uploaded successfully or because the obvious relational-state adapters exist.
 
 It is complete when the Learning Thor project has:
 
 1. a first-class MSC project and explicit people/relation binding;
 2. known legacy control/state formats translated through executable adapters;
-3. historical evidence/timeline/state in the appropriate native stores;
-4. current eligible evidence consumable by the native interaction/relational runtime;
-5. relevant growth/calibration/prediction state translated where the source semantics are exact;
-6. no known adapter stuck permanently in “discovered/pending owner review” without an actionable path;
-7. a successful, verified MSC-native V2.2 runtime PASS using migrated project state;
-8. real-corpus acceptance results recorded.
+3. historical evidence/timeline/wall/calibration/state in the appropriate native stores;
+4. Temporal Learning, daily/weekly growth state, Thor-side runtime state, Context/Manual priors, observability overlays, and structural/topology semantics translated where source semantics are explicit;
+5. prediction/forecast history and current-valid unresolved predictions represented without re-opening expired historical experiments;
+6. canonical Simulator/Naughty-Test behavior/config represented by MSC's native simulator, with historical/superseded runs preserved as lineage;
+7. legacy runtime resolver/execution/feature/dashboard/writeback contracts mapped to and parity-checked against MSC native runtime behavior;
+8. historical health/error/persistence/receipt/diagnostic state preserved without allowing old receipts to satisfy a new native PASS;
+9. all **173 audited source artifacts** accounted for by the transaction-24 coverage matrix with no unexplained known shape;
+10. no known adapter stuck permanently in “discovered/pending owner review” without an actionable path;
+11. a successful, verified MSC-native V2.2 runtime PASS using migrated project state;
+12. real-corpus end-to-end acceptance and source-project behavior-parity acceptance recorded;
+13. owner-facing retry/reroute controls work without JSON editing;
+14. the agreed adaptive/scheduled high-resource execution controls are present without hard-coding this host.
 
 ## Resume protocol
 
 When a new chat starts:
 
 1. read this file;
-2. inspect only the first unchecked transaction and the files it names;
-3. build it;
-4. validate it without GitHub Actions;
-5. commit it;
-6. change its checkbox to `[x]` and append the commit SHA/result;
-7. move immediately to the next transaction.
+2. treat transaction 01 as **implementation-complete / executable-validation debt** to be closed during the native-runtime acceptance wave unless a regression requires earlier repair;
+3. otherwise inspect only the current migration pointer — the first unchecked transaction at or after transaction 14;
+4. build **one transaction at a time**;
+5. validate it without GitHub Actions while Actions minutes are unavailable;
+6. commit it;
+7. change its checkbox to `[x]` and append the commit SHA/result;
+8. stop until the owner says continue.
 
-Do not re-plan the entire migration unless a source artifact proves the existing mapping wrong.
+Do not re-plan the entire migration unless a source artifact proves the existing mapping wrong. Transaction 24 exists specifically to catch remaining source-surface omissions before the build/integration wave.

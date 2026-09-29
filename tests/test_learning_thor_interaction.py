@@ -688,6 +688,9 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         source = observations[0]
         source["channel"] = "direct_dm"
         source["checkmarks"] = 1
+        source["delivery_source_confidence"] = (
+            "tier1_screenshot_visible"
+        )
         source["reply_at"] = "2026-09-14T07:10:00-05:00"
 
         result = materialize_learning_thor_interaction_candidate(
@@ -738,6 +741,12 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             delivery["no_response_inference_allowed"]
         )
         self.assertFalse(delivery["delivery_ui_moves_relational_state"])
+        self.assertEqual(
+            event["coverage"][
+                "telegram_delivery_source_confidence"
+            ],
+            "tier1_screenshot_visible",
+        )
 
         action_metadata = json.loads(action_row["metadata_json"])
         self.assertEqual(
@@ -748,6 +757,12 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             action_metadata["telegram_delivery"][
                 "eventual_seen_established"
             ]
+        )
+        self.assertEqual(
+            action_metadata[
+                "telegram_delivery_source_confidence"
+            ],
+            "tier1_screenshot_visible",
         )
 
     def test_overlapping_screenshots_dedupe_canonical_group_actions(self):

@@ -16,6 +16,16 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 - destination-specific build/cutover closure: **310–316**
 - raw ChatGPT Project conversation enumeration remains a formal forensic gap; do not claim stronger completeness than the audit supports.
 
+## Execution receipts
+
+- [x] **Transaction 14 / LT-AUDIT-MIG-047 / CAP-047 — Immutable source archive**
+  - disposition: `MIGRATE` using transaction-08 archive foundation
+  - implementation: `d234e8f`
+  - native owner: MSC Ingest Evidence / Source Store
+  - parity disposition: top-level original ingest container remains preserved; every extracted/regular artifact now also receives an independently addressable content-addressed write-once archive object before downstream analysis. Hash/size are verified on first write and reuse; mutable staging cannot alter archived source bytes; immutable provenance is carried on the artifact; derived engines are explicitly non-authoritative over archived bytes.
+  - regression fixture: `tests/ingest/test_immutable_source_archive.py`
+  - execution validation: GitHub diff/mergeability and zero-Actions verified; local executable checkout blocked by environment DNS, so executable test remains deferred rather than falsely claimed.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

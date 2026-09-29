@@ -183,8 +183,11 @@ Authoritative detailed mapping: `docs/migrations/PR33-LEARNING-THOR-FORENSIC-COV
 
 Transactions **14–40**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **14 — LT-AUDIT-MIG-047 — Immutable source archive**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **14 — LT-AUDIT-MIG-047 — Immutable source archive**
+  - foundation reconciled: transaction 08 preserved the top-level original ingest container; transaction 14 adds independently addressable immutable artifact-source objects
+  - **2026-09-28 result:** exact artifact bytes are now preserved before downstream content analysis in a content-addressed, write-once archive under the ingest source store. First write verifies SHA-256 and byte count; reuse re-verifies both, rejects non-regular/symlink targets, and reasserts read-only mode. Mutable route staging is explicitly separated from source-of-truth bytes. Each artifact carries `MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0` provenance with archive path, logical source path, hash, size, immutability/write-once flags, and `derived_engines_may_rewrite=false`. Interrupted-job resume backfills the immutable archive link without creating a new source copy. Added regression coverage for staging mutation isolation, content-addressed reuse across logical paths, filesystem write-bit removal, and preservation of the transaction-08 top-level original archive.
+  - implementation commit: `d234e8f` (`feat(ingest): preserve immutable artifact sources [skip ci]`)
+  - verification: exact two-file GitHub diff; PR mergeable; zero Actions runs. A single local syntax/test checkout attempt was blocked by environment DNS resolution for `raw.githubusercontent.com`; no retry loop was entered.
 - [ ] **15 — LT-AUDIT-MIG-048 — Source identity/hash**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **16 — LT-AUDIT-MIG-049 — Duplicate detection**

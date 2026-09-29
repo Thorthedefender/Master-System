@@ -2,6 +2,7 @@ import unittest
 
 from services.relational.msc_interaction_decoder import (
     classify_spike,
+    decode_ambiguous_adjacency,
     decode_availability_willingness,
     decode_delivery_state,
     decode_domain_response,
@@ -375,6 +376,51 @@ class InteractionDecoderTests(unittest.TestCase):
         self.assertFalse(decoded["partner_selection_inferred"])
         self.assertFalse(decoded["enactment_inferred"])
         self.assertFalse(decoded["wall_state_mutated"])
+
+    def test_multiple_adjacent_messages_preserve_ambiguous_target(self):
+        decoded = decode_ambiguous_adjacency(
+            current_message_key="els-reply",
+            adjacent_prior_message_keys=[
+                "thor-message-1",
+                "thor-message-2",
+            ],
+            source_confidence="tier1_sequence_order",
+        )
+        self.assertEqual(
+            decoded["schema"],
+            "MSC-TELEGRAM-AMBIGUOUS-ADJACENCY-1.0",
+        )
+        self.assertTrue(decoded["ambiguous"])
+        self.assertEqual(decoded["candidate_count"], 2)
+        self.assertEqual(
+            decoded["state"],
+            "ambiguous_multiple_adjacent_candidates",
+        )
+        self.assertEqual(
+            decoded["adjacent_prior_message_keys"],
+            ["thor-message-1", "thor-message-2"],
+        )
+        self.assertIsNone(decoded["selected_target_message_key"])
+        self.assertFalse(decoded["target_message_resolved"])
+        self.assertFalse(decoded["response_linkage_established"])
+        self.assertFalse(decoded["adjacency_inferred_as_reply"])
+        self.assertFalse(
+            decoded["adjacency_can_establish_reply_target"]
+        )
+        self.assertTrue(decoded["requires_explicit_reply_metadata"])
+
+    def test_single_adjacent_message_still_does_not_establish_reply(self):
+        decoded = decode_ambiguous_adjacency(
+            current_message_key="els-reply",
+            adjacent_prior_message_keys=["thor-message-1"],
+        )
+        self.assertFalse(decoded["ambiguous"])
+        self.assertEqual(
+            decoded["state"],
+            "single_adjacent_candidate_unresolved",
+        )
+        self.assertFalse(decoded["target_message_resolved"])
+        self.assertFalse(decoded["formal_reply_is_direct_evidence"])
 
     def test_adjacent_typo_correction_is_separate_from_raw_text(self):
         decoded = decode_text_correction_sequence(

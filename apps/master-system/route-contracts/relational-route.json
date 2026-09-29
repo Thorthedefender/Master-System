@@ -138,7 +138,11 @@
     "Telegram one-check means sent/not-yet-seen at the captured UI state and carries zero nonresponse inference while unseen",
     "Telegram two-check means seen/read at or before capture but does not create an exact SeenAt timestamp unless separate message-level timing evidence exists",
     "later reply/read evidence may establish eventual exposure without rewriting an earlier captured one-check state",
-    "Telegram delivery/read UI metadata does not by itself move relational, consent, selection, or enactment state"
+    "Telegram delivery/read UI metadata does not by itself move relational, consent, selection, or enactment state",
+    "Telegram exact SeenAt from message-details/read-view telemetry is stored as message-specific Tier-1 read evidence separate from SentAt and ReplyAt",
+    "Telegram SeenBy may contain multiple viewers with separate timestamps; viewer-specific receipts remain distinct",
+    "profile online/last-seen presence and two-check delivery state cannot manufacture an exact message SeenAt timestamp",
+    "exact message read telemetry establishes exposure timing but does not itself prove reply, intent, consent, selection, or enactment"
   ],
   "public_facing": false,
   "learning_thor_migration": {

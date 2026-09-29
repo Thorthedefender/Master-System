@@ -133,6 +133,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_relational_calibration_store.py` and `tests/test_relational_runtime.py`.
   - execution validation: exact five-file transaction delta; PR mergeable; zero Actions runs across all five implementation/hardening commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 26 / LT-AUDIT-MIG-059 / CAP-059 — Exact raw-text preservation**
+  - disposition: `MIGRATE` by creating a first-class immutable Text Decoder payload instead of relying on mutable-looking event summaries/metadata alone
+  - implementation chain: `e897493`, `41af6fd`, `09acb64`
+  - native owner: MSC Evidence / Text Decoder
+  - parity disposition: `MSC-EVIDENCE-RAW-TEXT-1.0` stores the exact source transcript string one-to-one with its evidence event, preserving visible typos, punctuation, leading/trailing whitespace, line breaks, and Unicode. The raw string is never cleaned/truncated/normalized before storage; its UTF-8 SHA-256, byte length, character length, and content origin are persisted and hash-verified on read. A second write for the same event must match exactly or is rejected.
+  - normalization disposition: normalized text is optional and physically separate, with a separate SHA-256 and mandatory normalization schema. It can never overwrite the raw transcript. Current Learning Thor deterministic interaction decoding performs no semantic text interpretation and records normalization as false.
+  - Learning Thor source boundary: raw screenshot/reference candidates hash exact canonical message text before decoder/materialization. Declared-hash mismatch is rejected before any episode/event/text write. Event metadata only carries a compatibility copy plus pointer/hash to `evidence_text_payloads`; the text payload remains authoritative. This preserves exact available canonical transcript text without falsely claiming OCR or unavailable raw Project-chat byte coverage.
+  - inspection/state: `GET /api/relational/text-evidence` plus relational text-payload inventory/counts expose the immutable transcript and authority policy.
+  - regression fixtures: `tests/test_learning_thor_interaction.py` and `tests/test_relational_runtime.py`, including PAT-009-style typo/whitespace/newline/Unicode preservation and bad-hash no-write behavior.
+  - execution validation: exact six-file transaction diff; PR mergeable; zero Actions runs across all three implementation/hardening commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

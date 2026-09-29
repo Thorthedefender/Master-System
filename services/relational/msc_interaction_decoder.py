@@ -156,7 +156,8 @@ def decode_text_correction_sequence(
         except TypeError:
             seconds_apart = None
     tight_time = bool(
-        seconds_apart is None or 0 <= seconds_apart <= 120
+        seconds_apart is not None
+        and 0 <= seconds_apart <= 120
     )
     base["basis"]["seconds_apart"] = seconds_apart
     base["basis"]["tight_time_window"] = tight_time
@@ -173,6 +174,7 @@ def decode_text_correction_sequence(
         and len(correction_token) <= 64
     )
     target_token = prior_match.group(1) if prior_match else ""
+    prior_token_count = len(prior_text.strip().split())
     distance = (
         _edit_distance(
             target_token.casefold(),
@@ -186,6 +188,7 @@ def decode_text_correction_sequence(
         and not marker_explicit
         and tight_time
         and single_token
+        and prior_token_count >= 2
         and target_token
         and distance is not None
         and 1 <= distance <= 2
@@ -243,6 +246,7 @@ def decode_text_correction_sequence(
             "explicit_link": explicit,
             "asterisk_marker": marker_explicit,
             "single_token_repair": single_token,
+            "prior_token_count": prior_token_count,
             "edit_distance": distance,
             "source_reviewed_normalization": isinstance(
                 reviewed_normalized,

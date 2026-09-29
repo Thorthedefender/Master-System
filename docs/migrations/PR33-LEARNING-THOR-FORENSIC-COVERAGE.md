@@ -99,6 +99,17 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_relational_calibration_store.py`, including a representative Learning Thor source fixture, and `tests/test_relational_runtime.py`.
   - execution validation: exact five-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 23 / LT-AUDIT-MIG-056 / CAP-056 — Replay mode**
+  - disposition: `MIGRATE` by hardening transaction-08 replay with transaction-21 bitemporal knowledge horizons and transaction-22 frozen derived-decision version records
+  - implementation chain: `84484c8`, `cea762c`
+  - native owner: MSC Historian / Replay
+  - parity disposition: `MSC-HISTORIAN-REPLAY-1.0` reproduces source-bounded historical traces without re-inference, recalibration, or live-state mutation. With an explicit knowledge cutoff, events are admitted only when their `AvailableToEngineAt` is at or before the cutoff; unresolved clocks are excluded rather than guessed. Each event/engine/decision-kind lineage selects the latest accepted decision version whose recorded creation existed by the cutoff, so later reanalysis cannot leak backward into the historical trace. Calibration decisions are independently cutoff-bounded.
+  - frozen-version disposition: replay returns a version manifest containing event identity/horizon fields, exact decision IDs/versions/record fingerprints/decision schemas/model epochs/architecture versions, calibration IDs/model epochs, and referenced snapshot architecture + measurement versions. A deterministic SHA-256 replay fingerprint identifies the resulting frozen reproduction.
+  - horizon disclosure: `through_sequence` alone is explicitly an event-set horizon and is marked `historical_version_exact=false` because ingest sequence does not prove when a later derived interpretation was created. Supplying `knowledge_cutoff` provides the decision-version horizon required for historically exact replay; current unbounded replay is identified as the current frozen record set.
+  - API/authority: `GET /api/relational/replay` accepts `knowledge_cutoff`; replay policy forbids creating a new interpretation and directs any such work to explicit reanalysis/versioning.
+  - regression fixtures: `tests/test_relational_calibration_store.py` and `tests/test_relational_runtime.py`.
+  - execution validation: exact five-file transaction diff; PR mergeable; zero Actions runs across both commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

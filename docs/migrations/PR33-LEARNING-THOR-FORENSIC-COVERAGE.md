@@ -79,6 +79,16 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixture: `tests/ingest/test_evidence_coverage_vector.py`
   - execution validation: exact two-file implementation diff; PR mergeable; zero Actions runs. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 21 / LT-AUDIT-MIG-054 / CAP-054 — Bitemporal event clocks**
+  - disposition: `MIGRATE` using the existing relational event-ledger time fields while promoting them into one enforced Evidence Engine clock contract
+  - implementation chain: `28f1987`, `c5c102c`, `80aa3a7`, `88bba4e`, `d711f5d`
+  - native owner: MSC Evidence / Bitemporal Model
+  - parity disposition: every newly recorded evidence event now has three distinct authority axes: EventTime for historical chronology, AvailableToEngineAt for what could legitimately enter a knowledge/forecast cutoff, and IngestedAt for persistence audit. Naive source-local EventTime is accepted only with an explicit IANA timezone and is normalized to an offset-aware timestamp; invalid temporal ordering is rejected. Late-recovered evidence keeps its original EventTime but is marked late and cannot appear in a prior knowledge view until its AvailableToEngineAt. Unresolvable legacy clocks remain explicit unresolved state rather than receiving invented offsets.
+  - Learning Thor integration: canonical screenshot/reference observations now pass preserved source timezone into relational materialization, including descriptive forms such as `America/Chicago (CDT)`, producing an absolute event clock without OCR/inference.
+  - inspection/API: `events_as_known_at()` and `GET /api/relational/evidence-known-at` expose a read-only chronology filtered by knowledge cutoff; route contract explicitly forbids late recovery from rewriting prior knowledge.
+  - regression fixtures: `tests/test_relational_calibration_store.py`, `tests/test_learning_thor_interaction.py`, `tests/test_relational_runtime.py`.
+  - execution validation: exact seven-file transaction diff; PR mergeable; zero Actions runs across the implementation chain. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

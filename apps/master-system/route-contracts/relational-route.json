@@ -155,7 +155,10 @@
     "a direct-DM source establishes a single-counterpart channel scope, not a SeenAt or reply claim",
     "Learning Thor direct-DM counterpart identity may resolve only through the explicit project relation binding and never through a new global alias",
     "profile online/last-seen telemetry is persisted as separate presence context and never creates message-specific SeenAt or viewer evidence",
-    "presence telemetry cannot by itself prove reply, intent, consent, selection, enactment, or relational, wall, gate, or calibration movement"
+    "presence telemetry cannot by itself prove reply, intent, consent, selection, enactment, or relational, wall, gate, or calibration movement",
+    "every live analytic feature, dashboard section, boot receipt, writeback receipt, and formal EOD close carries the frozen runtime source horizon that produced it",
+    "source-horizon stamps preserve ingest sequence, event-time horizon, AvailableToEngineAt horizon, and ingest-time horizon so late-recovered evidence cannot masquerade as knowledge available earlier",
+    "historical or otherwise runtime-ineligible migration evidence remains queryable but does not advance the live runtime or formal-EOD source horizon"
   ],
   "public_facing": false,
   "learning_thor_migration": {

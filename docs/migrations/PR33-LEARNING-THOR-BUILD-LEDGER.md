@@ -139,10 +139,11 @@ The remaining job is to turn the Learning Thor source architecture into **execut
   - tests + commit
   - **2026-09-28 result:** added bounded extraction for the real `LT-GE-CALIBRATION-STATE-1.0` source, immutable native calibration-source lineage, and an exact R6 measurement overlay adapter. The legacy `LT-RS-CAL-0.8` promotion is preserved as source lineage only: MSC does not create a runnable calibration/simulation profile because the trusted corpus does not declare a complete numeric R1-R10 lattice, and no missing thresholds are back-solved. Reviewed Current Heads can install the explicit `LT-MUAC-0.3_R6` DC/REL/GI/CH centers plus source-declared ±5 descriptive tolerances, ±2 DC/REL/GI BehavioralSelection, ±1 CH BehavioralSelection, and evidence-hard zero-tolerance FormalSelection into the native overlay store without mutating wall/snapshot/gate state. Materialization is source-revision idempotent and fails closed if the tolerance contract or six-coordinate schema changes. Added ingest privacy/bounding, adapter dispatch, lineage-vs-profile, exact tolerance, evidence-hard, idempotency, and fail-closed tests. Implementation commit `44e82a0`; `[skip ci]` enforced and zero Actions runs observed.
 
-- [ ] **11 — boundary/consent authority adapter**
+- [x] **11 — boundary/consent authority adapter**
   - translate explicit Learning Thor boundary/consent/gate definitions into the MSC native authority representation used by relational runtime
   - keep authority separate from observational evidence
   - tests + commit
+  - **2026-09-28 result:** added exact extraction of the canonical RC7 `## 16. Current Gates` authority section and native owner-reviewed `boundary_consent` materialization. Seven authority gates migrate: friendship/messaging, post-breakup space, dating/relationship, room-sharing, severe-intoxication physical/sexual contact, sober physical affection, and specific sexual consent. Romantic-partner selection, R-domain Selection, and R/S Enactment remain state/evidence and are never promoted into gate authority. Existing native gate authority blocks historical overwrite, identical source revisions deduplicate, and changed/missing canonical labels fail closed. Implementation commit `062764e`; `[skip ci]` enforced with zero Actions runs. Targeted tests were added; executable archive checkout validation was unavailable in this session, so no retry loop was started.
 
 ### Wave 4 — growth / Sirius / prediction adapters
 

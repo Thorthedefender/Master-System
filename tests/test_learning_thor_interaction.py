@@ -855,6 +855,90 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "tier1_screenshot_visible",
         )
 
+    def test_direct_dm_binds_project_counterpart_without_seen_credit(self):
+        candidate = self.candidate()
+        candidate["payload"]["interaction_candidate"]["observations"] = [
+            {
+                "observation_key": "direct-dm-message-1",
+                "event_time": "2026-09-23T18:10:00-05:00",
+                "channel": "direct_dm",
+                "channel_type": "direct_dm",
+                "channel_source_confidence": "canonical_reference_heading",
+                "speaker_label": "Thor",
+                "target_label": None,
+                "modality": "text",
+                "text": "Direct message visible in source",
+            }
+        ]
+
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+
+        with self.store.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND evidence_unit_id=?
+                """,
+                (
+                    self.relation["relation_id"],
+                    "direct-dm-message-1",
+                ),
+            ).fetchone()
+            action_row = c.execute(
+                """
+                SELECT metadata_json
+                FROM action_observations
+                WHERE event_id=?
+                """,
+                (event_row["event_id"],),
+            ).fetchone()
+
+        event = self.store._event(event_row)
+        self.assertEqual(event["target_person_id"], "person-ellie")
+        exposure = event["coverage"]["telegram_exposure"]
+        self.assertEqual(
+            exposure["state"],
+            "direct_channel_exposure_unresolved",
+        )
+        self.assertEqual(exposure["recipient_scope"], "single_counterpart")
+        self.assertTrue(
+            exposure["specific_recipient_channel_established"]
+        )
+        self.assertEqual(
+            exposure["recipient_person_id"],
+            "person-ellie",
+        )
+        self.assertEqual(
+            exposure["recipient_binding_basis"],
+            "project_scoped_direct_dm_counterpart",
+        )
+        self.assertEqual(
+            exposure["recipient_identity_scope"],
+            "project_relation_only",
+        )
+        self.assertFalse(exposure["global_identity_alias_created"])
+        self.assertFalse(
+            exposure["target_specific_exposure_established"]
+        )
+        self.assertFalse(exposure["direct_dm_specificity_proves_seen"])
+
+        action_metadata = json.loads(action_row["metadata_json"])
+        self.assertEqual(
+            action_metadata["telegram_exposure"]["recipient_person_id"],
+            "person-ellie",
+        )
+        self.assertFalse(
+            action_metadata["telegram_exposure"][
+                "target_specific_exposure_established"
+            ]
+        )
+
     def test_big_group_activity_persists_without_specific_exposure_credit(self):
         candidate = self.candidate()
         candidate["payload"]["interaction_candidate"]["observations"] = [

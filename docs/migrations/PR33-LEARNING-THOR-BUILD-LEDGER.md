@@ -330,8 +330,14 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `b5ed9e4`, `15d4008`, `c722d8c`, `5e7ab1f`, `3c2d668`, `643e999`, `5a8ce19` (all `[skip ci]`).
   - regression fixtures: `tests/test_interaction_decoder.py`, `tests/ingest/test_learning_thor_package.py`, and `tests/test_learning_thor_interaction.py`.
   - verification: exact seven-file implementation/test/contract diff; PR mergeable; zero Actions runs across all seven commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **33 — LT-AUDIT-MIG-066 — Big-group exposure nonproof**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **33 — LT-AUDIT-MIG-066 — Big-group exposure nonproof**
+  - foundation reconciled: transaction 08 preserved group/channel context and transaction 32 added first-class channel topology, but MSC still needed an explicit exposure record preventing big-group activity from being mistaken for person-specific viewing.
+  - **2026-09-29 result:** added `MSC-TELEGRAM-EXPOSURE-1.0` in the deterministic Telegram/Evidence decoder. Big-group activity is preserved as channel context while target-specific exposure remains `big_group_specific_exposure_unresolved` unless viewer-specific source evidence identifies the target. Exact viewer receipts can establish that viewer's exposure, but group membership, group activity, participant count, or co-presence cannot.
+  - migration materialization now persists the exposure decision in immutable Evidence coverage and Action Sensor metadata. A source may explicitly identify a target/person while exposure remains unresolved, preventing target metadata from silently becoming a SeenAt/view claim.
+  - authority boundary: exposure evidence never proves reply, intent, consent, selection, enactment, or relational/wall/gate/calibration movement. Presence/channel context cannot manufacture message-specific viewing.
+  - implementation chain: `abee118`, `8733606`, `24b79f8`, `b285356`, `ae5e64c` (all `[skip ci]`).
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **34 — LT-AUDIT-MIG-067 — Direct-DM specificity**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **35 — LT-AUDIT-MIG-068 — Presence/online telemetry separation**

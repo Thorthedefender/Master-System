@@ -7,6 +7,7 @@ from typing import Any
 from services.ingest.msc_source_tier import authoritative_source_tier
 from services.relational.msc_interaction_decoder import (
     decode_interaction_observation,
+    decode_text_correction_sequence,
 )
 
 
@@ -423,6 +424,56 @@ def materialize_learning_thor_interaction_candidate(
         if isinstance(interaction.get("episodes"), list)
         else []
     )
+    text_correction_candidates: list[dict[str, Any]] = []
+    correction_membership: dict[str, list[dict[str, Any]]] = {}
+    for current_index in range(1, len(observations)):
+        prior = observations[current_index - 1]
+        current = observations[current_index]
+        if not isinstance(prior, dict) or not isinstance(current, dict):
+            continue
+        decoded_correction = decode_text_correction_sequence(
+            prior,
+            current,
+        )
+        if not decoded_correction.get("established"):
+            continue
+        prior_key = str(
+            prior.get("observation_key")
+            or prior.get("message_key")
+            or ""
+        ).strip()
+        current_key = str(
+            current.get("observation_key")
+            or current.get("message_key")
+            or ""
+        ).strip()
+        if not prior_key or not current_key:
+            continue
+        sequence_key = (
+            "lt-text-correction:"
+            + hashlib.sha256(
+                (prior_key + "\0" + current_key).encode("utf-8")
+            ).hexdigest()
+        )
+        descriptor = {
+            **decoded_correction,
+            "sequence_key": sequence_key,
+            "prior_message_key": prior_key,
+            "correction_message_key": current_key,
+        }
+        text_correction_candidates.append(descriptor)
+        correction_membership.setdefault(prior_key, []).append(
+            {
+                "sequence_key": sequence_key,
+                "role": "original_typo_turn",
+            }
+        )
+        correction_membership.setdefault(current_key, []).append(
+            {
+                "sequence_key": sequence_key,
+                "role": "correction_turn",
+            }
+        )
     episode_by_id = {
         str(item.get("episode_id") or "").strip(): item
         for item in episode_definitions
@@ -432,7 +483,9 @@ def materialize_learning_thor_interaction_candidate(
     events = []
     actions = []
     text_records = []
+    text_correction_records = []
     episode_records = []
+    event_by_observation_key: dict[str, dict[str, Any]] = {}
     materialized_episode_ids: set[str] = set()
     unresolved_labels = []
     reviewed_at = str(candidate.get("updated_at") or "").strip()
@@ -653,6 +706,12 @@ def materialize_learning_thor_interaction_candidate(
                 "raw_text_normalization_performed": bool(
                     source.get("normalization_performed", False)
                 ),
+                "text_correction_membership": (
+                    correction_membership.get(key) or []
+                ),
+                "text_correction_independent_relational_evidence": (
+                    not bool(correction_membership.get(key))
+                ),
                 "derived_runtime_copy": bool(
                     policy.get("derived_runtime_copy")
                 ),
@@ -746,6 +805,7 @@ def materialize_learning_thor_interaction_candidate(
             actor=str(actor or "owner-admin"),
         )
         events.append(event)
+        event_by_observation_key[key] = event
 
         if exact_text is not None:
             text_record = relational_store.record_text_evidence(
@@ -815,6 +875,12 @@ def materialize_learning_thor_interaction_candidate(
                 "episode_longitudinal_anchor_credit": 1.0,
                 "turn_incremental_longitudinal_credit": 0.0,
                 "source_policy": policy,
+                "text_correction_membership": (
+                    correction_membership.get(key) or []
+                ),
+                "independent_relational_evidence": (
+                    not bool(correction_membership.get(key))
+                ),
                 "decoder_schema": decoded.get("schema"),
                 "directedness_basis": decoded.get("directedness_basis"),
                 "reciprocity_basis": decoded.get("reciprocity_basis"),
@@ -828,6 +894,39 @@ def materialize_learning_thor_interaction_candidate(
             actor=str(actor or "owner-admin"),
         )
         actions.append(action)
+
+    for descriptor in text_correction_candidates:
+        original_event = event_by_observation_key.get(
+            descriptor["prior_message_key"]
+        )
+        correction_event = event_by_observation_key.get(
+            descriptor["correction_message_key"]
+        )
+        if original_event is None or correction_event is None:
+            continue
+        sequence_record = (
+            relational_store.record_text_correction_sequence(
+                relation_id=relation_id,
+                sequence_key=descriptor["sequence_key"],
+                original_event_id=original_event["event_id"],
+                correction_event_id=correction_event["event_id"],
+                classification=descriptor["classification"],
+                interpretation_status=descriptor[
+                    "interpretation_status"
+                ],
+                confidence=float(descriptor["confidence"]),
+                normalized_interpretation=descriptor.get(
+                    "normalized_interpretation"
+                ),
+                normalization_schema=descriptor.get(
+                    "normalization_schema"
+                ),
+                target_span=descriptor.get("target_span"),
+                basis=descriptor.get("basis"),
+                actor=str(actor or "owner-admin"),
+            )
+        )
+        text_correction_records.append(sequence_record)
 
     if not events:
         return {
@@ -851,6 +950,9 @@ def materialize_learning_thor_interaction_candidate(
         "event_count": len(events),
         "action_observation_count": len(actions),
         "text_payload_count": len(text_records),
+        "text_correction_sequence_count": len(
+            text_correction_records
+        ),
         "episode_count": len(episode_records),
         "longitudinal_anchor_count": len({
             str(item.get("longitudinal_anchor_id") or "")
@@ -870,6 +972,11 @@ def materialize_learning_thor_interaction_candidate(
         "deduplicated_text_payloads": sum(
             1 for item in text_records if item.get("deduplicated")
         ),
+        "deduplicated_text_correction_sequences": sum(
+            1
+            for item in text_correction_records
+            if item.get("deduplicated")
+        ),
         "unresolved_source_labels": sorted(set(unresolved_labels)),
         "source_policy": policy,
         "writes": {
@@ -877,6 +984,9 @@ def materialize_learning_thor_interaction_candidate(
             "relational_evidence_episodes": True,
             "relational_action_observations": True,
             "exact_raw_text_payloads": bool(text_records),
+            "text_correction_sequences": bool(
+                text_correction_records
+            ),
             "live_runtime_evidence": runtime_eligible,
             "wall_state": False,
             "calibration_state": False,

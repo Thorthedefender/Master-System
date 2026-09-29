@@ -67,6 +67,93 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(run["contracts"]["silent_feature_omission_forbidden"])
         self.assertTrue(run["contracts"]["silent_dashboard_omission_forbidden"])
 
+    def test_runtime_stamps_outputs_with_bitemporal_source_horizon(self):
+        current = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="source-current",
+            source_revision_id="a" * 64,
+            evidence_unit_id="current-message",
+            event_time="2026-09-15T18:00:00-05:00",
+            available_to_engine_at="2026-09-15T18:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Current-day message",
+        )
+        late = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="source-late-recovered",
+            source_revision_id="b" * 64,
+            evidence_unit_id="late-message",
+            event_time="2026-09-14T12:00:00-05:00",
+            available_to_engine_at="2026-09-15T18:05:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Late recovered prior-day message",
+        )
+
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        stamp = run["source_horizon"]
+        self.assertEqual(stamp["schema"], "MSC-SOURCE-HORIZON-1.0")
+        self.assertEqual(
+            stamp["through_ingest_sequence"],
+            late["ingest_sequence"],
+        )
+        self.assertEqual(stamp["included_event_count"], 2)
+        self.assertEqual(
+            stamp["latest_ingested_event_id"],
+            late["event_id"],
+        )
+        self.assertEqual(
+            stamp["event_time_horizon"],
+            current["event_time"],
+        )
+        self.assertEqual(
+            stamp["event_time_horizon_event_id"],
+            current["event_id"],
+        )
+        self.assertEqual(
+            stamp["available_to_engine_horizon"],
+            late["available_to_engine_at"],
+        )
+        self.assertEqual(
+            stamp["available_to_engine_horizon_event_id"],
+            late["event_id"],
+        )
+        self.assertTrue(stamp["late_recovered_event_safe"])
+        self.assertTrue(stamp["event_time_is_not_knowledge_time"])
+        self.assertFalse(stamp["horizon_stamp_moves_relational_state"])
+
+        self.assertEqual(
+            run["run"]["metadata"]["source_horizon"],
+            stamp,
+        )
+        self.assertTrue(
+            run["contracts"]["analysis_outputs_source_horizon_stamped"]
+        )
+        self.assertTrue(
+            all(
+                item["output"]["source_horizon"] == stamp
+                for item in run["features"]
+            )
+        )
+        self.assertTrue(
+            all(
+                item["payload"]["source_horizon"] == stamp
+                for item in run["dashboard_audit"]
+            )
+        )
+        self.assertTrue(
+            all(
+                item["payload"]["source_horizon"] == stamp
+                for item in run["receipts"]
+            )
+        )
+
     def test_stale_backward_runtime_date_is_rejected(self):
         self.runtime.cold_start(self.relation_id, local_date="2026-09-15")
         with self.assertRaisesRegex(ValueError, "MSC-RC-DAY-ROLLOVER-001"):

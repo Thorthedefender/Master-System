@@ -346,8 +346,14 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `c1deefd`, `dcf0d8e`, `217110c`, `fc928f8`, `f7ee34e` (all `[skip ci]`).
   - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
   - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **35 — LT-AUDIT-MIG-068 — Presence/online telemetry separation**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **35 — LT-AUDIT-MIG-068 — Presence/online telemetry separation**
+  - foundation reconciled: transaction 08 already treated online/last-seen context as non-message-specific, but the decoder returned only a loose presence object and Learning Thor materialization did not persist it as an explicit evidence lane.
+  - **2026-09-29 result:** added `MSC-TELEGRAM-PRESENCE-1.0`. Online status, exact last-seen, coarse last-seen, raw status text, observation time, and source confidence are represented as presence context independently from message delivery/read receipts. Exact clock fields are validated rather than accepting non-time labels as normalized timestamps.
+  - Learning Thor materialization now persists `telegram_presence` in Evidence coverage and Action Sensor metadata. A presence-only fixture retains `online_now` while read-receipt count stays zero, `telegram_seen_at` stays null, and exposure remains `presence_context_only`.
+  - authority boundary: presence is never message-specific and cannot create SeenAt, prove reply/intent/consent/selection/enactment, or move relational/wall/gate/calibration state.
+  - implementation chain: `94c5891`, `3871d98`, `e5743ac`, `704a29c`, `7049de9` (all `[skip ci]`).
+  - regression fixtures: `tests/test_interaction_decoder.py` and `tests/test_learning_thor_interaction.py`.
+  - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **36 — LT-AUDIT-MIG-069 — Source-horizon stamping**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **37 — LT-AUDIT-MIG-070 — Screenshot archive linkage**

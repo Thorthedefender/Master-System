@@ -616,6 +616,9 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                     "reply_descriptor": "formal reply to Thor",
                     "formal_reply": True,
                     "modality": "text",
+                    "checkmarks": 1,
+                    "delivery_ui_signal": "✓",
+                    "source_confidence": "tier1_screenshot_visible",
                     "text": "Meeting with friends and family",
                 }
             ],
@@ -648,6 +651,12 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             ).hexdigest(),
         )
         self.assertFalse(obs["normalization_performed"])
+        self.assertEqual(obs["checkmarks"], 1)
+        self.assertEqual(obs["delivery_ui_signal"], "✓")
+        self.assertEqual(
+            obs["delivery_source_confidence"],
+            "tier1_screenshot_visible",
+        )
 
         recovered = interaction_candidate_from_raw_screenshot({
             "artifact_class": "RAW_SCREENSHOT_CURRENT_RECOVERED",
@@ -657,6 +666,76 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "canonical_interaction_decode": [section],
         })
         self.assertFalse(recovered["source_policy"]["runtime_eligible"])
+
+    def test_telegram_one_check_persists_capture_state_separately_from_later_reply(self):
+        candidate = self.candidate()
+        observations = candidate["payload"]["interaction_candidate"][
+            "observations"
+        ]
+        source = observations[0]
+        source["channel"] = "direct_dm"
+        source["checkmarks"] = 1
+        source["reply_at"] = "2026-09-14T07:10:00-05:00"
+
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+        with self.store.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=? AND evidence_unit_id=?
+                """,
+                (
+                    self.relation["relation_id"],
+                    source["observation_key"],
+                ),
+            ).fetchone()
+            action_row = c.execute(
+                """
+                SELECT metadata_json
+                FROM action_observations
+                WHERE event_id=?
+                """,
+                (event_row["event_id"],),
+            ).fetchone()
+
+        event = self.store._event(event_row)
+        delivery = event["coverage"]["telegram_delivery"]
+        self.assertEqual(delivery["checkmark_count"], 1)
+        self.assertEqual(delivery["ui_signal"], "✓")
+        self.assertEqual(
+            delivery["capture_state"],
+            "sent_unseen_at_capture",
+        )
+        self.assertFalse(delivery["seen_at_capture"])
+        self.assertTrue(delivery["eventual_seen_established"])
+        self.assertEqual(
+            delivery["eventual_seen_basis"],
+            "reply_proves_prior_exposure",
+        )
+        self.assertTrue(
+            delivery["no_response_inference_allowed_at_capture"]
+        )
+        self.assertFalse(
+            delivery["no_response_inference_allowed"]
+        )
+        self.assertFalse(delivery["delivery_ui_moves_relational_state"])
+
+        action_metadata = json.loads(action_row["metadata_json"])
+        self.assertEqual(
+            action_metadata["telegram_delivery"]["capture_state"],
+            "sent_unseen_at_capture",
+        )
+        self.assertTrue(
+            action_metadata["telegram_delivery"][
+                "eventual_seen_established"
+            ]
+        )
 
     def test_overlapping_screenshots_dedupe_canonical_group_actions(self):
         first = self.candidate()

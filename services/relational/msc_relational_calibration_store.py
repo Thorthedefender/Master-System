@@ -22,6 +22,7 @@ import sqlite3
 import uuid
 from pathlib import Path
 from typing import Any, Iterable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from services.storage.msc_sqlite import durable_connect
 from services.storage.msc_ingest_candidates import (
@@ -36,6 +37,7 @@ from services.storage.msc_ingest_candidates import (
 )
 
 SCHEMA = "MSC-RELATIONAL-CALIBRATION-1.0"
+BITEMPORAL_CLOCK_SCHEMA = "MSC-EVIDENCE-BITEMPORAL-CLOCK-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -195,6 +197,137 @@ def _instant(value: Any, field: str) -> datetime.datetime:
 def _clean(value: Any, limit: int = 1000) -> str:
     return str(value or "").strip()[:limit]
 
+
+
+
+def _timezone_name(value: Any) -> str | None:
+    raw = _clean(value, 200)
+    if not raw:
+        return None
+    candidate = raw.split("(", 1)[0].strip()
+    if candidate.upper() in {"UTC", "GMT", "Z"}:
+        return "UTC"
+    try:
+        ZoneInfo(candidate)
+    except ZoneInfoNotFoundError as exc:
+        raise ValueError(
+            "event_timezone must be a valid IANA timezone"
+        ) from exc
+    return candidate
+
+
+def _aware_clock_value(
+    value: Any,
+    field: str,
+    *,
+    timezone_hint: Any = None,
+) -> tuple[str, datetime.datetime, str | None]:
+    raw = _clean(value, 120)
+    if not raw:
+        raise ValueError(f"{field} is required")
+    normalized = raw[:-1] + "+00:00" if raw.endswith(("Z", "z")) else raw
+    try:
+        parsed = datetime.datetime.fromisoformat(normalized)
+    except ValueError as exc:
+        raise ValueError(f"{field} must be an ISO-8601 timestamp") from exc
+
+    resolved_timezone = None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        resolved_timezone = _timezone_name(timezone_hint)
+        if not resolved_timezone:
+            raise ValueError(
+                f"{field} must include a timezone offset or event_timezone"
+            )
+        parsed = parsed.replace(tzinfo=ZoneInfo(resolved_timezone))
+    canonical = parsed.isoformat()
+    return (
+        canonical,
+        parsed.astimezone(datetime.timezone.utc),
+        resolved_timezone,
+    )
+
+
+def _bitemporal_clock_descriptor(
+    *,
+    event_time: Any,
+    available_to_engine_at: Any,
+    ingested_at: Any,
+    event_timezone: Any = None,
+    strict: bool = True,
+) -> dict[str, Any]:
+    try:
+        canonical_event, event_utc, resolved_timezone = _aware_clock_value(
+            event_time,
+            "event_time",
+            timezone_hint=event_timezone,
+        )
+        canonical_available, available_utc, _ = _aware_clock_value(
+            available_to_engine_at,
+            "available_to_engine_at",
+            timezone_hint=event_timezone,
+        )
+        canonical_ingested, ingested_utc, _ = _aware_clock_value(
+            ingested_at,
+            "ingested_at",
+        )
+        if available_utc < event_utc:
+            raise ValueError(
+                "available_to_engine_at cannot precede event_time"
+            )
+        if ingested_utc < available_utc:
+            raise ValueError(
+                "ingested_at cannot precede available_to_engine_at"
+            )
+    except ValueError as exc:
+        if strict:
+            raise
+        return {
+            "schema": BITEMPORAL_CLOCK_SCHEMA,
+            "status": "unresolved_legacy_clock",
+            "event_time": _clean(event_time, 120) or None,
+            "available_to_engine_at": (
+                _clean(available_to_engine_at, 120) or None
+            ),
+            "ingested_at": _clean(ingested_at, 120) or None,
+            "event_timezone": _clean(event_timezone, 200) or None,
+            "error": str(exc),
+            "late_recovered": None,
+            "knowledge_cutoff_authority": "available_to_engine_at",
+            "chronology_authority": "event_time",
+            "persistence_audit_authority": "ingested_at",
+            "derived_engines_may_rewrite": False,
+        }
+
+    event_utc_text = event_utc.isoformat()
+    available_utc_text = available_utc.isoformat()
+    ingested_utc_text = ingested_utc.isoformat()
+    return {
+        "schema": BITEMPORAL_CLOCK_SCHEMA,
+        "status": "valid",
+        "event_time": canonical_event,
+        "event_time_utc": event_utc_text,
+        "available_to_engine_at": canonical_available,
+        "available_to_engine_at_utc": available_utc_text,
+        "ingested_at": canonical_ingested,
+        "ingested_at_utc": ingested_utc_text,
+        "event_timezone": (
+            resolved_timezone
+            or _timezone_name(event_timezone)
+            or None
+        ),
+        "valid_to_knowledge_lag_seconds": (
+            available_utc - event_utc
+        ).total_seconds(),
+        "knowledge_to_ingest_lag_seconds": (
+            ingested_utc - available_utc
+        ).total_seconds(),
+        "late_recovered": available_utc > event_utc,
+        "knowledge_cutoff_authority": "available_to_engine_at",
+        "chronology_authority": "event_time",
+        "persistence_audit_authority": "ingested_at",
+        "late_recovery_rewrites_prior_knowledge": False,
+        "derived_engines_may_rewrite": False,
+    }
 
 def _json(value: Any) -> str:
     return json.dumps(value, sort_keys=True, ensure_ascii=False, default=str)
@@ -1134,6 +1267,7 @@ class RelationalCalibrationStore:
         evidence_unit_id: str,
         event_time: str,
         available_to_engine_at: str,
+        event_timezone: str | None = None,
         source_tier: str,
         modality: str,
         summary: str,
@@ -1169,6 +1303,17 @@ class RelationalCalibrationStore:
         if origin not in EVENT_ORIGINS:
             raise ValueError("unsupported event_origin")
         ts = now()
+        clock = _bitemporal_clock_descriptor(
+            event_time=event_time,
+            available_to_engine_at=available,
+            ingested_at=ts,
+            event_timezone=event_timezone,
+            strict=True,
+        )
+        event_time = str(clock["event_time"])
+        available = str(clock["available_to_engine_at"])
+        event_metadata = dict(metadata or {})
+        event_metadata["bitemporal_clock"] = clock
         with self.connect() as c:
             if c.execute(
                 "SELECT 1 FROM relations WHERE relation_id=?", (relation_id,)
@@ -1220,7 +1365,7 @@ class RelationalCalibrationStore:
                     _json(coverage or {}),
                     _json(source_cursor or {}),
                     _clean(summary, 8000),
-                    _json(metadata or {}),
+                    _json(event_metadata),
                     _clean(supersedes_event_id, 300) or None,
                 ),
             )
@@ -1236,6 +1381,9 @@ class RelationalCalibrationStore:
                     "runtime_eligible": bool(runtime_eligible),
                     "event_time": event_time,
                     "available_to_engine_at": available,
+                    "ingested_at": ts,
+                    "bitemporal_clock_schema": BITEMPORAL_CLOCK_SCHEMA,
+                    "late_recovered": bool(clock["late_recovered"]),
                 },
             )
             row = c.execute(
@@ -1251,8 +1399,110 @@ class RelationalCalibrationStore:
         item["source_cursor"] = _decode(item.pop("source_cursor_json"), {})
         item["metadata"] = _decode(item.pop("metadata_json"), {})
         item["runtime_eligible"] = bool(item.get("runtime_eligible", 1))
+        clock = (
+            item["metadata"].get("bitemporal_clock")
+            if isinstance(item.get("metadata"), dict)
+            and isinstance(item["metadata"].get("bitemporal_clock"), dict)
+            else None
+        )
+        if clock is None:
+            timezone_hint = (
+                item["metadata"].get("source_timezone")
+                if isinstance(item.get("metadata"), dict)
+                else None
+            )
+            clock = _bitemporal_clock_descriptor(
+                event_time=item.get("event_time"),
+                available_to_engine_at=item.get("available_to_engine_at"),
+                ingested_at=item.get("ingested_at"),
+                event_timezone=timezone_hint,
+                strict=False,
+            )
+        item["bitemporal_clock"] = clock
         item["deduplicated"] = deduplicated
         return item
+
+    def events_as_known_at(
+        self,
+        relation_id: str,
+        knowledge_cutoff: str,
+        *,
+        limit: int = 1000,
+    ) -> dict[str, Any]:
+        """Return the chronology that was legitimately knowable at a cutoff.
+
+        EventTime controls historical placement; AvailableToEngineAt controls
+        epistemic eligibility. IngestedAt remains an audit clock and does not
+        backdate newly recovered evidence into prior knowledge.
+        """
+        relation_id = _clean(relation_id, 300)
+        cutoff_text = _clean(knowledge_cutoff, 120)
+        cutoff = _instant(cutoff_text, "knowledge_cutoff")
+        limit = max(1, min(10000, int(limit)))
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            rows = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE relation_id=?
+                ORDER BY ingest_sequence
+                """,
+                (relation_id,),
+            ).fetchall()
+
+        known: list[dict[str, Any]] = []
+        excluded_after_cutoff = 0
+        unresolved_clocks = 0
+        for row in rows:
+            item = self._event(row)
+            clock = item.get("bitemporal_clock") or {}
+            if str(clock.get("status") or "") != "valid":
+                unresolved_clocks += 1
+                continue
+            available = _instant(
+                clock.get("available_to_engine_at_utc"),
+                "available_to_engine_at_utc",
+            )
+            if available > cutoff:
+                excluded_after_cutoff += 1
+                continue
+            known.append(item)
+
+        known.sort(
+            key=lambda item: (
+                _instant(
+                    (item.get("bitemporal_clock") or {}).get("event_time_utc"),
+                    "event_time_utc",
+                ),
+                int(item.get("ingest_sequence") or 0),
+            )
+        )
+        truncated = len(known) > limit
+        known = known[:limit]
+        return {
+            "ok": unresolved_clocks == 0,
+            "schema": "MSC-EVIDENCE-BITEMPORAL-KNOWLEDGE-VIEW-1.0",
+            "relation_id": relation_id,
+            "knowledge_cutoff": cutoff_text,
+            "events": known,
+            "summary": {
+                "known_event_count": len(known),
+                "excluded_available_after_cutoff": excluded_after_cutoff,
+                "unresolved_clock_count": unresolved_clocks,
+                "truncated": truncated,
+            },
+            "policy": {
+                "chronology_axis": "event_time",
+                "knowledge_axis": "available_to_engine_at",
+                "persistence_audit_axis": "ingested_at",
+                "late_recovered_evidence_rewrites_prior_knowledge": False,
+                "event_time_order_does_not_override_knowledge_cutoff": True,
+            },
+        }
 
     def start_transaction(
         self,

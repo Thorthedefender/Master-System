@@ -56,6 +56,109 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
         self.assertEqual(first["available_to_engine_at"], "2026-09-12T16:01:00+00:00")
         self.assertEqual(first["source_tier"], "tier1")
 
+
+    def test_bitemporal_clock_normalizes_local_event_time_and_preserves_axes(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="artifact-local-time",
+            source_revision_id="sha-local-time",
+            evidence_unit_id="message-local-time",
+            event_time="2026-09-15T07:40:00",
+            available_to_engine_at="2026-09-16T12:00:00-05:00",
+            event_timezone="America/Chicago (CDT)",
+            source_tier="tier1",
+            modality="telegram_screenshot",
+            summary="Late recovered local-time screenshot.",
+            metadata={"source_timezone": "America/Chicago (CDT)"},
+        )
+        self.assertEqual(event["event_time"], "2026-09-15T07:40:00-05:00")
+        clock = event["bitemporal_clock"]
+        self.assertEqual(clock["schema"], "MSC-EVIDENCE-BITEMPORAL-CLOCK-1.0")
+        self.assertEqual(clock["status"], "valid")
+        self.assertEqual(clock["event_timezone"], "America/Chicago")
+        self.assertTrue(clock["late_recovered"])
+        self.assertEqual(
+            clock["event_time_utc"],
+            "2026-09-15T12:40:00+00:00",
+        )
+        self.assertEqual(
+            clock["available_to_engine_at_utc"],
+            "2026-09-16T17:00:00+00:00",
+        )
+        self.assertFalse(clock["late_recovery_rewrites_prior_knowledge"])
+
+    def test_bitemporal_clock_rejects_availability_before_event(self):
+        with self.assertRaisesRegex(
+            ValueError,
+            "available_to_engine_at cannot precede event_time",
+        ):
+            self.store.record_event(
+                relation_id=self.relation_id,
+                source_kind="ingest_artifact",
+                source_ref="artifact-invalid-clock",
+                source_revision_id="sha-invalid-clock",
+                evidence_unit_id="message-invalid-clock",
+                event_time="2026-09-15T12:00:00-05:00",
+                available_to_engine_at="2026-09-15T11:59:00-05:00",
+                source_tier="tier1",
+                modality="message",
+                summary="Invalid time ordering.",
+            )
+
+    def test_knowledge_cutoff_excludes_late_recovered_evidence(self):
+        current = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="artifact-current",
+            source_revision_id="sha-current",
+            evidence_unit_id="message-current",
+            event_time="2026-09-10T12:00:00-05:00",
+            available_to_engine_at="2026-09-10T12:01:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            summary="Known contemporaneously.",
+        )
+        recovered = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="ingest_artifact",
+            source_ref="artifact-recovered",
+            source_revision_id="sha-recovered",
+            evidence_unit_id="message-recovered",
+            event_time="2026-09-09T09:00:00-05:00",
+            available_to_engine_at="2026-09-12T08:00:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            summary="Older event recovered later.",
+        )
+
+        prior = self.store.events_as_known_at(
+            self.relation_id,
+            "2026-09-11T23:59:59-05:00",
+        )
+        self.assertEqual(
+            [item["event_id"] for item in prior["events"]],
+            [current["event_id"]],
+        )
+        self.assertEqual(
+            prior["summary"]["excluded_available_after_cutoff"],
+            1,
+        )
+        self.assertTrue(
+            prior["policy"][
+                "event_time_order_does_not_override_knowledge_cutoff"
+            ]
+        )
+
+        later = self.store.events_as_known_at(
+            self.relation_id,
+            "2026-09-13T00:00:00-05:00",
+        )
+        self.assertEqual(
+            [item["event_id"] for item in later["events"]],
+            [recovered["event_id"], current["event_id"]],
+        )
+
     def test_distinct_evidence_units_in_same_source_revision_remain_distinct(self):
         first = self.store.record_event(
             relation_id=self.relation_id,

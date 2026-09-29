@@ -556,6 +556,7 @@ def materialize_learning_thor_interaction_candidate(
             evidence_unit_id=key,
             event_time=event_time,
             available_to_engine_at=reviewed_at or event_time,
+            event_timezone=source.get("source_timezone"),
             source_tier=source_tier,
             modality=str(source.get("modality") or "text"),
             summary=(

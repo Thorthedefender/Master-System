@@ -285,6 +285,61 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             all(row["event_origin"] == "migrated_legacy_source" for row in rows)
         )
 
+    def test_screenshot_canonical_decode_materializes_timezone_aware_clock(self):
+        candidate = self.candidate()
+        candidate["artifact_id"] = "artifact-clock-source"
+        candidate["artifact_sha256"] = "9" * 64
+        interaction = candidate["payload"]["interaction_candidate"]
+        interaction["source_policy"].update({
+            "raw_source": True,
+            "raw_asset_anchor": True,
+            "derived_runtime_copy": False,
+            "runtime_eligible": True,
+            "event_origin": "migrated_legacy_source",
+            "source_tier": "tier1",
+        })
+        interaction["observations"] = [
+            {
+                "observation_key": "clock-message-1",
+                "event_time": "2026-09-15T07:40:00",
+                "source_time_precision": "minute_local",
+                "source_timezone": "America/Chicago (CDT)",
+                "channel": "direct_dm",
+                "speaker_label": "Els",
+                "target_label": "Thor",
+                "reply_to": "formal reply to Thor",
+                "modality": "text",
+                "text": "Timezone-aware source message",
+                "response_occurred": True,
+                "directedness": 1.0,
+                "directedness_basis": "canonical_formal_reply_target",
+                "reciprocity_level": 1,
+                "reciprocity_basis": "canonical_formal_reply_minimum_observed",
+            }
+        ]
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["ok"])
+        with self.store.connect() as c:
+            row = c.execute(
+                "SELECT * FROM evidence_events WHERE evidence_unit_id=?",
+                ("clock-message-1",),
+            ).fetchone()
+        event = self.store._event(row)
+        self.assertEqual(event["event_time"], "2026-09-15T07:40:00-05:00")
+        self.assertEqual(
+            event["bitemporal_clock"]["event_timezone"],
+            "America/Chicago",
+        )
+        self.assertEqual(
+            event["bitemporal_clock"]["chronology_authority"],
+            "event_time",
+        )
+
     def test_screenshot_canonical_decode_builds_raw_tier_candidate(self):
         section = {
             "group_id": "group-raw-1",
@@ -326,6 +381,7 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "lt-raw-screenshot-group:group-raw-1",
         )
         self.assertEqual(obs["source_revision_id"], "c" * 64)
+        self.assertEqual(obs["source_timezone"], "America/Chicago (CDT)")
 
         recovered = interaction_candidate_from_raw_screenshot({
             "artifact_class": "RAW_SCREENSHOT_CURRENT_RECOVERED",

@@ -9014,6 +9014,14 @@ class H(cognitive.H):
                     evidence_unit_id=body.get("evidence_unit_id") or ("evidence:" + __import__("uuid").uuid4().hex),
                     event_time=body.get("event_time"),
                     available_to_engine_at=body.get("available_to_engine_at") or body.get("event_time"),
+                    event_timezone=(
+                        body.get("event_timezone")
+                        or (
+                            body.get("metadata", {}).get("source_timezone")
+                            if isinstance(body.get("metadata"), dict)
+                            else None
+                        )
+                    ),
                     source_tier=body.get("source_tier") or "tier1",
                     modality=body.get("modality") or "manual",
                     summary=body.get("summary") or "",

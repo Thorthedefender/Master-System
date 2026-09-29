@@ -43,6 +43,15 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - acceptance linkage: PAT-001 duplicate screenshot fixture is represented directly by the one-anchor / second-copy-zero-credit regression path.
   - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
 
+- [x] **Transaction 17 / LT-AUDIT-MIG-050 / CAP-050 — Episode/burst grouping**
+  - disposition: `MIGRATE` using transaction-08 event/episode foundation plus Learning Thor canonical decode groups
+  - implementation: `25eb238`
+  - native owner: MSC Evidence / Evidence Governor with durable episode state in the shared relational evidence store
+  - parity disposition: canonical multi-turn groups persist as one episode-level longitudinal anchor while preserving every message as an individual event/action observation. Same-episode turns carry zero incremental longitudinal replication credit, so burst density cannot masquerade as independent longitudinal recurrence. Distinct canonical groups remain distinct episodes/anchors, and replay is idempotent.
+  - regression fixture: `tests/migrations/test_learning_thor_episode_grouping.py`
+  - acceptance linkage: PAT-007 episode grouping is represented directly by the ten-turn/one-anchor regression path.
+  - execution validation: GitHub diff/mergeability and zero-Actions verified; executable test execution remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

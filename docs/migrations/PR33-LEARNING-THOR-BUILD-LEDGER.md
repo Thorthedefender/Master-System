@@ -200,8 +200,12 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - regression fixture: `tests/ingest/test_duplicate_detection.py` covers PAT-001 style exact duplicate ingestion, stable one-anchor/two-occurrence state, zero incremental credit, exact revisit idempotence, trusted byte-different duplicate groups, and fail-open separation for unrelated byte-different sources
   - implementation commit: `0a7344b` (`feat(ingest): enforce duplicate evidence credit [skip ci]`)
   - verification: exact four-file GitHub diff; PR mergeable; zero Actions runs. Executable test execution remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **17 — LT-AUDIT-MIG-050 — Episode/burst grouping**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **17 — LT-AUDIT-MIG-050 — Episode/burst grouping**
+  - foundation reconciled: transaction 08 already carried `episode_id` on relational evidence events and the Learning Thor canonical screenshot bridge already exposed stable `group_id` values, but the bridge defaulted many observations to an artifact-level packet bucket and had no durable episode-level longitudinal-credit state
+  - **2026-09-28 result:** added reusable `evidence_episodes` persistence to the shared relational evidence store. An episode owns one deterministic longitudinal anchor, member count, source/revision, time bounds, runtime eligibility, grouping basis, and 0–1 episode-level credit; replay of the same episode is idempotent and cannot mint another anchor. Learning Thor canonical interaction groups now map directly to `lt-episode:<group_id>` / `lt-longitudinal-anchor:<group_id>`. Every turn remains an individually preserved/decoded evidence event and action observation, but carries `turn_incremental_longitudinal_credit=0.0` and points to the shared episode anchor. Separate canonical groups remain separate episodes. Server projection receipts now expose episode/anchor counts and the `episode` longitudinal replication unit.
+  - regression fixture: `tests/migrations/test_learning_thor_episode_grouping.py` covers PAT-007 directly: ten turns in one canonical burst persist as ten events/actions but one durable episode/longitudinal anchor; replay remains one anchor, and two canonical groups remain two anchors
+  - implementation commit: `25eb238` (`feat(evidence): group burst turns into episodes [skip ci]`)
+  - verification: exact four-file GitHub diff; PR mergeable; zero Actions runs. Executable test execution remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **18 — LT-AUDIT-MIG-051 — Source-tier assignment**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **19 — LT-AUDIT-MIG-052 — Provenance lineage graph**

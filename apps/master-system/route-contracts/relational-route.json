@@ -14,6 +14,7 @@
     "api": [
       "GET /api/relational/state",
       "GET /api/relational/decisions",
+      "GET /api/relational/text-evidence",
       "GET /api/relational/corrections",
       "GET /api/relational/evidence-known-at",
       "GET /api/relational/replay",
@@ -126,7 +127,10 @@
     "reanalysis does not automatically recalibrate, rewrite snapshots, or mutate the live wall",
     "user correction is appended as new evidence and never edits or supersedes the original raw evidence event",
     "a correction may supersede an accepted derived interpretation only after source re-check and owning-engine approval",
-    "downstream records affected by a correction are disclosed for owner-governed recomputation and are not silently rewritten"
+    "downstream records affected by a correction are disclosed for owner-governed recomputation and are not silently rewritten",
+    "exact raw message text is persisted without trimming, correction, or normalization and is hash-verifiable independently of summaries or derived interpretation",
+    "normalized text, when present, is a separate field with its own schema/hash and never overwrites raw text",
+    "visible typos, whitespace, line breaks, punctuation, and Unicode in the source transcript remain part of the immutable raw-text payload"
   ],
   "public_facing": false,
   "learning_thor_migration": {

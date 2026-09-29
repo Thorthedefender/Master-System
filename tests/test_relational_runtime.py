@@ -344,6 +344,47 @@ class RelationalRuntimeTests(unittest.TestCase):
             original["decision_id"],
         )
 
+    def test_exact_raw_text_endpoint_round_trips_verbatim_payload(self):
+        relation = self.create_relation()
+        status, event_payload = self.request(
+            "POST",
+            "/api/relational/events",
+            {
+                "relation_id": relation["relation_id"],
+                "source_kind": "learning_thor_interaction",
+                "source_ref": "runtime-raw-text",
+                "source_revision_id": "f" * 64,
+                "evidence_unit_id": "runtime-raw-text-message",
+                "event_time": "2026-09-28T08:00:00-05:00",
+                "available_to_engine_at": "2026-09-28T08:01:00-05:00",
+                "source_tier": "tier1",
+                "modality": "text",
+                "summary": "Raw text endpoint fixture.",
+            },
+        )
+        self.assertEqual(status, 201, event_payload)
+        event = event_payload["event"]
+        exact = "  teh exact txt\nline 2 — 😅  "
+        server_runtime.RELATIONAL_STORE.record_text_evidence(
+            relation_id=relation["relation_id"],
+            event_id=event["event_id"],
+            raw_text=exact,
+            content_origin="runtime_test_fixture",
+        )
+        status, payload = self.request(
+            "GET",
+            "/api/relational/text-evidence?event_id="
+            + event["event_id"],
+        )
+        self.assertEqual(status, 200, payload)
+        item = payload["text_evidence"]
+        self.assertEqual(item["raw_text"], exact)
+        self.assertTrue(item["raw_text_hash_verified"])
+        self.assertFalse(item["normalization_performed"])
+        self.assertFalse(
+            item["authority"]["presentation_may_rewrite_raw_text"]
+        )
+
     def test_bitemporal_knowledge_view_endpoint_respects_availability(self):
         relation = self.create_relation()
         for payload in (

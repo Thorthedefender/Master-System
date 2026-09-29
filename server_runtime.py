@@ -10268,6 +10268,36 @@ class H(cognitive.H):
                 )
             except KeyError:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+        if parsed.path == "/api/relational/text-evidence":
+            query = urllib.parse.parse_qs(parsed.query)
+            event_id = str(
+                (query.get("event_id") or [""])[0]
+            ).strip()
+            if not event_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "event_id_required"},
+                )
+            try:
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "text_evidence": (
+                            RELATIONAL_STORE.text_evidence_for_event(
+                                event_id
+                            )
+                        ),
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {
+                        "ok": False,
+                        "error": "text_evidence_not_found",
+                    },
+                )
         if parsed.path == "/api/relational/corrections":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

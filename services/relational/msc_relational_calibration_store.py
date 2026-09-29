@@ -43,6 +43,7 @@ DERIVED_DECISION_RECORD_SCHEMA = "MSC-DERIVED-DECISION-RECORD-1.0"
 REPLAY_SCHEMA = "MSC-HISTORIAN-REPLAY-1.0"
 REANALYSIS_SCHEMA = "MSC-HISTORIAN-REANALYSIS-1.0"
 USER_CORRECTION_SCHEMA = "MSC-EVIDENCE-USER-CORRECTION-1.0"
+RAW_TEXT_SCHEMA = "MSC-EVIDENCE-RAW-TEXT-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -414,6 +415,26 @@ class RelationalCalibrationStore:
                     ON evidence_events(evidence_unit_id,ingest_sequence);
                 CREATE INDEX IF NOT EXISTS idx_rel_event_episode
                     ON evidence_events(episode_id,event_time);
+
+                CREATE TABLE IF NOT EXISTS evidence_text_payloads (
+                    text_payload_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    event_id TEXT NOT NULL UNIQUE,
+                    raw_text TEXT NOT NULL,
+                    raw_text_sha256 TEXT NOT NULL,
+                    utf8_byte_length INTEGER NOT NULL,
+                    character_length INTEGER NOT NULL,
+                    content_origin TEXT NOT NULL,
+                    source_encoding TEXT NOT NULL,
+                    normalized_text TEXT,
+                    normalized_text_sha256 TEXT,
+                    normalization_schema TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
+                    FOREIGN KEY(event_id) REFERENCES evidence_events(event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_text_payload_relation
+                    ON evidence_text_payloads(relation_id,created_at DESC);
 
                 CREATE TABLE IF NOT EXISTS evidence_episodes (
                     episode_id TEXT PRIMARY KEY,
@@ -1511,6 +1532,220 @@ class RelationalCalibrationStore:
             )
         item["bitemporal_clock"] = clock
         item["deduplicated"] = deduplicated
+        return item
+
+    @staticmethod
+    def _text_payload(row: sqlite3.Row) -> dict[str, Any]:
+        item = dict(row)
+        raw_text = item["raw_text"]
+        computed = hashlib.sha256(
+            raw_text.encode("utf-8")
+        ).hexdigest()
+        normalized = item.get("normalized_text")
+        normalized_computed = (
+            hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+            if isinstance(normalized, str)
+            else None
+        )
+        item["schema"] = RAW_TEXT_SCHEMA
+        item["normalization_performed"] = isinstance(
+            normalized,
+            str,
+        )
+        item["raw_text_hash_verified"] = (
+            computed == item["raw_text_sha256"]
+        )
+        item["normalized_text_hash_verified"] = (
+            normalized_computed
+            == item.get("normalized_text_sha256")
+            if normalized_computed is not None
+            else item.get("normalized_text_sha256") is None
+        )
+        item["authority"] = {
+            "owner": "evidence_engine_text_decoder",
+            "raw_text_is_immutable": True,
+            "normalization_is_separate": True,
+            "derived_engines_may_rewrite_raw_text": False,
+            "presentation_may_rewrite_raw_text": False,
+        }
+        return item
+
+    def record_text_evidence(
+        self,
+        *,
+        relation_id: str,
+        event_id: str,
+        raw_text: str,
+        content_origin: str,
+        expected_sha256: str | None = None,
+        normalized_text: str | None = None,
+        normalization_schema: str | None = None,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        """Persist exact decoded source text without trimming or normalization."""
+        relation_id = _clean(relation_id, 300)
+        event_id = _clean(event_id, 300)
+        content_origin = _clean(content_origin, 300)
+        expected = _clean(expected_sha256, 64).lower() or None
+        if not relation_id or not event_id or not content_origin:
+            raise ValueError(
+                "text evidence relation, event, and content_origin are required"
+            )
+        if not isinstance(raw_text, str):
+            raise ValueError("raw_text must be a string")
+        if normalized_text is not None and not isinstance(
+            normalized_text,
+            str,
+        ):
+            raise ValueError("normalized_text must be a string or null")
+
+        raw_bytes = raw_text.encode("utf-8")
+        raw_hash = hashlib.sha256(raw_bytes).hexdigest()
+        if expected is not None and expected != raw_hash:
+            raise ValueError(
+                "raw_text SHA-256 does not match the source descriptor"
+            )
+        normalized_hash = (
+            hashlib.sha256(
+                normalized_text.encode("utf-8")
+            ).hexdigest()
+            if normalized_text is not None
+            else None
+        )
+        normalization = (
+            _clean(normalization_schema, 300) or None
+        )
+        if normalized_text is not None and not normalization:
+            raise ValueError(
+                "normalized_text requires normalization_schema"
+            )
+        if normalized_text is None and normalization:
+            raise ValueError(
+                "normalization_schema requires normalized_text"
+            )
+
+        with self.connect() as c:
+            event = c.execute(
+                """
+                SELECT relation_id,source_ref,source_revision_id,
+                       evidence_unit_id
+                FROM evidence_events
+                WHERE event_id=?
+                """,
+                (event_id,),
+            ).fetchone()
+            if event is None:
+                raise KeyError(event_id)
+            if event["relation_id"] != relation_id:
+                raise ValueError(
+                    "text evidence event belongs to another relation"
+                )
+            existing = c.execute(
+                """
+                SELECT * FROM evidence_text_payloads
+                WHERE event_id=?
+                """,
+                (event_id,),
+            ).fetchone()
+            if existing is not None:
+                same = (
+                    existing["raw_text"] == raw_text
+                    and existing["raw_text_sha256"] == raw_hash
+                    and existing["content_origin"] == content_origin
+                    and existing["normalized_text"] == normalized_text
+                    and existing["normalization_schema"]
+                    == normalization
+                )
+                if not same:
+                    raise ValueError(
+                        "raw text payload is immutable for this event"
+                    )
+                item = self._text_payload(existing)
+                item["deduplicated"] = True
+                return item
+
+            text_payload_id = "rel-text-" + uuid.uuid4().hex
+            created_at = now()
+            c.execute(
+                """
+                INSERT INTO evidence_text_payloads(
+                    text_payload_id,relation_id,event_id,raw_text,
+                    raw_text_sha256,utf8_byte_length,character_length,
+                    content_origin,source_encoding,normalized_text,
+                    normalized_text_sha256,normalization_schema,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    text_payload_id,
+                    relation_id,
+                    event_id,
+                    raw_text,
+                    raw_hash,
+                    len(raw_bytes),
+                    len(raw_text),
+                    content_origin,
+                    "utf-8",
+                    normalized_text,
+                    normalized_hash,
+                    normalization,
+                    created_at,
+                ),
+            )
+            self._audit(
+                c,
+                relation_id,
+                "RAW_TEXT_PRESERVED",
+                "evidence_text_payload",
+                text_payload_id,
+                actor=actor,
+                payload={
+                    "schema": RAW_TEXT_SCHEMA,
+                    "event_id": event_id,
+                    "source_ref": event["source_ref"],
+                    "source_revision_id": event[
+                        "source_revision_id"
+                    ],
+                    "evidence_unit_id": event[
+                        "evidence_unit_id"
+                    ],
+                    "raw_text_sha256": raw_hash,
+                    "utf8_byte_length": len(raw_bytes),
+                    "character_length": len(raw_text),
+                    "content_origin": content_origin,
+                    "normalization_performed": (
+                        normalized_text is not None
+                    ),
+                    "raw_text_mutated": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM evidence_text_payloads
+                WHERE text_payload_id=?
+                """,
+                (text_payload_id,),
+            ).fetchone()
+        item = self._text_payload(row)
+        item["deduplicated"] = False
+        return item
+
+    def text_evidence_for_event(
+        self,
+        event_id: str,
+    ) -> dict[str, Any]:
+        event_id = _clean(event_id, 300)
+        with self.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM evidence_text_payloads
+                WHERE event_id=?
+                """,
+                (event_id,),
+            ).fetchone()
+        if row is None:
+            raise KeyError(event_id)
+        item = self._text_payload(row)
+        item["deduplicated"] = False
         return item
 
     def events_as_known_at(
@@ -4677,6 +4912,13 @@ class RelationalCalibrationStore:
                 f"SELECT * FROM evidence_events {where} ORDER BY ingest_sequence DESC LIMIT ?",
                 (*params, limit),
             ).fetchall()
+            text_payloads = c.execute(
+                f"""
+                SELECT * FROM evidence_text_payloads
+                {where} ORDER BY created_at DESC,text_payload_id DESC LIMIT ?
+                """,
+                (*params, limit),
+            ).fetchall()
             gates = c.execute(
                 f"SELECT * FROM gates {where + (' AND ' if where else 'WHERE ')} active=1 ORDER BY updated_at DESC LIMIT ?",
                 (*params, limit),
@@ -4730,6 +4972,9 @@ class RelationalCalibrationStore:
             counts = {
                 "relations": c.execute("SELECT COUNT(*) n FROM relations").fetchone()["n"],
                 "events": c.execute("SELECT COUNT(*) n FROM evidence_events").fetchone()["n"],
+                "text_payloads": c.execute(
+                    "SELECT COUNT(*) n FROM evidence_text_payloads"
+                ).fetchone()["n"],
                 "decisions": c.execute("SELECT COUNT(*) n FROM derived_decisions").fetchone()["n"],
                 "user_corrections": c.execute(
                     "SELECT COUNT(*) n FROM user_corrections"
@@ -4759,6 +5004,9 @@ class RelationalCalibrationStore:
             "summary": {key: int(value) for key, value in counts.items()},
             "relations": [self._relation(row) for row in relations],
             "events": [self._event(row) for row in events],
+            "text_payloads": [
+                self._text_payload(row) for row in text_payloads
+            ],
             "user_corrections": [
                 self._correction(row) for row in corrections
             ],
@@ -4838,6 +5086,9 @@ class RelationalCalibrationStore:
                 "user_correction_rewrites_raw_source": False,
                 "user_correction_requires_source_recheck": True,
                 "user_correction_downstream_recompute_is_owner_governed": True,
+                "exact_raw_text_persisted_separately": True,
+                "raw_text_normalization_overwrites_source": False,
+                "raw_text_hash_verified_on_read": True,
                 "timing_changes_consent": False,
                 "actor_internal_state_moves_counterpart_state": False,
                 "calibration_owns_numeric_magnitude": True,

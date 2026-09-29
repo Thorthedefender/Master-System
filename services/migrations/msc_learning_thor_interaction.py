@@ -1,6 +1,7 @@
 """Learning Thor reviewed interactions -> native MSC action-sensor state."""
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from services.ingest.msc_source_tier import authoritative_source_tier
@@ -118,6 +119,18 @@ def interaction_candidate_from_raw_screenshot(
         for message in messages[:80]:
             if not isinstance(message, dict):
                 continue
+            raw_text = (
+                message.get("text")
+                if isinstance(message.get("text"), str)
+                else None
+            )
+            raw_text_sha256 = (
+                hashlib.sha256(
+                    raw_text.encode("utf-8")
+                ).hexdigest()
+                if raw_text is not None
+                else None
+            )
             speaker = str(
                 message.get("speaker_label") or ""
             ).strip()
@@ -150,7 +163,25 @@ def interaction_candidate_from_raw_screenshot(
                         else None
                     ),
                     "modality": message.get("modality") or "text",
-                    "text": message.get("text"),
+                    "text": raw_text,
+                    "raw_text": raw_text,
+                    "raw_text_sha256": raw_text_sha256,
+                    "raw_text_utf8_bytes": (
+                        len(raw_text.encode("utf-8"))
+                        if raw_text is not None
+                        else None
+                    ),
+                    "raw_text_characters": (
+                        len(raw_text)
+                        if raw_text is not None
+                        else None
+                    ),
+                    "raw_text_schema": (
+                        "MSC-EVIDENCE-RAW-TEXT-1.0"
+                        if raw_text is not None
+                        else None
+                    ),
+                    "normalization_performed": False,
                     "response_occurred": (
                         True if formal_reply else None
                     ),
@@ -400,6 +431,7 @@ def materialize_learning_thor_interaction_candidate(
     }
     events = []
     actions = []
+    text_records = []
     episode_records = []
     materialized_episode_ids: set[str] = set()
     unresolved_labels = []
@@ -665,6 +697,30 @@ def materialize_learning_thor_interaction_candidate(
         )
         events.append(event)
 
+        exact_text = (
+            source.get("raw_text")
+            if isinstance(source.get("raw_text"), str)
+            else (
+                source.get("text")
+                if isinstance(source.get("text"), str)
+                else None
+            )
+        )
+        if exact_text is not None:
+            text_record = relational_store.record_text_evidence(
+                relation_id=relation_id,
+                event_id=event["event_id"],
+                raw_text=exact_text,
+                content_origin=str(
+                    source.get("content_origin")
+                    or policy.get("content_origin")
+                    or "learning_thor_message_source"
+                ),
+                expected_sha256=source.get("raw_text_sha256"),
+                actor=str(actor or "owner-admin"),
+            )
+            text_records.append(text_record)
+
         action = relational_store.record_action_observation(
             relation_id=relation_id,
             event_id=event["event_id"],
@@ -753,6 +809,7 @@ def materialize_learning_thor_interaction_candidate(
         "artifact_id": artifact_id,
         "event_count": len(events),
         "action_observation_count": len(actions),
+        "text_payload_count": len(text_records),
         "episode_count": len(episode_records),
         "longitudinal_anchor_count": len({
             str(item.get("longitudinal_anchor_id") or "")
@@ -769,12 +826,16 @@ def materialize_learning_thor_interaction_candidate(
         "deduplicated_actions": sum(
             1 for item in actions if item.get("deduplicated")
         ),
+        "deduplicated_text_payloads": sum(
+            1 for item in text_records if item.get("deduplicated")
+        ),
         "unresolved_source_labels": sorted(set(unresolved_labels)),
         "source_policy": policy,
         "writes": {
             "relational_evidence_events": True,
             "relational_evidence_episodes": True,
             "relational_action_observations": True,
+            "exact_raw_text_payloads": bool(text_records),
             "live_runtime_evidence": runtime_eligible,
             "wall_state": False,
             "calibration_state": False,

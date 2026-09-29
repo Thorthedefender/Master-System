@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import tempfile
 import unittest
 from pathlib import Path
@@ -181,6 +182,7 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         self.assertTrue(result["materialized"])
         self.assertEqual(result["event_count"], 3)
         self.assertEqual(result["action_observation_count"], 3)
+        self.assertEqual(result["text_payload_count"], 3)
         self.assertEqual(result["runtime_eligible_events"], 0)
         self.assertFalse(result["writes"]["live_runtime_evidence"])
 
@@ -235,6 +237,7 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         self.assertEqual(first["deduplicated_actions"], 0)
         self.assertEqual(second["deduplicated_events"], 3)
         self.assertEqual(second["deduplicated_actions"], 3)
+        self.assertEqual(second["deduplicated_text_payloads"], 3)
         with self.store.connect() as c:
             event_count = c.execute(
                 "SELECT COUNT(*) FROM evidence_events WHERE relation_id=?",
@@ -340,6 +343,63 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "event_time",
         )
 
+    def test_exact_raw_text_preserves_typo_whitespace_newlines_and_unicode(self):
+        exact = "  I siad yes??\nDont fix teh typo 😅  "
+        candidate = self.candidate()
+        source = candidate["payload"]["interaction_candidate"][
+            "observations"
+        ][0]
+        source["text"] = exact
+        result = materialize_learning_thor_interaction_candidate(
+            candidate,
+            migration_store=self.binding(),
+            relational_store=self.store,
+            actor="owner-admin",
+        )
+        self.assertTrue(result["materialized"])
+        event = next(
+            item for item in result["events"]
+            if item["evidence_unit_id"] == source["observation_key"]
+        ) if "events" in result else None
+        with self.store.connect() as c:
+            event_row = c.execute(
+                """
+                SELECT event_id FROM evidence_events
+                WHERE relation_id=? AND evidence_unit_id=?
+                """,
+                (
+                    self.relation["relation_id"],
+                    source["observation_key"],
+                ),
+            ).fetchone()
+        self.assertIsNotNone(event_row)
+        payload = self.store.text_evidence_for_event(
+            event_row["event_id"]
+        )
+        self.assertEqual(payload["raw_text"], exact)
+        self.assertEqual(
+            payload["raw_text_sha256"],
+            hashlib.sha256(exact.encode("utf-8")).hexdigest(),
+        )
+        self.assertEqual(
+            payload["utf8_byte_length"],
+            len(exact.encode("utf-8")),
+        )
+        self.assertEqual(payload["character_length"], len(exact))
+        self.assertFalse(payload["normalization_performed"])
+        self.assertIsNone(payload["normalized_text"])
+        self.assertTrue(payload["raw_text_hash_verified"])
+        with self.assertRaisesRegex(
+            ValueError,
+            "raw text payload is immutable",
+        ):
+            self.store.record_text_evidence(
+                relation_id=self.relation["relation_id"],
+                event_id=event_row["event_id"],
+                raw_text=exact.strip(),
+                content_origin="learning_thor_message_source",
+            )
+
     def test_screenshot_canonical_decode_builds_raw_tier_candidate(self):
         section = {
             "group_id": "group-raw-1",
@@ -382,6 +442,14 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
         )
         self.assertEqual(obs["source_revision_id"], "c" * 64)
         self.assertEqual(obs["source_timezone"], "America/Chicago (CDT)")
+        self.assertEqual(obs["raw_text"], "Meeting with friends and family")
+        self.assertEqual(
+            obs["raw_text_sha256"],
+            hashlib.sha256(
+                b"Meeting with friends and family"
+            ).hexdigest(),
+        )
+        self.assertFalse(obs["normalization_performed"])
 
         recovered = interaction_candidate_from_raw_screenshot({
             "artifact_class": "RAW_SCREENSHOT_CURRENT_RECOVERED",

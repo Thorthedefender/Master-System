@@ -17,6 +17,7 @@ The store references raw source bytes by provenance; it does not duplicate them.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import sqlite3
 import uuid
@@ -38,6 +39,7 @@ from services.storage.msc_ingest_candidates import (
 
 SCHEMA = "MSC-RELATIONAL-CALIBRATION-1.0"
 BITEMPORAL_CLOCK_SCHEMA = "MSC-EVIDENCE-BITEMPORAL-CLOCK-1.0"
+DERIVED_DECISION_RECORD_SCHEMA = "MSC-DERIVED-DECISION-RECORD-1.0"
 ARCHITECTURE = "MSC-RC7-GENERIC-1.0"
 MEASUREMENT_ARCHITECTURE_LEGACY = "MSC-MUAC-0.2"
 MEASUREMENT_ARCHITECTURE_R6 = "MSC-MUAC-0.3_R6"
@@ -474,17 +476,28 @@ class RelationalCalibrationStore:
                     confidence REAL NOT NULL,
                     source_tier TEXT NOT NULL,
                     model_epoch TEXT NOT NULL,
+                    record_schema TEXT NOT NULL DEFAULT 'legacy-unversioned',
+                    decision_schema TEXT NOT NULL DEFAULT 'legacy-unspecified',
+                    architecture_version TEXT NOT NULL DEFAULT '',
+                    source_json TEXT NOT NULL DEFAULT '{}',
+                    prestate_json TEXT NOT NULL DEFAULT '{}',
+                    record_fingerprint TEXT NOT NULL DEFAULT '',
                     accepted INTEGER NOT NULL,
+                    active INTEGER NOT NULL DEFAULT 1,
                     supersedes_decision_id TEXT,
+                    superseded_by_decision_id TEXT,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY(relation_id) REFERENCES relations(relation_id),
                     FOREIGN KEY(event_id) REFERENCES evidence_events(event_id),
-                    FOREIGN KEY(supersedes_decision_id) REFERENCES derived_decisions(decision_id)
+                    FOREIGN KEY(supersedes_decision_id) REFERENCES derived_decisions(decision_id),
+                    FOREIGN KEY(superseded_by_decision_id) REFERENCES derived_decisions(decision_id)
                 );
                 CREATE UNIQUE INDEX IF NOT EXISTS idx_rel_decision_version
                     ON derived_decisions(relation_id,event_id,engine,decision_kind,version);
                 CREATE INDEX IF NOT EXISTS idx_rel_decision_current
-                    ON derived_decisions(relation_id,accepted,created_at DESC);
+                    ON derived_decisions(
+                        relation_id,event_id,engine,decision_kind,accepted,active,version DESC
+                    );
 
                 CREATE TABLE IF NOT EXISTS action_observations (
                     action_id TEXT PRIMARY KEY,
@@ -885,6 +898,60 @@ class RelationalCalibrationStore:
                 c.execute(
                     "ALTER TABLE evidence_events "
                     "ADD COLUMN runtime_eligible INTEGER NOT NULL DEFAULT 1"
+                )
+
+            decision_columns = {
+                str(row["name"])
+                for row in c.execute(
+                    "PRAGMA table_info(derived_decisions)"
+                ).fetchall()
+            }
+            decision_migrations = {
+                "record_schema": (
+                    "TEXT NOT NULL DEFAULT 'legacy-unversioned'"
+                ),
+                "decision_schema": (
+                    "TEXT NOT NULL DEFAULT 'legacy-unspecified'"
+                ),
+                "architecture_version": "TEXT NOT NULL DEFAULT ''",
+                "source_json": "TEXT NOT NULL DEFAULT '{}'",
+                "prestate_json": "TEXT NOT NULL DEFAULT '{}'",
+                "record_fingerprint": "TEXT NOT NULL DEFAULT ''",
+                "active": "INTEGER NOT NULL DEFAULT 1",
+                "superseded_by_decision_id": "TEXT",
+            }
+            added_active = "active" not in decision_columns
+            for column, definition in decision_migrations.items():
+                if column not in decision_columns:
+                    c.execute(
+                        f"ALTER TABLE derived_decisions "
+                        f"ADD COLUMN {column} {definition}"
+                    )
+            if added_active:
+                c.execute(
+                    """
+                    UPDATE derived_decisions
+                    SET active=CASE WHEN accepted=1 THEN 1 ELSE 0 END
+                    """
+                )
+                c.execute(
+                    """
+                    UPDATE derived_decisions
+                    SET accepted=1,active=0,
+                        superseded_by_decision_id=(
+                            SELECT newer.decision_id
+                            FROM derived_decisions newer
+                            WHERE newer.supersedes_decision_id=
+                                  derived_decisions.decision_id
+                            ORDER BY newer.version DESC
+                            LIMIT 1
+                        )
+                    WHERE decision_id IN (
+                        SELECT supersedes_decision_id
+                        FROM derived_decisions
+                        WHERE supersedes_decision_id IS NOT NULL
+                    )
+                    """
                 )
 
     def _audit(
@@ -1630,77 +1697,332 @@ class RelationalCalibrationStore:
         confidence: float,
         source_tier: str,
         model_epoch: str,
+        decision_schema: str,
+        prestate: dict[str, Any],
         event_id: str | None = None,
+        source: dict[str, Any] | None = None,
+        architecture_version: str = ARCHITECTURE,
         accepted: bool = True,
         supersedes_decision_id: str | None = None,
         actor: str = "system",
     ) -> dict[str, Any]:
+        relation_id = _clean(relation_id, 300)
         engine = _clean(engine, 80).lower()
+        kind = _clean(decision_kind, 200)
         tier = _clean(source_tier, 20).lower()
+        model = _clean(model_epoch, 200)
+        schema = _clean(decision_schema, 300)
+        architecture = _clean(architecture_version, 200)
+        source_input = source if isinstance(source, dict) else {}
+        prestate_input = prestate if isinstance(prestate, dict) else {}
+        supersedes = _clean(supersedes_decision_id, 300) or None
+
         if engine not in DECISION_ENGINES:
             raise ValueError("unsupported decision engine")
         if tier not in SOURCE_TIERS:
             raise ValueError("unsupported source_tier")
+        if not kind:
+            raise ValueError("decision_kind is required")
+        if not model:
+            raise ValueError("model_epoch is required")
+        if not schema:
+            raise ValueError("decision_schema is required")
+        if not architecture:
+            raise ValueError("architecture_version is required")
+        if not prestate_input:
+            raise ValueError("derived decision prestate is required")
+        if not event_id and not source_input:
+            raise ValueError(
+                "derived decision requires event_id or explicit source provenance"
+            )
+        if not accepted and supersedes:
+            raise ValueError(
+                "an unaccepted decision cannot supersede an accepted decision"
+            )
+
         confidence = _clamp01(confidence)
         with self.connect() as c:
             if c.execute(
-                "SELECT 1 FROM relations WHERE relation_id=?", (relation_id,)
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
             ).fetchone() is None:
                 raise KeyError(relation_id)
-            if event_id and c.execute(
-                "SELECT 1 FROM evidence_events WHERE event_id=? AND relation_id=?",
-                (event_id, relation_id),
-            ).fetchone() is None:
-                raise KeyError(event_id)
+
+            event = None
+            if event_id:
+                event = c.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id=? AND relation_id=?
+                    """,
+                    (event_id, relation_id),
+                ).fetchone()
+                if event is None:
+                    raise KeyError(event_id)
+
+            source_payload: dict[str, Any]
+            if event is not None:
+                event_item = self._event(event)
+                source_payload = {
+                    "event_id": event_item["event_id"],
+                    "source_kind": event_item["source_kind"],
+                    "source_ref": event_item["source_ref"],
+                    "source_revision_id": event_item["source_revision_id"],
+                    "evidence_unit_id": event_item["evidence_unit_id"],
+                    "event_origin": event_item["event_origin"],
+                    "source_tier": event_item["source_tier"],
+                    "event_time": event_item["event_time"],
+                    "available_to_engine_at": (
+                        event_item["available_to_engine_at"]
+                    ),
+                    "ingested_at": event_item["ingested_at"],
+                    "bitemporal_clock": event_item.get(
+                        "bitemporal_clock"
+                    ),
+                }
+                if source_input:
+                    source_payload["additional_source_refs"] = source_input
+            else:
+                source_ref = _clean(
+                    source_input.get("source_ref"),
+                    1600,
+                )
+                source_revision = _clean(
+                    source_input.get("source_revision_id"),
+                    500,
+                )
+                if not source_ref or not source_revision:
+                    raise ValueError(
+                        "explicit decision source requires source_ref "
+                        "and source_revision_id"
+                    )
+                source_payload = dict(source_input)
+                source_payload["source_ref"] = source_ref
+                source_payload["source_revision_id"] = source_revision
+
+            prestate_payload = dict(prestate_input)
+            prestate_snapshot_id = _clean(
+                prestate_payload.get("snapshot_id"),
+                300,
+            )
+            if prestate_snapshot_id:
+                snapshot = c.execute(
+                    """
+                    SELECT * FROM snapshots
+                    WHERE snapshot_id=? AND relation_id=?
+                    """,
+                    (prestate_snapshot_id, relation_id),
+                ).fetchone()
+                if snapshot is None:
+                    raise KeyError(prestate_snapshot_id)
+                coordinates = c.execute(
+                    """
+                    SELECT * FROM snapshot_coordinates
+                    WHERE snapshot_id=?
+                    ORDER BY node_key,coordinate_key
+                    """,
+                    (prestate_snapshot_id,),
+                ).fetchall()
+                snapshot_payload = {
+                    "snapshot_id": snapshot["snapshot_id"],
+                    "snapshot_kind": snapshot["snapshot_kind"],
+                    "as_of_time": snapshot["as_of_time"],
+                    "model_epoch": snapshot["model_epoch"],
+                    "architecture_version": snapshot[
+                        "architecture_version"
+                    ],
+                    "measurement_architecture": snapshot[
+                        "measurement_architecture"
+                    ],
+                    "immutable": bool(snapshot["immutable"]),
+                    "coordinates": [dict(row) for row in coordinates],
+                }
+                prestate_payload = {
+                    "basis": "relational_snapshot",
+                    "snapshot": snapshot_payload,
+                    "snapshot_sha256": hashlib.sha256(
+                        _json(snapshot_payload).encode("utf-8")
+                    ).hexdigest(),
+                    "declared": prestate_input,
+                }
+            else:
+                prestate_payload = {
+                    "basis": "explicit_prestate",
+                    "state": prestate_payload,
+                    "prestate_sha256": hashlib.sha256(
+                        _json(prestate_payload).encode("utf-8")
+                    ).hexdigest(),
+                }
+
+            current = c.execute(
+                """
+                SELECT * FROM derived_decisions
+                WHERE relation_id=? AND event_id IS ? AND engine=?
+                  AND decision_kind=? AND accepted=1 AND active=1
+                ORDER BY version DESC LIMIT 1
+                """,
+                (relation_id, event_id, engine, kind),
+            ).fetchone()
+
+            prior = None
+            if supersedes:
+                prior = c.execute(
+                    """
+                    SELECT * FROM derived_decisions
+                    WHERE decision_id=?
+                    """,
+                    (supersedes,),
+                ).fetchone()
+                if prior is None:
+                    raise KeyError(supersedes)
+                if prior["relation_id"] != relation_id:
+                    raise ValueError(
+                        "superseded decision belongs to another relation"
+                    )
+                if (
+                    prior["event_id"] != event_id
+                    or prior["engine"] != engine
+                    or prior["decision_kind"] != kind
+                ):
+                    raise ValueError(
+                        "superseded decision must be in the same "
+                        "event/engine/decision-kind lineage"
+                    )
+                if not bool(prior["accepted"]) or not bool(prior["active"]):
+                    raise ValueError(
+                        "superseded decision must be the active accepted version"
+                    )
+
+            if accepted and current is not None:
+                if supersedes != current["decision_id"]:
+                    raise ValueError(
+                        "accepted decision version must explicitly supersede "
+                        "the current accepted decision"
+                    )
+            elif accepted and supersedes:
+                raise ValueError(
+                    "supersedes_decision_id does not name the current "
+                    "accepted decision"
+                )
+
             version_row = c.execute(
                 """
                 SELECT MAX(version) v FROM derived_decisions
-                WHERE relation_id=? AND event_id IS ? AND engine=? AND decision_kind=?
+                WHERE relation_id=? AND event_id IS ? AND engine=?
+                  AND decision_kind=?
                 """,
-                (relation_id, event_id, engine, _clean(decision_kind, 200)),
+                (relation_id, event_id, engine, kind),
             ).fetchone()
             version = int(version_row["v"] or 0) + 1
-            if supersedes_decision_id:
-                prior = c.execute(
-                    "SELECT relation_id FROM derived_decisions WHERE decision_id=?",
-                    (supersedes_decision_id,),
-                ).fetchone()
-                if prior is None:
-                    raise KeyError(supersedes_decision_id)
-                if prior["relation_id"] != relation_id:
-                    raise ValueError("superseded decision belongs to another relation")
-                c.execute(
-                    "UPDATE derived_decisions SET accepted=0 WHERE decision_id=?",
-                    (supersedes_decision_id,),
-                )
             decision_id = "rel-decision-" + uuid.uuid4().hex
+            created_at = now()
+
+            fingerprint_payload = {
+                "relation_id": relation_id,
+                "event_id": event_id,
+                "engine": engine,
+                "decision_kind": kind,
+                "version": version,
+                "decision": decision,
+                "confidence": confidence,
+                "source_tier": tier,
+                "model_epoch": model,
+                "decision_schema": schema,
+                "architecture_version": architecture,
+                "source": source_payload,
+                "prestate": prestate_payload,
+                "accepted": bool(accepted),
+                "supersedes_decision_id": supersedes,
+            }
+            fingerprint = hashlib.sha256(
+                _json(fingerprint_payload).encode("utf-8")
+            ).hexdigest()
+
             c.execute(
                 """
-                INSERT INTO derived_decisions VALUES(
-                    ?,?,?,?,?,?,?,?,?,?,?,?,?
-                )
+                INSERT INTO derived_decisions(
+                    decision_id,relation_id,event_id,engine,decision_kind,
+                    version,decision_json,confidence,source_tier,model_epoch,
+                    record_schema,decision_schema,architecture_version,
+                    source_json,prestate_json,record_fingerprint,
+                    accepted,active,supersedes_decision_id,
+                    superseded_by_decision_id,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
-                    decision_id, relation_id, event_id, engine,
-                    _clean(decision_kind, 200), version, _json(decision),
-                    confidence, tier, _clean(model_epoch, 200) or "epoch-1",
+                    decision_id,
+                    relation_id,
+                    event_id,
+                    engine,
+                    kind,
+                    version,
+                    _json(decision),
+                    confidence,
+                    tier,
+                    model,
+                    DERIVED_DECISION_RECORD_SCHEMA,
+                    schema,
+                    architecture,
+                    _json(source_payload),
+                    _json(prestate_payload),
+                    fingerprint,
                     1 if accepted else 0,
-                    _clean(supersedes_decision_id, 300) or None,
-                    now(),
+                    1 if accepted else 0,
+                    supersedes,
+                    None,
+                    created_at,
                 ),
             )
+            if accepted and supersedes:
+                c.execute(
+                    """
+                    UPDATE derived_decisions
+                    SET active=0,superseded_by_decision_id=?
+                    WHERE decision_id=?
+                    """,
+                    (decision_id, supersedes),
+                )
+                self._audit(
+                    c,
+                    relation_id,
+                    "DERIVED_DECISION_SUPERSEDED",
+                    "derived_decision",
+                    supersedes,
+                    actor=actor,
+                    payload={
+                        "superseded_by_decision_id": decision_id,
+                        "engine": engine,
+                        "decision_kind": kind,
+                        "prior_version": int(prior["version"]),
+                        "new_version": version,
+                    },
+                )
+
             self._audit(
-                c, relation_id, "DERIVED_DECISION_RECORDED",
-                "derived_decision", decision_id, actor=actor,
+                c,
+                relation_id,
+                "DERIVED_DECISION_RECORDED",
+                "derived_decision",
+                decision_id,
+                actor=actor,
                 payload={
                     "engine": engine,
-                    "decision_kind": decision_kind,
+                    "decision_kind": kind,
                     "version": version,
                     "accepted": bool(accepted),
+                    "active": bool(accepted),
+                    "record_schema": DERIVED_DECISION_RECORD_SCHEMA,
+                    "decision_schema": schema,
+                    "model_epoch": model,
+                    "architecture_version": architecture,
+                    "record_fingerprint": fingerprint,
+                    "source_event_id": event_id,
+                    "supersedes_decision_id": supersedes,
                 },
             )
             row = c.execute(
-                "SELECT * FROM derived_decisions WHERE decision_id=?", (decision_id,)
+                "SELECT * FROM derived_decisions WHERE decision_id=?",
+                (decision_id,),
             ).fetchone()
         return self._decision(row)
 
@@ -1708,8 +2030,57 @@ class RelationalCalibrationStore:
     def _decision(row: sqlite3.Row) -> dict[str, Any]:
         item = dict(row)
         item["decision"] = _decode(item.pop("decision_json"), {})
+        item["source"] = _decode(item.pop("source_json", "{}"), {})
+        item["prestate"] = _decode(item.pop("prestate_json", "{}"), {})
         item["accepted"] = bool(item["accepted"])
+        item["active"] = bool(item.get("active", item["accepted"]))
+        item["record_complete"] = bool(
+            item.get("record_schema") == DERIVED_DECISION_RECORD_SCHEMA
+            and item.get("decision_schema")
+            and item.get("model_epoch")
+            and item.get("architecture_version")
+            and item["source"]
+            and item["prestate"]
+            and item.get("record_fingerprint")
+        )
+        item["authority"] = {
+            "store": "evidence_engine_decision_store",
+            "interpretation_owner": item.get("engine"),
+            "downstream_presentation_may_redefine": False,
+            "source_evidence_mutated": False,
+            "supersession_crosses_lineage": False,
+        }
         return item
+
+    def decision_records(
+        self,
+        relation_id: str,
+        *,
+        active_only: bool = False,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        relation_id = _clean(relation_id, 300)
+        limit = max(1, min(2000, int(limit)))
+        with self.connect() as c:
+            if c.execute(
+                "SELECT 1 FROM relations WHERE relation_id=?",
+                (relation_id,),
+            ).fetchone() is None:
+                raise KeyError(relation_id)
+            where = "relation_id=?"
+            params: list[Any] = [relation_id]
+            if active_only:
+                where += " AND accepted=1 AND active=1"
+            rows = c.execute(
+                f"""
+                SELECT * FROM derived_decisions
+                WHERE {where}
+                ORDER BY created_at DESC,version DESC
+                LIMIT ?
+                """,
+                (*params, limit),
+            ).fetchall()
+        return [self._decision(row) for row in rows]
 
     def record_action_observation(
         self,
@@ -2458,7 +2829,8 @@ class RelationalCalibrationStore:
             decisions = c.execute(
                 """
                 SELECT * FROM derived_decisions
-                WHERE relation_id=? AND accepted=1 ORDER BY created_at,version
+                WHERE relation_id=? AND accepted=1 AND active=1
+                ORDER BY created_at,version
                 """,
                 (relation_id,),
             ).fetchall()
@@ -3307,6 +3679,9 @@ class RelationalCalibrationStore:
             "invariants": {
                 "raw_source_immutable": True,
                 "derived_decisions_versioned": True,
+                "derived_decision_source_prestate_frozen": True,
+                "derived_decision_schema_model_version_pinned": True,
+                "derived_decision_supersession_lineage_strict": True,
                 "dashboard_creates_evidence": False,
                 "replay_reinfers": False,
                 "replay_recalibrates": False,

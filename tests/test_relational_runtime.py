@@ -109,9 +109,37 @@ class RelationalRuntimeTests(unittest.TestCase):
                 "confidence": 1.0,
                 "source_tier": "tier1",
                 "model_epoch": "epoch-runtime",
+                "decision_schema": "MSC-TEMPORAL-VIEW-REPLY-1.0",
+                "prestate": {
+                    "timing_class": "unresolved",
+                    "basis_event_id": event["event_id"],
+                },
             },
         )
         self.assertEqual(status, 201, decision_payload)
+        decision = decision_payload["decision"]
+        self.assertTrue(decision["record_complete"])
+        self.assertEqual(
+            decision["source"]["event_id"],
+            event["event_id"],
+        )
+        self.assertEqual(
+            decision["decision_schema"],
+            "MSC-TEMPORAL-VIEW-REPLY-1.0",
+        )
+
+        status, decision_state = self.request(
+            "GET",
+            "/api/relational/decisions?relation_id="
+            + relation["relation_id"]
+            + "&active_only=true",
+        )
+        self.assertEqual(status, 200, decision_state)
+        self.assertEqual(len(decision_state["decisions"]), 1)
+        self.assertEqual(
+            decision_state["decisions"][0]["decision_id"],
+            decision["decision_id"],
+        )
 
         status, replay = self.request(
             "GET",

@@ -237,7 +237,44 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             confidence=0.5,
             source_tier="tier3",
             model_epoch="epoch-test",
+            decision_schema="MSC-TEMPORAL-RESPONSE-LATENCY-1.0",
+            prestate={
+                "status": "unresolved",
+                "basis_event_id": event["event_id"],
+            },
         )
+        self.assertTrue(d1["record_complete"])
+        self.assertEqual(
+            d1["record_schema"],
+            "MSC-DERIVED-DECISION-RECORD-1.0",
+        )
+        self.assertEqual(d1["source"]["event_id"], event["event_id"])
+        self.assertEqual(
+            d1["source"]["source_ref"],
+            event["source_ref"],
+        )
+        self.assertEqual(
+            d1["prestate"]["basis"],
+            "explicit_prestate",
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "must explicitly supersede",
+        ):
+            self.store.record_decision(
+                relation_id=self.relation_id,
+                event_id=event["event_id"],
+                engine="temporal",
+                decision_kind="response_latency",
+                decision={"class": "immediate_post_view"},
+                confidence=1.0,
+                source_tier="tier1",
+                model_epoch="epoch-test",
+                decision_schema="MSC-TEMPORAL-RESPONSE-LATENCY-1.0",
+                prestate={"prior_decision_id": d1["decision_id"]},
+            )
+
         d2 = self.store.record_decision(
             relation_id=self.relation_id,
             event_id=event["event_id"],
@@ -246,11 +283,52 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             decision={"class": "immediate_post_view"},
             confidence=1.0,
             source_tier="tier1",
-            model_epoch="epoch-test",
+            model_epoch="epoch-test-2",
+            decision_schema="MSC-TEMPORAL-RESPONSE-LATENCY-1.1",
+            prestate={"prior_decision_id": d1["decision_id"]},
             supersedes_decision_id=d1["decision_id"],
         )
         self.assertEqual(d1["version"], 1)
         self.assertEqual(d2["version"], 2)
+        self.assertTrue(d2["accepted"])
+        self.assertTrue(d2["active"])
+
+        records = self.store.decision_records(self.relation_id)
+        old = next(
+            item for item in records
+            if item["decision_id"] == d1["decision_id"]
+        )
+        current = next(
+            item for item in records
+            if item["decision_id"] == d2["decision_id"]
+        )
+        self.assertTrue(old["accepted"])
+        self.assertFalse(old["active"])
+        self.assertEqual(
+            old["superseded_by_decision_id"],
+            d2["decision_id"],
+        )
+        self.assertTrue(current["active"])
+        self.assertEqual(
+            current["supersedes_decision_id"],
+            d1["decision_id"],
+        )
+
+        other_event = self.event("decision-lineage-other")
+        with self.assertRaisesRegex(ValueError, "same event/engine/decision-kind"):
+            self.store.record_decision(
+                relation_id=self.relation_id,
+                event_id=other_event["event_id"],
+                engine="temporal",
+                decision_kind="response_latency",
+                decision={"class": "wrong_lineage"},
+                confidence=0.5,
+                source_tier="tier3",
+                model_epoch="epoch-test-3",
+                decision_schema="MSC-TEMPORAL-RESPONSE-LATENCY-1.1",
+                prestate={"prior_decision_id": d2["decision_id"]},
+                supersedes_decision_id=d2["decision_id"],
+            )
 
         replay = self.store.replay(self.relation_id)
         accepted = [
@@ -258,10 +336,73 @@ class RelationalCalibrationStoreTests(unittest.TestCase):
             if item["decision_kind"] == "response_latency"
         ]
         self.assertEqual(len(accepted), 1)
-        self.assertEqual(accepted[0]["decision"]["class"], "immediate_post_view")
+        self.assertEqual(
+            accepted[0]["decision"]["class"],
+            "immediate_post_view",
+        )
         self.assertFalse(replay["reinference"])
         self.assertFalse(replay["recalibration"])
-        self.assertEqual(len(replay["events"]), 1)
+        self.assertEqual(len(replay["events"]), 2)
+
+    def test_learning_thor_decision_record_freezes_source_and_prestate(self):
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="lt-raw-screenshot-group:decision-fixture",
+            source_revision_id="f" * 64,
+            evidence_unit_id="lt-message-decision-1",
+            event_time="2026-09-15T07:40:00-05:00",
+            available_to_engine_at="2026-09-15T07:45:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            channel="direct_dm",
+            summary="Learning Thor derived-decision fixture.",
+            metadata={"source_project": "Learning Thor"},
+        )
+        decision = self.store.record_decision(
+            relation_id=self.relation_id,
+            event_id=event["event_id"],
+            engine="temporal",
+            decision_kind="reply_target_interpretation",
+            decision={
+                "reply_target_status": "explicit_formal_reply",
+                "target": "person-thor",
+            },
+            confidence=1.0,
+            source_tier="tier1",
+            model_epoch="lt-rc7-migration",
+            decision_schema="LT-TELEGRAM-DECODER-1.1",
+            prestate={
+                "reply_target_status": "unknown",
+                "source_horizon_event_id": event["event_id"],
+            },
+        )
+        self.assertTrue(decision["record_complete"])
+        self.assertEqual(
+            decision["source"]["source_kind"],
+            "learning_thor_interaction",
+        )
+        self.assertEqual(
+            decision["source"]["source_revision_id"],
+            "f" * 64,
+        )
+        self.assertEqual(
+            decision["decision_schema"],
+            "LT-TELEGRAM-DECODER-1.1",
+        )
+        self.assertEqual(
+            decision["model_epoch"],
+            "lt-rc7-migration",
+        )
+        self.assertEqual(
+            len(decision["record_fingerprint"]),
+            64,
+        )
+        self.assertFalse(
+            decision["authority"][
+                "downstream_presentation_may_redefine"
+            ]
+        )
 
     def test_action_sensor_keeps_content_and_dyadic_intensity_separate(self):
         event = self.event()

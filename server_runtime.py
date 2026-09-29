@@ -9080,6 +9080,21 @@ class H(cognitive.H):
                     confidence=float(body.get("confidence", 0.5)),
                     source_tier=body.get("source_tier") or "tier3",
                     model_epoch=body.get("model_epoch") or "epoch-1",
+                    decision_schema=body.get("decision_schema"),
+                    prestate=(
+                        body.get("prestate")
+                        if isinstance(body.get("prestate"), dict)
+                        else {}
+                    ),
+                    source=(
+                        body.get("source")
+                        if isinstance(body.get("source"), dict)
+                        else {}
+                    ),
+                    architecture_version=(
+                        body.get("architecture_version")
+                        or "MSC-RC7-GENERIC-1.0"
+                    ),
                     accepted=bool(body.get("accepted", True)),
                     supersedes_decision_id=body.get("supersedes_decision_id"),
                     actor=actor,
@@ -10172,6 +10187,38 @@ class H(cognitive.H):
                 )
             except KeyError:
                 return self.json(404, {"ok": False, "error": "system_registry_item_not_found"})
+        if parsed.path == "/api/relational/decisions":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str((query.get("relation_id") or [""])[0]).strip()
+            if not relation_id:
+                return self.json(400, {"ok": False, "error": "relation_id_required"})
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                active_only = str(
+                    (query.get("active_only") or ["false"])[0]
+                ).strip().lower() in {"1", "true", "yes", "on"}
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "decisions": RELATIONAL_STORE.decision_records(
+                            relation_id,
+                            active_only=active_only,
+                            limit=limit,
+                        ),
+                    },
+                )
+            except KeyError:
+                return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error": "invalid_decision_query",
+                        "detail": str(exc),
+                    },
+                )
         if parsed.path == "/api/relational/evidence-known-at":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

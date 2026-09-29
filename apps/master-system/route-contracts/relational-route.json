@@ -13,6 +13,7 @@
     "current_measurement_architecture": "MSC-MUAC-0.3_R6",
     "api": [
       "GET /api/relational/state",
+      "GET /api/relational/decisions",
       "GET /api/relational/evidence-known-at",
       "GET /api/relational/replay",
       "GET /api/relational/historian",
@@ -110,7 +111,10 @@
     "simulation output is not evidence and cannot promote its own calibration",
     "formal EOD closes require verified runtime writeback",
     "dashboard output never becomes evidence",
-    "late-recovered evidence is placed by EventTime but cannot enter a knowledge view before AvailableToEngineAt"
+    "late-recovered evidence is placed by EventTime but cannot enter a knowledge view before AvailableToEngineAt",
+    "accepted derived decisions freeze source provenance, prestate, decision schema, model epoch, and architecture version",
+    "derived decision supersession is explicit and cannot cross event, engine, or decision-kind lineage",
+    "superseding a decision does not erase its historical accepted status"
   ],
   "public_facing": false,
   "learning_thor_migration": {

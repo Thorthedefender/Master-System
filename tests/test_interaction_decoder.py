@@ -80,6 +80,16 @@ class InteractionDecoderTests(unittest.TestCase):
         ):
             decode_delivery_state(checkmarks=3)
 
+        unknown = decode_delivery_state()
+        self.assertEqual(
+            unknown["capture_state"],
+            "unresolved_at_capture",
+        )
+        self.assertFalse(unknown["capture_read_state_known"])
+        self.assertTrue(
+            unknown["no_response_inference_allowed_at_capture"]
+        )
+
         signal_only = decode_delivery_state(ui_signal="✓")
         self.assertEqual(signal_only["checkmark_count"], 1)
         self.assertEqual(

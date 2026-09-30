@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.27.0",
+  "schema_version": "1.28.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -557,7 +557,9 @@
       "GET /api/relational/historian/addenda",
       "POST /api/relational/historian/addenda",
       "GET /api/relational/temporal/sent-reply",
-      "POST /api/relational/temporal/sent-reply"
+      "POST /api/relational/temporal/sent-reply",
+      "GET /api/relational/temporal/seen-reply",
+      "POST /api/relational/temporal/seen-reply"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1389,6 +1391,80 @@
         "GET /api/relational/runtime/temporal-model?sample_kind=sent_to_reply_latency"
       ],
       "native_error": "MSC-RC-SENT-REPLY-LATENCY-001"
+    },
+    "seen_reply_latency": {
+      "schema": "MSC-RELATIONAL-SEEN-REPLY-LATENCY-1.0",
+      "owner": "Temporal Engine / Latency Model",
+      "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+      "source_artifact": "GE_Temporal_Learning.json",
+      "source_capability": "CAP-074",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "trigger": "exact message-specific SeenAt telemetry plus an observed reply event",
+      "work_type": "ANALYTICS",
+      "storage": [
+        "relational_seen_reply_latency_samples",
+        "relational_temporal_samples post_view_latency projection"
+      ],
+      "reads": [
+        "immutable sent evidence carrying telegram_read_receipts",
+        "earliest_seen_at with earliest_seen_precision=exact",
+        "immutable reply evidence EventTime / AvailableToEngineAt / source tier",
+        "channel and context regime"
+      ],
+      "source_examples_minutes": [
+        1,
+        0
+      ],
+      "source_status": "PROVISIONAL_LOW_N",
+      "stable_window": "UNRESOLVED",
+      "derivation": {
+        "exact_message_seen_required": true,
+        "message_specific_seen_required": true,
+        "presence_derived_seen_allowed": false,
+        "checkmark_derived_seen_allowed": false,
+        "inferred_seen_timestamp_allowed": false,
+        "seen_must_not_precede_sent": true,
+        "reply_must_not_precede_seen": true,
+        "elapsed_from_exact_seen_to_reply": true,
+        "no_reply_becomes_latency": false
+      },
+      "model": {
+        "sample_kind": "post_view_latency",
+        "exact_completed_samples_only": true,
+        "provisional": true,
+        "stable_window": "UNRESOLVED",
+        "descriptive_median_and_observed_range_allowed": true,
+        "sent_reply_samples_merged": false
+      },
+      "provenance": {
+        "seen_receipt_bundle_preserved_on_source_event": true,
+        "sent_and_reply_source_tiers_preserved": true,
+        "derived_source_tier_policy": "conservative weakest governed tier; unknown if either tier is unrecognized",
+        "source_tier_upgrade_allowed": false,
+        "source_refs_and_revision_ids_preserved": true,
+        "available_to_engine_at_preserved": true
+      },
+      "authority": {
+        "raw_evidence_mutated": false,
+        "read_receipt_moves_relational_state": false,
+        "intent_inferred_from_latency": false,
+        "timing_overrides_gates": false,
+        "sent_reply_model_rewritten": false,
+        "no_reply_censoring_in_scope": false,
+        "no_reply_censoring_owner": "transaction 71 / Availability Model",
+        "sleep_window_inference_in_scope": false,
+        "sleep_window_owner": "transaction 72",
+        "work_training_regime_in_scope": false,
+        "work_training_regime_owner": "transaction 73",
+        "travel_regime_in_scope": false,
+        "travel_regime_owner": "transaction 74"
+      },
+      "api": [
+        "GET /api/relational/temporal/seen-reply",
+        "POST /api/relational/temporal/seen-reply",
+        "GET /api/relational/runtime/temporal-model?sample_kind=post_view_latency"
+      ],
+      "native_error": "MSC-RC-SEEN-REPLY-LATENCY-001"
     }
   },
   "measurement_architecture": {
@@ -1419,7 +1495,7 @@
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
-    "Temporal Engine": "bitemporal events + context-regime temporal learning + first-class sent-to-reply latency samples",
+    "Temporal Engine": "bitemporal events + context-regime temporal learning + distinct sent→reply and exact SeenAt→reply latency lanes",
     "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
@@ -1577,7 +1653,8 @@
     "successful validation advances PREPARE to VALIDATED/PASS but leaves commit decision UNDECIDED, commit_applied false, and readback_verified false",
     "transaction 58 validates only; atomic COMMIT/ABORT remains transaction 59, post-commit readback transaction 60, health verified/pending reconciliation transaction 61, and receipt coherence transaction 62",
     "late evidence for an already-frozen local date is versioned in Historian addenda only when its ingest sequence exceeds the frozen source horizon; the formal close, source horizon, source evidence, and runtime eligibility remain unchanged",
-    "sent-to-reply latency is derived only from explicitly paired immutable sent/reply evidence, preserves both source tiers and provenance, remains separate from seen-to-reply/post-view timing, and cannot infer intent or override gates"
+    "sent-to-reply latency is derived only from explicitly paired immutable sent/reply evidence, preserves both source tiers and provenance, remains separate from seen-to-reply/post-view timing, and cannot infer intent or override gates",
+    "SeenAt-to-reply latency requires exact message-specific read telemetry; presence, checkmarks, inferred seen time, and no-reply intervals cannot become completed post-view latency samples"
   ],
   "public_facing": false,
   "learning_thor_migration": {

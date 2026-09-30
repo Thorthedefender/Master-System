@@ -134,7 +134,18 @@ class RelationalEODTests(unittest.TestCase):
         )
         self.assertEqual(
             record["next_day_boot_checkpoint"]["status"],
-            "PREPARED",
+            "READY",
+        )
+        self.assertTrue(
+            record["next_day_boot_checkpoint_verification"]["ok"]
+        )
+        self.assertTrue(
+            record["close_rules"]["next_day_checkpoint_ready"]
+        )
+        self.assertTrue(
+            record["close_rules"][
+                "next_day_checkpoint_hash_verified"
+            ]
         )
         self.assertTrue(
             record["writeback_verification"]["ok"]
@@ -491,6 +502,387 @@ class RelationalEODTests(unittest.TestCase):
         self.assertFalse(daily_state["prior_day_observations_copied"])
         self.assertFalse(
             daily_state["prior_baseline_rebound_on_load"]
+        )
+
+    def test_next_day_checkpoint_is_consumed_before_analytics(self):
+        record = self.close(
+            unresolved_items=[
+                "formal selection remains unresolved"
+            ],
+            open_cross_day_branches=[
+                {
+                    "branch_id": "branch-next-day",
+                    "status": "OPEN",
+                    "branch":
+                        "deeper independent initiation / same-code return",
+                }
+            ],
+        )
+        checkpoint = record["next_day_boot_checkpoint"]
+
+        self.assertEqual(
+            checkpoint["schema"],
+            "MSC-RELATIONAL-NEXT-DAY-BOOT-CHECKPOINT-1.0",
+        )
+        self.assertEqual(
+            checkpoint["owner"],
+            "CheckpointBuilder",
+        )
+        self.assertEqual(checkpoint["date"], "2026-09-16")
+        self.assertEqual(
+            checkpoint["local_date"],
+            "2026-09-16",
+        )
+        self.assertEqual(checkpoint["status"], "READY")
+        self.assertEqual(
+            checkpoint["prior_formal_eod_close_id"],
+            record["close_id"],
+        )
+        self.assertEqual(
+            checkpoint["formal_freeze_id"],
+            record["formal_eod_freeze"]["freeze_id"],
+        )
+        self.assertEqual(
+            checkpoint["formal_freeze_sha256"],
+            record["formal_eod_freeze"]["freeze_sha256"],
+        )
+        self.assertEqual(
+            checkpoint["formal_snapshot_sha256"],
+            record["formal_eod_freeze"]["snapshot_sha256"],
+        )
+        self.assertEqual(
+            checkpoint["prior_source_horizon"],
+            record["source_horizon_stamp"],
+        )
+        self.assertEqual(
+            checkpoint["open_cross_day_branches"][0][
+                "branch_id"
+            ],
+            "branch-next-day",
+        )
+        self.assertFalse(
+            checkpoint["carry_forward"][
+                "prior_day_observations_copied"
+            ]
+        )
+        self.assertFalse(
+            checkpoint["carry_forward"][
+                "frozen_prior_day_reopened"
+            ]
+        )
+        self.assertFalse(
+            checkpoint["carry_forward"][
+                "late_prior_day_noncontact_invented"
+            ]
+        )
+        self.assertEqual(len(checkpoint["checkpoint_sha256"]), 64)
+        self.assertIn(
+            "Do not reopen or reinterpret 2026-09-15",
+            checkpoint["opening_instruction"],
+        )
+
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        consumption = run["run"]["metadata"][
+            "next_day_boot_checkpoint_consumption"
+        ]
+        self.assertEqual(consumption["status"], "PASS")
+        self.assertTrue(
+            consumption["checkpoint_consumed_this_run"]
+        )
+        self.assertFalse(
+            consumption["checkpoint_already_consumed"]
+        )
+        self.assertEqual(
+            consumption["checkpoint_id"],
+            checkpoint["checkpoint_id"],
+        )
+        self.assertEqual(
+            consumption["prior_formal_eod"]["close_id"],
+            record["close_id"],
+        )
+        self.assertTrue(all(consumption["checks"].values()))
+        self.assertEqual(consumption["failures"], [])
+        self.assertEqual(
+            consumption["open_cross_day_branches"][0][
+                "branch_id"
+            ],
+            "branch-next-day",
+        )
+        self.assertFalse(
+            consumption[
+                "late_prior_day_noncontact_invented"
+            ]
+        )
+        self.assertFalse(
+            consumption["frozen_prior_day_reopened"]
+        )
+        self.assertEqual(
+            consumption["initialized"]["runtime_run_id"],
+            run["run"]["run_id"],
+        )
+        self.assertEqual(
+            consumption["initialized"]["boot_receipt_id"],
+            run["run"]["boot_receipt_id"],
+        )
+        self.assertEqual(
+            consumption["initialized"]["daily_state_id"],
+            run["run"]["metadata"]["daily_state"][
+                "daily_state_id"
+            ],
+        )
+        self.assertEqual(
+            consumption["initialized"]["event_register_id"],
+            run["run"]["metadata"]["event_register"][
+                "event_register_id"
+            ],
+        )
+
+        boot_receipt = next(
+            receipt
+            for receipt in run["receipts"]
+            if receipt["receipt_kind"] == "BOOT"
+        )
+        self.assertEqual(
+            boot_receipt["payload"][
+                "next_day_boot_checkpoint_consumption"
+            ],
+            consumption,
+        )
+        self.assertEqual(
+            run["run"]["metadata"][
+                "boot_receipt_verification"
+            ]["next_day_boot_checkpoint"],
+            consumption,
+        )
+
+        with self.store.connect() as con:
+            durable = con.execute(
+                """
+                SELECT * FROM relational_next_day_boot_checkpoints
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint["checkpoint_id"],),
+            ).fetchone()
+            legacy = con.execute(
+                """
+                SELECT * FROM relational_day_checkpoints
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint["checkpoint_id"],),
+            ).fetchone()
+
+        self.assertEqual(durable["status"], "CONSUMED_PASS")
+        self.assertEqual(
+            durable["consumed_run_id"],
+            run["run"]["run_id"],
+        )
+        self.assertEqual(
+            durable["consumed_boot_receipt_id"],
+            run["run"]["boot_receipt_id"],
+        )
+        self.assertIsNotNone(durable["consumed_at"])
+        self.assertEqual(legacy["status"], "CONSUMED_PASS")
+        self.assertIsNotNone(legacy["consumed_at"])
+
+        self.assertEqual(
+            run["verification"]["checks"][
+                "next_day_boot_checkpoint_schema"
+            ],
+            "MSC-RELATIONAL-NEXT-DAY-BOOT-CHECKPOINT-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "next_day_boot_checkpoint_status"
+            ],
+            "PASS",
+        )
+        self.assertTrue(
+            run["verification"]["checks"][
+                "next_day_boot_checkpoint_consumed_this_run"
+            ]
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "next_day_boot_checkpoint_durable_status"
+            ],
+            "CONSUMED_PASS",
+        )
+        self.assertFalse(
+            run["contracts"][
+                "formal_eod_freeze_next_day_checkpoint_owned_by_transaction_67"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["next_day_boot_checkpoint_owner"],
+            "CheckpointBuilder",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "next_day_boot_checkpoint_consumed_before_analytics"
+            ]
+        )
+
+    def test_consumed_next_day_checkpoint_is_not_consumed_twice(self):
+        record = self.close()
+        checkpoint_id = record[
+            "next_day_boot_checkpoint"
+        ]["checkpoint_id"]
+
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        with self.store.connect() as con:
+            consumed = con.execute(
+                """
+                SELECT consumed_run_id,consumed_boot_receipt_id,
+                       consumed_at
+                FROM relational_next_day_boot_checkpoints
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint_id,),
+            ).fetchone()
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        replay = second["run"]["metadata"][
+            "next_day_boot_checkpoint_consumption"
+        ]
+        self.assertEqual(replay["status"], "PASS")
+        self.assertFalse(
+            replay["checkpoint_consumed_this_run"]
+        )
+        self.assertTrue(
+            replay["checkpoint_already_consumed"]
+        )
+        self.assertEqual(
+            replay["original_consumed_run_id"],
+            first["run"]["run_id"],
+        )
+        self.assertEqual(
+            replay["original_consumed_boot_receipt_id"],
+            first["run"]["boot_receipt_id"],
+        )
+
+        with self.store.connect() as con:
+            after = con.execute(
+                """
+                SELECT consumed_run_id,consumed_boot_receipt_id,
+                       consumed_at
+                FROM relational_next_day_boot_checkpoints
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint_id,),
+            ).fetchone()
+        self.assertEqual(
+            after["consumed_run_id"],
+            consumed["consumed_run_id"],
+        )
+        self.assertEqual(
+            after["consumed_boot_receipt_id"],
+            consumed["consumed_boot_receipt_id"],
+        )
+        self.assertEqual(
+            after["consumed_at"],
+            consumed["consumed_at"],
+        )
+
+    def test_tampered_next_day_checkpoint_blocks_boot_before_analytics(self):
+        record = self.close()
+        checkpoint_id = record[
+            "next_day_boot_checkpoint"
+        ]["checkpoint_id"]
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_next_day_boot_checkpoints
+                SET checkpoint_sha256='tampered'
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint_id,),
+            )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-NEXT-DAY-CHECKPOINT-001",
+        ):
+            self.runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-16",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT status FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            durable = con.execute(
+                """
+                SELECT status,consumed_at
+                FROM relational_next_day_boot_checkpoints
+                WHERE checkpoint_id=?
+                """,
+                (checkpoint_id,),
+            ).fetchone()
+            feature_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_feature_results
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            boot_receipt = con.execute(
+                """
+                SELECT status,payload_json
+                FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='BOOT'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-NEXT-DAY-CHECKPOINT-001",
+        )
+        self.assertEqual(
+            head["status"],
+            "NEXT_DAY_CHECKPOINT_BLOCKED",
+        )
+        self.assertEqual(durable["status"], "READY")
+        self.assertIsNone(durable["consumed_at"])
+        self.assertEqual(feature_count, 0)
+        self.assertEqual(boot_receipt["status"], "BLOCKED")
+        payload = __import__("json").loads(
+            boot_receipt["payload_json"]
+        )
+        self.assertEqual(
+            payload[
+                "next_day_boot_checkpoint_consumption"
+            ]["status"],
+            "BLOCKED",
+        )
+        self.assertIn(
+            "checkpoint_hash_matches",
+            payload[
+                "next_day_boot_checkpoint_consumption"
+            ]["failures"],
         )
 
     def test_same_day_formal_close_is_not_used_as_prior_formal_eod(self):

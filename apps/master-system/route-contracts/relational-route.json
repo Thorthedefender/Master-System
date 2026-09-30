@@ -1917,7 +1917,12 @@
         "compatibility_list_creates_governed_branch": false,
         "next_day_boot_consumes_checkpoint_without_resolving_branch": true,
         "frozen_prior_day_reopened": false,
-        "late_prior_day_noncontact_invented": false
+        "late_prior_day_noncontact_invented": false,
+        "governed_branch_marker_required": true,
+        "checkpoint_branch_ids_verified_against_durable_store": true,
+        "checkpoint_branch_fingerprints_verified_against_durable_store": true,
+        "checkpoint_branch_source_event_ids_verified_against_durable_store": true,
+        "compatibility_branch_fingerprint_does_not_create_governed_authority": true
       },
       "provenance": {
         "source_event_time_preserved": true,
@@ -2156,7 +2161,8 @@
     "cross-day branch persistence is horizon-gated by source ingest sequence and AvailableToEngineAt; branch evidence not knowable at formal close cannot be backfilled into that frozen close",
     "formal EOD and next-day checkpoint preserve the original branch source EventTime/SentAt and provenance while the prior-day wall remains frozen",
     "carrying an open branch does not resolve it; later matching seen/reply/follow-through evidence belongs to transaction 76 and cannot rewrite the prior EOD as if known earlier",
-    "the legacy caller-supplied open_cross_day_branches list remains compatibility input only; governed pending-branch registration and durable carry receipts are the native authority"
+    "the legacy caller-supplied open_cross_day_branches list remains compatibility input only; governed pending-branch registration and durable carry receipts are the native authority",
+    "next-day checkpoint integrity verifies only entries explicitly marked governed_branch_store=true against the durable Branch Manager store; a compatibility JSON fingerprint cannot create native branch authority"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -688,6 +688,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: Relational route-contract JSON parsed successfully at v1.19.0; implementation/test/contract surfaces were re-read for the health schema/table/stage/fixtures and source authority boundary; all four transaction-61 commits have zero associated pull-request workflow runs, so no Actions minutes were consumed. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 
 
+
+- [x] **Transaction 62 / LT-AUDIT-MIG-040 / CAP-040 — Receipt-coherence invariant**
+  - source contract: recovered `GE_Runtime_Writeback_Contract_v1.2` requires `RuntimeState.writeback.latest_verified_receipt == WritebackState.latest_commit_receipt_id`; Targeted Regression Run 04 documents the stale-pointer defect and source failure `GE2-RECEIPT-COHERENCE-001`. Any disagreement prevents PASS.
+  - native schema/error: added `MSC-RELATIONAL-RECEIPT-COHERENCE-1.0` owned by `ReceiptReconciler`; source receipt disagreement is preserved as `GE2-RECEIPT-COHERENCE-001`.
+  - MSC source-state mapping: Runtime State latest-verified receipt maps to `relational_runtime_runs.writeback_receipt_id`; authoritative Writeback State latest-commit receipt maps to `relational_runtime_heads.latest_writeback_receipt_id`.
+  - durable lifecycle: the final WRITEBACK receipt is first persisted as `PENDING_COHERENCE`; both pointer surfaces are then written, and only after those durable writes does ReceiptReconciler re-read the receipt, runtime run, runtime head, and prior health reconciliation.
+  - durable coherence record: `relational_receipt_coherences` stores receipt/run/relation identity, both pointer values, complete check/failure maps, immutable coherence SHA-256, source-contract/regression metadata, PASS/BLOCKED status, and error code.
+  - success semantics: exact runtime/writeback pointer equality plus durable receipt/health checks produce PASS, embed the coherence record into the WRITEBACK payload, mark the final-receipt stage PASS, and permit the existing final runtime/head transition to PASS / `PASS_VERIFIED_READBACK`.
+  - fail-closed behavior: an injected stale runtime receipt pointer produces a BLOCKED coherence record and BLOCKED WRITEBACK receipt/stage, marks the runtime head `RECEIPT_COHERENCE_BLOCKED`, fails the run with `GE2-RECEIPT-COHERENCE-001`, and never permits run PASS. The blocked receipt remains durable for forensic inspection because the defect is discovered only after receipt creation.
+  - independent readback enforcement: final consistency verification re-reads the WRITEBACK row and coherence row, recomputes the coherence hash, requires embedded payload metadata equality, exact run/head pointer equality, stage ordinal 11/status/detail parity, and prior health-stage ordering.
+  - authority partition: transaction 62 owns receipt-pointer coherence only. Full persistence-journal semantics remain transaction 63; idempotent retry remains transaction 64.
+  - representative fixtures: successful cold start proves both receipt pointers equal the authoritative receipt id, durable PASS coherence, embedded final-receipt coherence, source invariant true, and zero failures. A forced post-receipt stale runtime pointer proves `GE2-RECEIPT-COHERENCE-001`, preserved pointer disagreement, BLOCKED durable receipt/coherence/final stage, and failed run.
+  - implementation/test/contract chain: `c6e0511`, `dd48603`, `69463b4` (all `[skip ci]`).
+  - execution validation: Relational route-contract JSON parsed successfully at v1.20.0; implementation/test/contract surfaces were re-read for the receipt-coherence schema/table/lifecycle/fixtures and transaction-63 boundary; all three transaction-62 implementation commits have zero associated pull-request workflow runs, so no Actions minutes were consumed. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

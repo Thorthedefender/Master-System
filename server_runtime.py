@@ -8856,6 +8856,25 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/temporal/branch-resolutions":
+                item = RELATIONAL_RUNTIME.resolve_pending_branch(
+                    relation_id=body.get("relation_id"),
+                    branch_id=body.get("branch_id"),
+                    resolution_event_id=body.get("resolution_event_id"),
+                    resolution_kind=body.get("resolution_kind"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                status_code = (
+                    201
+                    if item.get("final_status") == "RESOLVED"
+                    else 200
+                )
+                return self.json(
+                    status_code,
+                    {"ok": True, "resolution": item},
+                )
+
             if route == "/api/relational/temporal/pending-branches":
                 resolution_condition = body.get("resolution_condition")
                 if not isinstance(resolution_condition, dict):
@@ -10771,6 +10790,58 @@ class H(cognitive.H):
                 return self.json(200, RELATIONAL_STORE.state(relation_id, limit=limit))
             except KeyError:
                 return self.json(404, {"ok": False, "error": "relational_entity_not_found"})
+        if parsed.path == "/api/relational/temporal/branch-resolutions":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            branch_id = str(
+                (query.get("branch_id") or [""])[0]
+            ).strip() or None
+            resolution_kind = str(
+                (query.get("resolution_kind") or [""])[0]
+            ).strip() or None
+            try:
+                limit = int((query.get("limit") or ["500"])[0])
+                resolutions = (
+                    RELATIONAL_RUNTIME.list_branch_resolutions(
+                        relation_id,
+                        branch_id=branch_id,
+                        resolution_kind=resolution_kind,
+                        limit=limit,
+                    )
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-CROSS-DAY-BRANCH-1.0",
+                        "relation_id": relation_id,
+                        "resolutions": resolutions,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_branch_resolution_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/temporal/pending-branches":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str(

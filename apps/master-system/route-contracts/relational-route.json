@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.17.0",
+  "schema_version": "1.18.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -255,6 +255,68 @@
       "transactional_prepare_owner": "RuntimePersistenceManager",
       "post_commit_sequence_executed_by_orchestrator": false,
       "legacy_post_commit_loop_outside_orchestrator_scope": true
+    },
+    "persistence_validation": {
+      "schema": "MSC-RELATIONAL-PERSISTENCE-VALIDATION-1.0",
+      "owner": "RuntimePersistenceManager",
+      "source_contract": "Growth Engine V2 — Runtime Writeback Contract v1.2",
+      "source_step": "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS",
+      "trigger": "successful transactional PREPARE",
+      "trigger_phase": "persistence",
+      "trigger_ordinal": 2,
+      "reads": [
+        "prepared staged writes",
+        "current runtime head",
+        "loaded feature registry",
+        "eligible temporal observations"
+      ],
+      "writes": [
+        "relational_persistence_validations",
+        "relational_persistence_prepares validation state",
+        "relational_runtime_runs.metadata_json.persistence_validation"
+      ],
+      "required_invariant_groups": [
+        "dates",
+        "horizons",
+        "schemas",
+        "feature outputs"
+      ],
+      "source_invariants_enforced_here": [
+        "RuntimeState.date == LOCAL_DATE",
+        "RuntimeState.last_formal_close == CurrentHeads.formal_eod_head",
+        "EventLedger.horizon >= processed_source_horizon",
+        "TemporalLearning.horizon >= newest_eligible_timing_observation"
+      ],
+      "native_extensions": [
+        "event-register target horizon >= processed source/current processed horizon",
+        "timeline target horizon >= processed source horizon",
+        "Current Heads and ordered-analytic schemas/status are coherent",
+        "loaded feature registry is valid dispatch authority",
+        "feature output set/statuses exactly cover enabled registry"
+      ],
+      "source_horizon_date_error": "GE2-WRITEBACK-001",
+      "native_error": "MSC-RC-PERSISTENCE-VALIDATE-001",
+      "success_prepare_status": "VALIDATED",
+      "success_validation_status": "PASS",
+      "failure_prepare_status": "VALIDATION_BLOCKED",
+      "failure_validation_status": "BLOCKED",
+      "commit_decision_after_validation": "UNDECIDED",
+      "commit_applied_after_validation": false,
+      "readback_verified_after_validation": false,
+      "staged_writes_applied_by_validation": false,
+      "fail_closed_before_legacy_postcommit": true,
+      "fail_closed_before_writeback_receipt": true,
+      "durable_validation_hash": true,
+      "component_hash_reverification": true,
+      "prepare_hash_reverification": true,
+      "health_verified_pending_contradiction_in_scope": false,
+      "health_verified_pending_contradiction_owner": "transaction 61",
+      "receipt_coherence_in_scope": false,
+      "receipt_coherence_owner": "transaction 62",
+      "atomic_commit_abort_in_scope": false,
+      "atomic_commit_abort_owner": "transaction 59",
+      "post_commit_readback_in_scope": false,
+      "post_commit_readback_owner": "transaction 60"
     },
     "prior_formal_eod": {
       "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
@@ -842,7 +904,12 @@
     "PREPARE persists immutable component hashes and an overall prepare hash but leaves invariant validation NOT_RUN, commit decision UNDECIDED, commit_applied false, and readback_verified false",
     "missing required staged input blocks after ordered analytics but before every post-commit stage and before WRITEBACK receipt creation",
     "transaction 57 introduces the durable PREPARE envelope only; commit invariant validation remains transaction 58 and atomic COMMIT/ABORT remains transaction 59",
-    "until transactions 58-59 replace the legacy post-commit path, PREPARE records that sole transactional commit authority is declared by source contract but not yet activated"
+    "until transactions 58-59 replace the legacy post-commit path, PREPARE records that sole transactional commit authority is declared by source contract but not yet activated",
+    "RuntimePersistenceManager validates the prepared transaction before any post-commit stage and persists a separate hashed validation record",
+    "commit invariant validation re-verifies PREPARE/component hashes, local-date/formal-head coherence, processed-source horizons, temporal horizon, runtime schemas, and exact enabled-feature output coverage",
+    "date or horizon invariant failure maps to GE2-WRITEBACK-001 and native MSC-RC-PERSISTENCE-VALIDATE-001, marks PREPARE VALIDATION_BLOCKED, and stops before all post-commit stages and WRITEBACK receipt creation",
+    "successful validation advances PREPARE to VALIDATED/PASS but leaves commit decision UNDECIDED, commit_applied false, and readback_verified false",
+    "transaction 58 validates only; atomic COMMIT/ABORT remains transaction 59, post-commit readback transaction 60, health verified/pending reconciliation transaction 61, and receipt coherence transaction 62"
   ],
   "public_facing": false,
   "learning_thor_migration": {

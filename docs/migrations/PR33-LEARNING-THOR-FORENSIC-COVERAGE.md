@@ -353,6 +353,18 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - implementation/test/contract chain: `98a0811`, `51c89ad`, `8dc3b87`.
   - execution validation: exact three implementation/test/contract files changed; Relational route contract JSON valid; PR mergeable; zero Actions runs across all three commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 42 / LT-AUDIT-MIG-020 / CAP-020 — Prior formal EOD resolution**
+  - source contract: pre-boot resolves local date, prior date, and the authoritative prior formal EOD before analytics. The prior formal state is frozen; late evidence may create addenda/reanalysis but cannot masquerade as information available at close.
+  - native schema: `MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0`, owner `DayRolloverManager`.
+  - selection semantics: latest frozen/verified close strictly before the current local date wins across native MSC and validated migrated Learning Thor EOD lanes; native wins exact-date ties under the pre-existing deterministic resolver rule.
+  - authority boundary: current-day closes are excluded from the prior slot; broader current-head promotion/canonical-head resolution remains transaction 45.
+  - missing-state semantics: no prior formal close => `NO_PRIOR_FORMAL_EOD` / pre-analytic `NO_OP`; no history is invented.
+  - provenance: native selected records identify `native_verified_formal_close`; imported Learning Thor records retain `migrated_legacy_source` and never claim a native MSC close.
+  - freeze rule: selected prior formal state is reference-only for the new boot; late recovered evidence cannot rewrite it as though known at close.
+  - representative fixtures: no-prior boot, native next-day boot, same-day close exclusion, and migrated next-day boot.
+  - implementation/test/contract chain: `e8cd9a5`, `1e8c49f`, `4a0f20f`, `95373c1`, `92c5fca`, `dff9e6c`.
+  - execution validation: five implementation/test/contract files changed; Relational route contract JSON valid; PR mergeable; zero Actions runs across all six commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

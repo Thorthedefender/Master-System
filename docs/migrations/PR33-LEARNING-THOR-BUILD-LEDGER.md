@@ -405,8 +405,17 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
 
 Transactions **41–68**. Exact source evidence, MSC destination, foundation hints, and parity test live in the forensic coverage ledger.
 
-- [ ] **41 — LT-AUDIT-MIG-019 — Local-day rollover**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **41 — LT-AUDIT-MIG-019 — Local-day rollover**
+  - foundation reconciled: transactions 02–05 already supplied Boot Manifest service ownership, current-head lineage, verified runtime/writeback checkpoints, and migrated EOD/next-day checkpoint inputs. Native `cold_start` already advanced `relational_runtime_heads.local_date`, but rollover status/semantics were implicit and the Daily State/Event Register stages falsely appeared complete.
+  - **2026-09-30 result:** added explicit `MSC-RELATIONAL-DAY-ROLLOVER-1.0` control-plane resolution with three states: `INITIALIZE`, `SAME_DAY`, and `ROLLOVER`.
+  - monotonicity: invalid ISO dates and requested dates earlier than the persisted runtime head fail closed with `MSC-RC-DAY-ROLLOVER-001`; the source-project pinned-prior-day failure remains mapped to `GE2-ROLLOVER-001`.
+  - new-day semantics: a true rollover opens a fresh observation window with `current_day_status=OPEN`; the prior day is `baseline_only`, prior-day evidence is not backfilled as current-day evidence, unresolved branches are preserved by non-mutation, and analytics remain forbidden before the boot receipt.
+  - same-day semantics: repeated boots on the active date return `SAME_DAY` and reuse the current observation window rather than creating a false rollover.
+  - scope boundary: transaction 41 records date/rollover state only. `CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE` and `CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER` now report explicit `PARTIAL`/deferred state, leaving persistent Daily State and Event Register implementation to transactions 43 and 44. Prior formal EOD resolution remains transaction 42.
+  - visibility: rollover state is persisted in runtime metadata, emitted in the `RESOLVE_LOCAL_DATE` pre-analytic stage, boot/writeback receipt payloads, verification checks, and the required `DAY_ROLLOVER_STATUS` dashboard section.
+  - regression fixtures: first boot initialization, same-day reuse, next-day rollover, backward-date rejection, deferred Daily State/Event Register ownership, fresh-window/no-backfill rules, and head-date advancement in `tests/test_relational_runtime_controller.py`.
+  - implementation chain: `98a0811`, `51c89ad`, `8dc3b87` (all `[skip ci]`).
+  - verification: exact three-file implementation/test/contract delta; Relational route contract parses as valid JSON; PR mergeable; zero Actions runs across all three commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **42 — LT-AUDIT-MIG-020 — Prior formal EOD resolution**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
 - [ ] **43 — LT-AUDIT-MIG-021 — Current Daily State load/create**

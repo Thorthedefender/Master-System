@@ -23,6 +23,31 @@
       "late_evidence_rewrites_formal_close": false,
       "analytics_before_resolution_forbidden": true
     },
+    "daily_state": {
+      "schema": "MSC-RELATIONAL-DAILY-STATE-1.0",
+      "owner": "DayRolloverManager",
+      "storage": "relational_daily_states",
+      "cardinality": "one record per relation_id + local_date",
+      "statuses": [
+        "OPEN",
+        "CLOSED"
+      ],
+      "create_when_missing": true,
+      "new_state_status": "OPEN",
+      "same_day_load_reuses_existing_record": true,
+      "same_day_load_resets_contents": false,
+      "same_day_load_reopens_closed_state": false,
+      "fields": [
+        "morning_telemetry",
+        "objectives",
+        "observations",
+        "unknowns"
+      ],
+      "prior_formal_eod_is_baseline_lineage_only": true,
+      "prior_baseline_frozen_at_creation": true,
+      "prior_day_observations_copied": false,
+      "event_register_owned_separately": true
+    },
     "day_rollover": {
       "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
       "owner": "DayRolloverManager",
@@ -148,6 +173,11 @@
     "native and validated migrated formal closes participate in prior-EOD resolution; latest close date wins and native is preferred on an exact-date tie",
     "absence of a prior formal EOD is an explicit NO_PRIOR_FORMAL_EOD/NO_OP state rather than guessed history",
     "late-recovered evidence may create historical addenda/reanalysis but cannot rewrite the frozen prior formal EOD that was available at close",
+    "current Daily State is a separate durable one-per-relation-per-local-day store with OPEN/CLOSED status and morning telemetry, objectives, observations, and unknowns",
+    "a missing current-day Daily State is created OPEN; a same-day state is loaded in place without clearing contents or reopening a CLOSED day",
+    "Daily State captures prior formal EOD id/date/origin once as baseline lineage; later source changes do not silently rebind that starting baseline",
+    "prior-day observations are never copied into the new current-day Daily State merely because rollover occurred",
+    "Current-Day Event Register is a separate state store and remains outside Daily State authority",
     "a new local day opens a fresh observation window while the prior day remains baseline-only rather than being fabricated as current-day evidence",
     "same-day runtime boots reuse the active observation window and are not mislabeled as day rollovers",
     "runtime local-date progression is monotonic; a requested date earlier than the persisted runtime head fails closed with MSC-RC-DAY-ROLLOVER-001",
@@ -223,6 +253,7 @@
       "runtime bootstrap consumes committed migrated evidence through the generic V2.2 control plane",
       "runtime bootstrap emits explicit local-day rollover status in run metadata, boot/writeback receipts, pre-analytic stage detail, and DAY_ROLLOVER_STATUS dashboard output",
       "runtime bootstrap emits an MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0 resolution receipt in pre-analytic and boot/writeback state, preserving whether the selected close came from native MSC EOD or validated migrated Learning Thor history",
+      "runtime bootstrap creates or loads MSC-RELATIONAL-DAILY-STATE-1.0 before analytics and carries the exact Daily State identity/content in run metadata and boot/writeback receipts",
       "strict preregistered predictions with evidence cutoff and explicit hit/miss conditions can be owner-approved into the native naturalistic Prediction Register",
       "historical and non-live migration evidence remains queryable but is excluded from live runtime event heads and live historian input",
       "Learning Thor Current-Day Growth Engine registers remain frozen project history unless separately anchored to canonical source evidence"

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.15.0",
+  "schema_version": "1.16.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -96,13 +96,16 @@
       "persisted_in_run_metadata": true,
       "included_in_boot_receipt": true,
       "included_in_writeback_receipt": true,
-      "plan_is_execution_authority": false,
+      "plan_is_execution_authority": true,
       "analytics_gate_enforced_by_loader": false,
       "ordered_analytic_execution_performed_by_loader": false,
       "feature_registry_loaded_in_scope": false,
       "enabled_feature_dispatch_in_scope": false,
       "invalid_plan_behavior": "fail closed before runtime-state mutation",
-      "error_code": "MSC-RC-EXECUTION-PLAN-001"
+      "error_code": "MSC-RC-EXECUTION-PLAN-001",
+      "loader_marks_execution_authority_directly": false,
+      "analytic_order_authority_activated_by": "Orchestrator",
+      "ordered_analytic_execution_performed_by_orchestrator": true
     },
     "preanalytic_boot_receipt": {
       "schema": "MSC-RELATIONAL-BOOT-RECEIPT-1.0",
@@ -199,8 +202,57 @@
       "error_code": "MSC-RC-ANALYTICS-BOOT-GATE-001",
       "boot_receipt_remains_gate_evidence": true,
       "gate_enforcement_is_separate_from_receipt_writer": true,
-      "ordered_analytic_execution_in_scope": false,
-      "ordered_analytic_execution_owner": "transaction 56"
+      "ordered_analytic_execution_in_scope": true,
+      "ordered_analytic_execution_owner": "Orchestrator"
+    },
+    "ordered_analytic_execution": {
+      "schema": "MSC-RELATIONAL-ORDERED-ANALYTIC-EXECUTION-1.0",
+      "owner": "Orchestrator",
+      "source_schema": "LT-GE-EXECUTION-PLAN-1.0",
+      "trigger": "analytics boot gate PASS plus loaded feature registry",
+      "reads": [
+        "loaded execution plan",
+        "analytics boot gate",
+        "current runtime run/head",
+        "loaded feature registry"
+      ],
+      "execution_plan_is_order_authority": true,
+      "loader_performs_execution": false,
+      "static_analytic_stages_role": "validation reference only",
+      "source_stage_count": 16,
+      "native_stage_count": 16,
+      "source_to_native_aliases": {
+        "BUILD_THOR_RUNTIME": "BUILD_ACTOR_RUNTIME",
+        "BUILD_ELLIE_OBSERVABLE_CONTEXT": "BUILD_COUNTERPART_OBSERVABLE_CONTEXT"
+      },
+      "source_sequence": "execution_plan.analytic_sequence",
+      "native_sequence_derivation": "map source sequence through native_stage_aliases",
+      "requires_source_sequence_exact_recovered_contract": true,
+      "requires_native_sequence_exact_runtime_surface": true,
+      "requires_unique_source_stages": true,
+      "requires_unique_native_stages": true,
+      "requires_gate_pass": true,
+      "requires_current_running_run": true,
+      "requires_runtime_head_status": "ANALYTICS_GATE_PASS",
+      "requires_boot_receipt_coherence": true,
+      "requires_loaded_feature_registry": true,
+      "requires_zero_preexisting_analytic_stages": true,
+      "per_stage_checkpointing": true,
+      "persisted_state": "relational_runtime_runs.metadata_json.ordered_analytic_execution",
+      "persisted_stage_results": "relational_stage_results phase=analytic",
+      "writeback_receipt_includes_state": true,
+      "readback_verification_required": true,
+      "completion_rule": "all 16 source/native stage pairs execute exactly once at ordinals 1..16 with durable statuses matching orchestration state",
+      "blocking_statuses": [
+        "BLOCKED",
+        "FAIL"
+      ],
+      "failure_behavior": "mark run FAIL and runtime head ANALYTIC_ORDER_BLOCKED; do not silently fall back to static order",
+      "error_code": "MSC-RC-ANALYTIC-ORDER-001",
+      "feature_dispatch_failure_preserves_specialized_error": "MSC-RC-FEATURE-DISPATCH-001",
+      "post_commit_sequence_execution_in_scope": false,
+      "transactional_prepare_in_scope": false,
+      "transactional_prepare_owner": "transaction 57"
     },
     "prior_formal_eod": {
       "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
@@ -726,7 +778,12 @@
     "analytics cannot enter the feature-registry or analytic path until ENFORCE_ANALYTICS_BOOT_GATE persists PASS for the current durable BOOT receipt",
     "the analytics boot gate independently re-reads the durable BOOT receipt and validates all 14 execution-plan hard-gate source steps as a complete ordered nonblocking subsequence of native preflight",
     "analytics boot-gate failure preserves the BOOT receipt for forensics but stops before feature-registry loading, analytic stages, and feature-result persistence",
-    "transaction 55 authorizes or blocks analytics but does not drive analytic stage order; execution-plan-driven ordered analytic execution remains transaction 56"
+    "transaction 55 authorizes or blocks analytics but does not drive analytic stage order; execution-plan-driven ordered analytic execution remains transaction 56",
+    "after analytics-gate PASS and feature-registry load, the Orchestrator derives the native analytic sequence from the loaded execution plan and executes that derived sequence rather than iterating the static ANALYTIC_STAGES list",
+    "BUILD_THOR_RUNTIME and BUILD_ELLIE_OBSERVABLE_CONTEXT retain their recovered source names in orchestration state while mapping explicitly to BUILD_ACTOR_RUNTIME and BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
+    "ordered analytic execution checkpoints every completed source/native stage pair and final readback requires durable analytic ordinals 1 through 16 to exactly match the plan-derived native sequence and recorded statuses",
+    "analytic-order divergence fails closed with MSC-RC-ANALYTIC-ORDER-001 and cannot fall back to the static runtime list",
+    "transaction 56 ends after ordered analytics; post-commit PREPARE/validation/commit semantics remain later transactions beginning with transaction 57"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -40,6 +40,7 @@ EXECUTION_PLAN_SOURCE_SCHEMA = "LT-GE-EXECUTION-PLAN-1.0"
 EXECUTION_PLAN_SOURCE_SHA256 = (
     "1409a079c2e04ff0dac2f1c0b5780f91ee69958503390b9a67ea8a56168eed56"
 )
+EXECUTION_PLAN_SOURCE_BYTES = 1723
 DEFAULT_EXECUTION_PLAN_PATH = Path(__file__).with_name(
     "msc_relational_execution_plan.json"
 )
@@ -708,10 +709,12 @@ class RelationalRuntimeController:
             raise RuntimeError(
                 "MSC-RC-EXECUTION-PLAN-001: execution plan is unavailable"
             ) from exc
-        source_file_sha256 = hashlib.sha256(
-            raw.encode("utf-8")
-        ).hexdigest()
-        if source_file_sha256 != EXECUTION_PLAN_SOURCE_SHA256:
+        source_bytes = raw.encode("utf-8")
+        source_file_sha256 = hashlib.sha256(source_bytes).hexdigest()
+        if (
+            source_file_sha256 != EXECUTION_PLAN_SOURCE_SHA256
+            or len(source_bytes) != EXECUTION_PLAN_SOURCE_BYTES
+        ):
             raise RuntimeError(
                 "MSC-RC-EXECUTION-PLAN-001: execution plan source hash mismatch"
             )
@@ -783,7 +786,9 @@ class RelationalRuntimeController:
             "source_reference": reference,
             "source_path": str(path),
             "source_file_sha256": source_file_sha256,
+            "source_file_bytes": len(source_bytes),
             "recovered_source_sha256": EXECUTION_PLAN_SOURCE_SHA256,
+            "recovered_source_bytes": EXECUTION_PLAN_SOURCE_BYTES,
             "plan_sha256": hashlib.sha256(
                 canonical.encode("utf-8")
             ).hexdigest(),
@@ -3214,6 +3219,10 @@ class RelationalRuntimeController:
                 != "Config/GE_Execution_Plan.json"
                 or execution_plan_meta.get("source_file_sha256")
                 != EXECUTION_PLAN_SOURCE_SHA256
+                or execution_plan_meta.get("source_file_bytes")
+                != EXECUTION_PLAN_SOURCE_BYTES
+                or execution_plan_meta.get("recovered_source_bytes")
+                != EXECUTION_PLAN_SOURCE_BYTES
                 or execution_plan_meta.get("recovered_source_sha256")
                 != EXECUTION_PLAN_SOURCE_SHA256
                 or embedded_hash

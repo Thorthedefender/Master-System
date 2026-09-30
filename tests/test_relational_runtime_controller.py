@@ -1938,6 +1938,269 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(final_stage_count, 0)
         self.assertEqual(writeback_count, 0)
 
+    def test_final_receipt_coherence_reconciles_runtime_and_writeback_pointers(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        metadata = run["run"]["metadata"]
+        coherence = metadata["receipt_coherence"]
+        receipt_id = run["run"]["writeback_receipt_id"]
+
+        self.assertEqual(
+            coherence["schema"],
+            "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0",
+        )
+        self.assertEqual(coherence["owner"], "ReceiptReconciler")
+        self.assertEqual(coherence["status"], "PASS")
+        self.assertTrue(coherence["coherent"])
+        self.assertEqual(coherence["failures"], [])
+        self.assertIsNone(coherence["error_code"])
+        self.assertTrue(all(coherence["checks"].values()))
+        self.assertEqual(coherence["receipt_id"], receipt_id)
+        self.assertEqual(
+            coherence["runtime_latest_verified_receipt"],
+            receipt_id,
+        )
+        self.assertEqual(
+            coherence["writeback_latest_commit_receipt_id"],
+            receipt_id,
+        )
+        self.assertTrue(
+            coherence["checks"][
+                "runtime_latest_verified_receipt_equals_writeback_latest_commit_receipt_id"
+            ]
+        )
+        self.assertFalse(
+            coherence["metadata"]["persistence_journal_written"]
+        )
+        self.assertEqual(
+            coherence["metadata"]["persistence_journal_owner"],
+            "transaction 63",
+        )
+        self.assertEqual(len(coherence["coherence_sha256"]), 64)
+
+        final_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "post_commit"
+            and item["stage"] == "WRITE_FINAL_RUN_RECEIPT"
+        )
+        self.assertEqual(final_stage["ordinal"], 11)
+        self.assertEqual(final_stage["status"], "PASS")
+        self.assertEqual(final_stage["detail"], coherence)
+
+        writeback_receipt = next(
+            item
+            for item in run["receipts"]
+            if item["receipt_kind"] == "WRITEBACK"
+        )
+        self.assertEqual(writeback_receipt["status"], "PASS")
+        self.assertEqual(
+            writeback_receipt["receipt_id"],
+            receipt_id,
+        )
+        self.assertEqual(
+            writeback_receipt["payload"]["receipt_coherence"],
+            coherence,
+        )
+
+        with self.store.connect() as con:
+            durable = con.execute(
+                """
+                SELECT * FROM relational_receipt_coherences
+                WHERE coherence_id=? AND run_id=?
+                """,
+                (
+                    coherence["coherence_id"],
+                    run["run"]["run_id"],
+                ),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT latest_writeback_receipt_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+        self.assertIsNotNone(durable)
+        self.assertEqual(durable["status"], "PASS")
+        self.assertEqual(
+            durable["coherence_sha256"],
+            coherence["coherence_sha256"],
+        )
+        self.assertEqual(
+            head["latest_writeback_receipt_id"],
+            receipt_id,
+        )
+        self.assertEqual(head["status"], "PASS_VERIFIED_READBACK")
+
+        self.assertEqual(
+            run["verification"]["checks"][
+                "receipt_coherence_schema"
+            ],
+            "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "receipt_coherence_status"
+            ],
+            "PASS",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "receipt_coherence_failure_count"
+            ],
+            0,
+        )
+        self.assertTrue(
+            run["verification"]["checks"][
+                "runtime_latest_verified_receipt_matches_writeback_latest_commit_receipt"
+            ]
+        )
+        self.assertFalse(
+            run["contracts"][
+                "persistence_transaction_receipt_coherence_owned_by_transaction_62"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["receipt_coherence_schema"],
+            "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0",
+        )
+        self.assertEqual(
+            run["contracts"]["receipt_coherence_owner"],
+            "ReceiptReconciler",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "receipt_coherence_source_invariant_enforced"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["receipt_coherence_fail_closed"]
+        )
+
+    def test_final_receipt_coherence_blocks_stale_runtime_receipt_pointer(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._reconcile_receipt_coherence
+
+        def stale_runtime_pointer(**kwargs):
+            with self.store.connect() as con:
+                con.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET writeback_receipt_id='stale-runtime-receipt'
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (
+                        kwargs["run_id"],
+                        kwargs["relation_id"],
+                    ),
+                )
+            return original(**kwargs)
+
+        runtime._reconcile_receipt_coherence = stale_runtime_pointer
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "GE2-RECEIPT-COHERENCE-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            coherence = con.execute(
+                """
+                SELECT * FROM relational_receipt_coherences
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT latest_writeback_receipt_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            receipt = con.execute(
+                """
+                SELECT * FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='WRITEBACK'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            final_stage = con.execute(
+                """
+                SELECT status,detail_json
+                FROM relational_stage_results
+                WHERE run_id=? AND phase='post_commit'
+                  AND stage='WRITE_FINAL_RUN_RECEIPT'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "GE2-RECEIPT-COHERENCE-001",
+        )
+        self.assertEqual(
+            failed["writeback_receipt_id"],
+            "stale-runtime-receipt",
+        )
+        self.assertEqual(
+            head["status"],
+            "RECEIPT_COHERENCE_BLOCKED",
+        )
+        self.assertNotEqual(
+            head["latest_writeback_receipt_id"],
+            failed["writeback_receipt_id"],
+        )
+        self.assertEqual(coherence["status"], "BLOCKED")
+        self.assertEqual(
+            coherence["error_code"],
+            "GE2-RECEIPT-COHERENCE-001",
+        )
+        failures = __import__("json").loads(
+            coherence["failures_json"]
+        )
+        self.assertIn(
+            "runtime_state_points_to_receipt",
+            failures,
+        )
+        self.assertIn(
+            "runtime_latest_verified_receipt_equals_writeback_latest_commit_receipt_id",
+            failures,
+        )
+        self.assertEqual(receipt["status"], "BLOCKED")
+        payload = __import__("json").loads(receipt["payload_json"])
+        self.assertEqual(
+            payload["receipt_coherence"]["status"],
+            "BLOCKED",
+        )
+        self.assertEqual(final_stage["status"], "BLOCKED")
+        stage_detail = __import__("json").loads(
+            final_stage["detail_json"]
+        )
+        self.assertFalse(stage_detail["coherent"])
+        self.assertEqual(
+            stage_detail["error_code"],
+            "GE2-RECEIPT-COHERENCE-001",
+        )
+
     def test_atomic_persistence_abort_rolls_back_component_state(self):
         runtime = RelationalRuntimeController(self.store)
         original = runtime._upsert_committed_component_state
@@ -5529,7 +5792,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
         self.assertFalse(verification["ok"])
         self.assertIn(
-            "MSC-RC-RECEIPT-COHERENCE-001",
+            "GE2-RECEIPT-COHERENCE-001",
             verification["errors"],
         )
 

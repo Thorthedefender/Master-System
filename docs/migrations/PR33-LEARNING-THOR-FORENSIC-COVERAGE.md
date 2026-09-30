@@ -394,6 +394,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: three implementation/test/contract files changed; Relational route contract JSON parsed successfully; no stale transaction-44 deferred markers remain; PR remained mergeable. GitHub auto-created three Ingest Node Tests workflow records for the first three commits; all completed failure without exposed steps/logs and therefore supplied no executable validation. They were not rerun, and remaining transaction-44 commits use `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 45 / LT-AUDIT-MIG-023 / CAP-023 — Canonical head resolution**
+  - source contract: CurrentHeadResolver resolves one canonical Current Heads Registry at boot/status for formal EOD, current timeline, current live wall, master wall overlay, weekly goal, calibration, simulator, and action heads.
+  - native schema/runtime: `MSC-RELATIONAL-CURRENT-HEADS-1.0`, emitted before analytics and persisted through runtime metadata plus boot/writeback receipts.
+  - explicit absence semantics: every required head is present in the registry as either `RESOLVED` with a stable head id or `NO_HEAD`; missing weekly-goal/simulator state is not guessed, fabricated, or silently omitted.
+  - formal/timeline/wall resolution: formal EOD uses the already-governed native/migrated formal-close selector; timeline uses the latest runtime-eligible event-ledger horizon; current live wall uses the latest live/post-event/validated-migration snapshot; master wall overlay uses the latest runtime-eligible snapshot.
+  - specialist heads: calibration resolves the latest native calibration decision and action resolves the latest native action observation. Unsupported/unavailable weekly and simulator stores remain explicit `NO_HEAD`.
+  - pre-analytic stage integration: `PROMOTE_FORMAL_EOD_HEAD`, timeline, live-wall, master-overlay, weekly-goal, and calibration stages now report canonical head objects; `WRITE_CURRENT_HEADS` emits the full registry and always completes resolution even when some heads are absent.
+  - runtime/readback coherence: persisted formal-EOD, event-horizon, and wall-snapshot pointers are checked against the run's canonical registry; mismatch emits `MSC-RC-CURRENT-HEADS-001`.
+  - UI/receipt visibility: Current Heads dashboard payload, boot receipt, writeback receipt, verification checks, runtime contracts, and the Relational route contract expose the canonical registry.
+  - authority boundary: transaction 45 resolves current heads only. It does not create supersession history (transaction 46), perform artifact anti-staleness repair (transaction 47), or self-heal stale runtime pointers (transaction 48).
+  - representative fixtures: fully missing registry with explicit `NO_HEAD` entries; native event/live-wall/calibration/action resolution; stable same-day re-resolution; persisted head-pointer disagreement detection; later-transaction boundaries remain false/non-mutating in the registry.
+  - implementation/test/contract chain: `33a6d29`, `f68ee35`, `16000f2`.
+  - execution validation: three implementation/test/contract files changed; Relational route contract JSON parsed successfully; stale pre-45 weekly/calibration head assumptions are absent; PR remained mergeable; zero GitHub Actions runs were created across all three commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

@@ -369,6 +369,306 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             verification["errors"],
         )
 
+    def test_analytics_boot_gate_authorizes_only_verified_boot_receipt(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        metadata = run["run"]["metadata"]
+        gate = metadata["analytics_boot_gate"]
+        plan = metadata["execution_plan"]
+
+        self.assertEqual(
+            gate["schema"],
+            "MSC-RELATIONAL-ANALYTICS-BOOT-GATE-1.0",
+        )
+        self.assertEqual(gate["owner"], "ExecutionGate")
+        self.assertEqual(gate["status"], "PASS")
+        self.assertIsNone(gate["error_code"])
+        self.assertEqual(gate["relation_id"], self.relation_id)
+        self.assertEqual(gate["run_id"], run["run"]["run_id"])
+        self.assertEqual(
+            gate["boot_receipt_id"],
+            run["run"]["boot_receipt_id"],
+        )
+        self.assertEqual(
+            gate["execution_plan_schema"],
+            "MSC-RELATIONAL-EXECUTION-PLAN-1.0",
+        )
+        self.assertEqual(
+            gate["execution_plan_source_schema"],
+            "LT-GE-EXECUTION-PLAN-1.0",
+        )
+        self.assertEqual(
+            gate["hard_gate"]["name"],
+            "PRE_ANALYTIC_BOOT_COMMIT",
+        )
+        self.assertTrue(
+            gate["hard_gate"]["analytics_blocked_until_pass"]
+        )
+        self.assertEqual(
+            gate["hard_gate"]["failure_behavior"],
+            "STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL",
+        )
+        self.assertEqual(
+            gate["hard_gate"]["required_steps"],
+            plan["hard_gate"]["required_steps"],
+        )
+        self.assertEqual(
+            list(gate["source_required_step_statuses"]),
+            plan["hard_gate"]["required_steps"],
+        )
+        self.assertTrue(
+            all(
+                status not in {"BLOCKED", "FAIL"}
+                for status in gate[
+                    "source_required_step_statuses"
+                ].values()
+            )
+        )
+        self.assertTrue(all(gate["checks"].values()))
+        self.assertTrue(gate["analytics_allowed"])
+        self.assertTrue(gate["gate_enforced"])
+        self.assertTrue(
+            gate["evaluated_before_feature_registry_load"]
+        )
+        self.assertTrue(gate["evaluated_before_analytics"])
+        self.assertFalse(gate["feature_registry_loaded"])
+        self.assertFalse(gate["analytics_started"])
+        self.assertFalse(
+            gate["ordered_analytic_execution_performed"]
+        )
+
+        gate_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "boot_extension"
+            and item["stage"] == "ENFORCE_ANALYTICS_BOOT_GATE"
+        )
+        registry_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "boot_extension"
+            and item["stage"] == "LOAD_FEATURE_REGISTRY"
+        )
+        first_analytic = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "analytic"
+            and item["ordinal"] == 1
+        )
+        self.assertEqual(gate_stage["ordinal"], 1)
+        self.assertEqual(gate_stage["status"], "PASS")
+        self.assertEqual(gate_stage["detail"], gate)
+        self.assertEqual(registry_stage["ordinal"], 2)
+        self.assertLessEqual(
+            gate_stage["created_at"],
+            registry_stage["created_at"],
+        )
+        self.assertLessEqual(
+            gate_stage["created_at"],
+            first_analytic["created_at"],
+        )
+
+        self.assertEqual(
+            run["receipts"][1]["payload"]["analytics_boot_gate"],
+            gate,
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "analytics_boot_gate_schema"
+            ],
+            "MSC-RELATIONAL-ANALYTICS-BOOT-GATE-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "analytics_boot_gate_status"
+            ],
+            "PASS",
+        )
+        self.assertTrue(
+            run["verification"]["checks"][
+                "analytics_boot_gate_allowed"
+            ]
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "analytics_boot_gate_stage_ordinal"
+            ],
+            1,
+        )
+
+        self.assertFalse(
+            run["contracts"][
+                "analytics_boot_gate_owned_by_later_transaction"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["analytics_boot_gate_schema"],
+            "MSC-RELATIONAL-ANALYTICS-BOOT-GATE-1.0",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "analytics_boot_gate_reads_durable_boot_receipt"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "analytics_boot_gate_uses_execution_plan_hard_gate"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "analytics_boot_gate_runs_before_feature_registry"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["analytics_boot_gate_runs_before_analytics"]
+        )
+        self.assertTrue(
+            run["contracts"]["analytics_boot_gate_fail_closed"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "analytics_boot_gate_ordered_execution_owned_by_later_transaction"
+            ]
+        )
+
+    def test_analytics_boot_gate_blocks_tampered_receipt_before_registry(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._evaluate_analytics_boot_gate
+
+        def tamper_then_evaluate(**kwargs):
+            with self.store.connect() as con:
+                row = con.execute(
+                    """
+                    SELECT payload_json
+                    FROM relational_runtime_receipts
+                    WHERE receipt_id=?
+                    """,
+                    (kwargs["boot_receipt_id"],),
+                ).fetchone()
+                payload = __import__("json").loads(
+                    row["payload_json"]
+                )
+                payload["analytics_started_before_receipt"] = True
+                con.execute(
+                    """
+                    UPDATE relational_runtime_receipts
+                    SET payload_json=?
+                    WHERE receipt_id=?
+                    """,
+                    (
+                        __import__("json").dumps(
+                            payload,
+                            sort_keys=True,
+                        ),
+                        kwargs["boot_receipt_id"],
+                    ),
+                )
+            return original(**kwargs)
+
+        runtime._evaluate_analytics_boot_gate = tamper_then_evaluate
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-ANALYTICS-BOOT-GATE-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            receipt_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='BOOT'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            gate_stage = con.execute(
+                """
+                SELECT * FROM relational_stage_results
+                WHERE run_id=? AND phase='boot_extension'
+                  AND stage='ENFORCE_ANALYTICS_BOOT_GATE'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            registry_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='boot_extension'
+                  AND stage='LOAD_FEATURE_REGISTRY'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            analytic_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='analytic'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            feature_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_feature_results
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-ANALYTICS-BOOT-GATE-001",
+        )
+        self.assertIsNotNone(failed["boot_receipt_id"])
+        self.assertIsNone(failed["writeback_receipt_id"])
+        self.assertEqual(receipt_count, 1)
+        self.assertEqual(
+            head["status"],
+            "ANALYTICS_BOOT_GATE_BLOCKED",
+        )
+        self.assertEqual(registry_count, 0)
+        self.assertEqual(analytic_count, 0)
+        self.assertEqual(feature_count, 0)
+        self.assertEqual(gate_stage["status"], "BLOCKED")
+        detail = __import__("json").loads(
+            gate_stage["detail_json"]
+        )
+        self.assertEqual(
+            detail["schema"],
+            "MSC-RELATIONAL-ANALYTICS-BOOT-GATE-1.0",
+        )
+        self.assertEqual(
+            detail["error_code"],
+            "MSC-RC-ANALYTICS-BOOT-GATE-001",
+        )
+        self.assertFalse(detail["analytics_allowed"])
+        self.assertFalse(
+            detail["checks"][
+                "receipt_proves_no_preboot_analytics"
+            ]
+        )
+        self.assertFalse(detail["analytics_started"])
+        self.assertFalse(detail["feature_registry_loaded"])
+
     def test_boot_manifest_loads_first_and_persists_recovered_contract(self):
         run = self.runtime.cold_start(
             self.relation_id,
@@ -864,7 +1164,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             if item["phase"] == "boot_extension"
             and item["stage"] == "LOAD_FEATURE_REGISTRY"
         )
-        self.assertEqual(load_stage["ordinal"], 1)
+        self.assertEqual(load_stage["ordinal"], 2)
         self.assertEqual(load_stage["status"], "PASS")
         self.assertEqual(load_stage["detail"], registry)
 

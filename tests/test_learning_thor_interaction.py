@@ -1012,6 +1012,28 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             event["coverage"]["telegram_exposure"]["state"],
             "presence_context_only",
         )
+        contextual = event["coverage"][
+            "contextual_telemetry_governance"
+        ]
+        self.assertEqual(
+            contextual["schema"],
+            "MSC-EVIDENCE-CONTEXTUAL-TELEMETRY-1.0",
+        )
+        self.assertEqual(contextual["status"], "governed")
+        self.assertEqual(contextual["telemetry_kind"], "presence")
+        self.assertEqual(
+            contextual["lane"],
+            "low_weight_contextual",
+        )
+        self.assertEqual(contextual["weight_class"], "low")
+        self.assertIsNone(contextual["numeric_weight"])
+        self.assertFalse(contextual["numeric_weight_invented"])
+        self.assertFalse(
+            contextual["may_independently_establish_behavioral_claim"]
+        )
+        self.assertFalse(contextual["proves_specific_message_seen"])
+        self.assertFalse(contextual["proves_reply"])
+        self.assertFalse(contextual["moves_relational_state"])
 
         action_metadata = json.loads(action_row["metadata_json"])
         self.assertEqual(
@@ -1022,6 +1044,20 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             action_metadata["telegram_presence"][
                 "proves_specific_message_seen"
             ]
+        )
+        action_contextual = action_metadata[
+            "contextual_telemetry_governance"
+        ]
+        self.assertEqual(
+            action_contextual["lane"],
+            "low_weight_contextual",
+        )
+        self.assertEqual(
+            action_contextual["telemetry_kind"],
+            "presence",
+        )
+        self.assertFalse(
+            action_contextual["derived_engines_may_promote_lane"]
         )
 
     def test_direct_dm_binds_project_counterpart_without_seen_credit(self):

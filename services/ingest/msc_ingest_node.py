@@ -27,7 +27,7 @@ from msc_ingest_package import parse_learning_thor_package, verify_manifest_arti
 from msc_ingest_store import IngestStore
 from msc_ingest_secrets import IngestSecretVault
 from msc_multimodal_metadata import analyze_artifact, modality_for
-from msc_source_tier import assign_source_tier
+from msc_source_tier import assign_source_tier, govern_contextual_telemetry
 
 
 HOST = os.getenv("MSC_INGEST_HOST", "0.0.0.0")
@@ -790,6 +790,15 @@ def _record_staged_artifact(
         source_kind=hints.get("source_kind"),
         content_origin=hints.get("content_origin"),
     )
+    contextual_telemetry_governance = govern_contextual_telemetry(
+        telemetry_kind=(
+            hints.get("contextual_telemetry_kind")
+            or hints.get("telemetry_kind")
+        ),
+        source_kind=hints.get("source_kind"),
+        content_origin=hints.get("content_origin"),
+        source_tier_assignment=source_tier_assignment,
+    )
     source_identity = _source_identity_descriptor(
         job_id=job_id,
         relative_path=relative_path,
@@ -854,6 +863,15 @@ def _record_staged_artifact(
         if existing_metadata.get("source_tier_assignment") != source_tier_assignment:
             existing_metadata["source_tier_assignment"] = source_tier_assignment
             metadata_changed = True
+        if contextual_telemetry_governance.get("status") == "governed":
+            if (
+                existing_metadata.get("contextual_telemetry_governance")
+                != contextual_telemetry_governance
+            ):
+                existing_metadata["contextual_telemetry_governance"] = (
+                    contextual_telemetry_governance
+                )
+                metadata_changed = True
         if metadata_changed:
             existing = STORE.replace_artifact_metadata(
                 existing["id"],
@@ -897,6 +915,10 @@ def _record_staged_artifact(
     artifact_metadata["raw_source_archive"] = archive_descriptor
     artifact_metadata["source_identity"] = source_identity
     artifact_metadata["source_tier_assignment"] = source_tier_assignment
+    if contextual_telemetry_governance.get("status") == "governed":
+        artifact_metadata["contextual_telemetry_governance"] = (
+            contextual_telemetry_governance
+        )
     artifact_metadata["multimodal"] = multimodal
     try:
         artifact_metadata["content_analysis"] = analyze_content(
@@ -922,6 +944,8 @@ def _record_staged_artifact(
             "canonical_reference_paths", "canonical_decode_available",
             "canonical_interaction_decode",
             "canonical_interaction_decode_available", "project_scoped",
+            "contextual_telemetry_kind", "telemetry_kind",
+            "source_kind", "content_origin",
         )
         package_metadata = {key: hints.get(key) for key in package_keys if key in hints}
         if package_metadata:
@@ -1042,6 +1066,11 @@ def _record_staged_artifact(
                 ],
             },
             "source_tier_assignment": source_tier_assignment,
+            "contextual_telemetry_governance": (
+                contextual_telemetry_governance
+                if contextual_telemetry_governance.get("status") == "governed"
+                else None
+            ),
             "evidence_governor": governor_metadata,
         },
     )

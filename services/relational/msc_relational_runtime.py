@@ -5886,6 +5886,21 @@ class RelationalRuntimeController:
                 """,
                 (target_run, relation_id),
             ).fetchone()
+            persistence_transaction_row = c.execute(
+                """
+                SELECT * FROM relational_persistence_transactions
+                WHERE run_id=? AND relation_id=?
+                """,
+                (target_run, relation_id),
+            ).fetchone()
+            committed_component_rows = c.execute(
+                """
+                SELECT * FROM relational_committed_component_state
+                WHERE relation_id=?
+                ORDER BY component_key
+                """,
+                (relation_id,),
+            ).fetchall()
             stage_rows = c.execute(
                 """
                 SELECT phase,ordinal,stage,status,detail_json,created_at
@@ -5963,6 +5978,14 @@ class RelationalRuntimeController:
             run_metadata.get("persistence_validation")
             if isinstance(
                 run_metadata.get("persistence_validation"),
+                dict,
+            )
+            else None
+        )
+        persistence_transaction_meta = (
+            run_metadata.get("persistence_transaction")
+            if isinstance(
+                run_metadata.get("persistence_transaction"),
                 dict,
             )
             else None

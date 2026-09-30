@@ -8,12 +8,16 @@ have been reconciled and read back.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import uuid
 from typing import Any
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore, now
 from services.relational.msc_relational_runtime import FEATURE_REGISTRY
+
+FORMAL_EOD_FREEZE_SCHEMA = "MSC-RELATIONAL-FORMAL-EOD-FREEZE-1.0"
+FORMAL_EOD_FREEZE_ERROR = "MSC-RC-FORMAL-EOD-FREEZE-001"
 
 
 def _json(value: Any) -> str:
@@ -81,6 +85,27 @@ class RelationalEODCoordinator:
                     UNIQUE(relation_id,close_date)
                 );
 
+                CREATE TABLE IF NOT EXISTS relational_formal_eod_freezes (
+                    freeze_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    close_date TEXT NOT NULL,
+                    close_id TEXT NOT NULL UNIQUE,
+                    snapshot_id TEXT NOT NULL,
+                    runtime_run_id TEXT NOT NULL,
+                    source_horizon_sequence INTEGER NOT NULL,
+                    source_horizon_json TEXT NOT NULL,
+                    snapshot_sha256 TEXT NOT NULL,
+                    freeze_sha256 TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,close_date)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_formal_eod_freezes
+                    ON relational_formal_eod_freezes(
+                        relation_id,close_date DESC
+                    );
+
                 CREATE TABLE IF NOT EXISTS relational_day_checkpoints (
                     checkpoint_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -120,6 +145,323 @@ class RelationalEODCoordinator:
             if run is None:
                 raise ValueError("formal EOD runtime head does not resolve")
         return dict(head), dict(run)
+
+    def _read_formal_freeze(
+        self,
+        relation_id: str,
+        close_date: str,
+    ) -> dict[str, Any] | None:
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_formal_eod_freezes
+                WHERE relation_id=? AND close_date=?
+                """,
+                (relation_id, close_date),
+            ).fetchone()
+        if row is None:
+            return None
+        item = dict(row)
+        item["source_horizon"] = _decode(
+            item.pop("source_horizon_json"), {}
+        )
+        item["metadata"] = _decode(
+            item.pop("metadata_json"), {}
+        )
+        return item
+
+    def _formal_freeze_core(
+        self,
+        *,
+        freeze_id: str,
+        relation_id: str,
+        close_date: str,
+        close_id: str,
+        snapshot_id: str,
+        runtime_run_id: str,
+        source_horizon_sequence: int,
+        source_horizon: dict[str, Any],
+        snapshot_sha256: str,
+    ) -> dict[str, Any]:
+        return {
+            "schema": FORMAL_EOD_FREEZE_SCHEMA,
+            "owner": "FormalClose",
+            "freeze_id": freeze_id,
+            "relation_id": relation_id,
+            "close_date": close_date,
+            "close_id": close_id,
+            "snapshot_id": snapshot_id,
+            "runtime_run_id": runtime_run_id,
+            "source_horizon_sequence":
+                int(source_horizon_sequence),
+            "source_horizon": source_horizon,
+            "snapshot_sha256": snapshot_sha256,
+            "status": "FROZEN",
+            "timeline_status":
+                "FROZEN / FORMAL EOD CHRONOLOGY",
+            "later_evidence_policy":
+                "HISTORICAL_ADDENDUM_ONLY",
+            "silent_rewrite_allowed": False,
+            "unsourced_remainder_is_noncontact": False,
+        }
+
+    def _write_formal_freeze(
+        self,
+        *,
+        relation_id: str,
+        close_date: str,
+        close_id: str,
+        snapshot_id: str,
+        runtime_run_id: str,
+        source_horizon_sequence: int,
+        source_horizon: dict[str, Any],
+        actor: str,
+    ) -> dict[str, Any]:
+        existing = self._read_formal_freeze(
+            relation_id, close_date
+        )
+        if existing is not None:
+            if (
+                existing["close_id"] != close_id
+                or existing["snapshot_id"] != snapshot_id
+                or existing["runtime_run_id"] != runtime_run_id
+                or int(existing["source_horizon_sequence"])
+                != int(source_horizon_sequence)
+                or existing["source_horizon"] != source_horizon
+            ):
+                raise ValueError(
+                    "formal EOD freeze conflicts with immutable close"
+                )
+            verified = self.verify_formal_freeze(
+                relation_id=relation_id,
+                close_date=close_date,
+            )
+            if not verified["ok"]:
+                raise RuntimeError(
+                    FORMAL_EOD_FREEZE_ERROR
+                    + ": existing formal freeze failed verification"
+                )
+            existing["deduplicated"] = True
+            return existing
+
+        snapshot = self.store.get_snapshot(snapshot_id)
+        if (
+            snapshot.get("relation_id") != relation_id
+            or not bool(snapshot.get("immutable"))
+        ):
+            raise RuntimeError(
+                FORMAL_EOD_FREEZE_ERROR
+                + ": formal snapshot is not immutable"
+            )
+        snapshot_sha256 = hashlib.sha256(
+            _json(snapshot).encode("utf-8")
+        ).hexdigest()
+        freeze_id = "rel-formal-freeze-" + uuid.uuid4().hex
+        core = self._formal_freeze_core(
+            freeze_id=freeze_id,
+            relation_id=relation_id,
+            close_date=close_date,
+            close_id=close_id,
+            snapshot_id=snapshot_id,
+            runtime_run_id=runtime_run_id,
+            source_horizon_sequence=source_horizon_sequence,
+            source_horizon=source_horizon,
+            snapshot_sha256=snapshot_sha256,
+        )
+        freeze_sha256 = hashlib.sha256(
+            _json(core).encode("utf-8")
+        ).hexdigest()
+        metadata = {
+            "source_evidence":
+                "Master Wall Formal EOD artifacts",
+            "close_requested": True,
+            "formal_close_is_immutable": True,
+            "later_recovered_same_day_evidence":
+                "historical_addendum_only",
+            "same_day_reclose_mutation_allowed": False,
+            "next_day_checkpoint_in_freeze_scope": False,
+            "next_day_checkpoint_owner": "transaction 67",
+            "late_evidence_addendum_owner": "transaction 68",
+        }
+        created_at = now()
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_formal_eod_freezes(
+                    freeze_id,relation_id,close_date,close_id,
+                    snapshot_id,runtime_run_id,
+                    source_horizon_sequence,source_horizon_json,
+                    snapshot_sha256,freeze_sha256,status,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    freeze_id,
+                    relation_id,
+                    close_date,
+                    close_id,
+                    snapshot_id,
+                    runtime_run_id,
+                    int(source_horizon_sequence),
+                    _json(source_horizon),
+                    snapshot_sha256,
+                    freeze_sha256,
+                    "FROZEN",
+                    _json(metadata),
+                    created_at,
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "FORMAL_EOD_FREEZE_RECORDED",
+                "formal_eod_freeze",
+                freeze_id,
+                actor=actor,
+                payload={
+                    "close_date": close_date,
+                    "close_id": close_id,
+                    "snapshot_id": snapshot_id,
+                    "runtime_run_id": runtime_run_id,
+                    "source_horizon_sequence":
+                        int(source_horizon_sequence),
+                    "silent_rewrite_allowed": False,
+                },
+            )
+        item = {
+            **core,
+            "freeze_sha256": freeze_sha256,
+            "metadata": metadata,
+            "created_at": created_at,
+            "deduplicated": False,
+        }
+        verification = self.verify_formal_freeze(
+            relation_id=relation_id,
+            close_date=close_date,
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                FORMAL_EOD_FREEZE_ERROR
+                + ": formal freeze readback failed"
+            )
+        return item
+
+    def verify_formal_freeze(
+        self,
+        *,
+        relation_id: str,
+        close_date: str,
+    ) -> dict[str, Any]:
+        freeze = self._read_formal_freeze(
+            relation_id, close_date
+        )
+        if freeze is None:
+            return {
+                "ok": False,
+                "schema": FORMAL_EOD_FREEZE_SCHEMA,
+                "errors": ["missing_formal_freeze"],
+            }
+        with self.store.connect() as c:
+            close_row = c.execute(
+                """
+                SELECT * FROM eod_closes
+                WHERE relation_id=? AND close_date=?
+                """,
+                (relation_id, close_date),
+            ).fetchone()
+            record_row = c.execute(
+                """
+                SELECT close_id,runtime_run_id,
+                       source_horizon_sequence,status
+                FROM relational_eod_records
+                WHERE relation_id=? AND close_date=?
+                """,
+                (relation_id, close_date),
+            ).fetchone()
+        errors: list[str] = []
+        try:
+            snapshot = self.store.get_snapshot(
+                freeze["snapshot_id"]
+            )
+        except KeyError:
+            snapshot = None
+        snapshot_sha256 = (
+            hashlib.sha256(
+                _json(snapshot).encode("utf-8")
+            ).hexdigest()
+            if snapshot is not None
+            else None
+        )
+        core = self._formal_freeze_core(
+            freeze_id=freeze["freeze_id"],
+            relation_id=freeze["relation_id"],
+            close_date=freeze["close_date"],
+            close_id=freeze["close_id"],
+            snapshot_id=freeze["snapshot_id"],
+            runtime_run_id=freeze["runtime_run_id"],
+            source_horizon_sequence=int(
+                freeze["source_horizon_sequence"]
+            ),
+            source_horizon=freeze["source_horizon"],
+            snapshot_sha256=freeze["snapshot_sha256"],
+        )
+        expected_hash = hashlib.sha256(
+            _json(core).encode("utf-8")
+        ).hexdigest()
+        if freeze["freeze_sha256"] != expected_hash:
+            errors.append("freeze_hash_mismatch")
+        if snapshot is None:
+            errors.append("snapshot_missing")
+        elif (
+            snapshot_sha256 != freeze["snapshot_sha256"]
+            or not bool(snapshot.get("immutable"))
+        ):
+            errors.append("snapshot_changed_after_freeze")
+        if (
+            close_row is None
+            or str(close_row["close_id"]) != freeze["close_id"]
+            or str(close_row["snapshot_id"])
+            != freeze["snapshot_id"]
+            or not bool(close_row["frozen"])
+        ):
+            errors.append("primitive_close_not_frozen")
+        if (
+            record_row is None
+            or str(record_row["close_id"]) != freeze["close_id"]
+            or str(record_row["runtime_run_id"])
+            != freeze["runtime_run_id"]
+            or int(record_row["source_horizon_sequence"])
+            != int(freeze["source_horizon_sequence"])
+            or str(record_row["status"]) != "PASS"
+        ):
+            errors.append("formal_record_mismatch")
+        metadata = freeze.get("metadata") or {}
+        if (
+            freeze["status"] != "FROZEN"
+            or metadata.get("formal_close_is_immutable")
+            is not True
+            or metadata.get(
+                "same_day_reclose_mutation_allowed"
+            )
+            is not False
+            or metadata.get(
+                "later_recovered_same_day_evidence"
+            )
+            != "historical_addendum_only"
+        ):
+            errors.append("freeze_policy_mismatch")
+        return {
+            "ok": not errors,
+            "schema": FORMAL_EOD_FREEZE_SCHEMA,
+            "owner": "FormalClose",
+            "freeze_id": freeze["freeze_id"],
+            "close_id": freeze["close_id"],
+            "snapshot_id": freeze["snapshot_id"],
+            "status": freeze["status"],
+            "freeze_sha256": freeze["freeze_sha256"],
+            "snapshot_sha256": freeze["snapshot_sha256"],
+            "errors": errors,
+        }
 
     def _forecast_scoring(self, relation_id: str) -> dict[str, Any]:
         with self.store.connect() as c:
@@ -415,6 +757,46 @@ class RelationalEODCoordinator:
         self.store.get_relation(relation_id)
         existing = self._read_record(relation_id, close_date)
         if existing is not None:
+            with self.store.connect() as c:
+                primitive = c.execute(
+                    """
+                    SELECT snapshot_id,source_horizon
+                    FROM eod_closes
+                    WHERE relation_id=? AND close_date=?
+                    """,
+                    (relation_id, close_date),
+                ).fetchone()
+            if (
+                primitive is None
+                or str(primitive["snapshot_id"]) != str(snapshot_id)
+                or str(primitive["source_horizon"])
+                != str(source_horizon)
+            ):
+                raise ValueError(
+                    "formal EOD freeze is immutable; conflicting "
+                    "same-day reclose is forbidden"
+                )
+            freeze = self._read_formal_freeze(
+                relation_id, close_date
+            )
+            if freeze is None:
+                raise RuntimeError(
+                    FORMAL_EOD_FREEZE_ERROR
+                    + ": formal close is missing freeze receipt"
+                )
+            verification = self.verify_formal_freeze(
+                relation_id=relation_id,
+                close_date=close_date,
+            )
+            if not verification["ok"]:
+                raise RuntimeError(
+                    FORMAL_EOD_FREEZE_ERROR
+                    + ": existing formal freeze failed verification"
+                )
+            existing["formal_eod_freeze"] = freeze
+            existing["formal_eod_freeze_verification"] = (
+                verification
+            )
             existing["deduplicated"] = True
             return existing
 
@@ -519,6 +901,16 @@ class RelationalEODCoordinator:
             actor=actor,
         )
         close_id = primitive_close["close_id"]
+        formal_eod_freeze = self._write_formal_freeze(
+            relation_id=relation_id,
+            close_date=close_date,
+            close_id=close_id,
+            snapshot_id=snapshot_id,
+            runtime_run_id=str(run["run_id"]),
+            source_horizon_sequence=int(event_horizon),
+            source_horizon=source_horizon_stamp,
+            actor=actor,
+        )
         next_date = self._next_date(close_date)
         checkpoint_id = "rel-checkpoint-" + uuid.uuid4().hex
         final_receipt = "rel-eod-receipt-" + uuid.uuid4().hex
@@ -630,8 +1022,13 @@ class RelationalEODCoordinator:
                 """,
                 (checkpoint_id,),
             ).fetchone()
+        freeze_verification = self.verify_formal_freeze(
+            relation_id=relation_id,
+            close_date=close_date,
+        )
         readback_ok = (
-            head_readback is not None
+            freeze_verification["ok"]
+            and head_readback is not None
             and head_readback["formal_eod_close_id"] == close_id
             and head_readback["status"] == "FORMAL_EOD_CLOSED"
             and checkpoint_readback is not None
@@ -652,6 +1049,10 @@ class RelationalEODCoordinator:
 
         record["deduplicated"] = False
         record["source_horizon_stamp"] = source_horizon_stamp
+        record["formal_eod_freeze"] = formal_eod_freeze
+        record["formal_eod_freeze_verification"] = (
+            freeze_verification
+        )
         record["close_rules"] = {
             "formal_head_promoted": True,
             "feature_state_committed": True,
@@ -662,6 +1063,12 @@ class RelationalEODCoordinator:
             "close_can_pass_with_failed_writeback": False,
             "simulation_output_promotes_wall": False,
             "source_horizon_stamped": True,
+            "formal_close_frozen": True,
+            "formal_close_immutable": True,
+            "later_same_day_evidence_addendum_only": True,
+            "silent_same_day_rewrite_allowed": False,
+            "next_day_checkpoint_owned_by_transaction_67": True,
+            "late_evidence_addendum_owned_by_transaction_68": True,
         }
         return record
 
@@ -670,6 +1077,13 @@ class RelationalEODCoordinator:
             records = c.execute(
                 """
                 SELECT * FROM relational_eod_records
+                WHERE relation_id=? ORDER BY close_date DESC LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+            freezes = c.execute(
+                """
+                SELECT * FROM relational_formal_eod_freezes
                 WHERE relation_id=? ORDER BY close_date DESC LIMIT ?
                 """,
                 (relation_id, max(1, min(100, int(limit)))),
@@ -702,6 +1116,25 @@ class RelationalEODCoordinator:
             "schema": "MSC-RELATIONAL-EOD-1.2",
             "relation_id": relation_id,
             "closes": [self._record(row) for row in records],
+            "formal_freezes": [
+                {
+                    **{
+                        k: v
+                        for k, v in dict(row).items()
+                        if k not in {
+                            "source_horizon_json",
+                            "metadata_json",
+                        }
+                    },
+                    "source_horizon": _decode(
+                        row["source_horizon_json"], {}
+                    ),
+                    "metadata": _decode(
+                        row["metadata_json"], {}
+                    ),
+                }
+                for row in freezes
+            ],
             "checkpoints": [dict(row) for row in checkpoints],
             "migration_closes": [
                 self._migration_close(row) for row in migration_records

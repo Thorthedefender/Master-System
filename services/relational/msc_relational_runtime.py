@@ -9195,11 +9195,15 @@ class RelationalRuntimeController:
         return ("UNKNOWN", {})
 
     @staticmethod
-    def _temporal_instant(value: str, field: str) -> datetime.datetime:
+    def _temporal_instant(
+        value: str,
+        field: str,
+        error_code: str = SENT_REPLY_LATENCY_ERROR,
+    ) -> datetime.datetime:
         text = str(value or "").strip()
         if not text:
             raise ValueError(
-                f"{SENT_REPLY_LATENCY_ERROR}: {field} is required"
+                f"{error_code}: {field} is required"
             )
         try:
             parsed = datetime.datetime.fromisoformat(
@@ -9207,11 +9211,11 @@ class RelationalRuntimeController:
             )
         except ValueError as exc:
             raise ValueError(
-                f"{SENT_REPLY_LATENCY_ERROR}: invalid {field}"
+                f"{error_code}: invalid {field}"
             ) from exc
         if parsed.tzinfo is None:
             raise ValueError(
-                f"{SENT_REPLY_LATENCY_ERROR}: {field} must include timezone"
+                f"{error_code}: {field} must include timezone"
             )
         return parsed.astimezone(datetime.timezone.utc)
 
@@ -9782,13 +9786,19 @@ class RelationalRuntimeController:
                         + ": channel ambiguity requires an explicit channel"
                     )
             seen_time = self._temporal_instant(
-                seen["seen_at"], "SeenAt"
+                seen["seen_at"],
+                "SeenAt",
+                SEEN_REPLY_LATENCY_ERROR,
             )
             sent_time = self._temporal_instant(
-                str(sent["event_time"]), "sent EventTime"
+                str(sent["event_time"]),
+                "sent EventTime",
+                SEEN_REPLY_LATENCY_ERROR,
             )
             reply_time = self._temporal_instant(
-                str(reply["event_time"]), "reply EventTime"
+                str(reply["event_time"]),
+                "reply EventTime",
+                SEEN_REPLY_LATENCY_ERROR,
             )
             if seen_time < sent_time:
                 raise ValueError(
@@ -9831,10 +9841,12 @@ class RelationalRuntimeController:
             sent_available = self._temporal_instant(
                 str(sent["available_to_engine_at"]),
                 "sent AvailableToEngineAt",
+                SEEN_REPLY_LATENCY_ERROR,
             )
             reply_available = self._temporal_instant(
                 str(reply["available_to_engine_at"]),
                 "reply AvailableToEngineAt",
+                SEEN_REPLY_LATENCY_ERROR,
             )
             observed_at = max(
                 sent_available,

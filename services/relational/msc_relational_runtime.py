@@ -2975,6 +2975,22 @@ class RelationalRuntimeController:
             is not False
             or stale_head_heal_meta.get("master_wall_pointer_rewritten")
             is not False
+            or (
+                canonical_heads_meta is not None
+                and bool(
+                    canonical_heads_meta.get(
+                        "stale_runtime_head_self_heal_performed"
+                    )
+                )
+                != bool(stale_head_heal_meta.get("performed"))
+            )
+            or (
+                canonical_heads_meta is not None
+                and canonical_heads_meta.get(
+                    "stale_runtime_head_self_heal"
+                )
+                != stale_head_heal_meta
+            )
         ):
             errors.append("MSC-RC-STALE-RUNTIME-HEAD-001")
         elif stale_head_heal_meta.get("status") == "HEALED":
@@ -3057,7 +3073,10 @@ class RelationalRuntimeController:
             persisted_overlay = (
                 canonical_heads_meta["heads"]["master_wall_overlay"]
             )
-            if (
+            is_latest_runtime_run = (
+                str(heads["latest_run_id"] or "") == target_run
+            )
+            if is_latest_runtime_run and (
                 str(heads["formal_eod_close_id"] or "")
                 != str(persisted_formal.get("head_id") or "")
                 or int(heads["latest_event_sequence"] or 0)

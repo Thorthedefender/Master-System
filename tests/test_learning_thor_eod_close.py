@@ -278,6 +278,30 @@ class LearningThorEODCloseAdapterTests(unittest.TestCase):
         self.assertFalse(
             stage["detail"]["prior_formal_eod"]["native_eod_close"]
         )
+        resolution = stage["detail"]["resolution"]
+        self.assertEqual(
+            resolution["schema"],
+            "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
+        )
+        self.assertEqual(resolution["status"], "RESOLVED")
+        self.assertEqual(
+            resolution["selected_close_id"],
+            result["migration_close_id"],
+        )
+        self.assertEqual(
+            resolution["selected_close_date"],
+            "2026-09-15",
+        )
+        self.assertEqual(
+            resolution["selected_source_origin"],
+            "migrated_legacy_source",
+        )
+        self.assertFalse(resolution["native_candidate_present"])
+        self.assertTrue(resolution["migrated_candidate_present"])
+        self.assertTrue(resolution["current_day_close_excluded"])
+        self.assertFalse(
+            resolution["late_evidence_rewrites_formal_close"]
+        )
 
     def test_failed_writeback_contract_is_rejected_without_import(self):
         data = self.data()

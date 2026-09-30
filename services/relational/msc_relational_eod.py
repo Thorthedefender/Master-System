@@ -936,6 +936,7 @@ class RelationalEODCoordinator:
                 checkpoint.get("open_cross_day_branches") or []
             )
             if isinstance(item, dict)
+            and item.get("governed_branch_store") is True
             and bool(item.get("branch_fingerprint"))
         ]
         if governed_checkpoint_branches:
@@ -1638,6 +1639,7 @@ class RelationalEODCoordinator:
                 ) or []
             )
             if isinstance(item, dict)
+            and item.get("governed_branch_store") is True
             and bool(item.get("branch_fingerprint"))
         }
         if checkpoint_managed_ids != managed_ids:

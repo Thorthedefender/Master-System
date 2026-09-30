@@ -34,6 +34,8 @@ PERSISTENCE_VALIDATION_SCHEMA = (
     "MSC-RELATIONAL-PERSISTENCE-VALIDATION-1.0"
 )
 PERSISTENCE_VALIDATION_ERROR = "MSC-RC-PERSISTENCE-VALIDATE-001"
+PERSISTENCE_TRANSACTION_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-TRANSACTION-1.0"
+PERSISTENCE_TRANSACTION_ERROR = "MSC-RC-PERSISTENCE-COMMIT-001"
 PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
@@ -269,6 +271,8 @@ BOOT_EXTENSION_STAGES = [
 
 PERSISTENCE_STAGES = [
     "PREPARE",
+    "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS",
+    "COMMIT_OR_ABORT",
 ]
 
 POST_COMMIT_STAGES = [
@@ -652,6 +656,45 @@ class RelationalRuntimeController:
                 CREATE INDEX IF NOT EXISTS idx_rel_persistence_validations
                     ON relational_persistence_validations(
                         relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_transactions (
+                    transaction_id TEXT PRIMARY KEY,
+                    prepare_id TEXT NOT NULL UNIQUE,
+                    validation_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    decision TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    prepare_sha256 TEXT NOT NULL,
+                    validation_sha256 TEXT NOT NULL,
+                    component_hashes_json TEXT NOT NULL,
+                    applied_components_json TEXT NOT NULL,
+                    before_state_json TEXT NOT NULL,
+                    after_state_json TEXT NOT NULL,
+                    transaction_sha256 TEXT NOT NULL,
+                    error_code TEXT,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_transactions
+                    ON relational_persistence_transactions(
+                        relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_committed_component_state (
+                    relation_id TEXT NOT NULL,
+                    component_key TEXT NOT NULL,
+                    run_id TEXT NOT NULL,
+                    transaction_id TEXT NOT NULL,
+                    component_sha256 TEXT NOT NULL,
+                    state_json TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    PRIMARY KEY(relation_id,component_key)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_committed_component_state
+                    ON relational_committed_component_state(
+                        relation_id,updated_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS relational_migration_runtime_checkpoints (

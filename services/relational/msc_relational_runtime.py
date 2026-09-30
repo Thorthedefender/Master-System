@@ -1397,7 +1397,13 @@ class RelationalRuntimeController:
             "horizon_stamp_moves_relational_state": False,
         }
 
-    def _latest_heads(self, relation_id: str, local_date: str) -> dict[str, Any]:
+    def _latest_heads(
+        self,
+        relation_id: str,
+        local_date: str,
+        *,
+        artifact_resolution: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         with self.store.connect() as c:
             previous = c.execute(
                 """
@@ -1675,6 +1681,24 @@ class RelationalRuntimeController:
             "migration_head_seed": migration_seed_item,
             "migration_runtime_checkpoint": migration_checkpoint_item,
             "migration_wall_seed": migration_wall_seed_item,
+            "artifact_resolution": artifact_resolution
+            or {
+                "schema": ARTIFACT_RESOLVER_SCHEMA,
+                "owner": "ArtifactResolver",
+                "relation_id": relation_id,
+                "local_date": local_date,
+                "candidate_count": 0,
+                "artifact_keys": [],
+                "selected": {},
+                "rejected": [],
+                "blocking_keys": [],
+                "status": "NO_OP",
+                "filesystem_mtime_used": False,
+                "registration_time_is_not_version_authority": True,
+                "missing_required_artifact_falls_back_to_stale": False,
+                "stale_runtime_pointer_rewritten": False,
+                "stale_runtime_head_self_heal_performed": False,
+            },
         }
         result["canonical_heads"] = self._resolve_canonical_heads(
             result,
@@ -1715,6 +1739,11 @@ class RelationalRuntimeController:
         overlay = raw_heads.get("latest_snapshot")
         calibration = raw_heads.get("latest_calibration")
         action = raw_heads.get("latest_action")
+        artifact_resolution = raw_heads.get("artifact_resolution") or {}
+        artifact_selected = artifact_resolution.get("selected") or {}
+        artifact_calibration = artifact_selected.get("calibration")
+        artifact_simulator = artifact_selected.get("simulator")
+        artifact_weekly_goal = artifact_selected.get("weekly_goal")
 
         overlay_origin = "native_snapshot"
         if (
@@ -1821,41 +1850,114 @@ class RelationalRuntimeController:
             ),
             "weekly_goal": self._canonical_head(
                 "weekly_goal",
-                record=None,
-                head_id=None,
-                head_kind="weekly_goal",
-                as_of=None,
-                source_origin="",
+                record=artifact_weekly_goal,
+                head_id=(
+                    str(artifact_weekly_goal.get("artifact_id") or "")
+                    if isinstance(artifact_weekly_goal, dict)
+                    else None
+                ),
+                head_kind="runtime_artifact:weekly_goal",
+                as_of=(
+                    str(artifact_weekly_goal.get("as_of") or "")
+                    if isinstance(artifact_weekly_goal, dict)
+                    else None
+                ),
+                source_origin="artifact_resolver",
+                detail={
+                    "version": (
+                        (artifact_weekly_goal or {}).get("version")
+                    ),
+                    "semantic_schema": (
+                        (artifact_weekly_goal or {}).get(
+                            "semantic_schema"
+                        )
+                    ),
+                },
             ),
             "calibration": self._canonical_head(
                 "calibration",
-                record=calibration,
+                record=(
+                    artifact_calibration
+                    if artifact_calibration is not None
+                    else calibration
+                ),
                 head_id=(
-                    str(calibration.get("calibration_id") or "")
-                    if isinstance(calibration, dict)
-                    else None
+                    str(artifact_calibration.get("artifact_id") or "")
+                    if isinstance(artifact_calibration, dict)
+                    else (
+                        str(calibration.get("calibration_id") or "")
+                        if isinstance(calibration, dict)
+                        else None
+                    )
                 ),
-                head_kind="calibration_decision",
+                head_kind=(
+                    "runtime_artifact:calibration"
+                    if artifact_calibration is not None
+                    else "calibration_decision"
+                ),
                 as_of=(
-                    str(calibration.get("created_at") or "")
-                    if isinstance(calibration, dict)
-                    else None
+                    str(artifact_calibration.get("as_of") or "")
+                    if isinstance(artifact_calibration, dict)
+                    else (
+                        str(calibration.get("created_at") or "")
+                        if isinstance(calibration, dict)
+                        else None
+                    )
                 ),
-                source_origin="native_calibration_store",
-                detail={
-                    "post_snapshot_id": (
-                        (calibration or {}).get("post_snapshot_id")
-                    ),
-                    "model_epoch": (calibration or {}).get("model_epoch"),
-                },
+                source_origin=(
+                    "artifact_resolver"
+                    if artifact_calibration is not None
+                    else "native_calibration_store"
+                ),
+                detail=(
+                    {
+                        "version": artifact_calibration.get("version"),
+                        "semantic_schema": artifact_calibration.get(
+                            "semantic_schema"
+                        ),
+                        "status": artifact_calibration.get("status"),
+                        "compatibility_marker": artifact_calibration.get(
+                            "compatibility_marker"
+                        ),
+                    }
+                    if artifact_calibration is not None
+                    else {
+                        "post_snapshot_id": (
+                            (calibration or {}).get("post_snapshot_id")
+                        ),
+                        "model_epoch": (
+                            (calibration or {}).get("model_epoch")
+                        ),
+                    }
+                ),
             ),
             "simulator": self._canonical_head(
                 "simulator",
-                record=None,
-                head_id=None,
-                head_kind="simulation_state",
-                as_of=None,
-                source_origin="",
+                record=artifact_simulator,
+                head_id=(
+                    str(artifact_simulator.get("artifact_id") or "")
+                    if isinstance(artifact_simulator, dict)
+                    else None
+                ),
+                head_kind="runtime_artifact:simulator",
+                as_of=(
+                    str(artifact_simulator.get("as_of") or "")
+                    if isinstance(artifact_simulator, dict)
+                    else None
+                ),
+                source_origin="artifact_resolver",
+                detail={
+                    "version": (artifact_simulator or {}).get("version"),
+                    "semantic_schema": (
+                        (artifact_simulator or {}).get("semantic_schema")
+                    ),
+                    "status": (artifact_simulator or {}).get("status"),
+                    "compatibility_marker": (
+                        (artifact_simulator or {}).get(
+                            "compatibility_marker"
+                        )
+                    ),
+                },
             ),
             "action": self._canonical_head(
                 "action",
@@ -1895,6 +1997,8 @@ class RelationalRuntimeController:
             "missing_heads_are_explicit": True,
             "supersession_history_included": False,
             "supersession_tracking": None,
+            "artifact_anti_staleness_resolution_included": True,
+            "artifact_anti_staleness_resolution": artifact_resolution,
             "anti_staleness_repair_performed": False,
             "stale_runtime_head_self_heal_performed": False,
         }

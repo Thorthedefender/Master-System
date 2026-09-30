@@ -3942,6 +3942,22 @@ class RelationalRuntimeController:
             ).fetchone()
             if run is None:
                 raise RuntimeError("MSC-RC-RUNTIME-HEAD-001: run head does not resolve")
+            boot_receipt_row = (
+                c.execute(
+                    """
+                    SELECT * FROM relational_runtime_receipts
+                    WHERE receipt_id=? AND relation_id=? AND run_id=?
+                      AND receipt_kind='BOOT'
+                    """,
+                    (
+                        str(run["boot_receipt_id"] or ""),
+                        relation_id,
+                        target_run,
+                    ),
+                ).fetchone()
+                if str(run["boot_receipt_id"] or "")
+                else None
+            )
             feature_rows = c.execute(
                 """
                 SELECT feature_key,owner,status,output_json,
@@ -3988,6 +4004,24 @@ class RelationalRuntimeController:
         feature_dispatch_meta = (
             run_metadata.get("feature_dispatch")
             if isinstance(run_metadata.get("feature_dispatch"), dict)
+            else None
+        )
+        runtime_boot_state_meta = (
+            run_metadata.get("runtime_boot_state")
+            if isinstance(run_metadata.get("runtime_boot_state"), dict)
+            else None
+        )
+        boot_state_readback_meta = (
+            run_metadata.get("boot_state_readback")
+            if isinstance(run_metadata.get("boot_state_readback"), dict)
+            else None
+        )
+        boot_receipt_verification_meta = (
+            run_metadata.get("boot_receipt_verification")
+            if isinstance(
+                run_metadata.get("boot_receipt_verification"),
+                dict,
+            )
             else None
         )
         no_data_report_meta = (
@@ -4040,6 +4074,163 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("event_register"), dict)
             else None
         )
+        if boot_receipt_row is None:
+            errors.append("MSC-RC-BOOT-RECEIPT-001")
+            boot_receipt_payload = None
+        else:
+            boot_receipt_payload = _decode(
+                boot_receipt_row["payload_json"],
+                {},
+            )
+            resolved_boot_state = {
+                "runtime_boot_state": boot_receipt_payload.get(
+                    "runtime_boot_state"
+                ),
+                "boot_state_readback": boot_receipt_payload.get(
+                    "boot_state_readback"
+                ),
+                "canonical_heads": boot_receipt_payload.get(
+                    "canonical_heads"
+                ),
+                "daily_state_id": (
+                    boot_receipt_payload.get("daily_state") or {}
+                ).get("daily_state_id"),
+                "event_register_id": (
+                    boot_receipt_payload.get("event_register") or {}
+                ).get("event_register_id"),
+                "source_horizon": boot_receipt_payload.get(
+                    "source_horizon"
+                ),
+            }
+            resolved_hash = hashlib.sha256(
+                _json(resolved_boot_state).encode("utf-8")
+            ).hexdigest()
+            receipt_readback = boot_receipt_payload.get(
+                "boot_state_readback"
+            )
+            receipt_runtime_state = boot_receipt_payload.get(
+                "runtime_boot_state"
+            )
+            if (
+                str(boot_receipt_row["status"]) != "PASS"
+                or str(boot_receipt_row["receipt_kind"]) != "BOOT"
+                or boot_receipt_payload.get("schema") != BOOT_SCHEMA
+                or boot_receipt_payload.get("owner") != "BootGate"
+                or boot_receipt_payload.get("status") != "PASS"
+                or boot_receipt_payload.get("source_contract")
+                != COLD_START_SOURCE_CONTRACT
+                or boot_receipt_payload.get("receipt_id")
+                != str(run["boot_receipt_id"] or "")
+                or boot_receipt_payload.get("run_id") != target_run
+                or boot_receipt_payload.get("relation_id")
+                != relation_id
+                or str(boot_receipt_payload.get("local_date") or "")
+                != str(run["local_date"] or "")
+                or int(
+                    boot_receipt_payload.get(
+                        "source_horizon_sequence"
+                    )
+                    or 0
+                )
+                != int(run["source_horizon_sequence"] or 0)
+                or not isinstance(receipt_runtime_state, dict)
+                or receipt_runtime_state.get("schema")
+                != BOOT_RUNTIME_STATE_SCHEMA
+                or receipt_runtime_state.get("status") != "PASS"
+                or receipt_runtime_state.get("analytics_started")
+                is not False
+                or not isinstance(receipt_readback, dict)
+                or receipt_readback.get("schema")
+                != BOOT_READBACK_SCHEMA
+                or receipt_readback.get("status") != "PASS"
+                or receipt_readback.get("analytics_started")
+                is not False
+                or receipt_readback.get("receipt_written")
+                is not False
+                or not all(
+                    bool(value)
+                    for value in (
+                        receipt_readback.get("checks") or {}
+                    ).values()
+                )
+                or boot_receipt_payload.get(
+                    "resolved_boot_state_sha256"
+                )
+                != resolved_hash
+                or int(
+                    boot_receipt_payload.get(
+                        "source_hard_preflight_step_count"
+                    )
+                    or 0
+                )
+                != 8
+                or int(
+                    boot_receipt_payload.get(
+                        "native_pre_analytic_stage_count"
+                    )
+                    or 0
+                )
+                != len(PRE_ANALYTIC_STAGES)
+                or int(
+                    boot_receipt_payload.get(
+                        "pre_receipt_stage_count"
+                    )
+                    or 0
+                )
+                != len(PRE_ANALYTIC_STAGES) - 1
+                or boot_receipt_payload.get(
+                    "analytics_forbidden_before_receipt"
+                )
+                is not True
+                or boot_receipt_payload.get(
+                    "analytics_started_before_receipt"
+                )
+                is not False
+                or boot_receipt_payload.get(
+                    "feature_registry_loaded_before_receipt"
+                )
+                is not False
+                or boot_receipt_payload.get(
+                    "receipt_readback_required"
+                )
+                is not True
+                or boot_receipt_payload.get(
+                    "analytics_gate_enforced_by_receipt_writer"
+                )
+                is not False
+                or boot_receipt_payload.get(
+                    "ordered_analytic_execution_performed"
+                )
+                is not False
+                or runtime_boot_state_meta
+                != receipt_runtime_state
+                or boot_state_readback_meta != receipt_readback
+                or boot_receipt_verification_meta is None
+                or boot_receipt_verification_meta.get("schema")
+                != BOOT_SCHEMA
+                or boot_receipt_verification_meta.get("status")
+                != "PASS"
+                or boot_receipt_verification_meta.get("receipt_id")
+                != str(run["boot_receipt_id"] or "")
+                or boot_receipt_verification_meta.get(
+                    "receipt_readback_verified"
+                )
+                is not True
+                or boot_receipt_verification_meta.get(
+                    "resolved_boot_state_sha256"
+                )
+                != resolved_hash
+                or boot_receipt_verification_meta.get(
+                    "analytics_started"
+                )
+                is not False
+                or boot_receipt_verification_meta.get(
+                    "analytics_gate_enforced"
+                )
+                is not False
+            ):
+                errors.append("MSC-RC-BOOT-RECEIPT-001")
+
         if boot_manifest_meta is None:
             errors.append("MSC-RC-BOOT-MANIFEST-001")
         else:
@@ -5021,6 +5212,33 @@ class RelationalRuntimeController:
                     len(persisted_event_register.get("packet_index") or [])
                     if persisted_event_register
                     else 0
+                ),
+                "boot_receipt_schema": (
+                    boot_receipt_payload.get("schema")
+                    if boot_receipt_payload
+                    else None
+                ),
+                "boot_receipt_source_contract": (
+                    boot_receipt_payload.get("source_contract")
+                    if boot_receipt_payload
+                    else None
+                ),
+                "boot_receipt_readback_verified": (
+                    boot_receipt_verification_meta.get(
+                        "receipt_readback_verified"
+                    )
+                    if boot_receipt_verification_meta
+                    else None
+                ),
+                "boot_readback_schema": (
+                    boot_state_readback_meta.get("schema")
+                    if boot_state_readback_meta
+                    else None
+                ),
+                "boot_readback_status": (
+                    boot_state_readback_meta.get("status")
+                    if boot_state_readback_meta
+                    else None
                 ),
                 "boot_manifest_schema": (
                     boot_manifest_meta.get("schema")
@@ -6321,6 +6539,13 @@ class RelationalRuntimeController:
             ],
             "contracts": {
                 "analytics_before_boot_receipt_forbidden": True,
+                "preanalytic_boot_receipt_owned_by_later_transaction": False,
+                "boot_runtime_state_written_before_readback": True,
+                "boot_state_readback_required_before_receipt": True,
+                "boot_receipt_is_durably_readback_verified": True,
+                "boot_receipt_source_contract_v1_1_preserved": True,
+                "boot_receipt_feature_registry_loads_after_receipt": True,
+                "boot_receipt_is_gate_evidence_not_gate_enforcement": True,
                 "silent_feature_omission_forbidden": True,
                 "silent_dashboard_omission_forbidden": True,
                 "writeback_readback_required": True,

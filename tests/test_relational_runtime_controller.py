@@ -7887,6 +7887,14 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             knowledge_cutoff="2026-09-15T16:46:00-05:00",
             channel="DM",
         )
+        crossing_repeat = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T16:40:00-05:00",
+            interval_end="2026-09-15T16:50:00-05:00",
+            knowledge_cutoff="2026-09-15T16:46:00-05:00",
+            channel="DM",
+        )
         repeated = self.runtime.record_availability_boundary(
             relation_id=self.relation_id,
             evidence_event_id=close_event["event_id"],
@@ -7909,6 +7917,11 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
         self.assertIn(closed["boundary_id"], crossing["boundary_ids"])
         self.assertIn(opened["boundary_id"], crossing["boundary_ids"])
+        self.assertEqual(
+            crossing_repeat["assessment_id"],
+            crossing["assessment_id"],
+        )
+        self.assertTrue(crossing_repeat["deduplicated"])
         self.assertEqual(repeated["boundary_id"], closed["boundary_id"])
         self.assertTrue(repeated["deduplicated"])
 

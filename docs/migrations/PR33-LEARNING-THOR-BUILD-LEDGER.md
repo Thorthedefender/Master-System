@@ -681,8 +681,21 @@ Transactions **69–91**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: Sept. 13 ferry-open regime with active DM and no availability side effect; Sept. 19 delayed-knowledge ferry start; mismatched mode rejection; closed historical reconstruction without future-end leakage; open→closed version/dedupe with earlier-view open preference; contradictory end evidence UNKNOWN; Tier1→Tier2 conservative authority.
   - implementation/test/contract chain: `f06ca19`, `eb2845a`, `3f63adc`, `e91de55`, `3b86e7f`, `4e80e54`, `d24a6a2` (all `[skip ci]`); forensic close receipt `a060963`.
   - verification: route-contract JSON parsed at v1.32.0 with all four travel regime API routes; branch surfaces were re-read for explicit mode classification, active messaging during travel, independent start/end knowledge gating, open-version preference, no automatic unavailability/censoring, timestamp-offset preservation/no timezone inference, conservative source-tier handling, contradiction/idempotency, and transaction-75–76 deferral; all seven implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **75 — LT-AUDIT-MIG-079 — Cross-day branch persistence**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **75 — LT-AUDIT-MIG-079 — Cross-day branch persistence**
+  - foundation reconciled: transaction 06 supplied bitemporal event placement and EOD already carried caller-supplied `open_cross_day_branches` JSON, but Sweep 02 correctly marked CAP-079 partially migrated because MSC lacked a governed Branch Manager store tying branch identity, pending state, source evidence, close horizon, checkpoint carry, and durable readback together.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-CROSS-DAY-BRANCH-1.0` / `MSC-RC-CROSS-DAY-BRANCH-001`, with durable `relational_pending_branches` and `relational_cross_day_branch_carries`.
+  - source reconciliation: the representative Sept. 14 19:07 Thor DM remained single-check/unseen at the 20:10 formal close, so it crosses the day boundary as an OPEN pending branch, not negative evidence. Els's later Sept. 15 return belongs to the next day's chronology while preserving the original Sept. 14 SentAt and frozen prior-day state.
+  - registration rule: native branch state requires a governed relation-scoped source event, explicit branch kind, explicit pending basis, explicit non-empty resolution condition, relation-consistent originator/awaiting identities, and channel consistency. Unread/pending is not rejection.
+  - close-horizon rule: only OPEN branches whose runtime-eligible source lies within the frozen source ingest horizon and whose AvailableToEngineAt is known by the close cutoff can enter that formal close. Unknown/late branches are excluded with explicit reasons and cannot be backfilled.
+  - EOD/checkpoint integration: governed OPEN branches are automatically snapshotted into the EOD record and next-day checkpoint and receive durable `CARRIED_OPEN` receipts with readback verification. Branch state remains OPEN after carry.
+  - checkpoint integrity: governed next-day checkpoint branch IDs, fingerprints, and source-event IDs verify back against the durable Branch Manager store. Tamper/missing-store mismatch fails verification while later legitimate resolution can still change branch status without invalidating the historical identity.
+  - compatibility boundary: caller-supplied `open_cross_day_branches` remains supported only as compatibility data. Native entries carry `governed_branch_store=true`; compatibility entries are explicitly false, and fingerprint-shaped legacy JSON cannot create native branch authority.
+  - multi-day/idempotency rule: an unresolved branch can carry repeatedly across distinct formal closes while remaining OPEN; identical same-close persistence deduplicates while preserving one carry record per close.
+  - runtime/API visibility: `CROSS_DAY_PENDING_BRANCH` now reads the governed OPEN branch store. Added `GET/POST /api/relational/temporal/pending-branches` and `GET /api/relational/temporal/cross-day-branch-carries`. Relational route contract advances to v1.33.0.
+  - provenance/authority: EventTime/SentAt, AvailableToEngineAt, source refs/revisions/evidence units/origin, ingest sequence, runtime eligibility, and source tier remain preserved; raw evidence stays immutable. Transaction 75 has no branch-resolution method, does not rewrite prior formal EOD, does not invent late prior-day non-contact, and leaves all matching-evidence resolution to transaction 76.
+  - regression fixtures: Sept. 14 unseen-DM registration/dedupe; close knowledge-horizon exclusion/next-day visibility; mandatory resolution condition; runtime feature store visibility; repeated multi-day carries; EOD automatic governed carry; next-day checkpoint durable-store tamper detection; legacy fingerprint-shaped JSON remaining compatibility-only.
+  - implementation/test/contract chain: `4f2402a`, `afe5c9e`, `64d9a70`, `ce549fe`, `316d56a`, `4f186b7`, `8ca26c1`, `c44cf1d`, `c39d6e1`, `92f6023`, `e7143e5`, `041486a`, `1967c4f`, `eb16608`, `d1cae8f`, `bf0c6f6` (all `[skip ci]`); forensic close receipt `5bfc4bd`.
+  - verification: route-contract JSON parsed at v1.33.0; Branch Manager tables/methods, EOD auto-snapshot/persistence, durable checkpoint identity checks, compatibility/native authority markers, runtime feature state, three API routes, and eight regression fixtures were statically re-read; no `resolve_*branch` method exists and transaction 76 remains the resolution owner. All sixteen implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **76 — LT-AUDIT-MIG-080 — Branch resolution**
   - foundation to reconcile, not auto-close: transaction(s) 06
 - [ ] **77 — LT-AUDIT-MIG-081 — Calendar-locked cross-era alignment**
@@ -1647,18 +1660,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 75** and continue **75–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 76** and continue **76–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 74 closeout: transaction 75.**
+**Active cursor after transaction 75 closeout: transaction 76.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 75 after the sequential completion of transaction 74, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 76 after the sequential completion of transaction 75, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1676,7 +1689,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 74, that cursor is transaction 75**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 75, that cursor is transaction 76**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

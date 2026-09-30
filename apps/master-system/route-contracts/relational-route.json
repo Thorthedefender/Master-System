@@ -161,7 +161,11 @@
     "historical or otherwise runtime-ineligible migration evidence remains queryable but does not advance the live runtime or formal-EOD source horizon",
     "Learning Thor screenshot references resolve to MSC-SCREENSHOT-ARCHIVE-LINK-1.0 records carrying the exact staged artifact id/path, source identity, evidence anchor, and immutable archive object when a unique source match exists",
     "screenshot filename text alone is never authoritative source linkage; missing or duplicate filename matches remain explicitly unresolved rather than guessed",
-    "derived timeline, decoder, Evidence, Action Sensor, dashboard, or analytic records may reference an archived screenshot but may never rewrite its source identity or immutable source bytes"
+    "derived timeline, decoder, Evidence, Action Sensor, dashboard, or analytic records may reference an archived screenshot but may never rewrite its source identity or immutable source bytes",
+    "music, presence, and source-declared social hints are governed as low-weight contextual telemetry even when the underlying provenance is direct Tier-1 telemetry",
+    "source tier and contextual semantic weight are separate Evidence Governor decisions; direct provenance cannot promote contextual telemetry into message-view, reply, intent, consent, selection, enactment, wall, gate, or calibration authority",
+    "the Learning Thor low-weight contextual lane is qualitative; MSC must not invent a numeric evidence coefficient where the source project defines none",
+    "derived engines and presentation layers may consume contextual telemetry for corroborating context but may not promote it out of the low-weight contextual lane"
   ],
   "public_facing": false,
   "learning_thor_migration": {

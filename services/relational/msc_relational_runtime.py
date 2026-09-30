@@ -1284,6 +1284,32 @@ class RelationalRuntimeController:
                     ON relational_cross_day_branch_carries(
                         relation_id,close_date,carried_to_date,branch_id
                     );
+
+
+                CREATE TABLE IF NOT EXISTS relational_branch_resolutions (
+                    resolution_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL UNIQUE,
+                    source_event_id TEXT NOT NULL,
+                    resolution_event_id TEXT NOT NULL,
+                    resolution_kind TEXT NOT NULL,
+                    resolved_at TEXT NOT NULL,
+                    resolved_available_to_engine_at TEXT NOT NULL,
+                    resolution_local_date TEXT NOT NULL,
+                    prior_status TEXT NOT NULL,
+                    final_status TEXT NOT NULL,
+                    branch_source_tier TEXT NOT NULL,
+                    resolution_source_tier TEXT NOT NULL,
+                    derived_source_tier TEXT NOT NULL,
+                    resolution_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_branch_resolutions
+                    ON relational_branch_resolutions(
+                        relation_id,resolution_local_date,resolved_at,branch_id
+                    );
                 """
             )
             daily_columns = {
@@ -14018,6 +14044,555 @@ class RelationalRuntimeController:
                 tuple(params),
             ).fetchall()
         return [self._branch_carry_item(row) for row in rows]
+
+    @staticmethod
+    def _branch_resolution_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = CROSS_DAY_BRANCH_SCHEMA
+        item["owner"] = "TemporalEngine/BranchManager"
+        return item
+
+    @staticmethod
+    def _branch_resolution_token(resolution_kind: str) -> str:
+        mapping = {
+            "VERIFIED_SEEN": "verified_seen_event",
+            "DIRECT_REPLY": "direct_reply_event",
+            "FOLLOW_THROUGH": "follow_through_event",
+            "FUTURE_ROUTE_OCCURRED": "future_route_event",
+            "EXPOSURE_CONFIRMED": "exposure_event",
+        }
+        return mapping.get(str(resolution_kind or "").strip().upper(), "")
+
+    @classmethod
+    def _branch_condition_allows_resolution(
+        cls,
+        condition: dict[str, Any],
+        resolution_kind: str,
+    ) -> bool:
+        token = cls._branch_resolution_token(resolution_kind)
+        if not token or not isinstance(condition, dict):
+            return False
+        if condition.get(token) is True:
+            return True
+        any_of = condition.get("any_of")
+        if isinstance(any_of, list):
+            return token in {
+                str(value or "").strip()
+                for value in any_of
+            }
+        return False
+
+    def resolve_pending_branch(
+        self,
+        *,
+        relation_id: str,
+        branch_id: str,
+        resolution_event_id: str,
+        resolution_kind: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        branch_id = str(branch_id or "").strip()
+        resolution_event_id = str(resolution_event_id or "").strip()
+        resolution_kind = str(resolution_kind or "").strip().upper()
+        allowed_kinds = {
+            "VERIFIED_SEEN",
+            "DIRECT_REPLY",
+            "FOLLOW_THROUGH",
+            "FUTURE_ROUTE_OCCURRED",
+            "EXPOSURE_CONFIRMED",
+        }
+        if not relation_id or not branch_id or not resolution_event_id:
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR
+                + ": relation_id, branch_id, and resolution_event_id are required"
+            )
+        if resolution_kind not in allowed_kinds:
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR + ": unsupported resolution_kind"
+            )
+
+        self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            branch = c.execute(
+                """
+                SELECT * FROM relational_pending_branches
+                WHERE branch_id=? AND relation_id=?
+                """,
+                (branch_id, relation_id),
+            ).fetchone()
+            if branch is None:
+                raise KeyError(branch_id)
+            branch_item = dict(branch)
+
+            prior_resolution = c.execute(
+                """
+                SELECT * FROM relational_branch_resolutions
+                WHERE branch_id=? AND relation_id=?
+                """,
+                (branch_id, relation_id),
+            ).fetchone()
+            if prior_resolution is not None:
+                item = self._branch_resolution_item(prior_resolution)
+                if (
+                    str(item["resolution_event_id"]) != resolution_event_id
+                    or str(item["resolution_kind"]) != resolution_kind
+                ):
+                    raise ValueError(
+                        CROSS_DAY_BRANCH_ERROR
+                        + ": branch is already resolved by different evidence"
+                    )
+                item["deduplicated"] = True
+                return item
+
+            if str(branch_item["status"]) != "OPEN":
+                raise ValueError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": only OPEN branches may be resolved"
+                )
+
+            event = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE event_id=? AND relation_id=?
+                """,
+                (resolution_event_id, relation_id),
+            ).fetchone()
+            if event is None:
+                raise KeyError(resolution_event_id)
+            event_item = dict(event)
+            if not bool(event_item["runtime_eligible"]):
+                return {
+                    "schema": CROSS_DAY_BRANCH_SCHEMA,
+                    "owner": "TemporalEngine/BranchManager",
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "status": "NO_MATCH",
+                    "reason": "resolution_event_not_runtime_eligible",
+                    "branch_mutated": False,
+                    "formal_eod_rewritten": False,
+                    "deduplicated": False,
+                }
+
+            condition = _decode(
+                branch_item["resolution_condition_json"],
+                {},
+            )
+            if not self._branch_condition_allows_resolution(
+                condition,
+                resolution_kind,
+            ):
+                return {
+                    "schema": CROSS_DAY_BRANCH_SCHEMA,
+                    "owner": "TemporalEngine/BranchManager",
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "status": "NO_MATCH",
+                    "reason": "resolution_kind_not_allowed_by_branch_condition",
+                    "branch_mutated": False,
+                    "formal_eod_rewritten": False,
+                    "deduplicated": False,
+                }
+
+            opened_utc = self._temporal_instant(
+                str(branch_item["opened_at"]),
+                "branch opened EventTime",
+                CROSS_DAY_BRANCH_ERROR,
+            )
+            resolved_at = str(event_item["event_time"])
+            resolved_utc = self._temporal_instant(
+                resolved_at,
+                "resolution EventTime",
+                CROSS_DAY_BRANCH_ERROR,
+            )
+            if resolved_utc < opened_utc:
+                return {
+                    "schema": CROSS_DAY_BRANCH_SCHEMA,
+                    "owner": "TemporalEngine/BranchManager",
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "status": "NO_MATCH",
+                    "reason": "resolution_event_precedes_branch",
+                    "branch_mutated": False,
+                    "formal_eod_rewritten": False,
+                    "deduplicated": False,
+                }
+
+            event_actor = str(
+                event_item["actor_person_id"] or ""
+            ).strip()
+            if event_actor != str(branch_item["awaiting_person_id"]):
+                return {
+                    "schema": CROSS_DAY_BRANCH_SCHEMA,
+                    "owner": "TemporalEngine/BranchManager",
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "status": "NO_MATCH",
+                    "reason": "resolution_actor_is_not_awaited_person",
+                    "branch_mutated": False,
+                    "formal_eod_rewritten": False,
+                    "deduplicated": False,
+                }
+
+            event_target = str(
+                event_item["target_person_id"] or ""
+            ).strip()
+            if (
+                event_target
+                and event_target
+                != str(branch_item["originator_person_id"])
+            ):
+                return {
+                    "schema": CROSS_DAY_BRANCH_SCHEMA,
+                    "owner": "TemporalEngine/BranchManager",
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "status": "NO_MATCH",
+                    "reason": "resolution_target_conflicts_with_branch_originator",
+                    "branch_mutated": False,
+                    "formal_eod_rewritten": False,
+                    "deduplicated": False,
+                }
+
+            metadata = _decode(
+                event_item["metadata_json"],
+                {},
+            )
+            causal_parent_ids = _decode(
+                event_item["causal_parent_ids_json"],
+                [],
+            )
+            source_event_id = str(branch_item["source_event_id"])
+            explicit_links = {
+                str(metadata.get("reply_to_event_id") or "").strip(),
+                str(metadata.get("seen_event_id") or "").strip(),
+                str(metadata.get("observed_event_id") or "").strip(),
+                str(metadata.get("related_event_id") or "").strip(),
+            }
+            linked_by_source = (
+                source_event_id in {
+                    str(value or "").strip()
+                    for value in causal_parent_ids
+                }
+                or source_event_id in explicit_links
+            )
+            linked_by_branch = (
+                str(metadata.get("branch_id") or "").strip()
+                == branch_id
+            )
+            allow_unlinked = (
+                condition.get("allow_unlinked_matching_event")
+                is True
+            )
+            if not (linked_by_source or linked_by_branch or allow_unlinked):
+                return {
+                    "schema": CROSS_DAY_BRANCH_SCHEMA,
+                    "owner": "TemporalEngine/BranchManager",
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "status": "NO_MATCH",
+                    "reason": "resolution_event_not_explicitly_linked_to_branch",
+                    "branch_mutated": False,
+                    "formal_eod_rewritten": False,
+                    "deduplicated": False,
+                }
+
+            branch_channel = str(
+                branch_item["channel"] or ""
+            ).strip()
+            event_channel = str(
+                event_item["channel"] or ""
+            ).strip()
+            allow_cross_channel = (
+                condition.get("allow_cross_channel") is True
+            )
+            if (
+                branch_channel
+                and event_channel
+                and branch_channel != event_channel
+                and not allow_cross_channel
+            ):
+                return {
+                    "schema": CROSS_DAY_BRANCH_SCHEMA,
+                    "owner": "TemporalEngine/BranchManager",
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "status": "NO_MATCH",
+                    "reason": "resolution_channel_mismatch",
+                    "branch_mutated": False,
+                    "formal_eod_rewritten": False,
+                    "deduplicated": False,
+                }
+
+            resolved_known = str(
+                event_item["available_to_engine_at"]
+            )
+            self._temporal_instant(
+                resolved_known,
+                "resolution AvailableToEngineAt",
+                CROSS_DAY_BRANCH_ERROR,
+            )
+            branch_tier = str(
+                branch_item["source_tier"] or "unknown"
+            ).strip().lower()
+            resolution_tier = str(
+                event_item["source_tier"] or "unknown"
+            ).strip().lower()
+            derived_tier = self._conservative_source_tier(
+                branch_tier,
+                resolution_tier,
+            )
+
+            exact_seen_at: str | None = None
+            seen_by: str | None = None
+            exposure_confirmed = resolution_kind in {
+                "VERIFIED_SEEN",
+                "DIRECT_REPLY",
+                "EXPOSURE_CONFIRMED",
+            }
+            if resolution_kind == "VERIFIED_SEEN":
+                exact_seen_at = resolved_at
+                seen_by = resolved_at
+            elif resolution_kind in {
+                "DIRECT_REPLY",
+                "EXPOSURE_CONFIRMED",
+            }:
+                seen_by = resolved_at
+
+            resolution_payload = {
+                "relation_id": relation_id,
+                "branch_id": branch_id,
+                "source_event_id": source_event_id,
+                "resolution_event_id": resolution_event_id,
+                "resolution_kind": resolution_kind,
+                "resolved_at": resolved_at,
+                "resolved_available_to_engine_at": resolved_known,
+                "branch_fingerprint":
+                    str(branch_item["branch_fingerprint"]),
+            }
+            resolution_fingerprint = hashlib.sha256(
+                _json(resolution_payload).encode("utf-8")
+            ).hexdigest()
+            resolution_id = (
+                "rel-branch-resolution-" + uuid.uuid4().hex
+            )
+
+            prior_carries = c.execute(
+                """
+                SELECT carry_id,close_date,close_id,carried_to_date,
+                       checkpoint_id,status,carry_fingerprint
+                FROM relational_cross_day_branch_carries
+                WHERE relation_id=? AND branch_id=?
+                ORDER BY close_date,created_at
+                """,
+                (relation_id, branch_id),
+            ).fetchall()
+            prior_carry_snapshot = [
+                dict(row) for row in prior_carries
+            ]
+            prior_eod_close_ids = sorted(
+                {
+                    str(row["close_id"])
+                    for row in prior_carries
+                }
+            )
+
+            resolution_metadata = {
+                "source_schema": "C04",
+                "source_capability": "CAP-080",
+                "branch_kind": str(branch_item["branch_kind"]),
+                "pending_basis": str(branch_item["pending_basis"]),
+                "resolution_condition": condition,
+                "linked_by_source_event": linked_by_source,
+                "linked_by_branch_id": linked_by_branch,
+                "unlinked_matching_explicitly_allowed":
+                    allow_unlinked,
+                "cross_channel_explicitly_allowed":
+                    allow_cross_channel,
+                "source_event_time_preserved": True,
+                "resolution_event_time_preserved": True,
+                "resolution_available_to_engine_at_preserved": True,
+                "exposure_confirmed": exposure_confirmed,
+                "seen_by": seen_by,
+                "exact_seen_at": exact_seen_at,
+                "exact_seen_at_inferred": False,
+                "reply_implies_exact_prior_seen_at": False,
+                "prior_formal_eod_rewritten": False,
+                "prior_formal_close_ids": prior_eod_close_ids,
+                "prior_carry_history_preserved": True,
+                "prior_day_noncontact_invented": False,
+                "negative_nonresponse_inferred": False,
+                "intent_inferred": False,
+                "relational_contraction_inferred": False,
+                "boundary_or_consent_gate_changed": False,
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_branch_resolutions(
+                    resolution_id,relation_id,branch_id,source_event_id,
+                    resolution_event_id,resolution_kind,resolved_at,
+                    resolved_available_to_engine_at,resolution_local_date,
+                    prior_status,final_status,branch_source_tier,
+                    resolution_source_tier,derived_source_tier,
+                    resolution_fingerprint,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    resolution_id,
+                    relation_id,
+                    branch_id,
+                    source_event_id,
+                    resolution_event_id,
+                    resolution_kind,
+                    resolved_at,
+                    resolved_known,
+                    resolved_at[:10],
+                    "OPEN",
+                    "RESOLVED",
+                    branch_tier,
+                    resolution_tier,
+                    derived_tier,
+                    resolution_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(resolution_metadata),
+                    utcnow(),
+                ),
+            )
+
+            branch_metadata = _decode(
+                branch_item["metadata_json"],
+                {},
+            )
+            branch_metadata.update(
+                {
+                    "branch_resolution_performed": True,
+                    "resolution_id": resolution_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "resolved_at": resolved_at,
+                    "resolved_available_to_engine_at":
+                        resolved_known,
+                    "resolution_source_tier": resolution_tier,
+                    "derived_resolution_source_tier":
+                        derived_tier,
+                    "formal_eod_rewritten": False,
+                    "prior_carry_history_preserved": True,
+                    "negative_nonresponse_inferred": False,
+                }
+            )
+            c.execute(
+                """
+                UPDATE relational_pending_branches
+                SET status='RESOLVED',metadata_json=?
+                WHERE branch_id=? AND relation_id=? AND status='OPEN'
+                """,
+                (
+                    _json(branch_metadata),
+                    branch_id,
+                    relation_id,
+                ),
+            )
+            if c.rowcount != 1:
+                raise RuntimeError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": branch resolution state transition failed"
+                )
+
+            post_carries = c.execute(
+                """
+                SELECT carry_id,close_date,close_id,carried_to_date,
+                       checkpoint_id,status,carry_fingerprint
+                FROM relational_cross_day_branch_carries
+                WHERE relation_id=? AND branch_id=?
+                ORDER BY close_date,created_at
+                """,
+                (relation_id, branch_id),
+            ).fetchall()
+            if [dict(row) for row in post_carries] != prior_carry_snapshot:
+                raise RuntimeError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": branch resolution mutated prior carry history"
+                )
+
+            self.store._audit(
+                c,
+                relation_id,
+                "PENDING_BRANCH_RESOLVED",
+                "temporal_branch_resolution",
+                resolution_id,
+                actor=actor,
+                payload={
+                    "branch_id": branch_id,
+                    "source_event_id": source_event_id,
+                    "resolution_event_id": resolution_event_id,
+                    "resolution_kind": resolution_kind,
+                    "resolved_at": resolved_at,
+                    "prior_formal_eod_rewritten": False,
+                    "exact_seen_at_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_branch_resolutions
+                WHERE resolution_id=?
+                """,
+                (resolution_id,),
+            ).fetchone()
+
+        item = self._branch_resolution_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_branch_resolutions(
+        self,
+        relation_id: str,
+        *,
+        branch_id: str | None = None,
+        resolution_kind: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if branch_id:
+            where.append("branch_id=?")
+            params.append(str(branch_id).strip())
+        if resolution_kind:
+            where.append("resolution_kind=?")
+            params.append(str(resolution_kind).strip().upper())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_branch_resolutions
+                WHERE {" AND ".join(where)}
+                ORDER BY resolved_at,created_at
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            self._branch_resolution_item(row)
+            for row in rows
+        ]
 
     def record_temporal_sample(
         self,

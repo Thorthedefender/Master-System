@@ -567,8 +567,21 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: immutable freeze/readback, late-evidence no-rewrite, conflicting-reclose rejection, and freeze-tamper detection.
   - implementation/test/contract chain: `769ad75`, `1196b8f`, `f818cb2`, `6c1980b`, `882c01d`, `832bf30` (all `[skip ci]`).
   - verification: Relational route contract JSON parsed successfully at v1.24.0; branch implementation/test/contract surfaces were re-read for freeze identity hashing, immutable snapshot/formal-record readback, no silent rewrite, and transaction-67/68 deferral; all six implementation/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **67 — LT-AUDIT-MIG-045 — Next-day boot checkpoint**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **67 — LT-AUDIT-MIG-045 — Next-day boot checkpoint**
+  - foundation reconciled: transaction 66 supplied the immutable formal EOD freeze and existing runtime boot already resolved prior formal heads/current-day state. Transaction 67 replaces the old minimal PREPARED marker with the recovered Learning Thor checkpoint lifecycle and makes CheckpointBuilder authoritative.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-NEXT-DAY-BOOT-CHECKPOINT-1.0` backed by `relational_next_day_boot_checkpoints`; EOD reconciliation state advances to `MSC-RELATIONAL-EOD-1.4`.
+  - READY build: verified formal close now creates one hashed next-local-day checkpoint containing prior close/date, formal freeze/snapshot hashes, frozen source horizon, required boot actions, canonical head context, weekly/calibration carry context, unresolved items, open cross-day branches, and source-compatible opening instruction.
+  - source parity: output exposes source-style `date` alongside native `local_date`; READY/PREPARED source semantics converge on native READY after durable freeze/readback. The boot lifecycle terminates in `CONSUMED_PASS`.
+  - carry rules: prior-day observations are not copied, frozen prior state is not reopened, late prior-day silence is not invented as non-contact, and only explicit open branches/unresolved state are carried.
+  - consumption boundary: after durable BOOT receipt readback and before analytics authorization, runtime validates checkpoint hash/freeze/prior formal head, current-day Daily State/Event Register, and explicit timeline/live-wall/weekly/calibration head states, then atomically marks the checkpoint `CONSUMED_PASS`.
+  - consumed result: stores original consuming run id, BOOT receipt id/time, required actions, prior formal EOD identity, carried branches, and initialized native ids; BOOT receipt/run metadata embed the same result.
+  - one-shot semantics: later same-day cold starts reuse the already-consumed checkpoint and preserve the original consumed run/receipt/time instead of consuming twice.
+  - failure semantics: tampered or incoherent checkpoint fails with `MSC-RC-NEXT-DAY-CHECKPOINT-001`, leaves checkpoint READY/unconsumed, changes runtime head to `NEXT_DAY_CHECKPOINT_BLOCKED`, blocks BOOT receipt, and prevents feature/analytics execution.
+  - runtime verification: normal consistency verification recomputes the original READY checkpoint hash and validates durable `CONSUMED_PASS` plus BOOT receipt/run-metadata linkage.
+  - scope boundary: late-evidence versioned addendum remains transaction 68 / Historian; checkpoint consumption never reopens frozen prior history.
+  - regression fixtures: READY checkpoint/readback; successful next-day consumption with open-branch carry; same-day one-shot reuse; tamper block before analytics.
+  - implementation/test/contract chain: `d401380`, `a392a91`, `2575c15`, `269f970`, `227e261`, `515ec44`, `e986b7f`, `073a8e6`, `de1cc4b` (all `[skip ci]`).
+  - verification: Relational route contract JSON parsed successfully at v1.25.0; branch implementation/test/contract surfaces were re-read for READY build, source date alias, `CONSUMED_PASS` before analytics, one-shot reuse, branch/no-observation carry restrictions, BOOT embedding, runtime consistency verification, tamper blocking, and transaction-68 deferral; all nine implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **68 — LT-AUDIT-MIG-046 — Late-evidence versioned addendum**
   - foundation to reconcile, not auto-close: transaction(s) 06
 
@@ -1559,13 +1572,13 @@ Sweep 02 expands the migration surface but does **not** move the active migratio
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 66 closeout: transaction 67.**
+**Active cursor after transaction 67 closeout: transaction 68.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 67 after the sequential completion of transaction 66, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 68 after the sequential completion of transaction 67, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1583,7 +1596,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 66, that cursor is transaction 67**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 67, that cursor is transaction 68**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

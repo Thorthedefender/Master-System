@@ -9336,6 +9336,384 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(detail["branch_resolution_performed"])
 
 
+    def _branch_resolution_event(
+        self,
+        tag,
+        event_time,
+        *,
+        source_event_id=None,
+        branch_id=None,
+        actor_person_id="person-b",
+        target_person_id="person-a",
+        source_tier="tier1",
+        channel="DM",
+        runtime_eligible=True,
+        summary="later matching branch evidence",
+        metadata=None,
+    ):
+        event_metadata = dict(metadata or {})
+        if branch_id:
+            event_metadata["branch_id"] = branch_id
+        causal = [source_event_id] if source_event_id else []
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"branch-resolution-{tag}",
+            source_revision_id="branch-resolution-v1",
+            evidence_unit_id=tag,
+            event_time=event_time,
+            available_to_engine_at=event_time,
+            source_tier=source_tier,
+            modality="message",
+            channel=channel,
+            actor_person_id=actor_person_id,
+            target_person_id=target_person_id,
+            causal_parent_ids=causal,
+            metadata=event_metadata,
+            summary=summary,
+            runtime_eligible=runtime_eligible,
+        )
+
+    def test_branch_resolution_matches_sept15_cross_day_reply(self):
+        source = self._pending_branch_source_event(
+            "sept14-resolution-source",
+            "2026-09-14T19:07:00-05:00",
+            summary=(
+                "Hey, I was thinking about you today and wanted "
+                "to check on ya. How's latvia treating you?"
+            ),
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={
+                "any_of": [
+                    "verified_seen_event",
+                    "direct_reply_event",
+                ],
+                "preserve_original_sent_at": True,
+            },
+        )
+        snapshot = self.runtime.cross_day_branch_snapshot_for_close(
+            relation_id=self.relation_id,
+            close_date="2026-09-14",
+            knowledge_cutoff="2026-09-14T20:10:00-05:00",
+            source_horizon_sequence=source["ingest_sequence"],
+        )
+        carry = self.runtime.persist_cross_day_branch_carries(
+            relation_id=self.relation_id,
+            branch_snapshot=snapshot,
+            close_date="2026-09-14",
+            close_id="close-sept14-resolution",
+            carried_to_date="2026-09-15",
+            checkpoint_id="checkpoint-sept15-resolution",
+        )
+        reply = self._branch_resolution_event(
+            "sept15-0232-reply",
+            "2026-09-15T02:32:00-05:00",
+            source_event_id=source["event_id"],
+            source_tier="tier2",
+            summary=(
+                "Hey hey! Uhh, i'm feeling better for sure :) "
+                "latvia is treating me pretty well, its been busy"
+            ),
+        )
+        with self.store.connect() as con:
+            source_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (source["event_id"],),
+                ).fetchone()
+            )
+            reply_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (reply["event_id"],),
+                ).fetchone()
+            )
+            carry_before = dict(
+                con.execute(
+                    """
+                    SELECT * FROM relational_cross_day_branch_carries
+                    WHERE branch_id=?
+                    """,
+                    (branch["branch_id"],),
+                ).fetchone()
+            )
+
+        resolution = self.runtime.resolve_pending_branch(
+            relation_id=self.relation_id,
+            branch_id=branch["branch_id"],
+            resolution_event_id=reply["event_id"],
+            resolution_kind="DIRECT_REPLY",
+        )
+        repeat = self.runtime.resolve_pending_branch(
+            relation_id=self.relation_id,
+            branch_id=branch["branch_id"],
+            resolution_event_id=reply["event_id"],
+            resolution_kind="DIRECT_REPLY",
+        )
+
+        self.assertEqual(resolution["prior_status"], "OPEN")
+        self.assertEqual(resolution["final_status"], "RESOLVED")
+        self.assertEqual(
+            resolution["resolved_at"],
+            "2026-09-15T02:32:00-05:00",
+        )
+        self.assertEqual(resolution["derived_source_tier"], "tier2")
+        self.assertTrue(
+            resolution["metadata"]["exposure_confirmed"]
+        )
+        self.assertEqual(
+            resolution["metadata"]["seen_by"],
+            "2026-09-15T02:32:00-05:00",
+        )
+        self.assertIsNone(
+            resolution["metadata"]["exact_seen_at"]
+        )
+        self.assertFalse(
+            resolution["metadata"]["exact_seen_at_inferred"]
+        )
+        self.assertFalse(
+            resolution["metadata"]["reply_implies_exact_prior_seen_at"]
+        )
+        self.assertFalse(
+            resolution["metadata"]["prior_formal_eod_rewritten"]
+        )
+        self.assertTrue(
+            resolution["metadata"]["prior_carry_history_preserved"]
+        )
+        self.assertEqual(
+            repeat["resolution_id"],
+            resolution["resolution_id"],
+        )
+        self.assertTrue(repeat["deduplicated"])
+
+        self.assertEqual(
+            self.runtime.list_pending_branches(
+                self.relation_id,
+                status="OPEN",
+            ),
+            [],
+        )
+        resolved = self.runtime.list_pending_branches(
+            self.relation_id,
+            status="RESOLVED",
+        )
+        self.assertEqual(
+            [item["branch_id"] for item in resolved],
+            [branch["branch_id"]],
+        )
+        self.assertTrue(
+            resolved[0]["metadata"]["branch_resolution_performed"]
+        )
+        self.assertEqual(
+            resolved[0]["metadata"]["resolution_event_id"],
+            reply["event_id"],
+        )
+
+        with self.store.connect() as con:
+            source_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (source["event_id"],),
+                ).fetchone()
+            )
+            reply_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (reply["event_id"],),
+                ).fetchone()
+            )
+            carry_after = dict(
+                con.execute(
+                    """
+                    SELECT * FROM relational_cross_day_branch_carries
+                    WHERE branch_id=?
+                    """,
+                    (branch["branch_id"],),
+                ).fetchone()
+            )
+        self.assertEqual(source_before, source_after)
+        self.assertEqual(reply_before, reply_after)
+        self.assertEqual(carry_before, carry_after)
+        self.assertEqual(carry["carry_count"], 1)
+
+    def test_branch_resolution_rejects_unlinked_later_message(self):
+        source = self._pending_branch_source_event(
+            "unlinked-resolution-source",
+            "2026-09-14T19:07:00-05:00",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="REPLY_PENDING",
+            resolution_condition={"direct_reply_event": True},
+        )
+        unrelated = self._branch_resolution_event(
+            "unrelated-later-message",
+            "2026-09-15T02:32:00-05:00",
+            summary="ordinary later message with no branch linkage",
+        )
+        result = self.runtime.resolve_pending_branch(
+            relation_id=self.relation_id,
+            branch_id=branch["branch_id"],
+            resolution_event_id=unrelated["event_id"],
+            resolution_kind="DIRECT_REPLY",
+        )
+
+        self.assertEqual(result["status"], "NO_MATCH")
+        self.assertEqual(
+            result["reason"],
+            "resolution_event_not_explicitly_linked_to_branch",
+        )
+        self.assertFalse(result["branch_mutated"])
+        open_branches = self.runtime.list_pending_branches(
+            self.relation_id,
+            status="OPEN",
+        )
+        self.assertEqual(
+            [item["branch_id"] for item in open_branches],
+            [branch["branch_id"]],
+        )
+        self.assertEqual(
+            self.runtime.list_branch_resolutions(
+                self.relation_id,
+                branch_id=branch["branch_id"],
+            ),
+            [],
+        )
+
+    def test_branch_resolution_condition_blocks_wrong_event_kind(self):
+        source = self._pending_branch_source_event(
+            "seen-only-source",
+            "2026-09-14T19:07:00-05:00",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="READ_STATE",
+            pending_basis="EXPOSURE_PENDING",
+            resolution_condition={"verified_seen_event": True},
+        )
+        reply = self._branch_resolution_event(
+            "reply-not-allowed",
+            "2026-09-15T02:32:00-05:00",
+            source_event_id=source["event_id"],
+        )
+        result = self.runtime.resolve_pending_branch(
+            relation_id=self.relation_id,
+            branch_id=branch["branch_id"],
+            resolution_event_id=reply["event_id"],
+            resolution_kind="DIRECT_REPLY",
+        )
+        self.assertEqual(result["status"], "NO_MATCH")
+        self.assertEqual(
+            result["reason"],
+            "resolution_kind_not_allowed_by_branch_condition",
+        )
+        self.assertFalse(result["branch_mutated"])
+        self.assertEqual(
+            self.runtime.list_pending_branches(
+                self.relation_id,
+                status="OPEN",
+            )[0]["branch_id"],
+            branch["branch_id"],
+        )
+
+    def test_branch_resolution_verified_seen_can_be_exact(self):
+        source = self._pending_branch_source_event(
+            "exact-seen-source",
+            "2026-09-14T19:07:00-05:00",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="READ_STATE",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={"verified_seen_event": True},
+        )
+        seen = self._branch_resolution_event(
+            "exact-seen-event",
+            "2026-09-15T02:20:00-05:00",
+            source_event_id=source["event_id"],
+            summary="explicit exact seen telemetry",
+        )
+        resolution = self.runtime.resolve_pending_branch(
+            relation_id=self.relation_id,
+            branch_id=branch["branch_id"],
+            resolution_event_id=seen["event_id"],
+            resolution_kind="VERIFIED_SEEN",
+        )
+        self.assertEqual(resolution["final_status"], "RESOLVED")
+        self.assertEqual(
+            resolution["metadata"]["exact_seen_at"],
+            "2026-09-15T02:20:00-05:00",
+        )
+        self.assertEqual(
+            resolution["metadata"]["seen_by"],
+            "2026-09-15T02:20:00-05:00",
+        )
+        self.assertFalse(
+            resolution["metadata"]["exact_seen_at_inferred"]
+        )
+
+    def test_branch_resolution_different_later_evidence_cannot_rewrite_resolution(self):
+        source = self._pending_branch_source_event(
+            "single-authority-source",
+            "2026-09-14T19:07:00-05:00",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="REPLY_PENDING",
+            resolution_condition={"direct_reply_event": True},
+        )
+        first = self._branch_resolution_event(
+            "first-authoritative-reply",
+            "2026-09-15T02:32:00-05:00",
+            source_event_id=source["event_id"],
+        )
+        second = self._branch_resolution_event(
+            "second-later-reply",
+            "2026-09-15T02:36:00-05:00",
+            source_event_id=source["event_id"],
+        )
+        resolution = self.runtime.resolve_pending_branch(
+            relation_id=self.relation_id,
+            branch_id=branch["branch_id"],
+            resolution_event_id=first["event_id"],
+            resolution_kind="DIRECT_REPLY",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "already resolved by different evidence",
+        ):
+            self.runtime.resolve_pending_branch(
+                relation_id=self.relation_id,
+                branch_id=branch["branch_id"],
+                resolution_event_id=second["event_id"],
+                resolution_kind="DIRECT_REPLY",
+            )
+        durable = self.runtime.list_branch_resolutions(
+            self.relation_id,
+            branch_id=branch["branch_id"],
+        )
+        self.assertEqual(len(durable), 1)
+        self.assertEqual(
+            durable[0]["resolution_id"],
+            resolution["resolution_id"],
+        )
+        self.assertEqual(
+            durable[0]["resolution_event_id"],
+            first["event_id"],
+        )
+
+
 
 if __name__ == "__main__":
     unittest.main()

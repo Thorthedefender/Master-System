@@ -80,6 +80,13 @@ LEGACY_RECONCILE_JOB_BATCH_SIZE = max(
 
 MANIFEST_NAMES = {"_msc_ingest.json", "msc_ingest.json"}
 
+SCREENSHOT_ARCHIVE_LINK_SCHEMA = "MSC-SCREENSHOT-ARCHIVE-LINK-1.0"
+SCREENSHOT_ARTIFACT_CLASSES = {
+    "RAW_SCREENSHOT",
+    "RAW_SCREENSHOT_CURRENT_RECOVERED",
+    "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
+}
+
 for directory in (DROP_DIR, DATA_DIR, STAGE_DIR, SOURCE_ARCHIVE_DIR):
     directory.mkdir(parents=True, exist_ok=True)
 
@@ -1041,6 +1048,269 @@ def _record_staged_artifact(
     return artifact
 
 
+def _screenshot_archive_descriptor(
+    artifact: dict[str, Any],
+) -> dict[str, Any] | None:
+    metadata = (
+        artifact.get("metadata")
+        if isinstance(artifact.get("metadata"), dict)
+        else {}
+    )
+    package = (
+        metadata.get("package")
+        if isinstance(metadata.get("package"), dict)
+        else {}
+    )
+    artifact_class = str(
+        package.get("artifact_class") or ""
+    ).strip().upper()
+    if artifact_class not in SCREENSHOT_ARTIFACT_CLASSES:
+        return None
+
+    source_identity = (
+        metadata.get("source_identity")
+        if isinstance(metadata.get("source_identity"), dict)
+        else {}
+    )
+    archive = (
+        metadata.get("raw_source_archive")
+        if isinstance(metadata.get("raw_source_archive"), dict)
+        else {}
+    )
+    if (
+        source_identity.get("schema") != "MSC-SOURCE-IDENTITY-1.0"
+        or archive.get("schema") != "MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0"
+    ):
+        return None
+
+    governor = (
+        metadata.get("evidence_governor")
+        if isinstance(metadata.get("evidence_governor"), dict)
+        else {}
+    )
+    canonical_sections = (
+        package.get("canonical_interaction_decode")
+        if isinstance(package.get("canonical_interaction_decode"), list)
+        else []
+    )
+    group_ids = sorted({
+        str(section.get("group_id") or "").strip()
+        for section in canonical_sections
+        if isinstance(section, dict)
+        and str(section.get("group_id") or "").strip()
+    })
+    reference_paths = sorted({
+        str(value).strip()
+        for value in (
+            package.get("canonical_reference_paths")
+            if isinstance(package.get("canonical_reference_paths"), list)
+            else []
+        )
+        if str(value).strip()
+    })
+    return {
+        "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+        "status": (
+            "linked"
+            if reference_paths or group_ids
+            else "archived_unreferenced"
+        ),
+        "artifact_id": str(artifact.get("id") or ""),
+        "job_id": str(artifact.get("job_id") or ""),
+        "relative_path": str(artifact.get("relative_path") or ""),
+        "project_relative_path": str(
+            package.get("project_relative_path")
+            or artifact.get("relative_path")
+            or ""
+        ),
+        "artifact_class": artifact_class,
+        "source_identity": {
+            "schema": source_identity.get("schema"),
+            "identity_authority": source_identity.get("identity_authority"),
+            "content_identity": source_identity.get("content_identity"),
+            "content_sha256": source_identity.get("content_sha256"),
+            "occurrence_identity": source_identity.get("occurrence_identity"),
+            "container_identity": source_identity.get("container_identity"),
+            "evidence_anchor_id": source_identity.get("evidence_anchor_id"),
+            "derived_engines_may_rewrite": source_identity.get(
+                "derived_engines_may_rewrite"
+            ),
+        },
+        "immutable_archive": {
+            "schema": archive.get("schema"),
+            "archive_path": archive.get("archive_path"),
+            "sha256": archive.get("sha256"),
+            "size_bytes": archive.get("size_bytes"),
+            "immutable": archive.get("immutable"),
+            "write_once": archive.get("write_once"),
+            "content_addressed": archive.get("content_addressed"),
+            "derived_engines_may_rewrite": archive.get(
+                "derived_engines_may_rewrite"
+            ),
+        },
+        "evidence_anchor": {
+            "evidence_anchor_id": governor.get("evidence_anchor_id"),
+            "credit_status": governor.get("credit_status"),
+            "incremental_evidence_credit": governor.get(
+                "incremental_evidence_credit"
+            ),
+        },
+        "canonical_reference_paths": reference_paths,
+        "canonical_group_ids": group_ids,
+        "link_authority": "evidence_engine",
+        "exact_source_identity_required": True,
+        "filename_only_link_is_authoritative": False,
+        "derived_engines_may_rewrite": False,
+    }
+
+
+def _resolve_screenshot_archive_refs(
+    linked_names: list[Any],
+    archive_links_by_filename: dict[str, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    resolved: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw_name in linked_names[:100]:
+        requested = PurePosixPath(
+            str(raw_name or "").replace("\\", "/")
+        ).name.strip()
+        if not requested:
+            continue
+        key = requested.casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        matches = archive_links_by_filename.get(key, [])
+        if len(matches) == 1:
+            resolved.append({
+                **matches[0],
+                "status": "linked",
+                "requested_filename": requested,
+                "link_basis": "unique_job_filename_match",
+            })
+            continue
+        resolved.append({
+            "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+            "status": (
+                "unresolved_ambiguous_filename"
+                if len(matches) > 1
+                else "unresolved_missing_filename"
+            ),
+            "requested_filename": requested,
+            "candidate_artifact_ids": [
+                str(match.get("artifact_id") or "")
+                for match in matches
+                if str(match.get("artifact_id") or "")
+            ],
+            "link_authority": "evidence_engine",
+            "source_identity_established": False,
+            "filename_only_link_is_authoritative": False,
+            "derived_engines_may_rewrite": False,
+        })
+    return resolved
+
+
+def _link_learning_thor_screenshot_archives(
+    job_id: str,
+    artifacts: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    descriptors_by_artifact: dict[str, dict[str, Any]] = {}
+    by_filename: dict[str, list[dict[str, Any]]] = {}
+
+    for artifact in artifacts:
+        descriptor = _screenshot_archive_descriptor(artifact)
+        if not descriptor:
+            continue
+        artifact_id = str(artifact.get("id") or "")
+        if not artifact_id:
+            continue
+        descriptors_by_artifact[artifact_id] = descriptor
+        filename = PurePosixPath(
+            str(artifact.get("relative_path") or "").replace("\\", "/")
+        ).name.casefold()
+        if filename:
+            by_filename.setdefault(filename, []).append(descriptor)
+
+    if not descriptors_by_artifact:
+        return artifacts
+
+    updated_artifacts: list[dict[str, Any]] = []
+    for artifact in artifacts:
+        metadata = (
+            dict(artifact.get("metadata") or {})
+            if isinstance(artifact.get("metadata"), dict)
+            else {}
+        )
+        package = (
+            dict(metadata.get("package") or {})
+            if isinstance(metadata.get("package"), dict)
+            else {}
+        )
+        changed = False
+        artifact_id = str(artifact.get("id") or "")
+
+        descriptor = descriptors_by_artifact.get(artifact_id)
+        if descriptor and metadata.get("screenshot_archive_link") != descriptor:
+            metadata["screenshot_archive_link"] = descriptor
+            changed = True
+
+        sections = (
+            package.get("canonical_interaction_decode")
+            if isinstance(package.get("canonical_interaction_decode"), list)
+            else []
+        )
+        if sections:
+            rewritten_sections: list[Any] = []
+            section_changed = False
+            for section in sections:
+                if not isinstance(section, dict):
+                    rewritten_sections.append(section)
+                    continue
+                rewritten = dict(section)
+                linked_names = (
+                    list(section.get("linked_screenshot_names") or [])
+                    if isinstance(section.get("linked_screenshot_names"), list)
+                    else []
+                )
+                archive_refs = _resolve_screenshot_archive_refs(
+                    linked_names,
+                    by_filename,
+                )
+                if rewritten.get("linked_screenshot_archive_refs") != archive_refs:
+                    rewritten["linked_screenshot_archive_refs"] = archive_refs
+                    section_changed = True
+                rewritten_sections.append(rewritten)
+            if section_changed:
+                package["canonical_interaction_decode"] = rewritten_sections
+                metadata["package"] = package
+                changed = True
+
+        if changed:
+            updated = STORE.replace_artifact_metadata(
+                artifact_id,
+                metadata,
+                note=(
+                    "Learning Thor screenshot archive linkage resolved after "
+                    "all package members were staged"
+                ),
+                queue_projection=False,
+            )
+            STORE.event(
+                job_id=job_id,
+                artifact_id=artifact_id,
+                event_type="SCREENSHOT_ARCHIVE_LINKAGE_RESOLVED",
+                detail={
+                    "schema": SCREENSHOT_ARCHIVE_LINK_SCHEMA,
+                    "linked": bool(descriptor),
+                    "canonical_sections": len(sections),
+                },
+            )
+            updated_artifacts.append(updated)
+        else:
+            updated_artifacts.append(artifact)
+    return updated_artifacts
+
+
 def _process_regular_file(
     source: Path,
     *,
@@ -1364,6 +1634,10 @@ def process_source(
         if not artifacts:
             raise ValueError("source contained no ingestible artifacts")
 
+        artifacts = _link_learning_thor_screenshot_archives(
+            job_id,
+            artifacts,
+        )
         disposition, summary = _summarize_artifacts(artifacts)
 
         _assert_source_unchanged(source, source_signature, "artifact staging")

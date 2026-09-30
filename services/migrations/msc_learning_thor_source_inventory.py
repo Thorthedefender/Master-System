@@ -147,7 +147,8 @@ def validate_source_inventory_lock(
         raise ValueError("source_surface image count does not match records")
     if int(surface.get("non_image_count") or -1) != non_image_count:
         raise ValueError("source_surface non-image count does not match records")
-    if int(surface.get("duplicate_path_count") or -1) != 0:
+    duplicate_path_count = surface.get("duplicate_path_count")
+    if duplicate_path_count is None or int(duplicate_path_count) != 0:
         raise ValueError("Learning Thor source inventory contains duplicate paths")
 
     byte_hash = payload.get("byte_hash_evidence")

@@ -2743,6 +2743,14 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("artifact_resolution"), dict)
             else None
         )
+        stale_head_heal_meta = (
+            run_metadata.get("stale_runtime_head_self_heal")
+            if isinstance(
+                run_metadata.get("stale_runtime_head_self_heal"),
+                dict,
+            )
+            else None
+        )
         canonical_heads_meta = (
             run_metadata.get("canonical_heads")
             if isinstance(run_metadata.get("canonical_heads"), dict)
@@ -2923,6 +2931,58 @@ class RelationalRuntimeController:
                     ):
                         errors.append("MSC-RC-ARTIFACT-STALE-001")
                         break
+
+        if (
+            stale_head_heal_meta is None
+            or stale_head_heal_meta.get("schema")
+            != STALE_HEAD_SELF_HEAL_SCHEMA
+            or stale_head_heal_meta.get("owner") != "CurrentHeadResolver"
+            or stale_head_heal_meta.get("status")
+            not in {
+                "HEALED",
+                "CURRENT",
+                "NO_OP_INITIALIZE",
+                "NO_OP_NO_AUTHORITATIVE_FORMAL",
+            }
+            or bool(stale_head_heal_meta.get("performed"))
+            != (stale_head_heal_meta.get("status") == "HEALED")
+            or stale_head_heal_meta.get("absence_inferred_from_stale_pointer")
+            is not False
+            or stale_head_heal_meta.get("local_date_rewritten") is not False
+            or stale_head_heal_meta.get("timeline_pointer_rewritten")
+            is not False
+            or stale_head_heal_meta.get("live_wall_pointer_rewritten")
+            is not False
+            or stale_head_heal_meta.get("master_wall_pointer_rewritten")
+            is not False
+        ):
+            errors.append("MSC-RC-STALE-RUNTIME-HEAD-001")
+        elif stale_head_heal_meta.get("status") == "HEALED":
+            repair_id = str(
+                stale_head_heal_meta.get("repair_id") or ""
+            )
+            with self.store.connect() as c:
+                repair = c.execute(
+                    """
+                    SELECT * FROM relational_runtime_head_repairs
+                    WHERE repair_id=? AND relation_id=?
+                    """,
+                    (repair_id, relation_id),
+                ).fetchone()
+            if (
+                repair is None
+                or str(repair["pointer_key"]) != "formal_eod_close_id"
+                or str(repair["authoritative_head_id"])
+                != str(stale_head_heal_meta.get("pointer_after") or "")
+                or str(repair["authoritative_head_date"])
+                != str(
+                    stale_head_heal_meta.get("pointer_after_date") or ""
+                )
+                or str(repair["trigger_run_id"]) != target_run
+                or str(repair["source_error_code"])
+                != "AUDIT-STALE-RUNTIME-HEAD-002"
+            ):
+                errors.append("MSC-RC-STALE-RUNTIME-HEAD-001")
 
         required_head_keys = {
             "formal_eod",
@@ -3208,6 +3268,21 @@ class RelationalRuntimeController:
                     if persisted_event_register
                     else 0
                 ),
+                "stale_runtime_head_self_heal_status": (
+                    stale_head_heal_meta.get("status")
+                    if stale_head_heal_meta
+                    else None
+                ),
+                "stale_runtime_head_self_heal_performed": (
+                    bool(stale_head_heal_meta.get("performed"))
+                    if stale_head_heal_meta
+                    else None
+                ),
+                "stale_runtime_head_self_heal_repair_id": (
+                    stale_head_heal_meta.get("repair_id")
+                    if stale_head_heal_meta
+                    else None
+                ),
                 "artifact_resolver_schema": (
                     artifact_resolution_meta.get("schema")
                     if artifact_resolution_meta
@@ -3335,6 +3410,12 @@ class RelationalRuntimeController:
         run_metadata["event_register"] = event_register
         run_metadata["artifact_resolution"] = artifact_resolution
         run_metadata["canonical_heads"] = heads["canonical_heads"]
+        run_metadata["stale_runtime_head_self_heal"] = {
+            "schema": STALE_HEAD_SELF_HEAL_SCHEMA,
+            "owner": "CurrentHeadResolver",
+            "status": "PENDING",
+            "performed": False,
+        }
         with self.store.connect() as c:
             c.execute(
                 """
@@ -3393,6 +3474,30 @@ class RelationalRuntimeController:
                     else "NO_OP"
                 )
                 detail = formal_head
+            elif stage == "SELF_HEAL_STALE_RUNTIME_HEAD":
+                detail = self._self_heal_stale_runtime_head(
+                    relation_id,
+                    run_id,
+                    heads["canonical_heads"],
+                )
+                status = (
+                    "PASS"
+                    if detail["status"] == "HEALED"
+                    else "NO_OP"
+                )
+                run_metadata["stale_runtime_head_self_heal"] = detail
+                run_metadata["canonical_heads"] = heads[
+                    "canonical_heads"
+                ]
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET metadata_json=?
+                        WHERE run_id=?
+                        """,
+                        (_json(run_metadata), run_id),
+                    )
             elif stage == "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE":
                 status = "PASS"
                 detail = daily_state
@@ -3554,6 +3659,9 @@ class RelationalRuntimeController:
             "daily_state": daily_state,
             "event_register": event_register,
             "artifact_resolution": artifact_resolution,
+            "stale_runtime_head_self_heal": run_metadata[
+                "stale_runtime_head_self_heal"
+            ],
             "canonical_heads": heads["canonical_heads"],
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
@@ -3845,6 +3953,9 @@ class RelationalRuntimeController:
             ],
             "daily_state": daily_state,
             "artifact_resolution": artifact_resolution,
+            "stale_runtime_head_self_heal": run_metadata[
+                "stale_runtime_head_self_heal"
+            ],
             "canonical_heads": heads["canonical_heads"],
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
@@ -4025,7 +4136,11 @@ class RelationalRuntimeController:
                 "artifact_resolver_rejects_incompatible_newer_versions": True,
                 "artifact_resolver_never_falls_back_to_stale_required_artifact": True,
                 "artifact_resolver_does_not_rewrite_runtime_pointers": True,
-                "stale_runtime_head_self_heal_owned_by_later_transaction": True,
+                "stale_runtime_head_self_heal_owned_by_later_transaction": False,
+                "stale_runtime_head_self_heal_formal_eod_only": True,
+                "stale_runtime_head_self_heal_requires_validated_frozen_formal": True,
+                "stale_runtime_head_self_heal_refuses_downgrade": True,
+                "stale_runtime_head_self_heal_is_readback_verified": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,
                 "late_evidence_cannot_rewrite_prior_formal_eod": True,

@@ -40,6 +40,8 @@ PERSISTENCE_READBACK_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0"
 PERSISTENCE_READBACK_ERROR = "MSC-RC-PERSISTENCE-READBACK-001"
 HEALTH_RECONCILIATION_SCHEMA = "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0"
 HEALTH_RECONCILIATION_ERROR = "GE2-STATE-RECONCILE-001"
+RECEIPT_COHERENCE_SCHEMA = "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0"
+RECEIPT_COHERENCE_ERROR = "GE2-RECEIPT-COHERENCE-001"
 PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
@@ -725,6 +727,26 @@ class RelationalRuntimeController:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_health_reconciliations
                     ON relational_health_reconciliations(
+                        relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_receipt_coherences (
+                    coherence_id TEXT PRIMARY KEY,
+                    receipt_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL,
+                    runtime_latest_verified_receipt TEXT,
+                    writeback_latest_commit_receipt_id TEXT,
+                    checks_json TEXT NOT NULL,
+                    failures_json TEXT NOT NULL,
+                    coherence_sha256 TEXT NOT NULL,
+                    error_code TEXT,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_receipt_coherences
+                    ON relational_receipt_coherences(
                         relation_id,created_at DESC
                     );
 
@@ -6422,6 +6444,187 @@ class RelationalRuntimeController:
             "metadata": metadata,
         }
 
+    def _reconcile_receipt_coherence(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        receipt_id: str,
+        expected_payload: dict[str, Any],
+    ) -> dict[str, Any]:
+        coherence_id = "rel-receipt-coherence-" + uuid.uuid4().hex
+        with self.store.connect() as c:
+            receipt_row = c.execute(
+                """
+                SELECT * FROM relational_runtime_receipts
+                WHERE receipt_id=? AND relation_id=? AND run_id=?
+                  AND receipt_kind='WRITEBACK'
+                """,
+                (receipt_id, relation_id, run_id),
+            ).fetchone()
+            run_row = c.execute(
+                """
+                SELECT run_id,relation_id,status,writeback_receipt_id,
+                       metadata_json
+                FROM relational_runtime_runs
+                WHERE run_id=? AND relation_id=?
+                """,
+                (run_id, relation_id),
+            ).fetchone()
+            head_row = c.execute(
+                """
+                SELECT latest_run_id,latest_writeback_receipt_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+
+            runtime_latest_verified_receipt = (
+                str(run_row["writeback_receipt_id"] or "")
+                if run_row is not None
+                else ""
+            )
+            writeback_latest_commit_receipt_id = (
+                str(head_row["latest_writeback_receipt_id"] or "")
+                if head_row is not None
+                else ""
+            )
+            durable_payload = (
+                _decode(receipt_row["payload_json"], {})
+                if receipt_row is not None
+                else {}
+            )
+            run_metadata = (
+                _decode(run_row["metadata_json"], {})
+                if run_row is not None
+                else {}
+            )
+            health_reconciliation = (
+                run_metadata.get("health_reconciliation")
+                if isinstance(
+                    run_metadata.get("health_reconciliation"),
+                    dict,
+                )
+                else None
+            )
+            checks = {
+                "writeback_receipt_durable": (
+                    receipt_row is not None
+                    and str(receipt_row["receipt_kind"])
+                    == "WRITEBACK"
+                    and str(receipt_row["status"])
+                    == "PENDING_COHERENCE"
+                ),
+                "writeback_receipt_payload_matches_commit":
+                    durable_payload == expected_payload,
+                "runtime_state_points_to_receipt": (
+                    run_row is not None
+                    and str(run_row["run_id"]) == run_id
+                    and str(run_row["relation_id"]) == relation_id
+                    and str(run_row["status"]) == "RUNNING"
+                    and runtime_latest_verified_receipt == receipt_id
+                ),
+                "writeback_state_points_to_receipt": (
+                    head_row is not None
+                    and str(head_row["latest_run_id"] or "") == run_id
+                    and str(head_row["status"])
+                    == "RECEIPT_COHERENCE_PENDING"
+                    and writeback_latest_commit_receipt_id
+                    == receipt_id
+                ),
+                "runtime_latest_verified_receipt_equals_writeback_latest_commit_receipt_id":
+                    (
+                        bool(runtime_latest_verified_receipt)
+                        and runtime_latest_verified_receipt
+                        == writeback_latest_commit_receipt_id
+                    ),
+                "post_commit_health_reconciled": (
+                    health_reconciliation is not None
+                    and health_reconciliation.get("status") == "PASS"
+                    and health_reconciliation.get(
+                        "health_reconciled"
+                    )
+                    is True
+                ),
+            }
+            failures = [
+                key for key, value in checks.items() if not value
+            ]
+            status = "PASS" if not failures else "BLOCKED"
+            error_code = (
+                None if status == "PASS" else RECEIPT_COHERENCE_ERROR
+            )
+            metadata = {
+                "source_contract":
+                    "Growth Engine V2 — Runtime Writeback Contract v1.2",
+                "source_regression":
+                    "GE_Targeted_Regression_Run_04_2026-09-14",
+                "source_invariant":
+                    "RuntimeState.writeback.latest_verified_receipt == "
+                    "WritebackState.latest_commit_receipt_id",
+                "runtime_state_mapping":
+                    "relational_runtime_runs.writeback_receipt_id",
+                "writeback_state_mapping":
+                    "relational_runtime_heads.latest_writeback_receipt_id",
+                "persistence_journal_written": False,
+                "persistence_journal_owner": "transaction 63",
+                "idempotent_retry_activated": False,
+                "idempotent_retry_owner": "transaction 64",
+            }
+            coherence_core = {
+                "schema": RECEIPT_COHERENCE_SCHEMA,
+                "owner": "ReceiptReconciler",
+                "coherence_id": coherence_id,
+                "receipt_id": receipt_id,
+                "relation_id": relation_id,
+                "run_id": run_id,
+                "status": status,
+                "runtime_latest_verified_receipt":
+                    runtime_latest_verified_receipt,
+                "writeback_latest_commit_receipt_id":
+                    writeback_latest_commit_receipt_id,
+                "checks": checks,
+                "failures": failures,
+                "error_code": error_code,
+            }
+            coherence_sha256 = hashlib.sha256(
+                _json(coherence_core).encode("utf-8")
+            ).hexdigest()
+            coherence = {
+                **coherence_core,
+                "coherence_sha256": coherence_sha256,
+                "coherent": status == "PASS",
+                "metadata": metadata,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_receipt_coherences(
+                    coherence_id,receipt_id,relation_id,run_id,status,
+                    runtime_latest_verified_receipt,
+                    writeback_latest_commit_receipt_id,
+                    checks_json,failures_json,coherence_sha256,
+                    error_code,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    coherence_id,
+                    receipt_id,
+                    relation_id,
+                    run_id,
+                    status,
+                    runtime_latest_verified_receipt,
+                    writeback_latest_commit_receipt_id,
+                    _json(checks),
+                    _json(failures),
+                    coherence_sha256,
+                    error_code,
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+        return coherence
+
     def _write_receipt(
         self,
         relation_id: str,
@@ -6752,6 +6955,29 @@ class RelationalRuntimeController:
                 """,
                 (target_run, relation_id),
             ).fetchone()
+            writeback_receipt_row = (
+                c.execute(
+                    """
+                    SELECT * FROM relational_runtime_receipts
+                    WHERE receipt_id=? AND relation_id=? AND run_id=?
+                      AND receipt_kind='WRITEBACK'
+                    """,
+                    (
+                        str(run["writeback_receipt_id"] or ""),
+                        relation_id,
+                        target_run,
+                    ),
+                ).fetchone()
+                if str(run["writeback_receipt_id"] or "")
+                else None
+            )
+            receipt_coherence_row = c.execute(
+                """
+                SELECT * FROM relational_receipt_coherences
+                WHERE run_id=? AND relation_id=?
+                """,
+                (target_run, relation_id),
+            ).fetchone()
             committed_component_rows = c.execute(
                 """
                 SELECT * FROM relational_committed_component_state
@@ -6861,6 +7087,14 @@ class RelationalRuntimeController:
             run_metadata.get("health_reconciliation")
             if isinstance(
                 run_metadata.get("health_reconciliation"),
+                dict,
+            )
+            else None
+        )
+        receipt_coherence_meta = (
+            run_metadata.get("receipt_coherence")
+            if isinstance(
+                run_metadata.get("receipt_coherence"),
                 dict,
             )
             else None
@@ -7405,6 +7639,9 @@ class RelationalRuntimeController:
             or persistence_readback_meta is None
             or health_reconciliation_row is None
             or health_reconciliation_meta is None
+            or writeback_receipt_row is None
+            or receipt_coherence_row is None
+            or receipt_coherence_meta is None
             or prepare_stage is None
             or validation_stage is None
             or transaction_stage is None
@@ -8228,6 +8465,129 @@ class RelationalRuntimeController:
                 > str(health_stage["created_at"])
             ):
                 errors.append(HEALTH_RECONCILIATION_ERROR)
+
+
+            receipt_coherence_checks = _decode(
+                receipt_coherence_row["checks_json"],
+                {},
+            )
+            receipt_coherence_failures = _decode(
+                receipt_coherence_row["failures_json"],
+                [],
+            )
+            receipt_coherence_metadata = _decode(
+                receipt_coherence_row["metadata_json"],
+                {},
+            )
+            receipt_payload = _decode(
+                writeback_receipt_row["payload_json"],
+                {},
+            )
+            receipt_coherence_core = {
+                "schema": receipt_coherence_meta.get("schema"),
+                "owner": receipt_coherence_meta.get("owner"),
+                "coherence_id":
+                    receipt_coherence_meta.get("coherence_id"),
+                "receipt_id":
+                    receipt_coherence_meta.get("receipt_id"),
+                "relation_id":
+                    receipt_coherence_meta.get("relation_id"),
+                "run_id": receipt_coherence_meta.get("run_id"),
+                "status": receipt_coherence_meta.get("status"),
+                "runtime_latest_verified_receipt":
+                    receipt_coherence_meta.get(
+                        "runtime_latest_verified_receipt"
+                    ),
+                "writeback_latest_commit_receipt_id":
+                    receipt_coherence_meta.get(
+                        "writeback_latest_commit_receipt_id"
+                    ),
+                "checks": receipt_coherence_meta.get("checks"),
+                "failures":
+                    receipt_coherence_meta.get("failures"),
+                "error_code":
+                    receipt_coherence_meta.get("error_code"),
+            }
+            expected_receipt_coherence_hash = hashlib.sha256(
+                _json(receipt_coherence_core).encode("utf-8")
+            ).hexdigest()
+            final_receipt_stage = next(
+                (
+                    row
+                    for row in stage_rows
+                    if str(row["phase"]) == "post_commit"
+                    and str(row["stage"])
+                    == "WRITE_FINAL_RUN_RECEIPT"
+                ),
+                None,
+            )
+            final_receipt_stage_detail = (
+                _decode(final_receipt_stage["detail_json"], {})
+                if final_receipt_stage is not None
+                else {}
+            )
+            if (
+                receipt_coherence_meta.get("schema")
+                != RECEIPT_COHERENCE_SCHEMA
+                or receipt_coherence_meta.get("owner")
+                != "ReceiptReconciler"
+                or receipt_coherence_meta.get("status") != "PASS"
+                or receipt_coherence_meta.get("coherent") is not True
+                or receipt_coherence_meta.get("receipt_id")
+                != str(run["writeback_receipt_id"] or "")
+                or receipt_coherence_meta.get("relation_id")
+                != relation_id
+                or receipt_coherence_meta.get("run_id")
+                != target_run
+                or receipt_coherence_meta.get(
+                    "runtime_latest_verified_receipt"
+                )
+                != str(run["writeback_receipt_id"] or "")
+                or receipt_coherence_meta.get(
+                    "writeback_latest_commit_receipt_id"
+                )
+                != str(heads["latest_writeback_receipt_id"] or "")
+                or receipt_coherence_meta.get(
+                    "runtime_latest_verified_receipt"
+                )
+                != receipt_coherence_meta.get(
+                    "writeback_latest_commit_receipt_id"
+                )
+                or not all(
+                    bool(value)
+                    for value in (
+                        receipt_coherence_meta.get("checks") or {}
+                    ).values()
+                )
+                or receipt_coherence_meta.get("failures") != []
+                or receipt_coherence_meta.get("error_code")
+                is not None
+                or receipt_coherence_meta.get("coherence_sha256")
+                != expected_receipt_coherence_hash
+                or str(
+                    receipt_coherence_row["coherence_sha256"]
+                )
+                != expected_receipt_coherence_hash
+                or str(receipt_coherence_row["status"]) != "PASS"
+                or receipt_coherence_row["error_code"] is not None
+                or receipt_coherence_checks
+                != receipt_coherence_meta.get("checks")
+                or receipt_coherence_failures != []
+                or receipt_coherence_metadata
+                != receipt_coherence_meta.get("metadata")
+                or str(writeback_receipt_row["status"]) != "PASS"
+                or receipt_payload.get("receipt_coherence")
+                != receipt_coherence_meta
+                or final_receipt_stage is None
+                or int(final_receipt_stage["ordinal"]) != 11
+                or str(final_receipt_stage["status"]) != "PASS"
+                or final_receipt_stage_detail
+                != receipt_coherence_meta
+                or health_stage is None
+                or str(health_stage["created_at"])
+                > str(final_receipt_stage["created_at"])
+            ):
+                errors.append(RECEIPT_COHERENCE_ERROR)
 
 
         if boot_manifest_meta is None:
@@ -9112,9 +9472,9 @@ class RelationalRuntimeController:
         ):
             errors.append("MSC-RC-DAY-ROLLOVER-001")
         if str(heads["latest_boot_receipt_id"] or "") != str(run["boot_receipt_id"] or ""):
-            errors.append("MSC-RC-RECEIPT-COHERENCE-001")
+            errors.append(RECEIPT_COHERENCE_ERROR)
         if str(heads["latest_writeback_receipt_id"] or "") != str(run["writeback_receipt_id"] or ""):
-            errors.append("MSC-RC-RECEIPT-COHERENCE-001")
+            errors.append(RECEIPT_COHERENCE_ERROR)
         if str(heads["latest_run_id"] or "") != str(run["run_id"] or ""):
             errors.append("MSC-RC-RUNTIME-HEAD-001")
         if str(heads["local_date"] or "") != str(run["local_date"] or ""):
@@ -9440,6 +9800,35 @@ class RelationalRuntimeController:
                         "no_verified_pending_contradiction"
                     )
                     if health_reconciliation_meta
+                    else None
+                ),
+                "receipt_coherence_schema": (
+                    receipt_coherence_meta.get("schema")
+                    if receipt_coherence_meta
+                    else None
+                ),
+                "receipt_coherence_status": (
+                    receipt_coherence_meta.get("status")
+                    if receipt_coherence_meta
+                    else None
+                ),
+                "receipt_coherence_failure_count": (
+                    len(
+                        receipt_coherence_meta.get("failures") or []
+                    )
+                    if receipt_coherence_meta
+                    else None
+                ),
+                "runtime_latest_verified_receipt_matches_writeback_latest_commit_receipt": (
+                    (
+                        receipt_coherence_meta.get(
+                            "runtime_latest_verified_receipt"
+                        )
+                        == receipt_coherence_meta.get(
+                            "writeback_latest_commit_receipt_id"
+                        )
+                    )
+                    if receipt_coherence_meta
                     else None
                 ),
                 "boot_manifest_schema": (
@@ -11160,9 +11549,117 @@ class RelationalRuntimeController:
             ),
             "all_dashboard_sections_audited": set(dashboard) == set(DASHBOARD_SECTIONS),
         }
-        final_receipt = self._write_receipt(
-            relation_id, run_id, "WRITEBACK", "PASS", receipt_payload
+        final_receipt = "rel-writeback-" + uuid.uuid4().hex
+        self._write_receipt(
+            relation_id,
+            run_id,
+            "WRITEBACK",
+            "PENDING_COHERENCE",
+            receipt_payload,
+            receipt_id=final_receipt,
         )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET latest_writeback_receipt_id=?,
+                    status='RECEIPT_COHERENCE_PENDING',
+                    updated_at=?
+                WHERE relation_id=? AND latest_run_id=?
+                """,
+                (final_receipt, utcnow(), relation_id, run_id),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET writeback_receipt_id=?
+                WHERE run_id=? AND relation_id=?
+                """,
+                (final_receipt, run_id, relation_id),
+            )
+
+        receipt_coherence = self._reconcile_receipt_coherence(
+            relation_id=relation_id,
+            run_id=run_id,
+            receipt_id=final_receipt,
+            expected_payload=receipt_payload,
+        )
+        run_metadata["receipt_coherence"] = receipt_coherence
+        receipt_payload["receipt_coherence"] = receipt_coherence
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=? AND relation_id=?
+                """,
+                (_json(run_metadata), run_id, relation_id),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_receipts
+                SET status=?,payload_json=?
+                WHERE receipt_id=? AND relation_id=? AND run_id=?
+                """,
+                (
+                    (
+                        "PASS"
+                        if receipt_coherence["status"] == "PASS"
+                        else "BLOCKED"
+                    ),
+                    _json(receipt_payload),
+                    final_receipt,
+                    relation_id,
+                    run_id,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_stage_results
+                SET status=?,detail_json=?,created_at=?
+                WHERE run_id=? AND phase='post_commit'
+                  AND stage='WRITE_FINAL_RUN_RECEIPT'
+                """,
+                (
+                    (
+                        "PASS"
+                        if receipt_coherence["status"] == "PASS"
+                        else "BLOCKED"
+                    ),
+                    _json(receipt_coherence),
+                    utcnow(),
+                    run_id,
+                ),
+            )
+        if receipt_coherence["status"] != "PASS":
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (
+                        RECEIPT_COHERENCE_ERROR,
+                        utcnow(),
+                        run_id,
+                        relation_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='RECEIPT_COHERENCE_BLOCKED',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise RuntimeError(
+                RECEIPT_COHERENCE_ERROR
+                + ": runtime and writeback receipt pointers disagree"
+            )
+
         dashboard["FINAL_RUN_RECEIPT"] = {
             "status": "PASS",
             "payload": {
@@ -11365,7 +11862,7 @@ class RelationalRuntimeController:
                 "persistence_validation_source_writeback_error": PERSISTENCE_SOURCE_WRITEBACK_MISMATCH,
                 "persistence_validation_does_not_apply_staged_writes": True,
                 "persistence_validation_health_reconciliation_owned_by_transaction_61": True,
-                "persistence_validation_receipt_coherence_owned_by_transaction_62": True,
+                "persistence_validation_receipt_coherence_owned_by_transaction_62": False,
                 "transactional_prepare_atomic_commit_abort_owned_by_later_transaction": False,
                 "persistence_transaction_schema": PERSISTENCE_TRANSACTION_SCHEMA,
                 "persistence_transaction_sole_commit_authority": True,
@@ -11387,7 +11884,14 @@ class RelationalRuntimeController:
                 "health_reconciliation_pending_live_status": "PENDING_LIVE_VALIDATION",
                 "health_reconciliation_forbids_verified_pending_contradiction": True,
                 "health_reconciliation_error": HEALTH_RECONCILIATION_ERROR,
-                "persistence_transaction_receipt_coherence_owned_by_transaction_62": True,
+                "persistence_transaction_receipt_coherence_owned_by_transaction_62": False,
+                "receipt_coherence_schema": RECEIPT_COHERENCE_SCHEMA,
+                "receipt_coherence_owner": "ReceiptReconciler",
+                "receipt_coherence_error": RECEIPT_COHERENCE_ERROR,
+                "receipt_coherence_source_invariant_enforced": True,
+                "receipt_coherence_final_receipt_durable_before_check": True,
+                "receipt_coherence_fail_closed": True,
+                "receipt_coherence_persistence_journal_owned_by_transaction_63": True,
                 "persistence_transaction_full_journal_owned_by_transaction_63": True,
                 "persistence_transaction_retry_owned_by_transaction_64": True,
                 "transactional_prepare_legacy_postcommit_outside_manager_until_later_transaction": True,

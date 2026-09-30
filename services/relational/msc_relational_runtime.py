@@ -9,9 +9,11 @@ return UNKNOWN/NO_OP/PARTIAL, but it may never disappear silently.
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
 import uuid
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable
 
 from services.relational.msc_relational_calibration_store import RelationalCalibrationStore
@@ -28,6 +30,52 @@ CURRENT_HEADS_SCHEMA = "MSC-RELATIONAL-CURRENT-HEADS-1.0"
 HEAD_SUPERSESSION_SCHEMA = "MSC-RELATIONAL-HEAD-SUPERSESSION-1.0"
 ARTIFACT_RESOLVER_SCHEMA = "MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0"
 STALE_HEAD_SELF_HEAL_SCHEMA = "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0"
+BOOT_MANIFEST_SCHEMA = "MSC-RELATIONAL-BOOT-MANIFEST-1.0"
+BOOT_MANIFEST_SOURCE_SCHEMA = "LT-GE-BOOT-MANIFEST-1.4"
+DEFAULT_BOOT_MANIFEST_PATH = Path(__file__).with_name(
+    "msc_relational_boot_manifest.json"
+)
+
+BOOT_MANIFEST_REQUIRED_SERVICES = {
+    "DayRolloverManager",
+    "CurrentHeadResolver",
+    "FeatureRuntimeManager",
+    "RuntimePersistenceManager",
+}
+BOOT_MANIFEST_REQUIRED_FILE_KEYS = {
+    "artifact_resolver",
+    "feature_registry",
+    "execution_plan",
+    "subengine_config",
+    "dashboard_schema",
+    "eod_schema",
+    "current_heads",
+    "runtime_state",
+    "timeline_index",
+    "event_ledger",
+    "temporal_learning",
+    "calibration_state",
+    "weekly_goals_template",
+    "daily_state_template",
+    "event_register_template",
+    "writeback_state",
+}
+BOOT_MANIFEST_REQUIRED_SEQUENCE = [
+    "LOAD_BOOT_MANIFEST",
+    "LOAD_EXECUTION_PLAN",
+    "RUN_PRE_ANALYTIC_BOOT_COMMIT",
+    "VERIFY_BOOT_RECEIPT",
+    "LOAD_FEATURE_REGISTRY",
+    "VERIFY_REQUIRED_DEPENDENCIES",
+    "LOAD_RUNTIME_AND_CURSORS",
+    "LOAD_CALIBRATION_AND_TEMPORAL_STATE",
+    "DISCOVER_NEW_OR_DIRTY_SOURCE",
+    "RUN_ANALYTIC_SEQUENCE",
+    "DISPATCH_ENABLED_FEATURES",
+    "AUDIT_DASHBOARD_FIELD_BY_FIELD",
+    "RUN_POST_COMMIT_SEQUENCE",
+    "VERIFY_FINAL_RUNTIME_CONSISTENCY",
+]
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -40,6 +88,7 @@ ALLOWED_STAGE_STATUSES = {
 }
 
 PRE_ANALYTIC_STAGES = [
+    "LOAD_BOOT_MANIFEST",
     "RESOLVE_LOCAL_DATE",
     "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
     "RESOLVE_PREVIOUS_FORMAL_EOD",
@@ -205,11 +254,15 @@ class RelationalRuntimeController:
         historian: Any | None = None,
         growth: Any | None = None,
         overlay: Any | None = None,
+        boot_manifest_path: str | Path | None = None,
     ):
         self.store = store
         self.historian = historian
         self.growth = growth
         self.overlay = overlay
+        self.boot_manifest_path = Path(
+            boot_manifest_path or DEFAULT_BOOT_MANIFEST_PATH
+        )
         self._init_tables()
 
     def _init_tables(self) -> None:
@@ -478,6 +531,93 @@ class RelationalRuntimeController:
                     ADD COLUMN prior_formal_eod_source_origin TEXT
                     """
                 )
+
+    def _load_boot_manifest(self) -> dict[str, Any]:
+        path = self.boot_manifest_path
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise RuntimeError(
+                "MSC-RC-BOOT-MANIFEST-001: boot manifest is unavailable"
+            ) from exc
+        try:
+            manifest = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "MSC-RC-BOOT-MANIFEST-001: boot manifest is invalid JSON"
+            ) from exc
+        if not isinstance(manifest, dict):
+            raise RuntimeError(
+                "MSC-RC-BOOT-MANIFEST-001: boot manifest must be an object"
+            )
+
+        gate = manifest.get("preflight_gate")
+        services = manifest.get("runtime_services")
+        runtime_files = manifest.get("required_runtime_files")
+        sequence = manifest.get("boot_sequence")
+        if (
+            manifest.get("schema") != BOOT_MANIFEST_SOURCE_SCHEMA
+            or manifest.get("engine")
+            != "Learning Thor Growth Engine V2.2"
+            or manifest.get("invocation") != "Run Growth Engine V2."
+            or manifest.get("mode") != "DETERMINISTIC_COLD_START"
+            or manifest.get("timezone") != "America/Chicago"
+            or not isinstance(gate, dict)
+            or gate.get("required") is not True
+            or gate.get("analytics_forbidden_before_boot_receipt")
+            is not True
+            or gate.get("boot_receipt_required") is not True
+            or not str(gate.get("execution_plan") or "").strip()
+            or not isinstance(services, list)
+            or set(services) != BOOT_MANIFEST_REQUIRED_SERVICES
+            or not isinstance(runtime_files, dict)
+            or set(runtime_files) != BOOT_MANIFEST_REQUIRED_FILE_KEYS
+            or any(
+                not str(runtime_files.get(key) or "").strip()
+                for key in BOOT_MANIFEST_REQUIRED_FILE_KEYS
+            )
+            or sequence != BOOT_MANIFEST_REQUIRED_SEQUENCE
+            or not str(manifest.get("acceptance_rule") or "").strip()
+        ):
+            raise RuntimeError(
+                "MSC-RC-BOOT-MANIFEST-001: boot manifest contract mismatch"
+            )
+
+        canonical = _json(manifest)
+        return {
+            "schema": BOOT_MANIFEST_SCHEMA,
+            "owner": "BootLoader",
+            "status": "PASS",
+            "source_schema": BOOT_MANIFEST_SOURCE_SCHEMA,
+            "source_path": str(path),
+            "manifest_sha256": hashlib.sha256(
+                canonical.encode("utf-8")
+            ).hexdigest(),
+            "source_file_sha256": hashlib.sha256(
+                raw.encode("utf-8")
+            ).hexdigest(),
+            "engine": manifest["engine"],
+            "invocation": manifest["invocation"],
+            "mode": manifest["mode"],
+            "timezone": manifest["timezone"],
+            "preflight_gate": dict(gate),
+            "runtime_services": list(services),
+            "required_runtime_files": dict(runtime_files),
+            "boot_sequence": list(sequence),
+            "acceptance_rule": manifest["acceptance_rule"],
+            "manifest": manifest,
+            "execution_plan_reference": runtime_files[
+                "execution_plan"
+            ],
+            "feature_registry_reference": runtime_files[
+                "feature_registry"
+            ],
+            "execution_plan_loaded": False,
+            "feature_registry_loaded": False,
+            "required_dependencies_verified": False,
+            "manifest_loader_executes_declared_sequence": False,
+            "manifest_loader_mutates_analytic_state": False,
+        }
 
     def register_runtime_artifact(
         self,
@@ -2748,6 +2888,11 @@ class RelationalRuntimeController:
 
         errors: list[str] = []
         run_metadata = _decode(run["metadata_json"], {})
+        boot_manifest_meta = (
+            run_metadata.get("boot_manifest")
+            if isinstance(run_metadata.get("boot_manifest"), dict)
+            else None
+        )
         rollover = (
             run_metadata.get("day_rollover")
             if isinstance(run_metadata.get("day_rollover"), dict)
@@ -2790,6 +2935,60 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("event_register"), dict)
             else None
         )
+        if boot_manifest_meta is None:
+            errors.append("MSC-RC-BOOT-MANIFEST-001")
+        else:
+            embedded_manifest = boot_manifest_meta.get("manifest")
+            embedded_hash = (
+                hashlib.sha256(
+                    _json(embedded_manifest).encode("utf-8")
+                ).hexdigest()
+                if isinstance(embedded_manifest, dict)
+                else None
+            )
+            if (
+                boot_manifest_meta.get("schema")
+                != BOOT_MANIFEST_SCHEMA
+                or boot_manifest_meta.get("owner") != "BootLoader"
+                or boot_manifest_meta.get("status") != "PASS"
+                or boot_manifest_meta.get("source_schema")
+                != BOOT_MANIFEST_SOURCE_SCHEMA
+                or embedded_hash
+                != boot_manifest_meta.get("manifest_sha256")
+                or set(
+                    boot_manifest_meta.get("runtime_services") or []
+                )
+                != BOOT_MANIFEST_REQUIRED_SERVICES
+                or set(
+                    (
+                        boot_manifest_meta.get(
+                            "required_runtime_files"
+                        )
+                        or {}
+                    ).keys()
+                )
+                != BOOT_MANIFEST_REQUIRED_FILE_KEYS
+                or boot_manifest_meta.get("boot_sequence")
+                != BOOT_MANIFEST_REQUIRED_SEQUENCE
+                or boot_manifest_meta.get("execution_plan_loaded")
+                is not False
+                or boot_manifest_meta.get("feature_registry_loaded")
+                is not False
+                or boot_manifest_meta.get(
+                    "required_dependencies_verified"
+                )
+                is not False
+                or boot_manifest_meta.get(
+                    "manifest_loader_executes_declared_sequence"
+                )
+                is not False
+                or boot_manifest_meta.get(
+                    "manifest_loader_mutates_analytic_state"
+                )
+                is not False
+            ):
+                errors.append("MSC-RC-BOOT-MANIFEST-001")
+
         with self.store.connect() as c:
             daily_state_row = c.execute(
                 """
@@ -3307,6 +3506,21 @@ class RelationalRuntimeController:
                     if persisted_event_register
                     else 0
                 ),
+                "boot_manifest_schema": (
+                    boot_manifest_meta.get("schema")
+                    if boot_manifest_meta
+                    else None
+                ),
+                "boot_manifest_source_schema": (
+                    boot_manifest_meta.get("source_schema")
+                    if boot_manifest_meta
+                    else None
+                ),
+                "boot_manifest_sha256": (
+                    boot_manifest_meta.get("manifest_sha256")
+                    if boot_manifest_meta
+                    else None
+                ),
                 "stale_runtime_head_self_heal_status": (
                     stale_head_heal_meta.get("status")
                     if stale_head_heal_meta
@@ -3404,6 +3618,7 @@ class RelationalRuntimeController:
         metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
+        boot_manifest = self._load_boot_manifest()
         local_date = local_date or datetime.date.today().isoformat()
         day_rollover = self._resolve_day_rollover(
             relation_id,
@@ -3443,6 +3658,7 @@ class RelationalRuntimeController:
             day_status=daily_state["status"],
         )
         run_metadata = dict(metadata or {})
+        run_metadata["boot_manifest"] = boot_manifest
         run_metadata["source_horizon"] = source_horizon_stamp
         run_metadata["day_rollover"] = day_rollover
         run_metadata["daily_state"] = daily_state
@@ -3483,7 +3699,10 @@ class RelationalRuntimeController:
 
         pre_results: list[StageResult] = []
         for ordinal, stage in enumerate(PRE_ANALYTIC_STAGES, start=1):
-            if stage == "RESOLVE_LOCAL_DATE":
+            if stage == "LOAD_BOOT_MANIFEST":
+                status = "PASS"
+                detail = boot_manifest
+            elif stage == "RESOLVE_LOCAL_DATE":
                 status = "PASS"
                 detail = day_rollover
             elif stage == "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK":
@@ -3699,6 +3918,7 @@ class RelationalRuntimeController:
             "relation_id": relation_id,
             "source_horizon_sequence": source_horizon,
             "source_horizon": source_horizon_stamp,
+            "boot_manifest": boot_manifest,
             "heads": heads,
             "day_rollover": day_rollover,
             "prior_formal_eod_resolution": heads[
@@ -3995,6 +4215,7 @@ class RelationalRuntimeController:
             "boot_receipt_id": boot_receipt,
             "source_horizon_sequence": source_horizon,
             "source_horizon": source_horizon_stamp,
+            "boot_manifest": boot_manifest,
             "day_rollover": day_rollover,
             "prior_formal_eod_resolution": heads[
                 "prior_formal_eod_resolution"
@@ -4189,6 +4410,13 @@ class RelationalRuntimeController:
                 "stale_runtime_head_self_heal_requires_validated_frozen_formal": True,
                 "stale_runtime_head_self_heal_refuses_downgrade": True,
                 "stale_runtime_head_self_heal_is_readback_verified": True,
+                "boot_manifest_loading_owned_by_later_transaction": False,
+                "boot_manifest_is_file_backed": True,
+                "boot_manifest_hash_stamped": True,
+                "boot_manifest_execution_plan_reference_only": True,
+                "boot_manifest_feature_registry_reference_only": True,
+                "boot_manifest_loader_does_not_execute_plan": True,
+                "boot_manifest_loader_does_not_dispatch_features": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,
                 "late_evidence_cannot_rewrite_prior_formal_eod": True,

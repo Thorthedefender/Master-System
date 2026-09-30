@@ -702,6 +702,107 @@ class RelationalEODTests(unittest.TestCase):
             branch["branch_id"],
         )
 
+    def test_branch_resolution_does_not_rewrite_prior_eod_checkpoint(self):
+        source = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="prior-eod-resolution-source",
+            source_revision_id="branch-resolution-eod-v1",
+            evidence_unit_id="prior-eod-branch-source",
+            event_time="2026-09-15T19:07:00-05:00",
+            available_to_engine_at="2026-09-15T19:07:00-05:00",
+            source_tier="tier1",
+            modality="message",
+            channel="DM",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+            summary="pending unseen branch before formal close",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={"direct_reply_event": True},
+        )
+        self.run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        record = self.close()
+        checkpoint = record["next_day_boot_checkpoint"]
+        checkpoint_hash = checkpoint["checkpoint_sha256"]
+        frozen_branches = list(record["open_cross_day_branches"])
+
+        reply = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref="next-day-resolution-reply",
+            source_revision_id="branch-resolution-eod-v1",
+            evidence_unit_id="next-day-reply",
+            event_time="2026-09-16T02:32:00-05:00",
+            available_to_engine_at="2026-09-16T02:32:00-05:00",
+            source_tier="tier2",
+            modality="message",
+            channel="DM",
+            actor_person_id="person-b",
+            target_person_id="person-a",
+            causal_parent_ids=[source["event_id"]],
+            summary="later matching reply resolves carried branch",
+        )
+        resolution = self.runtime.resolve_pending_branch(
+            relation_id=self.relation_id,
+            branch_id=branch["branch_id"],
+            resolution_event_id=reply["event_id"],
+            resolution_kind="DIRECT_REPLY",
+        )
+        self.assertEqual(resolution["final_status"], "RESOLVED")
+        self.assertFalse(
+            resolution["metadata"]["prior_formal_eod_rewritten"]
+        )
+
+        verified = self.eod.verify_next_day_boot_checkpoint(
+            relation_id=self.relation_id,
+            local_date="2026-09-16",
+        )
+        self.assertTrue(verified["ok"])
+        state = self.eod.state(self.relation_id)
+        durable_checkpoint = state["next_day_boot_checkpoints"][0]
+        durable_close = state["closes"][0]
+        self.assertEqual(
+            durable_checkpoint["checkpoint_sha256"],
+            checkpoint_hash,
+        )
+        self.assertEqual(
+            durable_close["open_cross_day_branches"],
+            frozen_branches,
+        )
+        self.assertEqual(
+            durable_close["open_cross_day_branches"][0]["status"],
+            "OPEN",
+        )
+        self.assertEqual(
+            durable_close["open_cross_day_branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+        current = self.runtime.list_pending_branches(
+            self.relation_id,
+            status="RESOLVED",
+        )
+        self.assertEqual(
+            [item["branch_id"] for item in current],
+            [branch["branch_id"]],
+        )
+        carries = self.runtime.list_cross_day_branch_carries(
+            self.relation_id,
+            branch_id=branch["branch_id"],
+        )
+        self.assertEqual(len(carries), 1)
+        self.assertEqual(carries[0]["status"], "CARRIED_OPEN")
+        self.assertFalse(
+            carries[0]["metadata"]["branch_resolution_performed"]
+        )
+
     def test_next_day_checkpoint_is_consumed_before_analytics(self):
         record = self.close(
             unresolved_items=[

@@ -7714,6 +7714,13 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             "2026-09-15T16:46:00-05:00",
             summary="I'm home, sleepy time / Bai",
         )
+        with self.store.connect() as con:
+            evidence_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (closure_event["event_id"],),
+                ).fetchone()
+            )
         boundary = self.runtime.record_availability_boundary(
             relation_id=self.relation_id,
             evidence_event_id=closure_event["event_id"],
@@ -7760,6 +7767,14 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             result["metadata"]["work_training_regime_inferred"]
         )
         self.assertFalse(result["metadata"]["travel_regime_inferred"])
+        with self.store.connect() as con:
+            evidence_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (closure_event["event_id"],),
+                ).fetchone()
+            )
+        self.assertEqual(evidence_before, evidence_after)
 
     def test_availability_censoring_respects_available_to_engine_at(self):
         closure_event = self._availability_event(
@@ -7896,6 +7911,49 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertIn(opened["boundary_id"], crossing["boundary_ids"])
         self.assertEqual(repeated["boundary_id"], closed["boundary_id"])
         self.assertTrue(repeated["deduplicated"])
+
+
+
+    def test_availability_censoring_preserves_contradictory_boundaries(self):
+        open_event = self._availability_event(
+            "conflict-open",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+        )
+        close_event = self._availability_event(
+            "conflict-close",
+            "2026-09-15T16:45:00-05:00",
+            "2026-09-15T16:46:00-05:00",
+        )
+        opened = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=open_event["event_id"],
+            availability_state="OPEN",
+            subject_person_id="person-b",
+        )
+        closed = self.runtime.record_availability_boundary(
+            relation_id=self.relation_id,
+            evidence_event_id=close_event["event_id"],
+            availability_state="CLOSED",
+            subject_person_id="person-b",
+        )
+        result = self.runtime.assess_availability_censoring(
+            relation_id=self.relation_id,
+            subject_person_id="person-b",
+            interval_start="2026-09-15T16:45:00-05:00",
+            interval_end="2026-09-15T17:00:00-05:00",
+            knowledge_cutoff="2026-09-15T16:46:00-05:00",
+            channel="DM",
+        )
+        self.assertEqual(result["status"], "UNKNOWN")
+        self.assertFalse(result["censored"])
+        self.assertFalse(result["latency_eligible"])
+        self.assertEqual(
+            result["reason"],
+            "contradictory_explicit_availability_boundaries",
+        )
+        self.assertIn(opened["boundary_id"], result["boundary_ids"])
+        self.assertIn(closed["boundary_id"], result["boundary_ids"])
 
 
 

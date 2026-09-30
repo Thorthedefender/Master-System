@@ -1692,7 +1692,9 @@
         "event_time_places_regime": true,
         "available_to_engine_at_gates_knowledge": true,
         "open_and_closed_versions_preserved": true,
-        "contradictory_explicit_end_evidence_status": "UNKNOWN_REGIME_CONTEXT"
+        "contradictory_explicit_end_evidence_status": "UNKNOWN_REGIME_CONTEXT",
+        "start_and_end_knowledge_gated_independently": true,
+        "future_end_cannot_close_earlier_knowledge_view": true
       },
       "assessment": {
         "interval_start_required": true,
@@ -1711,7 +1713,8 @@
         "negative_nonresponse_from_timing_eligible": false,
         "availability_censoring_performed": false,
         "availability_state_inferred": false,
-        "assessment_idempotent_for_same_regime_horizon": true
+        "assessment_idempotent_for_same_regime_horizon": true,
+        "historical_closed_record_can_project_open_before_end_is_known": true
       },
       "provenance": {
         "raw_evidence_mutated": false,
@@ -1940,7 +1943,8 @@
     "work/training regime handling requires governed source evidence plus an explicit matching WORK/TRAINING classification; message text, silence, and missing schedule context cannot create a regime",
     "work/training regime context does not itself create an availability boundary or prove unavailability; raw timing observations remain preserved while cross-regime baseline comparison is blocked",
     "work/training EventTime places the regime and AvailableToEngineAt gates when the regime may affect a knowledge view; open/closed versions and contradictory explicit end evidence remain preserved",
-    "work/training timing context cannot by itself create negative nonresponse, relational contraction, consent changes, cross-day branch persistence, or branch resolution"
+    "work/training timing context cannot by itself create negative nonresponse, relational contraction, consent changes, cross-day branch persistence, or branch resolution",
+    "a later-known work/training end cannot leak backward into an earlier knowledge view; the explicit start may remain active in that view until the end becomes engine-available"
   ],
   "public_facing": false,
   "learning_thor_migration": {

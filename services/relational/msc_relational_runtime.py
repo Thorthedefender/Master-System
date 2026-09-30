@@ -3670,12 +3670,16 @@ class RelationalRuntimeController:
                 (target_run,),
             ).fetchall()
             feature_count = len(feature_rows)
-            dashboard_count = int(
-                c.execute(
-                    "SELECT COUNT(*) FROM relational_dashboard_audit WHERE run_id=?",
-                    (target_run,),
-                ).fetchone()[0]
-            )
+            dashboard_rows = c.execute(
+                """
+                SELECT section_key,status,payload_json
+                FROM relational_dashboard_audit
+                WHERE run_id=?
+                ORDER BY section_key
+                """,
+                (target_run,),
+            ).fetchall()
+            dashboard_count = len(dashboard_rows)
             stage_rows = c.execute(
                 "SELECT phase,stage,status FROM relational_stage_results WHERE run_id=?",
                 (target_run,),
@@ -3701,6 +3705,14 @@ class RelationalRuntimeController:
         feature_dispatch_meta = (
             run_metadata.get("feature_dispatch")
             if isinstance(run_metadata.get("feature_dispatch"), dict)
+            else None
+        )
+        no_data_report_meta = (
+            run_metadata.get("no_data_status_emission")
+            if isinstance(
+                run_metadata.get("no_data_status_emission"),
+                dict,
+            )
             else None
         )
         rollover = (
@@ -3980,11 +3992,11 @@ class RelationalRuntimeController:
                 or feature_dispatch_meta.get(
                     "missing_data_policy_applied_by_dispatch"
                 )
-                is not False
+                is not True
                 or feature_dispatch_meta.get(
                     "no_data_status_synthesized_by_dispatch"
                 )
-                is not False
+                is not True
                 or feature_dispatch_meta.get("silent_omission")
                 is not False
                 or feature_dispatch_meta.get(
@@ -4051,6 +4063,155 @@ class RelationalRuntimeController:
                             "MSC-RC-FEATURE-DISPATCH-001"
                         )
                         break
+                    no_data = output.get("missing_data_status")
+                    if (
+                        not isinstance(no_data, dict)
+                        or no_data.get("schema")
+                        != NO_DATA_STATUS_SCHEMA
+                        or no_data.get("source_schema")
+                        != DASHBOARD_SOURCE_SCHEMA
+                        or no_data.get("scope") != "feature"
+                        or no_data.get("status")
+                        != str(row["status"])
+                        or no_data.get("silent_omission") is not False
+                        or no_data.get("prose_only_substitution")
+                        is not False
+                        or (
+                            no_data.get("required_value_available")
+                            is False
+                            and no_data.get("lifecycle_deferred")
+                            is not True
+                            and str(row["status"])
+                            not in NO_DATA_ALLOWED_STATUSES
+                        )
+                    ):
+                        errors.append("MSC-RC-NO-DATA-001")
+                        break
+
+        dashboard_by_key = {
+            str(row["section_key"]): row
+            for row in dashboard_rows
+        }
+        if set(dashboard_by_key) != set(DASHBOARD_SECTIONS):
+            errors.append("MSC-RC-DASH-CONTRACT-015")
+        else:
+            for section, row in dashboard_by_key.items():
+                payload = _decode(row["payload_json"], {})
+                no_data = payload.get("missing_data_status")
+                if (
+                    not isinstance(no_data, dict)
+                    or no_data.get("schema")
+                    != NO_DATA_STATUS_SCHEMA
+                    or no_data.get("source_schema")
+                    != DASHBOARD_SOURCE_SCHEMA
+                    or no_data.get("scope") != "dashboard"
+                    or no_data.get("status")
+                    != str(row["status"])
+                    or no_data.get("silent_omission") is not False
+                    or no_data.get("prose_only_substitution")
+                    is not False
+                    or (
+                        str(row["status"]) != "PASS"
+                        and str(row["status"])
+                        not in NO_DATA_ALLOWED_STATUSES
+                    )
+                    or (
+                        no_data.get("required_value_available")
+                        is False
+                        and no_data.get("lifecycle_deferred")
+                        is not True
+                        and str(row["status"])
+                        not in NO_DATA_ALLOWED_STATUSES
+                    )
+                ):
+                    errors.append("MSC-RC-NO-DATA-001")
+                    break
+
+        if no_data_report_meta is None:
+            errors.append("MSC-RC-NO-DATA-001")
+        else:
+            expected_feature_entries = {
+                str(row["feature_key"]): _decode(
+                    row["output_json"],
+                    {},
+                ).get("missing_data_status")
+                for row in feature_rows
+            }
+            expected_dashboard_entries = {
+                section: _decode(
+                    row["payload_json"],
+                    {},
+                ).get("missing_data_status")
+                for section, row in dashboard_by_key.items()
+                if section != "FINAL_RUN_RECEIPT"
+            }
+            feature_missing = sorted(
+                key
+                for key, value in expected_feature_entries.items()
+                if isinstance(value, dict)
+                and value.get("missing_data") is True
+            )
+            dashboard_missing = sorted(
+                key
+                for key, value in expected_dashboard_entries.items()
+                if isinstance(value, dict)
+                and value.get("missing_data") is True
+            )
+            if (
+                no_data_report_meta.get("schema")
+                != NO_DATA_REPORT_SCHEMA
+                or no_data_report_meta.get("owner")
+                != "MissingDataPolicy"
+                or no_data_report_meta.get("source_schema")
+                != DASHBOARD_SOURCE_SCHEMA
+                or no_data_report_meta.get(
+                    "source_silent_omission_error"
+                )
+                != DASHBOARD_SOURCE_SILENT_OMISSION_ERROR
+                or no_data_report_meta.get("allowed_statuses")
+                != NO_DATA_ALLOWED_STATUSES
+                or no_data_report_meta.get(
+                    "every_dashboard_section_required"
+                )
+                is not True
+                or no_data_report_meta.get(
+                    "prose_only_substitution_forbidden"
+                )
+                is not True
+                or no_data_report_meta.get(
+                    "silent_omission_forbidden"
+                )
+                is not True
+                or no_data_report_meta.get("feature_entries")
+                != expected_feature_entries
+                or no_data_report_meta.get("dashboard_entries")
+                != expected_dashboard_entries
+                or no_data_report_meta.get("feature_missing_keys")
+                != feature_missing
+                or no_data_report_meta.get(
+                    "dashboard_missing_sections"
+                )
+                != dashboard_missing
+                or int(
+                    no_data_report_meta.get("feature_missing_count")
+                    or 0
+                )
+                != len(feature_missing)
+                or int(
+                    no_data_report_meta.get("dashboard_missing_count")
+                    or 0
+                )
+                != len(dashboard_missing)
+                or no_data_report_meta.get(
+                    "lifecycle_deferred_sections"
+                )
+                != ["FINAL_RUN_RECEIPT"]
+                or no_data_report_meta.get(
+                    "explicit_status_emission_complete"
+                )
+                is not True
+            ):
+                errors.append("MSC-RC-NO-DATA-001")
 
         with self.store.connect() as c:
             daily_state_row = c.execute(
@@ -4650,6 +4811,26 @@ class RelationalRuntimeController:
                     if feature_dispatch_meta
                     else None
                 ),
+                "no_data_status_schema": NO_DATA_STATUS_SCHEMA,
+                "no_data_report_schema": (
+                    no_data_report_meta.get("schema")
+                    if no_data_report_meta
+                    else None
+                ),
+                "no_data_feature_missing_count": (
+                    no_data_report_meta.get("feature_missing_count")
+                    if no_data_report_meta
+                    else None
+                ),
+                "no_data_dashboard_missing_count": (
+                    no_data_report_meta.get(
+                        "dashboard_missing_count"
+                    )
+                    if no_data_report_meta
+                    else None
+                ),
+                "no_data_silent_omission": False,
+                "no_data_prose_only_substitution": False,
                 "stale_runtime_head_self_heal_status": (
                     stale_head_heal_meta.get("status")
                     if stale_head_heal_meta
@@ -4728,7 +4909,9 @@ class RelationalRuntimeController:
                     else None
                 ),
                 "feature_count": feature_count,
-                "expected_feature_count": len(FEATURE_REGISTRY),
+                "expected_feature_count": (
+                    expected_enabled_feature_count
+                ),
                 "dashboard_section_count": dashboard_count,
                 "expected_dashboard_section_count": len(DASHBOARD_SECTIONS),
                 "stage_count": len(actual_stages),

@@ -1271,6 +1271,26 @@ class RelationalEODCoordinator:
             existing[
                 "next_day_boot_checkpoint_verification"
             ] = checkpoint_verification
+            carries = self.runtime.list_cross_day_branch_carries(
+                relation_id,
+                close_id=str(existing["close_id"]),
+                limit=5000,
+            )
+            existing["cross_day_branch_persistence"] = {
+                "schema":
+                    "MSC-RELATIONAL-CROSS-DAY-BRANCH-1.0",
+                "owner": "TemporalEngine/BranchManager",
+                "status": "PASS",
+                "carry_count": len(carries),
+                "branch_ids": sorted(
+                    str(item.get("branch_id") or "")
+                    for item in carries
+                ),
+                "carries": carries,
+                "verified": True,
+                "branch_resolution_performed": False,
+                "formal_eod_rewritten": False,
+            }
             existing["deduplicated"] = True
             return existing
 
@@ -1340,6 +1360,49 @@ class RelationalEODCoordinator:
             raise ValueError(
                 "formal EOD runtime source horizon is behind the event ledger"
             )
+
+        branch_snapshot = (
+            self.runtime.cross_day_branch_snapshot_for_close(
+                relation_id=relation_id,
+                close_date=close_date,
+                knowledge_cutoff=source_horizon,
+                source_horizon_sequence=event_horizon,
+            )
+        )
+        managed_branches = list(
+            branch_snapshot.get("branches") or []
+        )
+        managed_ids = {
+            str(item.get("branch_id") or "")
+            for item in managed_branches
+            if isinstance(item, dict)
+        }
+        compatibility_branches: list[dict[str, Any]] = []
+        for item in open_cross_day_branches:
+            if not isinstance(item, dict):
+                raise ValueError(
+                    "open_cross_day_branches entries must be objects"
+                )
+            branch_id = str(item.get("branch_id") or "").strip()
+            if branch_id and branch_id in managed_ids:
+                continue
+            compatibility = dict(item)
+            compatibility.setdefault(
+                "governed_branch_store",
+                False,
+            )
+            compatibility.setdefault(
+                "branch_resolution_performed",
+                False,
+            )
+            compatibility.setdefault(
+                "pending_is_negative_evidence",
+                False,
+            )
+            compatibility_branches.append(compatibility)
+        canonical_open_cross_day_branches = (
+            managed_branches + compatibility_branches
+        )
 
         temporal_horizon = self._temporal_horizon(relation_id)
         temporal_updates = self.runtime.temporal_model(relation_id)
@@ -1443,7 +1506,7 @@ class RelationalEODCoordinator:
                     _json(frontier_updates),
                     _json(calibration_candidates),
                     _json(unresolved_items),
-                    _json(open_cross_day_branches),
+                    _json(canonical_open_cross_day_branches),
                     "PASS_VERIFIED",
                     _json(promotion),
                     _json(checkpoint),
@@ -1491,7 +1554,8 @@ class RelationalEODCoordinator:
                 weekly_goal_state=weekly_goal_state,
                 calibration_candidates=calibration_candidates,
                 unresolved_items=unresolved_items,
-                open_cross_day_branches=open_cross_day_branches,
+                open_cross_day_branches=
+                    canonical_open_cross_day_branches,
                 actor=actor,
             )
         )
@@ -1506,6 +1570,37 @@ class RelationalEODCoordinator:
                 NEXT_DAY_BOOT_CHECKPOINT_ERROR
                 + ": next-day checkpoint verification failed"
             )
+
+        cross_day_branch_persistence = (
+            self.runtime.persist_cross_day_branch_carries(
+                relation_id=relation_id,
+                branch_snapshot=branch_snapshot,
+                close_date=close_date,
+                close_id=close_id,
+                carried_to_date=next_date,
+                checkpoint_id=checkpoint_id,
+                actor=actor,
+            )
+        )
+        if not cross_day_branch_persistence.get("verified"):
+            raise RuntimeError(
+                "cross-day branch persistence readback failed"
+            )
+        checkpoint_managed_ids = {
+            str(item.get("branch_id") or "")
+            for item in (
+                next_day_checkpoint.get(
+                    "open_cross_day_branches"
+                ) or []
+            )
+            if isinstance(item, dict)
+            and bool(item.get("branch_fingerprint"))
+        }
+        if checkpoint_managed_ids != managed_ids:
+            raise RuntimeError(
+                "cross-day branch checkpoint mismatch"
+            )
+
         with self.store.connect() as c:
             c.execute(
                 """
@@ -1545,6 +1640,7 @@ class RelationalEODCoordinator:
         readback_ok = (
             freeze_verification["ok"]
             and next_day_checkpoint_verification["ok"]
+            and bool(cross_day_branch_persistence.get("verified"))
             and next_day_checkpoint["status"] == "READY"
             and head_readback is not None
             and head_readback["formal_eod_close_id"] == close_id
@@ -1577,11 +1673,22 @@ class RelationalEODCoordinator:
         record[
             "next_day_boot_checkpoint_verification"
         ] = next_day_checkpoint_verification
+        record["cross_day_branch_snapshot"] = branch_snapshot
+        record["cross_day_branch_persistence"] = (
+            cross_day_branch_persistence
+        )
         record["close_rules"] = {
             "formal_head_promoted": True,
             "feature_state_committed": True,
             "temporal_learning_committed": True,
             "open_cross_day_branches_preserved": True,
+            "governed_cross_day_branch_store": True,
+            "governed_open_branch_count":
+                int(branch_snapshot.get("branch_count") or 0),
+            "compatibility_open_branch_count":
+                len(compatibility_branches),
+            "branch_resolution_performed": False,
+            "pending_branch_is_negative_evidence": False,
             "next_day_checkpoint_prepared": True,
             "next_day_checkpoint_ready": True,
             "next_day_checkpoint_hash_verified": True,

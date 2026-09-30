@@ -4660,6 +4660,13 @@ class RelationalRuntimeController:
                 (target_run,),
             ).fetchall()
             dashboard_count = len(dashboard_rows)
+            prepare_row = c.execute(
+                """
+                SELECT * FROM relational_persistence_prepares
+                WHERE run_id=? AND relation_id=?
+                """,
+                (target_run, relation_id),
+            ).fetchone()
             stage_rows = c.execute(
                 """
                 SELECT phase,ordinal,stage,status,detail_json,created_at
@@ -4721,6 +4728,14 @@ class RelationalRuntimeController:
             run_metadata.get("ordered_analytic_execution")
             if isinstance(
                 run_metadata.get("ordered_analytic_execution"),
+                dict,
+            )
+            else None
+        )
+        persistence_prepare_meta = (
+            run_metadata.get("persistence_prepare")
+            if isinstance(
+                run_metadata.get("persistence_prepare"),
                 dict,
             )
             else None
@@ -5201,7 +5216,7 @@ class RelationalRuntimeController:
                 or ordered_analytic_execution_meta.get(
                     "transactional_prepare_started"
                 )
-                is not False
+                is not True
                 or durable_native_sequence != native_sequence
                 or [
                     int(row["ordinal"])
@@ -5211,6 +5226,183 @@ class RelationalRuntimeController:
                 or state_native_statuses != durable_stage_statuses
             ):
                 errors.append(ORDERED_ANALYTIC_EXECUTION_ERROR)
+
+        prepare_stage = next(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "persistence"
+                and str(row["stage"]) == "PREPARE"
+            ),
+            None,
+        )
+        first_post_commit_stage = min(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "post_commit"
+            ),
+            key=lambda row: int(row["ordinal"]),
+            default=None,
+        )
+        last_analytic_stage = max(
+            analytic_stage_rows,
+            key=lambda row: int(row["ordinal"]),
+            default=None,
+        )
+        if (
+            prepare_row is None
+            or persistence_prepare_meta is None
+            or prepare_stage is None
+        ):
+            errors.append(PERSISTENCE_PREPARE_ERROR)
+        else:
+            durable_staged_writes = _decode(
+                prepare_row["staged_writes_json"],
+                {},
+            )
+            durable_component_hashes = _decode(
+                prepare_row["component_hashes_json"],
+                {},
+            )
+            durable_metadata = _decode(
+                prepare_row["metadata_json"],
+                {},
+            )
+            prepare_core = {
+                "schema": persistence_prepare_meta.get("schema"),
+                "owner": persistence_prepare_meta.get("owner"),
+                "prepare_id": persistence_prepare_meta.get(
+                    "prepare_id"
+                ),
+                "relation_id": persistence_prepare_meta.get(
+                    "relation_id"
+                ),
+                "run_id": persistence_prepare_meta.get("run_id"),
+                "local_date": persistence_prepare_meta.get(
+                    "local_date"
+                ),
+                "source_horizon_sequence":
+                    persistence_prepare_meta.get(
+                        "source_horizon_sequence"
+                    ),
+                "required_inputs":
+                    persistence_prepare_meta.get("required_inputs"),
+                "staged_writes":
+                    persistence_prepare_meta.get("staged_writes"),
+                "component_hashes":
+                    persistence_prepare_meta.get("component_hashes"),
+            }
+            expected_prepare_hash = hashlib.sha256(
+                _json(prepare_core).encode("utf-8")
+            ).hexdigest()
+            recomputed_component_hashes = {
+                key: hashlib.sha256(
+                    _json(durable_staged_writes[key]).encode("utf-8")
+                ).hexdigest()
+                for key in PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                if key in durable_staged_writes
+            }
+            prepare_stage_detail = _decode(
+                prepare_stage["detail_json"],
+                {},
+            )
+            if (
+                persistence_prepare_meta.get("schema")
+                != PERSISTENCE_PREPARE_SCHEMA
+                or persistence_prepare_meta.get("owner")
+                != "RuntimePersistenceManager"
+                or persistence_prepare_meta.get("status")
+                != "PREPARED"
+                or persistence_prepare_meta.get("relation_id")
+                != relation_id
+                or persistence_prepare_meta.get("run_id")
+                != target_run
+                or persistence_prepare_meta.get("local_date")
+                != str(run["local_date"])
+                or int(
+                    persistence_prepare_meta.get(
+                        "source_horizon_sequence"
+                    )
+                    or 0
+                )
+                != int(run["source_horizon_sequence"] or 0)
+                or persistence_prepare_meta.get("required_inputs")
+                != PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                or list(durable_staged_writes)
+                != PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                or persistence_prepare_meta.get("staged_writes")
+                != durable_staged_writes
+                or persistence_prepare_meta.get("component_hashes")
+                != durable_component_hashes
+                or durable_component_hashes
+                != recomputed_component_hashes
+                or persistence_prepare_meta.get("prepare_sha256")
+                != expected_prepare_hash
+                or str(prepare_row["prepare_sha256"])
+                != expected_prepare_hash
+                or str(prepare_row["prepare_id"])
+                != str(persistence_prepare_meta.get("prepare_id") or "")
+                or str(prepare_row["status"]) != "PREPARED"
+                or str(prepare_row["validation_status"]) != "NOT_RUN"
+                or str(prepare_row["commit_decision"]) != "UNDECIDED"
+                or bool(prepare_row["commit_applied"])
+                or bool(prepare_row["readback_verified"])
+                or persistence_prepare_meta.get("validation_status")
+                != "NOT_RUN"
+                or persistence_prepare_meta.get("commit_decision")
+                != "UNDECIDED"
+                or persistence_prepare_meta.get("commit_applied")
+                is not False
+                or persistence_prepare_meta.get("readback_verified")
+                is not False
+                or persistence_prepare_meta.get("metadata")
+                != durable_metadata
+                or durable_metadata.get(
+                    "source_subengine_schema"
+                )
+                != PERSISTENCE_SOURCE_SUBENGINE_SCHEMA
+                or durable_metadata.get(
+                    "source_writeback_contract"
+                )
+                != PERSISTENCE_SOURCE_WRITEBACK_CONTRACT
+                or durable_metadata.get("source_commit_sequence")
+                != PERSISTENCE_SOURCE_COMMIT_SEQUENCE
+                or durable_metadata.get(
+                    "sole_runtime_commit_authority_declared"
+                )
+                is not True
+                or durable_metadata.get(
+                    "sole_runtime_commit_authority_activated"
+                )
+                is not False
+                or durable_metadata.get(
+                    "legacy_post_commit_path_still_active"
+                )
+                is not True
+                or durable_metadata.get(
+                    "commit_invariant_validation_performed"
+                )
+                is not False
+                or durable_metadata.get(
+                    "atomic_commit_or_abort_performed"
+                )
+                is not False
+                or durable_metadata.get(
+                    "post_commit_readback_performed"
+                )
+                is not False
+                or str(prepare_stage["status"]) != "PASS"
+                or int(prepare_stage["ordinal"]) != 1
+                or prepare_stage_detail != persistence_prepare_meta
+                or last_analytic_stage is None
+                or first_post_commit_stage is None
+                or str(last_analytic_stage["created_at"])
+                > str(prepare_stage["created_at"])
+                or str(prepare_stage["created_at"])
+                > str(first_post_commit_stage["created_at"])
+            ):
+                errors.append(PERSISTENCE_PREPARE_ERROR)
 
         if boot_manifest_meta is None:
             errors.append("MSC-RC-BOOT-MANIFEST-001")
@@ -6120,6 +6312,8 @@ class RelationalRuntimeController:
         } | {
             ("analytic", stage) for stage in ANALYTIC_STAGES
         } | {
+            ("persistence", stage) for stage in PERSISTENCE_STAGES
+        } | {
             ("post_commit", stage) for stage in POST_COMMIT_STAGES
         }
         actual_stages = {(str(row["phase"]), str(row["stage"])) for row in stage_rows}
@@ -6268,6 +6462,45 @@ class RelationalRuntimeController:
                         "execution_plan_is_order_authority"
                     )
                     if ordered_analytic_execution_meta
+                    else None
+                ),
+                "persistence_prepare_schema": (
+                    persistence_prepare_meta.get("schema")
+                    if persistence_prepare_meta
+                    else None
+                ),
+                "persistence_prepare_status": (
+                    persistence_prepare_meta.get("status")
+                    if persistence_prepare_meta
+                    else None
+                ),
+                "persistence_prepare_id": (
+                    persistence_prepare_meta.get("prepare_id")
+                    if persistence_prepare_meta
+                    else None
+                ),
+                "persistence_prepare_input_count": (
+                    len(
+                        persistence_prepare_meta.get(
+                            "required_inputs"
+                        )
+                        or []
+                    )
+                    if persistence_prepare_meta
+                    else 0
+                ),
+                "persistence_prepare_validation_status": (
+                    persistence_prepare_meta.get(
+                        "validation_status"
+                    )
+                    if persistence_prepare_meta
+                    else None
+                ),
+                "persistence_prepare_commit_decision": (
+                    persistence_prepare_meta.get(
+                        "commit_decision"
+                    )
+                    if persistence_prepare_meta
                     else None
                 ),
                 "boot_manifest_schema": (

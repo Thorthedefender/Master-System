@@ -363,8 +363,14 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `3b57de0`, `e2635aa`, `947fdb8`, `753a129`, `ee81ea0` (all `[skip ci]`).
   - regression fixtures: `tests/test_relational_runtime_controller.py` and `tests/test_relational_eod.py`.
   - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **37 — LT-AUDIT-MIG-070 — Screenshot archive linkage**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **37 — LT-AUDIT-MIG-070 — Screenshot archive linkage**
+  - foundation reconciled: transaction 08 already preserved screenshot/reference provenance, transaction 14 provided immutable content-addressed source bytes, transaction 15 provided exact source/occurrence identity, and transaction 19 provided provenance lineage; the missing capability was an explicit resolver from canonical screenshot filename references to those archived source identities.
+  - **2026-09-30 result:** added `MSC-SCREENSHOT-ARCHIVE-LINK-1.0`. After all Learning Thor package members are staged, Ingest resolves canonical screenshot references against the complete job, stores the exact artifact id/path, source identity, evidence anchor, and immutable archive descriptor on the screenshot artifact, and injects resolved archive refs into canonical interaction-decode sections before projection.
+  - uncertainty disposition: filename text alone is never authoritative. A unique job-scoped filename match links to exact source identity; missing or duplicate filename matches stay `unresolved_missing_filename` / `unresolved_ambiguous_filename` with candidate ids and no invented source identity.
+  - downstream disposition: screenshot archive refs are carried into raw screenshot interaction observations/episodes and persisted through Evidence coverage and Action Sensor metadata. Derived records may reference archived screenshots but cannot rewrite immutable source bytes or source identity.
+  - implementation chain: `42f64cf`, `81ac9db`, `9f8278d`, `c054b40`, `964b22c` (all `[skip ci]`).
+  - regression fixtures: `tests/ingest/test_screenshot_archive_linkage.py` and `tests/test_learning_thor_interaction.py`.
+  - verification: exact five-file implementation/test/contract diff; PR mergeable; zero Actions runs across all five commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **38 — LT-AUDIT-MIG-071 — Contextual telemetry low-weight lane**
   - foundation to reconcile, not auto-close: transaction(s) 08
 - [ ] **39 — LT-AUDIT-MIG-072 — Tier-2 longitudinal report lane**

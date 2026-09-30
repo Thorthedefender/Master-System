@@ -294,6 +294,20 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_learning_thor_context.py`, `tests/ingest/test_ingest_content_analysis.py`, and `tests/test_learning_thor_adapters.py`.
   - execution validation: exact eight implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all nine implementation/test/contract commits. Executable checkout validation remains deferred in this connector-only environment.
 
+
+- [x] **Transaction 40 / LT-AUDIT-MIG-261 / CAP-261 — Conversation-derived supplement preservation**
+  - disposition: `MIGRATE` as explicit Evidence/Provenance recovery metadata layered onto the existing trusted package/split-repair path
+  - implementation chain: `e4b4706`, `b828668`, `5c3a454`, `a85d1b5`, `475656d`, `bc83610`, `9304467`, `82d2839`, `127abe7`, `b2fbe14`
+  - native owner: MSC Evidence / Conversation Recovery
+  - parity disposition: `MSC-LT-CONVERSATION-RECOVERY-1.0` labels recognized growth-repair/cross-era conversation supplements as `CONVERSATION_DERIVED_SUPPLEMENT` rather than generic package controls or original standalone source artifacts. The canonical Growth Repair source label remains `Growth_Repair_Conversation_Supplement_2026-09-27`.
+  - identity disposition: the immutable source archive/source identity proves only the supplement bytes. The descriptor records `original_standalone_artifact_present=false`, `original_standalone_artifact_identity_established=false`, `source_identity_applies_to=supplement_bytes_only`, and forbids claims of the missing original hash/timestamp.
+  - evidence disposition: the supplement is `raw_source=false`, `evidence_credit=none`, and resolves to authoritative Tier 3 with `derived_or_model_source` basis. Trusted repaired-package membership does not turn conversation-derived state into direct evidence.
+  - downstream disposition: recovery provenance remains attached through Ingest metadata, World source-artifact state, Learning source metadata, extracted Memory tagging, and generic document/structure review candidates. Architecture-like recovered prose is explicitly suppressed from System Definition promotion, and recovery supplements do not become training candidates.
+  - repair disposition: verified split-package rebuilding preserves recognized conversation supplements as optional recovery controls and re-enters them through the normal trusted package pipeline without inventing an original standalone artifact identity.
+  - representative fixture: the Growth Repair supplement survives split-package repair with its own content SHA/source identity, Tier-3 recovery provenance, zero evidence credit, and explicit absent-original state; a Master projection fixture containing `engine`/`decoder` language produces reviewable labeled content but zero System Definition and zero training candidates.
+  - regression fixtures: `tests/ingest/test_learning_thor_package.py`, `tests/ingest/test_learning_thor_split_package_repair.py`, `tests/ingest/test_source_tier_assignment.py`, and `tests/test_learning_runtime.py`.
+  - execution validation: exact eight implementation/test/contract files changed; Ingest route contract JSON valid; PR mergeable/clean; zero Actions runs across all ten implementation/test/contract commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

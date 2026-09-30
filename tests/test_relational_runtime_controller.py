@@ -310,6 +310,212 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ).fetchone()[0]
         self.assertEqual(count, 1)
 
+    def test_current_day_event_register_indexes_only_current_day_packets(self):
+        prior = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="register-prior",
+            source_revision_id="c" * 64,
+            evidence_unit_id="register-prior-message",
+            event_time="2026-09-14T23:50:00-05:00",
+            available_to_engine_at="2026-09-15T00:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Prior-day packet",
+        )
+        current = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="register-current",
+            source_revision_id="d" * 64,
+            evidence_unit_id="register-current-message",
+            event_time="2026-09-15T08:00:00-05:00",
+            available_to_engine_at="2026-09-15T08:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Current-day packet",
+        )
+
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        register = run["run"]["metadata"]["event_register"]
+        self.assertEqual(
+            register["schema"],
+            "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0",
+        )
+        self.assertEqual(register["status"], "OPEN")
+        self.assertTrue(register["created"])
+        self.assertFalse(register["loaded"])
+        self.assertEqual(
+            [item["event_id"] for item in register["packet_index"]],
+            [current["event_id"]],
+        )
+        self.assertNotIn(
+            prior["event_id"],
+            [item["event_id"] for item in register["packet_index"]],
+        )
+        self.assertEqual(
+            register["packet_cursor_sequence"],
+            current["ingest_sequence"],
+        )
+        self.assertEqual(register["processed_horizon_sequence"], 0)
+        self.assertFalse(register["prior_day_packets_copied"])
+        self.assertFalse(register["processed_horizon_advanced_on_load"])
+        self.assertEqual(
+            run["verification"]["checks"]["event_register_id"],
+            register["event_register_id"],
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["event_register_packet_count"],
+            1,
+        )
+        self.assertTrue(
+            run["contracts"]["event_register_one_per_relation_local_day"]
+        )
+        self.assertTrue(
+            run["contracts"]["event_register_prior_day_packets_not_copied"]
+        )
+
+    def test_same_day_event_register_reuses_id_and_refreshes_packet_index(self):
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        first_register = first["run"]["metadata"]["event_register"]
+        self.assertEqual(first_register["packet_index"], [])
+
+        event = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="register-refresh",
+            source_revision_id="e" * 64,
+            evidence_unit_id="register-refresh-message",
+            event_time="2026-09-15T12:00:00-05:00",
+            available_to_engine_at="2026-09-15T12:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="New same-day packet",
+        )
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        register = second["run"]["metadata"]["event_register"]
+        self.assertEqual(
+            register["event_register_id"],
+            first_register["event_register_id"],
+        )
+        self.assertFalse(register["created"])
+        self.assertTrue(register["loaded"])
+        self.assertTrue(register["refreshed_from_event_store"])
+        self.assertEqual(
+            [item["event_id"] for item in register["packet_index"]],
+            [event["event_id"]],
+        )
+        self.assertEqual(
+            register["packet_cursor_sequence"],
+            event["ingest_sequence"],
+        )
+        self.assertEqual(register["processed_horizon_sequence"], 0)
+        self.assertFalse(register["processed_horizon_advanced_on_load"])
+
+        with self.store.connect() as con:
+            count = con.execute(
+                """
+                SELECT COUNT(*)
+                FROM relational_current_day_event_registers
+                WHERE relation_id=? AND local_date='2026-09-15'
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(count, 1)
+
+    def test_closed_event_register_is_loaded_without_reopening_or_refreshing(self):
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        daily_state_id = first["run"]["metadata"]["daily_state"][
+            "daily_state_id"
+        ]
+        register_id = first["run"]["metadata"]["event_register"][
+            "event_register_id"
+        ]
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_daily_states
+                SET status='CLOSED',updated_at=?
+                WHERE daily_state_id=?
+                """,
+                ("2026-09-15T20:00:00-05:00", daily_state_id),
+            )
+            con.execute(
+                """
+                UPDATE relational_current_day_event_registers
+                SET status='CLOSED',updated_at=?
+                WHERE event_register_id=?
+                """,
+                ("2026-09-15T20:00:00-05:00", register_id),
+            )
+
+        self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="telegram",
+            source_ref="register-after-close",
+            source_revision_id="f" * 64,
+            evidence_unit_id="register-after-close-message",
+            event_time="2026-09-15T21:00:00-05:00",
+            available_to_engine_at="2026-09-15T21:01:00-05:00",
+            source_tier="tier1",
+            modality="text",
+            summary="Late same-day packet after close",
+        )
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        register = second["run"]["metadata"]["event_register"]
+        self.assertEqual(register["event_register_id"], register_id)
+        self.assertEqual(register["status"], "CLOSED")
+        self.assertTrue(register["loaded"])
+        self.assertFalse(register["created"])
+        self.assertFalse(register["refreshed_from_event_store"])
+        self.assertEqual(register["packet_index"], [])
+        self.assertEqual(register["packet_cursor_sequence"], 0)
+        self.assertTrue(
+            second["contracts"]["event_register_closed_day_not_reopened"]
+        )
+
+    def test_event_register_invalid_processed_horizon_fails_verification(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        register_id = run["run"]["metadata"]["event_register"][
+            "event_register_id"
+        ]
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_current_day_event_registers
+                SET processed_horizon_sequence=1
+                WHERE event_register_id=?
+                """,
+                (register_id,),
+            )
+        verification = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=run["run"]["run_id"],
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "MSC-RC-EVENT-REGISTER-001",
+            verification["errors"],
+        )
+
     def test_daily_state_baseline_does_not_rebind_on_same_day_load(self):
         first = self.runtime.cold_start(
             self.relation_id,
@@ -461,7 +667,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(
             rollover["daily_state_materialization_deferred"]
         )
-        self.assertTrue(
+        self.assertFalse(
             rollover["event_register_materialization_deferred"]
         )
 
@@ -495,7 +701,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             == "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER"
         )
         self.assertEqual(daily_stage["status"], "PASS")
-        self.assertEqual(register_stage["status"], "PARTIAL")
+        self.assertEqual(register_stage["status"], "PASS")
         self.assertEqual(
             daily_stage["detail"]["schema"],
             "MSC-RELATIONAL-DAILY-STATE-1.0",
@@ -514,10 +720,28 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(
             daily_stage["detail"]["prior_day_observations_copied"]
         )
-        self.assertTrue(register_stage["detail"]["materialization_deferred"])
         self.assertEqual(
-            register_stage["detail"]["scope_owner"],
-            "transaction_44",
+            register_stage["detail"]["schema"],
+            "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0",
+        )
+        self.assertEqual(
+            register_stage["detail"]["local_date"],
+            "2026-09-16",
+        )
+        self.assertEqual(register_stage["detail"]["status"], "OPEN")
+        self.assertTrue(register_stage["detail"]["created"])
+        self.assertFalse(register_stage["detail"]["loaded"])
+        self.assertEqual(register_stage["detail"]["packet_index"], [])
+        self.assertEqual(
+            register_stage["detail"]["packet_cursor_sequence"],
+            0,
+        )
+        self.assertEqual(
+            register_stage["detail"]["processed_horizon_sequence"],
+            0,
+        )
+        self.assertFalse(
+            register_stage["detail"]["prior_day_packets_copied"]
         )
         self.assertTrue(
             second["contracts"]["prior_day_evidence_backfill_forbidden"]

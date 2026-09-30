@@ -528,11 +528,298 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(
             run["contracts"]["analytics_boot_gate_fail_closed"]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "analytics_boot_gate_ordered_execution_owned_by_later_transaction"
             ]
         )
+
+    def test_ordered_analytic_execution_uses_loaded_plan_sequence(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        metadata = run["run"]["metadata"]
+        plan = metadata["execution_plan"]
+        ordered = metadata["ordered_analytic_execution"]
+
+        self.assertEqual(
+            ordered["schema"],
+            "MSC-RELATIONAL-ORDERED-ANALYTIC-EXECUTION-1.0",
+        )
+        self.assertEqual(ordered["owner"], "Orchestrator")
+        self.assertEqual(ordered["status"], "PASS")
+        self.assertIsNone(ordered["error_code"])
+        self.assertEqual(ordered["relation_id"], self.relation_id)
+        self.assertEqual(ordered["run_id"], run["run"]["run_id"])
+        self.assertEqual(
+            ordered["execution_plan_schema"],
+            plan["schema"],
+        )
+        self.assertEqual(
+            ordered["execution_plan_source_schema"],
+            plan["source_schema"],
+        )
+        self.assertEqual(
+            ordered["execution_plan_sha256"],
+            plan["plan_sha256"],
+        )
+        self.assertTrue(ordered["execution_plan_is_order_authority"])
+        self.assertFalse(
+            ordered["execution_plan_loader_performed_execution"]
+        )
+        self.assertTrue(
+            ordered["static_analytic_stages_is_validation_reference"]
+        )
+        self.assertEqual(
+            ordered["source_analytic_sequence"],
+            plan["analytic_sequence"],
+        )
+        self.assertEqual(
+            ordered["native_analytic_sequence"],
+            ANALYTIC_STAGES,
+        )
+        self.assertEqual(
+            ordered["native_stage_aliases"],
+            plan["native_stage_aliases"],
+        )
+        self.assertEqual(ordered["expected_stage_count"], 16)
+        self.assertTrue(all(ordered["checks"].values()))
+        self.assertEqual(
+            ordered["completed_source_stages"],
+            ordered["source_analytic_sequence"],
+        )
+        self.assertEqual(
+            ordered["completed_native_stages"],
+            ANALYTIC_STAGES,
+        )
+        self.assertEqual(ordered["last_completed_ordinal"], 16)
+        self.assertTrue(ordered["all_stages_executed"])
+        self.assertTrue(ordered["ordered_execution_complete"])
+        self.assertFalse(ordered["post_commit_sequence_executed"])
+        self.assertFalse(ordered["transactional_prepare_started"])
+
+        self.assertEqual(
+            ordered["stage_pairs"][2],
+            {
+                "ordinal": 3,
+                "source_stage": "BUILD_THOR_RUNTIME",
+                "native_stage": "BUILD_ACTOR_RUNTIME",
+            },
+        )
+        self.assertEqual(
+            ordered["stage_pairs"][3],
+            {
+                "ordinal": 4,
+                "source_stage": "BUILD_ELLIE_OBSERVABLE_CONTEXT",
+                "native_stage":
+                    "BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
+            },
+        )
+
+        analytic_rows = sorted(
+            (
+                item
+                for item in run["stages"]
+                if item["phase"] == "analytic"
+            ),
+            key=lambda item: item["ordinal"],
+        )
+        self.assertEqual(
+            [item["ordinal"] for item in analytic_rows],
+            list(range(1, 17)),
+        )
+        self.assertEqual(
+            [item["stage"] for item in analytic_rows],
+            ANALYTIC_STAGES,
+        )
+        for source_stage, native_stage in zip(
+            ordered["source_analytic_sequence"],
+            ANALYTIC_STAGES,
+        ):
+            self.assertEqual(
+                ordered["stage_statuses"][source_stage][
+                    "native_stage"
+                ],
+                native_stage,
+            )
+
+        self.assertEqual(
+            run["receipts"][1]["payload"][
+                "ordered_analytic_execution"
+            ],
+            ordered,
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "ordered_analytic_execution_schema"
+            ],
+            "MSC-RELATIONAL-ORDERED-ANALYTIC-EXECUTION-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "ordered_analytic_execution_status"
+            ],
+            "PASS",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "ordered_analytic_execution_completed_count"
+            ],
+            16,
+        )
+        self.assertTrue(
+            run["verification"]["checks"][
+                "ordered_analytic_execution_plan_authority"
+            ]
+        )
+
+        self.assertEqual(
+            plan["plan_is_execution_authority"],
+            False,
+        )
+        self.assertFalse(
+            run["contracts"][
+                "analytics_boot_gate_ordered_execution_owned_by_later_transaction"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["ordered_analytic_execution_schema"],
+            "MSC-RELATIONAL-ORDERED-ANALYTIC-EXECUTION-1.0",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "ordered_analytic_execution_plan_is_order_authority"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "ordered_analytic_execution_uses_source_to_native_aliases"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "ordered_analytic_execution_requires_gate_pass"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "ordered_analytic_execution_requires_runtime_state"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "ordered_analytic_execution_checkpoints_each_stage"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["ordered_analytic_execution_fail_closed"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "ordered_analytic_execution_postcommit_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "transactional_prepare_owned_by_later_transaction"
+            ]
+        )
+
+    def test_ordered_analytic_execution_blocks_plan_order_divergence(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._load_execution_plan
+
+        def reordered_plan(boot_manifest):
+            plan = original(boot_manifest)
+            plan = dict(plan)
+            sequence = list(plan["analytic_sequence"])
+            sequence[4], sequence[5] = sequence[5], sequence[4]
+            plan["analytic_sequence"] = sequence
+            return plan
+
+        runtime._load_execution_plan = reordered_plan
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-ANALYTIC-ORDER-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            registry_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='boot_extension'
+                  AND stage='LOAD_FEATURE_REGISTRY'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            analytic_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='analytic'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            feature_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_feature_results
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+
+        metadata = __import__("json").loads(
+            failed["metadata_json"]
+        )
+        ordered = metadata["ordered_analytic_execution"]
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-ANALYTIC-ORDER-001",
+        )
+        self.assertEqual(head["status"], "ANALYTIC_ORDER_BLOCKED")
+        self.assertEqual(registry_count, 1)
+        self.assertEqual(analytic_count, 0)
+        self.assertEqual(feature_count, 0)
+        self.assertEqual(
+            ordered["schema"],
+            "MSC-RELATIONAL-ORDERED-ANALYTIC-EXECUTION-1.0",
+        )
+        self.assertEqual(ordered["status"], "BLOCKED")
+        self.assertEqual(
+            ordered["error_code"],
+            "MSC-RC-ANALYTIC-ORDER-001",
+        )
+        self.assertFalse(
+            ordered["checks"][
+                "execution_plan_source_sequence_matches_recovered"
+            ]
+        )
+        self.assertFalse(ordered["all_stages_executed"])
+        self.assertFalse(ordered["ordered_execution_complete"])
+        self.assertEqual(ordered["completed_source_stages"], [])
+        self.assertEqual(ordered["completed_native_stages"], [])
+        self.assertFalse(ordered["transactional_prepare_started"])
 
     def test_analytics_boot_gate_blocks_tampered_receipt_before_registry(self):
         runtime = RelationalRuntimeController(self.store)

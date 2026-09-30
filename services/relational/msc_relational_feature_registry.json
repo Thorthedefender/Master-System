@@ -1,0 +1,82 @@
+{
+  "schema": "LT-GE-FEATURE-REGISTRY-1.0",
+  "status": "ACTIVE",
+  "policy": {
+    "enabled_feature_must_emit_status": true,
+    "silent_feature_omission_forbidden": true,
+    "allowed_no_data_statuses": [
+      "UNKNOWN",
+      "NO_OP",
+      "NOT_APPLICABLE",
+      "PARTIAL"
+    ],
+    "feature_output_is_not_independent_evidence": true
+  },
+  "features": {
+    "WEEKLY_BAND_CONSOLIDATION": {
+      "enabled": true,
+      "owner": "GrowthLearningEngine",
+      "source_role": "weekly_goals_head",
+      "stateful": true,
+      "dashboard_section": "WEEKLY_GROWTH_OBJECTIVE"
+    },
+    "AFF_LOCAL_ESCALATION": {
+      "enabled": true,
+      "owner": "ActionSensor",
+      "source_role": "calibration_state_head.live_validation_overlay.sensor_refinement",
+      "stateful": true,
+      "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE"
+    },
+    "CONVERSATION_INVITATION": {
+      "enabled": true,
+      "owner": "ActionSensor",
+      "source_role": "calibration_state_head.live_validation_overlay.sensor_refinement",
+      "stateful": true,
+      "dashboard_section": "AFF_LOCAL_ESCALATION_AND_CONVERSATION_AFFORDANCE"
+    },
+    "ETA_R_GIVEN_AFF": {
+      "enabled": true,
+      "owner": "CalibrationEngine",
+      "source_role": "weekly_goals_head",
+      "stateful": true,
+      "dashboard_section": "R_TRANSMISSION_METRICS",
+      "guardrail": "observational only; no engineered escalation"
+    },
+    "DC_OBS10": {
+      "enabled": true,
+      "owner": "RelationshipStateEngine",
+      "source_role": "master_wall_overlay",
+      "stateful": true,
+      "dashboard_section": "DC_DIAGNOSTIC_AND_RC_CONTROLLER",
+      "guardrail": "not probability/consent/hidden desire"
+    },
+    "RC_NESTED_CONTROLLER_VIEW": {
+      "enabled": true,
+      "owner": "RelationshipStateEngine",
+      "source_role": "master_wall_overlay",
+      "stateful": false,
+      "dashboard_section": "DC_DIAGNOSTIC_AND_RC_CONTROLLER"
+    },
+    "LIVE_CALIBRATION_OVERLAY": {
+      "enabled": true,
+      "owner": "CalibrationEngine",
+      "source_role": "calibration_state_head",
+      "stateful": true,
+      "dashboard_section": "CALIBRATION_LIVE_OVERLAY"
+    },
+    "CROSS_DAY_PENDING_BRANCH": {
+      "enabled": true,
+      "owner": "TemporalEngine",
+      "source_role": "formal_eod_head.open_cross_day_branch",
+      "stateful": true,
+      "dashboard_section": "TEMPORAL_CONTEXT_AND_WINDOWS"
+    },
+    "CROSS_CHANNEL_CONTEXT": {
+      "enabled": true,
+      "owner": "TemporalEngine",
+      "source_role": "current_timeline_head",
+      "stateful": true,
+      "dashboard_section": "TEMPORAL_CONTEXT_AND_WINDOWS"
+    }
+  }
+}

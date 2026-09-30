@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.4.0",
+  "schema_version": "1.5.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -70,6 +70,43 @@
       "processed_horizon_advance_stage": "COMMIT_EVENT_REGISTER_CURSOR",
       "status_must_match_daily_state": true,
       "error_code": "MSC-RC-EVENT-REGISTER-001"
+    },
+    "current_heads": {
+      "schema": "MSC-RELATIONAL-CURRENT-HEADS-1.0",
+      "owner": "CurrentHeadResolver",
+      "resolution_phase": "pre_analytic_boot",
+      "required_heads": [
+        "formal_eod",
+        "current_timeline",
+        "current_live_wall",
+        "master_wall_overlay",
+        "weekly_goal",
+        "calibration",
+        "simulator",
+        "action"
+      ],
+      "statuses": [
+        "RESOLVED",
+        "NO_HEAD"
+      ],
+      "missing_heads_are_explicit": true,
+      "resolution_complete_even_when_head_absent": true,
+      "resolved_head_requires_stable_head_id": true,
+      "current_timeline_source": "runtime-eligible event ledger horizon",
+      "current_live_wall_sources": [
+        "live",
+        "post_event",
+        "validated migration seed"
+      ],
+      "master_wall_overlay_source": "latest runtime-eligible snapshot",
+      "calibration_source": "latest native calibration decision",
+      "action_source": "latest native action observation",
+      "weekly_goal_absence_is_no_head": true,
+      "simulator_absence_is_no_head": true,
+      "persisted_pointer_coherence_error": "MSC-RC-CURRENT-HEADS-001",
+      "supersession_history_in_scope": false,
+      "artifact_anti_staleness_repair_in_scope": false,
+      "stale_runtime_head_self_heal_in_scope": false
     },
     "day_rollover": {
       "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
@@ -262,7 +299,10 @@
     "the source tier of an embedded longitudinal report is independent from the container tracker artifact tier; the report itself remains Tier-2 manual evidence",
     "Tier-2 longitudinal reports are not hidden-state oracles and cannot independently raise R/S, prove romance, exclusivity, partner choice, consent, enactment, or mutate wall, gate, calibration, or counterpart state",
     "stronger claims from longitudinal reports require separate corroborating direct evidence; presentation, Learning memory, or downstream engines may not silently promote the Context/Manual prior",
-    "unlabeled tracker prose is not guessed into the longitudinal-report lane; an explicit report/manual-context source marker is required"
+    "unlabeled tracker prose is not guessed into the longitudinal-report lane; an explicit report/manual-context source marker is required",
+    "pre-analytic CurrentHeadResolver emits one canonical Current Heads Registry covering formal EOD, timeline, live wall, master wall overlay, weekly goal, calibration, simulator, and action heads",
+    "a missing canonical head is represented explicitly as NO_HEAD rather than fabricated, guessed, or silently omitted",
+    "canonical head resolution validates persisted formal-EOD, event-horizon, and wall-snapshot pointers but does not perform supersession tracking, artifact anti-staleness repair, or stale-head self-heal"
   ],
   "public_facing": false,
   "learning_thor_migration": {

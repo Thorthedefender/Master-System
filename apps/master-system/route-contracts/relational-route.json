@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.3.0",
+  "schema_version": "1.4.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -49,6 +49,28 @@
       "prior_day_observations_copied": false,
       "event_register_owned_separately": true
     },
+    "event_register": {
+      "schema": "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0",
+      "owner": "DayRolloverManager",
+      "storage": "relational_current_day_event_registers",
+      "cardinality": "one record per relation_id + local_date",
+      "statuses": [
+        "OPEN",
+        "CLOSED"
+      ],
+      "create_when_missing": true,
+      "new_register_status_matches_daily_state": true,
+      "same_day_load_reuses_existing_record": true,
+      "open_register_refreshes_packet_index_from_event_store": true,
+      "closed_register_refreshes_packet_index": false,
+      "prior_day_packets_copied": false,
+      "packet_index_runtime_eligible_only": true,
+      "packet_cursor_is_current_day_max_ingest_sequence": true,
+      "processed_horizon_advances_on_load": false,
+      "processed_horizon_advance_stage": "COMMIT_EVENT_REGISTER_CURSOR",
+      "status_must_match_daily_state": true,
+      "error_code": "MSC-RC-EVENT-REGISTER-001"
+    },
     "day_rollover": {
       "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
       "owner": "DayRolloverManager",
@@ -64,7 +86,8 @@
       "prior_day_evidence_backfill_forbidden": true,
       "unresolved_branches_preserved": true,
       "daily_state_materialization_owned_by_transaction_43": true,
-      "event_register_materialization_owned_by_transaction_44": true
+      "event_register_materialization_owned_by_transaction_44": true,
+      "event_register_materialization_complete": true
     },
     "api": [
       "GET /api/relational/state",

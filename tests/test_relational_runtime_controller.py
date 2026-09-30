@@ -548,7 +548,11 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(registry["loaded_after_boot_receipt"])
         self.assertTrue(registry["loaded_before_analytic_sequence"])
         self.assertTrue(registry["registry_loaded"])
-        self.assertFalse(registry["registry_is_dispatch_authority"])
+        self.assertTrue(registry["registry_is_dispatch_authority"])
+        self.assertEqual(
+            registry["dispatch_authority_stage"],
+            "DISPATCH_ENABLED_FEATURES",
+        )
         self.assertFalse(registry["features_dispatched_by_loader"])
         self.assertFalse(
             registry[
@@ -639,9 +643,34 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(
             run["contracts"]["feature_registry_policy_preserved"]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "feature_registry_dispatch_authority_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "loaded_feature_registry_is_dispatch_authority"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "enabled_feature_dispatch_occurs_at_declared_analytic_stage"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "enabled_feature_dispatch_persists_exact_enabled_set"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "enabled_feature_dispatch_static_registry_not_authority"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "enabled_feature_dispatch_missing_data_policy_owned_by_later_transaction"
             ]
         )
         self.assertTrue(
@@ -654,6 +683,234 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 "feature_registry_loader_does_not_emit_missing_data_statuses"
             ]
         )
+
+    def test_enabled_feature_dispatch_uses_loaded_registry_as_authority(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        registry = run["run"]["metadata"]["feature_registry"]
+        dispatch = run["run"]["metadata"]["feature_dispatch"]
+
+        self.assertEqual(
+            dispatch["schema"],
+            "MSC-RELATIONAL-FEATURE-DISPATCH-1.0",
+        )
+        self.assertEqual(
+            dispatch["owner"],
+            "FeatureRuntimeManager",
+        )
+        self.assertEqual(dispatch["status"], "PASS")
+        self.assertEqual(
+            dispatch["run_id"],
+            run["run"]["run_id"],
+        )
+        self.assertEqual(
+            dispatch["registry_sha256"],
+            registry["registry_sha256"],
+        )
+        self.assertTrue(dispatch["registry_is_dispatch_authority"])
+        self.assertFalse(
+            dispatch["static_registry_used_as_dispatch_authority"]
+        )
+        self.assertEqual(
+            dispatch["dispatch_occurs_at_analytic_stage"],
+            "DISPATCH_ENABLED_FEATURES",
+        )
+        self.assertEqual(
+            dispatch["enabled_feature_keys"],
+            registry["enabled_feature_keys"],
+        )
+        self.assertEqual(
+            dispatch["completed_feature_keys"],
+            registry["enabled_feature_keys"],
+        )
+        self.assertEqual(
+            dispatch["persisted_feature_keys"],
+            registry["enabled_feature_keys"],
+        )
+        self.assertEqual(dispatch["enabled_feature_count"], 9)
+        self.assertEqual(dispatch["completed_feature_count"], 9)
+        self.assertTrue(dispatch["all_enabled_features_invoked"])
+        self.assertTrue(dispatch["all_enabled_features_persisted"])
+        self.assertFalse(dispatch["silent_omission"])
+        self.assertFalse(
+            dispatch["missing_data_policy_applied_by_dispatch"]
+        )
+        self.assertFalse(
+            dispatch["no_data_status_synthesized_by_dispatch"]
+        )
+        self.assertIsNone(dispatch["error_code"])
+
+        stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "analytic"
+            and item["stage"] == "DISPATCH_ENABLED_FEATURES"
+        )
+        self.assertEqual(
+            stage["ordinal"],
+            ANALYTIC_STAGES.index("DISPATCH_ENABLED_FEATURES") + 1,
+        )
+        self.assertEqual(stage["status"], "PASS")
+        self.assertEqual(stage["detail"], dispatch)
+
+        feature_rows = {
+            item["feature_key"]: item
+            for item in run["features"]
+        }
+        self.assertEqual(
+            set(feature_rows),
+            set(registry["enabled_feature_keys"]),
+        )
+        for key in registry["enabled_feature_keys"]:
+            row = feature_rows[key]
+            compatibility = registry["native_compatibility"][key]
+            self.assertEqual(
+                row["owner"],
+                compatibility["native_owner"],
+            )
+            self.assertEqual(
+                row["dashboard_section"],
+                compatibility["dashboard_section"],
+            )
+            self.assertEqual(
+                row["output"]["feature_registry_sha256"],
+                registry["registry_sha256"],
+            )
+            self.assertEqual(
+                row["output"]["feature_source_role"],
+                compatibility["source_role"],
+            )
+            self.assertEqual(
+                row["output"]["feature_source_owner"],
+                compatibility["source_owner"],
+            )
+            self.assertFalse(
+                row["output"][
+                    "feature_output_is_independent_evidence"
+                ]
+            )
+
+        self.assertEqual(
+            run["receipts"][1]["payload"]["feature_dispatch"],
+            dispatch,
+        )
+        self.assertTrue(
+            run["receipts"][1]["payload"]["all_features_emitted"]
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["feature_dispatch_schema"],
+            "MSC-RELATIONAL-FEATURE-DISPATCH-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["feature_dispatch_status"],
+            "PASS",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "feature_dispatch_completed_count"
+            ],
+            9,
+        )
+        self.assertFalse(
+            run["verification"]["checks"][
+                "feature_dispatch_silent_omission"
+            ]
+        )
+
+    def test_enabled_feature_dispatch_blocks_without_partial_feature_rows(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._feature_status
+
+        def broken_feature_status(feature_key, relation_state, heads):
+            if feature_key == "DC_OBS10":
+                raise RuntimeError("fixture dispatch failure")
+            return original(feature_key, relation_state, heads)
+
+        runtime._feature_status = broken_feature_status
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-FEATURE-DISPATCH-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            feature_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_feature_results
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            dispatch_stage = con.execute(
+                """
+                SELECT * FROM relational_stage_results
+                WHERE run_id=? AND phase='analytic'
+                  AND stage='DISPATCH_ENABLED_FEATURES'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            later_analytic = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='analytic' AND ordinal>?
+                """,
+                (
+                    failed["run_id"],
+                    ANALYTIC_STAGES.index(
+                        "DISPATCH_ENABLED_FEATURES"
+                    ) + 1,
+                ),
+            ).fetchone()[0]
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-FEATURE-DISPATCH-001",
+        )
+        self.assertIsNotNone(failed["boot_receipt_id"])
+        self.assertEqual(
+            head["status"],
+            "FEATURE_DISPATCH_BLOCKED",
+        )
+        self.assertEqual(feature_count, 0)
+        self.assertEqual(later_analytic, 0)
+        self.assertEqual(dispatch_stage["status"], "BLOCKED")
+        detail = __import__("json").loads(
+            dispatch_stage["detail_json"]
+        )
+        self.assertEqual(
+            detail["error_code"],
+            "MSC-RC-FEATURE-DISPATCH-001",
+        )
+        self.assertFalse(
+            detail["all_enabled_features_invoked"]
+            if "all_enabled_features_invoked" in detail
+            else False
+        )
+        self.assertEqual(detail["completed_feature_keys"], [])
+        self.assertEqual(detail["feature_statuses"], {})
+        self.assertIn("DC_OBS10", detail["reason"])
 
     def test_invalid_feature_registry_blocks_after_boot_before_analytics(self):
         valid = self.runtime._load_feature_registry(

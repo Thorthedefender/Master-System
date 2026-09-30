@@ -6156,6 +6156,70 @@ class RelationalRuntimeController:
             )
 
         boot_extension_results: list[StageResult] = []
+        analytics_boot_gate = self._evaluate_analytics_boot_gate(
+            relation_id=relation_id,
+            run_id=run_id,
+            boot_receipt_id=boot_receipt,
+            execution_plan=execution_plan,
+            boot_receipt_verification=boot_receipt_verification,
+        )
+        run_metadata["analytics_boot_gate"] = analytics_boot_gate
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
+        boot_extension_results.append(
+            self._record_stage(
+                run_id,
+                "boot_extension",
+                1,
+                "ENFORCE_ANALYTICS_BOOT_GATE",
+                analytics_boot_gate["status"],
+                analytics_boot_gate,
+            )
+        )
+        if analytics_boot_gate["status"] != "PASS":
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=?
+                    """,
+                    (
+                        ANALYTICS_BOOT_GATE_ERROR,
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='ANALYTICS_BOOT_GATE_BLOCKED',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise RuntimeError(
+                ANALYTICS_BOOT_GATE_ERROR
+                + ": BOOT receipt did not authorize analytics"
+            )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET status='ANALYTICS_GATE_PASS',updated_at=?
+                WHERE relation_id=? AND latest_run_id=?
+                """,
+                (utcnow(), relation_id, run_id),
+            )
+
         try:
             feature_registry = self._load_feature_registry(
                 boot_manifest
@@ -6175,7 +6239,7 @@ class RelationalRuntimeController:
                 self._record_stage(
                     run_id,
                     "boot_extension",
-                    1,
+                    2,
                     "LOAD_FEATURE_REGISTRY",
                     "BLOCKED",
                     detail,
@@ -6218,15 +6282,15 @@ class RelationalRuntimeController:
             self._record_stage(
                 run_id,
                 "boot_extension",
-                1,
+                2,
                 "LOAD_FEATURE_REGISTRY",
                 "PASS",
                 feature_registry,
             )
         )
 
-        # Analytics are permitted only after the boot receipt above exists
-        # and the feature registry has been loaded successfully.
+        # Analytics are permitted only after the durable BOOT receipt has
+        # passed the execution-plan gate and the feature registry has loaded.
         relation_state = self.store.state(relation_id, limit=500)
         historian_state = (
             self.historian.query_patterns(
@@ -6751,6 +6815,14 @@ class RelationalRuntimeController:
                 "boot_receipt_source_contract_v1_1_preserved": True,
                 "boot_receipt_feature_registry_loads_after_receipt": True,
                 "boot_receipt_is_gate_evidence_not_gate_enforcement": True,
+                "analytics_boot_gate_owned_by_later_transaction": False,
+                "analytics_boot_gate_schema": ANALYTICS_BOOT_GATE_SCHEMA,
+                "analytics_boot_gate_reads_durable_boot_receipt": True,
+                "analytics_boot_gate_uses_execution_plan_hard_gate": True,
+                "analytics_boot_gate_runs_before_feature_registry": True,
+                "analytics_boot_gate_runs_before_analytics": True,
+                "analytics_boot_gate_fail_closed": True,
+                "analytics_boot_gate_ordered_execution_owned_by_later_transaction": True,
                 "silent_feature_omission_forbidden": True,
                 "silent_dashboard_omission_forbidden": True,
                 "writeback_readback_required": True,

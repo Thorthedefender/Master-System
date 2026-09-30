@@ -580,7 +580,7 @@ class RelationalRuntimeController:
                 SELECT * FROM relational_runtime_artifact_catalog
                 WHERE relation_id=?
                 ORDER BY artifact_key,precedence DESC,
-                         COALESCE(as_of,'') DESC,registered_at DESC
+                         COALESCE(as_of,'') DESC,version DESC,artifact_id
                 """,
                 (relation_id,),
             ).fetchall()

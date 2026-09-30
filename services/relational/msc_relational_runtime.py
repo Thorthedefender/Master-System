@@ -9362,6 +9362,72 @@ class RelationalRuntimeController:
                 + ": prepared transaction failed commit invariants"
             )
 
+        (
+            persistence_prepare,
+            persistence_validation,
+            persistence_transaction,
+        ) = self._commit_or_abort_persistence_transaction(
+            persistence_prepare=persistence_prepare,
+            persistence_validation=persistence_validation,
+        )
+        run_metadata["persistence_prepare"] = persistence_prepare
+        run_metadata["persistence_validation"] = (
+            persistence_validation
+        )
+        run_metadata["persistence_transaction"] = (
+            persistence_transaction
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
+        persistence_results.append(
+            self._record_stage(
+                run_id,
+                "persistence",
+                3,
+                "COMMIT_OR_ABORT",
+                (
+                    "PASS"
+                    if persistence_transaction["decision"]
+                    == "COMMIT"
+                    else "BLOCKED"
+                ),
+                persistence_transaction,
+            )
+        )
+        if persistence_transaction["decision"] != "COMMIT":
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=?
+                    """,
+                    (
+                        PERSISTENCE_TRANSACTION_ERROR,
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='PERSISTENCE_ABORTED',updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise RuntimeError(
+                PERSISTENCE_TRANSACTION_ERROR
+                + ": atomic persistence transaction aborted"
+            )
+
         post_results: list[StageResult] = []
         for ordinal, stage in enumerate(POST_COMMIT_STAGES, start=1):
             if stage == "COMMIT_TEMPORAL_LEARNING":
@@ -9403,6 +9469,7 @@ class RelationalRuntimeController:
             "ordered_analytic_execution": ordered_analytic_execution,
             "persistence_prepare": persistence_prepare,
             "persistence_validation": persistence_validation,
+            "persistence_transaction": persistence_transaction,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
             "no_data_status_emission": no_data_report,

@@ -673,6 +673,21 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - implementation/test/contract chain: `2dfea80`, `d25fbf1`, `df10ab0`, `9af8906` (all `[skip ci]`).
   - execution validation: Relational route-contract JSON parsed successfully after the transaction-60 contract update; the branch implementation/test/contract surfaces were re-read for the new schema, durable readback table, fail-closed stage gate, and fixtures. All four transaction-60 commits have zero associated pull-request workflow runs, so no Actions minutes were consumed. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 
+
+- [x] **Transaction 61 / LT-AUDIT-MIG-039 / CAP-039 — Health-state reconciliation**
+  - source contract: recovered `GE_Runtime_Writeback_Contract_v1.1` requires post-readback health reconciliation, forbids a component from being simultaneously verified and generically pending validation, requires verified components to become `PASS_VERIFIED_READBACK`, and preserves genuinely unexercised automatic behavior separately as `PENDING_LIVE_VALIDATION`. Targeted Regression Run 03 identifies the historical stale-health defect and the required `GE2-STATE-RECONCILE-001` failure.
+  - native schema/error: added `MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0` owned by `HealthReconciler`; verified/pending contradiction fails with the recovered source error `GE2-STATE-RECONCILE-001`.
+  - durable health state: `relational_health_reconciliations` stores readback/transaction lineage, exact per-component health statuses, separately scoped live-validation gates, complete check/failure maps, immutable reconciliation SHA-256, error state, and source-contract/regression metadata.
+  - reconciliation semantics: after transaction-60 readback PASS, the exact eight committed persistence components are reconciled to `PASS_VERIFIED_READBACK`. The known automatic next-day rollover, genuinely new-event writeback, and automatic EOD-head promotion/readback gates remain separately `PENDING_LIVE_VALIDATION`; they are not collapsed into a generic pending flag for already verified persistence.
+  - readback enforcement: the reconciler immediately re-reads the persisted health record and runtime-head state, requires all reconciliation checks true, and records explicit health/runtime re-read proof before later stages may continue.
+  - success state: PASS advances the runtime head to `HEALTH_RECONCILED_PENDING_RECEIPT`, persists `health_reconciled=true`, and carries the health reconciliation into runtime metadata and the eventual WRITEBACK receipt.
+  - fail-closed behavior: an injected verified-component `PENDING_VALIDATION` contradiction persists BLOCKED reconciliation state, marks the runtime head `HEALTH_RECONCILIATION_BLOCKED`, fails the run with `GE2-STATE-RECONCILE-001`, and halts before `WRITE_FINAL_RUN_RECEIPT` and before any WRITEBACK receipt is written.
+  - authority partition: transaction 61 owns health-state reconciliation only. Receipt-pointer coherence remains transaction 62; full persistence journal semantics remain transaction 63; retry semantics remain transaction 64.
+  - representative fixtures: successful cold start proves exact eight-component `PASS_VERIFIED_READBACK` status, separate live-validation gates, durable reconciliation hash, post-readback stage ordinal 10, immediate health/runtime re-read, and no verified/pending contradiction. A forced `staged_health_state=PENDING_VALIDATION` fixture proves `GE2-STATE-RECONCILE-001`, BLOCKED health stage, no final-receipt stage, and zero WRITEBACK receipts.
+  - implementation/test/contract chain: `4a796a9`, `9ed17b5`, `34543de`, `a6ef0a2` (all `[skip ci]`).
+  - execution validation: Relational route-contract JSON parsed successfully at v1.19.0; implementation/test/contract surfaces were re-read for the health schema/table/stage/fixtures and source authority boundary; all four transaction-61 commits have zero associated pull-request workflow runs, so no Actions minutes were consumed. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

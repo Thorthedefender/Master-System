@@ -1363,6 +1363,19 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
         self.assertTrue(second["verification"]["ok"])
 
+        historical = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=first["run"]["run_id"],
+        )
+        self.assertNotIn(
+            "MSC-RC-CURRENT-HEADS-001",
+            historical["errors"],
+        )
+        self.assertNotIn(
+            "MSC-RC-HEAD-SUPERSESSION-001",
+            historical["errors"],
+        )
+
         third = self.runtime.cold_start(
             self.relation_id,
             local_date="2026-09-27",

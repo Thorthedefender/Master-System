@@ -1037,5 +1037,44 @@ DC_obs10 [4,4,4,3,1]
             self.assertTrue(result["owner_review_required_for_learning"])
 
 
+    def test_learning_thor_explicit_longitudinal_report_extracts_tier2_candidate(self):
+        with tempfile.TemporaryDirectory(prefix="msc-content-analysis-") as td:
+            path = Path(td) / "Daily Growth Tracker 2026-09-13.md"
+            path.write_text(
+                "# Learning Thor — Daily Growth Tracker — 2026-09-13\n\n"
+                "## User Longitudinal Report\n"
+                "Across several weeks I usually returned to ordinary routines "
+                "after uncertainty. This is a user report, not direct counterpart "
+                "observation.\n\n"
+                "## Current-day notes\n"
+                "No direct counterpart claim is asserted.\n",
+                encoding="utf-8",
+            )
+            result = analyze_content(
+                path,
+                relative_path="Daily Growth Tracker 2026-09-13.md",
+                media_type="text/markdown",
+            )
+            candidate = result[
+                "learning_thor_longitudinal_report_candidate"
+            ]
+            self.assertEqual(
+                candidate["schema"],
+                "MSC-LT-LONGITUDINAL-REPORT-CANDIDATE-1.0",
+            )
+            self.assertEqual(candidate["status"], "candidate_ready")
+            self.assertEqual(candidate["source_tier"], "tier2")
+            self.assertEqual(
+                candidate["source_tier_assignment"]["normalized_tier"],
+                "tier2",
+            )
+            self.assertFalse(candidate["direct_observation"])
+            self.assertFalse(candidate["hidden_state_truth"])
+            self.assertFalse(candidate["counterpart_state_mutation"])
+            self.assertTrue(
+                candidate["corroboration_required_for_stronger_claims"]
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

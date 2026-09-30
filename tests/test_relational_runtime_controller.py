@@ -2976,6 +2976,508 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ]
         )
 
+    def test_crash_recovery_resumes_committed_run_from_durable_decision(self):
+        runtime = RelationalRuntimeController(self.store)
+        original_readback = runtime._verify_persistence_readback
+        crashed = {"done": False}
+
+        def crash_before_readback(**kwargs):
+            if not crashed["done"]:
+                crashed["done"] = True
+                raise RuntimeError(
+                    "simulated crash after durable COMMIT"
+                )
+            return original_readback(**kwargs)
+
+        runtime._verify_persistence_readback = crash_before_readback
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "simulated crash after durable COMMIT",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            interrupted = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            tx = con.execute(
+                """
+                SELECT * FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+            identity = con.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+            readback_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_readbacks
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()[0]
+            journal_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(tx["decision"], "COMMIT")
+        self.assertEqual(tx["status"], "COMMITTED")
+        self.assertIsNotNone(identity)
+        self.assertEqual(identity["durable_decision"], "COMMIT")
+        self.assertEqual(readback_count, 0)
+        self.assertEqual(journal_count, 0)
+
+        retry = runtime.retry_persistence(
+            run_id=interrupted["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+        self.assertEqual(
+            retry["outcome"],
+            "IDEMPOTENT_COMMIT_REPLAY_RECOVERY_PENDING",
+        )
+        self.assertFalse(retry["crash_recovery_completed"])
+
+        recovery = runtime.recover_persistence(
+            run_id=interrupted["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+        duplicate = runtime.recover_persistence(
+            run_id=interrupted["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+        self.assertEqual(recovery, duplicate)
+        self.assertEqual(
+            recovery["schema"],
+            "MSC-RELATIONAL-PERSISTENCE-RECOVERY-1.0",
+        )
+        self.assertEqual(
+            recovery["owner"],
+            "RecoveryCoordinator",
+        )
+        self.assertTrue(recovery["completed"])
+        self.assertEqual(
+            recovery["durable_decision"],
+            "COMMIT",
+        )
+        self.assertEqual(
+            recovery["outcome"],
+            "CRASH_RECOVERY_COMMIT_COMPLETED",
+        )
+        self.assertFalse(recovery["transaction_reapplied"])
+        self.assertFalse(
+            recovery["durable_decision_rewritten"]
+        )
+        self.assertFalse(recovery["raw_evidence_mutated"])
+        self.assertFalse(recovery["formal_eod_mutated"])
+        self.assertEqual(
+            recovery["formal_eod_owner"],
+            "transaction 66",
+        )
+        self.assertIn(
+            "READBACK_VERIFY",
+            recovery["recovery_steps"],
+        )
+        self.assertIn(
+            "RECONCILE_HEALTH",
+            recovery["recovery_steps"],
+        )
+        self.assertIn(
+            "WRITE_FINAL_RUN_RECEIPT",
+            recovery["recovery_steps"],
+        )
+        self.assertIn(
+            "RECONCILE_RECEIPT_COHERENCE",
+            recovery["recovery_steps"],
+        )
+        self.assertIn(
+            "APPEND_PERSISTENCE_JOURNAL",
+            recovery["recovery_steps"],
+        )
+        self.assertIn(
+            "VERIFY_RECOVERED_RUNTIME",
+            recovery["recovery_steps"],
+        )
+
+        with self.store.connect() as con:
+            recovered_run = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            recovery_row = con.execute(
+                """
+                SELECT * FROM relational_persistence_recoveries
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+            transaction_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()[0]
+            journal_rows = con.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=? ORDER BY sequence
+                """,
+                (interrupted["run_id"],),
+            ).fetchall()
+            retry_row = con.execute(
+                """
+                SELECT result_json
+                FROM relational_persistence_retries
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+
+        self.assertEqual(recovered_run["status"], "PASS")
+        self.assertIsNone(recovered_run["error_code"])
+        self.assertEqual(
+            head["status"],
+            "PASS_VERIFIED_READBACK",
+        )
+        self.assertEqual(transaction_count, 1)
+        self.assertEqual(len(journal_rows), 2)
+        self.assertEqual(
+            [row["record_type"] for row in journal_rows],
+            ["COMMIT_RECEIPT", "READBACK_VERIFICATION"],
+        )
+        self.assertEqual(recovery_row["completed"], 1)
+        updated_retry = __import__("json").loads(
+            retry_row["result_json"]
+        )
+        self.assertTrue(
+            updated_retry["crash_recovery_completed"]
+        )
+        self.assertEqual(
+            updated_retry["crash_recovery_id"],
+            recovery["recovery_id"],
+        )
+        verification = runtime.verify_consistency(
+            self.relation_id,
+            run_id=interrupted["run_id"],
+        )
+        self.assertTrue(verification["ok"])
+
+    def test_crash_recovery_completes_partial_journal_without_duplicate_commit_record(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._insert_persistence_journal_record
+        calls = {"count": 0}
+
+        def fail_second_record(**kwargs):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise RuntimeError(
+                    "forced journal verification append failure"
+                )
+            return original(**kwargs)
+
+        runtime._insert_persistence_journal_record = fail_second_record
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-JOURNAL-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            identity = con.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            before = con.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=? ORDER BY sequence
+                """,
+                (failed["run_id"],),
+            ).fetchall()
+
+        self.assertEqual(len(before), 1)
+        commit_entry_id = before[0]["entry_id"]
+        commit_entry_hash = before[0]["entry_sha256"]
+
+        recovery = runtime.recover_persistence(
+            run_id=failed["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+        self.assertEqual(
+            recovery["outcome"],
+            "CRASH_RECOVERY_COMMIT_COMPLETED",
+        )
+        self.assertIn(
+            "COMPLETE_PERSISTENCE_JOURNAL",
+            recovery["recovery_steps"],
+        )
+        self.assertNotIn(
+            "APPEND_PERSISTENCE_JOURNAL",
+            recovery["recovery_steps"],
+        )
+
+        with self.store.connect() as con:
+            after = con.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=? ORDER BY sequence
+                """,
+                (failed["run_id"],),
+            ).fetchall()
+        self.assertEqual(len(after), 2)
+        self.assertEqual(after[0]["entry_id"], commit_entry_id)
+        self.assertEqual(
+            after[0]["entry_sha256"],
+            commit_entry_hash,
+        )
+        self.assertEqual(
+            after[1]["record_type"],
+            "READBACK_VERIFICATION",
+        )
+        self.assertEqual(
+            after[1]["previous_entry_sha256"],
+            commit_entry_hash,
+        )
+
+    def test_crash_recovery_finalizes_durable_abort_without_participant_apply(self):
+        runtime = RelationalRuntimeController(self.store)
+        original_upsert = runtime._upsert_committed_component_state
+        original_commit = (
+            runtime._commit_or_abort_persistence_transaction
+        )
+        calls = []
+
+        def force_abort(connection, **kwargs):
+            original_upsert(connection, **kwargs)
+            calls.append(kwargs["component_key"])
+            if len(calls) == 2:
+                raise RuntimeError("forced atomic persistence fault")
+
+        def crash_after_durable_abort(**kwargs):
+            prepare, validation, transaction = original_commit(
+                **kwargs
+            )
+            if transaction["decision"] == "ABORT":
+                raise RuntimeError(
+                    "simulated crash after durable ABORT"
+                )
+            return prepare, validation, transaction
+
+        runtime._upsert_committed_component_state = force_abort
+        runtime._commit_or_abort_persistence_transaction = (
+            crash_after_durable_abort
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "simulated crash after durable ABORT",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            interrupted = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            tx = con.execute(
+                """
+                SELECT * FROM relational_persistence_transactions
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+            identity = con.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+            committed_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_committed_component_state
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+            journal_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(tx["decision"], "ABORT")
+        self.assertEqual(tx["status"], "ABORTED")
+        self.assertEqual(committed_before, 0)
+        self.assertEqual(journal_before, 0)
+
+        recovery = runtime.recover_persistence(
+            run_id=interrupted["run_id"],
+            idempotency_key=identity["idempotency_key"],
+        )
+        self.assertEqual(
+            recovery["durable_decision"],
+            "ABORT",
+        )
+        self.assertEqual(
+            recovery["outcome"],
+            "CRASH_RECOVERY_ABORT_COMPLETED",
+        )
+        self.assertEqual(
+            recovery["recovery_steps"],
+            [
+                "FINALIZE_DURABLE_ABORT_WITHOUT_PARTICIPANT_APPLY"
+            ],
+        )
+        self.assertFalse(recovery["transaction_reapplied"])
+
+        with self.store.connect() as con:
+            recovered_run = con.execute(
+                """
+                SELECT status,error_code
+                FROM relational_runtime_runs
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT status FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            committed_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_committed_component_state
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+            journal_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (interrupted["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(recovered_run["status"], "FAIL")
+        self.assertEqual(
+            recovered_run["error_code"],
+            "MSC-RC-PERSISTENCE-COMMIT-001",
+        )
+        self.assertEqual(head["status"], "PERSISTENCE_ABORTED")
+        self.assertEqual(committed_after, 0)
+        self.assertEqual(journal_after, 0)
+
+    def test_crash_recovery_rejects_wrong_identity_without_mutation(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        run_id = run["run"]["run_id"]
+        with self.store.connect() as con:
+            recovery_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_recoveries
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+            journal_count_before = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-RECOVERY-001",
+        ):
+            self.runtime.recover_persistence(
+                run_id=run_id,
+                idempotency_key="wrong-recovery-key",
+            )
+
+        with self.store.connect() as con:
+            recovery_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_recoveries
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+            journal_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_persistence_journal
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()[0]
+        self.assertEqual(
+            recovery_count_after,
+            recovery_count_before,
+        )
+        self.assertEqual(
+            journal_count_after,
+            journal_count_before,
+        )
+
     def test_atomic_persistence_abort_rolls_back_component_state(self):
         runtime = RelationalRuntimeController(self.store)
         original = runtime._upsert_committed_component_state

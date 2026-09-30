@@ -222,6 +222,25 @@ class RelationalEODTests(unittest.TestCase):
         self.assertTrue(
             run["contracts"]["late_evidence_cannot_rewrite_prior_formal_eod"]
         )
+        daily_state = run["run"]["metadata"]["daily_state"]
+        self.assertEqual(
+            daily_state["schema"],
+            "MSC-RELATIONAL-DAILY-STATE-1.0",
+        )
+        self.assertEqual(daily_state["local_date"], "2026-09-16")
+        self.assertEqual(daily_state["status"], "OPEN")
+        self.assertEqual(
+            daily_state["prior_formal_eod_close_id"],
+            record["close_id"],
+        )
+        self.assertEqual(daily_state["morning_telemetry"], {})
+        self.assertEqual(daily_state["objectives"], [])
+        self.assertEqual(daily_state["observations"], [])
+        self.assertEqual(daily_state["unknowns"], [])
+        self.assertFalse(daily_state["prior_day_observations_copied"])
+        self.assertFalse(
+            daily_state["prior_baseline_rebound_on_load"]
+        )
 
     def test_same_day_formal_close_is_not_used_as_prior_formal_eod(self):
         self.close()

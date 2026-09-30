@@ -11,8 +11,10 @@ Usage:
 
 Copies one already-reviewed Learning Thor corpus ZIP into MSC's dedicated
 migration-source area using an atomic, hash-verified copy. Existing files are
-never overwritten. This script does not start a migration, touch runtime
-databases, or invoke GitHub Actions.
+never overwritten. This preserved ZIP is a historical migration source; it is
+not the current Learning Thor source-completeness boundary. Current completeness
+is governed by the committed Sweep-02 source inventory lock. This script does
+not start a migration, touch runtime databases, or invoke GitHub Actions.
 EOF
 }
 
@@ -80,3 +82,7 @@ echo "SHA256: $SOURCE_SHA"
 echo
 echo "Next: open Master System → Migrations, choose Discover sources, then"
 echo "preview the recognized Learning Thor package before creating a plan."
+echo
+echo "Note: this ZIP is not the current completeness boundary."
+echo "Validate docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json"
+echo "before claiming current-source migration coverage."

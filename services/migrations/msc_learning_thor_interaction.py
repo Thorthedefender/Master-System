@@ -4,7 +4,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
-from services.ingest.msc_source_tier import authoritative_source_tier
+from services.ingest.msc_source_tier import authoritative_source_tier, govern_contextual_telemetry
 from services.relational.msc_interaction_decoder import (
     decode_channel_classification,
     decode_interaction_observation,
@@ -666,6 +666,22 @@ def materialize_learning_thor_interaction_candidate(
                 "channel_source_confidence"
             ),
         )
+        contextual_telemetry_governance = govern_contextual_telemetry(
+            telemetry_kind=(
+                source.get("contextual_telemetry_kind")
+                or source.get("telemetry_kind")
+            ),
+            modality=source.get("modality"),
+            channel_classification=channel_classification,
+            source_kind=source.get("source_kind"),
+            content_origin=source.get("content_origin"),
+            source_tier=source_tier,
+        )
+        contextual_governance = (
+            contextual_telemetry_governance
+            if contextual_telemetry_governance.get("status") == "governed"
+            else None
+        )
         if (
             target_id is None
             and channel_classification.get("classification")
@@ -870,6 +886,7 @@ def materialize_learning_thor_interaction_candidate(
                 ),
                 "telegram_exposure": decoded.get("exposure"),
                 "telegram_presence": decoded.get("presence"),
+                "contextual_telemetry_governance": contextual_governance,
                 "screenshot_archive_links": source.get(
                     "linked_screenshot_archive_refs"
                 ) or [],
@@ -975,6 +992,7 @@ def materialize_learning_thor_interaction_candidate(
                 ),
                 "source_timezone": source.get("source_timezone"),
                 "content_origin": source.get("content_origin"),
+                "contextual_telemetry_governance": contextual_governance,
                 "canonical_reference_path": source.get(
                     "canonical_reference_path"
                 ),
@@ -1091,6 +1109,7 @@ def materialize_learning_thor_interaction_candidate(
                 ),
                 "telegram_exposure": decoded.get("exposure"),
                 "telegram_presence": decoded.get("presence"),
+                "contextual_telemetry_governance": contextual_governance,
                 "telegram_delivery": decoded.get("delivery"),
                 "telegram_delivery_source_confidence": source.get(
                     "delivery_source_confidence"

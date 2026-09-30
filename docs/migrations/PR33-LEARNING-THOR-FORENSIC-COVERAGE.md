@@ -514,6 +514,23 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: four expected implementation/test/contract/source-registry files changed before this receipt; route contract JSON parsed successfully at v1.11.0; registry loader contains no feature dispatch path; analytic dispatch still uses the pre-existing static registry rather than the loaded registry; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 52 / LT-AUDIT-MIG-030 / CAP-030 — Enabled-feature dispatch**
+  - source contract: FeatureRuntimeManager dispatches the enabled feature set from the loaded active Feature Registry during the analytic run; enabled features may not be silently omitted.
+  - native schema: `MSC-RELATIONAL-FEATURE-DISPATCH-1.0`, owned by `FeatureRuntimeManager` and emitted by analytic stage `DISPATCH_ENABLED_FEATURES`.
+  - dispatch authority: the loaded `MSC-RELATIONAL-FEATURE-REGISTRY-1.0.enabled_feature_keys` is now the sole dispatch authority. The static native `FEATURE_REGISTRY` remains compatibility metadata for loader validation and is no longer iterated for runtime dispatch.
+  - stage semantics: feature handler invocation and feature-result persistence now occur inside `DISPATCH_ENABLED_FEATURES` rather than in a detached loop after the analytic sequence. The stage records registry hash, enabled/completed/persisted keys, per-feature statuses, completion count, and dispatch provenance.
+  - exact-enabled-set semantics: every loaded enabled feature is invoked exactly once and the durable `relational_feature_results` key set must match the loaded enabled set. Writeback `all_features_emitted` is evaluated against the loaded registry rather than the static compatibility map.
+  - provenance persistence: each feature result carries the loaded registry hash, recovered source owner, recovered source role, source horizon, and `feature_output_is_independent_evidence=false`; durable owner/dashboard mapping is read back against the loaded registry compatibility map.
+  - atomic failure semantics: all handlers are evaluated before feature-result rows are persisted. If any enabled feature definition/handler is invalid or fails, `DISPATCH_ENABLED_FEATURES` becomes `BLOCKED`, the run fails with `MSC-RC-FEATURE-DISPATCH-001`, runtime-head status becomes `FEATURE_DISPATCH_BLOCKED`, no partial feature rows are persisted, and no later analytic stages execute.
+  - readback/coherence: consistency verification requires dispatch metadata `PASS`, matching registry hash/run id, exact enabled/completed/persisted feature sets, no silent omission, and durable per-feature owner/dashboard/source provenance.
+  - dashboard integration: feature-backed dashboard sections are derived from the dispatched loaded feature results rather than the static registry.
+  - authority boundary: transaction 52 switches dispatch authority only. It explicitly records `missing_data_policy_applied_by_dispatch=false` and `no_data_status_synthesized_by_dispatch=false`; generic explicit no-data status emission remains transaction 53.
+  - representative fixtures: all nine loaded enabled features dispatch at analytic ordinal 11 with matching registry hash/provenance; writeback/readback proves all features persisted; injected `DC_OBS10` handler failure blocks atomically with zero feature rows and zero later analytic stages.
+  - implementation/test/contract chain: `4a2258a`, `2ae1ff4`, `35ef72a`, `3eaaab1`, `47a586a`.
+  - execution validation: three implementation/test/contract files changed before this receipt; route contract JSON parsed successfully at v1.12.0; the old static feature loop and placeholder dispatch count are absent; loaded-registry authority is active only at the declared analytic dispatch stage; transaction-53 missing-data synthesis remains out of scope; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

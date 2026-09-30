@@ -668,9 +668,36 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 "enabled_feature_dispatch_static_registry_not_authority"
             ]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "enabled_feature_dispatch_missing_data_policy_owned_by_later_transaction"
+            ]
+        )
+        self.assertFalse(
+            run["contracts"][
+                "explicit_no_data_status_emission_owned_by_later_transaction"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["explicit_no_data_status_schema"],
+            "MSC-RELATIONAL-NO-DATA-STATUS-1.0",
+        )
+        self.assertEqual(
+            run["contracts"]["explicit_no_data_report_schema"],
+            "MSC-RELATIONAL-NO-DATA-REPORT-1.0",
+        )
+        self.assertEqual(
+            run["contracts"]["explicit_no_data_allowed_statuses"],
+            ["UNKNOWN", "NO_OP", "NOT_APPLICABLE", "PARTIAL"],
+        )
+        self.assertTrue(
+            run["contracts"][
+                "explicit_no_data_silent_omission_forbidden"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "explicit_no_data_prose_only_substitution_forbidden"
             ]
         )
         self.assertTrue(
@@ -734,10 +761,10 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(dispatch["all_enabled_features_invoked"])
         self.assertTrue(dispatch["all_enabled_features_persisted"])
         self.assertFalse(dispatch["silent_omission"])
-        self.assertFalse(
+        self.assertTrue(
             dispatch["missing_data_policy_applied_by_dispatch"]
         )
-        self.assertFalse(
+        self.assertTrue(
             dispatch["no_data_status_synthesized_by_dispatch"]
         )
         self.assertIsNone(dispatch["error_code"])
@@ -817,6 +844,209 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             run["verification"]["checks"][
                 "feature_dispatch_silent_omission"
             ]
+        )
+
+    def test_missing_required_values_emit_explicit_no_data_statuses(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        report = run["run"]["metadata"]["no_data_status_emission"]
+        self.assertEqual(
+            report["schema"],
+            "MSC-RELATIONAL-NO-DATA-REPORT-1.0",
+        )
+        self.assertEqual(report["owner"], "MissingDataPolicy")
+        self.assertEqual(
+            report["source_schema"],
+            "LT-GE-DASHBOARD-SCHEMA-1.2",
+        )
+        self.assertEqual(
+            report["source_silent_omission_error"],
+            "FAIL_GE2_DASH_CONTRACT_015",
+        )
+        self.assertEqual(
+            report["allowed_statuses"],
+            ["UNKNOWN", "NO_OP", "NOT_APPLICABLE", "PARTIAL"],
+        )
+        self.assertTrue(report["every_dashboard_section_required"])
+        self.assertTrue(report["prose_only_substitution_forbidden"])
+        self.assertTrue(report["silent_omission_forbidden"])
+        self.assertTrue(report["explicit_status_emission_complete"])
+        self.assertEqual(
+            report["lifecycle_deferred_sections"],
+            ["FINAL_RUN_RECEIPT"],
+        )
+
+        feature_rows = {
+            item["feature_key"]: item
+            for item in run["features"]
+        }
+        dc = feature_rows["DC_OBS10"]
+        self.assertEqual(dc["status"], "UNKNOWN")
+        self.assertEqual(
+            dc["output"]["missing_data_status"]["schema"],
+            "MSC-RELATIONAL-NO-DATA-STATUS-1.0",
+        )
+        self.assertTrue(
+            dc["output"]["missing_data_status"]["missing_data"]
+        )
+        self.assertFalse(
+            dc["output"]["missing_data_status"][
+                "required_value_available"
+            ]
+        )
+        self.assertEqual(
+            dc["output"]["missing_data_status"]["required_value"],
+            "master_wall_overlay",
+        )
+
+        weekly = feature_rows["WEEKLY_BAND_CONSOLIDATION"]
+        self.assertEqual(weekly["status"], "PARTIAL")
+        self.assertTrue(
+            weekly["output"]["missing_data_status"]["missing_data"]
+        )
+        self.assertEqual(
+            weekly["output"]["missing_data_status"]["required_value"],
+            "weekly_goals_head",
+        )
+
+        cross_channel = feature_rows["CROSS_CHANNEL_CONTEXT"]
+        self.assertEqual(cross_channel["status"], "NO_OP")
+        self.assertFalse(
+            cross_channel["output"]["missing_data_status"][
+                "missing_data"
+            ]
+        )
+        self.assertTrue(
+            cross_channel["output"]["missing_data_status"][
+                "required_value_available"
+            ]
+        )
+
+        expected_missing_features = {
+            "DC_OBS10",
+            "RC_NESTED_CONTROLLER_VIEW",
+            "LIVE_CALIBRATION_OVERLAY",
+            "ETA_R_GIVEN_AFF",
+            "WEEKLY_BAND_CONSOLIDATION",
+        }
+        self.assertTrue(
+            expected_missing_features.issubset(
+                set(report["feature_missing_keys"])
+            )
+        )
+        self.assertNotIn(
+            "CROSS_CHANNEL_CONTEXT",
+            report["feature_missing_keys"],
+        )
+
+        dashboard = {
+            item["section_key"]: item
+            for item in run["dashboard_audit"]
+        }
+        wall = dashboard["RELATIONSHIP_WALL"]
+        self.assertEqual(wall["status"], "UNKNOWN")
+        self.assertTrue(
+            wall["payload"]["missing_data_status"]["missing_data"]
+        )
+        self.assertEqual(
+            wall["payload"]["missing_data_status"]["required_value"],
+            "latest_snapshot",
+        )
+
+        temporal = dashboard["TEMPORAL_CONTEXT_AND_WINDOWS"]
+        self.assertEqual(temporal["status"], "NO_OP")
+        self.assertFalse(
+            temporal["payload"]["missing_data_status"]["missing_data"]
+        )
+
+        actor = dashboard["ACTOR_RUNTIME"]
+        self.assertEqual(actor["status"], "PARTIAL")
+        self.assertTrue(
+            actor["payload"]["missing_data_status"]["missing_data"]
+        )
+        self.assertTrue(
+            actor["payload"]["missing_data_status"]["explicit"]
+        )
+        self.assertFalse(
+            actor["payload"]["missing_data_status"][
+                "prose_only_substitution"
+            ]
+        )
+
+        final = dashboard["FINAL_RUN_RECEIPT"]
+        self.assertEqual(final["status"], "PASS")
+        self.assertFalse(
+            final["payload"]["missing_data_status"]["missing_data"]
+        )
+        self.assertTrue(
+            final["payload"]["missing_data_status"][
+                "required_value_available"
+            ]
+        )
+        self.assertNotIn(
+            "FINAL_RUN_RECEIPT",
+            report["dashboard_entries"],
+        )
+
+        self.assertEqual(
+            run["receipts"][1]["payload"][
+                "no_data_status_emission"
+            ],
+            report,
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["no_data_status_schema"],
+            "MSC-RELATIONAL-NO-DATA-STATUS-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["no_data_report_schema"],
+            "MSC-RELATIONAL-NO-DATA-REPORT-1.0",
+        )
+        self.assertFalse(
+            run["verification"]["checks"]["no_data_silent_omission"]
+        )
+        self.assertFalse(
+            run["verification"]["checks"][
+                "no_data_prose_only_substitution"
+            ]
+        )
+        self.assertTrue(run["verification"]["ok"])
+
+    def test_missing_dashboard_status_envelope_fails_readback(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        actor = next(
+            item
+            for item in run["dashboard_audit"]
+            if item["section_key"] == "ACTOR_RUNTIME"
+        )
+        payload = dict(actor["payload"])
+        payload.pop("missing_data_status", None)
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_dashboard_audit
+                SET payload_json=?
+                WHERE run_id=? AND section_key='ACTOR_RUNTIME'
+                """,
+                (
+                    __import__("json").dumps(payload, sort_keys=True),
+                    run["run"]["run_id"],
+                ),
+            )
+
+        verification = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=run["run"]["run_id"],
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "MSC-RC-NO-DATA-001",
+            verification["errors"],
         )
 
     def test_enabled_feature_dispatch_blocks_without_partial_feature_rows(self):

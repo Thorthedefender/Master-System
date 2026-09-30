@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.29.0",
+  "schema_version": "1.30.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -563,7 +563,11 @@
       "GET /api/relational/temporal/availability-boundaries",
       "POST /api/relational/temporal/availability-boundaries",
       "GET /api/relational/temporal/availability-censoring",
-      "POST /api/relational/temporal/availability-censoring"
+      "POST /api/relational/temporal/availability-censoring",
+      "GET /api/relational/temporal/sleep-windows",
+      "POST /api/relational/temporal/sleep-windows",
+      "GET /api/relational/temporal/sleep-window-assessments",
+      "POST /api/relational/temporal/sleep-window-assessments"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1554,6 +1558,98 @@
         "POST /api/relational/temporal/availability-censoring"
       ],
       "native_error": "MSC-RC-AVAILABILITY-CENSORING-001"
+    },
+    "sleep_window": {
+      "schema": "MSC-RELATIONAL-SLEEP-WINDOW-1.0",
+      "owner": "Temporal Engine / Availability Model",
+      "source_artifact": "C04 live trackers",
+      "source_capability": "CAP-076",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "source_fixtures": {
+        "explicit_bedtime_closure": {
+          "date": "2026-09-15",
+          "local_time": "16:45",
+          "source_text_semantics": "I'm home, sleepy time / Bai",
+          "classification": "EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+          "expected_effect": "subsequent silence is sleep/availability-explained rather than negative nonresponse"
+        },
+        "overnight_pending_branch": {
+          "sent_at": "2026-09-14T19:07:00-05:00",
+          "prior_horizon": "2026-09-14T20:10:00-05:00",
+          "return_at": "2026-09-15T02:32:00-05:00",
+          "source_timing_rule": "gross send-to-reply elapsed crossing offline/probable-sleep context is not relational latency",
+          "sleep_precision_rule": "probable/offline context without explicit sleep-start evidence is not promoted to an exact sleep window"
+        }
+      },
+      "storage": [
+        "relational_sleep_windows",
+        "relational_sleep_window_assessments"
+      ],
+      "window_model": {
+        "sleep_start_requires_existing_closed_availability_boundary": true,
+        "accepted_explicit_start_kinds": [
+          "EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+          "EXPLICIT_SLEEP_AVAILABILITY_CLOSURE",
+          "EXPLICIT_SLEEP_START"
+        ],
+        "generic_closed_availability_becomes_sleep": false,
+        "silence_alone_becomes_sleep": false,
+        "offline_status_alone_becomes_sleep": false,
+        "start_event_time_places_window": true,
+        "start_available_to_engine_at_gates_knowledge": true,
+        "optional_end_requires_governed_subject_event": true,
+        "accepted_end_kinds": [
+          "EXPLICIT_AWAKE_BY_EVENT",
+          "EXPLICIT_SLEEP_END"
+        ],
+        "awake_by_event_is_upper_bound_not_exact_wake": true,
+        "open_and_closed_versions_are_preserved": true,
+        "contradictory_explicit_end_evidence_remains_unknown": true
+      },
+      "pending_branch_assessment": {
+        "pending_event_must_target_sleep_subject": true,
+        "observation_end_required": true,
+        "knowledge_cutoff_required": true,
+        "explicit_sleep_overlap_status": "CENSORED_BY_EXPLICIT_SLEEP_WINDOW",
+        "missing_explicit_sleep_status": "UNKNOWN_SLEEP_CONTEXT",
+        "explicit_sleep_overlap_makes_gross_elapsed_latency_eligible": false,
+        "explicit_sleep_overlap_makes_negative_nonresponse_eligible": false,
+        "unknown_sleep_context_makes_negative_nonresponse_eligible": false,
+        "sleep_model_alone_can_prove_normal_availability": false,
+        "branch_state_mutated": false,
+        "branch_resolution_performed": false,
+        "cross_day_branch_persistence_performed": false,
+        "assessment_idempotent_for_same_window_horizon": true
+      },
+      "provenance": {
+        "raw_evidence_mutated": false,
+        "start_boundary_provenance_preserved": true,
+        "end_event_provenance_preserved": true,
+        "source_tier_policy": "conservative weakest governed tier across explicit sleep-window evidence",
+        "source_tier_upgrade_allowed": false,
+        "knowledge_cutoff_enforced": true
+      },
+      "authority": {
+        "availability_censoring_owner": "transaction 71",
+        "infers_work_training_regime": false,
+        "work_training_regime_owner": "transaction 73",
+        "infers_travel_regime": false,
+        "travel_regime_owner": "transaction 74",
+        "persists_cross_day_branch": false,
+        "cross_day_branch_persistence_owner": "transaction 75",
+        "resolves_branch": false,
+        "branch_resolution_owner": "transaction 76",
+        "infers_intent_or_relational_contraction": false,
+        "changes_boundary_or_consent_gate": false
+      },
+      "api": [
+        "GET /api/relational/temporal/sleep-windows",
+        "POST /api/relational/temporal/sleep-windows",
+        "GET /api/relational/temporal/sleep-window-assessments",
+        "POST /api/relational/temporal/sleep-window-assessments"
+      ],
+      "native_error": "MSC-RC-SLEEP-WINDOW-001"
     }
   },
   "measurement_architecture": {
@@ -1584,7 +1680,7 @@
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
-    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit knowledge-cutoff availability censoring",
+    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit availability censoring + explicit sleep-window handling",
     "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
@@ -1746,7 +1842,11 @@
     "SeenAt-to-reply latency requires exact message-specific read telemetry; presence, checkmarks, inferred seen time, and no-reply intervals cannot become completed post-view latency samples",
     "availability censoring requires explicit governed availability boundaries; silence alone cannot create an unavailable or sleep state",
     "availability boundaries are placed by EventTime but cannot affect an assessment before their AvailableToEngineAt knowledge horizon",
-    "availability censoring can make elapsed time ineligible for latency interpretation without inferring sleep, willingness, intent, relational contraction, or consent"
+    "availability censoring can make elapsed time ineligible for latency interpretation without inferring sleep, willingness, intent, relational contraction, or consent",
+    "sleep-window handling requires an explicitly sleep-classified governed CLOSED availability boundary; generic unavailability, offline status, and silence cannot be promoted to sleep",
+    "sleep-window start and end evidence remain bitemporal: EventTime places the window while AvailableToEngineAt controls when that knowledge may affect an assessment",
+    "an AWAKE_BY event bounds sleep no later than that event but does not claim an exact wake time, resolve a pending branch, or mutate cross-day branch state",
+    "a pending interval overlapping explicit sleep is ineligible for gross elapsed latency or negative nonresponse interpretation; absence of known sleep does not by itself prove normal availability"
   ],
   "public_facing": false,
   "learning_thor_migration": {

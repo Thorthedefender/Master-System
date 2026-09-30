@@ -9223,6 +9223,84 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             [],
         )
 
+    def test_cross_day_branch_carry_is_idempotent_and_can_repeat_next_close(self):
+        source = self._pending_branch_source_event(
+            "multi-day-open-branch",
+            "2026-09-14T19:07:00-05:00",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={"direct_reply_event": True},
+        )
+        first_snapshot = self.runtime.cross_day_branch_snapshot_for_close(
+            relation_id=self.relation_id,
+            close_date="2026-09-14",
+            knowledge_cutoff="2026-09-14T20:10:00-05:00",
+            source_horizon_sequence=source["ingest_sequence"],
+        )
+        first = self.runtime.persist_cross_day_branch_carries(
+            relation_id=self.relation_id,
+            branch_snapshot=first_snapshot,
+            close_date="2026-09-14",
+            close_id="close-sept14",
+            carried_to_date="2026-09-15",
+            checkpoint_id="checkpoint-sept15",
+        )
+        first_repeat = self.runtime.persist_cross_day_branch_carries(
+            relation_id=self.relation_id,
+            branch_snapshot=first_snapshot,
+            close_date="2026-09-14",
+            close_id="close-sept14",
+            carried_to_date="2026-09-15",
+            checkpoint_id="checkpoint-sept15",
+        )
+        second_snapshot = self.runtime.cross_day_branch_snapshot_for_close(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            knowledge_cutoff="2026-09-15T20:00:00-05:00",
+            source_horizon_sequence=source["ingest_sequence"],
+        )
+        second = self.runtime.persist_cross_day_branch_carries(
+            relation_id=self.relation_id,
+            branch_snapshot=second_snapshot,
+            close_date="2026-09-15",
+            close_id="close-sept15",
+            carried_to_date="2026-09-16",
+            checkpoint_id="checkpoint-sept16",
+        )
+
+        self.assertTrue(first["verified"])
+        self.assertTrue(first_repeat["verified"])
+        self.assertTrue(second["verified"])
+        self.assertEqual(first["branch_ids"], [branch["branch_id"]])
+        self.assertEqual(second["branch_ids"], [branch["branch_id"]])
+        carries = self.runtime.list_cross_day_branch_carries(
+            self.relation_id,
+            branch_id=branch["branch_id"],
+        )
+        self.assertEqual(len(carries), 2)
+        self.assertEqual(
+            [item["close_date"] for item in carries],
+            ["2026-09-14", "2026-09-15"],
+        )
+        open_branches = self.runtime.list_pending_branches(
+            self.relation_id,
+            status="OPEN",
+        )
+        self.assertEqual(
+            [item["branch_id"] for item in open_branches],
+            [branch["branch_id"]],
+        )
+        self.assertTrue(
+            all(
+                not item["metadata"]["branch_resolution_performed"]
+                for item in carries
+            )
+        )
+
     def test_pending_branch_runtime_feature_reads_governed_store(self):
         source = self._pending_branch_source_event(
             "feature-open-branch",

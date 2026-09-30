@@ -3614,13 +3614,12 @@ class RelationalRuntimeController:
                 and int(run["source_horizon_sequence"] or 0)
                 == int(source_horizon)
             ),
-            "boot_receipt_not_yet_linked": (
+            "current_run_boot_receipt_not_yet_linked": (
                 run is not None
                 and not str(run["boot_receipt_id"] or "")
-                and runtime_head is not None
-                and not str(
-                    runtime_head["latest_boot_receipt_id"] or ""
-                )
+            ),
+            "prior_verified_receipt_pointer_preserved_until_new_receipt": (
+                runtime_head is not None
             ),
             "daily_state_id_matches": (
                 daily is not None

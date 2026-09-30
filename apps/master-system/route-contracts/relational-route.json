@@ -11,6 +11,18 @@
     "client": "apps/master-system/web/assets/relational.js",
     "control_architecture": "MSC-RC7-GENERIC-1.0 + V2.2 cold-start/writeback",
     "current_measurement_architecture": "MSC-MUAC-0.3_R6",
+    "prior_formal_eod": {
+      "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
+      "owner": "DayRolloverManager",
+      "selection_rule": "latest frozen verified close strictly before local day",
+      "native_and_migrated_lanes_supported": true,
+      "native_preferred_on_exact_date_tie": true,
+      "current_day_close_excluded": true,
+      "missing_prior_close_status": "NO_PRIOR_FORMAL_EOD",
+      "missing_prior_close_is_error": false,
+      "late_evidence_rewrites_formal_close": false,
+      "analytics_before_resolution_forbidden": true
+    },
     "day_rollover": {
       "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
       "owner": "DayRolloverManager",
@@ -132,6 +144,10 @@
     "forecasts cannot consume evidence that became available after their cutoff",
     "simulation output is not evidence and cannot promote its own calibration",
     "formal EOD closes require verified runtime writeback",
+    "pre-boot resolves the authoritative prior formal EOD before analytics; the selected close must be frozen/verified and strictly earlier than the current local day",
+    "native and validated migrated formal closes participate in prior-EOD resolution; latest close date wins and native is preferred on an exact-date tie",
+    "absence of a prior formal EOD is an explicit NO_PRIOR_FORMAL_EOD/NO_OP state rather than guessed history",
+    "late-recovered evidence may create historical addenda/reanalysis but cannot rewrite the frozen prior formal EOD that was available at close",
     "a new local day opens a fresh observation window while the prior day remains baseline-only rather than being fabricated as current-day evidence",
     "same-day runtime boots reuse the active observation window and are not mislabeled as day rollovers",
     "runtime local-date progression is monotonic; a requested date earlier than the persisted runtime head fails closed with MSC-RC-DAY-ROLLOVER-001",
@@ -206,6 +222,7 @@
       "replay approval does not install numeric wall/calibration state or generate forecasts",
       "runtime bootstrap consumes committed migrated evidence through the generic V2.2 control plane",
       "runtime bootstrap emits explicit local-day rollover status in run metadata, boot/writeback receipts, pre-analytic stage detail, and DAY_ROLLOVER_STATUS dashboard output",
+      "runtime bootstrap emits an MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0 resolution receipt in pre-analytic and boot/writeback state, preserving whether the selected close came from native MSC EOD or validated migrated Learning Thor history",
       "strict preregistered predictions with evidence cutoff and explicit hit/miss conditions can be owner-approved into the native naturalistic Prediction Register",
       "historical and non-live migration evidence remains queryable but is excluded from live runtime event heads and live historian input",
       "Learning Thor Current-Day Growth Engine registers remain frozen project history unless separately anchored to canonical source evidence"

@@ -9035,6 +9035,223 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(result["availability_censoring_performed"])
 
 
+    def _pending_branch_source_event(
+        self,
+        tag,
+        event_time,
+        available_to_engine_at=None,
+        *,
+        actor_person_id="person-a",
+        target_person_id="person-b",
+        source_tier="tier1",
+        channel="DM",
+        runtime_eligible=True,
+        summary="pending branch source event",
+    ):
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"pending-branch-{tag}",
+            source_revision_id="pending-branch-v1",
+            evidence_unit_id=tag,
+            event_time=event_time,
+            available_to_engine_at=(
+                available_to_engine_at or event_time
+            ),
+            source_tier=source_tier,
+            modality="message",
+            channel=channel,
+            actor_person_id=actor_person_id,
+            target_person_id=target_person_id,
+            summary=summary,
+            runtime_eligible=runtime_eligible,
+        )
+
+    def test_pending_branch_matches_sept14_unseen_dm_fixture(self):
+        source = self._pending_branch_source_event(
+            "sept14-1907-aff-checkin",
+            "2026-09-14T19:07:00-05:00",
+            "2026-09-14T19:07:00-05:00",
+            summary=(
+                "Hey, I was thinking about you today and wanted "
+                "to check on ya. How's latvia treating you?"
+            ),
+        )
+        with self.store.connect() as con:
+            source_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (source["event_id"],),
+                ).fetchone()
+            )
+
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={
+                "any_of": [
+                    "verified_seen_event",
+                    "direct_reply_event",
+                ],
+                "preserve_original_sent_at": True,
+            },
+        )
+        repeat = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={
+                "any_of": [
+                    "verified_seen_event",
+                    "direct_reply_event",
+                ],
+                "preserve_original_sent_at": True,
+            },
+        )
+        snapshot = self.runtime.cross_day_branch_snapshot_for_close(
+            relation_id=self.relation_id,
+            close_date="2026-09-14",
+            knowledge_cutoff="2026-09-14T20:10:00-05:00",
+            source_horizon_sequence=source["ingest_sequence"],
+        )
+
+        self.assertEqual(branch["status"], "OPEN")
+        self.assertEqual(branch["opened_at"], "2026-09-14T19:07:00-05:00")
+        self.assertEqual(branch["pending_basis"], "UNSEEN_PENDING")
+        self.assertFalse(
+            branch["metadata"]["unread_is_rejection"]
+        )
+        self.assertFalse(
+            branch["metadata"]["pending_is_negative_evidence"]
+        )
+        self.assertFalse(
+            branch["metadata"]["branch_resolution_performed"]
+        )
+        self.assertEqual(
+            branch["metadata"]["resolution_owner"],
+            "transaction 76",
+        )
+        self.assertEqual(repeat["branch_id"], branch["branch_id"])
+        self.assertTrue(repeat["deduplicated"])
+        self.assertEqual(snapshot["branch_count"], 1)
+        self.assertEqual(
+            snapshot["branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+        self.assertEqual(
+            snapshot["branches"][0]["opened_at"],
+            "2026-09-14T19:07:00-05:00",
+        )
+        self.assertFalse(snapshot["negative_nonresponse_inferred"])
+        self.assertFalse(snapshot["branch_resolution_performed"])
+
+        with self.store.connect() as con:
+            source_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (source["event_id"],),
+                ).fetchone()
+            )
+        self.assertEqual(source_before, source_after)
+
+    def test_pending_branch_snapshot_respects_knowledge_horizon(self):
+        source = self._pending_branch_source_event(
+            "late-known-pending",
+            "2026-09-14T19:07:00-05:00",
+            "2026-09-15T02:00:00-05:00",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="MESSAGE_RETURN",
+            pending_basis="UNSEEN_PENDING",
+            resolution_condition={"direct_reply_event": True},
+        )
+        close_snapshot = self.runtime.cross_day_branch_snapshot_for_close(
+            relation_id=self.relation_id,
+            close_date="2026-09-14",
+            knowledge_cutoff="2026-09-14T20:10:00-05:00",
+            source_horizon_sequence=source["ingest_sequence"],
+        )
+        later_snapshot = self.runtime.cross_day_branch_snapshot_for_close(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+            knowledge_cutoff="2026-09-15T02:01:00-05:00",
+            source_horizon_sequence=source["ingest_sequence"],
+        )
+
+        self.assertEqual(close_snapshot["branches"], [])
+        self.assertEqual(close_snapshot["branch_count"], 0)
+        self.assertEqual(
+            close_snapshot["excluded"][0]["branch_id"],
+            branch["branch_id"],
+        )
+        self.assertIn(
+            "branch_not_known_at_close",
+            close_snapshot["excluded"][0]["reasons"],
+        )
+        self.assertEqual(later_snapshot["branch_count"], 1)
+        self.assertEqual(
+            later_snapshot["branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+
+    def test_pending_branch_requires_explicit_resolution_condition(self):
+        source = self._pending_branch_source_event(
+            "missing-resolution-condition",
+            "2026-09-14T19:07:00-05:00",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "explicit resolution_condition is required",
+        ):
+            self.runtime.register_pending_branch(
+                relation_id=self.relation_id,
+                source_event_id=source["event_id"],
+                branch_kind="MESSAGE_RETURN",
+                pending_basis="UNSEEN_PENDING",
+                resolution_condition={},
+            )
+        self.assertEqual(
+            self.runtime.list_pending_branches(
+                self.relation_id,
+                status="OPEN",
+            ),
+            [],
+        )
+
+    def test_pending_branch_runtime_feature_reads_governed_store(self):
+        source = self._pending_branch_source_event(
+            "feature-open-branch",
+            "2026-09-15T09:00:00-05:00",
+        )
+        branch = self.runtime.register_pending_branch(
+            relation_id=self.relation_id,
+            source_event_id=source["event_id"],
+            branch_kind="READ_STATE",
+            pending_basis="EXPOSURE_PENDING",
+            resolution_condition={"verified_seen_event": True},
+        )
+        state = self.store.state(self.relation_id, limit=100)
+        heads = self.runtime._load_heads(self.relation_id)
+        status, detail = self.runtime._feature_status(
+            "CROSS_DAY_PENDING_BRANCH",
+            state,
+            heads,
+        )
+        self.assertEqual(status, "PASS")
+        self.assertEqual(detail["open_branch_count"], 1)
+        self.assertEqual(
+            detail["open_branches"][0]["branch_id"],
+            branch["branch_id"],
+        )
+        self.assertFalse(detail["pending_is_negative_evidence"])
+        self.assertFalse(detail["branch_resolution_performed"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

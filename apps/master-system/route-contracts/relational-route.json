@@ -1111,7 +1111,11 @@
       "recovered_commit_requires_existing_consistency_verifier_pass": true,
       "retry_result_updated_with_recovery_completion_when_present": true,
       "formal_eod_mutated": false,
-      "formal_eod_owner": "transaction 66"
+      "formal_eod_owner": "transaction 66",
+      "consistency_failure_error": "MSC-RC-PERSISTENCE-RECOVERY-001",
+      "consistency_failure_run_status": "FAIL",
+      "consistency_failure_head_status": "PERSISTENCE_RECOVERY_BLOCKED",
+      "consistency_failure_never_leaves_pass_state": true
     }
   },
   "measurement_architecture": {

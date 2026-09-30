@@ -632,10 +632,24 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 "artifact_resolver_does_not_rewrite_runtime_pointers"
             ]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "stale_runtime_head_self_heal_owned_by_later_transaction"
             ]
+        )
+        self.assertTrue(
+            run["contracts"]["stale_runtime_head_self_heal_formal_eod_only"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "stale_runtime_head_self_heal_requires_validated_frozen_formal"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["stale_runtime_head_self_heal_refuses_downgrade"]
+        )
+        self.assertTrue(
+            run["contracts"]["stale_runtime_head_self_heal_is_readback_verified"]
         )
 
     def test_canonical_head_resolution_selects_available_native_heads(self):
@@ -1163,6 +1177,306 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertIn(
             "MSC-RC-HEAD-SUPERSESSION-001",
             verification["errors"],
+        )
+
+    def test_stale_runtime_formal_head_self_heals_to_newer_frozen_close(self):
+        def make_close(close_date: str, value: int):
+            snapshot = self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="eod",
+                as_of_time=f"{close_date}T19:59:00-05:00",
+                coordinates=[
+                    {
+                        "node_key": "Aff",
+                        "coordinate_key": "value",
+                        "value": value,
+                        "live_value": value,
+                        "floor_value": value,
+                        "confidence": 1,
+                        "observability": "observed",
+                        "source_type": "test",
+                    }
+                ],
+            )
+            return self.store.close_eod(
+                relation_id=self.relation_id,
+                close_date=close_date,
+                snapshot_id=snapshot["snapshot_id"],
+                source_horizon=f"{close_date}T19:59:00-05:00",
+                summary=f"Frozen close {close_date}.",
+            )
+
+        close_24 = make_close("2026-09-24", 24)
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-24",
+        )
+        self.assertEqual(
+            first["run"]["metadata"]["canonical_heads"]["heads"][
+                "formal_eod"
+            ]["head_id"],
+            close_24["close_id"],
+        )
+        self.assertEqual(
+            first["run"]["metadata"]["stale_runtime_head_self_heal"][
+                "status"
+            ],
+            "NO_OP_INITIALIZE",
+        )
+
+        make_close("2026-09-25", 25)
+        close_26 = make_close("2026-09-26", 26)
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-27",
+        )
+        heal = second["run"]["metadata"][
+            "stale_runtime_head_self_heal"
+        ]
+        self.assertEqual(
+            heal["schema"],
+            "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
+        )
+        self.assertEqual(heal["owner"], "CurrentHeadResolver")
+        self.assertEqual(heal["status"], "HEALED")
+        self.assertTrue(heal["performed"])
+        self.assertEqual(
+            heal["pointer_before"],
+            close_24["close_id"],
+        )
+        self.assertEqual(
+            heal["pointer_before_date"],
+            "2026-09-24",
+        )
+        self.assertEqual(
+            heal["pointer_after"],
+            close_26["close_id"],
+        )
+        self.assertEqual(
+            heal["pointer_after_date"],
+            "2026-09-26",
+        )
+        self.assertEqual(
+            heal["authoritative_source_origin"],
+            "native_verified_formal_close",
+        )
+        self.assertEqual(
+            heal["source_error_code"],
+            "AUDIT-STALE-RUNTIME-HEAD-002",
+        )
+        self.assertFalse(heal["absence_inferred_from_stale_pointer"])
+        self.assertFalse(heal["local_date_rewritten"])
+        self.assertFalse(heal["timeline_pointer_rewritten"])
+        self.assertFalse(heal["live_wall_pointer_rewritten"])
+        self.assertFalse(heal["master_wall_pointer_rewritten"])
+
+        registry = second["run"]["metadata"]["canonical_heads"]
+        self.assertTrue(
+            registry["stale_runtime_head_self_heal_performed"]
+        )
+        self.assertEqual(
+            registry["stale_runtime_head_self_heal"],
+            heal,
+        )
+        self.assertEqual(
+            registry["heads"]["formal_eod"]["head_id"],
+            close_26["close_id"],
+        )
+
+        stage = next(
+            item for item in second["stages"]
+            if item["stage"] == "SELF_HEAL_STALE_RUNTIME_HEAD"
+        )
+        self.assertEqual(stage["status"], "PASS")
+        self.assertEqual(stage["detail"], heal)
+
+        supersession = next(
+            item
+            for item in registry["supersession_tracking"]["supersessions"]
+            if item["head_key"] == "formal_eod"
+        )
+        self.assertEqual(
+            supersession["superseded_head_id"],
+            close_24["close_id"],
+        )
+        self.assertEqual(
+            supersession["superseding_head_id"],
+            close_26["close_id"],
+        )
+
+        with self.store.connect() as con:
+            runtime_head = con.execute(
+                """
+                SELECT formal_eod_close_id,local_date
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            repair = con.execute(
+                """
+                SELECT * FROM relational_runtime_head_repairs
+                WHERE repair_id=?
+                """,
+                (heal["repair_id"],),
+            ).fetchone()
+            repair_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_head_repairs
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+
+        self.assertEqual(
+            runtime_head["formal_eod_close_id"],
+            close_26["close_id"],
+        )
+        self.assertEqual(runtime_head["local_date"], "2026-09-27")
+        self.assertIsNotNone(repair)
+        self.assertEqual(
+            repair["stale_head_id"],
+            close_24["close_id"],
+        )
+        self.assertEqual(
+            repair["authoritative_head_id"],
+            close_26["close_id"],
+        )
+        self.assertEqual(repair_count, 1)
+        self.assertEqual(
+            second["verification"]["checks"][
+                "stale_runtime_head_self_heal_status"
+            ],
+            "HEALED",
+        )
+        self.assertTrue(
+            second["verification"]["checks"][
+                "stale_runtime_head_self_heal_performed"
+            ]
+        )
+        self.assertEqual(
+            second["verification"]["checks"][
+                "stale_runtime_head_self_heal_repair_id"
+            ],
+            heal["repair_id"],
+        )
+        self.assertTrue(second["verification"]["ok"])
+
+        third = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-27",
+        )
+        third_heal = third["run"]["metadata"][
+            "stale_runtime_head_self_heal"
+        ]
+        self.assertEqual(third_heal["status"], "CURRENT")
+        self.assertFalse(third_heal["performed"])
+        with self.store.connect() as con:
+            repair_count_after = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_head_repairs
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(repair_count_after, 1)
+
+    def test_stale_runtime_head_self_heal_refuses_formal_downgrade(self):
+        def make_close(close_date: str, value: int):
+            snapshot = self.store.create_snapshot(
+                relation_id=self.relation_id,
+                snapshot_kind="eod",
+                as_of_time=f"{close_date}T19:59:00-05:00",
+                coordinates=[
+                    {
+                        "node_key": "Aff",
+                        "coordinate_key": "value",
+                        "value": value,
+                        "live_value": value,
+                        "floor_value": value,
+                        "confidence": 1,
+                        "observability": "observed",
+                        "source_type": "test",
+                    }
+                ],
+            )
+            return self.store.close_eod(
+                relation_id=self.relation_id,
+                close_date=close_date,
+                snapshot_id=snapshot["snapshot_id"],
+                source_horizon=f"{close_date}T19:59:00-05:00",
+                summary=f"Frozen close {close_date}.",
+            )
+
+        close_24 = make_close("2026-09-24", 24)
+        self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-24",
+        )
+        close_25 = make_close("2026-09-25", 25)
+        close_26 = make_close("2026-09-26", 26)
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET formal_eod_close_id=?
+                WHERE relation_id=?
+                """,
+                (close_26["close_id"], self.relation_id),
+            )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-STALE-RUNTIME-HEAD-001",
+        ):
+            self.runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-25",
+            )
+
+        with self.store.connect() as con:
+            runtime_head = con.execute(
+                """
+                SELECT formal_eod_close_id
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            run = con.execute(
+                """
+                SELECT status,error_code
+                FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            repairs = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_head_repairs
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+        self.assertEqual(
+            runtime_head["formal_eod_close_id"],
+            close_26["close_id"],
+        )
+        self.assertEqual(run["status"], "FAIL")
+        self.assertEqual(
+            run["error_code"],
+            "MSC-RC-STALE-RUNTIME-HEAD-001",
+        )
+        self.assertEqual(repairs, 0)
+        self.assertNotEqual(
+            close_25["close_id"],
+            close_26["close_id"],
+        )
+        self.assertNotEqual(
+            close_24["close_id"],
+            close_26["close_id"],
         )
 
     def test_artifact_resolver_rejects_stale_and_incompatible_versions(self):

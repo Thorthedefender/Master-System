@@ -13149,55 +13149,166 @@ class RelationalRuntimeController:
                             "analytics_started": False,
                         }
                     else:
-                        boot_receipt_verification = {
-                            "schema": BOOT_SCHEMA,
-                            "owner": "BootGate",
-                            "status": "PASS",
-                            "source_contract":
-                                COLD_START_SOURCE_CONTRACT,
-                            "receipt_id": boot_receipt,
-                            "receipt_written": True,
-                            "receipt_readback_verified": True,
-                            "resolved_boot_state_sha256":
-                                boot_payload[
-                                    "resolved_boot_state_sha256"
-                                ],
-                            "analytics_started": False,
-                            "analytics_gate_enforced": False,
-                        }
+                        checkpoint_consumption = (
+                            self._consume_next_day_boot_checkpoint(
+                                relation_id=relation_id,
+                                local_date=local_date,
+                                run_id=run_id,
+                                boot_receipt_id=boot_receipt,
+                                heads=heads,
+                                daily_state=daily_state,
+                                event_register=event_register,
+                            )
+                        )
+                        boot_payload[
+                            "next_day_boot_checkpoint_consumption"
+                        ] = checkpoint_consumption
                         run_metadata[
-                            "boot_receipt_verification"
-                        ] = boot_receipt_verification
-                        with self.store.connect() as c:
-                            c.execute(
-                                """
-                                UPDATE relational_runtime_heads
-                                SET latest_boot_receipt_id=?,
-                                    status='BOOT_VERIFIED',
-                                    updated_at=?
-                                WHERE relation_id=?
-                                """,
-                                (
-                                    boot_receipt,
-                                    utcnow(),
-                                    relation_id,
+                            "next_day_boot_checkpoint_consumption"
+                        ] = checkpoint_consumption
+
+                        if checkpoint_consumption.get(
+                            "status"
+                        ) == "BLOCKED":
+                            with self.store.connect() as c:
+                                c.execute(
+                                    """
+                                    UPDATE relational_runtime_receipts
+                                    SET status='BLOCKED',
+                                        payload_json=?
+                                    WHERE receipt_id=? AND run_id=?
+                                    """,
+                                    (
+                                        _json(boot_payload),
+                                        boot_receipt,
+                                        run_id,
+                                    ),
+                                )
+                            status = "BLOCKED"
+                            detail = {
+                                "schema": BOOT_SCHEMA,
+                                "owner": "BootGate",
+                                "status": "BLOCKED",
+                                "source_contract":
+                                    COLD_START_SOURCE_CONTRACT,
+                                "receipt_id": boot_receipt,
+                                "error_code":
+                                    NEXT_DAY_BOOT_CHECKPOINT_ERROR,
+                                "reason": (
+                                    "next-day boot checkpoint "
+                                    "consumption failed"
                                 ),
+                                "receipt_written": True,
+                                "receipt_readback_verified": True,
+                                "next_day_boot_checkpoint":
+                                    checkpoint_consumption,
+                                "analytics_started": False,
+                            }
+                        else:
+                            with self.store.connect() as c:
+                                c.execute(
+                                    """
+                                    UPDATE relational_runtime_receipts
+                                    SET payload_json=?
+                                    WHERE receipt_id=? AND run_id=?
+                                    """,
+                                    (
+                                        _json(boot_payload),
+                                        boot_receipt,
+                                        run_id,
+                                    ),
+                                )
+                            linked_receipt = self._read_receipt(
+                                receipt_id=boot_receipt,
+                                relation_id=relation_id,
+                                run_id=run_id,
                             )
-                            c.execute(
-                                """
-                                UPDATE relational_runtime_runs
-                                SET boot_receipt_id=?,
-                                    metadata_json=?
-                                WHERE run_id=?
-                                """,
-                                (
-                                    boot_receipt,
-                                    _json(run_metadata),
-                                    run_id,
-                                ),
+                            linked_readback_ok = bool(
+                                linked_receipt is not None
+                                and linked_receipt.get(
+                                    "receipt_kind"
+                                ) == "BOOT"
+                                and linked_receipt.get("status")
+                                == "PASS"
+                                and linked_receipt.get("payload")
+                                == boot_payload
                             )
-                        status = "PASS"
-                        detail = boot_receipt_verification
+                            if not linked_readback_ok:
+                                status = "BLOCKED"
+                                detail = {
+                                    "schema": BOOT_SCHEMA,
+                                    "owner": "BootGate",
+                                    "status": "BLOCKED",
+                                    "source_contract":
+                                        COLD_START_SOURCE_CONTRACT,
+                                    "receipt_id": boot_receipt,
+                                    "error_code":
+                                        "MSC-RC-BOOT-RECEIPT-001",
+                                    "reason": (
+                                        "checkpoint-linked BOOT "
+                                        "receipt readback failed"
+                                    ),
+                                    "receipt_written": True,
+                                    "receipt_readback_verified":
+                                        False,
+                                    "analytics_started": False,
+                                }
+                            else:
+                                boot_receipt_verification = {
+                                    "schema": BOOT_SCHEMA,
+                                    "owner": "BootGate",
+                                    "status": "PASS",
+                                    "source_contract":
+                                        COLD_START_SOURCE_CONTRACT,
+                                    "receipt_id": boot_receipt,
+                                    "receipt_written": True,
+                                    "receipt_readback_verified":
+                                        True,
+                                    "resolved_boot_state_sha256":
+                                        boot_payload[
+                                            "resolved_boot_state_sha256"
+                                        ],
+                                    "next_day_boot_checkpoint":
+                                        checkpoint_consumption,
+                                    "analytics_started": False,
+                                    "analytics_gate_enforced":
+                                        False,
+                                }
+                                run_metadata[
+                                    "boot_receipt_verification"
+                                ] = boot_receipt_verification
+                                with self.store.connect() as c:
+                                    c.execute(
+                                        """
+                                        UPDATE relational_runtime_heads
+                                        SET latest_boot_receipt_id=?,
+                                            status='BOOT_VERIFIED',
+                                            updated_at=?
+                                        WHERE relation_id=?
+                                        """,
+                                        (
+                                            boot_receipt,
+                                            utcnow(),
+                                            relation_id,
+                                        ),
+                                    )
+                                    c.execute(
+                                        """
+                                        UPDATE relational_runtime_runs
+                                        SET boot_receipt_id=?,
+                                            metadata_json=?
+                                        WHERE run_id=?
+                                        """,
+                                        (
+                                            boot_receipt,
+                                            _json(run_metadata),
+                                            run_id,
+                                        ),
+                                    )
+                                status = "PASS"
+                                detail = (
+                                    boot_receipt_verification
+                                )
             else:
                 status = "PASS"
                 detail = {}
@@ -13224,6 +13335,13 @@ class RelationalRuntimeController:
                     error_code = "MSC-RC-ARTIFACT-STALE-001"
                 elif stage == "SELF_HEAL_STALE_RUNTIME_HEAD":
                     error_code = "MSC-RC-STALE-RUNTIME-HEAD-001"
+                elif (
+                    stage == "WRITE_BOOT_RECEIPT"
+                    and isinstance(detail, dict)
+                    and detail.get("error_code")
+                    == NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                ):
+                    error_code = NEXT_DAY_BOOT_CHECKPOINT_ERROR
                 else:
                     error_code = "MSC-RC-BOOT-RECEIPT-001"
                 with self.store.connect() as c:
@@ -13239,15 +13357,27 @@ class RelationalRuntimeController:
                             run_id,
                         ),
                     )
-                    if error_code == "MSC-RC-BOOT-RECEIPT-001":
+                    if error_code in {
+                        "MSC-RC-BOOT-RECEIPT-001",
+                        NEXT_DAY_BOOT_CHECKPOINT_ERROR,
+                    }:
                         c.execute(
                             """
                             UPDATE relational_runtime_heads
-                            SET status='BOOT_RECEIPT_BLOCKED',
-                                updated_at=?
+                            SET status=?,updated_at=?
                             WHERE relation_id=? AND latest_run_id=?
                             """,
-                            (utcnow(), relation_id, run_id),
+                            (
+                                (
+                                    "NEXT_DAY_CHECKPOINT_BLOCKED"
+                                    if error_code
+                                    == NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                                    else "BOOT_RECEIPT_BLOCKED"
+                                ),
+                                utcnow(),
+                                relation_id,
+                                run_id,
+                            ),
                         )
                 raise RuntimeError(
                     error_code + ": pre-analytic boot reconciliation blocked"
@@ -14689,7 +14819,17 @@ class RelationalRuntimeController:
                 "formal_eod_freeze_immutable": True,
                 "formal_eod_freeze_late_evidence_addendum_only": True,
                 "formal_eod_freeze_silent_rewrite_allowed": False,
-                "formal_eod_freeze_next_day_checkpoint_owned_by_transaction_67": True,
+                "formal_eod_freeze_next_day_checkpoint_owned_by_transaction_67": False,
+                "next_day_boot_checkpoint_schema": NEXT_DAY_BOOT_CHECKPOINT_SCHEMA,
+                "next_day_boot_checkpoint_owner": "CheckpointBuilder",
+                "next_day_boot_checkpoint_ready_after_formal_close": True,
+                "next_day_boot_checkpoint_consumed_before_analytics": True,
+                "next_day_boot_checkpoint_consumed_status": "CONSUMED_PASS",
+                "next_day_boot_checkpoint_prior_formal_eod_verified": True,
+                "next_day_boot_checkpoint_open_branches_carried": True,
+                "next_day_boot_checkpoint_prior_observations_not_copied": True,
+                "next_day_boot_checkpoint_late_noncontact_not_invented": True,
+                "next_day_boot_checkpoint_late_evidence_addendum_owned_by_transaction_68": True,
                 "formal_eod_freeze_late_evidence_addendum_owned_by_transaction_68": True,
                 "persistence_transaction_retry_owned_by_transaction_64": False,
                 "transactional_prepare_legacy_postcommit_outside_manager_until_later_transaction": True,

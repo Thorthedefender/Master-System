@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.14.0",
+  "schema_version": "1.15.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -139,9 +139,68 @@
       "invalid_readback_behavior": "BLOCKED with MSC-RC-BOOT-RECEIPT-001; no BOOT receipt and no analytics",
       "receipt_readback_failure_behavior": "BLOCKED with MSC-RC-BOOT-RECEIPT-001",
       "readback_verification_required": true,
-      "analytics_gate_enforcement_in_scope": false,
-      "analytics_gate_owner": "transaction 55",
+      "analytics_gate_enforcement_in_scope": true,
+      "analytics_gate_owner": "ExecutionGate",
       "ordered_analytic_execution_in_scope": false
+    },
+    "analytics_boot_gate": {
+      "schema": "MSC-RELATIONAL-ANALYTICS-BOOT-GATE-1.0",
+      "owner": "ExecutionGate",
+      "source_schema": "LT-GE-EXECUTION-PLAN-1.0",
+      "source_gate": "PRE_ANALYTIC_BOOT_COMMIT",
+      "trigger": "run attempt after durable BOOT receipt",
+      "trigger_phase": "boot_extension",
+      "trigger_stage": "ENFORCE_ANALYTICS_BOOT_GATE",
+      "trigger_ordinal": 1,
+      "feature_registry_stage_ordinal": 2,
+      "analytics_blocked_until_pass": true,
+      "failure_behavior": "STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL",
+      "source_required_step_count": 14,
+      "reads": [
+        "durable BOOT receipt",
+        "BOOT receipt verification metadata",
+        "loaded execution-plan hard gate",
+        "pre-analytic stage results",
+        "current runtime run/head"
+      ],
+      "requires_durable_boot_receipt": true,
+      "requires_receipt_status_pass": true,
+      "requires_receipt_run_relation_match": true,
+      "requires_receipt_no_preboot_analytics": true,
+      "requires_receipt_readback_verified": true,
+      "requires_source_required_steps_complete_in_order": true,
+      "permits_explicit_nonblocking_preflight_statuses": true,
+      "blocking_preflight_statuses": [
+        "BLOCKED",
+        "FAIL"
+      ],
+      "requires_zero_analytic_stages_before_gate": true,
+      "requires_zero_feature_outputs_before_gate": true,
+      "evaluated_before_feature_registry_load": true,
+      "evaluated_before_analytics": true,
+      "pass_effect": {
+        "analytics_allowed": true,
+        "runtime_head_status": "ANALYTICS_GATE_PASS"
+      },
+      "fail_effect": {
+        "analytics_allowed": false,
+        "run_status": "FAIL",
+        "runtime_head_status": "ANALYTICS_BOOT_GATE_BLOCKED",
+        "feature_registry_loaded": false,
+        "analytic_stage_count": 0,
+        "feature_result_count": 0
+      },
+      "persistence": [
+        "relational_runtime_runs.metadata_json.analytics_boot_gate",
+        "relational_stage_results boot_extension/ENFORCE_ANALYTICS_BOOT_GATE",
+        "WRITEBACK receipt analytics_boot_gate"
+      ],
+      "readback_verification_required": true,
+      "error_code": "MSC-RC-ANALYTICS-BOOT-GATE-001",
+      "boot_receipt_remains_gate_evidence": true,
+      "gate_enforcement_is_separate_from_receipt_writer": true,
+      "ordered_analytic_execution_in_scope": false,
+      "ordered_analytic_execution_owner": "transaction 56"
     },
     "prior_formal_eod": {
       "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
@@ -663,7 +722,11 @@
     "WRITE_BOOT_RECEIPT cannot report PASS before the BOOT receipt exists; the receipt is created inside that stage after READBACK_VERIFY_BOOT_STATE passes",
     "a boot-state readback mismatch blocks before BOOT receipt creation and before all analytics with MSC-RC-BOOT-RECEIPT-001",
     "the BOOT receipt preserves Cold-Start Runtime Contract v1.1 provenance and resolved-boot-state hash/readback evidence",
-    "transaction 54 produces verified boot-gate evidence but does not itself enforce the analytics boot gate; that authority remains transaction 55"
+    "the BOOT receipt remains verified gate evidence; a separate ExecutionGate now enforces analytics authorization from the durable receipt and loaded execution-plan hard gate",
+    "analytics cannot enter the feature-registry or analytic path until ENFORCE_ANALYTICS_BOOT_GATE persists PASS for the current durable BOOT receipt",
+    "the analytics boot gate independently re-reads the durable BOOT receipt and validates all 14 execution-plan hard-gate source steps as a complete ordered nonblocking subsequence of native preflight",
+    "analytics boot-gate failure preserves the BOOT receipt for forensics but stops before feature-registry loading, analytic stages, and feature-result persistence",
+    "transaction 55 authorizes or blocks analytics but does not drive analytic stage order; execution-plan-driven ordered analytic execution remains transaction 56"
   ],
   "public_facing": false,
   "learning_thor_migration": {

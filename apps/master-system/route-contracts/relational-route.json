@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.28.0",
+  "schema_version": "1.29.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -559,7 +559,11 @@
       "GET /api/relational/temporal/sent-reply",
       "POST /api/relational/temporal/sent-reply",
       "GET /api/relational/temporal/seen-reply",
-      "POST /api/relational/temporal/seen-reply"
+      "POST /api/relational/temporal/seen-reply",
+      "GET /api/relational/temporal/availability-boundaries",
+      "POST /api/relational/temporal/availability-boundaries",
+      "GET /api/relational/temporal/availability-censoring",
+      "POST /api/relational/temporal/availability-censoring"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1465,6 +1469,91 @@
         "GET /api/relational/runtime/temporal-model?sample_kind=post_view_latency"
       ],
       "native_error": "MSC-RC-SEEN-REPLY-LATENCY-001"
+    },
+    "availability_censoring": {
+      "schema": "MSC-RELATIONAL-AVAILABILITY-CENSORING-1.0",
+      "owner": "Temporal Engine / Availability Model",
+      "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+      "source_artifact": "GE_Temporal_Learning.json",
+      "source_capability": "CAP-075",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "source_fixture": {
+        "date": "2026-09-15",
+        "local_time": "16:45",
+        "event": "EXPLICIT_BEDTIME_AVAILABILITY_CLOSURE",
+        "use": "CENSOR_LATER_LATENCY_INTERPRETATION",
+        "source_horizon": "2026-09-15T16:46:00-05:00",
+        "formal_eod_silence_after_boundary": "CENSORED_BY_EXPLICIT_SLEEP_AVAILABILITY"
+      },
+      "storage": [
+        "relational_availability_boundaries",
+        "relational_availability_censoring"
+      ],
+      "boundary_model": {
+        "states": [
+          "OPEN",
+          "CLOSED"
+        ],
+        "boundary_requires_explicit_evidence_event": true,
+        "boundary_time_comes_from_evidence_event_time": true,
+        "subject_must_belong_to_relation": true,
+        "source_tier_preserved": true,
+        "available_to_engine_at_preserved": true,
+        "channel_specific_or_relation_subject_global": true,
+        "text_or_silence_auto_classification": false
+      },
+      "assessment": {
+        "interval_start_required": true,
+        "interval_end_required": true,
+        "knowledge_cutoff_required": true,
+        "available_to_engine_at_gates_boundary_knowledge": true,
+        "event_time_places_boundary_on_timeline": true,
+        "explicit_closed_overlap_status": "CENSORED",
+        "explicit_open_full_interval_status": "UNCENSORED_EXPLICITLY_AVAILABLE",
+        "insufficient_context_status": "UNKNOWN",
+        "contradictory_boundary_status": "UNKNOWN",
+        "censored_interval_latency_eligible": false,
+        "unknown_interval_latency_eligible": false,
+        "uncensored_explicit_interval_latency_eligible": true,
+        "source_boundary_fingerprint_persisted": true,
+        "assessment_idempotent_for_same_boundary_horizon": true
+      },
+      "source_rules": {
+        "unseen_elapsed_is_response_latency": false,
+        "silence_alone_infers_sleep": false,
+        "silence_alone_infers_unavailability": false,
+        "availability_proves_willingness": false,
+        "availability_proves_relational_contraction": false,
+        "timing_overrides_gates": false
+      },
+      "provenance": {
+        "raw_evidence_mutated": false,
+        "derived_source_tier_policy": "conservative weakest governed tier across known applicable boundaries; unknown with no governed boundary",
+        "source_tier_upgrade_allowed": false,
+        "knowledge_cutoff_enforced": true,
+        "late_known_boundary_cannot_enter_earlier_knowledge_view": true
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "infers_sleep_window": false,
+        "sleep_window_owner": "transaction 72",
+        "infers_work_training_regime": false,
+        "work_training_regime_owner": "transaction 73",
+        "infers_travel_regime": false,
+        "travel_regime_owner": "transaction 74",
+        "resolves_cross_day_branch": false,
+        "cross_day_branch_owner": "transaction 75",
+        "changes_boundary_or_consent_gate": false
+      },
+      "api": [
+        "GET /api/relational/temporal/availability-boundaries",
+        "POST /api/relational/temporal/availability-boundaries",
+        "GET /api/relational/temporal/availability-censoring",
+        "POST /api/relational/temporal/availability-censoring"
+      ],
+      "native_error": "MSC-RC-AVAILABILITY-CENSORING-001"
     }
   },
   "measurement_architecture": {
@@ -1495,7 +1584,7 @@
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
-    "Temporal Engine": "bitemporal events + context-regime temporal learning + distinct sent→reply and exact SeenAt→reply latency lanes",
+    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit knowledge-cutoff availability censoring",
     "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
@@ -1654,7 +1743,10 @@
     "transaction 58 validates only; atomic COMMIT/ABORT remains transaction 59, post-commit readback transaction 60, health verified/pending reconciliation transaction 61, and receipt coherence transaction 62",
     "late evidence for an already-frozen local date is versioned in Historian addenda only when its ingest sequence exceeds the frozen source horizon; the formal close, source horizon, source evidence, and runtime eligibility remain unchanged",
     "sent-to-reply latency is derived only from explicitly paired immutable sent/reply evidence, preserves both source tiers and provenance, remains separate from seen-to-reply/post-view timing, and cannot infer intent or override gates",
-    "SeenAt-to-reply latency requires exact message-specific read telemetry; presence, checkmarks, inferred seen time, and no-reply intervals cannot become completed post-view latency samples"
+    "SeenAt-to-reply latency requires exact message-specific read telemetry; presence, checkmarks, inferred seen time, and no-reply intervals cannot become completed post-view latency samples",
+    "availability censoring requires explicit governed availability boundaries; silence alone cannot create an unavailable or sleep state",
+    "availability boundaries are placed by EventTime but cannot affect an assessment before their AvailableToEngineAt knowledge horizon",
+    "availability censoring can make elapsed time ineligible for latency interpretation without inferring sleep, willingness, intent, relational contraction, or consent"
   ],
   "public_facing": false,
   "learning_thor_migration": {

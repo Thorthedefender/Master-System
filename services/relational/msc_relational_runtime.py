@@ -24,6 +24,10 @@ BOOT_RUNTIME_STATE_SCHEMA = "MSC-RELATIONAL-BOOT-RUNTIME-STATE-1.0"
 BOOT_READBACK_SCHEMA = "MSC-RELATIONAL-BOOT-READBACK-1.0"
 ANALYTICS_BOOT_GATE_SCHEMA = "MSC-RELATIONAL-ANALYTICS-BOOT-GATE-1.0"
 ANALYTICS_BOOT_GATE_ERROR = "MSC-RC-ANALYTICS-BOOT-GATE-001"
+ORDERED_ANALYTIC_EXECUTION_SCHEMA = (
+    "MSC-RELATIONAL-ORDERED-ANALYTIC-EXECUTION-1.0"
+)
+ORDERED_ANALYTIC_EXECUTION_ERROR = "MSC-RC-ANALYTIC-ORDER-001"
 COLD_START_SOURCE_CONTRACT = (
     "Learning Thor Growth Engine V2 Cold-Start Runtime Contract v1.1"
 )
@@ -3878,6 +3882,169 @@ class RelationalRuntimeController:
             "analytics_started": False,
             "ordered_analytic_execution_performed": False,
         }
+
+    def _prepare_ordered_analytic_execution(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        execution_plan: dict[str, Any],
+        analytics_boot_gate: dict[str, Any],
+        feature_registry: dict[str, Any],
+    ) -> tuple[dict[str, Any], list[tuple[str, str]]]:
+        source_sequence = list(
+            execution_plan.get("analytic_sequence") or []
+        )
+        aliases = dict(
+            execution_plan.get("native_stage_aliases") or {}
+        )
+        native_sequence = [
+            aliases.get(stage, stage)
+            for stage in source_sequence
+        ]
+
+        with self.store.connect() as c:
+            run = c.execute(
+                """
+                SELECT run_id,relation_id,status,boot_receipt_id
+                FROM relational_runtime_runs
+                WHERE run_id=? AND relation_id=?
+                """,
+                (run_id, relation_id),
+            ).fetchone()
+            head = c.execute(
+                """
+                SELECT relation_id,latest_run_id,
+                       latest_boot_receipt_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            analytic_count = int(
+                c.execute(
+                    """
+                    SELECT COUNT(*) FROM relational_stage_results
+                    WHERE run_id=? AND phase='analytic'
+                    """,
+                    (run_id,),
+                ).fetchone()[0]
+            )
+
+        checks = {
+            "execution_plan_loaded": (
+                execution_plan.get("status") == "PASS"
+                and execution_plan.get("plan_loaded") is True
+                and execution_plan.get("native_runtime_compatible")
+                is True
+            ),
+            "execution_plan_source_sequence_matches_recovered": (
+                source_sequence
+                == EXECUTION_PLAN_ANALYTIC_SEQUENCE
+            ),
+            "native_aliases_match_contract": (
+                aliases == EXECUTION_PLAN_NATIVE_STAGE_ALIASES
+            ),
+            "mapped_native_sequence_matches_runtime_surface": (
+                native_sequence == ANALYTIC_STAGES
+            ),
+            "source_sequence_has_no_duplicates": (
+                len(source_sequence) == len(set(source_sequence))
+            ),
+            "native_sequence_has_no_duplicates": (
+                len(native_sequence) == len(set(native_sequence))
+            ),
+            "source_stage_count_matches": (
+                len(source_sequence)
+                == len(EXECUTION_PLAN_ANALYTIC_SEQUENCE)
+            ),
+            "native_stage_count_matches": (
+                len(native_sequence) == len(ANALYTIC_STAGES)
+            ),
+            "analytics_boot_gate_passed": (
+                analytics_boot_gate.get("status") == "PASS"
+                and analytics_boot_gate.get("analytics_allowed")
+                is True
+                and analytics_boot_gate.get("gate_enforced")
+                is True
+            ),
+            "feature_registry_loaded": (
+                feature_registry.get("status") == "PASS"
+                and feature_registry.get("registry_loaded") is True
+            ),
+            "run_is_current_and_running": (
+                run is not None
+                and str(run["status"]) == "RUNNING"
+                and str(run["run_id"]) == run_id
+            ),
+            "runtime_head_gate_passed": (
+                head is not None
+                and str(head["latest_run_id"] or "") == run_id
+                and str(head["status"]) == "ANALYTICS_GATE_PASS"
+            ),
+            "receipt_coherence_preserved": (
+                run is not None
+                and head is not None
+                and str(run["boot_receipt_id"] or "")
+                == str(head["latest_boot_receipt_id"] or "")
+                == str(
+                    analytics_boot_gate.get(
+                        "boot_receipt_id"
+                    )
+                    or ""
+                )
+            ),
+            "no_analytic_stage_already_persisted": (
+                analytic_count == 0
+            ),
+        }
+        status = "READY" if all(checks.values()) else "BLOCKED"
+        pairs = list(zip(source_sequence, native_sequence))
+        state = {
+            "schema": ORDERED_ANALYTIC_EXECUTION_SCHEMA,
+            "owner": "Orchestrator",
+            "status": status,
+            "error_code": (
+                None
+                if status == "READY"
+                else ORDERED_ANALYTIC_EXECUTION_ERROR
+            ),
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "execution_plan_schema": execution_plan.get("schema"),
+            "execution_plan_source_schema": execution_plan.get(
+                "source_schema"
+            ),
+            "execution_plan_sha256": execution_plan.get(
+                "plan_sha256"
+            ),
+            "execution_plan_is_order_authority": True,
+            "execution_plan_loader_performed_execution": False,
+            "static_analytic_stages_is_validation_reference": True,
+            "source_analytic_sequence": source_sequence,
+            "native_analytic_sequence": native_sequence,
+            "native_stage_aliases": aliases,
+            "stage_pairs": [
+                {
+                    "ordinal": ordinal,
+                    "source_stage": source_stage,
+                    "native_stage": native_stage,
+                }
+                for ordinal, (source_stage, native_stage)
+                in enumerate(pairs, start=1)
+            ],
+            "expected_stage_count": len(pairs),
+            "checks": checks,
+            "completed_source_stages": [],
+            "completed_native_stages": [],
+            "stage_statuses": {},
+            "last_completed_ordinal": 0,
+            "all_stages_executed": False,
+            "ordered_execution_complete": False,
+            "post_commit_sequence_executed": False,
+            "transactional_prepare_started": False,
+        }
+        return state, pairs
 
     def _write_receipt(
         self,

@@ -5141,6 +5141,13 @@ class RelationalRuntimeController:
                 """,
                 (target_run, relation_id),
             ).fetchone()
+            validation_row = c.execute(
+                """
+                SELECT * FROM relational_persistence_validations
+                WHERE run_id=? AND relation_id=?
+                """,
+                (target_run, relation_id),
+            ).fetchone()
             stage_rows = c.execute(
                 """
                 SELECT phase,ordinal,stage,status,detail_json,created_at
@@ -5210,6 +5217,14 @@ class RelationalRuntimeController:
             run_metadata.get("persistence_prepare")
             if isinstance(
                 run_metadata.get("persistence_prepare"),
+                dict,
+            )
+            else None
+        )
+        persistence_validation_meta = (
+            run_metadata.get("persistence_validation")
+            if isinstance(
+                run_metadata.get("persistence_validation"),
                 dict,
             )
             else None
@@ -5710,6 +5725,16 @@ class RelationalRuntimeController:
             ),
             None,
         )
+        validation_stage = next(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "persistence"
+                and str(row["stage"])
+                == "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS"
+            ),
+            None,
+        )
         first_post_commit_stage = min(
             (
                 row
@@ -5727,9 +5752,12 @@ class RelationalRuntimeController:
         if (
             prepare_row is None
             or persistence_prepare_meta is None
+            or persistence_validation_meta is None
+            or validation_row is None
             or prepare_stage is None
+            or validation_stage is None
         ):
-            errors.append(PERSISTENCE_PREPARE_ERROR)
+            errors.append(PERSISTENCE_VALIDATION_ERROR)
         else:
             durable_staged_writes = _decode(
                 prepare_row["staged_writes_json"],
@@ -5741,6 +5769,18 @@ class RelationalRuntimeController:
             )
             durable_metadata = _decode(
                 prepare_row["metadata_json"],
+                {},
+            )
+            durable_validation_checks = _decode(
+                validation_row["checks_json"],
+                {},
+            )
+            durable_validation_failures = _decode(
+                validation_row["failures_json"],
+                {},
+            )
+            durable_validation_metadata = _decode(
+                validation_row["metadata_json"],
                 {},
             )
             prepare_core = {
@@ -5781,13 +5821,39 @@ class RelationalRuntimeController:
                 prepare_stage["detail_json"],
                 {},
             )
+            validation_stage_detail = _decode(
+                validation_stage["detail_json"],
+                {},
+            )
+            validation_core = {
+                "schema": persistence_validation_meta.get("schema"),
+                "owner": persistence_validation_meta.get("owner"),
+                "validation_id": persistence_validation_meta.get(
+                    "validation_id"
+                ),
+                "prepare_id": persistence_validation_meta.get(
+                    "prepare_id"
+                ),
+                "relation_id": persistence_validation_meta.get(
+                    "relation_id"
+                ),
+                "run_id": persistence_validation_meta.get("run_id"),
+                "status": persistence_validation_meta.get("status"),
+                "checks": persistence_validation_meta.get("checks"),
+                "failures": persistence_validation_meta.get("failures"),
+                "source_errors":
+                    persistence_validation_meta.get("source_errors"),
+            }
+            expected_validation_hash = hashlib.sha256(
+                _json(validation_core).encode("utf-8")
+            ).hexdigest()
             if (
                 persistence_prepare_meta.get("schema")
                 != PERSISTENCE_PREPARE_SCHEMA
                 or persistence_prepare_meta.get("owner")
                 != "RuntimePersistenceManager"
                 or persistence_prepare_meta.get("status")
-                != "PREPARED"
+                != "VALIDATED"
                 or persistence_prepare_meta.get("relation_id")
                 != relation_id
                 or persistence_prepare_meta.get("run_id")
@@ -5817,13 +5883,13 @@ class RelationalRuntimeController:
                 != expected_prepare_hash
                 or str(prepare_row["prepare_id"])
                 != str(persistence_prepare_meta.get("prepare_id") or "")
-                or str(prepare_row["status"]) != "PREPARED"
-                or str(prepare_row["validation_status"]) != "NOT_RUN"
+                or str(prepare_row["status"]) != "VALIDATED"
+                or str(prepare_row["validation_status"]) != "PASS"
                 or str(prepare_row["commit_decision"]) != "UNDECIDED"
                 or bool(prepare_row["commit_applied"])
                 or bool(prepare_row["readback_verified"])
                 or persistence_prepare_meta.get("validation_status")
-                != "NOT_RUN"
+                != "PASS"
                 or persistence_prepare_meta.get("commit_decision")
                 != "UNDECIDED"
                 or persistence_prepare_meta.get("commit_applied")
@@ -5857,7 +5923,7 @@ class RelationalRuntimeController:
                 or durable_metadata.get(
                     "commit_invariant_validation_performed"
                 )
-                is not False
+                is not True
                 or durable_metadata.get(
                     "atomic_commit_or_abort_performed"
                 )
@@ -5868,15 +5934,87 @@ class RelationalRuntimeController:
                 is not False
                 or str(prepare_stage["status"]) != "PASS"
                 or int(prepare_stage["ordinal"]) != 1
-                or prepare_stage_detail != persistence_prepare_meta
+                or prepare_stage_detail.get("prepare_id")
+                != persistence_prepare_meta.get("prepare_id")
+                or str(validation_stage["status"]) != "PASS"
+                or int(validation_stage["ordinal"]) != 2
+                or validation_stage_detail
+                != persistence_validation_meta
+                or persistence_validation_meta.get("schema")
+                != PERSISTENCE_VALIDATION_SCHEMA
+                or persistence_validation_meta.get("owner")
+                != "RuntimePersistenceManager"
+                or persistence_validation_meta.get("status")
+                != "PASS"
+                or persistence_validation_meta.get("prepare_id")
+                != persistence_prepare_meta.get("prepare_id")
+                or persistence_validation_meta.get("relation_id")
+                != relation_id
+                or persistence_validation_meta.get("run_id")
+                != target_run
+                or not (
+                    persistence_validation_meta.get("checks")
+                )
+                or not all(
+                    bool(value)
+                    for value in (
+                        persistence_validation_meta.get("checks")
+                        or {}
+                    ).values()
+                )
+                or persistence_validation_meta.get("failures") != []
+                or persistence_validation_meta.get("source_errors")
+                != []
+                or persistence_validation_meta.get(
+                    "validation_sha256"
+                )
+                != expected_validation_hash
+                or str(validation_row["validation_sha256"])
+                != expected_validation_hash
+                or str(validation_row["validation_id"])
+                != str(
+                    persistence_validation_meta.get("validation_id")
+                    or ""
+                )
+                or str(validation_row["prepare_id"])
+                != str(
+                    persistence_prepare_meta.get("prepare_id") or ""
+                )
+                or str(validation_row["status"]) != "PASS"
+                or durable_validation_checks
+                != persistence_validation_meta.get("checks")
+                or durable_validation_failures
+                != {
+                    "failures": [],
+                    "source_errors": [],
+                }
+                or durable_validation_metadata
+                != persistence_validation_meta.get("metadata")
+                or persistence_validation_meta.get(
+                    "commit_decision"
+                )
+                != "UNDECIDED"
+                or persistence_validation_meta.get("commit_applied")
+                is not False
+                or persistence_validation_meta.get(
+                    "readback_verified"
+                )
+                is not False
+                or persistence_validation_meta.get(
+                    "metadata", {}
+                ).get("staged_writes_applied")
+                is not False
                 or last_analytic_stage is None
                 or first_post_commit_stage is None
                 or str(last_analytic_stage["created_at"])
                 > str(prepare_stage["created_at"])
                 or str(prepare_stage["created_at"])
+                > str(validation_stage["created_at"])
+                or str(validation_stage["created_at"])
                 > str(first_post_commit_stage["created_at"])
             ):
-                errors.append(PERSISTENCE_PREPARE_ERROR)
+                errors.append(PERSISTENCE_VALIDATION_ERROR)
+
 
         if boot_manifest_meta is None:
             errors.append("MSC-RC-BOOT-MANIFEST-001")
@@ -6975,6 +7113,31 @@ class RelationalRuntimeController:
                         "commit_decision"
                     )
                     if persistence_prepare_meta
+                    else None
+                ),
+                "persistence_validation_schema": (
+                    persistence_validation_meta.get("schema")
+                    if persistence_validation_meta
+                    else None
+                ),
+                "persistence_validation_status": (
+                    persistence_validation_meta.get("status")
+                    if persistence_validation_meta
+                    else None
+                ),
+                "persistence_validation_failure_count": (
+                    len(
+                        persistence_validation_meta.get("failures")
+                        or []
+                    )
+                    if persistence_validation_meta
+                    else None
+                ),
+                "persistence_validation_staged_writes_applied": (
+                    persistence_validation_meta.get(
+                        "metadata", {}
+                    ).get("staged_writes_applied")
+                    if persistence_validation_meta
                     else None
                 ),
                 "boot_manifest_schema": (

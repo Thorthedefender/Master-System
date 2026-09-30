@@ -548,6 +548,7 @@ class RelationalEODCoordinator:
             item[key[:-5]] = _decode(item.pop(key), None)
         item["schema"] = NEXT_DAY_BOOT_CHECKPOINT_SCHEMA
         item["owner"] = "CheckpointBuilder"
+        item["date"] = item["local_date"]
         return item
 
     def _read_next_day_checkpoint(
@@ -595,6 +596,7 @@ class RelationalEODCoordinator:
             "checkpoint_id": checkpoint_id,
             "relation_id": relation_id,
             "local_date": local_date,
+            "date": local_date,
             "prior_formal_eod_close_id":
                 prior_formal_eod_close_id,
             "prior_formal_eod_close_date":

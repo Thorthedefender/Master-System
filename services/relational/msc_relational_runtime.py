@@ -89,6 +89,8 @@ WORK_TRAINING_REGIME_SCHEMA = "MSC-RELATIONAL-WORK-TRAINING-REGIME-1.0"
 WORK_TRAINING_REGIME_ERROR = "MSC-RC-WORK-TRAINING-REGIME-001"
 TRAVEL_REGIME_SCHEMA = "MSC-RELATIONAL-TRAVEL-REGIME-1.0"
 TRAVEL_REGIME_ERROR = "MSC-RC-TRAVEL-REGIME-001"
+CROSS_DAY_BRANCH_SCHEMA = "MSC-RELATIONAL-CROSS-DAY-BRANCH-1.0"
+CROSS_DAY_BRANCH_ERROR = "MSC-RC-CROSS-DAY-BRANCH-001"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
@@ -1233,6 +1235,54 @@ class RelationalRuntimeController:
                     ON relational_travel_regime_assessments(
                         relation_id,subject_person_id,interval_start,
                         interval_end,created_at
+                    );
+
+
+                CREATE TABLE IF NOT EXISTS relational_pending_branches (
+                    branch_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    source_event_id TEXT NOT NULL,
+                    branch_kind TEXT NOT NULL,
+                    originator_person_id TEXT NOT NULL,
+                    awaiting_person_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    opened_at TEXT NOT NULL,
+                    opened_available_to_engine_at TEXT NOT NULL,
+                    opened_local_date TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    pending_basis TEXT NOT NULL,
+                    resolution_condition_json TEXT NOT NULL,
+                    source_tier TEXT NOT NULL,
+                    branch_fingerprint TEXT NOT NULL UNIQUE,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_pending_branches
+                    ON relational_pending_branches(
+                        relation_id,status,opened_local_date,opened_at
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_cross_day_branch_carries (
+                    carry_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    branch_id TEXT NOT NULL,
+                    close_date TEXT NOT NULL,
+                    close_id TEXT NOT NULL,
+                    source_horizon_sequence INTEGER NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    carried_to_date TEXT NOT NULL,
+                    checkpoint_id TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    branch_fingerprint TEXT NOT NULL,
+                    carry_fingerprint TEXT NOT NULL UNIQUE,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(branch_id,close_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_cross_day_branch_carries
+                    ON relational_cross_day_branch_carries(
+                        relation_id,close_date,carried_to_date,branch_id
                     );
                 """
             )
@@ -9393,8 +9443,33 @@ class RelationalRuntimeController:
                 {"channels": sorted(channels)},
             )
         if feature_key == "CROSS_DAY_PENDING_BRANCH":
-            prior = heads.get("prior_formal_eod")
-            return ("PASS" if prior else "NO_OP", {"prior_formal_eod": prior})
+            relation_id = (
+                relation_state.get("relations", [{}])[0].get(
+                    "relation_id"
+                )
+                if relation_state.get("relations")
+                else ""
+            )
+            branches = (
+                self.list_pending_branches(
+                    relation_id,
+                    status="OPEN",
+                    limit=500,
+                )
+                if relation_id
+                else []
+            )
+            return (
+                "PASS" if branches else "NO_OP",
+                {
+                    "open_branch_count": len(branches),
+                    "open_branches": branches,
+                    "prior_formal_eod":
+                        heads.get("prior_formal_eod"),
+                    "pending_is_negative_evidence": False,
+                    "branch_resolution_performed": False,
+                },
+            )
         if feature_key in {"DC_OBS10", "RC_NESTED_CONTROLLER_VIEW"}:
             has_snapshot = bool(heads.get("latest_snapshot"))
             return (
@@ -13296,6 +13371,652 @@ class RelationalRuntimeController:
             self._travel_regime_assessment_item(row)
             for row in rows
         ]
+
+    @staticmethod
+    def _pending_branch_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["resolution_condition"] = _decode(
+            item.pop("resolution_condition_json"), {}
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = CROSS_DAY_BRANCH_SCHEMA
+        item["owner"] = "TemporalEngine/BranchManager"
+        return item
+
+    @staticmethod
+    def _branch_carry_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = CROSS_DAY_BRANCH_SCHEMA
+        item["owner"] = "TemporalEngine/BranchManager"
+        return item
+
+    def register_pending_branch(
+        self,
+        *,
+        relation_id: str,
+        source_event_id: str,
+        branch_kind: str,
+        pending_basis: str,
+        resolution_condition: dict[str, Any],
+        awaiting_person_id: str | None = None,
+        channel: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        source_event_id = str(source_event_id or "").strip()
+        branch_kind = str(branch_kind or "").strip().upper()
+        pending_basis = str(pending_basis or "").strip().upper()
+        allowed_kinds = {
+            "MESSAGE_RETURN",
+            "READ_STATE",
+            "FOLLOW_THROUGH",
+            "FUTURE_ROUTE",
+            "EXPOSURE_RETURN",
+        }
+        allowed_pending = {
+            "UNSEEN_PENDING",
+            "EXPOSURE_PENDING",
+            "REPLY_PENDING",
+            "SEEN_REPLY_PENDING",
+            "FOLLOW_THROUGH_PENDING",
+            "FUTURE_ROUTE_PENDING",
+        }
+        if not relation_id or not source_event_id:
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR
+                + ": relation_id and source_event_id are required"
+            )
+        if branch_kind not in allowed_kinds:
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR + ": unsupported branch_kind"
+            )
+        if pending_basis not in allowed_pending:
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR + ": unsupported pending_basis"
+            )
+        if (
+            not isinstance(resolution_condition, dict)
+            or not resolution_condition
+        ):
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR
+                + ": explicit resolution_condition is required"
+            )
+
+        relation = self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            event = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE event_id=? AND relation_id=?
+                """,
+                (source_event_id, relation_id),
+            ).fetchone()
+            if event is None:
+                raise KeyError(source_event_id)
+            event_item = dict(event)
+            originator = str(
+                event_item["actor_person_id"] or ""
+            ).strip()
+            awaiting = str(
+                awaiting_person_id
+                or event_item["target_person_id"]
+                or ""
+            ).strip()
+            relation_people = {
+                str(relation.get("person_a_id") or ""),
+                str(relation.get("person_b_id") or ""),
+            }
+            if not originator or originator not in relation_people:
+                raise ValueError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": source event originator is outside the relation"
+                )
+            if not awaiting or awaiting not in relation_people:
+                raise ValueError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": awaiting person is outside the relation"
+                )
+            if awaiting == originator:
+                raise ValueError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": branch cannot await the source originator"
+                )
+            event_target = str(
+                event_item["target_person_id"] or ""
+            ).strip()
+            if event_target and event_target != awaiting:
+                raise ValueError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": awaiting person conflicts with source target"
+                )
+
+            resolved_channel = (
+                str(channel).strip()
+                if channel is not None
+                else str(event_item["channel"] or "").strip()
+            )
+            if (
+                str(event_item["channel"] or "").strip()
+                and resolved_channel
+                != str(event_item["channel"] or "").strip()
+            ):
+                raise ValueError(
+                    CROSS_DAY_BRANCH_ERROR
+                    + ": branch channel conflicts with source event"
+                )
+            opened_at = str(event_item["event_time"])
+            self._temporal_instant(
+                opened_at,
+                "branch source EventTime",
+                CROSS_DAY_BRANCH_ERROR,
+            )
+            opened_known = str(
+                event_item["available_to_engine_at"]
+            )
+            self._temporal_instant(
+                opened_known,
+                "branch source AvailableToEngineAt",
+                CROSS_DAY_BRANCH_ERROR,
+            )
+            opened_local_date = opened_at[:10]
+            source_tier = str(
+                event_item["source_tier"] or "unknown"
+            ).strip().lower()
+
+            fingerprint_payload = {
+                "relation_id": relation_id,
+                "source_event_id": source_event_id,
+                "branch_kind": branch_kind,
+                "originator_person_id": originator,
+                "awaiting_person_id": awaiting,
+                "channel": resolved_channel,
+                "pending_basis": pending_basis,
+                "resolution_condition": resolution_condition,
+            }
+            branch_fingerprint = hashlib.sha256(
+                _json(fingerprint_payload).encode("utf-8")
+            ).hexdigest()
+            existing = c.execute(
+                """
+                SELECT * FROM relational_pending_branches
+                WHERE branch_fingerprint=?
+                """,
+                (branch_fingerprint,),
+            ).fetchone()
+            if existing is not None:
+                item = self._pending_branch_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            branch_id = "rel-pending-branch-" + uuid.uuid4().hex
+            metadata = {
+                "source_schema": "C04; LT-GE-EOD-CLOSE-1.2",
+                "source_capability": "CAP-079",
+                "source_kind": str(event_item["source_kind"]),
+                "source_ref": str(event_item["source_ref"]),
+                "source_revision_id": str(
+                    event_item["source_revision_id"]
+                ),
+                "evidence_unit_id": str(
+                    event_item["evidence_unit_id"]
+                ),
+                "event_origin": str(event_item["event_origin"]),
+                "runtime_eligible": bool(
+                    event_item["runtime_eligible"]
+                ),
+                "ingest_sequence": int(
+                    event_item["ingest_sequence"]
+                ),
+                "unread_is_rejection": False,
+                "pending_is_negative_evidence": False,
+                "negative_nonresponse_inferred": False,
+                "branch_resolution_performed": False,
+                "resolution_owner": "transaction 76",
+                "formal_eod_rewritten": False,
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_pending_branches(
+                    branch_id,relation_id,source_event_id,branch_kind,
+                    originator_person_id,awaiting_person_id,channel,
+                    opened_at,opened_available_to_engine_at,
+                    opened_local_date,status,pending_basis,
+                    resolution_condition_json,source_tier,
+                    branch_fingerprint,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    branch_id,
+                    relation_id,
+                    source_event_id,
+                    branch_kind,
+                    originator,
+                    awaiting,
+                    resolved_channel,
+                    opened_at,
+                    opened_known,
+                    opened_local_date,
+                    "OPEN",
+                    pending_basis,
+                    _json(resolution_condition),
+                    source_tier,
+                    branch_fingerprint,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "PENDING_BRANCH_REGISTERED",
+                "temporal_pending_branch",
+                branch_id,
+                actor=actor,
+                payload={
+                    "source_event_id": source_event_id,
+                    "branch_kind": branch_kind,
+                    "pending_basis": pending_basis,
+                    "status": "OPEN",
+                    "branch_resolution_performed": False,
+                    "pending_is_negative_evidence": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_pending_branches
+                WHERE branch_id=?
+                """,
+                (branch_id,),
+            ).fetchone()
+        item = self._pending_branch_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_pending_branches(
+        self,
+        relation_id: str,
+        *,
+        status: str | None = None,
+        awaiting_person_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["b.relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if status:
+            where.append("b.status=?")
+            params.append(str(status).strip().upper())
+        if awaiting_person_id:
+            where.append("b.awaiting_person_id=?")
+            params.append(str(awaiting_person_id).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT b.*,
+                       e.ingest_sequence AS source_ingest_sequence,
+                       e.runtime_eligible AS source_runtime_eligible,
+                       e.source_kind AS source_kind,
+                       e.source_ref AS source_ref,
+                       e.source_revision_id AS source_revision_id,
+                       e.evidence_unit_id AS evidence_unit_id,
+                       e.event_origin AS event_origin
+                FROM relational_pending_branches b
+                JOIN evidence_events e
+                  ON e.event_id=b.source_event_id
+                WHERE {" AND ".join(where)}
+                ORDER BY b.opened_at,b.created_at
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        items: list[dict[str, Any]] = []
+        for row in rows:
+            item = self._pending_branch_item(row)
+            item["source_runtime_eligible"] = bool(
+                item["source_runtime_eligible"]
+            )
+            items.append(item)
+        return items
+
+    def cross_day_branch_snapshot_for_close(
+        self,
+        *,
+        relation_id: str,
+        close_date: str,
+        knowledge_cutoff: str,
+        source_horizon_sequence: int,
+    ) -> dict[str, Any]:
+        close_date = str(close_date or "").strip()
+        if not close_date:
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR + ": close_date is required"
+            )
+        cutoff_utc = self._temporal_instant(
+            knowledge_cutoff,
+            "formal close knowledge cutoff",
+            CROSS_DAY_BRANCH_ERROR,
+        )
+        horizon = int(source_horizon_sequence)
+        if horizon < 0:
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR
+                + ": source_horizon_sequence must be nonnegative"
+            )
+        branches = self.list_pending_branches(
+            relation_id,
+            status="OPEN",
+            limit=5000,
+        )
+        carried: list[dict[str, Any]] = []
+        excluded: list[dict[str, Any]] = []
+        for item in branches:
+            known_utc = self._temporal_instant(
+                str(item["opened_available_to_engine_at"]),
+                "branch AvailableToEngineAt",
+                CROSS_DAY_BRANCH_ERROR,
+            )
+            reasons: list[str] = []
+            if not bool(item["source_runtime_eligible"]):
+                reasons.append("source_not_runtime_eligible")
+            if int(item["source_ingest_sequence"]) > horizon:
+                reasons.append("source_beyond_close_horizon")
+            if known_utc > cutoff_utc:
+                reasons.append("branch_not_known_at_close")
+            if str(item["opened_local_date"]) > close_date:
+                reasons.append("branch_opens_after_close_date")
+            if reasons:
+                excluded.append(
+                    {
+                        "branch_id": item["branch_id"],
+                        "reasons": reasons,
+                    }
+                )
+                continue
+            carried.append(
+                {
+                    "branch_id": item["branch_id"],
+                    "status": "OPEN",
+                    "source_event_id": item["source_event_id"],
+                    "branch_kind": item["branch_kind"],
+                    "originator_person_id":
+                        item["originator_person_id"],
+                    "awaiting_person_id":
+                        item["awaiting_person_id"],
+                    "channel": item["channel"],
+                    "opened_at": item["opened_at"],
+                    "opened_available_to_engine_at":
+                        item["opened_available_to_engine_at"],
+                    "opened_local_date":
+                        item["opened_local_date"],
+                    "pending_basis": item["pending_basis"],
+                    "resolution_condition":
+                        item["resolution_condition"],
+                    "source_tier": item["source_tier"],
+                    "source_ref": item["source_ref"],
+                    "source_revision_id":
+                        item["source_revision_id"],
+                    "evidence_unit_id": item["evidence_unit_id"],
+                    "event_origin": item["event_origin"],
+                    "source_ingest_sequence":
+                        int(item["source_ingest_sequence"]),
+                    "branch_fingerprint":
+                        item["branch_fingerprint"],
+                    "pending_is_negative_evidence": False,
+                    "branch_resolution_performed": False,
+                }
+            )
+        return {
+            "schema": CROSS_DAY_BRANCH_SCHEMA,
+            "owner": "TemporalEngine/BranchManager",
+            "relation_id": relation_id,
+            "close_date": close_date,
+            "knowledge_cutoff": str(knowledge_cutoff),
+            "source_horizon_sequence": horizon,
+            "status": "PASS",
+            "branches": carried,
+            "excluded": excluded,
+            "branch_count": len(carried),
+            "formal_eod_rewritten": False,
+            "negative_nonresponse_inferred": False,
+            "branch_resolution_performed": False,
+        }
+
+    def persist_cross_day_branch_carries(
+        self,
+        *,
+        relation_id: str,
+        branch_snapshot: dict[str, Any],
+        close_date: str,
+        close_id: str,
+        carried_to_date: str,
+        checkpoint_id: str,
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        if (
+            not isinstance(branch_snapshot, dict)
+            or branch_snapshot.get("schema")
+            != CROSS_DAY_BRANCH_SCHEMA
+        ):
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR
+                + ": governed branch snapshot is required"
+            )
+        branches = branch_snapshot.get("branches")
+        if not isinstance(branches, list):
+            raise ValueError(
+                CROSS_DAY_BRANCH_ERROR
+                + ": branch snapshot branches must be a list"
+            )
+        created: list[dict[str, Any]] = []
+        with self.store.connect() as c:
+            for branch in branches:
+                branch_id = str(
+                    (branch or {}).get("branch_id") or ""
+                ).strip()
+                if not branch_id:
+                    raise ValueError(
+                        CROSS_DAY_BRANCH_ERROR
+                        + ": branch snapshot is missing branch_id"
+                    )
+                durable = c.execute(
+                    """
+                    SELECT * FROM relational_pending_branches
+                    WHERE branch_id=? AND relation_id=?
+                    """,
+                    (branch_id, relation_id),
+                ).fetchone()
+                if durable is None:
+                    raise RuntimeError(
+                        CROSS_DAY_BRANCH_ERROR
+                        + ": branch snapshot does not resolve durably"
+                    )
+                if str(durable["status"]) != "OPEN":
+                    raise RuntimeError(
+                        CROSS_DAY_BRANCH_ERROR
+                        + ": only OPEN branches may be carried"
+                    )
+                carry_payload = {
+                    "relation_id": relation_id,
+                    "branch_id": branch_id,
+                    "close_date": str(close_date),
+                    "close_id": str(close_id),
+                    "source_horizon_sequence": int(
+                        branch_snapshot.get(
+                            "source_horizon_sequence"
+                        ) or 0
+                    ),
+                    "knowledge_cutoff": str(
+                        branch_snapshot.get("knowledge_cutoff") or ""
+                    ),
+                    "carried_to_date": str(carried_to_date),
+                    "checkpoint_id": str(checkpoint_id),
+                    "branch_fingerprint":
+                        str(durable["branch_fingerprint"]),
+                }
+                carry_fingerprint = hashlib.sha256(
+                    _json(carry_payload).encode("utf-8")
+                ).hexdigest()
+                existing = c.execute(
+                    """
+                    SELECT * FROM relational_cross_day_branch_carries
+                    WHERE carry_fingerprint=?
+                    """,
+                    (carry_fingerprint,),
+                ).fetchone()
+                if existing is not None:
+                    item = self._branch_carry_item(existing)
+                    item["deduplicated"] = True
+                    created.append(item)
+                    continue
+                carry_id = "rel-branch-carry-" + uuid.uuid4().hex
+                metadata = {
+                    "source_schema": "LT-GE-EOD-CLOSE-1.2",
+                    "source_capability": "CAP-079",
+                    "formal_close_preserves_open_branch": True,
+                    "next_day_checkpoint_contains_branch": True,
+                    "prior_day_state_reopened": False,
+                    "late_prior_day_noncontact_invented": False,
+                    "pending_is_negative_evidence": False,
+                    "negative_nonresponse_inferred": False,
+                    "branch_resolution_performed": False,
+                    "resolution_owner": "transaction 76",
+                    "branch_status_mutated": False,
+                    "raw_evidence_mutated": False,
+                }
+                c.execute(
+                    """
+                    INSERT INTO relational_cross_day_branch_carries(
+                        carry_id,relation_id,branch_id,close_date,close_id,
+                        source_horizon_sequence,knowledge_cutoff,
+                        carried_to_date,checkpoint_id,status,
+                        branch_fingerprint,carry_fingerprint,
+                        metadata_json,created_at
+                    ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    (
+                        carry_id,
+                        relation_id,
+                        branch_id,
+                        str(close_date),
+                        str(close_id),
+                        int(
+                            branch_snapshot.get(
+                                "source_horizon_sequence"
+                            ) or 0
+                        ),
+                        str(
+                            branch_snapshot.get(
+                                "knowledge_cutoff"
+                            ) or ""
+                        ),
+                        str(carried_to_date),
+                        str(checkpoint_id),
+                        "CARRIED_OPEN",
+                        str(durable["branch_fingerprint"]),
+                        carry_fingerprint,
+                        _json(metadata),
+                        utcnow(),
+                    ),
+                )
+                self.store._audit(
+                    c,
+                    relation_id,
+                    "CROSS_DAY_BRANCH_CARRIED",
+                    "temporal_cross_day_branch_carry",
+                    carry_id,
+                    actor=actor,
+                    payload={
+                        "branch_id": branch_id,
+                        "close_date": close_date,
+                        "carried_to_date": carried_to_date,
+                        "checkpoint_id": checkpoint_id,
+                        "status": "CARRIED_OPEN",
+                        "branch_resolution_performed": False,
+                    },
+                )
+                row = c.execute(
+                    """
+                    SELECT * FROM relational_cross_day_branch_carries
+                    WHERE carry_id=?
+                    """,
+                    (carry_id,),
+                ).fetchone()
+                item = self._branch_carry_item(row)
+                item["deduplicated"] = False
+                created.append(item)
+
+        readback = self.list_cross_day_branch_carries(
+            relation_id,
+            close_id=close_id,
+            limit=5000,
+        )
+        expected_ids = {
+            str(item.get("branch_id"))
+            for item in branches
+        }
+        actual_ids = {
+            str(item.get("branch_id"))
+            for item in readback
+        }
+        verified = expected_ids == actual_ids
+        if not verified:
+            raise RuntimeError(
+                CROSS_DAY_BRANCH_ERROR
+                + ": carry durable readback mismatch"
+            )
+        return {
+            "schema": CROSS_DAY_BRANCH_SCHEMA,
+            "owner": "TemporalEngine/BranchManager",
+            "relation_id": relation_id,
+            "close_date": str(close_date),
+            "close_id": str(close_id),
+            "carried_to_date": str(carried_to_date),
+            "checkpoint_id": str(checkpoint_id),
+            "status": "PASS",
+            "carry_count": len(readback),
+            "branch_ids": sorted(actual_ids),
+            "carries": readback,
+            "verified": True,
+            "branch_resolution_performed": False,
+            "formal_eod_rewritten": False,
+        }
+
+    def list_cross_day_branch_carries(
+        self,
+        relation_id: str,
+        *,
+        close_id: str | None = None,
+        branch_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if close_id:
+            where.append("close_id=?")
+            params.append(str(close_id).strip())
+        if branch_id:
+            where.append("branch_id=?")
+            params.append(str(branch_id).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_cross_day_branch_carries
+                WHERE {" AND ".join(where)}
+                ORDER BY close_date,created_at
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [self._branch_carry_item(row) for row in rows]
 
     def record_temporal_sample(
         self,

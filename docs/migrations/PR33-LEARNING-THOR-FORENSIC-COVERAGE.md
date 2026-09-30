@@ -268,6 +268,19 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/ingest/test_screenshot_archive_linkage.py` and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+
+- [x] **Transaction 38 / LT-AUDIT-MIG-071 / CAP-071 — Contextual telemetry low-weight lane**
+  - disposition: `MIGRATE` as an Evidence Governor semantic-authority lane independent from source-tier provenance
+  - implementation chain: `4cf3f83`, `a9ac7b7`, `0266249`, `7825687`, `ee87e11`, `b3583af`, `3cffabd`
+  - native owner: MSC Evidence / Evidence Governor
+  - parity disposition: `MSC-EVIDENCE-CONTEXTUAL-TELEMETRY-1.0` classifies explicit music/Spotify, presence/online/last-seen, and social-hint telemetry into `low_weight_contextual`. The record preserves the independent authoritative source tier, so a direct Tier-1 observation may remain Tier-1 provenance while still carrying only low contextual semantic authority.
+  - numeric disposition: Learning Thor establishes the low-weight lane qualitatively but does not recover a canonical coefficient. MSC therefore records `weight_class=low`, `numeric_weight=null`, and `numeric_weight_invented=false`; no missing calibration is back-solved.
+  - authority disposition: contextual telemetry may be used as corroborating context but cannot independently establish specific message exposure, reply, intent, consent, partner selection, enactment, relational/wall/gate/calibration movement, and derived or presentation layers cannot promote it to a stronger lane.
+  - persistence disposition: explicit ingest telemetry receives the governor descriptor in artifact metadata/event detail. Reviewed Learning Thor interaction materialization also persists the descriptor in Evidence coverage/event metadata and Action Sensor metadata while transaction-35 presence/read separation remains unchanged.
+  - representative fixture: a direct `UI_TELEMETRY` online-status artifact remains authoritative `tier1` provenance while the Evidence Governor stores it as `low_weight_contextual`; the reviewed presence fixture retains zero SeenAt/reply/state authority. Spotify/music and social-activity aliases resolve to the same bounded contextual lane, while ordinary message text is not classified into it.
+  - regression fixtures: `tests/ingest/test_contextual_telemetry_governance.py`, `tests/ingest/test_source_tier_assignment.py`, and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact seven implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all seven implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

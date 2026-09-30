@@ -45,6 +45,8 @@ RECEIPT_COHERENCE_ERROR = "GE2-RECEIPT-COHERENCE-001"
 PERSISTENCE_JOURNAL_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0"
 PERSISTENCE_JOURNAL_ERROR = "MSC-RC-PERSISTENCE-JOURNAL-001"
 PERSISTENCE_JOURNAL_SOURCE_ERROR = "GE2-WRITE-RECEIPT-001"
+PERSISTENCE_RETRY_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-RETRY-1.0"
+PERSISTENCE_RETRY_ERROR = "MSC-RC-PERSISTENCE-RETRY-001"
 PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
@@ -775,6 +777,38 @@ class RelationalRuntimeController:
                 CREATE INDEX IF NOT EXISTS idx_rel_persistence_journal_run
                     ON relational_persistence_journal(
                         run_id,sequence
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_idempotency (
+                    idempotency_key TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    prepare_id TEXT NOT NULL UNIQUE,
+                    transaction_id TEXT NOT NULL UNIQUE,
+                    durable_decision TEXT NOT NULL,
+                    transaction_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_idempotency
+                    ON relational_persistence_idempotency(
+                        relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_retries (
+                    idempotency_key TEXT PRIMARY KEY,
+                    retry_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    transaction_id TEXT NOT NULL UNIQUE,
+                    durable_decision TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    result_json TEXT NOT NULL,
+                    result_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_retries
+                    ON relational_persistence_retries(
+                        relation_id,created_at DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS relational_committed_component_state (
@@ -5012,6 +5046,354 @@ class RelationalRuntimeController:
             ),
         )
 
+    def _persistence_idempotency_key(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        prepare_id: str,
+        prepare_sha256: str,
+    ) -> str:
+        payload = {
+            "schema": PERSISTENCE_RETRY_SCHEMA,
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "prepare_id": prepare_id,
+            "prepare_sha256": prepare_sha256,
+        }
+        return hashlib.sha256(
+            _json(payload).encode("utf-8")
+        ).hexdigest()
+
+    def _register_persistence_idempotency(
+        self,
+        *,
+        relation_id: str,
+        run_id: str,
+        prepare_id: str,
+        transaction_id: str,
+        durable_decision: str,
+        transaction_sha256: str,
+        prepare_sha256: str,
+    ) -> str:
+        idempotency_key = self._persistence_idempotency_key(
+            relation_id=relation_id,
+            run_id=run_id,
+            prepare_id=prepare_id,
+            prepare_sha256=prepare_sha256,
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_persistence_idempotency(
+                    idempotency_key,relation_id,run_id,prepare_id,
+                    transaction_id,durable_decision,
+                    transaction_sha256,created_at
+                ) VALUES(?,?,?,?,?,?,?,?)
+                """,
+                (
+                    idempotency_key,
+                    relation_id,
+                    run_id,
+                    prepare_id,
+                    transaction_id,
+                    durable_decision,
+                    transaction_sha256,
+                    utcnow(),
+                ),
+            )
+        return idempotency_key
+
+    def retry_persistence(
+        self,
+        *,
+        run_id: str,
+        idempotency_key: str,
+    ) -> dict[str, Any]:
+        run_id = str(run_id or "").strip()
+        idempotency_key = str(idempotency_key or "").strip()
+        if not run_id or not idempotency_key:
+            raise RuntimeError(
+                PERSISTENCE_RETRY_ERROR
+                + ": run_id and idempotency_key are required"
+            )
+
+        with self.store.connect() as c:
+            run = c.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE run_id=?
+                """,
+                (run_id,),
+            ).fetchone()
+            registry = c.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
+                WHERE idempotency_key=? AND run_id=?
+                """,
+                (idempotency_key, run_id),
+            ).fetchone()
+            existing_retry = c.execute(
+                """
+                SELECT * FROM relational_persistence_retries
+                WHERE idempotency_key=? AND run_id=?
+                """,
+                (idempotency_key, run_id),
+            ).fetchone()
+
+            if run is None or registry is None:
+                raise RuntimeError(
+                    PERSISTENCE_RETRY_ERROR
+                    + ": idempotency key does not resolve to the run"
+                )
+
+            if existing_retry is not None:
+                stored_result = _decode(
+                    existing_retry["result_json"],
+                    {},
+                )
+                expected_hash = hashlib.sha256(
+                    _json(stored_result).encode("utf-8")
+                ).hexdigest()
+                if (
+                    str(existing_retry["result_sha256"])
+                    != expected_hash
+                ):
+                    raise RuntimeError(
+                        PERSISTENCE_RETRY_ERROR
+                        + ": persisted retry result hash mismatch"
+                    )
+                return stored_result
+
+            transaction = c.execute(
+                """
+                SELECT * FROM relational_persistence_transactions
+                WHERE transaction_id=? AND run_id=? AND relation_id=?
+                """,
+                (
+                    str(registry["transaction_id"]),
+                    run_id,
+                    str(registry["relation_id"]),
+                ),
+            ).fetchone()
+            if transaction is None:
+                raise RuntimeError(
+                    PERSISTENCE_RETRY_ERROR
+                    + ": durable transaction decision is missing"
+                )
+
+            journal_rows = c.execute(
+                """
+                SELECT sequence,record_type,receipt_id,
+                       transaction_id,status,record_json,
+                       previous_entry_sha256,entry_sha256
+                FROM relational_persistence_journal
+                WHERE run_id=? AND relation_id=?
+                ORDER BY sequence
+                """,
+                (run_id, str(registry["relation_id"])),
+            ).fetchall()
+            transaction_count = c.execute(
+                """
+                SELECT COUNT(*)
+                FROM relational_persistence_transactions
+                WHERE run_id=? OR prepare_id=?
+                """,
+                (run_id, str(registry["prepare_id"])),
+            ).fetchone()[0]
+            committed_for_transaction = c.execute(
+                """
+                SELECT COUNT(*)
+                FROM relational_committed_component_state
+                WHERE relation_id=? AND transaction_id=?
+                """,
+                (
+                    str(registry["relation_id"]),
+                    str(registry["transaction_id"]),
+                ),
+            ).fetchone()[0]
+
+            transaction_core = {
+                "schema": PERSISTENCE_TRANSACTION_SCHEMA,
+                "owner": "RuntimePersistenceManager",
+                "transaction_id":
+                    str(transaction["transaction_id"]),
+                "prepare_id": str(transaction["prepare_id"]),
+                "validation_id":
+                    str(transaction["validation_id"]),
+                "relation_id": str(transaction["relation_id"]),
+                "run_id": str(transaction["run_id"]),
+                "decision": str(transaction["decision"]),
+                "status": str(transaction["status"]),
+                "prepare_sha256":
+                    str(transaction["prepare_sha256"]),
+                "validation_sha256":
+                    str(transaction["validation_sha256"]),
+                "component_hashes": _decode(
+                    transaction["component_hashes_json"], {}
+                ),
+                "applied_components": _decode(
+                    transaction["applied_components_json"], []
+                ),
+                "before_state": _decode(
+                    transaction["before_state_json"], {}
+                ),
+                "after_state": _decode(
+                    transaction["after_state_json"], {}
+                ),
+                "error_code": transaction["error_code"],
+            }
+            expected_transaction_hash = hashlib.sha256(
+                _json(transaction_core).encode("utf-8")
+            ).hexdigest()
+            durable_decision = str(transaction["decision"])
+            if (
+                durable_decision not in {"COMMIT", "ABORT"}
+                or str(registry["durable_decision"])
+                != durable_decision
+                or str(registry["transaction_sha256"])
+                != expected_transaction_hash
+                or str(transaction["transaction_sha256"])
+                != expected_transaction_hash
+                or int(transaction_count) != 1
+            ):
+                raise RuntimeError(
+                    PERSISTENCE_RETRY_ERROR
+                    + ": durable transaction decision is incoherent"
+                )
+
+            journal_entries = [
+                {
+                    "sequence": int(row["sequence"]),
+                    "record_type": str(row["record_type"]),
+                    "receipt_id": str(row["receipt_id"] or ""),
+                    "transaction_id":
+                        str(row["transaction_id"] or ""),
+                    "status": str(row["status"]),
+                    "record": _decode(row["record_json"], {}),
+                    "previous_entry_sha256": (
+                        str(row["previous_entry_sha256"])
+                        if row["previous_entry_sha256"]
+                        is not None
+                        else None
+                    ),
+                    "entry_sha256": str(row["entry_sha256"]),
+                }
+                for row in journal_rows
+            ]
+            journal_transaction_match = all(
+                entry["transaction_id"]
+                == str(transaction["transaction_id"])
+                for entry in journal_entries
+            )
+            journal_commit_receipts = [
+                entry for entry in journal_entries
+                if entry["record_type"] == "COMMIT_RECEIPT"
+            ]
+            journal_readbacks = [
+                entry for entry in journal_entries
+                if entry["record_type"]
+                == "READBACK_VERIFICATION"
+            ]
+
+            if durable_decision == "COMMIT":
+                applied_components = _decode(
+                    transaction["applied_components_json"], []
+                )
+                if (
+                    str(transaction["status"]) != "COMMITTED"
+                    or transaction["error_code"] is not None
+                    or applied_components
+                    != PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                ):
+                    raise RuntimeError(
+                        PERSISTENCE_RETRY_ERROR
+                        + ": committed retry target is not durable"
+                    )
+                outcome = (
+                    "IDEMPOTENT_COMMIT_REPLAY_COMPLETE"
+                    if str(run["status"]) == "PASS"
+                    and len(journal_entries) == 2
+                    and len(journal_commit_receipts) == 1
+                    and len(journal_readbacks) == 1
+                    and journal_transaction_match
+                    else "IDEMPOTENT_COMMIT_REPLAY_RECOVERY_PENDING"
+                )
+            else:
+                if (
+                    str(transaction["status"]) != "ABORTED"
+                    or transaction["error_code"]
+                    != PERSISTENCE_TRANSACTION_ERROR
+                    or _decode(
+                        transaction["applied_components_json"], []
+                    )
+                    != []
+                ):
+                    raise RuntimeError(
+                        PERSISTENCE_RETRY_ERROR
+                        + ": aborted retry target is incoherent"
+                    )
+                outcome = "IDEMPOTENT_ABORT_REPLAY"
+
+            retry_id = "rel-persist-retry-" + uuid.uuid4().hex
+            result_core = {
+                "schema": PERSISTENCE_RETRY_SCHEMA,
+                "owner": "Recovery",
+                "retry_id": retry_id,
+                "idempotency_key": idempotency_key,
+                "relation_id": str(registry["relation_id"]),
+                "run_id": run_id,
+                "prepare_id": str(registry["prepare_id"]),
+                "transaction_id":
+                    str(registry["transaction_id"]),
+                "durable_decision": durable_decision,
+                "outcome": outcome,
+                "transaction_reapplied": False,
+                "component_mutation_applied": False,
+                "participant_notifications_replayed": False,
+                "transaction_rows_added": 0,
+                "journal_entries_added": 0,
+                "journal_entry_count_observed":
+                    len(journal_entries),
+                "journal_transaction_match":
+                    journal_transaction_match,
+                "committed_components_currently_bound":
+                    int(committed_for_transaction),
+                "crash_recovery_completed": False,
+                "crash_recovery_owner": "transaction 65",
+            }
+            result_sha256 = hashlib.sha256(
+                _json(result_core).encode("utf-8")
+            ).hexdigest()
+            result = {
+                **result_core,
+                "result_sha256": result_sha256,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_persistence_retries(
+                    idempotency_key,retry_id,relation_id,run_id,
+                    transaction_id,durable_decision,outcome,
+                    result_json,result_sha256,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    idempotency_key,
+                    retry_id,
+                    str(registry["relation_id"]),
+                    run_id,
+                    str(registry["transaction_id"]),
+                    durable_decision,
+                    outcome,
+                    _json(result),
+                    hashlib.sha256(
+                        _json(result).encode("utf-8")
+                    ).hexdigest(),
+                    utcnow(),
+                ),
+            )
+        return result
+
     def _commit_or_abort_persistence_transaction(
         self,
         *,
@@ -5519,8 +5901,8 @@ class RelationalRuntimeController:
                 "health_reconciliation_owner": "transaction 61",
                 "receipt_coherence_reconciled": False,
                 "receipt_coherence_owner": "transaction 62",
-                "retry_semantics_activated": False,
-                "retry_owner": "transaction 64",
+                "retry_semantics_activated": True,
+                "retry_owner": "Recovery",
                 "abort_reason": abort_reason,
                 "commit_checks": commit_checks,
             }
@@ -5637,6 +6019,58 @@ class RelationalRuntimeController:
                     utcnow(),
                 ),
             )
+            idempotency_key = self._persistence_idempotency_key(
+                relation_id=relation_id,
+                run_id=run_id,
+                prepare_id=prepare_id,
+                prepare_sha256=str(
+                    persistence_prepare.get("prepare_sha256") or ""
+                ),
+            )
+            c.execute(
+                """
+                INSERT INTO relational_persistence_idempotency(
+                    idempotency_key,relation_id,run_id,prepare_id,
+                    transaction_id,durable_decision,
+                    transaction_sha256,created_at
+                ) VALUES(?,?,?,?,?,?,?,?)
+                """,
+                (
+                    idempotency_key,
+                    relation_id,
+                    run_id,
+                    prepare_id,
+                    transaction_id,
+                    decision,
+                    transaction_sha256,
+                    utcnow(),
+                ),
+            )
+            transaction["idempotency_key"] = idempotency_key
+            transaction["retry_schema"] = PERSISTENCE_RETRY_SCHEMA
+            transaction_metadata["idempotency_key"] = idempotency_key
+            transaction_metadata["retry_schema"] = PERSISTENCE_RETRY_SCHEMA
+            transaction["metadata"] = transaction_metadata
+            c.execute(
+                """
+                UPDATE relational_persistence_transactions
+                SET metadata_json=?
+                WHERE transaction_id=? AND relation_id=? AND run_id=?
+                """,
+                (
+                    _json(transaction_metadata),
+                    transaction_id,
+                    relation_id,
+                    run_id,
+                ),
+            )
+            prepare_metadata["persistence_idempotency_key"] = (
+                idempotency_key
+            )
+            validation_metadata["persistence_idempotency_key"] = (
+                idempotency_key
+            )
+
             c.execute(
                 """
                 UPDATE relational_persistence_prepares
@@ -6697,8 +7131,8 @@ class RelationalRuntimeController:
             "source_log": "GE_Persistence_Journal.jsonl",
             "source_write_receipt_error":
                 PERSISTENCE_JOURNAL_SOURCE_ERROR,
-            "retry_semantics_activated": False,
-            "retry_semantics_owner": "transaction 64",
+            "retry_semantics_activated": True,
+            "retry_semantics_owner": "Recovery",
         }
 
     def _reconcile_receipt_coherence(
@@ -6826,8 +7260,9 @@ class RelationalRuntimeController:
                     "relational_runtime_heads.latest_writeback_receipt_id",
                 "persistence_journal_written": False,
                 "persistence_journal_owner": "transaction 63",
-                "idempotent_retry_activated": False,
-                "idempotent_retry_owner": "transaction 64",
+                "idempotent_retry_activated": True,
+                "idempotent_retry_owner": "Recovery",
+                "idempotent_retry_performed": False,
             }
             coherence_core = {
                 "schema": RECEIPT_COHERENCE_SCHEMA,
@@ -7231,6 +7666,13 @@ class RelationalRuntimeController:
             receipt_coherence_row = c.execute(
                 """
                 SELECT * FROM relational_receipt_coherences
+                WHERE run_id=? AND relation_id=?
+                """,
+                (target_run, relation_id),
+            ).fetchone()
+            idempotency_row = c.execute(
+                """
+                SELECT * FROM relational_persistence_idempotency
                 WHERE run_id=? AND relation_id=?
                 """,
                 (target_run, relation_id),
@@ -7930,6 +8372,7 @@ class RelationalRuntimeController:
             or writeback_receipt_row is None
             or receipt_coherence_row is None
             or receipt_coherence_meta is None
+            or idempotency_row is None
             or prepare_stage is None
             or validation_stage is None
             or transaction_stage is None
@@ -8425,7 +8868,33 @@ class RelationalRuntimeController:
                 or persistence_transaction_meta.get(
                     "metadata", {}
                 ).get("retry_semantics_activated")
-                is not False
+                is not True
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("retry_owner")
+                != "Recovery"
+                or persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("retry_schema")
+                != PERSISTENCE_RETRY_SCHEMA
+                or not persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("idempotency_key")
+                or idempotency_row is None
+                or str(idempotency_row["idempotency_key"])
+                != persistence_transaction_meta.get(
+                    "metadata", {}
+                ).get("idempotency_key")
+                or str(idempotency_row["transaction_id"])
+                != persistence_transaction_meta.get(
+                    "transaction_id"
+                )
+                or str(idempotency_row["prepare_id"])
+                != persistence_prepare_meta.get("prepare_id")
+                or str(idempotency_row["durable_decision"])
+                != "COMMIT"
+                or str(idempotency_row["transaction_sha256"])
+                != expected_transaction_hash
                 or str(transaction_stage["status"]) != "PASS"
                 or int(transaction_stage["ordinal"]) != 3
                 or transaction_stage_detail.get("transaction_id")
@@ -8993,11 +9462,11 @@ class RelationalRuntimeController:
                     or persistence_journal_meta.get(
                         "retry_semantics_activated"
                     )
-                    is not False
+                    is not True
                     or persistence_journal_meta.get(
                         "retry_semantics_owner"
                     )
-                    != "transaction 64"
+                    != "Recovery"
                     or not journal_chain_ok
                     or journal_entries[0]["record_type"]
                     != "COMMIT_RECEIPT"
@@ -10337,6 +10806,21 @@ class RelationalRuntimeController:
                         "latest_sequence"
                     )
                     if persistence_journal_meta
+                    else None
+                ),
+                "persistence_retry_schema": (
+                    persistence_transaction_meta.get(
+                        "metadata", {}
+                    ).get("retry_schema")
+                    if persistence_transaction_meta
+                    else None
+                ),
+                "persistence_idempotency_key_registered": (
+                    idempotency_row is not None
+                ),
+                "persistence_idempotency_decision": (
+                    str(idempotency_row["durable_decision"])
+                    if idempotency_row is not None
                     else None
                 ),
                 "boot_manifest_schema": (
@@ -12463,8 +12947,17 @@ class RelationalRuntimeController:
                 "persistence_journal_hash_chain_required": True,
                 "persistence_journal_source_error": PERSISTENCE_JOURNAL_SOURCE_ERROR,
                 "persistence_journal_fail_closed_before_run_pass": True,
-                "persistence_journal_retry_owned_by_transaction_64": True,
-                "persistence_transaction_retry_owned_by_transaction_64": True,
+                "persistence_journal_retry_owned_by_transaction_64": False,
+                "persistence_retry_schema": PERSISTENCE_RETRY_SCHEMA,
+                "persistence_retry_owner": "Recovery",
+                "persistence_retry_uses_idempotency_key": True,
+                "persistence_retry_reads_journal": True,
+                "persistence_retry_replays_durable_decision": True,
+                "persistence_retry_never_reapplies_transaction": True,
+                "persistence_retry_never_adds_journal_records": True,
+                "persistence_retry_duplicate_request_returns_same_result": True,
+                "persistence_retry_crash_recovery_owned_by_transaction_65": True,
+                "persistence_transaction_retry_owned_by_transaction_64": False,
                 "transactional_prepare_legacy_postcommit_outside_manager_until_later_transaction": True,
                 "legacy_postcommit_mutation_authority": False,
                 "silent_feature_omission_forbidden": True,

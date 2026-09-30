@@ -836,6 +836,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
         metadata = run["run"]["metadata"]
         prepare = metadata["persistence_prepare"]
+        validation = metadata["persistence_validation"]
         expected_inputs = [
             "staged_event_ledger",
             "staged_event_register",
@@ -855,36 +856,21 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             prepare["owner"],
             "RuntimePersistenceManager",
         )
-        self.assertEqual(prepare["status"], "PREPARED")
+        self.assertEqual(prepare["status"], "VALIDATED")
         self.assertEqual(prepare["relation_id"], self.relation_id)
         self.assertEqual(prepare["run_id"], run["run"]["run_id"])
         self.assertEqual(prepare["local_date"], "2026-09-15")
         self.assertEqual(prepare["required_inputs"], expected_inputs)
-        self.assertEqual(
-            list(prepare["staged_writes"]),
-            expected_inputs,
-        )
-        self.assertEqual(
-            list(prepare["component_hashes"]),
-            expected_inputs,
-        )
+        self.assertEqual(list(prepare["staged_writes"]), expected_inputs)
+        self.assertEqual(list(prepare["component_hashes"]), expected_inputs)
         self.assertEqual(len(prepare["component_hashes"]), 8)
         self.assertEqual(len(prepare["prepare_sha256"]), 64)
         for key in expected_inputs:
             self.assertTrue(prepare["staged_writes"][key]["staged"])
-            self.assertEqual(
-                len(prepare["component_hashes"][key]),
-                64,
-            )
+            self.assertEqual(len(prepare["component_hashes"][key]), 64)
 
-        self.assertEqual(
-            prepare["validation_status"],
-            "NOT_RUN",
-        )
-        self.assertEqual(
-            prepare["commit_decision"],
-            "UNDECIDED",
-        )
+        self.assertEqual(prepare["validation_status"], "PASS")
+        self.assertEqual(prepare["commit_decision"], "UNDECIDED")
         self.assertFalse(prepare["commit_applied"])
         self.assertFalse(prepare["readback_verified"])
         self.assertEqual(
@@ -917,22 +903,26 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ]
         )
         self.assertTrue(
-            prepare["metadata"][
-                "legacy_post_commit_path_still_active"
-            ]
+            prepare["metadata"]["legacy_post_commit_path_still_active"]
         )
-        self.assertFalse(
+        self.assertTrue(
             prepare["metadata"][
                 "commit_invariant_validation_performed"
             ]
         )
         self.assertFalse(
-            prepare["metadata"][
-                "atomic_commit_or_abort_performed"
-            ]
+            prepare["metadata"]["atomic_commit_or_abort_performed"]
         )
         self.assertFalse(
             prepare["metadata"]["post_commit_readback_performed"]
+        )
+        self.assertEqual(
+            prepare["metadata"]["validation_id"],
+            validation["validation_id"],
+        )
+        self.assertEqual(
+            prepare["metadata"]["validation_sha256"],
+            validation["validation_sha256"],
         )
 
         prepare_stage = next(
@@ -940,6 +930,13 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             for item in run["stages"]
             if item["phase"] == "persistence"
             and item["stage"] == "PREPARE"
+        )
+        validation_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "persistence"
+            and item["stage"]
+            == "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS"
         )
         last_analytic = max(
             (
@@ -959,13 +956,31 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
         self.assertEqual(prepare_stage["ordinal"], 1)
         self.assertEqual(prepare_stage["status"], "PASS")
-        self.assertEqual(prepare_stage["detail"], prepare)
+        self.assertEqual(
+            prepare_stage["detail"]["status"],
+            "PREPARED",
+        )
+        self.assertEqual(
+            prepare_stage["detail"]["validation_status"],
+            "NOT_RUN",
+        )
+        self.assertEqual(
+            prepare_stage["detail"]["prepare_id"],
+            prepare["prepare_id"],
+        )
+        self.assertEqual(validation_stage["ordinal"], 2)
+        self.assertEqual(validation_stage["status"], "PASS")
+        self.assertEqual(validation_stage["detail"], validation)
         self.assertLessEqual(
             last_analytic["created_at"],
             prepare_stage["created_at"],
         )
         self.assertLessEqual(
             prepare_stage["created_at"],
+            validation_stage["created_at"],
+        )
+        self.assertLessEqual(
+            validation_stage["created_at"],
             first_post["created_at"],
         )
 
@@ -977,22 +992,26 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 """,
                 (run["run"]["run_id"], self.relation_id),
             ).fetchone()
+            durable_validation = con.execute(
+                """
+                SELECT * FROM relational_persistence_validations
+                WHERE run_id=? AND relation_id=?
+                """,
+                (run["run"]["run_id"], self.relation_id),
+            ).fetchone()
         self.assertIsNotNone(durable)
-        self.assertEqual(
-            durable["prepare_id"],
-            prepare["prepare_id"],
-        )
-        self.assertEqual(durable["status"], "PREPARED")
-        self.assertEqual(
-            durable["validation_status"],
-            "NOT_RUN",
-        )
-        self.assertEqual(
-            durable["commit_decision"],
-            "UNDECIDED",
-        )
+        self.assertIsNotNone(durable_validation)
+        self.assertEqual(durable["prepare_id"], prepare["prepare_id"])
+        self.assertEqual(durable["status"], "VALIDATED")
+        self.assertEqual(durable["validation_status"], "PASS")
+        self.assertEqual(durable["commit_decision"], "UNDECIDED")
         self.assertEqual(durable["commit_applied"], 0)
         self.assertEqual(durable["readback_verified"], 0)
+        self.assertEqual(
+            durable_validation["validation_id"],
+            validation["validation_id"],
+        )
+        self.assertEqual(durable_validation["status"], "PASS")
 
         self.assertTrue(
             metadata["ordered_analytic_execution"][
@@ -1004,6 +1023,10 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             prepare,
         )
         self.assertEqual(
+            run["receipts"][1]["payload"]["persistence_validation"],
+            validation,
+        )
+        self.assertEqual(
             run["verification"]["checks"][
                 "persistence_prepare_schema"
             ],
@@ -1013,7 +1036,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             run["verification"]["checks"][
                 "persistence_prepare_status"
             ],
-            "PREPARED",
+            "VALIDATED",
         )
         self.assertEqual(
             run["verification"]["checks"][
@@ -1025,7 +1048,7 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             run["verification"]["checks"][
                 "persistence_prepare_validation_status"
             ],
-            "NOT_RUN",
+            "PASS",
         )
         self.assertEqual(
             run["verification"]["checks"][
@@ -1033,28 +1056,36 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ],
             "UNDECIDED",
         )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_validation_schema"
+            ],
+            "MSC-RELATIONAL-PERSISTENCE-VALIDATION-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_validation_status"
+            ],
+            "PASS",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_validation_failure_count"
+            ],
+            0,
+        )
+        self.assertFalse(
+            run["verification"]["checks"][
+                "persistence_validation_staged_writes_applied"
+            ]
+        )
 
         self.assertFalse(
             run["contracts"][
                 "transactional_prepare_owned_by_later_transaction"
             ]
         )
-        self.assertEqual(
-            run["contracts"]["transactional_prepare_schema"],
-            "MSC-RELATIONAL-PERSISTENCE-PREPARE-1.0",
-        )
-        self.assertEqual(
-            run["contracts"][
-                "transactional_prepare_required_input_count"
-            ],
-            8,
-        )
-        self.assertTrue(
-            run["contracts"][
-                "transactional_prepare_component_hashes_required"
-            ]
-        )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"]["transactional_prepare_is_unvalidated"]
         )
         self.assertTrue(
@@ -1063,18 +1094,37 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ]
         )
         self.assertTrue(
-            run["contracts"][
-                "transactional_prepare_does_not_apply_commit"
-            ]
+            run["contracts"]["transactional_prepare_does_not_apply_commit"]
         )
         self.assertTrue(
             run["contracts"][
                 "transactional_prepare_readback_not_yet_performed"
             ]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "transactional_prepare_commit_invariant_validation_owned_by_later_transaction"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["persistence_validation_schema"],
+            "MSC-RELATIONAL-PERSISTENCE-VALIDATION-1.0",
+        )
+        self.assertTrue(
+            run["contracts"]["persistence_validation_checks_dates"]
+        )
+        self.assertTrue(
+            run["contracts"]["persistence_validation_checks_horizons"]
+        )
+        self.assertTrue(
+            run["contracts"]["persistence_validation_checks_schemas"]
+        )
+        self.assertTrue(
+            run["contracts"]["persistence_validation_checks_features"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "persistence_validation_does_not_apply_staged_writes"
             ]
         )
         self.assertTrue(
@@ -1082,6 +1132,119 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 "transactional_prepare_atomic_commit_abort_owned_by_later_transaction"
             ]
         )
+
+    def test_commit_invariant_validation_blocks_horizon_mismatch(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._build_persistence_staged_writes
+
+        def stale_event_horizon(**kwargs):
+            staged = original(**kwargs)
+            staged["staged_event_ledger"][
+                "source_horizon_sequence"
+            ] = -1
+            return staged
+
+        runtime._build_persistence_staged_writes = stale_event_horizon
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-VALIDATE-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            prepare = con.execute(
+                """
+                SELECT * FROM relational_persistence_prepares
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            validation = con.execute(
+                """
+                SELECT * FROM relational_persistence_validations
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            validation_stage = con.execute(
+                """
+                SELECT * FROM relational_stage_results
+                WHERE run_id=? AND phase='persistence'
+                  AND stage='VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            post_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='post_commit'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            writeback_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='WRITEBACK'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-PERSISTENCE-VALIDATE-001",
+        )
+        self.assertEqual(
+            head["status"],
+            "PERSISTENCE_VALIDATION_BLOCKED",
+        )
+        self.assertEqual(prepare["status"], "VALIDATION_BLOCKED")
+        self.assertEqual(prepare["validation_status"], "BLOCKED")
+        self.assertEqual(prepare["commit_decision"], "UNDECIDED")
+        self.assertEqual(prepare["commit_applied"], 0)
+        self.assertEqual(prepare["readback_verified"], 0)
+        self.assertEqual(validation["status"], "BLOCKED")
+        detail = __import__("json").loads(
+            validation_stage["detail_json"]
+        )
+        self.assertEqual(
+            detail["schema"],
+            "MSC-RELATIONAL-PERSISTENCE-VALIDATION-1.0",
+        )
+        self.assertEqual(detail["status"], "BLOCKED")
+        self.assertIn(
+            "event_ledger_horizon_covers_processed_source",
+            detail["failures"],
+        )
+        self.assertEqual(
+            detail["source_errors"],
+            ["GE2-WRITEBACK-001"],
+        )
+        self.assertEqual(detail["commit_decision"], "UNDECIDED")
+        self.assertFalse(detail["commit_applied"])
+        self.assertFalse(detail["readback_verified"])
+        self.assertFalse(detail["metadata"]["staged_writes_applied"])
+        self.assertEqual(post_count, 0)
+        self.assertEqual(writeback_count, 0)
 
     def test_transactional_prepare_blocks_missing_required_staged_input(self):
         runtime = RelationalRuntimeController(self.store)

@@ -7930,8 +7930,6 @@ class RelationalRuntimeController:
             or writeback_receipt_row is None
             or receipt_coherence_row is None
             or receipt_coherence_meta is None
-            or persistence_journal_meta is None
-            or len(journal_rows) != 2
             or prepare_stage is None
             or validation_stage is None
             or transaction_stage is None

@@ -8490,6 +8490,61 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         )
         self.assertTrue(after_known["regime_context_known"])
 
+    def test_work_training_closed_reconstruction_does_not_leak_future_end(self):
+        start = self._work_training_event(
+            "reconstructed-training-start",
+            "2026-09-14T07:04:00-05:00",
+            "2026-09-14T07:04:00-05:00",
+        )
+        end = self._work_training_event(
+            "reconstructed-training-end",
+            "2026-09-14T16:59:00-05:00",
+            "2026-09-14T16:59:00-05:00",
+        )
+        self.runtime.record_work_training_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            regime_kind="TRAINING",
+            start_kind="EXPLICIT_TRAINING_START",
+            end_event_id=end["event_id"],
+            end_kind="EXPLICIT_TRAINING_END",
+        )
+        during_training = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-14T12:00:00-05:00",
+            interval_end="2026-09-14T12:30:00-05:00",
+            knowledge_cutoff="2026-09-14T12:30:00-05:00",
+        )
+        after_end_known = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-14T17:05:00-05:00",
+            interval_end="2026-09-14T17:15:00-05:00",
+            knowledge_cutoff="2026-09-14T17:15:00-05:00",
+        )
+
+        self.assertEqual(
+            during_training["status"],
+            "WORK_TRAINING_REGIME_CONTEXT",
+        )
+        self.assertTrue(during_training["regime_context_known"])
+        self.assertTrue(
+            during_training["metadata"][
+                "start_and_end_knowledge_gated_independently"
+            ]
+        )
+        self.assertTrue(
+            during_training["metadata"][
+                "future_end_does_not_leak_into_earlier_view"
+            ]
+        )
+        self.assertEqual(
+            after_end_known["status"],
+            "UNKNOWN_REGIME_CONTEXT",
+        )
+        self.assertFalse(after_end_known["regime_context_known"])
+
     def test_work_training_regime_requires_explicit_matching_classification(self):
         start = self._work_training_event(
             "uncategorized-work-text",

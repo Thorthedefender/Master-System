@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.7.0",
+  "schema_version": "1.8.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -146,7 +146,7 @@
       "persisted_pointer_coherence_error": "MSC-RC-CURRENT-HEADS-001",
       "supersession_history_in_scope": true,
       "artifact_anti_staleness_repair_in_scope": false,
-      "stale_runtime_head_self_heal_in_scope": false,
+      "stale_runtime_head_self_heal_in_scope": true,
       "supersession_schema": "MSC-RELATIONAL-HEAD-SUPERSESSION-1.0",
       "supersession_state_store": "relational_canonical_head_state",
       "supersession_history_store": "relational_head_supersessions",
@@ -163,7 +163,21 @@
         "weekly_goal",
         "calibration",
         "simulator"
-      ]
+      ],
+      "stale_runtime_head_self_heal_schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
+      "stale_runtime_head_repair_store": "relational_runtime_head_repairs",
+      "stale_runtime_head_self_heal_trigger": "persisted formal_eod_close_id differs from newer validated frozen canonical formal EOD",
+      "stale_runtime_head_self_heal_pointer": "formal_eod_close_id",
+      "authoritative_frozen_formal_overrides_stale_pointer": true,
+      "stale_pointer_does_not_imply_formal_artifact_absence": true,
+      "stale_runtime_head_self_heal_rewrites_local_date": false,
+      "stale_runtime_head_self_heal_rewrites_timeline": false,
+      "stale_runtime_head_self_heal_rewrites_live_wall": false,
+      "stale_runtime_head_self_heal_rewrites_master_wall": false,
+      "stale_runtime_head_self_heal_refuses_downgrade": true,
+      "stale_runtime_head_self_heal_error": "MSC-RC-STALE-RUNTIME-HEAD-001",
+      "stale_runtime_head_source_error": "AUDIT-STALE-RUNTIME-HEAD-002",
+      "stale_runtime_head_self_heal_readback_required": true
     },
     "day_rollover": {
       "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
@@ -231,7 +245,33 @@
       "POST /api/relational/runtime/run",
       "POST /api/relational/temporal-samples",
       "POST /api/relational/eod"
-    ]
+    ],
+    "stale_runtime_head_self_heal": {
+      "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
+      "owner": "CurrentHeadResolver",
+      "resolution_phase": "pre_analytic_boot",
+      "trigger": "newer validated frozen formal EOD exists than persisted formal_eod_close_id",
+      "source_fixture": "Sept25/26 formal EOD vs Sept24 runtime snapshot",
+      "source_error_code": "AUDIT-STALE-RUNTIME-HEAD-002",
+      "native_error_code": "MSC-RC-STALE-RUNTIME-HEAD-001",
+      "durable_repair_store": "relational_runtime_head_repairs",
+      "repair_scope": [
+        "formal_eod_close_id"
+      ],
+      "authoritative_rule": "validated frozen canonical formal artifact > stale runtime pointer",
+      "same_pointer_status": "CURRENT",
+      "first_runtime_initialization_status": "NO_OP_INITIALIZE",
+      "no_authoritative_formal_status": "NO_OP_NO_AUTHORITATIVE_FORMAL",
+      "repaired_status": "HEALED",
+      "unsafe_downgrade_status": "BLOCKED",
+      "infer_absence_from_stale_pointer": false,
+      "rewrite_local_date": false,
+      "rewrite_timeline_pointer": false,
+      "rewrite_live_wall_pointer": false,
+      "rewrite_master_wall_pointer": false,
+      "append_only_repair_receipt": true,
+      "readback_verification_required": true
+    }
   },
   "measurement_architecture": {
     "current": "MSC-MUAC-0.3_R6",
@@ -367,7 +407,11 @@
     "runtime artifact resolution uses explicit compatibility/status/version precedence markers rather than filesystem modification time",
     "a newer or later-arriving incompatible artifact cannot displace the highest eligible compatible promoted/current/complete/validated artifact",
     "a required artifact key with only stale, superseded, unpromoted, unknown-compatibility, or incompatible candidates blocks boot instead of falling back silently",
-    "artifact anti-staleness resolution may supply weekly-goal, calibration, and simulator canonical heads but does not rewrite stale formal-EOD, timeline, or live-wall runtime pointers; stale pointer self-heal remains separate"
+    "artifact anti-staleness resolution may supply weekly-goal, calibration, and simulator canonical heads but does not rewrite stale formal-EOD, timeline, or live-wall runtime pointers; stale pointer self-heal remains separate",
+    "when a validated frozen formal EOD is newer than the persisted runtime formal pointer, CurrentHeadResolver repairs formal_eod_close_id before analytics rather than treating later formal days as absent",
+    "stale runtime-head self-heal is constrained to the formal EOD pointer and does not rewrite local date, timeline, live-wall, or master-wall pointers",
+    "stale runtime-head repair is append-only and readback-verifiable through relational_runtime_head_repairs",
+    "runtime-head self-heal never downgrades a persisted formal pointer to an older authoritative candidate"
   ],
   "public_facing": false,
   "learning_thor_migration": {

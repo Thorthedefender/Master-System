@@ -35,6 +35,67 @@ BOOT_MANIFEST_SOURCE_SCHEMA = "LT-GE-BOOT-MANIFEST-1.4"
 DEFAULT_BOOT_MANIFEST_PATH = Path(__file__).with_name(
     "msc_relational_boot_manifest.json"
 )
+EXECUTION_PLAN_SCHEMA = "MSC-RELATIONAL-EXECUTION-PLAN-1.0"
+EXECUTION_PLAN_SOURCE_SCHEMA = "LT-GE-EXECUTION-PLAN-1.0"
+EXECUTION_PLAN_SOURCE_SHA256 = (
+    "1409a079c2e04ff0dac2f1c0b5780f91ee69958503390b9a67ea8a56168eed56"
+)
+DEFAULT_EXECUTION_PLAN_PATH = Path(__file__).with_name(
+    "msc_relational_execution_plan.json"
+)
+
+EXECUTION_PLAN_HARD_GATE_STEPS = [
+    "RESOLVE_LOCAL_DATE",
+    "RESOLVE_PREVIOUS_FORMAL_EOD",
+    "PROMOTE_FORMAL_EOD_HEAD",
+    "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE",
+    "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER",
+    "INITIALIZE_OR_RESOLVE_CURRENT_TIMELINE_HEAD",
+    "INITIALIZE_OR_RESOLVE_CURRENT_LIVE_WALL_HEAD",
+    "RESOLVE_MASTER_WALL_OVERLAY",
+    "RESOLVE_WEEKLY_GOALS_HEAD",
+    "RESOLVE_CALIBRATION_STATE_HEAD",
+    "WRITE_CURRENT_HEADS",
+    "WRITE_RUNTIME_BOOT_STATE",
+    "READBACK_VERIFY_BOOT_STATE",
+    "WRITE_BOOT_RECEIPT",
+]
+EXECUTION_PLAN_ANALYTIC_SEQUENCE = [
+    "LOAD_SOURCE_AND_CURSORS",
+    "INGEST_NEW_OR_DIRTY_SOURCE",
+    "BUILD_THOR_RUNTIME",
+    "BUILD_ELLIE_OBSERVABLE_CONTEXT",
+    "BUILD_SHARED_INTERFACE",
+    "RUN_ACTION_SENSORS",
+    "RUN_WALL_SENSORS",
+    "RUN_BOUNDARY_GATES",
+    "RUN_TEMPORAL_TRAJECTORY",
+    "RUN_SENSOR_WALL_COCALIBRATION",
+    "DISPATCH_ENABLED_FEATURES",
+    "RUN_SIRIUS_SUSTAINABILITY",
+    "GENERATE_GROWTH_CANDIDATES",
+    "SCORE_AND_SELECT_OBJECTIVE",
+    "RENDER_CANONICAL_DASHBOARD",
+    "RENDER_MORNING_OPERATING_BRIEF",
+]
+EXECUTION_PLAN_POST_COMMIT_SEQUENCE = [
+    "COMMIT_EVENT_LEDGER",
+    "COMMIT_EVENT_REGISTER_CURSOR",
+    "COMMIT_TIMELINE_INDEX",
+    "COMMIT_TEMPORAL_LEARNING",
+    "COMMIT_FEATURE_STATE",
+    "COMMIT_DAILY_STATE",
+    "COMMIT_RUNTIME_STATE",
+    "COMMIT_HEALTH_STATE",
+    "READBACK_VERIFY_ALL",
+    "RECONCILE_HEALTH",
+    "WRITE_FINAL_RUN_RECEIPT",
+]
+EXECUTION_PLAN_NATIVE_STAGE_ALIASES = {
+    "BUILD_THOR_RUNTIME": "BUILD_ACTOR_RUNTIME",
+    "BUILD_ELLIE_OBSERVABLE_CONTEXT":
+        "BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
+}
 
 BOOT_MANIFEST_REQUIRED_SERVICES = {
     "DayRolloverManager",
@@ -89,6 +150,7 @@ ALLOWED_STAGE_STATUSES = {
 
 PRE_ANALYTIC_STAGES = [
     "LOAD_BOOT_MANIFEST",
+    "LOAD_EXECUTION_PLAN",
     "RESOLVE_LOCAL_DATE",
     "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
     "RESOLVE_PREVIOUS_FORMAL_EOD",
@@ -255,6 +317,7 @@ class RelationalRuntimeController:
         growth: Any | None = None,
         overlay: Any | None = None,
         boot_manifest_path: str | Path | None = None,
+        execution_plan_path: str | Path | None = None,
     ):
         self.store = store
         self.historian = historian
@@ -262,6 +325,9 @@ class RelationalRuntimeController:
         self.overlay = overlay
         self.boot_manifest_path = Path(
             boot_manifest_path or DEFAULT_BOOT_MANIFEST_PATH
+        )
+        self.execution_plan_path = Path(
+            execution_plan_path or DEFAULT_EXECUTION_PLAN_PATH
         )
         self._init_tables()
 
@@ -617,6 +683,138 @@ class RelationalRuntimeController:
             "required_dependencies_verified": False,
             "manifest_loader_executes_declared_sequence": False,
             "manifest_loader_mutates_analytic_state": False,
+        }
+
+    def _load_execution_plan(
+        self,
+        boot_manifest: dict[str, Any],
+    ) -> dict[str, Any]:
+        reference = str(
+            (
+                boot_manifest.get("required_runtime_files") or {}
+            ).get("execution_plan")
+            or ""
+        ).strip()
+        if reference != "Config/GE_Execution_Plan.json":
+            raise RuntimeError(
+                "MSC-RC-EXECUTION-PLAN-001: manifest execution-plan "
+                "reference mismatch"
+            )
+
+        path = self.execution_plan_path
+        try:
+            raw = path.read_text(encoding="utf-8")
+        except OSError as exc:
+            raise RuntimeError(
+                "MSC-RC-EXECUTION-PLAN-001: execution plan is unavailable"
+            ) from exc
+        source_file_sha256 = hashlib.sha256(
+            raw.encode("utf-8")
+        ).hexdigest()
+        if source_file_sha256 != EXECUTION_PLAN_SOURCE_SHA256:
+            raise RuntimeError(
+                "MSC-RC-EXECUTION-PLAN-001: execution plan source hash mismatch"
+            )
+        try:
+            plan = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "MSC-RC-EXECUTION-PLAN-001: execution plan is invalid JSON"
+            ) from exc
+        if not isinstance(plan, dict):
+            raise RuntimeError(
+                "MSC-RC-EXECUTION-PLAN-001: execution plan must be an object"
+            )
+
+        hard_gate = plan.get("hard_gate")
+        analytic_sequence = plan.get("analytic_sequence")
+        post_commit_sequence = plan.get("post_commit_sequence")
+        if (
+            plan.get("schema") != EXECUTION_PLAN_SOURCE_SCHEMA
+            or plan.get("date") != "2026-09-15"
+            or plan.get("mode") != "RUNTIME_TEMPLATE"
+            or not isinstance(hard_gate, dict)
+            or hard_gate.get("name") != "PRE_ANALYTIC_BOOT_COMMIT"
+            or hard_gate.get("analytics_blocked_until_pass") is not True
+            or hard_gate.get("failure_behavior")
+            != "STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL"
+            or hard_gate.get("required_steps")
+            != EXECUTION_PLAN_HARD_GATE_STEPS
+            or analytic_sequence != EXECUTION_PLAN_ANALYTIC_SEQUENCE
+            or post_commit_sequence
+            != EXECUTION_PLAN_POST_COMMIT_SEQUENCE
+        ):
+            raise RuntimeError(
+                "MSC-RC-EXECUTION-PLAN-001: execution plan contract mismatch"
+            )
+
+        mapped_analytic = [
+            EXECUTION_PLAN_NATIVE_STAGE_ALIASES.get(stage, stage)
+            for stage in analytic_sequence
+        ]
+        hard_gate_positions = [
+            PRE_ANALYTIC_STAGES.index(stage)
+            for stage in EXECUTION_PLAN_HARD_GATE_STEPS
+            if stage in PRE_ANALYTIC_STAGES
+        ]
+        if (
+            len(hard_gate_positions)
+            != len(EXECUTION_PLAN_HARD_GATE_STEPS)
+            or hard_gate_positions != sorted(hard_gate_positions)
+            or mapped_analytic != ANALYTIC_STAGES
+            or post_commit_sequence != POST_COMMIT_STAGES
+        ):
+            raise RuntimeError(
+                "MSC-RC-EXECUTION-PLAN-001: execution plan is not "
+                "compatible with native runtime stages"
+            )
+
+        canonical = _json(plan)
+        native_pre_analytic_extensions = [
+            stage
+            for stage in PRE_ANALYTIC_STAGES
+            if stage not in EXECUTION_PLAN_HARD_GATE_STEPS
+        ]
+        return {
+            "schema": EXECUTION_PLAN_SCHEMA,
+            "owner": "BootLoader",
+            "status": "PASS",
+            "source_schema": EXECUTION_PLAN_SOURCE_SCHEMA,
+            "source_reference": reference,
+            "source_path": str(path),
+            "source_file_sha256": source_file_sha256,
+            "recovered_source_sha256": EXECUTION_PLAN_SOURCE_SHA256,
+            "plan_sha256": hashlib.sha256(
+                canonical.encode("utf-8")
+            ).hexdigest(),
+            "template_date": plan["date"],
+            "template_date_is_runtime_date": False,
+            "mode": plan["mode"],
+            "hard_gate": dict(hard_gate),
+            "analytic_sequence": list(analytic_sequence),
+            "post_commit_sequence": list(post_commit_sequence),
+            "plan": plan,
+            "hard_gate_step_count": len(
+                EXECUTION_PLAN_HARD_GATE_STEPS
+            ),
+            "analytic_stage_count": len(
+                EXECUTION_PLAN_ANALYTIC_SEQUENCE
+            ),
+            "post_commit_stage_count": len(
+                EXECUTION_PLAN_POST_COMMIT_SEQUENCE
+            ),
+            "native_stage_aliases": dict(
+                EXECUTION_PLAN_NATIVE_STAGE_ALIASES
+            ),
+            "native_pre_analytic_extensions":
+                native_pre_analytic_extensions,
+            "native_runtime_compatible": True,
+            "plan_loaded": True,
+            "plan_is_execution_authority": False,
+            "analytics_gate_enforced_by_loader": False,
+            "ordered_analytic_execution_performed_by_loader": False,
+            "feature_registry_loaded": False,
+            "features_dispatched": False,
         }
 
     def register_runtime_artifact(
@@ -2893,6 +3091,11 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("boot_manifest"), dict)
             else None
         )
+        execution_plan_meta = (
+            run_metadata.get("execution_plan")
+            if isinstance(run_metadata.get("execution_plan"), dict)
+            else None
+        )
         rollover = (
             run_metadata.get("day_rollover")
             if isinstance(run_metadata.get("day_rollover"), dict)
@@ -2988,6 +3191,66 @@ class RelationalRuntimeController:
                 is not False
             ):
                 errors.append("MSC-RC-BOOT-MANIFEST-001")
+
+        if execution_plan_meta is None:
+            errors.append("MSC-RC-EXECUTION-PLAN-001")
+        else:
+            embedded_plan = execution_plan_meta.get("plan")
+            embedded_hash = (
+                hashlib.sha256(
+                    _json(embedded_plan).encode("utf-8")
+                ).hexdigest()
+                if isinstance(embedded_plan, dict)
+                else None
+            )
+            if (
+                execution_plan_meta.get("schema")
+                != EXECUTION_PLAN_SCHEMA
+                or execution_plan_meta.get("owner") != "BootLoader"
+                or execution_plan_meta.get("status") != "PASS"
+                or execution_plan_meta.get("source_schema")
+                != EXECUTION_PLAN_SOURCE_SCHEMA
+                or execution_plan_meta.get("source_reference")
+                != "Config/GE_Execution_Plan.json"
+                or execution_plan_meta.get("source_file_sha256")
+                != EXECUTION_PLAN_SOURCE_SHA256
+                or execution_plan_meta.get("recovered_source_sha256")
+                != EXECUTION_PLAN_SOURCE_SHA256
+                or embedded_hash
+                != execution_plan_meta.get("plan_sha256")
+                or execution_plan_meta.get("template_date")
+                != "2026-09-15"
+                or execution_plan_meta.get(
+                    "template_date_is_runtime_date"
+                )
+                is not False
+                or execution_plan_meta.get("hard_gate", {}).get(
+                    "required_steps"
+                )
+                != EXECUTION_PLAN_HARD_GATE_STEPS
+                or execution_plan_meta.get("analytic_sequence")
+                != EXECUTION_PLAN_ANALYTIC_SEQUENCE
+                or execution_plan_meta.get("post_commit_sequence")
+                != EXECUTION_PLAN_POST_COMMIT_SEQUENCE
+                or execution_plan_meta.get("native_runtime_compatible")
+                is not True
+                or execution_plan_meta.get("plan_loaded") is not True
+                or execution_plan_meta.get("plan_is_execution_authority")
+                is not False
+                or execution_plan_meta.get(
+                    "analytics_gate_enforced_by_loader"
+                )
+                is not False
+                or execution_plan_meta.get(
+                    "ordered_analytic_execution_performed_by_loader"
+                )
+                is not False
+                or execution_plan_meta.get("feature_registry_loaded")
+                is not False
+                or execution_plan_meta.get("features_dispatched")
+                is not False
+            ):
+                errors.append("MSC-RC-EXECUTION-PLAN-001")
 
         with self.store.connect() as c:
             daily_state_row = c.execute(
@@ -3521,6 +3784,21 @@ class RelationalRuntimeController:
                     if boot_manifest_meta
                     else None
                 ),
+                "execution_plan_schema": (
+                    execution_plan_meta.get("schema")
+                    if execution_plan_meta
+                    else None
+                ),
+                "execution_plan_source_schema": (
+                    execution_plan_meta.get("source_schema")
+                    if execution_plan_meta
+                    else None
+                ),
+                "execution_plan_sha256": (
+                    execution_plan_meta.get("plan_sha256")
+                    if execution_plan_meta
+                    else None
+                ),
                 "stale_runtime_head_self_heal_status": (
                     stale_head_heal_meta.get("status")
                     if stale_head_heal_meta
@@ -3619,6 +3897,7 @@ class RelationalRuntimeController:
     ) -> dict[str, Any]:
         self.store.get_relation(relation_id)
         boot_manifest = self._load_boot_manifest()
+        execution_plan = self._load_execution_plan(boot_manifest)
         local_date = local_date or datetime.date.today().isoformat()
         day_rollover = self._resolve_day_rollover(
             relation_id,
@@ -3659,6 +3938,7 @@ class RelationalRuntimeController:
         )
         run_metadata = dict(metadata or {})
         run_metadata["boot_manifest"] = boot_manifest
+        run_metadata["execution_plan"] = execution_plan
         run_metadata["source_horizon"] = source_horizon_stamp
         run_metadata["day_rollover"] = day_rollover
         run_metadata["daily_state"] = daily_state
@@ -3702,6 +3982,9 @@ class RelationalRuntimeController:
             if stage == "LOAD_BOOT_MANIFEST":
                 status = "PASS"
                 detail = boot_manifest
+            elif stage == "LOAD_EXECUTION_PLAN":
+                status = "PASS"
+                detail = execution_plan
             elif stage == "RESOLVE_LOCAL_DATE":
                 status = "PASS"
                 detail = day_rollover
@@ -3919,6 +4202,7 @@ class RelationalRuntimeController:
             "source_horizon_sequence": source_horizon,
             "source_horizon": source_horizon_stamp,
             "boot_manifest": boot_manifest,
+            "execution_plan": execution_plan,
             "heads": heads,
             "day_rollover": day_rollover,
             "prior_formal_eod_resolution": heads[
@@ -4216,6 +4500,7 @@ class RelationalRuntimeController:
             "source_horizon_sequence": source_horizon,
             "source_horizon": source_horizon_stamp,
             "boot_manifest": boot_manifest,
+            "execution_plan": execution_plan,
             "day_rollover": day_rollover,
             "prior_formal_eod_resolution": heads[
                 "prior_formal_eod_resolution"
@@ -4417,6 +4702,15 @@ class RelationalRuntimeController:
                 "boot_manifest_feature_registry_reference_only": True,
                 "boot_manifest_loader_does_not_execute_plan": True,
                 "boot_manifest_loader_does_not_dispatch_features": True,
+                "execution_plan_loading_owned_by_later_transaction": False,
+                "execution_plan_is_file_backed": True,
+                "execution_plan_source_hash_locked": True,
+                "execution_plan_template_date_not_runtime_date": True,
+                "execution_plan_loader_validates_native_compatibility": True,
+                "execution_plan_loader_does_not_enforce_analytics_gate": True,
+                "execution_plan_loader_does_not_execute_analytic_order": True,
+                "execution_plan_loader_does_not_load_feature_registry": True,
+                "execution_plan_loader_does_not_dispatch_features": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,
                 "late_evidence_cannot_rewrite_prior_formal_eod": True,

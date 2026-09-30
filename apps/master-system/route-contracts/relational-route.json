@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.13.0",
+  "schema_version": "1.14.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -103,6 +103,45 @@
       "enabled_feature_dispatch_in_scope": false,
       "invalid_plan_behavior": "fail closed before runtime-state mutation",
       "error_code": "MSC-RC-EXECUTION-PLAN-001"
+    },
+    "preanalytic_boot_receipt": {
+      "schema": "MSC-RELATIONAL-BOOT-RECEIPT-1.0",
+      "runtime_state_schema": "MSC-RELATIONAL-BOOT-RUNTIME-STATE-1.0",
+      "readback_schema": "MSC-RELATIONAL-BOOT-READBACK-1.0",
+      "owner": "BootGate",
+      "source_contract": "Learning Thor Growth Engine V2 Cold-Start Runtime Contract v1.1",
+      "trigger": "successful hard preflight after durable runtime-state readback",
+      "source_hard_preflight_step_count": 8,
+      "source_rule": "no analytical output is valid before the BOOT receipt exists",
+      "native_sequence": [
+        "WRITE_CURRENT_HEADS",
+        "WRITE_RUNTIME_BOOT_STATE",
+        "READBACK_VERIFY_BOOT_STATE",
+        "WRITE_BOOT_RECEIPT"
+      ],
+      "runtime_state_store": "relational_runtime_heads",
+      "receipt_store": "relational_runtime_receipts",
+      "run_link": "relational_runtime_runs.boot_receipt_id",
+      "head_link": "relational_runtime_heads.latest_boot_receipt_id",
+      "durable_runtime_state_required_before_readback": true,
+      "readback_required_before_receipt": true,
+      "receipt_durable_readback_required": true,
+      "receipt_payload_contains_resolved_boot_state_hash": true,
+      "receipt_payload_contains_manifest": true,
+      "receipt_payload_contains_execution_plan": true,
+      "receipt_payload_contains_canonical_heads": true,
+      "receipt_payload_contains_daily_state": true,
+      "receipt_payload_contains_event_register": true,
+      "receipt_payload_contains_artifact_resolution": true,
+      "receipt_payload_contains_stale_head_reconciliation": true,
+      "feature_registry_loaded_before_receipt": false,
+      "analytics_started_before_receipt": false,
+      "invalid_readback_behavior": "BLOCKED with MSC-RC-BOOT-RECEIPT-001; no BOOT receipt and no analytics",
+      "receipt_readback_failure_behavior": "BLOCKED with MSC-RC-BOOT-RECEIPT-001",
+      "readback_verification_required": true,
+      "analytics_gate_enforcement_in_scope": false,
+      "analytics_gate_owner": "transaction 55",
+      "ordered_analytic_execution_in_scope": false
     },
     "prior_formal_eod": {
       "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
@@ -619,7 +658,12 @@
     "feature and dashboard non-PASS outputs carry machine-readable missing-data status envelopes with source-schema provenance, required-value availability, reason, and explicit no-silent-omission markers",
     "legitimate NO_OP results are distinguishable from unavailable-data statuses and are not automatically labeled missing",
     "the run-level no-data report reconciles durable feature/dashboard envelopes; FINAL_RUN_RECEIPT is lifecycle-deferred in the report but must finish as a persisted PASS row",
-    "transaction 53 enforces explicit no-data status/coverage semantics but does not claim the broader dashboard field-by-field semantic audit as completed"
+    "transaction 53 enforces explicit no-data status/coverage semantics but does not claim the broader dashboard field-by-field semantic audit as completed",
+    "pre-analytic boot completion is truthful only when Current Heads/runtime boot state are durably written, re-read successfully, and followed by a durably re-readable BOOT receipt",
+    "WRITE_BOOT_RECEIPT cannot report PASS before the BOOT receipt exists; the receipt is created inside that stage after READBACK_VERIFY_BOOT_STATE passes",
+    "a boot-state readback mismatch blocks before BOOT receipt creation and before all analytics with MSC-RC-BOOT-RECEIPT-001",
+    "the BOOT receipt preserves Cold-Start Runtime Contract v1.1 provenance and resolved-boot-state hash/readback evidence",
+    "transaction 54 produces verified boot-gate evidence but does not itself enforce the analytics boot gate; that authority remains transaction 55"
   ],
   "public_facing": false,
   "learning_thor_migration": {

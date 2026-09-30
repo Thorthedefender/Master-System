@@ -675,6 +675,7 @@ Sweep 02 is a source rediscovery/reconciliation layer, not a rewrite of prior re
 ### Completed Sweep 02 reconciliation transactions
 
 - [x] **Transaction 317 / LT-FS02-REBASE-001 — live Learning Thor source inventory + hash lock**
+  - sequencing correction: this unit was executed early because the Sweep-02 integration temporarily moved the resume cursor incorrectly. The source-lock receipt remains valid, but **the migration cursor remains transaction 41**.
   - live source enumeration: `/Learning Thor` recursively resolved to **569 files = 373 images + 196 non-image artifacts**, with zero duplicate paths
   - source lock artifact: `docs/migrations/source-audit/LT_FORENSIC_SWEEP_02_SOURCE_INVENTORY_LOCK.json`
   - lock schema: `MSC-LT-SOURCE-INVENTORY-LOCK-2.0`
@@ -814,7 +815,13 @@ Transactions **322–365** are capabilities that existed in primary source but w
 
 ### Sweep 02 execution dependency
 
-The migration resumes in this order: **317–321 -> 41–296 -> 322–400 -> 297–316**. Each transaction remains one-at-a-time. Transactions 297–316 are acceptance/cutover gates and cannot close against the old 261-capability surface.
+Sweep 02 expands the coverage surface but does **not** move the active cursor ahead of the original sequential migration work.
+
+- Active cursor after transaction 40: **transaction 41**.
+- Transaction 317 was completed early/out of sequence during Sweep-02 integration and remains a valid source-lock receipt only; it does not advance the cursor.
+- Continue **41–296** one transaction at a time, applying Sweep-02 reconciliation overlays as those legacy capabilities are reached.
+- After 296, complete remaining Sweep-02 units **318–400**; transaction 317 is already satisfied unless later source drift requires a refreshed lock.
+- Acceptance/cutover transactions **297–316** close only after the expanded Audit-1 + Sweep-02 capability surface is dispositioned.
 
 ## Source/capability closure — transaction 297
 

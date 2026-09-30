@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.6.0",
+  "schema_version": "1.7.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -71,6 +71,46 @@
       "status_must_match_daily_state": true,
       "error_code": "MSC-RC-EVENT-REGISTER-001"
     },
+    "artifact_resolver": {
+      "schema": "MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0",
+      "owner": "ArtifactResolver",
+      "resolution_phase": "pre_analytic_boot",
+      "storage": "relational_runtime_artifact_catalog",
+      "inputs": [
+        "artifact version",
+        "semantic schema",
+        "status marker",
+        "compatibility marker",
+        "explicit precedence",
+        "artifact as_of",
+        "source reference"
+      ],
+      "accepted_statuses": [
+        "COMPLETE",
+        "PROMOTED",
+        "CURRENT",
+        "VALIDATED"
+      ],
+      "compatibility_required": "COMPATIBLE",
+      "selection_rule": "highest explicit precedence, then artifact as_of/version marker; filesystem mtime is never authority",
+      "filesystem_mtime_used": false,
+      "registration_time_is_version_authority": false,
+      "stale_compatible_lower_precedence_rejected": true,
+      "incompatible_higher_precedence_rejected": true,
+      "unpromoted_or_superseded_rejected": true,
+      "required_key_without_eligible_candidate": "BLOCKED",
+      "stale_fallback_for_required_key": false,
+      "boot_error": "MSC-RC-ARTIFACT-STALE-001",
+      "canonical_head_mappings": [
+        "weekly_goal",
+        "calibration",
+        "simulator"
+      ],
+      "formal_eod_pointer_repair_in_scope": false,
+      "timeline_pointer_repair_in_scope": false,
+      "live_wall_pointer_repair_in_scope": false,
+      "stale_runtime_head_self_heal_in_scope": false
+    },
     "current_heads": {
       "schema": "MSC-RELATIONAL-CURRENT-HEADS-1.0",
       "owner": "CurrentHeadResolver",
@@ -116,7 +156,14 @@
       "supersession_trigger": "resolved canonical head id changes for the same head key",
       "supersession_history_append_only": true,
       "historical_run_readback_accepts_superseded_head_identity": true,
-      "supersession_error": "MSC-RC-HEAD-SUPERSESSION-001"
+      "supersession_error": "MSC-RC-HEAD-SUPERSESSION-001",
+      "artifact_anti_staleness_resolution_in_scope": true,
+      "artifact_resolver_schema": "MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0",
+      "artifact_resolved_head_keys": [
+        "weekly_goal",
+        "calibration",
+        "simulator"
+      ]
     },
     "day_rollover": {
       "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
@@ -316,7 +363,11 @@
     "canonical head replacement is append-only: a new resolved head records explicit superseded→superseding lineage before the active head-state pointer advances",
     "initial canonical-head assignment is not a supersession and same-id re-resolution does not duplicate supersession history",
     "a NO_HEAD resolver result does not erase previously recorded canonical-head lineage; anti-staleness repair and stale-pointer self-heal remain separate capabilities",
-    "historical runtime readback may resolve a prior head identity through preserved supersession history after a newer canonical head becomes current"
+    "historical runtime readback may resolve a prior head identity through preserved supersession history after a newer canonical head becomes current",
+    "runtime artifact resolution uses explicit compatibility/status/version precedence markers rather than filesystem modification time",
+    "a newer or later-arriving incompatible artifact cannot displace the highest eligible compatible promoted/current/complete/validated artifact",
+    "a required artifact key with only stale, superseded, unpromoted, unknown-compatibility, or incompatible candidates blocks boot instead of falling back silently",
+    "artifact anti-staleness resolution may supply weekly-goal, calibration, and simulator canonical heads but does not rewrite stale formal-EOD, timeline, or live-wall runtime pointers; stale pointer self-heal remains separate"
   ],
   "public_facing": false,
   "learning_thor_migration": {

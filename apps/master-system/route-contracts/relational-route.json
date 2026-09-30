@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.16.0",
+  "schema_version": "1.17.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -251,8 +251,8 @@
       "error_code": "MSC-RC-ANALYTIC-ORDER-001",
       "feature_dispatch_failure_preserves_specialized_error": "MSC-RC-FEATURE-DISPATCH-001",
       "post_commit_sequence_execution_in_scope": false,
-      "transactional_prepare_in_scope": false,
-      "transactional_prepare_owner": "transaction 57",
+      "transactional_prepare_in_scope": true,
+      "transactional_prepare_owner": "RuntimePersistenceManager",
       "post_commit_sequence_executed_by_orchestrator": false,
       "legacy_post_commit_loop_outside_orchestrator_scope": true
     },
@@ -610,6 +610,57 @@
         "THOR_RUNTIME": "ACTOR_RUNTIME",
         "ELLIE_OBSERVABLE_CONTEXT": "COUNTERPART_OBSERVABLE_CONTEXT"
       }
+    },
+    "persistence_prepare": {
+      "schema": "MSC-RELATIONAL-PERSISTENCE-PREPARE-1.0",
+      "owner": "RuntimePersistenceManager",
+      "source_subengine_schema": "LT-GE-SUBENGINE-CONFIG-1.2",
+      "source_writeback_contract": "Growth Engine V2 — Runtime Writeback Contract v1.2",
+      "trigger": "completed ordered analytic execution",
+      "trigger_phase": "persistence",
+      "trigger_stage": "PREPARE",
+      "trigger_ordinal": 1,
+      "required_input_count": 8,
+      "required_inputs": [
+        "staged_event_ledger",
+        "staged_event_register",
+        "staged_timeline_index",
+        "staged_temporal_learning",
+        "staged_feature_state",
+        "staged_daily_state",
+        "staged_runtime_state",
+        "staged_health_state"
+      ],
+      "source_commit_sequence": [
+        "PREPARE",
+        "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS",
+        "COMMIT",
+        "READBACK_VERIFY",
+        "RECONCILE_HEALTH",
+        "WRITE_RECEIPT"
+      ],
+      "durable_store": "relational_persistence_prepares",
+      "immutable_component_hashes_required": true,
+      "prepare_hash_required": true,
+      "prepare_status": "PREPARED",
+      "validation_status_after_prepare": "NOT_RUN",
+      "commit_decision_after_prepare": "UNDECIDED",
+      "commit_applied_after_prepare": false,
+      "readback_verified_after_prepare": false,
+      "sole_runtime_commit_authority_declared": true,
+      "sole_runtime_commit_authority_activated": false,
+      "legacy_post_commit_path_still_active": true,
+      "persistence_stage_must_follow_all_analytics": true,
+      "persistence_stage_must_precede_all_post_commit_stages": true,
+      "missing_required_input_behavior": "BLOCKED before post-commit",
+      "error_code": "MSC-RC-PERSISTENCE-PREPARE-001",
+      "writeback_receipt_includes_prepare": true,
+      "readback_verification_required": true,
+      "commit_invariant_validation_in_scope": false,
+      "commit_invariant_validation_owner": "transaction 58",
+      "atomic_commit_abort_in_scope": false,
+      "atomic_commit_abort_owner": "transaction 59",
+      "post_commit_readback_in_scope": false
     }
   },
   "measurement_architecture": {
@@ -786,7 +837,12 @@
     "ordered analytic execution checkpoints every completed source/native stage pair and final readback requires durable analytic ordinals 1 through 16 to exactly match the plan-derived native sequence and recorded statuses",
     "analytic-order divergence fails closed with MSC-RC-ANALYTIC-ORDER-001 and cannot fall back to the static runtime list",
     "transaction 56 ends after ordered analytics; post-commit PREPARE/validation/commit semantics remain later transactions beginning with transaction 57",
-    "transaction 56 does not replace the existing post-commit loop; it only leaves post-commit orchestration/PREPARE authority outside the ordered-analytics Orchestrator scope"
+    "transaction 56 does not replace the existing post-commit loop; it only leaves post-commit orchestration/PREPARE authority outside the ordered-analytics Orchestrator scope",
+    "RuntimePersistenceManager PREPARE requires exactly eight staged component inputs from the recovered LT-GE-SUBENGINE-CONFIG-1.2 contract",
+    "PREPARE persists immutable component hashes and an overall prepare hash but leaves invariant validation NOT_RUN, commit decision UNDECIDED, commit_applied false, and readback_verified false",
+    "missing required staged input blocks after ordered analytics but before every post-commit stage and before WRITEBACK receipt creation",
+    "transaction 57 introduces the durable PREPARE envelope only; commit invariant validation remains transaction 58 and atomic COMMIT/ABORT remains transaction 59",
+    "until transactions 58-59 replace the legacy post-commit path, PREPARE records that sole transactional commit authority is declared by source contract but not yet activated"
   ],
   "public_facing": false,
   "learning_thor_migration": {

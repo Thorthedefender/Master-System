@@ -8400,6 +8400,67 @@ class RelationalRuntimeController:
             )
         ]
 
+        persistence_prepare, persistence_validation = (
+            self._validate_persistence_prepare(
+                persistence_prepare=persistence_prepare,
+                feature_registry=feature_registry,
+            )
+        )
+        run_metadata["persistence_prepare"] = persistence_prepare
+        run_metadata["persistence_validation"] = (
+            persistence_validation
+        )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
+        persistence_results.append(
+            self._record_stage(
+                run_id,
+                "persistence",
+                2,
+                "VALIDATE_DATES_HORIZONS_FEATURE_OUTPUTS",
+                (
+                    "PASS"
+                    if persistence_validation["status"] == "PASS"
+                    else "BLOCKED"
+                ),
+                persistence_validation,
+            )
+        )
+        if persistence_validation["status"] != "PASS":
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=?
+                    """,
+                    (
+                        PERSISTENCE_VALIDATION_ERROR,
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='PERSISTENCE_VALIDATION_BLOCKED',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise RuntimeError(
+                PERSISTENCE_VALIDATION_ERROR
+                + ": prepared transaction failed commit invariants"
+            )
+
         post_results: list[StageResult] = []
         for ordinal, stage in enumerate(POST_COMMIT_STAGES, start=1):
             if stage == "COMMIT_TEMPORAL_LEARNING":
@@ -8440,6 +8501,7 @@ class RelationalRuntimeController:
             "analytics_boot_gate": analytics_boot_gate,
             "ordered_analytic_execution": ordered_analytic_execution,
             "persistence_prepare": persistence_prepare,
+            "persistence_validation": persistence_validation,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
             "no_data_status_emission": no_data_report,
@@ -8653,11 +8715,20 @@ class RelationalRuntimeController:
                     PERSISTENCE_PREPARE_REQUIRED_INPUTS
                 ),
                 "transactional_prepare_component_hashes_required": True,
-                "transactional_prepare_is_unvalidated": True,
+                "transactional_prepare_is_unvalidated": False,
                 "transactional_prepare_commit_decision_is_undecided": True,
                 "transactional_prepare_does_not_apply_commit": True,
                 "transactional_prepare_readback_not_yet_performed": True,
-                "transactional_prepare_commit_invariant_validation_owned_by_later_transaction": True,
+                "transactional_prepare_commit_invariant_validation_owned_by_later_transaction": False,
+                "persistence_validation_schema": PERSISTENCE_VALIDATION_SCHEMA,
+                "persistence_validation_checks_dates": True,
+                "persistence_validation_checks_horizons": True,
+                "persistence_validation_checks_schemas": True,
+                "persistence_validation_checks_features": True,
+                "persistence_validation_source_writeback_error": PERSISTENCE_SOURCE_WRITEBACK_MISMATCH,
+                "persistence_validation_does_not_apply_staged_writes": True,
+                "persistence_validation_health_reconciliation_owned_by_transaction_61": True,
+                "persistence_validation_receipt_coherence_owned_by_transaction_62": True,
                 "transactional_prepare_atomic_commit_abort_owned_by_later_transaction": True,
                 "transactional_prepare_legacy_postcommit_outside_manager_until_later_transaction": True,
                 "silent_feature_omission_forbidden": True,

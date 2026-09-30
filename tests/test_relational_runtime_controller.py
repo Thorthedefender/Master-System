@@ -67,6 +67,208 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(run["contracts"]["silent_feature_omission_forbidden"])
         self.assertTrue(run["contracts"]["silent_dashboard_omission_forbidden"])
 
+    def test_boot_manifest_loads_first_and_persists_recovered_contract(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        manifest = run["run"]["metadata"]["boot_manifest"]
+
+        self.assertEqual(
+            manifest["schema"],
+            "MSC-RELATIONAL-BOOT-MANIFEST-1.0",
+        )
+        self.assertEqual(manifest["owner"], "BootLoader")
+        self.assertEqual(manifest["status"], "PASS")
+        self.assertEqual(
+            manifest["source_schema"],
+            "LT-GE-BOOT-MANIFEST-1.4",
+        )
+        self.assertEqual(
+            manifest["engine"],
+            "Learning Thor Growth Engine V2.2",
+        )
+        self.assertEqual(
+            manifest["invocation"],
+            "Run Growth Engine V2.",
+        )
+        self.assertEqual(
+            manifest["mode"],
+            "DETERMINISTIC_COLD_START",
+        )
+        self.assertEqual(manifest["timezone"], "America/Chicago")
+        self.assertEqual(
+            set(manifest["runtime_services"]),
+            {
+                "DayRolloverManager",
+                "CurrentHeadResolver",
+                "FeatureRuntimeManager",
+                "RuntimePersistenceManager",
+            },
+        )
+        self.assertEqual(
+            len(manifest["required_runtime_files"]),
+            16,
+        )
+        self.assertEqual(
+            manifest["execution_plan_reference"],
+            "Config/GE_Execution_Plan.json",
+        )
+        self.assertEqual(
+            manifest["feature_registry_reference"],
+            "Config/GE_Feature_Registry.json",
+        )
+        self.assertEqual(
+            manifest["boot_sequence"][0],
+            "LOAD_BOOT_MANIFEST",
+        )
+        self.assertEqual(
+            manifest["boot_sequence"][-1],
+            "VERIFY_FINAL_RUNTIME_CONSISTENCY",
+        )
+        self.assertEqual(len(manifest["boot_sequence"]), 14)
+        self.assertTrue(manifest["preflight_gate"]["required"])
+        self.assertTrue(
+            manifest["preflight_gate"][
+                "analytics_forbidden_before_boot_receipt"
+            ]
+        )
+        self.assertTrue(
+            manifest["preflight_gate"]["boot_receipt_required"]
+        )
+        self.assertEqual(len(manifest["manifest_sha256"]), 64)
+        self.assertEqual(len(manifest["source_file_sha256"]), 64)
+        self.assertTrue(
+            manifest["source_path"].endswith(
+                "msc_relational_boot_manifest.json"
+            )
+        )
+
+        self.assertFalse(manifest["execution_plan_loaded"])
+        self.assertFalse(manifest["feature_registry_loaded"])
+        self.assertFalse(manifest["required_dependencies_verified"])
+        self.assertFalse(
+            manifest["manifest_loader_executes_declared_sequence"]
+        )
+        self.assertFalse(
+            manifest["manifest_loader_mutates_analytic_state"]
+        )
+
+        first_pre = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "pre_analytic"
+            and item["ordinal"] == 1
+        )
+        self.assertEqual(first_pre["stage"], "LOAD_BOOT_MANIFEST")
+        self.assertEqual(first_pre["status"], "PASS")
+        self.assertEqual(first_pre["detail"], manifest)
+
+        self.assertEqual(
+            run["receipts"][0]["payload"]["boot_manifest"],
+            manifest,
+        )
+        self.assertEqual(
+            run["receipts"][1]["payload"]["boot_manifest"],
+            manifest,
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["boot_manifest_schema"],
+            "MSC-RELATIONAL-BOOT-MANIFEST-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "boot_manifest_source_schema"
+            ],
+            "LT-GE-BOOT-MANIFEST-1.4",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["boot_manifest_sha256"],
+            manifest["manifest_sha256"],
+        )
+
+        self.assertFalse(
+            run["contracts"][
+                "boot_manifest_loading_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["boot_manifest_is_file_backed"]
+        )
+        self.assertTrue(
+            run["contracts"]["boot_manifest_hash_stamped"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_manifest_execution_plan_reference_only"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_manifest_feature_registry_reference_only"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_manifest_loader_does_not_execute_plan"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_manifest_loader_does_not_dispatch_features"
+            ]
+        )
+
+    def test_invalid_boot_manifest_fails_closed_before_runtime_mutation(self):
+        valid = self.runtime._load_boot_manifest()["manifest"]
+        invalid = dict(valid)
+        invalid["schema"] = "LT-GE-BOOT-MANIFEST-BROKEN"
+        manifest_path = Path(self.temp.name) / "broken-boot-manifest.json"
+        manifest_path.write_text(
+            __import__("json").dumps(invalid),
+            encoding="utf-8",
+        )
+        runtime = RelationalRuntimeController(
+            self.store,
+            boot_manifest_path=manifest_path,
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-BOOT-MANIFEST-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            run_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_runs
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+            head_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+            daily_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_daily_states
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+
+        self.assertEqual(run_count, 0)
+        self.assertEqual(head_count, 0)
+        self.assertEqual(daily_count, 0)
+
     def test_runtime_stamps_outputs_with_bitemporal_source_horizon(self):
         current = self.store.record_event(
             relation_id=self.relation_id,

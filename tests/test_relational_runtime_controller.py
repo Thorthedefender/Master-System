@@ -7302,6 +7302,26 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(before, after)
         self.assertEqual(repeated["sample_id"], sample["sample_id"])
         self.assertTrue(repeated["deduplicated"])
+        with self.store.connect() as con:
+            projection = con.execute(
+                """
+                SELECT sample_kind,sample_seconds,eligible
+                FROM relational_temporal_samples
+                WHERE sample_id=?
+                """,
+                (
+                    sample["metadata"][
+                        "generic_temporal_sample_id"
+                    ],
+                ),
+            ).fetchone()
+        self.assertIsNotNone(projection)
+        self.assertEqual(
+            projection["sample_kind"],
+            "sent_to_reply_latency",
+        )
+        self.assertEqual(projection["sample_seconds"], 120.0)
+        self.assertEqual(projection["eligible"], 1)
 
     def test_sent_reply_latency_ambiguous_pair_stays_unknown(self):
         sent = self.store.record_event(

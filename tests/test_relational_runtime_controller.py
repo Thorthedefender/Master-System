@@ -154,6 +154,37 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             )
         )
 
+    def test_boot_without_prior_formal_eod_is_explicit_no_op(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        stage = next(
+            item for item in run["stages"]
+            if item["stage"] == "RESOLVE_PREVIOUS_FORMAL_EOD"
+        )
+        self.assertEqual(stage["status"], "NO_OP")
+        resolution = stage["detail"]["resolution"]
+        self.assertEqual(
+            resolution["schema"],
+            "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
+        )
+        self.assertEqual(
+            resolution["status"],
+            "NO_PRIOR_FORMAL_EOD",
+        )
+        self.assertIsNone(resolution["selected_close_id"])
+        self.assertIsNone(resolution["selected_close_date"])
+        self.assertTrue(resolution["current_day_close_excluded"])
+        self.assertTrue(resolution["frozen_reference_required"])
+        self.assertFalse(
+            resolution["late_evidence_rewrites_formal_close"]
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["prior_formal_eod_status"],
+            "NO_PRIOR_FORMAL_EOD",
+        )
+
     def test_first_boot_initializes_fresh_local_day_without_backfill(self):
         run = self.runtime.cold_start(
             self.relation_id,

@@ -340,6 +340,19 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
 | 39 | LT-AUDIT-MIG-072 | CAP-072 — Tier-2 longitudinal report lane | Context/Manual / Manual Evidence | ENGINE | MSC Context / Manual Priors | 08 | Daily Growth Tracker 2026-09-13 | Run a representative Learning Thor fixture for `Tier-2 longitudinal report lane` and verify the same output/state effect, uncertainty handling, and authority boundaries. |
 | 40 | LT-AUDIT-MIG-261 | CAP-261 — Conversation-derived supplement preservation | Evidence Engine / Conversation Recovery | DATA MIGRATION | MSC Evidence / Provenance | 08 | Growth_Repair_Conversation_Supplement_2026-09-27 | Conversation-derived state remains labeled and cannot masquerade as original standalone artifact. |
 
+### Completed Wave B receipts
+
+- [x] **Transaction 41 / LT-AUDIT-MIG-019 / CAP-019 — Local-day rollover**
+  - source contract: `DayRolloverManager`; trigger is local date differing from the active runtime date. A new local day opens a fresh observation window; yesterday remains prior-state baseline rather than fabricated current-day evidence.
+  - native schema: `MSC-RELATIONAL-DAY-ROLLOVER-1.0` with `INITIALIZE`, `SAME_DAY`, and `ROLLOVER` outcomes.
+  - error mapping: persisted-prior-day pinning/backward date is rejected as native `MSC-RC-DAY-ROLLOVER-001`, preserving the source `GE2-ROLLOVER-001` failure meaning.
+  - state effect: native runtime head advances only monotonically to the requested local day. Rollover opens `OPEN` current-day observation semantics, keeps prior state baseline-only, forbids prior-day evidence backfill, and preserves unresolved branch continuity by non-mutation.
+  - authority boundary: transaction 41 does not resolve prior formal EOD (transaction 42), create/load persistent Daily State (transaction 43), or create/load persistent Current-Day Event Register (transaction 44). Those pre-analytic stages are now explicitly `PARTIAL` until their owning transactions land.
+  - visibility: rollover decision is carried in runtime metadata, `RESOLVE_LOCAL_DATE`, boot/writeback receipts, consistency verification, and `DAY_ROLLOVER_STATUS`.
+  - representative fixtures: first initialization => fresh window; same-day boot => no rollover/new window; next-day boot => `ROLLOVER` with baseline-only prior day and no backfill; backward date => fail closed.
+  - implementation/test/contract chain: `98a0811`, `51c89ad`, `8dc3b87`.
+  - execution validation: exact three implementation/test/contract files changed; Relational route contract JSON valid; PR mergeable; zero Actions runs across all three commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

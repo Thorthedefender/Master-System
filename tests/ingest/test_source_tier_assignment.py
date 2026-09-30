@@ -1,9 +1,11 @@
 import unittest
 
 from services.ingest.msc_source_tier import (
+    CONTEXTUAL_TELEMETRY_SCHEMA,
     SCHEMA,
     assign_source_tier,
     authoritative_source_tier,
+    govern_contextual_telemetry,
 )
 from services.migrations.msc_learning_thor_interaction import (
     interaction_candidate_from_raw_screenshot,
@@ -126,6 +128,66 @@ class SourceTierAssignmentTests(unittest.TestCase):
             authoritative_source_tier(report),
             authoritative_source_tier(screenshot),
         )
+
+    def test_contextual_telemetry_stays_low_weight_even_when_tier1(self):
+        direct = assign_source_tier(
+            declared_source_tier="UI_TELEMETRY",
+            artifact_class="UI_TELEMETRY",
+            raw_source=True,
+            trusted_manifest=True,
+            source_kind="profile_status",
+        )
+        self.assertEqual(authoritative_source_tier(direct), "tier1")
+
+        presence = govern_contextual_telemetry(
+            telemetry_kind="presence",
+            source_tier_assignment=direct,
+        )
+        self.assertEqual(
+            presence["schema"],
+            CONTEXTUAL_TELEMETRY_SCHEMA,
+        )
+        self.assertEqual(presence["status"], "governed")
+        self.assertEqual(presence["telemetry_kind"], "presence")
+        self.assertEqual(presence["lane"], "low_weight_contextual")
+        self.assertEqual(presence["weight_class"], "low")
+        self.assertEqual(presence["source_tier"], "tier1")
+        self.assertTrue(
+            presence["source_tier_is_separate_from_semantic_weight"]
+        )
+        self.assertIsNone(presence["numeric_weight"])
+        self.assertFalse(presence["numeric_weight_invented"])
+        self.assertFalse(
+            presence["may_independently_establish_behavioral_claim"]
+        )
+        self.assertFalse(presence["proves_specific_message_seen"])
+        self.assertFalse(presence["proves_reply"])
+        self.assertFalse(presence["proves_intent"])
+        self.assertFalse(presence["proves_consent"])
+        self.assertFalse(presence["moves_relational_state"])
+
+        music = govern_contextual_telemetry(
+            telemetry_kind="spotify",
+            source_tier="tier1",
+        )
+        self.assertEqual(music["telemetry_kind"], "music")
+        self.assertEqual(music["lane"], "low_weight_contextual")
+
+        social = govern_contextual_telemetry(
+            telemetry_kind="social_activity",
+            source_tier="tier1",
+        )
+        self.assertEqual(social["telemetry_kind"], "social_hint")
+        self.assertEqual(social["lane"], "low_weight_contextual")
+
+        ordinary = govern_contextual_telemetry(
+            telemetry_kind="message",
+            modality="text",
+            source_tier="tier1",
+        )
+        self.assertEqual(ordinary["status"], "not_applicable")
+        self.assertIsNone(ordinary["lane"])
+        self.assertIsNone(ordinary["weight_class"])
 
     def test_interaction_consumer_obeys_authoritative_decision(self):
         tier3 = assign_source_tier(

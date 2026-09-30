@@ -351,6 +351,26 @@ class RelationalRuntimeController:
                     );
                 """
             )
+            daily_columns = {
+                str(row["name"])
+                for row in c.execute(
+                    "PRAGMA table_info(relational_daily_states)"
+                ).fetchall()
+            }
+            if "prior_formal_eod_close_date" not in daily_columns:
+                c.execute(
+                    """
+                    ALTER TABLE relational_daily_states
+                    ADD COLUMN prior_formal_eod_close_date TEXT
+                    """
+                )
+            if "prior_formal_eod_source_origin" not in daily_columns:
+                c.execute(
+                    """
+                    ALTER TABLE relational_daily_states
+                    ADD COLUMN prior_formal_eod_source_origin TEXT
+                    """
+                )
 
     def _resolve_day_rollover(
         self,

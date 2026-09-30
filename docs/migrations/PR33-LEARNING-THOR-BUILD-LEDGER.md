@@ -494,8 +494,18 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: successful durable readback plus a forced post-COMMIT committed-component hash corruption proving BLOCKED readback, no `RECONCILE_HEALTH` stage, and zero WRITEBACK receipts.
   - implementation/test/contract chain: `2dfea80`, `d25fbf1`, `df10ab0`, `9af8906` (all `[skip ci]`).
   - verification: Relational route-contract JSON parsed successfully; branch implementation/test/contract surfaces were re-read for the new readback schema/table/gate/fixtures; all four implementation commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **61 — LT-AUDIT-MIG-039 — Health-state reconciliation**
-  - foundation to reconcile, not auto-close: transaction(s) 02–05
+- [x] **61 — LT-AUDIT-MIG-039 — Health-state reconciliation**
+  - foundation reconciled: transactions 02–05 supplied runtime/writeback lineage, transaction 59 supplied atomic committed component state, and transaction 60 supplied verified post-commit readback. Transaction 61 installs the recovered post-readback HealthReconciler boundary from Writeback v1.1 / Regression Run 03.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0` owned by `HealthReconciler`, backed by `relational_health_reconciliations`; the former `RECONCILE_HEALTH` placeholder is replaced with durable reconciliation.
+  - verified-state semantics: every one of the exact eight committed/readback-verified persistence components becomes `PASS_VERIFIED_READBACK`; a verified component may not remain `PENDING_VALIDATION` or `PATCHED_PENDING_VALIDATION`.
+  - live-gate distinction: automatic next-day rollover, automatic genuinely-new-event writeback, and automatic EOD-head promotion/readback remain separately `PENDING_LIVE_VALIDATION` rather than erasing completed static/readback verification.
+  - re-read semantics: reconciliation immediately re-reads its durable health record and runtime-head state and requires both to match the written reconciliation before continuation.
+  - success state: PASS records an immutable reconciliation hash, sets `health_reconciled=true`, advances the runtime head to `HEALTH_RECONCILED_PENDING_RECEIPT`, and carries reconciliation state into runtime metadata/WRITEBACK payload.
+  - failure state: verified/pending contradiction emits recovered `GE2-STATE-RECONCILE-001`, persists BLOCKED health state, marks the runtime head `HEALTH_RECONCILIATION_BLOCKED`, and halts before `WRITE_FINAL_RUN_RECEIPT` and before WRITEBACK receipt creation.
+  - scope boundary: receipt-coherence remains transaction 62; persistence journal transaction 63; idempotent retry transaction 64.
+  - regression fixtures: successful exact-component reconciliation plus a forced `staged_health_state=PENDING_VALIDATION` contradiction proving BLOCKED reconciliation and zero final WRITEBACK receipts.
+  - implementation/test/contract chain: `4a796a9`, `9ed17b5`, `34543de`, `a6ef0a2` (all `[skip ci]`).
+  - verification: Relational route contract JSON parsed successfully at v1.19.0; branch implementation/test/contract surfaces were re-read for the new health schema/table/stage/fixtures and authority partition; all four implementation commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 - [ ] **62 — LT-AUDIT-MIG-040 — Receipt-coherence invariant**
   - foundation to reconcile, not auto-close: transaction(s) 02–05
 - [ ] **63 — LT-AUDIT-MIG-041 — Persistence journal**
@@ -1498,13 +1508,13 @@ Sweep 02 expands the migration surface but does **not** move the active migratio
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 60 closeout: transaction 61.**
+**Active cursor after transaction 61 closeout: transaction 62.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 61 after the sequential completion of transaction 60, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 62 after the sequential completion of transaction 61, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1522,7 +1532,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 60, that cursor is transaction 61**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 61, that cursor is transaction 62**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

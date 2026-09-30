@@ -3262,6 +3262,11 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("execution_plan"), dict)
             else None
         )
+        feature_registry_meta = (
+            run_metadata.get("feature_registry")
+            if isinstance(run_metadata.get("feature_registry"), dict)
+            else None
+        )
         rollover = (
             run_metadata.get("day_rollover")
             if isinstance(run_metadata.get("day_rollover"), dict)
@@ -3421,6 +3426,80 @@ class RelationalRuntimeController:
                 is not False
             ):
                 errors.append("MSC-RC-EXECUTION-PLAN-001")
+
+        if feature_registry_meta is None:
+            errors.append("MSC-RC-FEATURE-REGISTRY-001")
+        else:
+            embedded_registry = feature_registry_meta.get("registry")
+            embedded_hash = (
+                hashlib.sha256(
+                    _json(embedded_registry).encode("utf-8")
+                ).hexdigest()
+                if isinstance(embedded_registry, dict)
+                else None
+            )
+            if (
+                feature_registry_meta.get("schema")
+                != FEATURE_REGISTRY_SCHEMA
+                or feature_registry_meta.get("owner")
+                != "FeatureRuntimeManager"
+                or feature_registry_meta.get("status") != "PASS"
+                or feature_registry_meta.get("source_schema")
+                != FEATURE_REGISTRY_SOURCE_SCHEMA
+                or feature_registry_meta.get("source_reference")
+                != "Config/GE_Feature_Registry.json"
+                or feature_registry_meta.get("source_file_sha256")
+                != FEATURE_REGISTRY_SOURCE_SHA256
+                or feature_registry_meta.get("source_file_bytes")
+                != FEATURE_REGISTRY_SOURCE_BYTES
+                or feature_registry_meta.get("recovered_source_sha256")
+                != FEATURE_REGISTRY_SOURCE_SHA256
+                or feature_registry_meta.get("recovered_source_bytes")
+                != FEATURE_REGISTRY_SOURCE_BYTES
+                or embedded_hash
+                != feature_registry_meta.get("registry_sha256")
+                or feature_registry_meta.get("registry_status")
+                != "ACTIVE"
+                or feature_registry_meta.get("feature_count")
+                != len(FEATURE_REGISTRY)
+                or feature_registry_meta.get("enabled_feature_count")
+                != len(FEATURE_REGISTRY)
+                or set(
+                    feature_registry_meta.get("enabled_feature_keys") or []
+                )
+                != set(FEATURE_REGISTRY)
+                or feature_registry_meta.get("policy", {}).get(
+                    "allowed_no_data_statuses"
+                )
+                != FEATURE_REGISTRY_ALLOWED_NO_DATA_STATUSES
+                or feature_registry_meta.get(
+                    "native_runtime_compatible"
+                )
+                is not True
+                or feature_registry_meta.get(
+                    "loaded_after_boot_receipt"
+                )
+                is not True
+                or feature_registry_meta.get(
+                    "loaded_before_analytic_sequence"
+                )
+                is not True
+                or feature_registry_meta.get("registry_loaded")
+                is not True
+                or feature_registry_meta.get(
+                    "registry_is_dispatch_authority"
+                )
+                is not False
+                or feature_registry_meta.get(
+                    "features_dispatched_by_loader"
+                )
+                is not False
+                or feature_registry_meta.get(
+                    "missing_data_status_emission_performed_by_loader"
+                )
+                is not False
+            ):
+                errors.append("MSC-RC-FEATURE-REGISTRY-001")
 
         with self.store.connect() as c:
             daily_state_row = c.execute(
@@ -3863,6 +3942,9 @@ class RelationalRuntimeController:
         expected_stages = {
             ("pre_analytic", stage) for stage in PRE_ANALYTIC_STAGES
         } | {
+            ("boot_extension", stage)
+            for stage in BOOT_EXTENSION_STAGES
+        } | {
             ("analytic", stage) for stage in ANALYTIC_STAGES
         } | {
             ("post_commit", stage) for stage in POST_COMMIT_STAGES
@@ -3967,6 +4049,26 @@ class RelationalRuntimeController:
                 "execution_plan_sha256": (
                     execution_plan_meta.get("plan_sha256")
                     if execution_plan_meta
+                    else None
+                ),
+                "feature_registry_schema": (
+                    feature_registry_meta.get("schema")
+                    if feature_registry_meta
+                    else None
+                ),
+                "feature_registry_source_schema": (
+                    feature_registry_meta.get("source_schema")
+                    if feature_registry_meta
+                    else None
+                ),
+                "feature_registry_sha256": (
+                    feature_registry_meta.get("registry_sha256")
+                    if feature_registry_meta
+                    else None
+                ),
+                "feature_registry_enabled_count": (
+                    feature_registry_meta.get("enabled_feature_count")
+                    if feature_registry_meta
                     else None
                 ),
                 "stale_runtime_head_self_heal_status": (
@@ -4408,7 +4510,78 @@ class RelationalRuntimeController:
                 (boot_receipt, run_id),
             )
 
-        # Analytics are permitted only after the boot receipt above exists.
+        boot_extension_results: list[StageResult] = []
+        try:
+            feature_registry = self._load_feature_registry(
+                boot_manifest
+            )
+        except RuntimeError as exc:
+            detail = {
+                "schema": FEATURE_REGISTRY_SCHEMA,
+                "owner": "FeatureRuntimeManager",
+                "status": "BLOCKED",
+                "error_code": "MSC-RC-FEATURE-REGISTRY-001",
+                "boot_receipt_id": boot_receipt,
+                "reason": str(exc),
+                "analytics_started": False,
+                "features_dispatched": False,
+            }
+            boot_extension_results.append(
+                self._record_stage(
+                    run_id,
+                    "boot_extension",
+                    1,
+                    "LOAD_FEATURE_REGISTRY",
+                    "BLOCKED",
+                    detail,
+                )
+            )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=?
+                    """,
+                    (
+                        "MSC-RC-FEATURE-REGISTRY-001",
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='FEATURE_REGISTRY_BLOCKED',updated_at=?
+                    WHERE relation_id=?
+                    """,
+                    (utcnow(), relation_id),
+                )
+            raise
+
+        run_metadata["feature_registry"] = feature_registry
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
+        boot_extension_results.append(
+            self._record_stage(
+                run_id,
+                "boot_extension",
+                1,
+                "LOAD_FEATURE_REGISTRY",
+                "PASS",
+                feature_registry,
+            )
+        )
+
+        # Analytics are permitted only after the boot receipt above exists
+        # and the feature registry has been loaded successfully.
         relation_state = self.store.state(relation_id, limit=500)
         historian_state = (
             self.historian.query_patterns(
@@ -4671,6 +4844,7 @@ class RelationalRuntimeController:
             "source_horizon": source_horizon_stamp,
             "boot_manifest": boot_manifest,
             "execution_plan": execution_plan,
+            "feature_registry": feature_registry,
             "day_rollover": day_rollover,
             "prior_formal_eod_resolution": heads[
                 "prior_formal_eod_resolution"
@@ -4777,9 +4951,10 @@ class RelationalRuntimeController:
                 WHERE run_id=? ORDER BY
                     CASE phase
                       WHEN 'pre_analytic' THEN 1
-                      WHEN 'analytic' THEN 2
-                      WHEN 'post_commit' THEN 3
-                      ELSE 4
+                      WHEN 'boot_extension' THEN 2
+                      WHEN 'analytic' THEN 3
+                      WHEN 'post_commit' THEN 4
+                      ELSE 5
                     END,
                     ordinal
                 """,
@@ -4881,6 +5056,16 @@ class RelationalRuntimeController:
                 "execution_plan_loader_does_not_execute_analytic_order": True,
                 "execution_plan_loader_does_not_load_feature_registry": True,
                 "execution_plan_loader_does_not_dispatch_features": True,
+                "feature_registry_loading_owned_by_later_transaction": False,
+                "feature_registry_is_file_backed": True,
+                "feature_registry_source_hash_locked": True,
+                "feature_registry_loads_after_boot_receipt": True,
+                "feature_registry_loads_before_analytic_sequence": True,
+                "feature_registry_native_compatibility_validated": True,
+                "feature_registry_policy_preserved": True,
+                "feature_registry_dispatch_authority_owned_by_later_transaction": True,
+                "feature_registry_loader_does_not_dispatch_features": True,
+                "feature_registry_loader_does_not_emit_missing_data_statuses": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,
                 "late_evidence_cannot_rewrite_prior_formal_eod": True,

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.5.0",
+  "schema_version": "1.6.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -104,9 +104,19 @@
       "weekly_goal_absence_is_no_head": true,
       "simulator_absence_is_no_head": true,
       "persisted_pointer_coherence_error": "MSC-RC-CURRENT-HEADS-001",
-      "supersession_history_in_scope": false,
+      "supersession_history_in_scope": true,
       "artifact_anti_staleness_repair_in_scope": false,
-      "stale_runtime_head_self_heal_in_scope": false
+      "stale_runtime_head_self_heal_in_scope": false,
+      "supersession_schema": "MSC-RELATIONAL-HEAD-SUPERSESSION-1.0",
+      "supersession_state_store": "relational_canonical_head_state",
+      "supersession_history_store": "relational_head_supersessions",
+      "initial_assignment_is_supersession": false,
+      "same_head_reboot_creates_supersession": false,
+      "no_head_erases_prior_resolved_lineage": false,
+      "supersession_trigger": "resolved canonical head id changes for the same head key",
+      "supersession_history_append_only": true,
+      "historical_run_readback_accepts_superseded_head_identity": true,
+      "supersession_error": "MSC-RC-HEAD-SUPERSESSION-001"
     },
     "day_rollover": {
       "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
@@ -302,7 +312,11 @@
     "unlabeled tracker prose is not guessed into the longitudinal-report lane; an explicit report/manual-context source marker is required",
     "pre-analytic CurrentHeadResolver emits one canonical Current Heads Registry covering formal EOD, timeline, live wall, master wall overlay, weekly goal, calibration, simulator, and action heads",
     "a missing canonical head is represented explicitly as NO_HEAD rather than fabricated, guessed, or silently omitted",
-    "canonical head resolution validates persisted formal-EOD, event-horizon, and wall-snapshot pointers but does not perform supersession tracking, artifact anti-staleness repair, or stale-head self-heal"
+    "canonical head resolution validates persisted formal-EOD, event-horizon, and wall-snapshot pointers but does not perform supersession tracking, artifact anti-staleness repair, or stale-head self-heal",
+    "canonical head replacement is append-only: a new resolved head records explicit superseded→superseding lineage before the active head-state pointer advances",
+    "initial canonical-head assignment is not a supersession and same-id re-resolution does not duplicate supersession history",
+    "a NO_HEAD resolver result does not erase previously recorded canonical-head lineage; anti-staleness repair and stale-pointer self-heal remain separate capabilities",
+    "historical runtime readback may resolve a prior head identity through preserved supersession history after a newer canonical head becomes current"
   ],
   "public_facing": false,
   "learning_thor_migration": {

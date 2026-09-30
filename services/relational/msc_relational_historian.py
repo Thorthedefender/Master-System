@@ -6,6 +6,7 @@ contradictions, regime match, coverage, and sampling concentration are explicit.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from collections import Counter, defaultdict
@@ -21,6 +22,9 @@ CONTROL_ROLES = {
     "neutral_control",
     "unknown",
 }
+
+LATE_EVIDENCE_ADDENDUM_SCHEMA = "MSC-RELATIONAL-LATE-EVIDENCE-ADDENDUM-1.0"
+LATE_EVIDENCE_ADDENDUM_ERROR = "MSC-RC-LATE-EVIDENCE-ADDENDUM-001"
 
 
 def _decode(raw: str | None, default: Any) -> Any:
@@ -64,6 +68,33 @@ class RelationalHistorian:
                 CREATE INDEX IF NOT EXISTS idx_rel_episode_annotation_active
                     ON relational_episode_annotations(
                         relation_id,active,context_regime,control_role
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_late_evidence_addenda (
+                    addendum_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    close_date TEXT NOT NULL,
+                    version INTEGER NOT NULL,
+                    active INTEGER NOT NULL,
+                    prior_addendum_id TEXT,
+                    formal_freeze_id TEXT NOT NULL,
+                    formal_freeze_sha256 TEXT NOT NULL,
+                    formal_close_id TEXT NOT NULL,
+                    frozen_source_horizon_sequence INTEGER NOT NULL,
+                    new_evidence_event_id TEXT NOT NULL,
+                    evidence_event_ids_json TEXT NOT NULL,
+                    latest_ingest_sequence INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    addendum_sha256 TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,close_date,version),
+                    UNIQUE(relation_id,close_date,new_evidence_event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_late_evidence_addenda
+                    ON relational_late_evidence_addenda(
+                        relation_id,close_date,active,version DESC
                     );
                 """
             )
@@ -237,6 +268,570 @@ class RelationalHistorian:
                 "known_or_present": int(known[key]),
             }
             for key in sorted(keys)
+        }
+
+    @staticmethod
+    def _late_addendum_item(row) -> dict[str, Any]:
+        item = dict(row)
+        item["active"] = bool(item["active"])
+        item["evidence_event_ids"] = _decode(
+            item.pop("evidence_event_ids_json"), []
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = LATE_EVIDENCE_ADDENDUM_SCHEMA
+        item["owner"] = "LateEvidenceHandler"
+        return item
+
+    @staticmethod
+    def _late_addendum_core(
+        *,
+        addendum_id: str,
+        relation_id: str,
+        close_date: str,
+        version: int,
+        prior_addendum_id: str | None,
+        formal_freeze_id: str,
+        formal_freeze_sha256: str,
+        formal_close_id: str,
+        frozen_source_horizon_sequence: int,
+        new_evidence_event_id: str,
+        evidence_event_ids: list[str],
+        latest_ingest_sequence: int,
+    ) -> dict[str, Any]:
+        return {
+            "schema": LATE_EVIDENCE_ADDENDUM_SCHEMA,
+            "owner": "LateEvidenceHandler",
+            "addendum_id": addendum_id,
+            "relation_id": relation_id,
+            "close_date": close_date,
+            "version": int(version),
+            "prior_addendum_id": prior_addendum_id,
+            "formal_freeze_id": formal_freeze_id,
+            "formal_freeze_sha256": formal_freeze_sha256,
+            "formal_close_id": formal_close_id,
+            "frozen_source_horizon_sequence":
+                int(frozen_source_horizon_sequence),
+            "new_evidence_event_id": new_evidence_event_id,
+            "evidence_event_ids": list(evidence_event_ids),
+            "latest_ingest_sequence": int(latest_ingest_sequence),
+            "status": "HISTORICAL_ADDENDUM",
+            "policy": {
+                "formal_history_rewritten": False,
+                "frozen_source_horizon_rewritten": False,
+                "source_evidence_mutated": False,
+                "runtime_eligibility_changed": False,
+                "reanalysis_performed": False,
+                "historical_reconstruction_performed": False,
+            },
+        }
+
+    def list_late_evidence_addenda(
+        self,
+        relation_id: str,
+        *,
+        close_date: str | None = None,
+        active_only: bool = False,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        args: list[Any] = [str(relation_id).strip()]
+        if close_date:
+            where.append("close_date=?")
+            args.append(str(close_date).strip())
+        if active_only:
+            where.append("active=1")
+        args.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_late_evidence_addenda
+                WHERE {" AND ".join(where)}
+                ORDER BY close_date DESC,version DESC
+                LIMIT ?
+                """,
+                tuple(args),
+            ).fetchall()
+        return [self._late_addendum_item(row) for row in rows]
+
+    def record_late_evidence_addendum(
+        self,
+        *,
+        relation_id: str,
+        close_date: str,
+        evidence_event_id: str,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        close_date = str(close_date or "").strip()
+        evidence_event_id = str(evidence_event_id or "").strip()
+        if not relation_id or not close_date or not evidence_event_id:
+            raise ValueError(
+                "relation_id, close_date and evidence_event_id are required"
+            )
+        self.store.get_relation(relation_id)
+
+        with self.store.connect() as c:
+            freeze_store = c.execute(
+                """
+                SELECT 1 FROM sqlite_master
+                WHERE type='table'
+                  AND name='relational_formal_eod_freezes'
+                """
+            ).fetchone()
+            if freeze_store is None:
+                raise ValueError(
+                    LATE_EVIDENCE_ADDENDUM_ERROR
+                    + ": formal EOD freeze store unavailable"
+                )
+            freeze = c.execute(
+                """
+                SELECT * FROM relational_formal_eod_freezes
+                WHERE relation_id=? AND close_date=?
+                """,
+                (relation_id, close_date),
+            ).fetchone()
+            if freeze is None:
+                raise ValueError(
+                    LATE_EVIDENCE_ADDENDUM_ERROR
+                    + ": frozen formal close required"
+                )
+            event = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE event_id=?
+                """,
+                (evidence_event_id,),
+            ).fetchone()
+            if event is None:
+                raise KeyError(evidence_event_id)
+            if str(event["relation_id"]) != relation_id:
+                raise ValueError(
+                    LATE_EVIDENCE_ADDENDUM_ERROR
+                    + ": evidence belongs to another relation"
+                )
+
+            freeze_metadata = _decode(
+                freeze["metadata_json"], {}
+            )
+            if (
+                str(freeze["status"]) != "FROZEN"
+                or freeze_metadata.get(
+                    "later_recovered_same_day_evidence"
+                )
+                != "historical_addendum_only"
+                or freeze_metadata.get(
+                    "formal_close_is_immutable"
+                )
+                is not True
+            ):
+                raise ValueError(
+                    LATE_EVIDENCE_ADDENDUM_ERROR
+                    + ": formal freeze does not authorize addendum-only handling"
+                )
+
+            frozen_horizon = int(
+                freeze["source_horizon_sequence"]
+            )
+            event_sequence = int(event["ingest_sequence"])
+            if event_sequence <= frozen_horizon:
+                raise ValueError(
+                    LATE_EVIDENCE_ADDENDUM_ERROR
+                    + ": evidence was already inside the frozen source horizon"
+                )
+            if str(event["event_time"])[:10] != close_date:
+                raise ValueError(
+                    LATE_EVIDENCE_ADDENDUM_ERROR
+                    + ": late evidence must belong to the frozen local date"
+                )
+
+            duplicate = c.execute(
+                """
+                SELECT 1 FROM relational_late_evidence_addenda
+                WHERE relation_id=? AND close_date=?
+                  AND new_evidence_event_id=?
+                """,
+                (relation_id, close_date, evidence_event_id),
+            ).fetchone()
+            current = c.execute(
+                """
+                SELECT * FROM relational_late_evidence_addenda
+                WHERE relation_id=? AND close_date=? AND active=1
+                ORDER BY version DESC LIMIT 1
+                """,
+                (relation_id, close_date),
+            ).fetchone()
+            if duplicate is not None:
+                if current is None:
+                    raise RuntimeError(
+                        LATE_EVIDENCE_ADDENDUM_ERROR
+                        + ": addendum lineage has no active version"
+                    )
+                item = self._late_addendum_item(current)
+                item["deduplicated"] = True
+                return item
+
+            prior_ids = (
+                _decode(current["evidence_event_ids_json"], [])
+                if current is not None
+                else []
+            )
+            if evidence_event_id in prior_ids:
+                item = self._late_addendum_item(current)
+                item["deduplicated"] = True
+                return item
+            evidence_event_ids = [
+                *[str(value) for value in prior_ids],
+                evidence_event_id,
+            ]
+            version = (
+                int(current["version"]) + 1
+                if current is not None
+                else 1
+            )
+            prior_addendum_id = (
+                str(current["addendum_id"])
+                if current is not None
+                else None
+            )
+            latest_ingest_sequence = max(
+                [
+                    int(current["latest_ingest_sequence"])
+                    if current is not None
+                    else frozen_horizon,
+                    event_sequence,
+                ]
+            )
+            addendum_id = "rel-late-addendum-" + uuid.uuid4().hex
+            core = self._late_addendum_core(
+                addendum_id=addendum_id,
+                relation_id=relation_id,
+                close_date=close_date,
+                version=version,
+                prior_addendum_id=prior_addendum_id,
+                formal_freeze_id=str(freeze["freeze_id"]),
+                formal_freeze_sha256=str(
+                    freeze["freeze_sha256"]
+                ),
+                formal_close_id=str(freeze["close_id"]),
+                frozen_source_horizon_sequence=frozen_horizon,
+                new_evidence_event_id=evidence_event_id,
+                evidence_event_ids=evidence_event_ids,
+                latest_ingest_sequence=latest_ingest_sequence,
+            )
+            addendum_sha256 = hashlib.sha256(
+                _json(core).encode("utf-8")
+            ).hexdigest()
+            metadata = {
+                "source_architecture": "RC7 bitemporal architecture",
+                "source_capability": "CAP-046",
+                "late_event_time": str(event["event_time"]),
+                "late_available_to_engine_at":
+                    str(event["available_to_engine_at"]),
+                "late_ingested_at": str(event["ingested_at"]),
+                "late_event_origin": str(event["event_origin"]),
+                "late_event_runtime_eligible":
+                    bool(event["runtime_eligible"]),
+                "baseline_freeze_status": str(freeze["status"]),
+                "formal_history_rewritten": False,
+                "frozen_source_horizon_rewritten": False,
+                "source_evidence_mutated": False,
+                "runtime_eligibility_changed": False,
+                "reanalysis_performed": False,
+                "historical_reconstruction_performed": False,
+                "historical_reconstruction_owner":
+                    "transaction 86 / Late History Handler",
+            }
+            created_at = now()
+            if current is not None:
+                c.execute(
+                    """
+                    UPDATE relational_late_evidence_addenda
+                    SET active=0
+                    WHERE addendum_id=? AND active=1
+                    """,
+                    (prior_addendum_id,),
+                )
+            c.execute(
+                """
+                INSERT INTO relational_late_evidence_addenda(
+                    addendum_id,relation_id,close_date,version,active,
+                    prior_addendum_id,formal_freeze_id,
+                    formal_freeze_sha256,formal_close_id,
+                    frozen_source_horizon_sequence,
+                    new_evidence_event_id,evidence_event_ids_json,
+                    latest_ingest_sequence,status,addendum_sha256,
+                    note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    addendum_id,
+                    relation_id,
+                    close_date,
+                    version,
+                    1,
+                    prior_addendum_id,
+                    str(freeze["freeze_id"]),
+                    str(freeze["freeze_sha256"]),
+                    str(freeze["close_id"]),
+                    frozen_horizon,
+                    evidence_event_id,
+                    _json(evidence_event_ids),
+                    latest_ingest_sequence,
+                    "HISTORICAL_ADDENDUM",
+                    addendum_sha256,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    created_at,
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "HISTORIAN_LATE_EVIDENCE_ADDENDUM_RECORDED",
+                "historian_late_evidence_addendum",
+                addendum_id,
+                actor=actor,
+                payload={
+                    "close_date": close_date,
+                    "version": version,
+                    "formal_freeze_id": str(
+                        freeze["freeze_id"]
+                    ),
+                    "frozen_source_horizon_sequence":
+                        frozen_horizon,
+                    "new_evidence_event_id": evidence_event_id,
+                    "new_evidence_ingest_sequence":
+                        event_sequence,
+                    "formal_history_rewritten": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_late_evidence_addenda
+                WHERE addendum_id=?
+                """,
+                (addendum_id,),
+            ).fetchone()
+
+        item = self._late_addendum_item(row)
+        verification = self.verify_late_evidence_addendum(
+            addendum_id
+        )
+        if not verification["ok"]:
+            raise RuntimeError(
+                LATE_EVIDENCE_ADDENDUM_ERROR
+                + ": addendum readback verification failed"
+            )
+        item["deduplicated"] = False
+        item["verification"] = verification
+        return item
+
+    def verify_late_evidence_addendum(
+        self,
+        addendum_id: str,
+    ) -> dict[str, Any]:
+        addendum_id = str(addendum_id or "").strip()
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_late_evidence_addenda
+                WHERE addendum_id=?
+                """,
+                (addendum_id,),
+            ).fetchone()
+            if row is None:
+                return {
+                    "ok": False,
+                    "schema": LATE_EVIDENCE_ADDENDUM_SCHEMA,
+                    "errors": ["missing_addendum"],
+                }
+            item = self._late_addendum_item(row)
+            freeze = c.execute(
+                """
+                SELECT * FROM relational_formal_eod_freezes
+                WHERE freeze_id=?
+                """,
+                (item["formal_freeze_id"],),
+            ).fetchone()
+            placeholders = ",".join(
+                "?" for _ in item["evidence_event_ids"]
+            )
+            events = (
+                c.execute(
+                    f"""
+                    SELECT * FROM evidence_events
+                    WHERE event_id IN ({placeholders})
+                    """,
+                    tuple(item["evidence_event_ids"]),
+                ).fetchall()
+                if placeholders
+                else []
+            )
+            prior = (
+                c.execute(
+                    """
+                    SELECT * FROM relational_late_evidence_addenda
+                    WHERE addendum_id=?
+                    """,
+                    (item["prior_addendum_id"],),
+                ).fetchone()
+                if item["prior_addendum_id"]
+                else None
+            )
+
+        errors: list[str] = []
+        core = self._late_addendum_core(
+            addendum_id=item["addendum_id"],
+            relation_id=item["relation_id"],
+            close_date=item["close_date"],
+            version=int(item["version"]),
+            prior_addendum_id=item["prior_addendum_id"],
+            formal_freeze_id=item["formal_freeze_id"],
+            formal_freeze_sha256=item["formal_freeze_sha256"],
+            formal_close_id=item["formal_close_id"],
+            frozen_source_horizon_sequence=int(
+                item["frozen_source_horizon_sequence"]
+            ),
+            new_evidence_event_id=item[
+                "new_evidence_event_id"
+            ],
+            evidence_event_ids=item["evidence_event_ids"],
+            latest_ingest_sequence=int(
+                item["latest_ingest_sequence"]
+            ),
+        )
+        expected_hash = hashlib.sha256(
+            _json(core).encode("utf-8")
+        ).hexdigest()
+        if item["addendum_sha256"] != expected_hash:
+            errors.append("addendum_hash_mismatch")
+        if item["status"] != "HISTORICAL_ADDENDUM":
+            errors.append("invalid_addendum_status")
+        if freeze is None:
+            errors.append("formal_freeze_missing")
+        else:
+            freeze_metadata = _decode(
+                freeze["metadata_json"], {}
+            )
+            if (
+                str(freeze["relation_id"]) != item["relation_id"]
+                or str(freeze["close_date"]) != item["close_date"]
+                or str(freeze["close_id"])
+                != item["formal_close_id"]
+                or str(freeze["freeze_sha256"])
+                != item["formal_freeze_sha256"]
+                or int(freeze["source_horizon_sequence"])
+                != int(item["frozen_source_horizon_sequence"])
+                or str(freeze["status"]) != "FROZEN"
+                or freeze_metadata.get(
+                    "formal_close_is_immutable"
+                )
+                is not True
+                or freeze_metadata.get(
+                    "later_recovered_same_day_evidence"
+                )
+                != "historical_addendum_only"
+            ):
+                errors.append("formal_freeze_lineage_mismatch")
+
+        event_map = {
+            str(event["event_id"]): event
+            for event in events
+        }
+        if len(event_map) != len(item["evidence_event_ids"]):
+            errors.append("addendum_evidence_missing")
+        sequences: list[int] = []
+        for event_id in item["evidence_event_ids"]:
+            event = event_map.get(str(event_id))
+            if event is None:
+                continue
+            sequence = int(event["ingest_sequence"])
+            sequences.append(sequence)
+            if (
+                str(event["relation_id"]) != item["relation_id"]
+                or str(event["event_time"])[:10]
+                != item["close_date"]
+                or sequence
+                <= int(item["frozen_source_horizon_sequence"])
+            ):
+                errors.append(
+                    "late_evidence_lineage_mismatch"
+                )
+                break
+        if (
+            not item["evidence_event_ids"]
+            or item["evidence_event_ids"][-1]
+            != item["new_evidence_event_id"]
+        ):
+            errors.append("version_delta_mismatch")
+        expected_latest = (
+            max(sequences)
+            if sequences
+            else int(item["frozen_source_horizon_sequence"])
+        )
+        if int(item["latest_ingest_sequence"]) != expected_latest:
+            errors.append("latest_ingest_sequence_mismatch")
+
+        if int(item["version"]) == 1:
+            if prior is not None or item["prior_addendum_id"] is not None:
+                errors.append("invalid_initial_version_lineage")
+            if len(item["evidence_event_ids"]) != 1:
+                errors.append("invalid_initial_evidence_set")
+        else:
+            if prior is None:
+                errors.append("prior_addendum_missing")
+            else:
+                prior_item = self._late_addendum_item(prior)
+                if (
+                    int(prior_item["version"])
+                    != int(item["version"]) - 1
+                    or prior_item["relation_id"] != item["relation_id"]
+                    or prior_item["close_date"] != item["close_date"]
+                    or prior_item["evidence_event_ids"]
+                    != item["evidence_event_ids"][:-1]
+                ):
+                    errors.append("version_lineage_mismatch")
+
+        metadata = item.get("metadata") or {}
+        if (
+            metadata.get("formal_history_rewritten") is not False
+            or metadata.get("frozen_source_horizon_rewritten")
+            is not False
+            or metadata.get("source_evidence_mutated") is not False
+            or metadata.get("runtime_eligibility_changed") is not False
+            or metadata.get("reanalysis_performed") is not False
+            or metadata.get("historical_reconstruction_performed")
+            is not False
+        ):
+            errors.append("authority_boundary_mismatch")
+
+        return {
+            "ok": not errors,
+            "schema": LATE_EVIDENCE_ADDENDUM_SCHEMA,
+            "owner": "LateEvidenceHandler",
+            "addendum_id": item["addendum_id"],
+            "relation_id": item["relation_id"],
+            "close_date": item["close_date"],
+            "version": int(item["version"]),
+            "active": bool(item["active"]),
+            "formal_freeze_id": item["formal_freeze_id"],
+            "formal_close_id": item["formal_close_id"],
+            "frozen_source_horizon_sequence":
+                int(item["frozen_source_horizon_sequence"]),
+            "latest_ingest_sequence":
+                int(item["latest_ingest_sequence"]),
+            "evidence_event_count":
+                len(item["evidence_event_ids"]),
+            "errors": errors,
+            "authority": {
+                "formal_history_rewritten": False,
+                "source_evidence_mutated": False,
+                "runtime_eligibility_changed": False,
+                "reanalysis_performed": False,
+                "historical_reconstruction_performed": False,
+            },
         }
 
     def query_patterns(

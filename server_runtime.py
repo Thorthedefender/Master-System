@@ -82,6 +82,9 @@ from services.migrations.msc_learning_thor_boundary import (
 from services.migrations.msc_learning_thor_growth import (
     materialize_learning_thor_growth_observation,
 )
+from services.migrations.msc_learning_thor_context import (
+    materialize_learning_thor_longitudinal_report,
+)
 from services.migrations.msc_learning_thor_sirius import (
     materialize_learning_thor_sirius_observation,
 )
@@ -5980,6 +5983,24 @@ def _learning_register_job(job: dict) -> int:
                     )
                 )
             if (
+                "lt-longitudinal-manual-report"
+                in matched_learning_thor_adapters
+            ):
+                adapter_learning_specs.append(
+                    (
+                        "lt-longitudinal-manual-report",
+                        "learning_thor.longitudinal_report_artifact",
+                        {
+                            "context_manual_only": True,
+                            "report_source_tier": "tier2",
+                            "direct_observation": False,
+                            "hidden_state_truth": False,
+                            "counterpart_state_mutation": False,
+                            "stronger_claims_require_corroboration": True,
+                        },
+                    )
+                )
+            if (
                 "lt-sirius-behavioral-envelope"
                 in matched_learning_thor_adapters
             ):
@@ -6075,6 +6096,14 @@ def _learning_register_job(job: dict) -> int:
                             if adapter_id == "lt-growth-telemetry"
                             else None
                         ),
+                        "longitudinal_report_candidate": (
+                            content_analysis.get(
+                                "learning_thor_longitudinal_report_candidate"
+                            )
+                            if adapter_id
+                            == "lt-longitudinal-manual-report"
+                            else None
+                        ),
                         "sirius_behavioral_envelope_candidate": (
                             content_analysis.get(
                                 "learning_thor_sirius_behavioral_envelope_candidate"
@@ -6120,6 +6149,7 @@ def _learning_register_job(job: dict) -> int:
                     )
             suppress_generic_learning = duplicate_zero_credit or bool({
                 "lt-growth-telemetry",
+                "lt-longitudinal-manual-report",
                 "lt-model-artifact",
                 "lt-current-day-action-register",
             } & set(matched_learning_thor_adapters))
@@ -7458,6 +7488,7 @@ def materialize_approved_learning_observation(
     source = LEARNING_STORE.get_source(source_id)
     feature_type = str(observation.get("feature_type") or "learning.observation")
     growth_migration = None
+    context_migration = None
     sirius_migration = None
     if feature_type == "learning_thor.growth_telemetry_artifact":
         growth_migration = materialize_learning_thor_growth_observation(
@@ -7465,6 +7496,14 @@ def materialize_approved_learning_observation(
             source=source,
             migration_store=MIGRATION_STORE,
             growth_engine=RELATIONAL_GROWTH,
+            actor="owner-admin",
+        )
+    if feature_type == "learning_thor.longitudinal_report_artifact":
+        context_migration = materialize_learning_thor_longitudinal_report(
+            observation,
+            source=source,
+            migration_store=MIGRATION_STORE,
+            relational_store=RELATIONAL_STORE,
             actor="owner-admin",
         )
     if feature_type == "learning_thor.sirius_behavioral_envelope_artifact":
@@ -7574,6 +7613,7 @@ def materialize_approved_learning_observation(
         "memory": memory,
         "world": world,
         "growth_migration": growth_migration,
+        "context_migration": context_migration,
         "sirius_migration": sirius_migration,
     }
 

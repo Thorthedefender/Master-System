@@ -5978,6 +5978,16 @@ class RelationalRuntimeController:
             final_run_status = "FAIL"
             final_head_status = "PERSISTENCE_ABORTED"
         else:
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='RUNNING',error_code=NULL,
+                        completed_at=NULL
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (run_id, relation_id),
+                )
             (
                 persistence_prepare,
                 persistence_validation,
@@ -6566,6 +6576,27 @@ class RelationalRuntimeController:
                         run_id,
                         idempotency_key,
                     ),
+                )
+            current_run = c.execute(
+                """
+                SELECT metadata_json
+                FROM relational_runtime_runs
+                WHERE run_id=? AND relation_id=?
+                """,
+                (run_id, relation_id),
+            ).fetchone()
+            if current_run is not None:
+                current_metadata = _decode(
+                    current_run["metadata_json"], {}
+                )
+                current_metadata["persistence_recovery"] = result
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET metadata_json=?
+                    WHERE run_id=? AND relation_id=?
+                    """,
+                    (_json(current_metadata), run_id, relation_id),
                 )
         return result
 

@@ -414,6 +414,16 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         state = second["run"]["metadata"]["daily_state"]
         self.assertEqual(state["daily_state_id"], state_id)
         self.assertEqual(state["status"], "CLOSED")
+        self.assertEqual(
+            second["run"]["metadata"]["day_rollover"][
+                "current_day_status"
+            ],
+            "CLOSED",
+        )
+        self.assertEqual(
+            second["verification"]["checks"]["daily_state_status"],
+            "CLOSED",
+        )
         self.assertTrue(state["loaded"])
         self.assertFalse(state["created"])
         self.assertTrue(

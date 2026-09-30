@@ -8912,6 +8912,19 @@ class H(cognitive.H):
                 )
                 return self.json(201, item)
 
+            if route == "/api/relational/historian/addenda":
+                item = RELATIONAL_HISTORIAN.record_late_evidence_addendum(
+                    relation_id=body.get("relation_id"),
+                    close_date=body.get("close_date"),
+                    evidence_event_id=body.get("evidence_event_id"),
+                    note=body.get("note") or "",
+                    actor=actor,
+                )
+                return self.json(
+                    201,
+                    {"ok": True, "addendum": item},
+                )
+
             if route == "/api/relational/historian/annotations":
                 item = RELATIONAL_HISTORIAN.annotate_episode(
                     relation_id=body.get("relation_id"),
@@ -10619,6 +10632,58 @@ class H(cognitive.H):
                     ),
                 },
             )
+        if parsed.path == "/api/relational/historian/addenda":
+            query = urllib.parse.parse_qs(parsed.query)
+            relation_id = str(
+                (query.get("relation_id") or [""])[0]
+            ).strip()
+            if not relation_id:
+                return self.json(
+                    400,
+                    {"ok": False, "error": "relation_id_required"},
+                )
+            close_date = str(
+                (query.get("close_date") or [""])[0]
+            ).strip() or None
+            active_raw = str(
+                (query.get("active_only") or ["false"])[0]
+            ).strip().lower()
+            try:
+                limit = int((query.get("limit") or ["200"])[0])
+                items = RELATIONAL_HISTORIAN.list_late_evidence_addenda(
+                    relation_id,
+                    close_date=close_date,
+                    active_only=active_raw
+                    in {"1", "true", "yes", "on"},
+                    limit=limit,
+                )
+                return self.json(
+                    200,
+                    {
+                        "ok": True,
+                        "schema":
+                            "MSC-RELATIONAL-LATE-EVIDENCE-ADDENDUM-1.0",
+                        "relation_id": relation_id,
+                        "close_date": close_date,
+                        "addenda": items,
+                    },
+                )
+            except KeyError:
+                return self.json(
+                    404,
+                    {"ok": False, "error": "relational_entity_not_found"},
+                )
+            except ValueError as exc:
+                return self.json(
+                    400,
+                    {
+                        "ok": False,
+                        "error":
+                            "invalid_relational_late_evidence_addendum_query",
+                        "detail": str(exc),
+                    },
+                )
+
         if parsed.path == "/api/relational/historian":
             query = urllib.parse.parse_qs(parsed.query)
             relation_id = str((query.get("relation_id") or [""])[0]).strip()

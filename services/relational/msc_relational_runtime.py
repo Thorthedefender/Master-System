@@ -2458,6 +2458,7 @@ class RelationalRuntimeController:
             item[key[:-5]] = _decode(item.pop(key), None)
         item["schema"] = NEXT_DAY_BOOT_CHECKPOINT_SCHEMA
         item["owner"] = "CheckpointBuilder"
+        item["date"] = item["local_date"]
         return item
 
     @staticmethod
@@ -2470,6 +2471,7 @@ class RelationalRuntimeController:
             "checkpoint_id": checkpoint["checkpoint_id"],
             "relation_id": checkpoint["relation_id"],
             "local_date": checkpoint["local_date"],
+            "date": checkpoint["local_date"],
             "prior_formal_eod_close_id":
                 checkpoint["prior_formal_eod_close_id"],
             "prior_formal_eod_close_date":

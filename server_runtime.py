@@ -4657,6 +4657,14 @@ def _learning_register_job(job: dict) -> int:
         extraction = multimodal.get("extraction") if isinstance(multimodal.get("extraction"), dict) else {}
         modality = str(multimodal.get("modality") or "unknown")
         package = metadata.get("package") if isinstance(metadata.get("package"), dict) else {}
+        conversation_recovery = (
+            package.get("conversation_recovery")
+            if isinstance(package.get("conversation_recovery"), dict)
+            else {}
+        )
+        conversation_derived_supplement = bool(
+            conversation_recovery.get("conversation_derived")
+        )
         source_tier_assignment = (
             metadata.get("source_tier_assignment")
             if isinstance(metadata.get("source_tier_assignment"), dict)
@@ -5718,6 +5726,11 @@ def _learning_register_job(job: dict) -> int:
                             "extracted",
                             "source-content",
                             "non-authoritative",
+                            *(
+                                ["conversation-derived-supplement"]
+                                if conversation_derived_supplement
+                                else []
+                            ),
                             str(job.get("source_project") or ""),
                             str(artifact.get("domain") or ""),
                             str(artifact.get("artifact_type") or ""),
@@ -5790,6 +5803,12 @@ def _learning_register_job(job: dict) -> int:
                 "duplicate_of_artifact_id": evidence_governor.get(
                     "duplicate_of_artifact_id"
                 ),
+                "conversation_recovery": (
+                    conversation_recovery
+                    if conversation_derived_supplement
+                    else None
+                ),
+                "original_standalone_artifact_claimed": False,
                 "canonical_person_ids": canonical_person_ids,
                 "unresolved_person_mentions": [
                     str(item.get("raw_text") or "")
@@ -5947,6 +5966,12 @@ def _learning_register_job(job: dict) -> int:
                     "raw_person_mentions": source_raw_mentions,
                     "identity_mentions": identity_mentions,
                     "package": package,
+                    "conversation_recovery": (
+                        conversation_recovery
+                        if conversation_derived_supplement
+                        else None
+                    ),
+                    "original_standalone_artifact_claimed": False,
                     "evidence_governor": evidence_governor,
                     "duplicate_zero_credit": duplicate_zero_credit,
                 },
@@ -6180,7 +6205,15 @@ def _learning_register_job(job: dict) -> int:
                         "system_definition_candidate": bool(
                             content_analysis.get("system_definition_candidate")
                         ),
-                        "training_candidate_eligible": True,
+                        "training_candidate_eligible": (
+                            not conversation_derived_supplement
+                        ),
+                        "conversation_recovery": (
+                            conversation_recovery
+                            if conversation_derived_supplement
+                            else None
+                        ),
+                        "original_standalone_artifact_claimed": False,
                         "owner_review_required": True,
                     },
                     confidence=0.99 if analysis_status == "parsed" else 0.90,
@@ -6189,15 +6222,16 @@ def _learning_register_job(job: dict) -> int:
                 )
                 candidate_id = candidate.get("observation_id")
                 if candidate_id:
-                    LEARNING_STORE.register_training_candidate(
-                        candidate_id,
-                        reason="ingest content structure candidate",
-                        metadata={
-                            "source": "msc-ingest-content-analysis-v1",
-                            "artifact_id": artifact_id,
-                            "training_execution_performed": False,
-                        },
-                    )
+                    if not conversation_derived_supplement:
+                        LEARNING_STORE.register_training_candidate(
+                            candidate_id,
+                            reason="ingest content structure candidate",
+                            metadata={
+                                "source": "msc-ingest-content-analysis-v1",
+                                "artifact_id": artifact_id,
+                                "training_execution_performed": False,
+                            },
+                        )
                     candidate_ids.append(candidate_id)
                 document_candidate = (
                     content_analysis.get("document_candidate")
@@ -6220,6 +6254,12 @@ def _learning_register_job(job: dict) -> int:
                             "secret_like_lines_redacted": int(
                                 document_candidate.get("secret_like_lines_redacted") or 0
                             ),
+                            "conversation_recovery": (
+                                conversation_recovery
+                                if conversation_derived_supplement
+                                else None
+                            ),
+                            "original_standalone_artifact_claimed": False,
                             "owner_review_required": True,
                             "authoritative": False,
                         },
@@ -6230,9 +6270,12 @@ def _learning_register_job(job: dict) -> int:
                     if text_candidate.get("observation_id"):
                         candidate_ids.append(text_candidate["observation_id"])
                 if (
-                    content_analysis.get("system_definition_candidate")
-                    or "lt-system-definition"
-                    in matched_learning_thor_adapters
+                    not conversation_derived_supplement
+                    and (
+                        content_analysis.get("system_definition_candidate")
+                        or "lt-system-definition"
+                        in matched_learning_thor_adapters
+                    )
                 ):
                     adapter_system_signals = list(
                         content_analysis.get("system_signals") or []

@@ -252,7 +252,9 @@
       "feature_dispatch_failure_preserves_specialized_error": "MSC-RC-FEATURE-DISPATCH-001",
       "post_commit_sequence_execution_in_scope": false,
       "transactional_prepare_in_scope": false,
-      "transactional_prepare_owner": "transaction 57"
+      "transactional_prepare_owner": "transaction 57",
+      "post_commit_sequence_executed_by_orchestrator": false,
+      "legacy_post_commit_loop_outside_orchestrator_scope": true
     },
     "prior_formal_eod": {
       "schema": "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0",
@@ -783,7 +785,8 @@
     "BUILD_THOR_RUNTIME and BUILD_ELLIE_OBSERVABLE_CONTEXT retain their recovered source names in orchestration state while mapping explicitly to BUILD_ACTOR_RUNTIME and BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
     "ordered analytic execution checkpoints every completed source/native stage pair and final readback requires durable analytic ordinals 1 through 16 to exactly match the plan-derived native sequence and recorded statuses",
     "analytic-order divergence fails closed with MSC-RC-ANALYTIC-ORDER-001 and cannot fall back to the static runtime list",
-    "transaction 56 ends after ordered analytics; post-commit PREPARE/validation/commit semantics remain later transactions beginning with transaction 57"
+    "transaction 56 ends after ordered analytics; post-commit PREPARE/validation/commit semantics remain later transactions beginning with transaction 57",
+    "transaction 56 does not replace the existing post-commit loop; it only leaves post-commit orchestration/PREPARE authority outside the ordered-analytics Orchestrator scope"
   ],
   "public_facing": false,
   "learning_thor_migration": {

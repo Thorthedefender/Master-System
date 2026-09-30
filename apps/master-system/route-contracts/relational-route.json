@@ -309,7 +309,7 @@
       "durable_validation_hash": true,
       "component_hash_reverification": true,
       "prepare_hash_reverification": true,
-      "health_verified_pending_contradiction_in_scope": true,
+      "health_verified_pending_contradiction_in_scope": false,
       "health_verified_pending_contradiction_owner": "HealthReconciler",
       "receipt_coherence_in_scope": false,
       "receipt_coherence_owner": "transaction 62",
@@ -776,7 +776,7 @@
       "error_code": "MSC-RC-PERSISTENCE-COMMIT-001",
       "post_commit_readback_in_scope": true,
       "post_commit_readback_owner": "RuntimePersistenceManager",
-      "health_reconciliation_in_scope": true,
+      "health_reconciliation_in_scope": false,
       "health_reconciliation_owner": "HealthReconciler",
       "receipt_coherence_in_scope": false,
       "receipt_coherence_owner": "transaction 62",
@@ -827,7 +827,7 @@
       "failure_runtime_head_status": "PERSISTENCE_READBACK_BLOCKED",
       "failure_prevents_health_reconciliation": true,
       "failure_prevents_writeback_receipt": true,
-      "health_reconciliation_in_scope": true,
+      "health_reconciliation_in_scope": false,
       "health_reconciliation_owner": "HealthReconciler",
       "receipt_coherence_in_scope": false,
       "receipt_coherence_owner": "transaction 62",
@@ -886,7 +886,8 @@
       "full_persistence_journal_in_scope": false,
       "full_persistence_journal_owner": "transaction 63",
       "idempotent_retry_in_scope": false,
-      "idempotent_retry_owner": "transaction 64"
+      "idempotent_retry_owner": "transaction 64",
+      "owned_by_later_transaction": false
     }
   },
   "measurement_architecture": {

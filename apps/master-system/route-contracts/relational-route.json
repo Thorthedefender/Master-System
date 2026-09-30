@@ -11,6 +11,23 @@
     "client": "apps/master-system/web/assets/relational.js",
     "control_architecture": "MSC-RC7-GENERIC-1.0 + V2.2 cold-start/writeback",
     "current_measurement_architecture": "MSC-MUAC-0.3_R6",
+    "day_rollover": {
+      "schema": "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
+      "owner": "DayRolloverManager",
+      "states": [
+        "INITIALIZE",
+        "SAME_DAY",
+        "ROLLOVER"
+      ],
+      "backward_date_error": "MSC-RC-DAY-ROLLOVER-001",
+      "source_pinned_day_error": "GE2-ROLLOVER-001",
+      "new_local_day_opens_fresh_observation_window": true,
+      "prior_day_is_baseline_only": true,
+      "prior_day_evidence_backfill_forbidden": true,
+      "unresolved_branches_preserved": true,
+      "daily_state_materialization_owned_by_transaction_43": true,
+      "event_register_materialization_owned_by_transaction_44": true
+    },
     "api": [
       "GET /api/relational/state",
       "GET /api/relational/decisions",
@@ -115,6 +132,11 @@
     "forecasts cannot consume evidence that became available after their cutoff",
     "simulation output is not evidence and cannot promote its own calibration",
     "formal EOD closes require verified runtime writeback",
+    "a new local day opens a fresh observation window while the prior day remains baseline-only rather than being fabricated as current-day evidence",
+    "same-day runtime boots reuse the active observation window and are not mislabeled as day rollovers",
+    "runtime local-date progression is monotonic; a requested date earlier than the persisted runtime head fails closed with MSC-RC-DAY-ROLLOVER-001",
+    "day rollover preserves unresolved branch continuity by non-mutation; branch resolution remains owned by the Temporal Engine",
+    "transaction 41 records rollover intent/status only; current Daily State and Current-Day Event Register persistence remain separate transaction 43/44 responsibilities",
     "dashboard output never becomes evidence",
     "late-recovered evidence is placed by EventTime but cannot enter a knowledge view before AvailableToEngineAt",
     "accepted derived decisions freeze source provenance, prestate, decision schema, model epoch, and architecture version",
@@ -183,6 +205,7 @@
       "owner approval may materialize immutable evidence events when a source date and bound relation are available",
       "replay approval does not install numeric wall/calibration state or generate forecasts",
       "runtime bootstrap consumes committed migrated evidence through the generic V2.2 control plane",
+      "runtime bootstrap emits explicit local-day rollover status in run metadata, boot/writeback receipts, pre-analytic stage detail, and DAY_ROLLOVER_STATUS dashboard output",
       "strict preregistered predictions with evidence cutoff and explicit hit/miss conditions can be owner-approved into the native naturalistic Prediction Register",
       "historical and non-live migration evidence remains queryable but is excluded from live runtime event heads and live historian input",
       "Learning Thor Current-Day Growth Engine registers remain frozen project history unless separately anchored to canonical source evidence"

@@ -337,6 +337,33 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                 "speaker_label": "Els",
                 "target_label": "Thor",
                 "reply_to": "formal reply to Thor",
+                "linked_screenshot_names": ["15621.jpg"],
+                "linked_screenshot_archive_refs": [
+                    {
+                        "schema": "MSC-SCREENSHOT-ARCHIVE-LINK-1.0",
+                        "status": "linked",
+                        "requested_filename": "15621.jpg",
+                        "artifact_id": "artifact-screenshot-15621",
+                        "relative_path": (
+                            "Source Screenshots/2026-09-15 Live/15621.jpg"
+                        ),
+                        "source_identity": {
+                            "schema": "MSC-SOURCE-IDENTITY-1.0",
+                            "content_identity": "sha256:" + ("8" * 64),
+                            "occurrence_identity": "source-occurrence:test",
+                        },
+                        "immutable_archive": {
+                            "schema": "MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0",
+                            "archive_path": "/data/source-archive/8/15621.jpg",
+                            "sha256": "8" * 64,
+                            "immutable": True,
+                            "write_once": True,
+                            "derived_engines_may_rewrite": False,
+                        },
+                        "filename_only_link_is_authoritative": False,
+                        "derived_engines_may_rewrite": False,
+                    }
+                ],
                 "modality": "text",
                 "text": "Timezone-aware source message",
                 "response_occurred": True,
@@ -358,7 +385,36 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                 "SELECT * FROM evidence_events WHERE evidence_unit_id=?",
                 ("clock-message-1",),
             ).fetchone()
+            action_row = c.execute(
+                """
+                SELECT * FROM action_observations
+                WHERE source_action_key=?
+                """,
+                ("clock-message-1",),
+            ).fetchone()
         event = self.store._event(row)
+        action_metadata = json.loads(action_row["metadata_json"])
+        archive_links = event["coverage"]["screenshot_archive_links"]
+        self.assertEqual(len(archive_links), 1)
+        self.assertEqual(
+            archive_links[0]["artifact_id"],
+            "artifact-screenshot-15621",
+        )
+        self.assertEqual(
+            archive_links[0]["source_identity"]["content_identity"],
+            "sha256:" + ("8" * 64),
+        )
+        self.assertEqual(
+            action_metadata["linked_screenshot_archive_refs"][0][
+                "artifact_id"
+            ],
+            "artifact-screenshot-15621",
+        )
+        self.assertFalse(
+            action_metadata["linked_screenshot_archive_refs"][0][
+                "filename_only_link_is_authoritative"
+            ]
+        )
         self.assertEqual(event["event_time"], "2026-09-15T07:40:00-05:00")
         self.assertEqual(
             event["bitemporal_clock"]["event_timezone"],
@@ -634,6 +690,28 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
                 "canonical_reference_heading"
             ),
             "linked_screenshot_names": ["15621.jpg", "15623.jpg"],
+            "linked_screenshot_archive_refs": [
+                {
+                    "schema": "MSC-SCREENSHOT-ARCHIVE-LINK-1.0",
+                    "status": "linked",
+                    "requested_filename": "15621.jpg",
+                    "artifact_id": "artifact-screenshot-15621",
+                    "source_identity": {
+                        "schema": "MSC-SOURCE-IDENTITY-1.0",
+                        "content_identity": "sha256:" + ("7" * 64),
+                    },
+                    "filename_only_link_is_authoritative": False,
+                    "derived_engines_may_rewrite": False,
+                },
+                {
+                    "schema": "MSC-SCREENSHOT-ARCHIVE-LINK-1.0",
+                    "status": "unresolved_missing_filename",
+                    "requested_filename": "15623.jpg",
+                    "source_identity_established": False,
+                    "filename_only_link_is_authoritative": False,
+                    "derived_engines_may_rewrite": False,
+                },
+            ],
             "messages": [
                 {
                     "message_key": "group-raw-1-message-1",
@@ -702,6 +780,14 @@ class LearningThorInteractionAdapterTests(unittest.TestCase):
             "canonical_reference_heading",
         )
         self.assertEqual(obs["raw_text"], "Meeting with friends and family")
+        self.assertEqual(
+            obs["linked_screenshot_archive_refs"][0]["artifact_id"],
+            "artifact-screenshot-15621",
+        )
+        self.assertEqual(
+            obs["linked_screenshot_archive_refs"][1]["status"],
+            "unresolved_missing_filename",
+        )
         self.assertEqual(
             obs["raw_text_sha256"],
             hashlib.sha256(

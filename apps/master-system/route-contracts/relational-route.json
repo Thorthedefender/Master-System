@@ -158,7 +158,10 @@
     "presence telemetry cannot by itself prove reply, intent, consent, selection, enactment, or relational, wall, gate, or calibration movement",
     "every live analytic feature, dashboard section, boot receipt, writeback receipt, and formal EOD close carries the frozen runtime source horizon that produced it",
     "source-horizon stamps preserve ingest sequence, event-time horizon, AvailableToEngineAt horizon, and ingest-time horizon so late-recovered evidence cannot masquerade as knowledge available earlier",
-    "historical or otherwise runtime-ineligible migration evidence remains queryable but does not advance the live runtime or formal-EOD source horizon"
+    "historical or otherwise runtime-ineligible migration evidence remains queryable but does not advance the live runtime or formal-EOD source horizon",
+    "Learning Thor screenshot references resolve to MSC-SCREENSHOT-ARCHIVE-LINK-1.0 records carrying the exact staged artifact id/path, source identity, evidence anchor, and immutable archive object when a unique source match exists",
+    "screenshot filename text alone is never authoritative source linkage; missing or duplicate filename matches remain explicitly unresolved rather than guessed",
+    "derived timeline, decoder, Evidence, Action Sensor, dashboard, or analytic records may reference an archived screenshot but may never rewrite its source identity or immutable source bytes"
   ],
   "public_facing": false,
   "learning_thor_migration": {

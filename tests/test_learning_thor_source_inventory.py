@@ -72,9 +72,6 @@ class LearningThorSourceInventoryLockTests(unittest.TestCase):
         payload = load_source_inventory_lock()
         changed = copy.deepcopy(payload)
         changed["records"][1]["path"] = changed["records"][0]["path"]
-        changed["identity_lock"]["digest"] = inventory_identity_sha256(
-            changed["records"]
-        )
 
         with self.assertRaisesRegex(ValueError, "duplicate source inventory path"):
             validate_source_inventory_lock(changed)

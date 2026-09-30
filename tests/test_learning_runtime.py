@@ -2967,6 +2967,14 @@ class LearningRuntimeApiTests(unittest.TestCase):
         self.assertFalse(
             structure["value"]["training_candidate_eligible"]
         )
+        self.assertFalse(
+            structure["value"]["system_definition_candidate"]
+        )
+        self.assertTrue(
+            structure["value"][
+                "system_definition_suppressed_by_recovery_provenance"
+            ]
+        )
 
         world = server_runtime.cognitive.integrated.WORLD_STORE.state()
         world_artifact = next(

@@ -602,9 +602,34 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
                 "head_no_head_result_does_not_erase_prior_lineage"
             ]
         )
-        self.assertTrue(
+        self.assertFalse(
             run["contracts"][
                 "artifact_anti_staleness_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "artifact_resolver_uses_explicit_version_markers"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "artifact_resolver_filesystem_mtime_is_not_authority"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "artifact_resolver_rejects_incompatible_newer_versions"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "artifact_resolver_never_falls_back_to_stale_required_artifact"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "artifact_resolver_does_not_rewrite_runtime_pointers"
             ]
         )
         self.assertTrue(
@@ -735,6 +760,13 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(
             registry["supersession_tracking"]["supersessions"],
             [],
+        )
+        self.assertTrue(
+            registry["artifact_anti_staleness_resolution_included"]
+        )
+        self.assertEqual(
+            registry["artifact_anti_staleness_resolution"]["status"],
+            "NO_OP",
         )
         self.assertFalse(registry["anti_staleness_repair_performed"])
         self.assertFalse(
@@ -1131,6 +1163,272 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertIn(
             "MSC-RC-HEAD-SUPERSESSION-001",
             verification["errors"],
+        )
+
+    def test_artifact_resolver_rejects_stale_and_incompatible_versions(self):
+        simulator_rc7 = self.runtime.register_runtime_artifact(
+            relation_id=self.relation_id,
+            artifact_key="simulator",
+            version="RC7",
+            semantic_schema="LT-SIM-RC7",
+            status="COMPLETE",
+            compatibility_marker="COMPATIBLE",
+            precedence=7,
+            source_ref="simulator-rc7",
+            as_of="2026-09-11T12:00:00-05:00",
+            required_for_boot=True,
+        )
+        simulator_rc8 = self.runtime.register_runtime_artifact(
+            relation_id=self.relation_id,
+            artifact_key="simulator",
+            version="RC8",
+            semantic_schema="LT-SIM-RC8",
+            status="COMPLETE",
+            compatibility_marker="INCOMPATIBLE",
+            precedence=30,
+            source_ref="simulator-rc8",
+            as_of="2026-09-13T12:00:00-05:00",
+            required_for_boot=True,
+        )
+        simulator_v22 = self.runtime.register_runtime_artifact(
+            relation_id=self.relation_id,
+            artifact_key="simulator",
+            version="V2.2-COMPLETE",
+            semantic_schema="MSC-RELATIONAL-SIMULATOR-2.2",
+            status="COMPLETE",
+            compatibility_marker="COMPATIBLE",
+            precedence=22,
+            source_ref="simulator-v2.2-complete",
+            as_of="2026-09-13T11:00:00-05:00",
+            required_for_boot=True,
+        )
+        calibration_old = self.runtime.register_runtime_artifact(
+            relation_id=self.relation_id,
+            artifact_key="calibration",
+            version="LT-RS-CAL-0.7",
+            semantic_schema="LT-RS-CAL",
+            status="SUPERSEDED",
+            compatibility_marker="COMPATIBLE",
+            precedence=7,
+            source_ref="calibration-0.7",
+            as_of="2026-09-12T10:00:00-05:00",
+            required_for_boot=True,
+        )
+        calibration_current = self.runtime.register_runtime_artifact(
+            relation_id=self.relation_id,
+            artifact_key="calibration",
+            version="LT-RS-CAL-0.8",
+            semantic_schema="LT-RS-CAL",
+            status="PROMOTED",
+            compatibility_marker="COMPATIBLE",
+            precedence=8,
+            source_ref="calibration-0.8",
+            as_of="2026-09-13T10:00:00-05:00",
+            required_for_boot=True,
+        )
+
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        resolution = run["run"]["metadata"]["artifact_resolution"]
+        self.assertEqual(
+            resolution["schema"],
+            "MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0",
+        )
+        self.assertEqual(resolution["owner"], "ArtifactResolver")
+        self.assertEqual(resolution["status"], "PASS")
+        self.assertEqual(resolution["blocking_keys"], [])
+        self.assertFalse(resolution["filesystem_mtime_used"])
+        self.assertTrue(
+            resolution["registration_time_is_not_version_authority"]
+        )
+        self.assertFalse(
+            resolution["missing_required_artifact_falls_back_to_stale"]
+        )
+        self.assertFalse(resolution["stale_runtime_pointer_rewritten"])
+        self.assertFalse(
+            resolution["stale_runtime_head_self_heal_performed"]
+        )
+        self.assertEqual(
+            resolution["selected"]["simulator"]["artifact_id"],
+            simulator_v22["artifact_id"],
+        )
+        self.assertEqual(
+            resolution["selected"]["calibration"]["artifact_id"],
+            calibration_current["artifact_id"],
+        )
+
+        rejected = {
+            item["artifact_id"]: item
+            for item in resolution["rejected"]
+        }
+        self.assertEqual(
+            rejected[simulator_rc7["artifact_id"]]["reason"],
+            "STALE_VERSION",
+        )
+        self.assertEqual(
+            rejected[simulator_rc8["artifact_id"]]["reason"],
+            "INCOMPATIBLE",
+        )
+        self.assertEqual(
+            rejected[calibration_old["artifact_id"]]["reason"],
+            "UNPROMOTED_OR_STALE_STATUS",
+        )
+
+        registry = run["run"]["metadata"]["canonical_heads"]
+        self.assertEqual(
+            registry["heads"]["simulator"]["head_id"],
+            simulator_v22["artifact_id"],
+        )
+        self.assertEqual(
+            registry["heads"]["simulator"]["detail"]["version"],
+            "V2.2-COMPLETE",
+        )
+        self.assertEqual(
+            registry["heads"]["calibration"]["head_id"],
+            calibration_current["artifact_id"],
+        )
+        self.assertEqual(
+            registry["heads"]["calibration"]["detail"]["version"],
+            "LT-RS-CAL-0.8",
+        )
+        self.assertTrue(
+            registry["artifact_anti_staleness_resolution_included"]
+        )
+        self.assertEqual(
+            registry["artifact_anti_staleness_resolution"],
+            resolution,
+        )
+        self.assertFalse(registry["anti_staleness_repair_performed"])
+        self.assertFalse(
+            registry["stale_runtime_head_self_heal_performed"]
+        )
+
+        anti_stale_stage = next(
+            item for item in run["stages"]
+            if item["stage"]
+            == "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK"
+        )
+        self.assertEqual(anti_stale_stage["status"], "PASS")
+        self.assertEqual(anti_stale_stage["detail"], resolution)
+        self.assertEqual(
+            run["verification"]["checks"]["artifact_resolver_schema"],
+            "MSC-RELATIONAL-ARTIFACT-RESOLVER-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["artifact_selected_count"],
+            2,
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["artifact_rejected_count"],
+            3,
+        )
+        self.assertTrue(run["verification"]["ok"])
+
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        self.assertEqual(
+            second["run"]["metadata"]["canonical_heads"]["heads"][
+                "simulator"
+            ]["head_id"],
+            simulator_v22["artifact_id"],
+        )
+        self.assertEqual(
+            second["run"]["metadata"]["canonical_heads"]["heads"][
+                "calibration"
+            ]["head_id"],
+            calibration_current["artifact_id"],
+        )
+        self.assertEqual(
+            second["run"]["metadata"]["canonical_heads"][
+                "supersession_tracking"
+            ]["supersessions"],
+            [],
+        )
+
+    def test_required_stale_only_artifact_blocks_boot_without_fallback(self):
+        stale = self.runtime.register_runtime_artifact(
+            relation_id=self.relation_id,
+            artifact_key="simulator",
+            version="RC8-STALE",
+            semantic_schema="LT-SIM-RC8",
+            status="SUPERSEDED",
+            compatibility_marker="COMPATIBLE",
+            precedence=8,
+            source_ref="simulator-stale-only",
+            as_of="2026-09-14T12:00:00-05:00",
+            required_for_boot=True,
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-ARTIFACT-STALE-001",
+        ):
+            self.runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            run = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            stages = con.execute(
+                """
+                SELECT phase,stage,status,detail_json
+                FROM relational_stage_results
+                WHERE run_id=?
+                ORDER BY ordinal
+                """,
+                (run["run_id"],),
+            ).fetchall()
+            runtime_head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+
+        self.assertEqual(run["status"], "FAIL")
+        self.assertEqual(
+            run["error_code"],
+            "MSC-RC-ARTIFACT-STALE-001",
+        )
+        self.assertIsNone(runtime_head)
+        self.assertEqual(
+            [(row["stage"], row["status"]) for row in stages],
+            [
+                ("RESOLVE_LOCAL_DATE", "PASS"),
+                (
+                    "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
+                    "BLOCKED",
+                ),
+            ],
+        )
+        detail = __import__("json").loads(stages[-1]["detail_json"])
+        self.assertEqual(detail["blocking_keys"], ["simulator"])
+        self.assertEqual(
+            detail["rejected"][0]["artifact_id"],
+            stale["artifact_id"],
+        )
+        self.assertEqual(
+            detail["rejected"][0]["reason"],
+            "UNPROMOTED_OR_STALE_STATUS",
+        )
+        self.assertFalse(
+            detail["missing_required_artifact_falls_back_to_stale"]
+        )
+        self.assertFalse(detail["stale_runtime_pointer_rewritten"])
+        self.assertFalse(
+            detail["stale_runtime_head_self_heal_performed"]
         )
 
     def test_canonical_head_pointer_disagreement_fails_readback(self):

@@ -2201,6 +2201,360 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             "GE2-RECEIPT-COHERENCE-001",
         )
 
+    def test_persistence_journal_appends_commit_and_readback_records(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        metadata = run["run"]["metadata"]
+        journal = metadata["persistence_journal"]
+        transaction = metadata["persistence_transaction"]
+        readback = metadata["persistence_readback"]
+        health = metadata["health_reconciliation"]
+        coherence = metadata["receipt_coherence"]
+        receipt_id = run["run"]["writeback_receipt_id"]
+
+        self.assertEqual(
+            journal["schema"],
+            "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0",
+        )
+        self.assertEqual(journal["owner"], "Journal")
+        self.assertEqual(journal["status"], "PASS")
+        self.assertTrue(journal["append_only"])
+        self.assertEqual(journal["entry_count"], 2)
+        self.assertEqual(
+            journal["record_types"],
+            ["COMMIT_RECEIPT", "READBACK_VERIFICATION"],
+        )
+        self.assertEqual(
+            journal["source_log"],
+            "GE_Persistence_Journal.jsonl",
+        )
+        self.assertEqual(
+            journal["source_write_receipt_error"],
+            "GE2-WRITE-RECEIPT-001",
+        )
+        self.assertFalse(journal["retry_semantics_activated"])
+        self.assertEqual(
+            journal["retry_semantics_owner"],
+            "transaction 64",
+        )
+
+        commit_entry, verification_entry = journal["entries"]
+        self.assertEqual(
+            commit_entry["record_type"],
+            "COMMIT_RECEIPT",
+        )
+        self.assertEqual(commit_entry["status"], "VERIFIED")
+        self.assertEqual(commit_entry["receipt_id"], receipt_id)
+        self.assertEqual(
+            commit_entry["transaction_id"],
+            transaction["transaction_id"],
+        )
+        self.assertIsNone(
+            commit_entry["previous_entry_sha256"]
+        )
+        self.assertEqual(commit_entry["sequence"], 1)
+        self.assertEqual(len(commit_entry["entry_sha256"]), 64)
+        self.assertEqual(
+            commit_entry["record"]["commit_receipt_id"],
+            receipt_id,
+        )
+        self.assertEqual(
+            commit_entry["record"]["transaction_sha256"],
+            transaction["transaction_sha256"],
+        )
+        self.assertEqual(
+            commit_entry["record"]["readback_sha256"],
+            readback["readback_sha256"],
+        )
+        self.assertEqual(
+            commit_entry["record"]["reconciliation_sha256"],
+            health["reconciliation_sha256"],
+        )
+        self.assertEqual(
+            commit_entry["record"]["coherence_sha256"],
+            coherence["coherence_sha256"],
+        )
+        self.assertEqual(
+            set(commit_entry["record"]["remaining_live_gates"]),
+            set(health["pending_live_validation"]),
+        )
+        self.assertEqual(
+            commit_entry["record"]["writes"][:8],
+            transaction["applied_components"],
+        )
+
+        self.assertEqual(
+            verification_entry["record_type"],
+            "READBACK_VERIFICATION",
+        )
+        self.assertEqual(
+            verification_entry["status"],
+            "VERIFIED",
+        )
+        self.assertEqual(
+            verification_entry["sequence"],
+            commit_entry["sequence"] + 1,
+        )
+        self.assertEqual(
+            verification_entry["previous_entry_sha256"],
+            commit_entry["entry_sha256"],
+        )
+        self.assertEqual(
+            verification_entry["record"][
+                "verifies_commit_receipt_id"
+            ],
+            receipt_id,
+        )
+        self.assertEqual(
+            verification_entry["record"]["commit_entry_id"],
+            commit_entry["entry_id"],
+        )
+        self.assertEqual(
+            verification_entry["record"][
+                "commit_entry_sha256"
+            ],
+            commit_entry["entry_sha256"],
+        )
+        self.assertTrue(
+            all(
+                verification_entry["record"]["checks"].values()
+            )
+        )
+        self.assertEqual(
+            journal["latest_sequence"],
+            verification_entry["sequence"],
+        )
+        self.assertEqual(
+            journal["latest_entry_sha256"],
+            verification_entry["entry_sha256"],
+        )
+
+        with self.store.connect() as con:
+            rows = con.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=? AND relation_id=?
+                ORDER BY sequence
+                """,
+                (
+                    run["run"]["run_id"],
+                    self.relation_id,
+                ),
+            ).fetchall()
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["record_type"], "COMMIT_RECEIPT")
+        self.assertEqual(
+            rows[1]["record_type"],
+            "READBACK_VERIFICATION",
+        )
+        self.assertEqual(
+            rows[1]["previous_entry_sha256"],
+            rows[0]["entry_sha256"],
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_journal_schema"
+            ],
+            "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_journal_status"
+            ],
+            "PASS",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "persistence_journal_entry_count"
+            ],
+            2,
+        )
+        self.assertFalse(
+            run["contracts"][
+                "persistence_transaction_full_journal_owned_by_transaction_63"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["persistence_journal_schema"],
+            "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0",
+        )
+        self.assertEqual(
+            run["contracts"]["persistence_journal_owner"],
+            "Journal",
+        )
+        self.assertTrue(
+            run["contracts"]["persistence_journal_append_only"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "persistence_journal_hash_chain_required"
+            ]
+        )
+
+    def test_persistence_journal_preserves_prior_run_chain(self):
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        first_journal = first["run"]["metadata"][
+            "persistence_journal"
+        ]
+        second_journal = second["run"]["metadata"][
+            "persistence_journal"
+        ]
+
+        self.assertEqual(
+            [entry["sequence"] for entry in first_journal["entries"]],
+            [1, 2],
+        )
+        self.assertEqual(
+            [entry["sequence"] for entry in second_journal["entries"]],
+            [3, 4],
+        )
+        self.assertEqual(
+            second_journal["entries"][0][
+                "previous_entry_sha256"
+            ],
+            first_journal["latest_entry_sha256"],
+        )
+        with self.store.connect() as con:
+            rows = con.execute(
+                """
+                SELECT sequence,entry_sha256,previous_entry_sha256
+                FROM relational_persistence_journal
+                WHERE relation_id=?
+                ORDER BY sequence
+                """,
+                (self.relation_id,),
+            ).fetchall()
+        self.assertEqual([row["sequence"] for row in rows], [1, 2, 3, 4])
+        self.assertEqual(
+            rows[2]["previous_entry_sha256"],
+            rows[1]["entry_sha256"],
+        )
+
+    def test_persistence_journal_partial_append_fails_run_but_preserves_commit_record(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._insert_persistence_journal_record
+        calls = {"count": 0}
+
+        def fail_second_record(**kwargs):
+            calls["count"] += 1
+            if calls["count"] == 2:
+                raise RuntimeError("forced journal verification append failure")
+            return original(**kwargs)
+
+        runtime._insert_persistence_journal_record = fail_second_record
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-PERSISTENCE-JOURNAL-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT status,latest_writeback_receipt_id
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            rows = con.execute(
+                """
+                SELECT * FROM relational_persistence_journal
+                WHERE run_id=?
+                ORDER BY sequence
+                """,
+                (failed["run_id"],),
+            ).fetchall()
+            receipt = con.execute(
+                """
+                SELECT * FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='WRITEBACK'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-PERSISTENCE-JOURNAL-001",
+        )
+        self.assertEqual(
+            head["status"],
+            "PERSISTENCE_JOURNAL_BLOCKED",
+        )
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["record_type"], "COMMIT_RECEIPT")
+        self.assertEqual(rows[0]["status"], "VERIFIED")
+        self.assertEqual(receipt["status"], "PASS")
+        self.assertEqual(
+            receipt["receipt_id"],
+            head["latest_writeback_receipt_id"],
+        )
+
+    def test_persistence_journal_tamper_invalidates_consistency(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        run_id = run["run"]["run_id"]
+        with self.store.connect() as con:
+            row = con.execute(
+                """
+                SELECT entry_id,record_json
+                FROM relational_persistence_journal
+                WHERE run_id=? AND record_type='READBACK_VERIFICATION'
+                """,
+                (run_id,),
+            ).fetchone()
+            payload = __import__("json").loads(row["record_json"])
+            payload["status"] = "TAMPERED"
+            con.execute(
+                """
+                UPDATE relational_persistence_journal
+                SET record_json=?
+                WHERE entry_id=?
+                """,
+                (
+                    __import__("json").dumps(
+                        payload,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    ),
+                    row["entry_id"],
+                ),
+            )
+
+        verification = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=run_id,
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "MSC-RC-PERSISTENCE-JOURNAL-001",
+            verification["errors"],
+        )
+
     def test_atomic_persistence_abort_rolls_back_component_state(self):
         runtime = RelationalRuntimeController(self.store)
         original = runtime._upsert_committed_component_state

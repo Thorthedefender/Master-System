@@ -7424,5 +7424,262 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
 
 
 
+    def _seen_reply_event(
+        self,
+        tag,
+        sent_at,
+        seen_at,
+        reply_at,
+        *,
+        seen_precision="exact",
+        presence_derived=False,
+        checkmark_derived=False,
+        source_tier="tier1",
+    ):
+        sent = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"seen-reply-{tag}",
+            source_revision_id="temporal-v1",
+            evidence_unit_id=f"sent-{tag}",
+            event_time=sent_at,
+            available_to_engine_at=sent_at,
+            source_tier=source_tier,
+            modality="message",
+            channel="DM",
+            actor_person_id="person-a",
+            target_person_id="person-b",
+            summary="sent",
+            metadata={
+                "telegram_seen_at": seen_at,
+                "telegram_read_receipts": {
+                    "schema": "MSC-TELEGRAM-SEEN-1.0",
+                    "receipt_count": 1,
+                    "seen_by": ["person-b"],
+                    "earliest_seen_at": seen_at,
+                    "earliest_seen_precision": seen_precision,
+                    "exact_message_seen": True,
+                    "message_specific": True,
+                    "presence_derived": presence_derived,
+                    "checkmark_derived": checkmark_derived,
+                    "seen_implies_reply": False,
+                    "read_receipt_moves_relational_state": False,
+                },
+            },
+        )
+        reply = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"seen-reply-{tag}",
+            source_revision_id="temporal-v1",
+            evidence_unit_id=f"reply-{tag}",
+            event_time=reply_at,
+            available_to_engine_at=reply_at,
+            source_tier=source_tier,
+            modality="message",
+            channel="DM",
+            actor_person_id="person-b",
+            target_person_id="person-a",
+            summary="reply",
+        )
+        return sent, reply
+
+    def test_seen_reply_latency_matches_exact_learning_thor_samples(self):
+        first_sent, first_reply = self._seen_reply_event(
+            "one-minute",
+            "2026-09-11T09:00:00-05:00",
+            "2026-09-11T09:02:00-05:00",
+            "2026-09-11T09:03:00-05:00",
+        )
+        second_sent, second_reply = self._seen_reply_event(
+            "zero-minute",
+            "2026-09-12T09:07:00-05:00",
+            "2026-09-12T11:01:00-05:00",
+            "2026-09-12T11:01:00-05:00",
+        )
+
+        first = self.runtime.record_seen_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=first_sent["event_id"],
+            reply_event_id=first_reply["event_id"],
+            context_regime="normal",
+            source_use="VALID_POST_VIEW_SAMPLE",
+        )
+        second = self.runtime.record_seen_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=second_sent["event_id"],
+            reply_event_id=second_reply["event_id"],
+            context_regime="normal",
+            source_use="VALID_POST_VIEW_SAMPLE",
+        )
+
+        self.assertEqual(first["latency_seconds"], 60.0)
+        self.assertEqual(second["latency_seconds"], 0.0)
+        self.assertEqual(first["seen_precision"], "exact")
+        self.assertEqual(first["seen_by"], ["person-b"])
+        self.assertTrue(first["metadata"]["message_specific_seen"])
+        self.assertFalse(first["metadata"]["presence_derived_seen"])
+        self.assertFalse(first["metadata"]["checkmark_derived_seen"])
+        self.assertFalse(first["metadata"]["seen_timestamp_inferred"])
+
+        model = self.runtime.temporal_model(
+            self.relation_id,
+            channel="DM",
+            context_regime="normal",
+            sample_kind="post_view_latency",
+        )
+        self.assertEqual(model["n"], 2)
+        self.assertEqual(model["status"], "PARTIAL")
+        self.assertEqual(model["source_status"], "PROVISIONAL_LOW_N")
+        self.assertEqual(
+            model["exact_completed_samples_seconds"],
+            [0.0, 60.0],
+        )
+        self.assertEqual(model["median_seconds"], 30.0)
+        self.assertEqual(
+            model["observed_range_seconds"],
+            [0.0, 60.0],
+        )
+        self.assertEqual(model["stable_window"], "UNRESOLVED")
+        self.assertTrue(model["provisional"])
+        self.assertFalse(model["sent_reply_samples_merged"])
+        self.assertFalse(model["presence_derived_seen_allowed"])
+        self.assertFalse(model["checkmark_derived_seen_allowed"])
+        self.assertFalse(model["inferred_seen_timestamp_allowed"])
+        self.assertFalse(model["no_reply_becomes_latency"])
+
+    def test_seen_reply_latency_requires_exact_message_specific_seen(self):
+        cases = [
+            (
+                "presence",
+                "exact",
+                True,
+                False,
+                "SeenAt must be exact message-specific telemetry",
+            ),
+            (
+                "checkmark",
+                "exact",
+                False,
+                True,
+                "SeenAt must be exact message-specific telemetry",
+            ),
+            (
+                "timezone-unresolved",
+                "exact_clock_timezone_unresolved",
+                False,
+                False,
+                "SeenAt must be exact message-specific telemetry",
+            ),
+        ]
+        for tag, precision, presence, checkmark, error in cases:
+            sent, reply = self._seen_reply_event(
+                tag,
+                "2026-09-15T09:00:00-05:00",
+                "2026-09-15T09:02:00-05:00",
+                "2026-09-15T09:03:00-05:00",
+                seen_precision=precision,
+                presence_derived=presence,
+                checkmark_derived=checkmark,
+            )
+            with self.assertRaisesRegex(ValueError, error):
+                self.runtime.record_seen_reply_latency(
+                    relation_id=self.relation_id,
+                    sent_event_id=sent["event_id"],
+                    reply_event_id=reply["event_id"],
+                    context_regime="normal",
+                )
+
+    def test_seen_reply_latency_preserves_evidence_and_persists_projection(self):
+        sent, reply = self._seen_reply_event(
+            "provenance",
+            "2026-09-15T10:00:00-05:00",
+            "2026-09-15T10:04:00-05:00",
+            "2026-09-15T10:06:00-05:00",
+            source_tier="tier2",
+        )
+        with self.store.connect() as con:
+            before = [
+                dict(row)
+                for row in con.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id IN (?,?)
+                    ORDER BY ingest_sequence
+                    """,
+                    (sent["event_id"], reply["event_id"]),
+                ).fetchall()
+            ]
+
+        sample = self.runtime.record_seen_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=sent["event_id"],
+            reply_event_id=reply["event_id"],
+            context_regime="normal",
+            source_use="VALID_POST_VIEW_SAMPLE",
+        )
+        repeated = self.runtime.record_seen_reply_latency(
+            relation_id=self.relation_id,
+            sent_event_id=sent["event_id"],
+            reply_event_id=reply["event_id"],
+            context_regime="normal",
+            source_use="VALID_POST_VIEW_SAMPLE",
+        )
+        with self.store.connect() as con:
+            after = [
+                dict(row)
+                for row in con.execute(
+                    """
+                    SELECT * FROM evidence_events
+                    WHERE event_id IN (?,?)
+                    ORDER BY ingest_sequence
+                    """,
+                    (sent["event_id"], reply["event_id"]),
+                ).fetchall()
+            ]
+            projection = con.execute(
+                """
+                SELECT sample_kind,sample_seconds,eligible
+                FROM relational_temporal_samples
+                WHERE sample_id=?
+                """,
+                (
+                    sample["metadata"][
+                        "generic_temporal_sample_id"
+                    ],
+                ),
+            ).fetchone()
+
+        self.assertEqual(before, after)
+        self.assertEqual(sample["derived_source_tier"], "tier2")
+        self.assertFalse(sample["metadata"]["source_tier_upgraded"])
+        self.assertFalse(sample["metadata"]["raw_evidence_mutated"])
+        self.assertEqual(repeated["sample_id"], sample["sample_id"])
+        self.assertTrue(repeated["deduplicated"])
+        self.assertIsNotNone(projection)
+        self.assertEqual(projection["sample_kind"], "post_view_latency")
+        self.assertEqual(projection["sample_seconds"], 120.0)
+        self.assertEqual(projection["eligible"], 1)
+
+    def test_seen_reply_latency_rejects_seen_after_reply(self):
+        sent, reply = self._seen_reply_event(
+            "chronology-conflict",
+            "2026-09-15T12:00:00-05:00",
+            "2026-09-15T12:05:00-05:00",
+            "2026-09-15T12:03:00-05:00",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "reply EventTime precedes SeenAt",
+        ):
+            self.runtime.record_seen_reply_latency(
+                relation_id=self.relation_id,
+                sent_event_id=sent["event_id"],
+                reply_event_id=reply["event_id"],
+                context_regime="normal",
+            )
+
+
+
 if __name__ == "__main__":
     unittest.main()

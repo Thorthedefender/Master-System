@@ -5936,6 +5936,16 @@ class RelationalRuntimeController:
                             run_id,
                         ),
                     )
+                    if error_code == "MSC-RC-BOOT-RECEIPT-001":
+                        c.execute(
+                            """
+                            UPDATE relational_runtime_heads
+                            SET status='BOOT_RECEIPT_BLOCKED',
+                                updated_at=?
+                            WHERE relation_id=? AND latest_run_id=?
+                            """,
+                            (utcnow(), relation_id, run_id),
+                        )
                 raise RuntimeError(
                     error_code + ": pre-analytic boot reconciliation blocked"
                 )

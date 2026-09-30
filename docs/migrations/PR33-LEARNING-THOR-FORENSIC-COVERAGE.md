@@ -256,6 +256,18 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/test_relational_runtime_controller.py` and `tests/test_relational_eod.py`.
   - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+
+- [x] **Transaction 37 / LT-AUDIT-MIG-070 / CAP-070 — Screenshot archive linkage**
+  - disposition: `MIGRATE` as an explicit Evidence Archive Linker layered on the existing immutable source archive/source-identity foundation
+  - implementation chain: `42f64cf`, `81ac9db`, `9f8278d`, `c054b40`, `964b22c`
+  - native owner: MSC Evidence / Archive Linker
+  - parity disposition: `MSC-SCREENSHOT-ARCHIVE-LINK-1.0` resolves a canonical Learning Thor screenshot reference to the exact staged artifact id/path, `MSC-SOURCE-IDENTITY-1.0` content/occurrence/container identity, Evidence Governor anchor/credit state, and `MSC-IMMUTABLE-SOURCE-ARCHIVE-1.0` content-addressed archive object after the complete package job has been staged.
+  - ambiguity disposition: filename references are only lookup hints. A unique job-scoped filename match may establish the exact archive link; duplicate basenames remain `unresolved_ambiguous_filename`, missing matches remain `unresolved_missing_filename`, and neither case invents source identity or upgrades evidence authority.
+  - downstream disposition: canonical interaction-decode sections carry `linked_screenshot_archive_refs`; raw screenshot interaction candidates preserve them in observations/episodes, and reviewed materialization stores them in Evidence coverage, episode metadata, event metadata, and Action Sensor metadata. Derived engines may reference but never rewrite the source identity/archive bytes.
+  - representative fixture: a trusted Learning Thor package containing a canonical Timeline reference to `15621.jpg` resolves to the screenshot artifact's exact content identity and immutable archive path/hash; a synthetic duplicate-basename lookup remains explicitly ambiguous rather than selecting a winner.
+  - regression fixtures: `tests/ingest/test_screenshot_archive_linkage.py` and `tests/test_learning_thor_interaction.py`.
+  - execution validation: exact five implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all five implementation commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

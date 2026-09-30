@@ -24,6 +24,7 @@ DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
 EVENT_REGISTER_SCHEMA = "MSC-RELATIONAL-CURRENT-DAY-EVENT-REGISTER-1.0"
+CURRENT_HEADS_SCHEMA = "MSC-RELATIONAL-CURRENT-HEADS-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -1182,6 +1183,40 @@ class RelationalRuntimeController:
                 """,
                 (relation_id,),
             ).fetchone()
+            live_snapshot = c.execute(
+                """
+                SELECT s.snapshot_id,s.as_of_time,s.snapshot_kind
+                FROM snapshots s
+                LEFT JOIN relational_migration_wall_snapshots mw
+                  ON mw.snapshot_id=s.snapshot_id
+                WHERE s.relation_id=?
+                  AND s.snapshot_kind IN ('live','post_event','migration')
+                  AND (
+                    s.snapshot_kind!='migration'
+                    OR COALESCE(mw.usable_as_current_seed,0)=1
+                  )
+                ORDER BY s.as_of_time DESC,s.created_at DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+            calibration = c.execute(
+                """
+                SELECT calibration_id,post_snapshot_id,model_epoch,created_at
+                FROM calibration_decisions
+                WHERE relation_id=?
+                ORDER BY created_at DESC,calibration_id DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
+            action = c.execute(
+                """
+                SELECT action_id,event_id,domain,created_at
+                FROM action_observations
+                WHERE relation_id=?
+                ORDER BY created_at DESC,action_id DESC LIMIT 1
+                """,
+                (relation_id,),
+            ).fetchone()
             forecast = c.execute(
                 """
                 SELECT forecast_id,evidence_cutoff,status
@@ -1334,17 +1369,245 @@ class RelationalRuntimeController:
                 "migrated_legacy_source"
             )
             migration_wall_seed_item["native_wall_generated"] = False
-        return {
+        result = {
             "prior_formal_eod": previous_item,
             "prior_formal_eod_resolution": prior_resolution,
             "formal_eod": formal_item,
             "migration_day_checkpoint": migration_day_checkpoint_item,
             "latest_event": dict(event) if event else None,
             "latest_snapshot": dict(snapshot) if snapshot else None,
+            "latest_live_snapshot": (
+                dict(live_snapshot) if live_snapshot else None
+            ),
+            "latest_calibration": (
+                dict(calibration) if calibration else None
+            ),
+            "latest_action": dict(action) if action else None,
             "latest_forecast": dict(forecast) if forecast else None,
             "migration_head_seed": migration_seed_item,
             "migration_runtime_checkpoint": migration_checkpoint_item,
             "migration_wall_seed": migration_wall_seed_item,
+        }
+        result["canonical_heads"] = self._resolve_canonical_heads(
+            result,
+            local_date,
+        )
+        return result
+
+    @staticmethod
+    def _canonical_head(
+        head_key: str,
+        *,
+        record: dict[str, Any] | None,
+        head_id: str | None,
+        head_kind: str,
+        as_of: str | None,
+        source_origin: str,
+        detail: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        resolved = bool(record is not None and head_id)
+        return {
+            "head_key": head_key,
+            "status": "RESOLVED" if resolved else "NO_HEAD",
+            "head_id": head_id if resolved else None,
+            "head_kind": head_kind,
+            "as_of": as_of if resolved else None,
+            "source_origin": source_origin if resolved else None,
+            "detail": dict(detail or {}) if resolved else {},
+        }
+
+    def _resolve_canonical_heads(
+        self,
+        raw_heads: dict[str, Any],
+        local_date: str,
+    ) -> dict[str, Any]:
+        formal = raw_heads.get("formal_eod")
+        timeline = raw_heads.get("latest_event")
+        live_wall = raw_heads.get("latest_live_snapshot")
+        overlay = raw_heads.get("latest_snapshot")
+        calibration = raw_heads.get("latest_calibration")
+        action = raw_heads.get("latest_action")
+
+        overlay_origin = "native_snapshot"
+        if (
+            isinstance(overlay, dict)
+            and overlay.get("snapshot_kind") == "migration"
+        ):
+            overlay_origin = "migrated_legacy_source"
+        live_origin = "native_snapshot"
+        if (
+            isinstance(live_wall, dict)
+            and live_wall.get("snapshot_kind") == "migration"
+        ):
+            live_origin = "migrated_legacy_source"
+
+        heads = {
+            "formal_eod": self._canonical_head(
+                "formal_eod",
+                record=formal,
+                head_id=(
+                    str(formal.get("close_id") or "")
+                    if isinstance(formal, dict)
+                    else None
+                ),
+                head_kind="formal_eod_close",
+                as_of=(
+                    str(formal.get("close_date") or "")
+                    if isinstance(formal, dict)
+                    else None
+                ),
+                source_origin=(
+                    str(formal.get("source_origin") or "")
+                    if isinstance(formal, dict)
+                    else ""
+                ),
+                detail={
+                    "frozen_formal_reference": bool(
+                        (formal or {}).get("frozen_formal_reference")
+                    )
+                },
+            ),
+            "current_timeline": self._canonical_head(
+                "current_timeline",
+                record=timeline,
+                head_id=(
+                    str(timeline.get("event_id") or "")
+                    if isinstance(timeline, dict)
+                    else None
+                ),
+                head_kind="event_ledger_horizon",
+                as_of=(
+                    str(timeline.get("event_time") or "")
+                    if isinstance(timeline, dict)
+                    else None
+                ),
+                source_origin="native_event_ledger",
+                detail={
+                    "ingest_sequence": int(
+                        (timeline or {}).get("ingest_sequence") or 0
+                    ),
+                    "available_to_engine_at": (
+                        (timeline or {}).get("available_to_engine_at")
+                    ),
+                },
+            ),
+            "current_live_wall": self._canonical_head(
+                "current_live_wall",
+                record=live_wall,
+                head_id=(
+                    str(live_wall.get("snapshot_id") or "")
+                    if isinstance(live_wall, dict)
+                    else None
+                ),
+                head_kind="live_wall_snapshot",
+                as_of=(
+                    str(live_wall.get("as_of_time") or "")
+                    if isinstance(live_wall, dict)
+                    else None
+                ),
+                source_origin=live_origin,
+                detail={
+                    "snapshot_kind": (
+                        (live_wall or {}).get("snapshot_kind")
+                    )
+                },
+            ),
+            "master_wall_overlay": self._canonical_head(
+                "master_wall_overlay",
+                record=overlay,
+                head_id=(
+                    str(overlay.get("snapshot_id") or "")
+                    if isinstance(overlay, dict)
+                    else None
+                ),
+                head_kind="master_wall_overlay_snapshot",
+                as_of=(
+                    str(overlay.get("as_of_time") or "")
+                    if isinstance(overlay, dict)
+                    else None
+                ),
+                source_origin=overlay_origin,
+                detail={
+                    "snapshot_kind": (overlay or {}).get("snapshot_kind")
+                },
+            ),
+            "weekly_goal": self._canonical_head(
+                "weekly_goal",
+                record=None,
+                head_id=None,
+                head_kind="weekly_goal",
+                as_of=None,
+                source_origin="",
+            ),
+            "calibration": self._canonical_head(
+                "calibration",
+                record=calibration,
+                head_id=(
+                    str(calibration.get("calibration_id") or "")
+                    if isinstance(calibration, dict)
+                    else None
+                ),
+                head_kind="calibration_decision",
+                as_of=(
+                    str(calibration.get("created_at") or "")
+                    if isinstance(calibration, dict)
+                    else None
+                ),
+                source_origin="native_calibration_store",
+                detail={
+                    "post_snapshot_id": (
+                        (calibration or {}).get("post_snapshot_id")
+                    ),
+                    "model_epoch": (calibration or {}).get("model_epoch"),
+                },
+            ),
+            "simulator": self._canonical_head(
+                "simulator",
+                record=None,
+                head_id=None,
+                head_kind="simulation_state",
+                as_of=None,
+                source_origin="",
+            ),
+            "action": self._canonical_head(
+                "action",
+                record=action,
+                head_id=(
+                    str(action.get("action_id") or "")
+                    if isinstance(action, dict)
+                    else None
+                ),
+                head_kind="action_observation",
+                as_of=(
+                    str(action.get("created_at") or "")
+                    if isinstance(action, dict)
+                    else None
+                ),
+                source_origin="native_action_store",
+                detail={
+                    "event_id": (action or {}).get("event_id"),
+                    "domain": (action or {}).get("domain"),
+                },
+            ),
+        }
+        missing = [
+            key
+            for key, value in heads.items()
+            if value["status"] == "NO_HEAD"
+        ]
+        return {
+            "schema": CURRENT_HEADS_SCHEMA,
+            "owner": "CurrentHeadResolver",
+            "relation_local_date": local_date,
+            "required_head_keys": list(heads.keys()),
+            "heads": heads,
+            "resolved_head_count": len(heads) - len(missing),
+            "missing_head_keys": missing,
+            "resolution_complete": True,
+            "missing_heads_are_explicit": True,
+            "supersession_history_included": False,
+            "anti_staleness_repair_performed": False,
+            "stale_runtime_head_self_heal_performed": False,
         }
 
     def _write_receipt(
@@ -1630,6 +1893,11 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("daily_state"), dict)
             else None
         )
+        canonical_heads_meta = (
+            run_metadata.get("canonical_heads")
+            if isinstance(run_metadata.get("canonical_heads"), dict)
+            else None
+        )
         event_register_meta = (
             run_metadata.get("event_register")
             if isinstance(run_metadata.get("event_register"), dict)
@@ -1730,6 +1998,72 @@ class RelationalRuntimeController:
                 or invalid_day_packet
             ):
                 errors.append("MSC-RC-EVENT-REGISTER-001")
+        required_head_keys = {
+            "formal_eod",
+            "current_timeline",
+            "current_live_wall",
+            "master_wall_overlay",
+            "weekly_goal",
+            "calibration",
+            "simulator",
+            "action",
+        }
+        if (
+            canonical_heads_meta is None
+            or canonical_heads_meta.get("schema") != CURRENT_HEADS_SCHEMA
+            or canonical_heads_meta.get("owner") != "CurrentHeadResolver"
+            or str(canonical_heads_meta.get("relation_local_date") or "")
+            != str(run["local_date"] or "")
+            or set(canonical_heads_meta.get("required_head_keys") or [])
+            != required_head_keys
+            or set((canonical_heads_meta.get("heads") or {}).keys())
+            != required_head_keys
+            or any(
+                not isinstance(value, dict)
+                or value.get("status") not in {"RESOLVED", "NO_HEAD"}
+                or value.get("head_key") != key
+                or (
+                    value.get("status") == "RESOLVED"
+                    and not str(value.get("head_id") or "").strip()
+                )
+                or (
+                    value.get("status") == "NO_HEAD"
+                    and value.get("head_id") is not None
+                )
+                for key, value in (
+                    canonical_heads_meta.get("heads") or {}
+                ).items()
+            )
+            or canonical_heads_meta.get("resolution_complete") is not True
+            or canonical_heads_meta.get("missing_heads_are_explicit")
+            is not True
+        ):
+            errors.append("MSC-RC-CURRENT-HEADS-001")
+        else:
+            persisted_formal = (
+                canonical_heads_meta["heads"]["formal_eod"]
+            )
+            persisted_timeline = (
+                canonical_heads_meta["heads"]["current_timeline"]
+            )
+            persisted_overlay = (
+                canonical_heads_meta["heads"]["master_wall_overlay"]
+            )
+            if (
+                str(heads["formal_eod_close_id"] or "")
+                != str(persisted_formal.get("head_id") or "")
+                or int(heads["latest_event_sequence"] or 0)
+                != int(
+                    persisted_timeline.get("detail", {}).get(
+                        "ingest_sequence"
+                    )
+                    or 0
+                )
+                or str(heads["latest_snapshot_id"] or "")
+                != str(persisted_overlay.get("head_id") or "")
+            ):
+                errors.append("MSC-RC-CURRENT-HEADS-001")
+
         resolved_heads = self._latest_heads(
             relation_id,
             str(run["local_date"] or ""),
@@ -1852,6 +2186,21 @@ class RelationalRuntimeController:
                     if persisted_event_register
                     else 0
                 ),
+                "canonical_heads_schema": (
+                    canonical_heads_meta.get("schema")
+                    if canonical_heads_meta
+                    else None
+                ),
+                "canonical_heads_resolved_count": (
+                    canonical_heads_meta.get("resolved_head_count")
+                    if canonical_heads_meta
+                    else None
+                ),
+                "canonical_heads_missing": (
+                    canonical_heads_meta.get("missing_head_keys")
+                    if canonical_heads_meta
+                    else None
+                ),
                 "feature_count": feature_count,
                 "expected_feature_count": len(FEATURE_REGISTRY),
                 "dashboard_section_count": dashboard_count,
@@ -1907,6 +2256,7 @@ class RelationalRuntimeController:
         run_metadata["day_rollover"] = day_rollover
         run_metadata["daily_state"] = daily_state
         run_metadata["event_register"] = event_register
+        run_metadata["canonical_heads"] = heads["canonical_heads"]
         with self.store.connect() as c:
             c.execute(
                 """
@@ -1953,8 +2303,15 @@ class RelationalRuntimeController:
                     ),
                 }
             elif stage == "PROMOTE_FORMAL_EOD_HEAD":
-                status = "PASS" if heads["formal_eod"] else "NO_OP"
-                detail = {"formal_eod": heads["formal_eod"]}
+                formal_head = heads["canonical_heads"]["heads"][
+                    "formal_eod"
+                ]
+                status = (
+                    "PASS"
+                    if formal_head["status"] == "RESOLVED"
+                    else "NO_OP"
+                )
+                detail = formal_head
             elif stage == "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE":
                 status = "PASS"
                 detail = daily_state
@@ -1962,20 +2319,58 @@ class RelationalRuntimeController:
                 status = "PASS"
                 detail = event_register
             elif stage == "INITIALIZE_OR_RESOLVE_CURRENT_TIMELINE_HEAD":
-                status = "PASS" if source_horizon else "NO_OP"
-                detail = {"latest_event": heads["latest_event"]}
+                timeline_head = heads["canonical_heads"]["heads"][
+                    "current_timeline"
+                ]
+                status = (
+                    "PASS"
+                    if timeline_head["status"] == "RESOLVED"
+                    else "NO_OP"
+                )
+                detail = timeline_head
             elif stage == "INITIALIZE_OR_RESOLVE_CURRENT_LIVE_WALL_HEAD":
-                status = "PASS" if heads["latest_snapshot"] else "NO_OP"
-                detail = {"latest_snapshot": heads["latest_snapshot"]}
+                live_head = heads["canonical_heads"]["heads"][
+                    "current_live_wall"
+                ]
+                status = (
+                    "PASS"
+                    if live_head["status"] == "RESOLVED"
+                    else "NO_OP"
+                )
+                detail = live_head
             elif stage == "RESOLVE_WEEKLY_GOALS_HEAD":
-                status = "PARTIAL"
-                detail = {"reason": "MSC Learning/goal integration pending"}
+                weekly_head = heads["canonical_heads"]["heads"][
+                    "weekly_goal"
+                ]
+                status = (
+                    "PASS"
+                    if weekly_head["status"] == "RESOLVED"
+                    else "NO_OP"
+                )
+                detail = weekly_head
             elif stage == "RESOLVE_CALIBRATION_STATE_HEAD":
-                status = "PASS" if heads["latest_snapshot"] else "NO_OP"
-                detail = {"latest_snapshot": heads["latest_snapshot"]}
+                calibration_head = heads["canonical_heads"]["heads"][
+                    "calibration"
+                ]
+                status = (
+                    "PASS"
+                    if calibration_head["status"] == "RESOLVED"
+                    else "NO_OP"
+                )
+                detail = calibration_head
             elif stage == "RESOLVE_MASTER_WALL_OVERLAY":
-                status = "PASS" if heads["latest_snapshot"] else "NO_OP"
-                detail = {"latest_snapshot": heads["latest_snapshot"]}
+                overlay_head = heads["canonical_heads"]["heads"][
+                    "master_wall_overlay"
+                ]
+                status = (
+                    "PASS"
+                    if overlay_head["status"] == "RESOLVED"
+                    else "NO_OP"
+                )
+                detail = overlay_head
+            elif stage == "WRITE_CURRENT_HEADS":
+                status = "PASS"
+                detail = heads["canonical_heads"]
             else:
                 status = "PASS"
                 detail = {}
@@ -2032,6 +2427,7 @@ class RelationalRuntimeController:
             ],
             "daily_state": daily_state,
             "event_register": event_register,
+            "canonical_heads": heads["canonical_heads"],
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
         }
@@ -2321,6 +2717,7 @@ class RelationalRuntimeController:
                 "prior_formal_eod_resolution"
             ],
             "daily_state": daily_state,
+            "canonical_heads": heads["canonical_heads"],
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
             "all_features_emitted": set(feature_results) == set(FEATURE_REGISTRY),
@@ -2487,6 +2884,11 @@ class RelationalRuntimeController:
                 "event_register_prior_day_packets_not_copied": True,
                 "event_register_processed_horizon_not_advanced_on_load": True,
                 "event_register_closed_day_not_reopened": True,
+                "canonical_head_resolution_complete_before_analytics": True,
+                "missing_canonical_heads_are_explicit": True,
+                "head_supersession_tracking_owned_by_later_transaction": True,
+                "artifact_anti_staleness_owned_by_later_transaction": True,
+                "stale_runtime_head_self_heal_owned_by_later_transaction": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,
                 "late_evidence_cannot_rewrite_prior_formal_eod": True,

@@ -720,6 +720,22 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: Relational route-contract JSON parsed successfully at v1.21.0; implementation/test/contract surfaces were re-read for the journal table, two-record append pattern, cross-run hash chain, fail-closed boundary, tamper detection, and transaction-64 deferral. All four transaction-63 implementation commits have zero associated pull-request workflow runs, so no Actions minutes were consumed. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 
 
+
+- [x] **Transaction 64 / LT-AUDIT-MIG-042 / CAP-042 — Idempotent retry**
+  - source architecture: recovered `Learning_Thor_Growth_Engine_V2_RC7_Handoff.md` defines transaction idempotency keys, transactional PREPARE/VALIDATE/COMMIT, crash recoverability, and the rule that a durable global COMMIT/ABORT decision is stored before participant notifications and retries are idempotent. Sweep-02 capability inventory identifies the retry input surface as idempotency key + journal and requires that retry not double-apply.
+  - native schema/error: added `MSC-RELATIONAL-PERSISTENCE-RETRY-1.0` owned by `Recovery`; invalid/unbound keys, corrupt retry state, or incoherent durable decisions fail with `MSC-RC-PERSISTENCE-RETRY-001`.
+  - durable identity: every atomic persistence transaction now registers one deterministic idempotency key in `relational_persistence_idempotency`, scoped to the original relation/run/PREPARE identity and PREPARE SHA-256 and bound to the durable transaction id, transaction hash, and COMMIT/ABORT decision.
+  - retry result persistence: `relational_persistence_retries` stores at most one retry result per idempotency key/run/transaction. A repeated identical retry returns the same persisted result after hash verification rather than creating a second retry effect.
+  - durable-decision replay: Recovery re-reads the idempotency registry, original transaction, transaction SHA-256, decision, and original run journal. COMMIT retries return the existing COMMIT decision; ABORT retries return the existing ABORT decision. The retry path never creates a second persistence transaction.
+  - no-double-apply semantics: retry records explicitly enforce `transaction_reapplied=false`, `component_mutation_applied=false`, `participant_notifications_replayed=false`, `transaction_rows_added=0`, and `journal_entries_added=0`.
+  - journal-aware outcome: a fully completed original run returns `IDEMPOTENT_COMMIT_REPLAY_COMPLETE`; a durable COMMIT whose later post-commit/journal lifecycle is incomplete returns `IDEMPOTENT_COMMIT_REPLAY_RECOVERY_PENDING`; durable ABORT returns `IDEMPOTENT_ABORT_REPLAY`.
+  - wrong-key boundary: a key that does not resolve to the requested run is rejected before retry state, transaction state, component state, or journal state can be changed.
+  - representative fixtures: a forced journal second-record failure produces a durable COMMIT plus one journal entry, then two retries with the same key return the exact same persisted recovery-pending result while transaction/component/journal counts remain unchanged; a forced atomic ABORT replays ABORT with zero journal/component mutation; an invalid key has zero side effects; a successful run registers its retry identity without creating a retry result.
+  - authority partition: transaction 64 implements idempotent decision replay only. It explicitly records `crash_recovery_completed=false`; completion of interrupted post-decision work remains transaction 65 / Recovery Coordinator.
+  - implementation/test/contract chain: `c54c274`, `800f178`, `e2e5194`, `0d6dfa4` (all `[skip ci]`).
+  - execution validation: Relational route-contract JSON parsed successfully at v1.22.0; implementation/test/contract surfaces were re-read for idempotency registration, durable decision replay, duplicate-request deduplication, no-double-apply behavior, invalid-key rejection, and transaction-65 deferral. All four transaction-64 implementation commits have zero associated pull-request workflow runs, so no Actions minutes were consumed. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

@@ -11391,7 +11391,7 @@ class RelationalRuntimeController:
             for group in grouped.values():
                 closed = [
                     item for item in group
-                    if str(item["status"]) == "CLOSED"
+                    if str(item["_effective_status"]) == "CLOSED"
                 ]
                 distinct_closed_ends = {
                     str(item["sleep_end"])
@@ -11418,7 +11418,7 @@ class RelationalRuntimeController:
                         sorted(
                             group,
                             key=lambda item: (
-                                str(item["knowledge_available_at"]),
+                                str(item["start_known_at"]),
                                 str(item["created_at"]),
                             ),
                         )[-1]
@@ -11512,8 +11512,16 @@ class RelationalRuntimeController:
                             if item["sleep_end"] is not None
                             else None
                         ),
-                        "knowledge_available_at": str(
-                            item["knowledge_available_at"]
+                        "start_known_at": str(
+                            item["start_known_at"]
+                        ),
+                        "end_known_at": (
+                            str(item["end_known_at"])
+                            if item["end_known_at"] is not None
+                            else None
+                        ),
+                        "end_known_for_view": bool(
+                            item["_end_known_for_view"]
                         ),
                     }
                     for item in selected_for_tier
@@ -12092,21 +12100,28 @@ class RelationalRuntimeController:
         with self.store.connect() as c:
             rows = c.execute(
                 """
-                SELECT * FROM relational_work_training_regimes
-                WHERE relation_id=? AND subject_person_id=?
-                ORDER BY regime_start,knowledge_available_at,created_at
+                SELECT r.*,
+                       s.available_to_engine_at AS start_known_at,
+                       e.available_to_engine_at AS end_known_at
+                FROM relational_work_training_regimes r
+                JOIN evidence_events s
+                  ON s.event_id=r.start_event_id
+                LEFT JOIN evidence_events e
+                  ON e.event_id=NULLIF(r.end_event_id,'')
+                WHERE r.relation_id=? AND r.subject_person_id=?
+                ORDER BY r.regime_start,r.knowledge_available_at,r.created_at
                 """,
                 (relation_id, subject),
             ).fetchall()
             known: list[dict[str, Any]] = []
             for row in rows:
                 item = dict(row)
-                known_at = self._temporal_instant(
-                    str(item["knowledge_available_at"]),
-                    "regime knowledge horizon",
+                start_known_utc = self._temporal_instant(
+                    str(item["start_known_at"]),
+                    "regime start AvailableToEngineAt",
                     WORK_TRAINING_REGIME_ERROR,
                 )
-                if known_at > cutoff_utc:
+                if start_known_utc > cutoff_utc:
                     continue
                 regime_start_utc = self._temporal_instant(
                     str(item["regime_start"]),
@@ -12115,6 +12130,19 @@ class RelationalRuntimeController:
                 )
                 if regime_start_utc > end_utc:
                     continue
+                effective_end_known = False
+                if item["end_event_id"]:
+                    end_known_utc = self._temporal_instant(
+                        str(item["end_known_at"]),
+                        "regime end AvailableToEngineAt",
+                        WORK_TRAINING_REGIME_ERROR,
+                    )
+                    effective_end_known = end_known_utc <= cutoff_utc
+                item["_effective_status"] = (
+                    "CLOSED"
+                    if item["end_event_id"] and effective_end_known
+                    else "OPEN"
+                )
                 item["_regime_start_utc"] = regime_start_utc
                 item["_regime_end_utc"] = (
                     self._temporal_instant(
@@ -12122,9 +12150,10 @@ class RelationalRuntimeController:
                         "regime end",
                         WORK_TRAINING_REGIME_ERROR,
                     )
-                    if item["regime_end"]
+                    if item["regime_end"] and effective_end_known
                     else None
                 )
+                item["_end_known_for_view"] = effective_end_known
                 known.append(item)
 
             grouped: dict[str, list[dict[str, Any]]] = {}
@@ -12304,6 +12333,8 @@ class RelationalRuntimeController:
                 "source_artifact": "GE_Temporal_Learning.json",
                 "source_capability": "CAP-077",
                 "knowledge_cutoff_enforced": True,
+                "start_and_end_knowledge_gated_independently": True,
+                "future_end_does_not_leak_into_earlier_view": True,
                 "schedule_context_required": True,
                 "silence_inferred_work_training": False,
                 "message_text_auto_classified": False,

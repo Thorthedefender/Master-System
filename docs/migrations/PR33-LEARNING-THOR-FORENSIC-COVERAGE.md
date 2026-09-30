@@ -410,6 +410,24 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: three implementation/test/contract files changed; Relational route contract JSON parsed successfully; stale pre-45 weekly/calibration head assumptions are absent; PR remained mergeable; zero GitHub Actions runs were created across all three commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 46 / LT-AUDIT-MIG-024 / CAP-024 — Head supersession tracking**
+  - source contract: CurrentHeadResolver tracks canonical-head replacement when a new formal/version resolves against the existing head registry, preserving historical relevance rather than overwriting the prior head invisibly.
+  - native stores: `relational_canonical_head_state` keeps the latest resolved identity per relation/head key; append-only `relational_head_supersessions` preserves explicit superseded→superseding lineage with head kinds, as-of values, source origins, triggering run, reason, and timestamp.
+  - native schema: `MSC-RELATIONAL-HEAD-SUPERSESSION-1.0`, attached to `MSC-RELATIONAL-CURRENT-HEADS-1.0` as the run's supersession-tracking result.
+  - assignment semantics: the first resolved identity for a head key is an initial assignment, not a supersession; a same-id later boot is unchanged and creates no duplicate history.
+  - replacement semantics: RESOLVED→different RESOLVED inserts one lineage record before advancing the persisted canonical-head state pointer. Timeline, live wall, master overlay, calibration, action, formal EOD, and any future resolvable canonical head use the same generic mechanism.
+  - missing-head semantics: a later `NO_HEAD` result does not erase a previously recorded resolved lineage or manufacture a supersession. The resolver reports the missing head while the lineage store preserves the prior identity for forensic/history purposes.
+  - historical readback: after a newer head becomes current, an older runtime run remains lineage-valid when its prior head id is found as a preserved superseded identity; current-head status is not retroactively rewritten into historical runs.
+  - persistence ownership: durable lineage mutation occurs at the existing pre-analytic `WRITE_CURRENT_HEADS` persistence stage, after the runtime run row exists and before the boot receipt permits analytics.
+  - readback/coherence: current resolved identities must agree with the canonical-head state store or be preserved in supersession history for historical runs; run-local supersession ids must re-read from the append-only store. Violations emit `MSC-RC-HEAD-SUPERSESSION-001`.
+  - authority boundary: transaction 46 records replacement lineage only. Artifact/version anti-staleness selection remains transaction 47, and stale runtime-pointer self-heal remains transaction 48; neither is performed by supersession tracking.
+  - second-sweep cross-check: Volume H preserves explicit stale-head conflicts and independently diverging simulator/calibration head lineages rather than collapsing them, reinforcing the separation between lineage tracking and later stale-head repair.
+  - representative fixtures: initial assignment without supersession; five simultaneous native head replacements; exact old→new identity preservation; same-head reboot dedupe; historical-run lineage readback after supersession; `NO_HEAD` non-erasure; persisted current-head-state corruption detection.
+  - implementation/test/contract chain: `c55fbfa`, `2a663f4`, `eed1fd0`, `edef977`, `380ad4e`.
+  - execution validation: three implementation/test/contract files changed before this receipt; stale transaction-45 ownership/history assertions are absent; route contract JSON parsed successfully at v1.6.0; supersession persistence is located at `WRITE_CURRENT_HEADS`; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

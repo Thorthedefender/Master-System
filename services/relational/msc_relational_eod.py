@@ -1114,7 +1114,7 @@ class RelationalEODCoordinator:
             ).fetchall()
         return {
             "ok": True,
-            "schema": "MSC-RELATIONAL-EOD-1.2",
+            "schema": "MSC-RELATIONAL-EOD-1.3",
             "relation_id": relation_id,
             "closes": [self._record(row) for row in records],
             "formal_freezes": [

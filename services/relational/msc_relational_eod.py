@@ -901,16 +901,6 @@ class RelationalEODCoordinator:
             actor=actor,
         )
         close_id = primitive_close["close_id"]
-        formal_eod_freeze = self._write_formal_freeze(
-            relation_id=relation_id,
-            close_date=close_date,
-            close_id=close_id,
-            snapshot_id=snapshot_id,
-            runtime_run_id=str(run["run_id"]),
-            source_horizon_sequence=int(event_horizon),
-            source_horizon=source_horizon_stamp,
-            actor=actor,
-        )
         next_date = self._next_date(close_date)
         checkpoint_id = "rel-checkpoint-" + uuid.uuid4().hex
         final_receipt = "rel-eod-receipt-" + uuid.uuid4().hex
@@ -1003,6 +993,17 @@ class RelationalEODCoordinator:
                     "next_day_checkpoint": checkpoint_id,
                 },
             )
+
+        formal_eod_freeze = self._write_formal_freeze(
+            relation_id=relation_id,
+            close_date=close_date,
+            close_id=close_id,
+            snapshot_id=snapshot_id,
+            runtime_run_id=str(run["run_id"]),
+            source_horizon_sequence=int(event_horizon),
+            source_horizon=source_horizon_stamp,
+            actor=actor,
+        )
 
         record = self._read_record(relation_id, close_date)
         if record is None:

@@ -422,7 +422,7 @@ class RelationalRuntimeController:
             "prior_day_evidence_backfilled": False,
             "unresolved_branches_preserved": True,
             "branch_state_mutated": False,
-            "daily_state_materialization_deferred": True,
+            "daily_state_materialization_deferred": False,
             "event_register_materialization_deferred": True,
             "analytics_may_start_before_boot_receipt": False,
             "source_error_code_if_pinned": "GE2-ROLLOVER-001",

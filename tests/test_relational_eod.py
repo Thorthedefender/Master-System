@@ -233,6 +233,14 @@ class RelationalEODTests(unittest.TestCase):
             daily_state["prior_formal_eod_close_id"],
             record["close_id"],
         )
+        self.assertEqual(
+            daily_state["prior_formal_eod_close_date"],
+            "2026-09-15",
+        )
+        self.assertEqual(
+            daily_state["prior_formal_eod_source_origin"],
+            "native_verified_formal_close",
+        )
         self.assertEqual(daily_state["morning_telemetry"], {})
         self.assertEqual(daily_state["objectives"], [])
         self.assertEqual(daily_state["observations"], [])

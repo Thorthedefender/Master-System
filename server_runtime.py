@@ -7506,6 +7506,17 @@ def materialize_approved_learning_observation(
             relational_store=RELATIONAL_STORE,
             actor="owner-admin",
         )
+        return {
+            "ok": bool(context_migration.get("ok", True)),
+            "materialized": bool(context_migration.get("materialized")),
+            "deduplicated": bool(context_migration.get("deduplicated")),
+            "observation_id": observation_id,
+            "memory": None,
+            "world": None,
+            "growth_migration": None,
+            "context_migration": context_migration,
+            "sirius_migration": None,
+        }
     if feature_type == "learning_thor.sirius_behavioral_envelope_artifact":
         sirius_migration = materialize_learning_thor_sirius_observation(
             observation,

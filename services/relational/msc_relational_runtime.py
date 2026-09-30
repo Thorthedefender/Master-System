@@ -13768,6 +13768,7 @@ class RelationalRuntimeController:
                         int(item["source_ingest_sequence"]),
                     "branch_fingerprint":
                         item["branch_fingerprint"],
+                    "governed_branch_store": True,
                     "pending_is_negative_evidence": False,
                     "branch_resolution_performed": False,
                 }

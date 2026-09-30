@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.31.0",
+  "schema_version": "1.32.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -571,7 +571,11 @@
       "GET /api/relational/temporal/work-training-regimes",
       "POST /api/relational/temporal/work-training-regimes",
       "GET /api/relational/temporal/work-training-regime-assessments",
-      "POST /api/relational/temporal/work-training-regime-assessments"
+      "POST /api/relational/temporal/work-training-regime-assessments",
+      "GET /api/relational/temporal/travel-regimes",
+      "POST /api/relational/temporal/travel-regimes",
+      "GET /api/relational/temporal/travel-regime-assessments",
+      "POST /api/relational/temporal/travel-regime-assessments"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1743,6 +1747,98 @@
         "POST /api/relational/temporal/work-training-regime-assessments"
       ],
       "native_error": "MSC-RC-WORK-TRAINING-REGIME-001"
+    },
+    "travel_regime": {
+      "schema": "MSC-RELATIONAL-TRAVEL-REGIME-1.0",
+      "owner": "Temporal Engine / Regime Model",
+      "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+      "source_artifact": "GE_Temporal_Learning.json",
+      "source_capability": "CAP-078",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "source_reconciliation": {
+        "primary_temporal_json_contains_hard_coded_travel_schedule": false,
+        "travel_context_must_come_from_governed_source_evidence": true,
+        "representative_ferry_start": "2026-09-13 03:25 Els: finally on the ferry",
+        "representative_active_travel_context": "2026-09-13 10:32-10:47 Els actively messaging while still on ferry",
+        "later_confirmation": "2026-09-19 ferry boarding/travel packet again shows active cross-channel messaging",
+        "source_behavior": "travel changes timing/context interpretation but does not itself prove unavailability, nonresponse, or relationship movement"
+      },
+      "storage": [
+        "relational_travel_regimes",
+        "relational_travel_regime_assessments"
+      ],
+      "regime_model": {
+        "supported_travel_kinds": [
+          "TRAVEL",
+          "DRIVE",
+          "FERRY",
+          "FLIGHT",
+          "RAIL",
+          "BUS",
+          "TRANSIT"
+        ],
+        "start_requires_governed_evidence_event": true,
+        "start_requires_explicit_matching_classification": true,
+        "end_is_optional": true,
+        "end_requires_governed_evidence_event_when_present": true,
+        "end_requires_explicit_matching_classification": true,
+        "message_text_auto_classification": false,
+        "silence_infers_travel": false,
+        "travel_implies_unavailable": false,
+        "travel_creates_availability_boundary": false,
+        "event_time_places_regime": true,
+        "start_and_end_available_to_engine_at_gate_knowledge_independently": true,
+        "future_end_cannot_close_earlier_knowledge_view": true,
+        "open_and_closed_versions_preserved": true,
+        "contradictory_explicit_end_evidence_status": "UNKNOWN_TRAVEL_CONTEXT",
+        "source_timestamp_offsets_preserved": true,
+        "timezone_shift_inferred": false,
+        "destination_timezone_inferred": false
+      },
+      "assessment": {
+        "interval_start_required": true,
+        "interval_end_required": true,
+        "knowledge_cutoff_required": true,
+        "overlap_status": "TRAVEL_REGIME_CONTEXT",
+        "no_explicit_overlap_status": "UNKNOWN_TRAVEL_CONTEXT",
+        "context_labels": "travel_<mode> or travel_multimodal",
+        "raw_timing_observation_preserved": true,
+        "cross_regime_latency_comparison_eligible": false,
+        "same_regime_analysis_allowed_when_context_known": true,
+        "negative_nonresponse_from_timing_eligible": false,
+        "availability_censoring_performed": false,
+        "availability_state_inferred": false,
+        "messaging_during_travel_allowed": true,
+        "historical_closed_record_can_project_open_before_end_is_known": true,
+        "assessment_idempotent_for_same_regime_horizon": true
+      },
+      "provenance": {
+        "raw_evidence_mutated": false,
+        "source_refs_revisions_and_units_preserved": true,
+        "event_time_preserved": true,
+        "available_to_engine_at_preserved": true,
+        "source_tier_policy": "conservative weakest governed tier across explicit travel evidence",
+        "source_tier_upgrade_allowed": false
+      },
+      "authority": {
+        "availability_censoring_owner": "transaction 71",
+        "sleep_window_owner": "transaction 72",
+        "work_training_regime_owner": "transaction 73",
+        "persists_cross_day_branch": false,
+        "cross_day_branch_persistence_owner": "transaction 75",
+        "resolves_branch": false,
+        "branch_resolution_owner": "transaction 76",
+        "changes_boundary_or_consent_gate": false,
+        "infers_intent_or_relational_contraction": false
+      },
+      "api": [
+        "GET /api/relational/temporal/travel-regimes",
+        "POST /api/relational/temporal/travel-regimes",
+        "GET /api/relational/temporal/travel-regime-assessments",
+        "POST /api/relational/temporal/travel-regime-assessments"
+      ],
+      "native_error": "MSC-RC-TRAVEL-REGIME-001"
     }
   },
   "measurement_architecture": {
@@ -1773,7 +1869,7 @@
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
-    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit availability censoring + explicit sleep-window handling + explicit work/training regime context",
+    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit availability censoring + explicit sleep-window handling + explicit work/training and travel regime context",
     "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
@@ -1944,7 +2040,11 @@
     "work/training regime context does not itself create an availability boundary or prove unavailability; raw timing observations remain preserved while cross-regime baseline comparison is blocked",
     "work/training EventTime places the regime and AvailableToEngineAt gates when the regime may affect a knowledge view; open/closed versions and contradictory explicit end evidence remain preserved",
     "work/training timing context cannot by itself create negative nonresponse, relational contraction, consent changes, cross-day branch persistence, or branch resolution",
-    "a later-known work/training end cannot leak backward into an earlier knowledge view; the explicit start may remain active in that view until the end becomes engine-available"
+    "a later-known work/training end cannot leak backward into an earlier knowledge view; the explicit start may remain active in that view until the end becomes engine-available",
+    "travel regime handling requires governed source evidence plus an explicit matching travel-mode classification; message text, silence, and missing travel context cannot create a regime",
+    "travel context does not itself create an availability boundary or prove unavailability; active messaging during travel remains valid evidence and raw timing observations are preserved",
+    "travel EventTime places the regime while start/end AvailableToEngineAt independently gate knowledge; a later-known travel end cannot leak backward into an earlier knowledge view",
+    "travel handling preserves supplied timestamp offsets and cannot invent a destination timezone, timezone shift, negative nonresponse, relational contraction, cross-day branch persistence, or branch resolution"
   ],
   "public_facing": false,
   "learning_thor_migration": {

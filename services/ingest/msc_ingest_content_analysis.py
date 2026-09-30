@@ -21,6 +21,9 @@ from typing import Any
 from services.migrations.msc_learning_thor_wall import (
     extract_learning_thor_wall_candidate,
 )
+from services.migrations.msc_learning_thor_context import (
+    extract_learning_thor_longitudinal_report_candidate,
+)
 
 
 SCHEMA = "MSC-INGEST-CONTENT-ANALYSIS-1.0"
@@ -2610,6 +2613,7 @@ def analyze_content(
     calibration_state_candidate = None
     boundary_gate_candidate = None
     growth_telemetry_candidate = None
+    longitudinal_report_candidate = None
     sirius_behavioral_envelope_candidate = None
     current_day_action_register_candidate = None
     interaction_candidate = None
@@ -2635,6 +2639,12 @@ def analyze_content(
     growth_telemetry_candidate = _learning_thor_growth_telemetry_candidate(
         text,
         relative_path=relative_path,
+    )
+    longitudinal_report_candidate = (
+        extract_learning_thor_longitudinal_report_candidate(
+            text,
+            relative_path=relative_path,
+        )
     )
     sirius_behavioral_envelope_candidate = (
         _learning_thor_sirius_behavioral_envelope_candidate(
@@ -2701,6 +2711,9 @@ def analyze_content(
         "learning_thor_wall_candidate": wall_candidate,
         "learning_thor_boundary_gate_candidate": boundary_gate_candidate,
         "learning_thor_growth_telemetry_candidate": growth_telemetry_candidate,
+        "learning_thor_longitudinal_report_candidate": (
+            longitudinal_report_candidate
+        ),
         "learning_thor_sirius_behavioral_envelope_candidate": (
             sirius_behavioral_envelope_candidate
         ),

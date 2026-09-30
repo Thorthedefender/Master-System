@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.25.0",
+  "schema_version": "1.26.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -553,7 +553,9 @@
       "POST /api/relational/simulations",
       "POST /api/relational/runtime/run",
       "POST /api/relational/temporal-samples",
-      "POST /api/relational/eod"
+      "POST /api/relational/eod",
+      "GET /api/relational/historian/addenda",
+      "POST /api/relational/historian/addenda"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1165,9 +1167,10 @@
       "native_error": "MSC-RC-FORMAL-EOD-FREEZE-001",
       "next_day_checkpoint_in_scope": true,
       "next_day_checkpoint_owner": "CheckpointBuilder",
-      "late_evidence_addendum_in_scope": false,
-      "late_evidence_addendum_owner": "transaction 68",
-      "next_day_checkpoint_transaction": 67
+      "late_evidence_addendum_in_scope": true,
+      "late_evidence_addendum_owner": "Historian / LateEvidenceHandler",
+      "next_day_checkpoint_transaction": 67,
+      "late_evidence_addendum_transaction": 68
     },
     "next_day_boot_checkpoint": {
       "schema": "MSC-RELATIONAL-NEXT-DAY-BOOT-CHECKPOINT-1.0",
@@ -1237,8 +1240,67 @@
       "tamper_or_mismatch_error": "MSC-RC-NEXT-DAY-CHECKPOINT-001",
       "tamper_or_mismatch_head_status": "NEXT_DAY_CHECKPOINT_BLOCKED",
       "tamper_or_mismatch_blocks_analytics": true,
-      "late_evidence_addendum_in_scope": false,
-      "late_evidence_addendum_owner": "transaction 68"
+      "late_evidence_addendum_in_scope": true,
+      "late_evidence_addendum_owner": "Historian / LateEvidenceHandler",
+      "late_evidence_addendum_transaction": 68
+    },
+    "late_evidence_addendum": {
+      "schema": "MSC-RELATIONAL-LATE-EVIDENCE-ADDENDUM-1.0",
+      "owner": "Historian / LateEvidenceHandler",
+      "source_architecture": "RC7 bitemporal architecture",
+      "source_evidence": "C05 plus transaction-06 migrated historical chronology",
+      "source_rule": "evidence recovered after a frozen source horizon is represented as a versioned historical addendum and never backdated into the frozen formal state",
+      "foundation_transaction": 6,
+      "trigger": "an evidence event for a frozen local date has ingest_sequence greater than that formal freeze's source_horizon_sequence",
+      "work_type": "HISTORIAN/STATE STORE",
+      "storage": "relational_late_evidence_addenda",
+      "reads": [
+        "immutable formal EOD freeze identity and source horizon",
+        "late evidence event EventTime / AvailableToEngineAt / ingest sequence",
+        "prior active addendum version for the same relation and frozen local date"
+      ],
+      "writes": [
+        "one append-only addendum version containing the newly recovered evidence event",
+        "one Historian late-evidence audit event"
+      ],
+      "versioning": {
+        "first_version": 1,
+        "prior_version_preserved": true,
+        "prior_version_deactivated_not_deleted": true,
+        "active_version_unique_per_relation_close_date": true,
+        "cumulative_evidence_event_ids": true,
+        "repeated_same_event_is_idempotent": true,
+        "addendum_sha256_required": true,
+        "readback_verification_required": true
+      },
+      "eligibility": {
+        "event_time_must_match_frozen_local_date": true,
+        "ingest_sequence_must_exceed_frozen_source_horizon": true,
+        "available_to_engine_at_preserved": true,
+        "event_origin_preserved": true,
+        "runtime_eligibility_preserved": true
+      },
+      "frozen_history": {
+        "formal_close_rewritten": false,
+        "formal_snapshot_rewritten": false,
+        "formal_freeze_rewritten": false,
+        "frozen_source_horizon_rewritten": false,
+        "prior_day_reopened": false,
+        "unsourced_remainder_becomes_noncontact": false
+      },
+      "authority": {
+        "creates_source_evidence": false,
+        "mutates_source_evidence": false,
+        "changes_runtime_eligibility": false,
+        "performs_reanalysis": false,
+        "performs_historical_reconstruction": false,
+        "historical_reconstruction_owner": "transaction 86 / Late History Handler"
+      },
+      "api": [
+        "GET /api/relational/historian/addenda",
+        "POST /api/relational/historian/addenda"
+      ],
+      "native_error": "MSC-RC-LATE-EVIDENCE-ADDENDUM-001"
     }
   },
   "measurement_architecture": {
@@ -1270,7 +1332,7 @@
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
     "Temporal Engine": "bitemporal events + context-regime temporal learning",
-    "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias",
+    "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
     "Calibration Engine": "versioned calibration profiles + floors/live/upper bands",
@@ -1425,7 +1487,8 @@
     "commit invariant validation re-verifies PREPARE/component hashes, local-date/formal-head coherence, processed-source horizons, temporal horizon, runtime schemas, and exact enabled-feature output coverage",
     "date or horizon invariant failure maps to GE2-WRITEBACK-001 and native MSC-RC-PERSISTENCE-VALIDATE-001, marks PREPARE VALIDATION_BLOCKED, and stops before all post-commit stages and WRITEBACK receipt creation",
     "successful validation advances PREPARE to VALIDATED/PASS but leaves commit decision UNDECIDED, commit_applied false, and readback_verified false",
-    "transaction 58 validates only; atomic COMMIT/ABORT remains transaction 59, post-commit readback transaction 60, health verified/pending reconciliation transaction 61, and receipt coherence transaction 62"
+    "transaction 58 validates only; atomic COMMIT/ABORT remains transaction 59, post-commit readback transaction 60, health verified/pending reconciliation transaction 61, and receipt coherence transaction 62",
+    "late evidence for an already-frozen local date is versioned in Historian addenda only when its ingest sequence exceeds the frozen source horizon; the formal close, source horizon, source evidence, and runtime eligibility remain unchanged"
   ],
   "public_facing": false,
   "learning_thor_migration": {

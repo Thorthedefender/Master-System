@@ -365,6 +365,19 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - implementation/test/contract chain: `e8cd9a5`, `1e8c49f`, `4a0f20f`, `95373c1`, `92c5fca`, `dff9e6c`.
   - execution validation: five implementation/test/contract files changed; Relational route contract JSON valid; PR mergeable; zero Actions runs across all six commits. Executable checkout validation remains deferred in this connector-only environment.
 
+- [x] **Transaction 43 / LT-AUDIT-MIG-021 / CAP-021 — Current Daily State load/create**
+  - source contract: DayRolloverManager owns a separate durable Daily State for the current local day. Daily State carries `OPEN/CLOSED` status plus morning telemetry, objectives, observations, and unknowns; a new local day is a fresh observation window rather than yesterday copied forward.
+  - native schema/store: `MSC-RELATIONAL-DAILY-STATE-1.0` / `relational_daily_states`, unique per relation + local date.
+  - create/load semantics: missing day => create one `OPEN` state with empty current-day fields; same-day boot => load the same state id without clearing contents; `CLOSED` remains `CLOSED` and is never silently reopened.
+  - baseline lineage: prior formal EOD id/date/origin are captured once when the Daily State is created. They are baseline-only provenance, not copied observations; same-day loads never silently rebind the starting baseline when later source material appears.
+  - rollover coherence: `current_day_status` is sourced from the persisted Daily State after load/create, and readback emits `MSC-RC-DAILY-STATE-001` on identity/status disagreement.
+  - runtime visibility: the Daily State is in runtime metadata, boot/writeback receipts, `CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE` stage detail, and consistency verification.
+  - persistence compatibility: runtime initialization upgrades pre-existing Daily State tables with baseline date/origin columns if an incremental deployment created the earlier shape.
+  - authority boundary: transaction 43 does not own Current-Day Event Register persistence (transaction 44) and does not implement the later EOD mutation/closure lifecycle.
+  - representative fixtures: new-day create, same-day reuse/content preservation, closed-state non-reopen, native prior-EOD baseline provenance, no prior-day observation carryover, baseline non-rebinding, rollover/state status coherence, and Event Register deferral.
+  - implementation/test/contract chain: `1d1bf13`, `6d5ed91`, `23dcfcd`, `69a4bbb`, `28cfddf`, `2494dfb`, `d5c19ae`, `d7b5a2d`, `01ca9af`, `47619ae`, `1377e37`, `8175e71`, `df71cc4`, `2b53402`.
+  - execution validation: four implementation/test/contract files changed; no stale Daily-State-deferred assertions remain; Relational route contract JSON valid; PR mergeable; zero Actions runs across all fourteen commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

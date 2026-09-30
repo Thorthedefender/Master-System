@@ -582,8 +582,18 @@ Transactions **41–68**. Exact source evidence, MSC destination, foundation hin
   - regression fixtures: READY checkpoint/readback; successful next-day consumption with open-branch carry; same-day one-shot reuse; tamper block before analytics.
   - implementation/test/contract chain: `d401380`, `a392a91`, `2575c15`, `269f970`, `227e261`, `515ec44`, `e986b7f`, `073a8e6`, `de1cc4b` (all `[skip ci]`).
   - verification: Relational route contract JSON parsed successfully at v1.25.0; branch implementation/test/contract surfaces were re-read for READY build, source date alias, `CONSUMED_PASS` before analytics, one-shot reuse, branch/no-observation carry restrictions, BOOT embedding, runtime consistency verification, tamper blocking, and transaction-68 deferral; all nine implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **68 — LT-AUDIT-MIG-046 — Late-evidence versioned addendum**
-  - foundation to reconcile, not auto-close: transaction(s) 06
+- [x] **68 — LT-AUDIT-MIG-046 — Late-evidence versioned addendum**
+  - foundation reconciled: transaction 06 already provides provenance-bearing bitemporal historical events in the non-live `migrated_legacy_derivation` lane; transactions 66–67 freeze formal EOD history and preserve the addendum-only policy. Transaction 68 adds the missing Historian state mechanism without reopening those foundations.
+  - **2026-09-30 result:** added `MSC-RELATIONAL-LATE-EVIDENCE-ADDENDUM-1.0` / `MSC-RC-LATE-EVIDENCE-ADDENDUM-001`, owned by `LateEvidenceHandler` and backed by `relational_late_evidence_addenda`.
+  - eligibility: addenda require an immutable formal freeze for the same relation/local date; the referenced event must belong to that frozen date and have an ingest sequence strictly beyond the frozen `source_horizon_sequence`. Evidence already inside the frozen horizon fails closed.
+  - version lineage: first qualifying event creates v1; each distinct later event creates the next version, links the prior addendum, preserves prior versions inactive, and carries a cumulative ordered evidence-id set. Same-event retry is idempotent.
+  - integrity/readback: each addendum SHA-256 binds the formal freeze id/hash, formal close id, frozen source horizon, version/prior-version identity, new event, cumulative evidence ids, and latest ingest sequence. Verification rechecks hash, freeze policy/lineage, event date/horizon membership, and version ancestry.
+  - non-mutation boundary: source evidence, `EventTime`, `AvailableToEngineAt`, event origin, and `runtime_eligible` are referenced but never changed; the formal close, immutable snapshot, freeze hash, and frozen source horizon remain untouched.
+  - authority boundary: transaction 68 records only the versioned addendum envelope. It performs neither reanalysis nor historical reconstruction; the broader Historical-addendum-after-late-source behavior remains transaction 86 / Late History Handler.
+  - API/visibility: added `GET /api/relational/historian/addenda` and `POST /api/relational/historian/addenda`; Relational route contract advances to v1.26.0 with explicit frozen-history and source-evidence restrictions.
+  - regression fixtures: v1→v2 with unchanged freeze/event runtime flags; same-event idempotency; rejection of already-known evidence; addendum-hash tamper detection.
+  - implementation/test/contract chain: `b16edfe`, `3bef050`, `6e75ce2`, `d1684f5`, `f9b9a5a` (all `[skip ci]`); forensic close receipt `7e9fdf8`.
+  - verification: Relational route contract JSON parsed successfully at v1.26.0; branch implementation/test/API/contract surfaces were re-read for version lineage, frozen-horizon binding, source/runtime-eligibility immutability, idempotency, tamper detection, and transaction-86 deferral; all five implementation/test/contract commits have zero associated PR workflow runs. Executable-checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 
 ### Wave — C — Temporal learning, branches, historian
 
@@ -1567,18 +1577,18 @@ This section does **not** invalidate prior completed transactions. It rebases th
 
 Sweep 02 expands the migration surface but does **not** move the active migration cursor ahead of the original sequential work.
 
-1. Resume the original migration sequence at **transaction 61** and continue **61–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
+1. Resume the original migration sequence at **transaction 69** and continue **69–296**, one transaction at a time, applying the Sweep-02 reconciliation overlay when an affected legacy capability is reached.
 2. Transaction **317 was completed early/out of sequence on 2026-09-30 due to a ledger-ordering mistake**. Its source-inventory lock remains a valid receipt, but it does not advance or redefine the active cursor.
 3. After transaction 296, complete the remaining Sweep-02 reconciliation/capability units **318–400**. Transaction 317 is already satisfied at that point unless later source drift requires a fresh lock.
 4. Only after the expanded source/capability work is complete may acceptance/cutover transactions **297–316** close.
 
-**Active cursor after transaction 67 closeout: transaction 68.**
+**Active cursor after transaction 68 closeout: transaction 69.**
 
 ## Definition of PR #33 complete
 
 PR #33 is complete only when:
 
-1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 68 after the sequential completion of transaction 67, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
+1. transactions 00–400 have an explicit completed or evidence-backed disposition; active migration execution resumes from transaction 69 after the sequential completion of transaction 68, with the already-completed transaction 317 retained as an out-of-order source-lock receipt;
 2. all **340 Sweep-02 source-project capabilities** are mapped to an MSC-native owner and pass their unit parity test or have an explicit non-executable/superseded/experimental disposition;
 3. all 44 pre-existing Audit-1 omissions and all 35 post-Audit source-evolution capabilities have explicit migration receipts;
 4. all 23 prior rows marked partial/misclassified/outdated by Sweep 02 are reconciled against their current source definitions; closed historical receipts are not silently rewritten;
@@ -1596,7 +1606,7 @@ PR #33 is complete only when:
 When a new chat starts:
 
 1. read this ledger and `PR33-LEARNING-THOR-FORENSIC-COVERAGE.md`;
-2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 67, that cursor is transaction 68**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
+2. resume the active migration cursor at the next sequential legacy transaction after the last sequentially completed unit; **after transaction 68, that cursor is transaction 69**. Ignore transaction 317's checked state when determining this cursor because 317 was completed early during Sweep-02 integration.
 3. inspect only that transaction's forensic unit/gap/test and the directly relevant MSC files;
 4. reconcile existing foundation and any Sweep-02 overlay attached to that capability before building anything new;
 5. complete **one transaction only**;

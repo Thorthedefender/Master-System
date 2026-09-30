@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.23.0",
+  "schema_version": "1.24.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -1111,11 +1111,62 @@
       "recovered_commit_requires_existing_consistency_verifier_pass": true,
       "retry_result_updated_with_recovery_completion_when_present": true,
       "formal_eod_mutated": false,
-      "formal_eod_owner": "transaction 66",
+      "formal_eod_owner": "FormalClose",
       "consistency_failure_error": "MSC-RC-PERSISTENCE-RECOVERY-001",
       "consistency_failure_run_status": "FAIL",
       "consistency_failure_head_status": "PERSISTENCE_RECOVERY_BLOCKED",
-      "consistency_failure_never_leaves_pass_state": true
+      "consistency_failure_never_leaves_pass_state": true,
+      "formal_eod_transaction": 66
+    },
+    "formal_eod_freeze": {
+      "schema": "MSC-RELATIONAL-FORMAL-EOD-FREEZE-1.0",
+      "eod_state_schema": "MSC-RELATIONAL-EOD-1.3",
+      "owner": "FormalClose",
+      "source_evidence": "Master Wall Formal EOD artifacts",
+      "source_rule": "formal EOD chronology is frozen and immutable; later-recovered same-day evidence is historical addendum only and may not silently rewrite the formal close",
+      "source_examples": [
+        "2026-09-15 formal EOD freeze",
+        "2026-09-21 formal EOD freeze",
+        "2026-09-22 formal EOD close",
+        "2026-09-23 formal EOD close"
+      ],
+      "trigger": "explicit formal close request after verified runtime PASS",
+      "work_type": "RUNTIME",
+      "storage": "relational_formal_eod_freezes",
+      "reads": [
+        "verified PASS runtime run",
+        "verified runtime source-horizon stamp",
+        "formal EOD snapshot",
+        "primitive frozen eod_closes row",
+        "relational_eod_records formal close record"
+      ],
+      "writes": [
+        "one immutable formal EOD freeze receipt per relation/local date",
+        "formal EOD freeze audit event"
+      ],
+      "freeze_status": "FROZEN",
+      "timeline_status": "FROZEN / FORMAL EOD CHRONOLOGY",
+      "exact_close_identity_frozen": true,
+      "exact_snapshot_identity_frozen": true,
+      "exact_runtime_run_identity_frozen": true,
+      "exact_source_horizon_frozen": true,
+      "snapshot_sha256_required": true,
+      "freeze_sha256_required": true,
+      "snapshot_must_be_immutable": true,
+      "primitive_close_must_be_frozen": true,
+      "formal_record_must_pass": true,
+      "same_day_reclose_mutation_allowed": false,
+      "conflicting_same_day_reclose_error": "formal EOD freeze is immutable; conflicting same-day reclose is forbidden",
+      "later_recovered_same_day_evidence": "historical_addendum_only",
+      "silent_rewrite_allowed": false,
+      "unsourced_remainder_is_noncontact": false,
+      "readback_verification_required": true,
+      "tamper_detection_required": true,
+      "native_error": "MSC-RC-FORMAL-EOD-FREEZE-001",
+      "next_day_checkpoint_in_scope": false,
+      "next_day_checkpoint_owner": "transaction 67",
+      "late_evidence_addendum_in_scope": false,
+      "late_evidence_addendum_owner": "transaction 68"
     }
   },
   "measurement_architecture": {

@@ -36,6 +36,8 @@ PERSISTENCE_VALIDATION_SCHEMA = (
 PERSISTENCE_VALIDATION_ERROR = "MSC-RC-PERSISTENCE-VALIDATE-001"
 PERSISTENCE_TRANSACTION_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-TRANSACTION-1.0"
 PERSISTENCE_TRANSACTION_ERROR = "MSC-RC-PERSISTENCE-COMMIT-001"
+PERSISTENCE_READBACK_SCHEMA = "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0"
+PERSISTENCE_READBACK_ERROR = "MSC-RC-PERSISTENCE-READBACK-001"
 PERSISTENCE_SOURCE_WRITEBACK_MISMATCH = "GE2-WRITEBACK-001"
 PERSISTENCE_SOURCE_SUBENGINE_SCHEMA = "LT-GE-SUBENGINE-CONFIG-1.2"
 PERSISTENCE_SOURCE_WRITEBACK_CONTRACT = (
@@ -679,6 +681,27 @@ class RelationalRuntimeController:
                 );
                 CREATE INDEX IF NOT EXISTS idx_rel_persistence_transactions
                     ON relational_persistence_transactions(
+                        relation_id,created_at DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_persistence_readbacks (
+                    readback_id TEXT PRIMARY KEY,
+                    transaction_id TEXT NOT NULL UNIQUE,
+                    prepare_id TEXT NOT NULL UNIQUE,
+                    validation_id TEXT NOT NULL UNIQUE,
+                    relation_id TEXT NOT NULL,
+                    run_id TEXT NOT NULL UNIQUE,
+                    status TEXT NOT NULL,
+                    checks_json TEXT NOT NULL,
+                    failures_json TEXT NOT NULL,
+                    source_errors_json TEXT NOT NULL,
+                    component_hashes_json TEXT NOT NULL,
+                    readback_sha256 TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_persistence_readbacks
+                    ON relational_persistence_readbacks(
                         relation_id,created_at DESC
                     );
 
@@ -5577,6 +5600,467 @@ class RelationalRuntimeController:
 
         return updated_prepare, updated_validation, transaction
 
+    def _verify_persistence_readback(
+        self,
+        *,
+        persistence_prepare: dict[str, Any],
+        persistence_validation: dict[str, Any],
+        persistence_transaction: dict[str, Any],
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = str(
+            persistence_transaction.get("relation_id") or ""
+        )
+        run_id = str(persistence_transaction.get("run_id") or "")
+        transaction_id = str(
+            persistence_transaction.get("transaction_id") or ""
+        )
+        prepare_id = str(
+            persistence_transaction.get("prepare_id") or ""
+        )
+        validation_id = str(
+            persistence_transaction.get("validation_id") or ""
+        )
+        readback_id = "rel-persist-readback-" + uuid.uuid4().hex
+
+        staged_writes = (
+            persistence_prepare.get("staged_writes") or {}
+        )
+        expected_hashes = (
+            persistence_transaction.get("component_hashes") or {}
+        )
+        event_register_stage = (
+            staged_writes.get("staged_event_register") or {}
+        )
+        runtime_stage = (
+            staged_writes.get("staged_runtime_state") or {}
+        )
+        temporal_stage = (
+            staged_writes.get("staged_temporal_learning") or {}
+        )
+        expected_after_state = (
+            persistence_transaction.get("after_state") or {}
+        )
+
+        with self.store.connect() as c:
+            durable_transaction = c.execute(
+                """
+                SELECT * FROM relational_persistence_transactions
+                WHERE transaction_id=? AND relation_id=? AND run_id=?
+                """,
+                (transaction_id, relation_id, run_id),
+            ).fetchone()
+            durable_prepare = c.execute(
+                """
+                SELECT * FROM relational_persistence_prepares
+                WHERE prepare_id=? AND relation_id=? AND run_id=?
+                """,
+                (prepare_id, relation_id, run_id),
+            ).fetchone()
+            durable_validation = c.execute(
+                """
+                SELECT * FROM relational_persistence_validations
+                WHERE validation_id=? AND relation_id=? AND run_id=?
+                """,
+                (validation_id, relation_id, run_id),
+            ).fetchone()
+            component_rows = c.execute(
+                """
+                SELECT component_key,run_id,transaction_id,
+                       component_sha256,state_json
+                FROM relational_committed_component_state
+                WHERE relation_id=?
+                ORDER BY component_key
+                """,
+                (relation_id,),
+            ).fetchall()
+            register_row = c.execute(
+                """
+                SELECT event_register_id,local_date,
+                       packet_cursor_sequence,
+                       processed_horizon_sequence,status
+                FROM relational_current_day_event_registers
+                WHERE event_register_id=? AND relation_id=?
+                """,
+                (
+                    str(
+                        event_register_stage.get(
+                            "event_register_id"
+                        )
+                        or ""
+                    ),
+                    relation_id,
+                ),
+            ).fetchone()
+            head_row = c.execute(
+                """
+                SELECT latest_run_id,local_date,
+                       latest_event_sequence,status,
+                       formal_eod_head_id
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+
+            current_component_state = {
+                str(row["component_key"]): {
+                    "run_id": str(row["run_id"]),
+                    "transaction_id": str(
+                        row["transaction_id"]
+                    ),
+                    "component_sha256": str(
+                        row["component_sha256"]
+                    ),
+                    "state": _decode(row["state_json"], {}),
+                }
+                for row in component_rows
+            }
+            current_component_hashes = {
+                key: value["component_sha256"]
+                for key, value in current_component_state.items()
+            }
+            expected_local_date = str(
+                persistence_prepare.get("local_date") or ""
+            )
+            expected_horizon = int(
+                persistence_prepare.get(
+                    "source_horizon_sequence"
+                )
+                or 0
+            )
+            runtime_heads = (
+                runtime_stage.get("canonical_heads") or {}
+            )
+            expected_formal_head = (
+                runtime_heads.get("heads", {})
+                .get("formal_eod", {})
+                .get("head_id")
+            )
+
+            checks = {
+                "transaction_row_committed": (
+                    durable_transaction is not None
+                    and str(durable_transaction["decision"])
+                    == "COMMIT"
+                    and str(durable_transaction["status"])
+                    == "COMMITTED"
+                    and durable_transaction["error_code"] is None
+                ),
+                "prepare_row_committed": (
+                    durable_prepare is not None
+                    and str(durable_prepare["status"])
+                    == "COMMITTED_PENDING_READBACK"
+                    and str(durable_prepare["commit_decision"])
+                    == "COMMIT"
+                    and int(durable_prepare["commit_applied"]) == 1
+                    and int(durable_prepare["readback_verified"]) == 0
+                ),
+                "validation_row_passed": (
+                    durable_validation is not None
+                    and str(durable_validation["status"]) == "PASS"
+                ),
+                "component_set_exact": (
+                    list(expected_hashes)
+                    == PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                    and set(current_component_state)
+                    == set(PERSISTENCE_PREPARE_REQUIRED_INPUTS)
+                ),
+                "component_hashes_match_commit": (
+                    current_component_hashes == expected_hashes
+                ),
+                "component_payloads_match_commit": (
+                    current_component_state == expected_after_state
+                ),
+                "all_components_bound_to_transaction": all(
+                    item.get("run_id") == run_id
+                    and item.get("transaction_id") == transaction_id
+                    for item in current_component_state.values()
+                ),
+                "runtime_date_matches_local_date": (
+                    runtime_stage.get("local_date")
+                    == expected_local_date
+                    and head_row is not None
+                    and str(head_row["local_date"] or "")
+                    == expected_local_date
+                ),
+                "runtime_formal_head_matches_current_heads": (
+                    (
+                        expected_formal_head is None
+                        and head_row is not None
+                        and head_row["formal_eod_head_id"] is None
+                    )
+                    or (
+                        head_row is not None
+                        and str(
+                            head_row["formal_eod_head_id"] or ""
+                        )
+                        == str(expected_formal_head or "")
+                    )
+                ),
+                "event_register_horizon_matches_commit": (
+                    register_row is not None
+                    and int(
+                        register_row[
+                            "processed_horizon_sequence"
+                        ]
+                        or 0
+                    )
+                    == int(
+                        event_register_stage.get(
+                            "target_processed_horizon_sequence"
+                        )
+                        or 0
+                    )
+                    >= expected_horizon
+                ),
+                "runtime_event_horizon_matches_commit": (
+                    head_row is not None
+                    and str(head_row["latest_run_id"] or "")
+                    == run_id
+                    and int(head_row["latest_event_sequence"] or 0)
+                    == int(
+                        runtime_stage.get(
+                            "source_horizon_sequence"
+                        )
+                        or 0
+                    )
+                    >= expected_horizon
+                ),
+                "temporal_horizon_matches_prepared_state": (
+                    (
+                        temporal_stage.get(
+                            "newest_eligible_observed_at"
+                        )
+                        is None
+                    )
+                    or (
+                        temporal_stage.get(
+                            "target_horizon_observed_at"
+                        )
+                        == temporal_stage.get(
+                            "newest_eligible_observed_at"
+                        )
+                    )
+                ),
+                "runtime_head_pending_readback": (
+                    head_row is not None
+                    and str(head_row["status"])
+                    == "PERSISTENCE_COMMITTED_PENDING_READBACK"
+                ),
+            }
+            failures = [
+                key for key, value in checks.items() if not value
+            ]
+            source_invariant_keys = {
+                "runtime_date_matches_local_date",
+                "runtime_formal_head_matches_current_heads",
+                "event_register_horizon_matches_commit",
+                "runtime_event_horizon_matches_commit",
+                "temporal_horizon_matches_prepared_state",
+            }
+            source_errors = (
+                [PERSISTENCE_SOURCE_WRITEBACK_MISMATCH]
+                if any(key in source_invariant_keys for key in failures)
+                else []
+            )
+            status = "PASS" if not failures else "BLOCKED"
+
+            readback_core = {
+                "schema": PERSISTENCE_READBACK_SCHEMA,
+                "owner": "RuntimePersistenceManager",
+                "readback_id": readback_id,
+                "transaction_id": transaction_id,
+                "prepare_id": prepare_id,
+                "validation_id": validation_id,
+                "relation_id": relation_id,
+                "run_id": run_id,
+                "status": status,
+                "checks": checks,
+                "failures": failures,
+                "source_errors": source_errors,
+                "component_hashes": current_component_hashes,
+            }
+            readback_sha256 = hashlib.sha256(
+                _json(readback_core).encode("utf-8")
+            ).hexdigest()
+            readback_metadata = {
+                "source_contract":
+                    PERSISTENCE_SOURCE_WRITEBACK_CONTRACT,
+                "source_commit_step": "READBACK_VERIFY",
+                "all_committed_runtime_state_reread": True,
+                "health_reconciliation_performed": False,
+                "health_reconciliation_owner": "transaction 61",
+                "receipt_coherence_reconciled": False,
+                "receipt_coherence_owner": "transaction 62",
+                "full_persistence_journal_written": False,
+                "full_persistence_journal_owner": "transaction 63",
+            }
+            readback = {
+                **readback_core,
+                "readback_sha256": readback_sha256,
+                "readback_verified": status == "PASS",
+                "metadata": readback_metadata,
+            }
+
+            c.execute(
+                """
+                INSERT INTO relational_persistence_readbacks(
+                    readback_id,transaction_id,prepare_id,validation_id,
+                    relation_id,run_id,status,checks_json,failures_json,
+                    source_errors_json,component_hashes_json,
+                    readback_sha256,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    readback_id,
+                    transaction_id,
+                    prepare_id,
+                    validation_id,
+                    relation_id,
+                    run_id,
+                    status,
+                    _json(checks),
+                    _json(failures),
+                    _json(source_errors),
+                    _json(current_component_hashes),
+                    readback_sha256,
+                    _json(readback_metadata),
+                    utcnow(),
+                ),
+            )
+
+            prepare_metadata = dict(
+                persistence_prepare.get("metadata") or {}
+            )
+            prepare_metadata.update(
+                {
+                    "post_commit_readback_performed": True,
+                    "readback_id": readback_id,
+                    "readback_sha256": readback_sha256,
+                    "readback_verified": status == "PASS",
+                }
+            )
+            validation_metadata = dict(
+                persistence_validation.get("metadata") or {}
+            )
+            validation_metadata.update(
+                {
+                    "post_commit_readback_performed": True,
+                    "readback_id": readback_id,
+                    "readback_sha256": readback_sha256,
+                    "readback_verified": status == "PASS",
+                }
+            )
+            transaction_metadata = dict(
+                persistence_transaction.get("metadata") or {}
+            )
+            transaction_metadata.update(
+                {
+                    "post_commit_readback_performed": True,
+                    "readback_id": readback_id,
+                    "readback_sha256": readback_sha256,
+                    "readback_verified": status == "PASS",
+                }
+            )
+
+            updated_prepare = dict(persistence_prepare)
+            updated_prepare["status"] = (
+                "READBACK_VERIFIED_PENDING_HEALTH"
+                if status == "PASS"
+                else "READBACK_BLOCKED"
+            )
+            updated_prepare["readback_verified"] = (
+                status == "PASS"
+            )
+            updated_prepare["metadata"] = prepare_metadata
+
+            updated_validation = dict(persistence_validation)
+            updated_validation["readback_verified"] = (
+                status == "PASS"
+            )
+            updated_validation["metadata"] = validation_metadata
+
+            updated_transaction = dict(
+                persistence_transaction
+            )
+            updated_transaction["readback_verified"] = (
+                status == "PASS"
+            )
+            updated_transaction["metadata"] = (
+                transaction_metadata
+            )
+
+            c.execute(
+                """
+                UPDATE relational_persistence_prepares
+                SET status=?,readback_verified=?,metadata_json=?
+                WHERE prepare_id=? AND relation_id=? AND run_id=?
+                """,
+                (
+                    updated_prepare["status"],
+                    1 if status == "PASS" else 0,
+                    _json(prepare_metadata),
+                    prepare_id,
+                    relation_id,
+                    run_id,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_persistence_validations
+                SET metadata_json=?
+                WHERE validation_id=? AND relation_id=? AND run_id=?
+                """,
+                (
+                    _json(validation_metadata),
+                    validation_id,
+                    relation_id,
+                    run_id,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_persistence_transactions
+                SET metadata_json=?
+                WHERE transaction_id=? AND relation_id=? AND run_id=?
+                """,
+                (
+                    _json(transaction_metadata),
+                    transaction_id,
+                    relation_id,
+                    run_id,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_runtime_heads
+                SET status=?,updated_at=?
+                WHERE relation_id=? AND latest_run_id=?
+                """,
+                (
+                    (
+                        "PERSISTENCE_READBACK_VERIFIED_PENDING_HEALTH"
+                        if status == "PASS"
+                        else "PERSISTENCE_READBACK_BLOCKED"
+                    ),
+                    utcnow(),
+                    relation_id,
+                    run_id,
+                ),
+            )
+
+        return (
+            updated_prepare,
+            updated_validation,
+            updated_transaction,
+            readback,
+        )
+
     def _write_receipt(
         self,
         relation_id: str,
@@ -5893,6 +6377,13 @@ class RelationalRuntimeController:
                 """,
                 (target_run, relation_id),
             ).fetchone()
+            persistence_readback_row = c.execute(
+                """
+                SELECT * FROM relational_persistence_readbacks
+                WHERE run_id=? AND relation_id=?
+                """,
+                (target_run, relation_id),
+            ).fetchone()
             committed_component_rows = c.execute(
                 """
                 SELECT * FROM relational_committed_component_state
@@ -5986,6 +6477,14 @@ class RelationalRuntimeController:
             run_metadata.get("persistence_transaction")
             if isinstance(
                 run_metadata.get("persistence_transaction"),
+                dict,
+            )
+            else None
+        )
+        persistence_readback_meta = (
+            run_metadata.get("persistence_readback")
+            if isinstance(
+                run_metadata.get("persistence_readback"),
                 dict,
             )
             else None
@@ -6526,6 +7025,8 @@ class RelationalRuntimeController:
             or validation_row is None
             or persistence_transaction_row is None
             or persistence_transaction_meta is None
+            or persistence_readback_row is None
+            or persistence_readback_meta is None
             or prepare_stage is None
             or validation_stage is None
             or transaction_stage is None
@@ -6626,7 +7127,7 @@ class RelationalRuntimeController:
                 or persistence_prepare_meta.get("owner")
                 != "RuntimePersistenceManager"
                 or persistence_prepare_meta.get("status")
-                != "COMMITTED_PENDING_READBACK"
+                != "READBACK_VERIFIED_PENDING_HEALTH"
                 or persistence_prepare_meta.get("relation_id")
                 != relation_id
                 or persistence_prepare_meta.get("run_id")
@@ -6657,11 +7158,11 @@ class RelationalRuntimeController:
                 or str(prepare_row["prepare_id"])
                 != str(persistence_prepare_meta.get("prepare_id") or "")
                 or str(prepare_row["status"])
-                != "COMMITTED_PENDING_READBACK"
+                != "READBACK_VERIFIED_PENDING_HEALTH"
                 or str(prepare_row["validation_status"]) != "PASS"
                 or str(prepare_row["commit_decision"]) != "COMMIT"
                 or not bool(prepare_row["commit_applied"])
-                or bool(prepare_row["readback_verified"])
+                or not bool(prepare_row["readback_verified"])
                 or persistence_prepare_meta.get("validation_status")
                 != "PASS"
                 or persistence_prepare_meta.get("commit_decision")
@@ -6669,7 +7170,7 @@ class RelationalRuntimeController:
                 or persistence_prepare_meta.get("commit_applied")
                 is not True
                 or persistence_prepare_meta.get("readback_verified")
-                is not False
+                is not True
                 or persistence_prepare_meta.get("metadata")
                 != durable_metadata
                 or durable_metadata.get(
@@ -6705,7 +7206,7 @@ class RelationalRuntimeController:
                 or durable_metadata.get(
                     "post_commit_readback_performed"
                 )
-                is not False
+                is not True
                 or str(prepare_stage["status"]) != "PASS"
                 or int(prepare_stage["ordinal"]) != 1
                 or prepare_stage_detail.get("prepare_id")
@@ -6778,7 +7279,7 @@ class RelationalRuntimeController:
                 or persistence_validation_meta.get(
                     "readback_verified"
                 )
-                is not False
+                is not True
                 or persistence_validation_meta.get(
                     "metadata", {}
                 ).get("staged_writes_applied")
@@ -6922,7 +7423,7 @@ class RelationalRuntimeController:
                 or persistence_transaction_meta.get(
                     "readback_verified"
                 )
-                is not False
+                is not True
                 or persistence_transaction_meta.get("relation_id")
                 != relation_id
                 or persistence_transaction_meta.get("run_id")
@@ -7017,15 +7518,21 @@ class RelationalRuntimeController:
                 or persistence_transaction_meta.get(
                     "metadata", {}
                 ).get("post_commit_readback_performed")
-                is not False
+                is not True
                 or persistence_transaction_meta.get(
                     "metadata", {}
                 ).get("retry_semantics_activated")
                 is not False
                 or str(transaction_stage["status"]) != "PASS"
                 or int(transaction_stage["ordinal"]) != 3
-                or transaction_stage_detail
-                != persistence_transaction_meta
+                or transaction_stage_detail.get("transaction_id")
+                != persistence_transaction_meta.get("transaction_id")
+                or transaction_stage_detail.get("transaction_sha256")
+                != persistence_transaction_meta.get("transaction_sha256")
+                or transaction_stage_detail.get("decision") != "COMMIT"
+                or transaction_stage_detail.get("status") != "COMMITTED"
+                or transaction_stage_detail.get("readback_verified")
+                is not False
                 or (
                     latest_run_is_target
                     and current_component_state
@@ -7035,6 +7542,128 @@ class RelationalRuntimeController:
                 )
             ):
                 errors.append(PERSISTENCE_TRANSACTION_ERROR)
+
+
+            readback_checks = _decode(
+                persistence_readback_row["checks_json"],
+                {},
+            )
+            readback_failures = _decode(
+                persistence_readback_row["failures_json"],
+                [],
+            )
+            readback_source_errors = _decode(
+                persistence_readback_row["source_errors_json"],
+                [],
+            )
+            readback_component_hashes = _decode(
+                persistence_readback_row["component_hashes_json"],
+                {},
+            )
+            readback_metadata = _decode(
+                persistence_readback_row["metadata_json"],
+                {},
+            )
+            readback_core = {
+                "schema": persistence_readback_meta.get("schema"),
+                "owner": persistence_readback_meta.get("owner"),
+                "readback_id":
+                    persistence_readback_meta.get("readback_id"),
+                "transaction_id":
+                    persistence_readback_meta.get("transaction_id"),
+                "prepare_id":
+                    persistence_readback_meta.get("prepare_id"),
+                "validation_id":
+                    persistence_readback_meta.get("validation_id"),
+                "relation_id":
+                    persistence_readback_meta.get("relation_id"),
+                "run_id": persistence_readback_meta.get("run_id"),
+                "status": persistence_readback_meta.get("status"),
+                "checks": persistence_readback_meta.get("checks"),
+                "failures":
+                    persistence_readback_meta.get("failures"),
+                "source_errors":
+                    persistence_readback_meta.get("source_errors"),
+                "component_hashes":
+                    persistence_readback_meta.get(
+                        "component_hashes"
+                    ),
+            }
+            expected_readback_hash = hashlib.sha256(
+                _json(readback_core).encode("utf-8")
+            ).hexdigest()
+            readback_stage = next(
+                (
+                    row
+                    for row in stage_rows
+                    if str(row["phase"]) == "post_commit"
+                    and str(row["stage"]) == "READBACK_VERIFY_ALL"
+                ),
+                None,
+            )
+            readback_stage_detail = (
+                _decode(readback_stage["detail_json"], {})
+                if readback_stage is not None
+                else {}
+            )
+            if (
+                persistence_readback_meta.get("schema")
+                != PERSISTENCE_READBACK_SCHEMA
+                or persistence_readback_meta.get("owner")
+                != "RuntimePersistenceManager"
+                or persistence_readback_meta.get("status") != "PASS"
+                or persistence_readback_meta.get(
+                    "readback_verified"
+                )
+                is not True
+                or persistence_readback_meta.get("transaction_id")
+                != persistence_transaction_meta.get(
+                    "transaction_id"
+                )
+                or persistence_readback_meta.get("prepare_id")
+                != persistence_prepare_meta.get("prepare_id")
+                or persistence_readback_meta.get("validation_id")
+                != persistence_validation_meta.get("validation_id")
+                or persistence_readback_meta.get("relation_id")
+                != relation_id
+                or persistence_readback_meta.get("run_id")
+                != target_run
+                or not all(
+                    bool(value)
+                    for value in (
+                        persistence_readback_meta.get("checks") or {}
+                    ).values()
+                )
+                or persistence_readback_meta.get("failures") != []
+                or persistence_readback_meta.get("source_errors") != []
+                or persistence_readback_meta.get("component_hashes")
+                != durable_component_hashes
+                or persistence_readback_meta.get("readback_sha256")
+                != expected_readback_hash
+                or str(persistence_readback_row["readback_sha256"])
+                != expected_readback_hash
+                or str(persistence_readback_row["status"]) != "PASS"
+                or readback_checks
+                != persistence_readback_meta.get("checks")
+                or readback_failures != []
+                or readback_source_errors != []
+                or readback_component_hashes
+                != durable_component_hashes
+                or readback_metadata
+                != persistence_readback_meta.get("metadata")
+                or persistence_readback_meta.get(
+                    "metadata", {}
+                ).get("all_committed_runtime_state_reread")
+                is not True
+                or persistence_readback_meta.get(
+                    "metadata", {}
+                ).get("health_reconciliation_performed")
+                is not False
+                or readback_stage is None
+                or str(readback_stage["status"]) != "PASS"
+                or readback_stage_detail != persistence_readback_meta
+            ):
+                errors.append(PERSISTENCE_READBACK_ERROR)
 
 
         if boot_manifest_meta is None:
@@ -8191,6 +8820,34 @@ class RelationalRuntimeController:
                         "readback_verified"
                     )
                     if persistence_transaction_meta
+                    else None
+                ),
+                "persistence_readback_schema": (
+                    persistence_readback_meta.get("schema")
+                    if persistence_readback_meta
+                    else None
+                ),
+                "persistence_readback_status": (
+                    persistence_readback_meta.get("status")
+                    if persistence_readback_meta
+                    else None
+                ),
+                "persistence_readback_failure_count": (
+                    len(
+                        persistence_readback_meta.get("failures")
+                        or []
+                    )
+                    if persistence_readback_meta
+                    else None
+                ),
+                "persistence_readback_source_error_count": (
+                    len(
+                        persistence_readback_meta.get(
+                            "source_errors"
+                        )
+                        or []
+                    )
+                    if persistence_readback_meta
                     else None
                 ),
                 "boot_manifest_schema": (
@@ -9744,6 +10401,7 @@ class RelationalRuntimeController:
             )
 
         post_results: list[StageResult] = []
+        persistence_readback: dict[str, Any] | None = None
         for ordinal, stage in enumerate(POST_COMMIT_STAGES, start=1):
             if stage == "COMMIT_TEMPORAL_LEARNING":
                 model = self.temporal_model(relation_id)
@@ -9752,11 +10410,43 @@ class RelationalRuntimeController:
                     model,
                 )
             elif stage == "READBACK_VERIFY_ALL":
-                status, detail = "PASS", {
-                    "boot_receipt_exists": True,
-                    "feature_count": len(feature_results),
-                    "dashboard_sections": len(dashboard),
-                }
+                (
+                    persistence_prepare,
+                    persistence_validation,
+                    persistence_transaction,
+                    persistence_readback,
+                ) = self._verify_persistence_readback(
+                    persistence_prepare=persistence_prepare,
+                    persistence_validation=persistence_validation,
+                    persistence_transaction=persistence_transaction,
+                )
+                run_metadata["persistence_prepare"] = (
+                    persistence_prepare
+                )
+                run_metadata["persistence_validation"] = (
+                    persistence_validation
+                )
+                run_metadata["persistence_transaction"] = (
+                    persistence_transaction
+                )
+                run_metadata["persistence_readback"] = (
+                    persistence_readback
+                )
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET metadata_json=?
+                        WHERE run_id=?
+                        """,
+                        (_json(run_metadata), run_id),
+                    )
+                status = (
+                    "PASS"
+                    if persistence_readback["status"] == "PASS"
+                    else "BLOCKED"
+                )
+                detail = persistence_readback
             elif stage == "RECONCILE_HEALTH":
                 status, detail = "PASS", {
                     "silent_feature_omission": False,
@@ -9769,6 +10459,28 @@ class RelationalRuntimeController:
             post_results.append(
                 self._record_stage(run_id, "post_commit", ordinal, stage, status, detail)
             )
+            if (
+                stage == "READBACK_VERIFY_ALL"
+                and persistence_readback is not None
+                and persistence_readback["status"] != "PASS"
+            ):
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET status='FAIL',error_code=?,completed_at=?
+                        WHERE run_id=?
+                        """,
+                        (
+                            PERSISTENCE_READBACK_ERROR,
+                            utcnow(),
+                            run_id,
+                        ),
+                    )
+                raise RuntimeError(
+                    PERSISTENCE_READBACK_ERROR
+                    + ": committed persistence readback diverged"
+                )
 
         receipt_payload = {
             "schema": WRITEBACK_SCHEMA,
@@ -9785,6 +10497,7 @@ class RelationalRuntimeController:
             "persistence_prepare": persistence_prepare,
             "persistence_validation": persistence_validation,
             "persistence_transaction": persistence_transaction,
+            "persistence_readback": persistence_readback,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
             "no_data_status_emission": no_data_report,
@@ -10021,7 +10734,11 @@ class RelationalRuntimeController:
                 "persistence_transaction_abort_rolls_back_component_state": True,
                 "persistence_transaction_event_register_cursor_committed": True,
                 "persistence_transaction_runtime_horizon_committed": True,
-                "persistence_transaction_post_commit_readback_owned_by_transaction_60": True,
+                "persistence_transaction_post_commit_readback_owned_by_transaction_60": False,
+                "persistence_readback_schema": PERSISTENCE_READBACK_SCHEMA,
+                "persistence_readback_all_committed_state_reread": True,
+                "persistence_readback_fail_closed": True,
+                "persistence_readback_health_reconciliation_owned_by_transaction_61": True,
                 "persistence_transaction_health_reconciliation_owned_by_transaction_61": True,
                 "persistence_transaction_receipt_coherence_owned_by_transaction_62": True,
                 "persistence_transaction_full_journal_owned_by_transaction_63": True,

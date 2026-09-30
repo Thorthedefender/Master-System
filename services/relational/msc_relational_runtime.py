@@ -9365,6 +9365,7 @@ class RelationalRuntimeController:
                 reply_available,
             ).isoformat()
             sample_id = "rel-sent-reply-" + uuid.uuid4().hex
+            generic_sample_id = sample_id + "-temporal"
             metadata = {
                 "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
                 "source_capability": "CAP-073",
@@ -9406,6 +9407,8 @@ class RelationalRuntimeController:
                 "sleep_window_inferred": False,
                 "work_or_training_regime_applied": False,
                 "travel_regime_applied": False,
+                "generic_temporal_sample_id": generic_sample_id,
+                "generic_temporal_projection": True,
             }
             c.execute(
                 """
@@ -9441,6 +9444,28 @@ class RelationalRuntimeController:
                     observed_at,
                     str(note or "").strip()[:8000],
                     _json(metadata),
+                    utcnow(),
+                ),
+            )
+            c.execute(
+                """
+                INSERT INTO relational_temporal_samples(
+                    sample_id,relation_id,event_id,channel,
+                    context_regime,sample_kind,sample_seconds,
+                    eligible,exclusion_reason,observed_at,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    generic_sample_id,
+                    relation_id,
+                    reply_event_id,
+                    resolved_channel or None,
+                    context_regime,
+                    "sent_to_reply_latency",
+                    latency_seconds,
+                    1 if effective_eligible else 0,
+                    exclusion,
+                    observed_at,
                     utcnow(),
                 ),
             )

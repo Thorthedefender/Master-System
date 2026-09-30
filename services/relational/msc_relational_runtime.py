@@ -77,6 +77,8 @@ COLD_START_SOURCE_CONTRACT = (
 )
 WRITEBACK_SCHEMA = "MSC-RELATIONAL-WRITEBACK-RECEIPT-1.0"
 SOURCE_HORIZON_SCHEMA = "MSC-SOURCE-HORIZON-1.0"
+SENT_REPLY_LATENCY_SCHEMA = "MSC-RELATIONAL-SENT-REPLY-LATENCY-1.0"
+SENT_REPLY_LATENCY_ERROR = "MSC-RC-SENT-REPLY-LATENCY-001"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
@@ -923,6 +925,37 @@ class RelationalRuntimeController:
                 CREATE INDEX IF NOT EXISTS idx_rel_temporal_samples
                     ON relational_temporal_samples(
                         relation_id,channel,context_regime,sample_kind,observed_at
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_sent_reply_latency_samples (
+                    sample_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    sent_event_id TEXT NOT NULL,
+                    reply_event_id TEXT NOT NULL,
+                    channel TEXT,
+                    context_regime TEXT NOT NULL,
+                    pairing_status TEXT NOT NULL,
+                    pairing_basis TEXT NOT NULL,
+                    sent_at TEXT NOT NULL,
+                    reply_at TEXT NOT NULL,
+                    gross_elapsed_seconds REAL NOT NULL,
+                    latency_seconds REAL,
+                    eligible INTEGER NOT NULL,
+                    status TEXT NOT NULL,
+                    exclusion_reason TEXT,
+                    sent_source_tier TEXT NOT NULL,
+                    reply_source_tier TEXT NOT NULL,
+                    derived_source_tier TEXT NOT NULL,
+                    source_use TEXT,
+                    observed_at TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,sent_event_id,reply_event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_sent_reply_latency
+                    ON relational_sent_reply_latency_samples(
+                        relation_id,channel,context_regime,eligible,observed_at
                     );
                 """
             )
@@ -9131,6 +9164,433 @@ class RelationalRuntimeController:
             )
         return ("UNKNOWN", {})
 
+    @staticmethod
+    def _temporal_instant(value: str, field: str) -> datetime.datetime:
+        text = str(value or "").strip()
+        if not text:
+            raise ValueError(
+                f"{SENT_REPLY_LATENCY_ERROR}: {field} is required"
+            )
+        try:
+            parsed = datetime.datetime.fromisoformat(
+                text.replace("Z", "+00:00")
+            )
+        except ValueError as exc:
+            raise ValueError(
+                f"{SENT_REPLY_LATENCY_ERROR}: invalid {field}"
+            ) from exc
+        if parsed.tzinfo is None:
+            raise ValueError(
+                f"{SENT_REPLY_LATENCY_ERROR}: {field} must include timezone"
+            )
+        return parsed.astimezone(datetime.timezone.utc)
+
+    @staticmethod
+    def _conservative_source_tier(*tiers: str) -> str:
+        ranks = {"tier1": 1, "tier2": 2, "tier3": 3}
+        clean = [str(value or "").strip().lower() for value in tiers]
+        if not clean or any(value not in ranks for value in clean):
+            return "unknown"
+        return max(clean, key=lambda value: ranks[value])
+
+    @staticmethod
+    def _sent_reply_sample_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["eligible"] = bool(item["eligible"])
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = SENT_REPLY_LATENCY_SCHEMA
+        item["owner"] = "TemporalEngine/LatencyModel"
+        return item
+
+    def record_sent_reply_latency(
+        self,
+        *,
+        relation_id: str,
+        sent_event_id: str,
+        reply_event_id: str,
+        channel: str | None = None,
+        context_regime: str = "unknown",
+        pairing_status: str = "OBSERVED_REPLY_PAIR",
+        pairing_basis: str = "explicit_sent_reply_pair",
+        eligible: bool = True,
+        exclusion_reason: str = "",
+        source_use: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        sent_event_id = str(sent_event_id or "").strip()
+        reply_event_id = str(reply_event_id or "").strip()
+        context_regime = str(context_regime or "unknown").strip().lower()
+        pairing_status = str(
+            pairing_status or "OBSERVED_REPLY_PAIR"
+        ).strip().upper()
+        pairing_basis = str(pairing_basis or "").strip()
+        if not relation_id or not sent_event_id or not reply_event_id:
+            raise ValueError(
+                SENT_REPLY_LATENCY_ERROR
+                + ": relation_id, sent_event_id and reply_event_id are required"
+            )
+        if sent_event_id == reply_event_id:
+            raise ValueError(
+                SENT_REPLY_LATENCY_ERROR
+                + ": sent and reply events must be distinct"
+            )
+        if pairing_status not in {"OBSERVED_REPLY_PAIR", "AMBIGUOUS"}:
+            raise ValueError(
+                SENT_REPLY_LATENCY_ERROR
+                + ": unsupported pairing_status"
+            )
+        if not pairing_basis:
+            raise ValueError(
+                SENT_REPLY_LATENCY_ERROR
+                + ": explicit pairing_basis is required"
+            )
+        self.store.get_relation(relation_id)
+
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE event_id IN (?,?)
+                """,
+                (sent_event_id, reply_event_id),
+            ).fetchall()
+            event_map = {
+                str(row["event_id"]): row
+                for row in rows
+            }
+            sent = event_map.get(sent_event_id)
+            reply = event_map.get(reply_event_id)
+            if sent is None:
+                raise KeyError(sent_event_id)
+            if reply is None:
+                raise KeyError(reply_event_id)
+            if (
+                str(sent["relation_id"]) != relation_id
+                or str(reply["relation_id"]) != relation_id
+            ):
+                raise ValueError(
+                    SENT_REPLY_LATENCY_ERROR
+                    + ": paired evidence belongs to another relation"
+                )
+
+            existing = c.execute(
+                """
+                SELECT * FROM relational_sent_reply_latency_samples
+                WHERE relation_id=? AND sent_event_id=? AND reply_event_id=?
+                """,
+                (relation_id, sent_event_id, reply_event_id),
+            ).fetchone()
+            if existing is not None:
+                item = self._sent_reply_sample_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            sent_channel = str(sent["channel"] or "").strip()
+            reply_channel = str(reply["channel"] or "").strip()
+            resolved_channel = str(channel or "").strip()
+            if not resolved_channel:
+                if sent_channel and sent_channel == reply_channel:
+                    resolved_channel = sent_channel
+                elif sent_channel or reply_channel:
+                    raise ValueError(
+                        SENT_REPLY_LATENCY_ERROR
+                        + ": channel ambiguity requires an explicit channel"
+                    )
+            sent_actor = str(sent["actor_person_id"] or "").strip()
+            sent_target = str(sent["target_person_id"] or "").strip()
+            reply_actor = str(reply["actor_person_id"] or "").strip()
+            reply_target = str(reply["target_person_id"] or "").strip()
+            if (
+                sent_actor
+                and sent_target
+                and reply_actor
+                and reply_target
+                and (
+                    sent_actor != reply_target
+                    or sent_target != reply_actor
+                )
+            ):
+                raise ValueError(
+                    SENT_REPLY_LATENCY_ERROR
+                    + ": event direction does not form a reply pair"
+                )
+
+            sent_time = self._temporal_instant(
+                str(sent["event_time"]), "sent EventTime"
+            )
+            reply_time = self._temporal_instant(
+                str(reply["event_time"]), "reply EventTime"
+            )
+            if reply_time < sent_time:
+                raise ValueError(
+                    SENT_REPLY_LATENCY_ERROR
+                    + ": reply EventTime precedes sent EventTime"
+                )
+            gross_elapsed_seconds = (
+                reply_time - sent_time
+            ).total_seconds()
+            effective_eligible = bool(eligible)
+            status = "ELIGIBLE"
+            exclusion = str(exclusion_reason or "").strip() or None
+            latency_seconds: float | None = float(
+                gross_elapsed_seconds
+            )
+            if pairing_status == "AMBIGUOUS":
+                effective_eligible = False
+                status = "UNKNOWN"
+                latency_seconds = None
+                exclusion = exclusion or "ambiguous_reply_pair"
+            elif not effective_eligible:
+                status = "EXCLUDED"
+                latency_seconds = None
+                exclusion = exclusion or "explicitly_excluded"
+
+            sent_tier = str(sent["source_tier"] or "").strip().lower()
+            reply_tier = str(reply["source_tier"] or "").strip().lower()
+            derived_tier = self._conservative_source_tier(
+                sent_tier, reply_tier
+            )
+            sent_available = self._temporal_instant(
+                str(sent["available_to_engine_at"]),
+                "sent AvailableToEngineAt",
+            )
+            reply_available = self._temporal_instant(
+                str(reply["available_to_engine_at"]),
+                "reply AvailableToEngineAt",
+            )
+            observed_at = max(
+                sent_available,
+                reply_available,
+            ).isoformat()
+            sample_id = "rel-sent-reply-" + uuid.uuid4().hex
+            metadata = {
+                "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+                "source_capability": "CAP-073",
+                "source_artifact": "GE_Temporal_Learning.json",
+                "sent_source": {
+                    "source_kind": str(sent["source_kind"]),
+                    "source_ref": str(sent["source_ref"]),
+                    "source_revision_id": str(
+                        sent["source_revision_id"]
+                    ),
+                    "evidence_unit_id": str(
+                        sent["evidence_unit_id"]
+                    ),
+                    "event_origin": str(sent["event_origin"]),
+                    "available_to_engine_at": str(
+                        sent["available_to_engine_at"]
+                    ),
+                },
+                "reply_source": {
+                    "source_kind": str(reply["source_kind"]),
+                    "source_ref": str(reply["source_ref"]),
+                    "source_revision_id": str(
+                        reply["source_revision_id"]
+                    ),
+                    "evidence_unit_id": str(
+                        reply["evidence_unit_id"]
+                    ),
+                    "event_origin": str(reply["event_origin"]),
+                    "available_to_engine_at": str(
+                        reply["available_to_engine_at"]
+                    ),
+                },
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+                "seen_timestamp_consumed": False,
+                "post_view_model_mutated": False,
+                "intent_inferred": False,
+                "availability_censoring_applied": False,
+                "sleep_window_inferred": False,
+                "work_or_training_regime_applied": False,
+                "travel_regime_applied": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_sent_reply_latency_samples(
+                    sample_id,relation_id,sent_event_id,reply_event_id,
+                    channel,context_regime,pairing_status,pairing_basis,
+                    sent_at,reply_at,gross_elapsed_seconds,latency_seconds,
+                    eligible,status,exclusion_reason,sent_source_tier,
+                    reply_source_tier,derived_source_tier,source_use,
+                    observed_at,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    sample_id,
+                    relation_id,
+                    sent_event_id,
+                    reply_event_id,
+                    resolved_channel or None,
+                    context_regime,
+                    pairing_status,
+                    pairing_basis,
+                    str(sent["event_time"]),
+                    str(reply["event_time"]),
+                    float(gross_elapsed_seconds),
+                    latency_seconds,
+                    1 if effective_eligible else 0,
+                    status,
+                    exclusion,
+                    sent_tier,
+                    reply_tier,
+                    derived_tier,
+                    str(source_use or "").strip() or None,
+                    observed_at,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "SENT_REPLY_LATENCY_RECORDED",
+                "temporal_sent_reply_latency",
+                sample_id,
+                actor=actor,
+                payload={
+                    "sent_event_id": sent_event_id,
+                    "reply_event_id": reply_event_id,
+                    "pairing_status": pairing_status,
+                    "eligible": effective_eligible,
+                    "latency_seconds": latency_seconds,
+                    "derived_source_tier": derived_tier,
+                    "raw_evidence_mutated": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_sent_reply_latency_samples
+                WHERE sample_id=?
+                """,
+                (sample_id,),
+            ).fetchone()
+
+        item = self._sent_reply_sample_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_sent_reply_latency_samples(
+        self,
+        relation_id: str,
+        *,
+        channel: str | None = None,
+        context_regime: str | None = None,
+        eligible_only: bool = False,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if channel:
+            where.append("channel=?")
+            params.append(str(channel).strip())
+        if context_regime:
+            where.append("context_regime=?")
+            params.append(str(context_regime).strip().lower())
+        if eligible_only:
+            where.append("eligible=1")
+        params.append(max(1, min(1000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_sent_reply_latency_samples
+                WHERE {" AND ".join(where)}
+                ORDER BY observed_at,sample_id
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            self._sent_reply_sample_item(row)
+            for row in rows
+        ]
+
+    def sent_reply_latency_model(
+        self,
+        relation_id: str,
+        *,
+        channel: str | None = None,
+        context_regime: str | None = None,
+    ) -> dict[str, Any]:
+        samples = self.list_sent_reply_latency_samples(
+            relation_id,
+            channel=channel,
+            context_regime=context_regime,
+            eligible_only=True,
+            limit=1000,
+        )
+        values = sorted(
+            float(item["latency_seconds"])
+            for item in samples
+            if item.get("latency_seconds") is not None
+        )
+        tier_counts: dict[str, int] = {}
+        for item in samples:
+            key = str(
+                item.get("derived_source_tier") or "unknown"
+            )
+            tier_counts[key] = tier_counts.get(key, 0) + 1
+        if not values:
+            return {
+                "schema": SENT_REPLY_LATENCY_SCHEMA,
+                "owner": "TemporalEngine/LatencyModel",
+                "relation_id": relation_id,
+                "sample_kind": "sent_to_reply_latency",
+                "n": 0,
+                "status": "UNKNOWN",
+                "source_status":
+                    "GROWING_CONTEXTUAL_SAMPLE_SET_DO_NOT_MERGE_WITH_POST_VIEW",
+                "median_seconds": None,
+                "observed_range_seconds": None,
+                "stable_window": "UNRESOLVED",
+                "provisional": True,
+                "channel": channel,
+                "context_regime": context_regime,
+                "source_tier_counts": {},
+                "post_view_samples_merged": False,
+                "seen_timestamp_consumed": False,
+                "gross_elapsed_without_eligibility_is_latency": False,
+                "intent_inferred_from_latency": False,
+                "timing_overrides_gates": False,
+            }
+        n = len(values)
+        median = (
+            values[n // 2]
+            if n % 2
+            else (
+                values[n // 2 - 1] + values[n // 2]
+            ) / 2
+        )
+        return {
+            "schema": SENT_REPLY_LATENCY_SCHEMA,
+            "owner": "TemporalEngine/LatencyModel",
+            "relation_id": relation_id,
+            "sample_kind": "sent_to_reply_latency",
+            "n": n,
+            "status": "PARTIAL",
+            "source_status":
+                "GROWING_CONTEXTUAL_SAMPLE_SET_DO_NOT_MERGE_WITH_POST_VIEW",
+            "median_seconds": median,
+            "observed_range_seconds": [
+                values[0],
+                values[-1],
+            ],
+            "stable_window": "UNRESOLVED",
+            "provisional": True,
+            "channel": channel,
+            "context_regime": context_regime,
+            "source_tier_counts": tier_counts,
+            "post_view_samples_merged": False,
+            "seen_timestamp_consumed": False,
+            "gross_elapsed_without_eligibility_is_latency": False,
+            "intent_inferred_from_latency": False,
+            "timing_overrides_gates": False,
+        }
+
     def record_temporal_sample(
         self,
         *,
@@ -9226,6 +9686,12 @@ class RelationalRuntimeController:
         context_regime: str | None = None,
         sample_kind: str = "post_view_latency",
     ) -> dict[str, Any]:
+        if sample_kind == "sent_to_reply_latency":
+            return self.sent_reply_latency_model(
+                relation_id,
+                channel=channel,
+                context_regime=context_regime,
+            )
         where = ["relation_id=?", "sample_kind=?", "eligible=1"]
         params: list[Any] = [relation_id, sample_kind]
         if channel:

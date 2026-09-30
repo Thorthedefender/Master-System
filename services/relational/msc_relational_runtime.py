@@ -4882,6 +4882,701 @@ class RelationalRuntimeController:
             )
         return updated_prepare, validation
 
+    def _upsert_committed_component_state(
+        self,
+        connection: Any,
+        *,
+        relation_id: str,
+        run_id: str,
+        transaction_id: str,
+        component_key: str,
+        component_sha256: str,
+        state: dict[str, Any],
+    ) -> None:
+        connection.execute(
+            """
+            INSERT INTO relational_committed_component_state(
+                relation_id,component_key,run_id,transaction_id,
+                component_sha256,state_json,updated_at
+            ) VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(relation_id,component_key) DO UPDATE SET
+                run_id=excluded.run_id,
+                transaction_id=excluded.transaction_id,
+                component_sha256=excluded.component_sha256,
+                state_json=excluded.state_json,
+                updated_at=excluded.updated_at
+            """,
+            (
+                relation_id,
+                component_key,
+                run_id,
+                transaction_id,
+                component_sha256,
+                _json(state),
+                utcnow(),
+            ),
+        )
+
+    def _commit_or_abort_persistence_transaction(
+        self,
+        *,
+        persistence_prepare: dict[str, Any],
+        persistence_validation: dict[str, Any],
+    ) -> tuple[
+        dict[str, Any],
+        dict[str, Any],
+        dict[str, Any],
+    ]:
+        relation_id = str(
+            persistence_prepare.get("relation_id") or ""
+        )
+        run_id = str(persistence_prepare.get("run_id") or "")
+        prepare_id = str(
+            persistence_prepare.get("prepare_id") or ""
+        )
+        validation_id = str(
+            persistence_validation.get("validation_id") or ""
+        )
+        transaction_id = "rel-persist-tx-" + uuid.uuid4().hex
+
+        prepare_core = {
+            "schema": persistence_prepare.get("schema"),
+            "owner": persistence_prepare.get("owner"),
+            "prepare_id": prepare_id,
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "local_date": persistence_prepare.get("local_date"),
+            "source_horizon_sequence": int(
+                persistence_prepare.get(
+                    "source_horizon_sequence"
+                )
+                or 0
+            ),
+            "required_inputs":
+                persistence_prepare.get("required_inputs"),
+            "staged_writes":
+                persistence_prepare.get("staged_writes"),
+            "component_hashes":
+                persistence_prepare.get("component_hashes"),
+        }
+        expected_prepare_sha256 = hashlib.sha256(
+            _json(prepare_core).encode("utf-8")
+        ).hexdigest()
+        validation_core = {
+            "schema": persistence_validation.get("schema"),
+            "owner": persistence_validation.get("owner"),
+            "validation_id": validation_id,
+            "prepare_id": prepare_id,
+            "relation_id": relation_id,
+            "run_id": run_id,
+            "status": persistence_validation.get("status"),
+            "checks": persistence_validation.get("checks"),
+            "failures": persistence_validation.get("failures"),
+            "source_errors":
+                persistence_validation.get("source_errors"),
+        }
+        expected_validation_sha256 = hashlib.sha256(
+            _json(validation_core).encode("utf-8")
+        ).hexdigest()
+
+        staged_writes = (
+            persistence_prepare.get("staged_writes") or {}
+        )
+        component_hashes = (
+            persistence_prepare.get("component_hashes") or {}
+        )
+        event_register_stage = (
+            staged_writes.get("staged_event_register") or {}
+        )
+        runtime_stage = (
+            staged_writes.get("staged_runtime_state") or {}
+        )
+
+        with self.store.connect() as c:
+            durable_prepare = c.execute(
+                """
+                SELECT * FROM relational_persistence_prepares
+                WHERE prepare_id=? AND relation_id=? AND run_id=?
+                """,
+                (prepare_id, relation_id, run_id),
+            ).fetchone()
+            durable_validation = c.execute(
+                """
+                SELECT * FROM relational_persistence_validations
+                WHERE validation_id=? AND prepare_id=?
+                  AND relation_id=? AND run_id=?
+                """,
+                (
+                    validation_id,
+                    prepare_id,
+                    relation_id,
+                    run_id,
+                ),
+            ).fetchone()
+            prior_transaction = c.execute(
+                """
+                SELECT transaction_id
+                FROM relational_persistence_transactions
+                WHERE prepare_id=? OR run_id=?
+                """,
+                (prepare_id, run_id),
+            ).fetchone()
+            runtime_run = c.execute(
+                """
+                SELECT status FROM relational_runtime_runs
+                WHERE run_id=? AND relation_id=?
+                """,
+                (run_id, relation_id),
+            ).fetchone()
+            runtime_head = c.execute(
+                """
+                SELECT latest_run_id,status
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (relation_id,),
+            ).fetchone()
+            durable_register = c.execute(
+                """
+                SELECT event_register_id,packet_cursor_sequence,
+                       processed_horizon_sequence
+                FROM relational_current_day_event_registers
+                WHERE event_register_id=? AND relation_id=?
+                """,
+                (
+                    str(
+                        event_register_stage.get(
+                            "event_register_id"
+                        )
+                        or ""
+                    ),
+                    relation_id,
+                ),
+            ).fetchone()
+            component_rows = c.execute(
+                """
+                SELECT component_key,run_id,transaction_id,
+                       component_sha256,state_json
+                FROM relational_committed_component_state
+                WHERE relation_id=?
+                ORDER BY component_key
+                """,
+                (relation_id,),
+            ).fetchall()
+
+            if prior_transaction is not None:
+                raise RuntimeError(
+                    PERSISTENCE_TRANSACTION_ERROR
+                    + ": duplicate transaction attempt; retry "
+                    "semantics are owned by a later transaction"
+                )
+
+            durable_staged = (
+                _decode(
+                    durable_prepare["staged_writes_json"],
+                    {},
+                )
+                if durable_prepare is not None
+                else {}
+            )
+            durable_component_hashes = (
+                _decode(
+                    durable_prepare["component_hashes_json"],
+                    {},
+                )
+                if durable_prepare is not None
+                else {}
+            )
+            durable_validation_checks = (
+                _decode(
+                    durable_validation["checks_json"],
+                    {},
+                )
+                if durable_validation is not None
+                else {}
+            )
+            durable_validation_failures = (
+                _decode(
+                    durable_validation["failures_json"],
+                    {},
+                )
+                if durable_validation is not None
+                else {}
+            )
+
+            commit_checks = {
+                "prepare_row_exists": durable_prepare is not None,
+                "validation_row_exists":
+                    durable_validation is not None,
+                "prepare_validated": (
+                    durable_prepare is not None
+                    and str(durable_prepare["status"])
+                    == "VALIDATED"
+                    and str(
+                        durable_prepare["validation_status"]
+                    )
+                    == "PASS"
+                    and str(durable_prepare["commit_decision"])
+                    == "UNDECIDED"
+                    and int(durable_prepare["commit_applied"]) == 0
+                    and int(
+                        durable_prepare["readback_verified"]
+                    )
+                    == 0
+                ),
+                "validation_passed": (
+                    durable_validation is not None
+                    and str(durable_validation["status"]) == "PASS"
+                    and durable_validation_checks
+                    == persistence_validation.get("checks")
+                    and durable_validation_failures
+                    == {
+                        "failures": [],
+                        "source_errors": [],
+                    }
+                ),
+                "prepare_payload_unchanged": (
+                    durable_staged == staged_writes
+                    and durable_component_hashes
+                    == component_hashes
+                    and (
+                        durable_prepare is not None
+                        and str(
+                            durable_prepare["prepare_sha256"]
+                        )
+                        == expected_prepare_sha256
+                        == str(
+                            persistence_prepare.get(
+                                "prepare_sha256"
+                            )
+                            or ""
+                        )
+                    )
+                ),
+                "validation_payload_unchanged": (
+                    durable_validation is not None
+                    and str(
+                        durable_validation[
+                            "validation_sha256"
+                        ]
+                    )
+                    == expected_validation_sha256
+                    == str(
+                        persistence_validation.get(
+                            "validation_sha256"
+                        )
+                        or ""
+                    )
+                ),
+                "all_component_hashes_present": (
+                    list(component_hashes)
+                    == PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                    and all(
+                        component_hashes.get(key)
+                        == hashlib.sha256(
+                            _json(staged_writes.get(key)).encode(
+                                "utf-8"
+                            )
+                        ).hexdigest()
+                        for key
+                        in PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                    )
+                ),
+                "event_register_target_is_durable": (
+                    durable_register is not None
+                    and int(
+                        event_register_stage.get(
+                            "target_processed_horizon_sequence"
+                        )
+                        or 0
+                    )
+                    <= int(
+                        durable_register[
+                            "packet_cursor_sequence"
+                        ]
+                        or 0
+                    )
+                    and int(
+                        event_register_stage.get(
+                            "current_processed_horizon_sequence"
+                        )
+                        or 0
+                    )
+                    == int(
+                        durable_register[
+                            "processed_horizon_sequence"
+                        ]
+                        or 0
+                    )
+                ),
+                "runtime_run_is_current": (
+                    runtime_run is not None
+                    and str(runtime_run["status"]) == "RUNNING"
+                    and runtime_head is not None
+                    and str(runtime_head["latest_run_id"] or "")
+                    == run_id
+                ),
+                "validation_declares_no_failures": (
+                    persistence_validation.get("status") == "PASS"
+                    and persistence_validation.get("failures") == []
+                    and persistence_validation.get(
+                        "source_errors"
+                    )
+                    == []
+                    and all(
+                        bool(value)
+                        for value in (
+                            persistence_validation.get(
+                                "checks"
+                            )
+                            or {}
+                        ).values()
+                    )
+                ),
+            }
+
+            before_state = {
+                str(row["component_key"]): {
+                    "run_id": str(row["run_id"]),
+                    "transaction_id": str(
+                        row["transaction_id"]
+                    ),
+                    "component_sha256": str(
+                        row["component_sha256"]
+                    ),
+                    "state": _decode(row["state_json"], {}),
+                }
+                for row in component_rows
+            }
+            decision = "COMMIT"
+            status = "COMMITTED"
+            commit_applied = True
+            applied_components: list[str] = []
+            error_code = None
+            abort_reason = None
+
+            if not all(commit_checks.values()):
+                decision = "ABORT"
+                status = "ABORTED"
+                commit_applied = False
+                error_code = PERSISTENCE_TRANSACTION_ERROR
+                abort_reason = (
+                    "validated transaction changed before atomic "
+                    "commit"
+                )
+            else:
+                c.execute("SAVEPOINT atomic_persistence_apply")
+                try:
+                    for key in PERSISTENCE_PREPARE_REQUIRED_INPUTS:
+                        self._upsert_committed_component_state(
+                            c,
+                            relation_id=relation_id,
+                            run_id=run_id,
+                            transaction_id=transaction_id,
+                            component_key=key,
+                            component_sha256=str(
+                                component_hashes[key]
+                            ),
+                            state=dict(staged_writes[key]),
+                        )
+                        applied_components.append(key)
+
+                    c.execute(
+                        """
+                        UPDATE relational_current_day_event_registers
+                        SET processed_horizon_sequence=?,updated_at=?
+                        WHERE event_register_id=? AND relation_id=?
+                        """,
+                        (
+                            int(
+                                event_register_stage.get(
+                                    "target_processed_horizon_sequence"
+                                )
+                                or 0
+                            ),
+                            utcnow(),
+                            str(
+                                event_register_stage.get(
+                                    "event_register_id"
+                                )
+                                or ""
+                            ),
+                            relation_id,
+                        ),
+                    )
+                    if c.execute(
+                        "SELECT changes()"
+                    ).fetchone()[0] != 1:
+                        raise RuntimeError(
+                            "event-register commit target disappeared"
+                        )
+
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_heads
+                        SET latest_event_sequence=?,
+                            status='PERSISTENCE_COMMITTED_PENDING_READBACK',
+                            updated_at=?
+                        WHERE relation_id=? AND latest_run_id=?
+                        """,
+                        (
+                            int(
+                                runtime_stage.get(
+                                    "source_horizon_sequence"
+                                )
+                                or 0
+                            ),
+                            utcnow(),
+                            relation_id,
+                            run_id,
+                        ),
+                    )
+                    if c.execute(
+                        "SELECT changes()"
+                    ).fetchone()[0] != 1:
+                        raise RuntimeError(
+                            "runtime-head commit target disappeared"
+                        )
+                    c.execute(
+                        "RELEASE atomic_persistence_apply"
+                    )
+                except Exception as exc:
+                    c.execute(
+                        "ROLLBACK TO atomic_persistence_apply"
+                    )
+                    c.execute(
+                        "RELEASE atomic_persistence_apply"
+                    )
+                    decision = "ABORT"
+                    status = "ABORTED"
+                    commit_applied = False
+                    applied_components = []
+                    error_code = PERSISTENCE_TRANSACTION_ERROR
+                    abort_reason = str(exc)
+
+            after_rows = c.execute(
+                """
+                SELECT component_key,run_id,transaction_id,
+                       component_sha256,state_json
+                FROM relational_committed_component_state
+                WHERE relation_id=?
+                ORDER BY component_key
+                """,
+                (relation_id,),
+            ).fetchall()
+            after_state = {
+                str(row["component_key"]): {
+                    "run_id": str(row["run_id"]),
+                    "transaction_id": str(
+                        row["transaction_id"]
+                    ),
+                    "component_sha256": str(
+                        row["component_sha256"]
+                    ),
+                    "state": _decode(row["state_json"], {}),
+                }
+                for row in after_rows
+            }
+
+            transaction_core = {
+                "schema": PERSISTENCE_TRANSACTION_SCHEMA,
+                "owner": "RuntimePersistenceManager",
+                "transaction_id": transaction_id,
+                "prepare_id": prepare_id,
+                "validation_id": validation_id,
+                "relation_id": relation_id,
+                "run_id": run_id,
+                "decision": decision,
+                "status": status,
+                "prepare_sha256": str(
+                    persistence_prepare.get(
+                        "prepare_sha256"
+                    )
+                    or ""
+                ),
+                "validation_sha256": str(
+                    persistence_validation.get(
+                        "validation_sha256"
+                    )
+                    or ""
+                ),
+                "component_hashes": component_hashes,
+                "applied_components": applied_components,
+                "before_state": before_state,
+                "after_state": after_state,
+                "error_code": error_code,
+            }
+            transaction_sha256 = hashlib.sha256(
+                _json(transaction_core).encode("utf-8")
+            ).hexdigest()
+            transaction_metadata = {
+                "source_architecture": "RC7 runtime architecture",
+                "source_commit_step": "COMMIT",
+                "sole_runtime_commit_authority": True,
+                "raw_evidence_mutated": False,
+                "transaction_local_outcome_record": True,
+                "full_persistence_journal_written": False,
+                "full_persistence_journal_owner":
+                    "transaction 63",
+                "post_commit_readback_performed": False,
+                "post_commit_readback_owner": "transaction 60",
+                "health_reconciliation_performed": False,
+                "health_reconciliation_owner": "transaction 61",
+                "receipt_coherence_reconciled": False,
+                "receipt_coherence_owner": "transaction 62",
+                "retry_semantics_activated": False,
+                "retry_owner": "transaction 64",
+                "abort_reason": abort_reason,
+                "commit_checks": commit_checks,
+            }
+            transaction = {
+                **transaction_core,
+                "transaction_sha256": transaction_sha256,
+                "commit_applied": commit_applied,
+                "readback_verified": False,
+                "metadata": transaction_metadata,
+            }
+
+            prepare_metadata = dict(
+                persistence_prepare.get("metadata") or {}
+            )
+            prepare_metadata.update(
+                {
+                    "sole_runtime_commit_authority_activated":
+                        True,
+                    "legacy_post_commit_path_still_active":
+                        True,
+                    "legacy_post_commit_mutation_authority":
+                        False,
+                    "atomic_commit_or_abort_performed":
+                        True,
+                    "persistence_transaction_id":
+                        transaction_id,
+                    "persistence_transaction_sha256":
+                        transaction_sha256,
+                    "commit_decision": decision,
+                    "commit_applied": commit_applied,
+                    "post_commit_readback_performed":
+                        False,
+                }
+            )
+            validation_metadata = dict(
+                persistence_validation.get("metadata") or {}
+            )
+            validation_metadata.update(
+                {
+                    "atomic_commit_or_abort_performed":
+                        True,
+                    "persistence_transaction_id":
+                        transaction_id,
+                    "persistence_transaction_sha256":
+                        transaction_sha256,
+                    "commit_decision": decision,
+                    "commit_applied": commit_applied,
+                    "staged_writes_applied": commit_applied,
+                    "post_commit_readback_performed":
+                        False,
+                }
+            )
+
+            updated_prepare = dict(persistence_prepare)
+            updated_prepare["status"] = (
+                "COMMITTED_PENDING_READBACK"
+                if decision == "COMMIT"
+                else "ABORTED"
+            )
+            updated_prepare["commit_decision"] = decision
+            updated_prepare["commit_applied"] = commit_applied
+            updated_prepare["readback_verified"] = False
+            updated_prepare["metadata"] = prepare_metadata
+
+            updated_validation = dict(
+                persistence_validation
+            )
+            updated_validation["commit_decision"] = decision
+            updated_validation["commit_applied"] = commit_applied
+            updated_validation["readback_verified"] = False
+            updated_validation["metadata"] = (
+                validation_metadata
+            )
+
+            c.execute(
+                """
+                INSERT INTO relational_persistence_transactions(
+                    transaction_id,prepare_id,validation_id,
+                    relation_id,run_id,decision,status,
+                    prepare_sha256,validation_sha256,
+                    component_hashes_json,applied_components_json,
+                    before_state_json,after_state_json,
+                    transaction_sha256,error_code,metadata_json,
+                    created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    transaction_id,
+                    prepare_id,
+                    validation_id,
+                    relation_id,
+                    run_id,
+                    decision,
+                    status,
+                    str(
+                        persistence_prepare.get(
+                            "prepare_sha256"
+                        )
+                        or ""
+                    ),
+                    str(
+                        persistence_validation.get(
+                            "validation_sha256"
+                        )
+                        or ""
+                    ),
+                    _json(component_hashes),
+                    _json(applied_components),
+                    _json(before_state),
+                    _json(after_state),
+                    transaction_sha256,
+                    error_code,
+                    _json(transaction_metadata),
+                    utcnow(),
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_persistence_prepares
+                SET status=?,commit_decision=?,commit_applied=?,
+                    metadata_json=?
+                WHERE prepare_id=? AND relation_id=? AND run_id=?
+                """,
+                (
+                    updated_prepare["status"],
+                    decision,
+                    1 if commit_applied else 0,
+                    _json(prepare_metadata),
+                    prepare_id,
+                    relation_id,
+                    run_id,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_persistence_validations
+                SET metadata_json=?
+                WHERE validation_id=? AND prepare_id=?
+                  AND relation_id=? AND run_id=?
+                """,
+                (
+                    _json(validation_metadata),
+                    validation_id,
+                    prepare_id,
+                    relation_id,
+                    run_id,
+                ),
+            )
+
+        return updated_prepare, updated_validation, transaction
+
     def _write_receipt(
         self,
         relation_id: str,

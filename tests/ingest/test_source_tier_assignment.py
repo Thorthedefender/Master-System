@@ -129,6 +129,21 @@ class SourceTierAssignmentTests(unittest.TestCase):
             authoritative_source_tier(screenshot),
         )
 
+    def test_conversation_derived_supplement_is_tier3_not_original_source(self):
+        decision = assign_source_tier(
+            declared_source_tier="CONVERSATION_DERIVED_SUPPLEMENT",
+            artifact_class="CONVERSATION_DERIVED_SUPPLEMENT",
+            raw_source=False,
+            trusted_manifest=True,
+            source_kind="conversation_recovery_supplement",
+            content_origin="conversation_derived_recovery",
+        )
+        self.assertEqual(decision["status"], "assigned")
+        self.assertEqual(decision["normalized_tier"], "tier3")
+        self.assertEqual(decision["strongest_supported_tier"], "tier3")
+        self.assertEqual(decision["basis"], "derived_or_model_source")
+        self.assertEqual(authoritative_source_tier(decision), "tier3")
+
     def test_contextual_telemetry_stays_low_weight_even_when_tier1(self):
         direct = assign_source_tier(
             declared_source_tier="UI_TELEMETRY",

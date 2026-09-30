@@ -154,6 +154,158 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             )
         )
 
+    def test_first_boot_initializes_fresh_local_day_without_backfill(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        rollover = run["run"]["metadata"]["day_rollover"]
+        self.assertEqual(
+            rollover["schema"],
+            "MSC-RELATIONAL-DAY-ROLLOVER-1.0",
+        )
+        self.assertEqual(rollover["status"], "INITIALIZE")
+        self.assertIsNone(rollover["active_runtime_date_before"])
+        self.assertEqual(
+            rollover["target_local_date"],
+            "2026-09-15",
+        )
+        self.assertFalse(rollover["rolled_over"])
+        self.assertTrue(rollover["fresh_observation_window"])
+        self.assertEqual(rollover["current_day_status"], "OPEN")
+        self.assertEqual(rollover["prior_state_role"], "none")
+        self.assertFalse(rollover["prior_day_evidence_backfilled"])
+        self.assertTrue(rollover["unresolved_branches_preserved"])
+        self.assertFalse(rollover["branch_state_mutated"])
+
+        stage = next(
+            item for item in run["stages"]
+            if item["stage"] == "RESOLVE_LOCAL_DATE"
+        )
+        self.assertEqual(stage["status"], "PASS")
+        self.assertEqual(stage["detail"], rollover)
+
+        dashboard = next(
+            item for item in run["dashboard_audit"]
+            if item["section_key"] == "DAY_ROLLOVER_STATUS"
+        )
+        self.assertEqual(dashboard["status"], "PASS")
+        self.assertEqual(
+            dashboard["payload"]["status"],
+            "INITIALIZE",
+        )
+        self.assertEqual(
+            dashboard["payload"]["target_local_date"],
+            "2026-09-15",
+        )
+
+    def test_same_day_boot_reuses_current_observation_window(self):
+        self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        rollover = run["run"]["metadata"]["day_rollover"]
+        self.assertEqual(rollover["status"], "SAME_DAY")
+        self.assertEqual(
+            rollover["active_runtime_date_before"],
+            "2026-09-15",
+        )
+        self.assertFalse(rollover["rolled_over"])
+        self.assertFalse(rollover["fresh_observation_window"])
+        self.assertEqual(
+            run["verification"]["checks"]["day_rollover_status"],
+            "SAME_DAY",
+        )
+
+    def test_next_local_day_rolls_forward_without_yesterday_backfill(self):
+        first = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        second = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-16",
+        )
+        rollover = second["run"]["metadata"]["day_rollover"]
+        self.assertEqual(rollover["status"], "ROLLOVER")
+        self.assertEqual(
+            rollover["active_runtime_date_before"],
+            "2026-09-15",
+        )
+        self.assertEqual(
+            rollover["target_local_date"],
+            "2026-09-16",
+        )
+        self.assertTrue(rollover["rolled_over"])
+        self.assertTrue(rollover["fresh_observation_window"])
+        self.assertEqual(
+            rollover["prior_state_role"],
+            "baseline_only",
+        )
+        self.assertFalse(rollover["prior_day_evidence_backfilled"])
+        self.assertTrue(rollover["unresolved_branches_preserved"])
+        self.assertFalse(rollover["branch_state_mutated"])
+        self.assertTrue(
+            rollover["daily_state_materialization_deferred"]
+        )
+        self.assertTrue(
+            rollover["event_register_materialization_deferred"]
+        )
+
+        with self.store.connect() as con:
+            head = con.execute(
+                """
+                SELECT local_date,latest_run_id
+                FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+        self.assertEqual(head["local_date"], "2026-09-16")
+        self.assertEqual(
+            head["latest_run_id"],
+            second["run"]["run_id"],
+        )
+        self.assertNotEqual(
+            first["run"]["run_id"],
+            second["run"]["run_id"],
+        )
+
+        daily_stage = next(
+            item for item in second["stages"]
+            if item["stage"]
+            == "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE"
+        )
+        register_stage = next(
+            item for item in second["stages"]
+            if item["stage"]
+            == "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER"
+        )
+        self.assertEqual(daily_stage["status"], "PARTIAL")
+        self.assertEqual(register_stage["status"], "PARTIAL")
+        self.assertTrue(daily_stage["detail"]["materialization_deferred"])
+        self.assertTrue(register_stage["detail"]["materialization_deferred"])
+        self.assertEqual(
+            daily_stage["detail"]["scope_owner"],
+            "transaction_43",
+        )
+        self.assertEqual(
+            register_stage["detail"]["scope_owner"],
+            "transaction_44",
+        )
+        self.assertTrue(
+            second["contracts"]["prior_day_evidence_backfill_forbidden"]
+        )
+        self.assertTrue(
+            second["contracts"][
+                "unresolved_branches_preserved_across_rollover"
+            ]
+        )
+
     def test_stale_backward_runtime_date_is_rejected(self):
         self.runtime.cold_start(self.relation_id, local_date="2026-09-15")
         with self.assertRaisesRegex(ValueError, "MSC-RC-DAY-ROLLOVER-001"):

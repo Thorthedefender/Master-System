@@ -1794,7 +1794,8 @@
         "contradictory_explicit_end_evidence_status": "UNKNOWN_TRAVEL_CONTEXT",
         "source_timestamp_offsets_preserved": true,
         "timezone_shift_inferred": false,
-        "destination_timezone_inferred": false
+        "destination_timezone_inferred": false,
+        "open_version_preferred_before_end_known": true
       },
       "assessment": {
         "interval_start_required": true,
@@ -1811,7 +1812,8 @@
         "availability_state_inferred": false,
         "messaging_during_travel_allowed": true,
         "historical_closed_record_can_project_open_before_end_is_known": true,
-        "assessment_idempotent_for_same_regime_horizon": true
+        "assessment_idempotent_for_same_regime_horizon": true,
+        "open_version_identity_does_not_leak_future_end": true
       },
       "provenance": {
         "raw_evidence_mutated": false,
@@ -2044,7 +2046,8 @@
     "travel regime handling requires governed source evidence plus an explicit matching travel-mode classification; message text, silence, and missing travel context cannot create a regime",
     "travel context does not itself create an availability boundary or prove unavailability; active messaging during travel remains valid evidence and raw timing observations are preserved",
     "travel EventTime places the regime while start/end AvailableToEngineAt independently gate knowledge; a later-known travel end cannot leak backward into an earlier knowledge view",
-    "travel handling preserves supplied timestamp offsets and cannot invent a destination timezone, timezone shift, negative nonresponse, relational contraction, cross-day branch persistence, or branch resolution"
+    "travel handling preserves supplied timestamp offsets and cannot invent a destination timezone, timezone shift, negative nonresponse, relational contraction, cross-day branch persistence, or branch resolution",
+    "when both open and later-closed travel versions exist, an earlier knowledge view prefers the open version until the end evidence becomes engine-available"
   ],
   "public_facing": false,
   "learning_thor_migration": {

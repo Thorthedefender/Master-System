@@ -71,6 +71,304 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertTrue(run["contracts"]["silent_feature_omission_forbidden"])
         self.assertTrue(run["contracts"]["silent_dashboard_omission_forbidden"])
 
+    def test_preanalytic_boot_receipt_follows_durable_readback(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        metadata = run["run"]["metadata"]
+        runtime_state = metadata["runtime_boot_state"]
+        readback = metadata["boot_state_readback"]
+        verification = metadata["boot_receipt_verification"]
+        boot_receipt = run["receipts"][0]
+        payload = boot_receipt["payload"]
+
+        self.assertEqual(boot_receipt["receipt_kind"], "BOOT")
+        self.assertEqual(boot_receipt["status"], "PASS")
+        self.assertEqual(
+            payload["schema"],
+            "MSC-RELATIONAL-BOOT-RECEIPT-1.0",
+        )
+        self.assertEqual(payload["owner"], "BootGate")
+        self.assertEqual(payload["status"], "PASS")
+        self.assertEqual(
+            payload["source_contract"],
+            "Learning Thor Growth Engine V2 Cold-Start Runtime Contract v1.1",
+        )
+        self.assertEqual(
+            payload["receipt_id"],
+            boot_receipt["receipt_id"],
+        )
+        self.assertEqual(
+            payload["run_id"],
+            run["run"]["run_id"],
+        )
+        self.assertEqual(payload["relation_id"], self.relation_id)
+        self.assertEqual(payload["local_date"], "2026-09-15")
+        self.assertEqual(payload["runtime_boot_state"], runtime_state)
+        self.assertEqual(payload["boot_state_readback"], readback)
+        self.assertEqual(payload["source_hard_preflight_step_count"], 8)
+        self.assertEqual(
+            payload["native_pre_analytic_stage_count"],
+            len(PRE_ANALYTIC_STAGES),
+        )
+        self.assertEqual(
+            payload["pre_receipt_stage_count"],
+            len(PRE_ANALYTIC_STAGES) - 1,
+        )
+        self.assertTrue(payload["analytics_forbidden_before_receipt"])
+        self.assertFalse(payload["analytics_started_before_receipt"])
+        self.assertFalse(
+            payload["feature_registry_loaded_before_receipt"]
+        )
+        self.assertTrue(payload["receipt_readback_required"])
+        self.assertFalse(
+            payload["analytics_gate_enforced_by_receipt_writer"]
+        )
+        self.assertFalse(
+            payload["ordered_analytic_execution_performed"]
+        )
+
+        self.assertEqual(
+            runtime_state["schema"],
+            "MSC-RELATIONAL-BOOT-RUNTIME-STATE-1.0",
+        )
+        self.assertEqual(runtime_state["status"], "PASS")
+        self.assertTrue(runtime_state["current_heads_written"])
+        self.assertTrue(runtime_state["runtime_state_written"])
+        self.assertFalse(runtime_state["receipt_linked"])
+        self.assertFalse(runtime_state["analytics_started"])
+
+        self.assertEqual(
+            readback["schema"],
+            "MSC-RELATIONAL-BOOT-READBACK-1.0",
+        )
+        self.assertEqual(readback["owner"], "BootGate")
+        self.assertEqual(readback["status"], "PASS")
+        self.assertTrue(all(readback["checks"].values()))
+        self.assertFalse(readback["analytics_started"])
+        self.assertFalse(readback["receipt_written"])
+
+        self.assertEqual(
+            verification["receipt_id"],
+            boot_receipt["receipt_id"],
+        )
+        self.assertTrue(verification["receipt_written"])
+        self.assertTrue(
+            verification["receipt_readback_verified"]
+        )
+        self.assertFalse(verification["analytics_started"])
+        self.assertFalse(verification["analytics_gate_enforced"])
+        self.assertEqual(
+            verification["resolved_boot_state_sha256"],
+            payload["resolved_boot_state_sha256"],
+        )
+
+        stage_by_name = {
+            item["stage"]: item
+            for item in run["stages"]
+            if item["phase"] == "pre_analytic"
+        }
+        write_state = stage_by_name["WRITE_RUNTIME_BOOT_STATE"]
+        readback_stage = stage_by_name["READBACK_VERIFY_BOOT_STATE"]
+        receipt_stage = stage_by_name["WRITE_BOOT_RECEIPT"]
+        self.assertEqual(write_state["status"], "PASS")
+        self.assertEqual(write_state["detail"], runtime_state)
+        self.assertEqual(readback_stage["status"], "PASS")
+        self.assertEqual(readback_stage["detail"], readback)
+        self.assertEqual(receipt_stage["status"], "PASS")
+        self.assertEqual(receipt_stage["detail"], verification)
+        self.assertLessEqual(
+            write_state["created_at"],
+            readback_stage["created_at"],
+        )
+        self.assertLessEqual(
+            readback_stage["created_at"],
+            boot_receipt["created_at"],
+        )
+        self.assertLessEqual(
+            boot_receipt["created_at"],
+            receipt_stage["created_at"],
+        )
+
+        self.assertEqual(
+            run["verification"]["checks"]["boot_receipt_schema"],
+            "MSC-RELATIONAL-BOOT-RECEIPT-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["boot_readback_schema"],
+            "MSC-RELATIONAL-BOOT-READBACK-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["boot_readback_status"],
+            "PASS",
+        )
+        self.assertTrue(
+            run["verification"]["checks"][
+                "boot_receipt_readback_verified"
+            ]
+        )
+        self.assertFalse(
+            run["contracts"][
+                "preanalytic_boot_receipt_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_runtime_state_written_before_readback"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_state_readback_required_before_receipt"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_receipt_is_durably_readback_verified"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_receipt_source_contract_v1_1_preserved"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_receipt_feature_registry_loads_after_receipt"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "boot_receipt_is_gate_evidence_not_gate_enforcement"
+            ]
+        )
+
+    def test_boot_readback_failure_blocks_before_receipt_and_analytics(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._persist_runtime_boot_state
+
+        def corrupt_boot_state(**kwargs):
+            item = original(**kwargs)
+            with self.store.connect() as con:
+                con.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET latest_event_sequence=999999
+                    WHERE relation_id=?
+                    """,
+                    (self.relation_id,),
+                )
+            return item
+
+        runtime._persist_runtime_boot_state = corrupt_boot_state
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-BOOT-RECEIPT-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT * FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            receipt_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='BOOT'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            analytic_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='analytic'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            readback_stage = con.execute(
+                """
+                SELECT * FROM relational_stage_results
+                WHERE run_id=? AND phase='pre_analytic'
+                  AND stage='READBACK_VERIFY_BOOT_STATE'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            receipt_stage = con.execute(
+                """
+                SELECT * FROM relational_stage_results
+                WHERE run_id=? AND phase='pre_analytic'
+                  AND stage='WRITE_BOOT_RECEIPT'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "MSC-RC-BOOT-RECEIPT-001",
+        )
+        self.assertIsNone(failed["boot_receipt_id"])
+        self.assertEqual(
+            head["status"],
+            "BOOT_RECEIPT_BLOCKED",
+        )
+        self.assertEqual(receipt_count, 0)
+        self.assertEqual(analytic_count, 0)
+        self.assertEqual(readback_stage["status"], "BLOCKED")
+        self.assertIsNone(receipt_stage)
+
+    def test_boot_receipt_payload_tamper_fails_readback_verification(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        receipt = run["receipts"][0]
+        payload = dict(receipt["payload"])
+        payload["analytics_started_before_receipt"] = True
+
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_runtime_receipts
+                SET payload_json=?
+                WHERE receipt_id=?
+                """,
+                (
+                    __import__("json").dumps(
+                        payload,
+                        sort_keys=True,
+                    ),
+                    receipt["receipt_id"],
+                ),
+            )
+
+        verification = self.runtime.verify_consistency(
+            self.relation_id,
+            run_id=run["run"]["run_id"],
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "MSC-RC-BOOT-RECEIPT-001",
+            verification["errors"],
+        )
+
     def test_boot_manifest_loads_first_and_persists_recovered_contract(self):
         run = self.runtime.cold_start(
             self.relation_id,

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.22.0",
+  "schema_version": "1.23.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -785,7 +785,10 @@
       "idempotent_retry_in_scope": true,
       "idempotent_retry_owner": "Recovery",
       "full_persistence_journal_transaction": 63,
-      "idempotent_retry_transaction": 64
+      "idempotent_retry_transaction": 64,
+      "crash_recovery_in_scope": true,
+      "crash_recovery_owner": "RecoveryCoordinator",
+      "crash_recovery_transaction": 65
     },
     "persistence_readback": {
       "schema": "MSC-RELATIONAL-PERSISTENCE-READBACK-1.0",
@@ -838,7 +841,10 @@
       "idempotent_retry_in_scope": true,
       "idempotent_retry_owner": "Recovery",
       "full_persistence_journal_transaction": 63,
-      "idempotent_retry_transaction": 64
+      "idempotent_retry_transaction": 64,
+      "crash_recovery_in_scope": true,
+      "crash_recovery_owner": "RecoveryCoordinator",
+      "crash_recovery_transaction": 65
     },
     "health_reconciliation": {
       "schema": "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0",
@@ -893,7 +899,10 @@
       "idempotent_retry_owner": "Recovery",
       "owned_by_later_transaction": false,
       "full_persistence_journal_transaction": 63,
-      "idempotent_retry_transaction": 64
+      "idempotent_retry_transaction": 64,
+      "crash_recovery_in_scope": true,
+      "crash_recovery_owner": "RecoveryCoordinator",
+      "crash_recovery_transaction": 65
     },
     "receipt_coherence": {
       "schema": "MSC-RELATIONAL-RECEIPT-COHERENCE-1.0",
@@ -938,7 +947,10 @@
       "idempotent_retry_in_scope": true,
       "idempotent_retry_owner": "Recovery",
       "persistence_journal_transaction": 63,
-      "idempotent_retry_transaction": 64
+      "idempotent_retry_transaction": 64,
+      "crash_recovery_in_scope": true,
+      "crash_recovery_owner": "RecoveryCoordinator",
+      "crash_recovery_transaction": 65
     },
     "persistence_journal": {
       "schema": "MSC-RELATIONAL-PERSISTENCE-JOURNAL-1.0",
@@ -1002,9 +1014,10 @@
       "source_missing_receipt_or_journal_error": "GE2-WRITE-RECEIPT-001",
       "retry_semantics_in_scope": true,
       "retry_semantics_owner": "Recovery",
-      "crash_recovery_in_scope": false,
-      "crash_recovery_owner": "transaction 65",
-      "retry_semantics_transaction": 64
+      "crash_recovery_in_scope": true,
+      "crash_recovery_owner": "RecoveryCoordinator",
+      "retry_semantics_transaction": 64,
+      "crash_recovery_transaction": 65
     },
     "persistence_retry": {
       "schema": "MSC-RELATIONAL-PERSISTENCE-RETRY-1.0",
@@ -1046,7 +1059,59 @@
       "wrong_or_unbound_key_error": "MSC-RC-PERSISTENCE-RETRY-001",
       "raw_evidence_mutated": false,
       "crash_recovery_completed_by_retry": false,
-      "crash_recovery_owner": "transaction 65"
+      "crash_recovery_owner": "RecoveryCoordinator",
+      "crash_recovery_transaction": 65
+    },
+    "persistence_recovery": {
+      "schema": "MSC-RELATIONAL-PERSISTENCE-RECOVERY-1.0",
+      "owner": "RecoveryCoordinator",
+      "source_architecture": "RC7 runtime architecture",
+      "source_rule": "transactions are crash recoverable; durable global COMMIT/ABORT decision is stored before participant notifications",
+      "source_runtime_contract": "RT-018 — durable COMMIT/ABORT decision precedes participant completion",
+      "trigger": "interrupted persistence transaction with a durable COMMIT/ABORT decision",
+      "work_type": "RUNTIME",
+      "reads": [
+        "idempotency-bound durable COMMIT/ABORT decision",
+        "durable PREPARE and validation state",
+        "original persistence transaction",
+        "any existing readback/health/receipt-coherence/writeback state",
+        "any existing persistence-journal entries"
+      ],
+      "writes": [
+        "missing post-COMMIT participant completion state",
+        "missing persistence-journal completion",
+        "one durable relational_persistence_recoveries result",
+        "completed runtime/head state"
+      ],
+      "recovery_store": "relational_persistence_recoveries",
+      "identity_registry": "relational_persistence_idempotency",
+      "commit_recovery_sequence": [
+        "READBACK_VERIFY when missing",
+        "RECONCILE_HEALTH when missing",
+        "WRITE_FINAL_RUN_RECEIPT when missing",
+        "RECONCILE_RECEIPT_COHERENCE when missing",
+        "append or complete persistence journal",
+        "VERIFY_RECOVERED_RUNTIME"
+      ],
+      "abort_recovery_behavior": "finalize durable ABORT without applying participants",
+      "existing_completed_participants_reused": true,
+      "missing_participants_only": true,
+      "transaction_reapplied": false,
+      "durable_decision_rewritten": false,
+      "raw_evidence_mutated": false,
+      "partial_journal_completion_preserves_commit_record": true,
+      "recovery_result_idempotent": true,
+      "wrong_identity_error": "MSC-RC-PERSISTENCE-RECOVERY-001",
+      "commit_success_outcome": "CRASH_RECOVERY_COMMIT_COMPLETED",
+      "abort_success_outcome": "CRASH_RECOVERY_ABORT_COMPLETED",
+      "recovered_commit_final_run_status": "PASS",
+      "recovered_commit_final_head_status": "PASS_VERIFIED_READBACK",
+      "recovered_abort_final_run_status": "FAIL",
+      "recovered_abort_final_head_status": "PERSISTENCE_ABORTED",
+      "recovered_commit_requires_existing_consistency_verifier_pass": true,
+      "retry_result_updated_with_recovery_completion_when_present": true,
+      "formal_eod_mutated": false,
+      "formal_eod_owner": "transaction 66"
     }
   },
   "measurement_architecture": {

@@ -178,6 +178,249 @@ class RelationalEODTests(unittest.TestCase):
         self.assertTrue(repeated["deduplicated"])
         self.assertEqual(repeated["eod_record_id"], record["eod_record_id"])
 
+    def test_formal_eod_freeze_records_immutable_close_receipt(self):
+        record = self.close()
+        freeze = record["formal_eod_freeze"]
+        verification = record[
+            "formal_eod_freeze_verification"
+        ]
+
+        self.assertEqual(
+            freeze["schema"],
+            "MSC-RELATIONAL-FORMAL-EOD-FREEZE-1.0",
+        )
+        self.assertEqual(freeze["owner"], "FormalClose")
+        self.assertEqual(freeze["status"], "FROZEN")
+        self.assertEqual(
+            freeze["timeline_status"],
+            "FROZEN / FORMAL EOD CHRONOLOGY",
+        )
+        self.assertEqual(
+            freeze["later_evidence_policy"],
+            "HISTORICAL_ADDENDUM_ONLY",
+        )
+        self.assertFalse(freeze["silent_rewrite_allowed"])
+        self.assertFalse(
+            freeze["unsourced_remainder_is_noncontact"]
+        )
+        self.assertEqual(
+            freeze["close_id"],
+            record["close_id"],
+        )
+        self.assertEqual(
+            freeze["snapshot_id"],
+            self.snapshot["snapshot_id"],
+        )
+        self.assertEqual(
+            freeze["runtime_run_id"],
+            self.run["run"]["run_id"],
+        )
+        self.assertEqual(
+            freeze["source_horizon"],
+            record["source_horizon_stamp"],
+        )
+        self.assertEqual(len(freeze["snapshot_sha256"]), 64)
+        self.assertEqual(len(freeze["freeze_sha256"]), 64)
+        self.assertTrue(
+            freeze["metadata"]["formal_close_is_immutable"]
+        )
+        self.assertFalse(
+            freeze["metadata"][
+                "same_day_reclose_mutation_allowed"
+            ]
+        )
+        self.assertEqual(
+            freeze["metadata"][
+                "later_recovered_same_day_evidence"
+            ],
+            "historical_addendum_only",
+        )
+        self.assertFalse(
+            freeze["metadata"][
+                "next_day_checkpoint_in_freeze_scope"
+            ]
+        )
+        self.assertEqual(
+            freeze["metadata"]["next_day_checkpoint_owner"],
+            "transaction 67",
+        )
+        self.assertEqual(
+            freeze["metadata"]["late_evidence_addendum_owner"],
+            "transaction 68",
+        )
+        self.assertTrue(verification["ok"])
+        self.assertEqual(verification["errors"], [])
+        self.assertTrue(
+            record["close_rules"]["formal_close_frozen"]
+        )
+        self.assertTrue(
+            record["close_rules"]["formal_close_immutable"]
+        )
+        self.assertTrue(
+            record["close_rules"][
+                "later_same_day_evidence_addendum_only"
+            ]
+        )
+        self.assertFalse(
+            record["close_rules"][
+                "silent_same_day_rewrite_allowed"
+            ]
+        )
+
+        with self.store.connect() as con:
+            durable = con.execute(
+                """
+                SELECT * FROM relational_formal_eod_freezes
+                WHERE relation_id=? AND close_date='2026-09-15'
+                """,
+                (self.relation_id,),
+            ).fetchone()
+        self.assertIsNotNone(durable)
+        self.assertEqual(
+            durable["freeze_id"],
+            freeze["freeze_id"],
+        )
+        self.assertEqual(
+            durable["freeze_sha256"],
+            freeze["freeze_sha256"],
+        )
+
+    def test_late_same_day_evidence_cannot_rewrite_formal_freeze(self):
+        record = self.close()
+        freeze = record["formal_eod_freeze"]
+        frozen_snapshot_hash = freeze["snapshot_sha256"]
+        frozen_freeze_hash = freeze["freeze_sha256"]
+        frozen_horizon = freeze["source_horizon"]
+
+        late = self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_migration",
+            source_ref="late-sept15-addendum",
+            source_revision_id="e" * 64,
+            evidence_unit_id="late-sept15-only",
+            event_time="2026-09-15T18:51:00-05:00",
+            available_to_engine_at="2026-09-16T08:20:00-05:00",
+            source_tier="tier2",
+            modality="text",
+            summary="Later recovered same-day evidence",
+            event_origin="migrated_legacy_derivation",
+            runtime_eligible=False,
+        )
+        self.assertGreater(late["ingest_sequence"], 0)
+
+        verified = self.eod.verify_formal_freeze(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+        )
+        self.assertTrue(verified["ok"])
+        state = self.eod.state(self.relation_id)
+        durable = state["formal_freezes"][0]
+        self.assertEqual(
+            durable["snapshot_sha256"],
+            frozen_snapshot_hash,
+        )
+        self.assertEqual(
+            durable["freeze_sha256"],
+            frozen_freeze_hash,
+        )
+        self.assertEqual(
+            durable["source_horizon"],
+            frozen_horizon,
+        )
+        self.assertEqual(
+            durable["metadata"][
+                "later_recovered_same_day_evidence"
+            ],
+            "historical_addendum_only",
+        )
+
+    def test_conflicting_same_day_reclose_cannot_mutate_frozen_close(self):
+        record = self.close()
+        original_freeze = record["formal_eod_freeze"]
+        replacement = self.store.create_snapshot(
+            relation_id=self.relation_id,
+            snapshot_kind="eod",
+            as_of_time="2026-09-15T21:00:00-05:00",
+            coordinates=[
+                {
+                    "node_key": "Aff",
+                    "coordinate_key": "value",
+                    "value": 81,
+                    "live_value": 81,
+                    "floor_value": 75,
+                    "confidence": 0.8,
+                    "observability": "observed",
+                    "source_type": "calibrated",
+                }
+            ],
+        )
+
+        with self.assertRaisesRegex(
+            ValueError,
+            "formal EOD freeze is immutable",
+        ):
+            self.close(
+                snapshot_id=replacement["snapshot_id"],
+                source_horizon="2026-09-15T21:00:00-05:00",
+                summary="Forbidden reclose.",
+            )
+
+        with self.store.connect() as con:
+            closes = con.execute(
+                """
+                SELECT * FROM eod_closes
+                WHERE relation_id=? AND close_date='2026-09-15'
+                """,
+                (self.relation_id,),
+            ).fetchall()
+            freezes = con.execute(
+                """
+                SELECT * FROM relational_formal_eod_freezes
+                WHERE relation_id=? AND close_date='2026-09-15'
+                """,
+                (self.relation_id,),
+            ).fetchall()
+        self.assertEqual(len(closes), 1)
+        self.assertEqual(len(freezes), 1)
+        self.assertEqual(
+            closes[0]["close_id"],
+            record["close_id"],
+        )
+        self.assertEqual(
+            freezes[0]["freeze_id"],
+            original_freeze["freeze_id"],
+        )
+        self.assertEqual(
+            freezes[0]["freeze_sha256"],
+            original_freeze["freeze_sha256"],
+        )
+
+    def test_formal_eod_freeze_tamper_is_detected(self):
+        record = self.close()
+        with self.store.connect() as con:
+            con.execute(
+                """
+                UPDATE relational_formal_eod_freezes
+                SET freeze_sha256='tampered'
+                WHERE freeze_id=?
+                """,
+                (record["formal_eod_freeze"]["freeze_id"],),
+            )
+        verification = self.eod.verify_formal_freeze(
+            relation_id=self.relation_id,
+            close_date="2026-09-15",
+        )
+        self.assertFalse(verification["ok"])
+        self.assertIn(
+            "freeze_hash_mismatch",
+            verification["errors"],
+        )
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-FORMAL-EOD-FREEZE-001",
+        ):
+            self.close()
+
     def test_next_day_boot_resolves_latest_native_prior_formal_close(self):
         record = self.close()
         run = self.runtime.cold_start(

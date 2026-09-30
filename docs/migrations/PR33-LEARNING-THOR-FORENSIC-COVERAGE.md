@@ -281,6 +281,19 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - regression fixtures: `tests/ingest/test_contextual_telemetry_governance.py`, `tests/ingest/test_source_tier_assignment.py`, and `tests/test_learning_thor_interaction.py`.
   - execution validation: exact seven implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all seven implementation commits. Executable checkout validation remains deferred in this connector-only environment.
 
+
+- [x] **Transaction 39 / LT-AUDIT-MIG-072 / CAP-072 — Tier-2 longitudinal report lane**
+  - disposition: `MIGRATE` into the native Context/Manual prior store rather than relational event/action evidence
+  - implementation chain: `19176ad`, `6607229`, `48878ba`, `a31e0fb`, `98c9543`, `be39af7`, `dd71e28`, `5cf8a34`, `8560bd5`
+  - native owner: MSC Context/Manual / Manual Evidence
+  - parity disposition: explicit Learning Thor Daily Growth Tracker sections labeled as longitudinal/user report or manual/reported context produce `MSC-LT-LONGITUDINAL-REPORT-CANDIDATE-1.0` with report-level authoritative Tier-2 provenance. The report tier is independent from the surrounding artifact/container tier.
+  - extraction disposition: report text is preserved exactly within the explicit source section and hashed; unlabeled tracker prose is not semantically guessed into a manual report candidate.
+  - materialization disposition: owner-approved candidates enter relational `context_records` through `MSC-LEARNING-THOR-CONTEXT-MATERIALIZATION-1.0`, keyed by observation/report provenance and deduplicated on repeated materialization. The approval path is Context/Manual-only and does not duplicate the report into generic Learning memory.
+  - authority disposition: the report is a lower-tier manual prior, not direct observation or hidden-state truth. It cannot independently create relational evidence/action records, raise R/S, prove romance, exclusivity, partner choice, consent, or enactment, or mutate counterpart, wall, gate, or calibration state. Stronger claims require separate direct corroboration.
+  - representative fixture: an explicit `User Longitudinal Report` in `Daily Growth Tracker 2026-09-13.md` remains Tier 2 with `direct_report_or_context` basis, writes exactly one Context/Manual record on repeated approval, and leaves evidence/action tables empty; identical unlabeled prose creates no report candidate.
+  - regression fixtures: `tests/test_learning_thor_context.py`, `tests/ingest/test_ingest_content_analysis.py`, and `tests/test_learning_thor_adapters.py`.
+  - execution validation: exact eight implementation/test/contract files changed; PR mergeable/clean; zero Actions runs across all nine implementation/test/contract commits. Executable checkout validation remains deferred in this connector-only environment.
+
 ## A — Evidence, provenance, decoding, coverage
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

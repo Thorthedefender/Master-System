@@ -1663,6 +1663,281 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertEqual(health_stage_count, 0)
         self.assertEqual(writeback_count, 0)
 
+    def test_post_commit_health_reconciles_verified_components(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        metadata = run["run"]["metadata"]
+        health = metadata["health_reconciliation"]
+        readback = metadata["persistence_readback"]
+        transaction = metadata["persistence_transaction"]
+        expected_components = [
+            "staged_event_ledger",
+            "staged_event_register",
+            "staged_timeline_index",
+            "staged_temporal_learning",
+            "staged_feature_state",
+            "staged_daily_state",
+            "staged_runtime_state",
+            "staged_health_state",
+        ]
+
+        self.assertEqual(
+            health["schema"],
+            "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0",
+        )
+        self.assertEqual(health["owner"], "HealthReconciler")
+        self.assertEqual(health["status"], "PASS")
+        self.assertTrue(health["health_reconciled"])
+        self.assertEqual(health["failures"], [])
+        self.assertIsNone(health["error_code"])
+        self.assertTrue(all(health["checks"].values()))
+        self.assertEqual(
+            health["readback_id"],
+            readback["readback_id"],
+        )
+        self.assertEqual(
+            health["transaction_id"],
+            transaction["transaction_id"],
+        )
+        self.assertEqual(
+            list(health["component_statuses"]),
+            expected_components,
+        )
+        self.assertTrue(
+            all(
+                status == "PASS_VERIFIED_READBACK"
+                for status in health[
+                    "component_statuses"
+                ].values()
+            )
+        )
+        self.assertTrue(
+            health["checks"][
+                "no_verified_pending_contradiction"
+            ]
+        )
+        self.assertEqual(
+            set(health["pending_live_validation"]),
+            {
+                "automatic_next_day_rollover",
+                "automatic_new_event_writeback",
+                "automatic_eod_head_promotion_readback",
+            },
+        )
+        self.assertTrue(
+            all(
+                status == "PENDING_LIVE_VALIDATION"
+                for status in health[
+                    "pending_live_validation"
+                ].values()
+            )
+        )
+        self.assertTrue(
+            health["metadata"]["health_state_reread_performed"]
+        )
+        self.assertTrue(
+            health["metadata"]["runtime_state_reread_performed"]
+        )
+        self.assertFalse(
+            health["metadata"]["receipt_coherence_reconciled"]
+        )
+        self.assertEqual(len(health["reconciliation_sha256"]), 64)
+
+        health_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "post_commit"
+            and item["stage"] == "RECONCILE_HEALTH"
+        )
+        readback_stage = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "post_commit"
+            and item["stage"] == "READBACK_VERIFY_ALL"
+        )
+        self.assertEqual(health_stage["ordinal"], 10)
+        self.assertEqual(health_stage["status"], "PASS")
+        self.assertEqual(health_stage["detail"], health)
+        self.assertLessEqual(
+            readback_stage["created_at"],
+            health_stage["created_at"],
+        )
+
+        with self.store.connect() as con:
+            durable = con.execute(
+                """
+                SELECT * FROM relational_health_reconciliations
+                WHERE reconciliation_id=? AND run_id=?
+                """,
+                (
+                    health["reconciliation_id"],
+                    run["run"]["run_id"],
+                ),
+            ).fetchone()
+        self.assertIsNotNone(durable)
+        self.assertEqual(durable["status"], "PASS")
+        self.assertIsNone(durable["error_code"])
+        self.assertEqual(
+            durable["reconciliation_sha256"],
+            health["reconciliation_sha256"],
+        )
+
+        self.assertEqual(
+            run["verification"]["checks"][
+                "health_reconciliation_schema"
+            ],
+            "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "health_reconciliation_status"
+            ],
+            "PASS",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "health_reconciliation_failure_count"
+            ],
+            0,
+        )
+        self.assertTrue(
+            run["verification"]["checks"][
+                "health_no_verified_pending_contradiction"
+            ]
+        )
+        self.assertFalse(
+            run["contracts"][
+                "persistence_readback_health_reconciliation_owned_by_transaction_61"
+            ]
+        )
+        self.assertEqual(
+            run["contracts"]["health_reconciliation_schema"],
+            "MSC-RELATIONAL-HEALTH-RECONCILIATION-1.0",
+        )
+        self.assertEqual(
+            run["contracts"]["health_reconciliation_owner"],
+            "HealthReconciler",
+        )
+        self.assertTrue(
+            run["contracts"][
+                "health_reconciliation_forbids_verified_pending_contradiction"
+            ]
+        )
+
+    def test_post_commit_health_blocks_verified_pending_contradiction(self):
+        runtime = RelationalRuntimeController(self.store)
+        original = runtime._post_commit_health_statuses
+
+        def contradictory_statuses(verified_components):
+            statuses, pending_live = original(verified_components)
+            statuses["staged_health_state"] = "PENDING_VALIDATION"
+            return statuses, pending_live
+
+        runtime._post_commit_health_statuses = contradictory_statuses
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "GE2-STATE-RECONCILE-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            failed = con.execute(
+                """
+                SELECT * FROM relational_runtime_runs
+                WHERE relation_id=?
+                ORDER BY started_at DESC LIMIT 1
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            health = con.execute(
+                """
+                SELECT * FROM relational_health_reconciliations
+                WHERE run_id=?
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            head = con.execute(
+                """
+                SELECT status FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()
+            health_stage = con.execute(
+                """
+                SELECT status,detail_json
+                FROM relational_stage_results
+                WHERE run_id=? AND phase='post_commit'
+                  AND stage='RECONCILE_HEALTH'
+                """,
+                (failed["run_id"],),
+            ).fetchone()
+            final_stage_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_stage_results
+                WHERE run_id=? AND phase='post_commit'
+                  AND stage='WRITE_FINAL_RUN_RECEIPT'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+            writeback_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_receipts
+                WHERE run_id=? AND receipt_kind='WRITEBACK'
+                """,
+                (failed["run_id"],),
+            ).fetchone()[0]
+
+        self.assertEqual(failed["status"], "FAIL")
+        self.assertEqual(
+            failed["error_code"],
+            "GE2-STATE-RECONCILE-001",
+        )
+        self.assertEqual(
+            head["status"],
+            "HEALTH_RECONCILIATION_BLOCKED",
+        )
+        self.assertEqual(health["status"], "BLOCKED")
+        self.assertEqual(
+            health["error_code"],
+            "GE2-STATE-RECONCILE-001",
+        )
+        component_statuses = __import__("json").loads(
+            health["component_statuses_json"]
+        )
+        self.assertEqual(
+            component_statuses["staged_health_state"],
+            "PENDING_VALIDATION",
+        )
+        failures = __import__("json").loads(
+            health["failures_json"]
+        )
+        self.assertIn(
+            "all_verified_components_pass_verified_readback",
+            failures,
+        )
+        self.assertIn(
+            "no_verified_pending_contradiction",
+            failures,
+        )
+        self.assertEqual(health_stage["status"], "BLOCKED")
+        stage_detail = __import__("json").loads(
+            health_stage["detail_json"]
+        )
+        self.assertFalse(stage_detail["health_reconciled"])
+        self.assertEqual(
+            stage_detail["error_code"],
+            "GE2-STATE-RECONCILE-001",
+        )
+        self.assertEqual(final_stage_count, 0)
+        self.assertEqual(writeback_count, 0)
+
     def test_atomic_persistence_abort_rolls_back_component_state(self):
         runtime = RelationalRuntimeController(self.store)
         original = runtime._upsert_committed_component_state

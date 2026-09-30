@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.33.0",
+  "schema_version": "1.34.0",
   "route": "/master/relational",
   "title": "MSC Relational Calibration Node",
   "status": "implemented_guarded",
@@ -578,7 +578,9 @@
       "POST /api/relational/temporal/travel-regime-assessments",
       "GET /api/relational/temporal/pending-branches",
       "POST /api/relational/temporal/pending-branches",
-      "GET /api/relational/temporal/cross-day-branch-carries"
+      "GET /api/relational/temporal/cross-day-branch-carries",
+      "GET /api/relational/temporal/branch-resolutions",
+      "POST /api/relational/temporal/branch-resolutions"
     ],
     "stale_runtime_head_self_heal": {
       "schema": "MSC-RELATIONAL-STALE-HEAD-SELF-HEAL-1.0",
@@ -1950,6 +1952,111 @@
         "GET /api/relational/temporal/cross-day-branch-carries"
       ],
       "native_error": "MSC-RC-CROSS-DAY-BRANCH-001"
+    },
+    "branch_resolution": {
+      "schema": "MSC-RELATIONAL-CROSS-DAY-BRANCH-1.0",
+      "owner": "Temporal Engine / Branch Manager",
+      "source_schema": "C04",
+      "source_capability": "CAP-080",
+      "sweep02_status": "PARTIALLY_CAPTURED -> RECONCILED",
+      "work_type": "STATE MODEL",
+      "source_reconciliation": {
+        "trigger": "later matching reply/view/follow-through evidence",
+        "representative_source_branch": "2026-09-14 19:07 Thor DM pending unseen at formal close",
+        "representative_resolution": "2026-09-15 02:32 Els direct reply",
+        "chronology_rule": "resolution event belongs to later live chronology while original SentAt/EventTime remains on the source branch",
+        "exact_seen_rule": "reply confirms exposure by reply time but does not infer an exact earlier SeenAt",
+        "prior_formal_eod_rewrite_allowed": false
+      },
+      "storage": [
+        "relational_pending_branches.status",
+        "relational_pending_branches.metadata_json",
+        "relational_branch_resolutions",
+        "relational_cross_day_branch_carries (historical immutable carry receipts)"
+      ],
+      "supported_resolution_kinds": [
+        "VERIFIED_SEEN",
+        "DIRECT_REPLY",
+        "FOLLOW_THROUGH",
+        "FUTURE_ROUTE_OCCURRED",
+        "EXPOSURE_CONFIRMED"
+      ],
+      "matching": {
+        "branch_must_be_open": true,
+        "resolution_event_must_resolve_in_same_relation": true,
+        "resolution_event_must_be_runtime_eligible": true,
+        "resolution_kind_must_be_allowed_by_stored_condition": true,
+        "event_time_cannot_precede_branch_open": true,
+        "event_actor_must_equal_awaiting_person": true,
+        "direct_reply_seen_exposure_target_must_match_originator_when_target_present": true,
+        "follow_through_or_future_route_target_may_differ": true,
+        "explicit_source_or_branch_link_required_by_default": true,
+        "accepted_explicit_links": [
+          "causal_parent_ids contains source_event_id",
+          "reply_to_event_id",
+          "seen_event_id",
+          "observed_event_id",
+          "related_event_id",
+          "branch_id"
+        ],
+        "unlinked_match_requires_explicit_branch_opt_in": true,
+        "cross_channel_match_requires_explicit_branch_opt_in": true,
+        "arbitrary_later_message_cannot_resolve_branch": true
+      },
+      "resolution_state": {
+        "prior_status": "OPEN",
+        "final_status": "RESOLVED",
+        "exactly_one_authoritative_resolution_per_branch": true,
+        "same_resolution_replay_idempotent": true,
+        "different_later_evidence_cannot_rewrite_resolution": true,
+        "resolution_event_time_preserved": true,
+        "resolution_available_to_engine_at_preserved": true,
+        "source_branch_event_time_preserved": true,
+        "derived_source_tier_policy": "conservative weakest governed tier across source branch and resolution event"
+      },
+      "exposure_semantics": {
+        "direct_reply_confirms_exposure": true,
+        "direct_reply_seen_by": "resolution EventTime",
+        "direct_reply_exact_seen_at": null,
+        "direct_reply_infers_exact_prior_seen_at": false,
+        "verified_seen_exact_seen_at": "resolution EventTime because the resolving evidence itself is the exact seen event",
+        "exact_seen_at_inferred": false
+      },
+      "historical_integrity": {
+        "prior_carry_receipts_mutated": false,
+        "prior_checkpoint_identity_mutated": false,
+        "frozen_prior_eod_rewritten": false,
+        "late_prior_day_noncontact_invented": false,
+        "later_resolution_belongs_to_later_chronology": true,
+        "historical_open_branch_payload_remains_as_frozen_at_close": true
+      },
+      "no_match_behavior": {
+        "unsupported_or_unmatched_evidence_status": "NO_MATCH",
+        "branch_mutated": false,
+        "formal_eod_rewritten": false,
+        "missing_or_nonmatching_evidence_cannot_force_resolution": true
+      },
+      "provenance": {
+        "source_refs_revisions_units_and_origin_preserved": true,
+        "raw_evidence_mutated": false,
+        "source_tier_upgrade_allowed": false,
+        "branch_resolution_fingerprint_deterministic": true
+      },
+      "authority": {
+        "branch_registration_and_carry_owner": "transaction 75",
+        "resolves_branch": true,
+        "branch_resolution_owner": "transaction 76",
+        "availability_censoring_recomputed": false,
+        "sleep_work_training_travel_reclassified": false,
+        "changes_boundary_or_consent_gate": false,
+        "infers_intent_or_relational_contraction": false,
+        "rewrites_prior_formal_eod": false
+      },
+      "api": [
+        "GET /api/relational/temporal/branch-resolutions",
+        "POST /api/relational/temporal/branch-resolutions"
+      ],
+      "native_error": "MSC-RC-CROSS-DAY-BRANCH-001"
     }
   },
   "measurement_architecture": {
@@ -1980,7 +2087,7 @@
     "Relationship State Engine": "versioned snapshots, R6 coordinates, formal/process state",
     "Action Sensor Engine": "action observations + deterministic interaction decoder",
     "Boundary & Consent Engine": "versioned gates with exclusive authority",
-    "Temporal Engine": "bitemporal events + distinct sent→reply and exact SeenAt→reply latency lanes + explicit availability censoring + explicit sleep-window handling + explicit work/training and travel regime context + governed pending-branch carry across formal EOD",
+    "Temporal Engine": "bitemporal events + latency lanes + availability censoring + sleep/work-training/travel regimes + governed cross-day pending branches + evidence-linked branch resolution",
     "Historian / Pattern Engine": "independence-aware episodes, controls, contradictions, sampling bias, and versioned late-evidence addenda without frozen-history rewrite",
     "Context / Manual Engine": "context records",
     "Thor Engine": "actor telemetry isolated from counterpart state",
@@ -2162,7 +2269,12 @@
     "formal EOD and next-day checkpoint preserve the original branch source EventTime/SentAt and provenance while the prior-day wall remains frozen",
     "carrying an open branch does not resolve it; later matching seen/reply/follow-through evidence belongs to transaction 76 and cannot rewrite the prior EOD as if known earlier",
     "the legacy caller-supplied open_cross_day_branches list remains compatibility input only; governed pending-branch registration and durable carry receipts are the native authority",
-    "next-day checkpoint integrity verifies only entries explicitly marked governed_branch_store=true against the durable Branch Manager store; a compatibility JSON fingerprint cannot create native branch authority"
+    "next-day checkpoint integrity verifies only entries explicitly marked governed_branch_store=true against the durable Branch Manager store; a compatibility JSON fingerprint cannot create native branch authority",
+    "branch resolution requires later governed evidence that satisfies the stored resolution condition and explicitly links to the pending branch by default; an unrelated later message cannot silently close it",
+    "a direct reply may confirm exposure by the reply EventTime without fabricating an exact prior SeenAt; exact SeenAt exists only when exact seen evidence itself resolves the branch",
+    "resolving a cross-day branch updates current Branch Manager state to RESOLVED but cannot rewrite the frozen prior EOD, mutate prior CARRIED_OPEN receipts, or invent prior-day noncontact",
+    "the first authoritative matching resolution is immutable for that branch; replaying the same event/kind is idempotent while different later evidence cannot replace it",
+    "FOLLOW_THROUGH and FUTURE_ROUTE_OCCURRED may resolve an explicitly linked branch without requiring the event target to equal the original sender; direct reply/read-state exposure retains the tighter target check"
   ],
   "public_facing": false,
   "learning_thor_migration": {

@@ -219,6 +219,234 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
             ]
         )
 
+    def test_execution_plan_loads_second_and_preserves_recovered_contract(self):
+        run = self.runtime.cold_start(
+            self.relation_id,
+            local_date="2026-09-15",
+        )
+        plan = run["run"]["metadata"]["execution_plan"]
+
+        self.assertEqual(
+            plan["schema"],
+            "MSC-RELATIONAL-EXECUTION-PLAN-1.0",
+        )
+        self.assertEqual(plan["owner"], "BootLoader")
+        self.assertEqual(plan["status"], "PASS")
+        self.assertEqual(
+            plan["source_schema"],
+            "LT-GE-EXECUTION-PLAN-1.0",
+        )
+        self.assertEqual(
+            plan["source_reference"],
+            "Config/GE_Execution_Plan.json",
+        )
+        self.assertEqual(
+            plan["source_file_sha256"],
+            "1409a079c2e04ff0dac2f1c0b5780f91ee69958503390b9a67ea8a56168eed56",
+        )
+        self.assertEqual(
+            plan["recovered_source_sha256"],
+            plan["source_file_sha256"],
+        )
+        self.assertEqual(plan["source_file_bytes"], 1723)
+        self.assertEqual(plan["recovered_source_bytes"], 1723)
+        self.assertTrue(
+            plan["source_path"].endswith(
+                "msc_relational_execution_plan.json"
+            )
+        )
+
+        self.assertEqual(plan["template_date"], "2026-09-15")
+        self.assertFalse(plan["template_date_is_runtime_date"])
+        self.assertEqual(plan["mode"], "RUNTIME_TEMPLATE")
+        self.assertEqual(
+            plan["hard_gate"]["name"],
+            "PRE_ANALYTIC_BOOT_COMMIT",
+        )
+        self.assertTrue(
+            plan["hard_gate"]["analytics_blocked_until_pass"]
+        )
+        self.assertEqual(
+            plan["hard_gate"]["failure_behavior"],
+            "STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL",
+        )
+        self.assertEqual(plan["hard_gate_step_count"], 14)
+        self.assertEqual(plan["analytic_stage_count"], 16)
+        self.assertEqual(plan["post_commit_stage_count"], 11)
+        self.assertEqual(
+            plan["hard_gate"]["required_steps"][0],
+            "RESOLVE_LOCAL_DATE",
+        )
+        self.assertEqual(
+            plan["hard_gate"]["required_steps"][-1],
+            "WRITE_BOOT_RECEIPT",
+        )
+        self.assertEqual(
+            plan["analytic_sequence"][2],
+            "BUILD_THOR_RUNTIME",
+        )
+        self.assertEqual(
+            plan["analytic_sequence"][3],
+            "BUILD_ELLIE_OBSERVABLE_CONTEXT",
+        )
+        self.assertEqual(
+            plan["post_commit_sequence"][-1],
+            "WRITE_FINAL_RUN_RECEIPT",
+        )
+        self.assertEqual(
+            plan["native_stage_aliases"],
+            {
+                "BUILD_THOR_RUNTIME": "BUILD_ACTOR_RUNTIME",
+                "BUILD_ELLIE_OBSERVABLE_CONTEXT":
+                    "BUILD_COUNTERPART_OBSERVABLE_CONTEXT",
+            },
+        )
+        self.assertEqual(
+            set(plan["native_pre_analytic_extensions"]),
+            {
+                "LOAD_BOOT_MANIFEST",
+                "LOAD_EXECUTION_PLAN",
+                "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK",
+                "SELF_HEAL_STALE_RUNTIME_HEAD",
+            },
+        )
+        self.assertTrue(plan["native_runtime_compatible"])
+        self.assertTrue(plan["plan_loaded"])
+        self.assertFalse(plan["plan_is_execution_authority"])
+        self.assertFalse(plan["analytics_gate_enforced_by_loader"])
+        self.assertFalse(
+            plan["ordered_analytic_execution_performed_by_loader"]
+        )
+        self.assertFalse(plan["feature_registry_loaded"])
+        self.assertFalse(plan["features_dispatched"])
+
+        second_pre = next(
+            item
+            for item in run["stages"]
+            if item["phase"] == "pre_analytic"
+            and item["ordinal"] == 2
+        )
+        self.assertEqual(second_pre["stage"], "LOAD_EXECUTION_PLAN")
+        self.assertEqual(second_pre["status"], "PASS")
+        self.assertEqual(second_pre["detail"], plan)
+
+        self.assertEqual(
+            run["receipts"][0]["payload"]["execution_plan"],
+            plan,
+        )
+        self.assertEqual(
+            run["receipts"][1]["payload"]["execution_plan"],
+            plan,
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["execution_plan_schema"],
+            "MSC-RELATIONAL-EXECUTION-PLAN-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"][
+                "execution_plan_source_schema"
+            ],
+            "LT-GE-EXECUTION-PLAN-1.0",
+        )
+        self.assertEqual(
+            run["verification"]["checks"]["execution_plan_sha256"],
+            plan["plan_sha256"],
+        )
+
+        self.assertFalse(
+            run["contracts"][
+                "execution_plan_loading_owned_by_later_transaction"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"]["execution_plan_is_file_backed"]
+        )
+        self.assertTrue(
+            run["contracts"]["execution_plan_source_hash_locked"]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "execution_plan_template_date_not_runtime_date"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "execution_plan_loader_validates_native_compatibility"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "execution_plan_loader_does_not_enforce_analytics_gate"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "execution_plan_loader_does_not_execute_analytic_order"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "execution_plan_loader_does_not_load_feature_registry"
+            ]
+        )
+        self.assertTrue(
+            run["contracts"][
+                "execution_plan_loader_does_not_dispatch_features"
+            ]
+        )
+
+    def test_invalid_execution_plan_fails_closed_before_runtime_mutation(self):
+        valid = self.runtime._load_execution_plan(
+            self.runtime._load_boot_manifest()
+        )["plan"]
+        invalid = dict(valid)
+        invalid["mode"] = "BROKEN_RUNTIME_TEMPLATE"
+        plan_path = Path(self.temp.name) / "broken-execution-plan.json"
+        plan_path.write_text(
+            __import__("json").dumps(invalid, indent=2) + "\n",
+            encoding="utf-8",
+        )
+        runtime = RelationalRuntimeController(
+            self.store,
+            execution_plan_path=plan_path,
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "MSC-RC-EXECUTION-PLAN-001",
+        ):
+            runtime.cold_start(
+                self.relation_id,
+                local_date="2026-09-15",
+            )
+
+        with self.store.connect() as con:
+            run_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_runs
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+            head_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_runtime_heads
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+            daily_count = con.execute(
+                """
+                SELECT COUNT(*) FROM relational_daily_states
+                WHERE relation_id=?
+                """,
+                (self.relation_id,),
+            ).fetchone()[0]
+
+        self.assertEqual(run_count, 0)
+        self.assertEqual(head_count, 0)
+        self.assertEqual(daily_count, 0)
+
     def test_invalid_boot_manifest_fails_closed_before_runtime_mutation(self):
         valid = self.runtime._load_boot_manifest()["manifest"]
         invalid = dict(valid)

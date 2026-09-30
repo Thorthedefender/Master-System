@@ -7604,6 +7604,95 @@ class RelationalRuntimeController:
                 (_json(run_metadata), run_id),
             )
 
+        try:
+            persistence_prepare = (
+                self._prepare_persistence_transaction(
+                    relation_id=relation_id,
+                    run_id=run_id,
+                    local_date=local_date,
+                    source_horizon=source_horizon,
+                    source_horizon_stamp=source_horizon_stamp,
+                    event_register=event_register,
+                    heads=heads,
+                    daily_state=daily_state,
+                    feature_results=feature_results,
+                    dashboard=dashboard,
+                    no_data_report=no_data_report,
+                    ordered_analytic_execution=
+                        ordered_analytic_execution,
+                )
+            )
+        except RuntimeError as exc:
+            detail = {
+                "schema": PERSISTENCE_PREPARE_SCHEMA,
+                "owner": "RuntimePersistenceManager",
+                "status": "BLOCKED",
+                "error_code": PERSISTENCE_PREPARE_ERROR,
+                "reason": str(exc),
+                "validation_status": "NOT_RUN",
+                "commit_decision": "UNDECIDED",
+                "commit_applied": False,
+                "readback_verified": False,
+            }
+            self._record_stage(
+                run_id,
+                "persistence",
+                1,
+                "PREPARE",
+                "BLOCKED",
+                detail,
+            )
+            with self.store.connect() as c:
+                c.execute(
+                    """
+                    UPDATE relational_runtime_runs
+                    SET status='FAIL',error_code=?,completed_at=?
+                    WHERE run_id=?
+                    """,
+                    (
+                        PERSISTENCE_PREPARE_ERROR,
+                        utcnow(),
+                        run_id,
+                    ),
+                )
+                c.execute(
+                    """
+                    UPDATE relational_runtime_heads
+                    SET status='PERSISTENCE_PREPARE_BLOCKED',
+                        updated_at=?
+                    WHERE relation_id=? AND latest_run_id=?
+                    """,
+                    (utcnow(), relation_id, run_id),
+                )
+            raise
+
+        ordered_analytic_execution[
+            "transactional_prepare_started"
+        ] = True
+        run_metadata["ordered_analytic_execution"] = (
+            ordered_analytic_execution
+        )
+        run_metadata["persistence_prepare"] = persistence_prepare
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_runtime_runs
+                SET metadata_json=?
+                WHERE run_id=?
+                """,
+                (_json(run_metadata), run_id),
+            )
+        persistence_results: list[StageResult] = [
+            self._record_stage(
+                run_id,
+                "persistence",
+                1,
+                "PREPARE",
+                "PASS",
+                persistence_prepare,
+            )
+        ]
+
         post_results: list[StageResult] = []
         for ordinal, stage in enumerate(POST_COMMIT_STAGES, start=1):
             if stage == "COMMIT_TEMPORAL_LEARNING":
@@ -7643,6 +7732,7 @@ class RelationalRuntimeController:
             "execution_plan": execution_plan,
             "analytics_boot_gate": analytics_boot_gate,
             "ordered_analytic_execution": ordered_analytic_execution,
+            "persistence_prepare": persistence_prepare,
             "feature_registry": feature_registry,
             "feature_dispatch": feature_dispatch,
             "no_data_status_emission": no_data_report,
@@ -7771,8 +7861,9 @@ class RelationalRuntimeController:
                       WHEN 'pre_analytic' THEN 1
                       WHEN 'boot_extension' THEN 2
                       WHEN 'analytic' THEN 3
-                      WHEN 'post_commit' THEN 4
-                      ELSE 5
+                      WHEN 'persistence' THEN 4
+                      WHEN 'post_commit' THEN 5
+                      ELSE 6
                     END,
                     ordinal
                 """,
@@ -7849,7 +7940,19 @@ class RelationalRuntimeController:
                 "ordered_analytic_execution_checkpoints_each_stage": True,
                 "ordered_analytic_execution_fail_closed": True,
                 "ordered_analytic_execution_postcommit_owned_by_later_transaction": True,
-                "transactional_prepare_owned_by_later_transaction": True,
+                "transactional_prepare_owned_by_later_transaction": False,
+                "transactional_prepare_schema": PERSISTENCE_PREPARE_SCHEMA,
+                "transactional_prepare_required_input_count": len(
+                    PERSISTENCE_PREPARE_REQUIRED_INPUTS
+                ),
+                "transactional_prepare_component_hashes_required": True,
+                "transactional_prepare_is_unvalidated": True,
+                "transactional_prepare_commit_decision_is_undecided": True,
+                "transactional_prepare_does_not_apply_commit": True,
+                "transactional_prepare_readback_not_yet_performed": True,
+                "transactional_prepare_commit_invariant_validation_owned_by_later_transaction": True,
+                "transactional_prepare_atomic_commit_abort_owned_by_later_transaction": True,
+                "transactional_prepare_legacy_postcommit_outside_manager_until_later_transaction": True,
                 "silent_feature_omission_forbidden": True,
                 "silent_dashboard_omission_forbidden": True,
                 "writeback_readback_required": True,

@@ -165,7 +165,12 @@
     "music, presence, and source-declared social hints are governed as low-weight contextual telemetry even when the underlying provenance is direct Tier-1 telemetry",
     "source tier and contextual semantic weight are separate Evidence Governor decisions; direct provenance cannot promote contextual telemetry into message-view, reply, intent, consent, selection, enactment, wall, gate, or calibration authority",
     "the Learning Thor low-weight contextual lane is qualitative; MSC must not invent a numeric evidence coefficient where the source project defines none",
-    "derived engines and presentation layers may consume contextual telemetry for corroborating context but may not promote it out of the low-weight contextual lane"
+    "derived engines and presentation layers may consume contextual telemetry for corroborating context but may not promote it out of the low-weight contextual lane",
+    "explicit Learning Thor user longitudinal reports are preserved as owner-reviewed Tier-2 Context/Manual priors with exact report text and provenance rather than promoted to Tier-1 direct observation",
+    "the source tier of an embedded longitudinal report is independent from the container tracker artifact tier; the report itself remains Tier-2 manual evidence",
+    "Tier-2 longitudinal reports are not hidden-state oracles and cannot independently raise R/S, prove romance, exclusivity, partner choice, consent, enactment, or mutate wall, gate, calibration, or counterpart state",
+    "stronger claims from longitudinal reports require separate corroborating direct evidence; presentation, Learning memory, or downstream engines may not silently promote the Context/Manual prior",
+    "unlabeled tracker prose is not guessed into the longitudinal-report lane; an explicit report/manual-context source marker is required"
   ],
   "public_facing": false,
   "learning_thor_migration": {

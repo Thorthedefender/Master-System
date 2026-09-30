@@ -5152,11 +5152,16 @@ class RelationalRuntimeController:
                     existing_retry["result_json"],
                     {},
                 )
+                stored_core = dict(stored_result)
+                stored_hash = stored_core.pop(
+                    "result_sha256", None
+                )
                 expected_hash = hashlib.sha256(
-                    _json(stored_result).encode("utf-8")
+                    _json(stored_core).encode("utf-8")
                 ).hexdigest()
                 if (
-                    str(existing_retry["result_sha256"])
+                    stored_hash != expected_hash
+                    or str(existing_retry["result_sha256"])
                     != expected_hash
                 ):
                     raise RuntimeError(
@@ -5386,9 +5391,7 @@ class RelationalRuntimeController:
                     durable_decision,
                     outcome,
                     _json(result),
-                    hashlib.sha256(
-                        _json(result).encode("utf-8")
-                    ).hexdigest(),
+                    result_sha256,
                     utcnow(),
                 ),
             )
@@ -6070,6 +6073,8 @@ class RelationalRuntimeController:
             validation_metadata["persistence_idempotency_key"] = (
                 idempotency_key
             )
+            updated_prepare["metadata"] = prepare_metadata
+            updated_validation["metadata"] = validation_metadata
 
             c.execute(
                 """

@@ -762,9 +762,10 @@ class RelationalRuntimeController:
             ).fetchone()
             formal = c.execute(
                 """
-                SELECT close_id,close_date,snapshot_id
+                SELECT close_id,close_date,snapshot_id,source_horizon,
+                       frozen,created_at
                 FROM eod_closes
-                WHERE relation_id=? AND close_date<=?
+                WHERE relation_id=? AND close_date<=? AND frozen=1
                 ORDER BY close_date DESC LIMIT 1
                 """,
                 (relation_id, local_date),
@@ -1264,7 +1265,11 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("day_rollover"), dict)
             else None
         )
-        prior_resolution = heads.get("prior_formal_eod_resolution")
+        resolved_heads = self._latest_heads(
+            relation_id,
+            str(run["local_date"] or ""),
+        )
+        prior_resolution = resolved_heads.get("prior_formal_eod_resolution")
         if prior_resolution is not None:
             selected_date = str(
                 prior_resolution.get("selected_close_date") or ""

@@ -18,6 +18,20 @@ _SCREENSHOT_CLASSES = {
     "RAW_SCREENSHOT_HISTORICAL_RECOVERED",
 }
 
+CONVERSATION_RECOVERY_SCHEMA = "MSC-LT-CONVERSATION-RECOVERY-1.0"
+_CONVERSATION_SUPPLEMENT_SPECS = {
+    "05_growth_fix_repair_conversation_supplement.md": {
+        "canonical_source_label": (
+            "Growth_Repair_Conversation_Supplement_2026-09-27"
+        ),
+        "recovery_scope": "growth_repair",
+    },
+    "06_cross_era_conversation_supplement.md": {
+        "canonical_source_label": "Cross_Era_Conversation_Supplement",
+        "recovery_scope": "cross_era",
+    },
+}
+
 
 def _truthy(value: Any) -> bool:
     return str(value or "").strip().lower() in {"1", "true", "yes", "on"}
@@ -26,6 +40,36 @@ def _truthy(value: Any) -> bool:
 def _slug(value: str) -> str:
     value = re.sub(r"[^a-z0-9._-]+", "-", str(value or "").strip().lower())
     return re.sub(r"-{2,}", "-", value).strip("-._") or "unknown"
+
+
+def _conversation_recovery_descriptor(
+    filename: str,
+) -> dict[str, Any] | None:
+    spec = _CONVERSATION_SUPPLEMENT_SPECS.get(
+        str(filename or "").strip().casefold()
+    )
+    if not spec:
+        return None
+    return {
+        "schema": CONVERSATION_RECOVERY_SCHEMA,
+        "status": "conversation_derived_supplement",
+        "source_role": "supplement",
+        "canonical_source_label": spec["canonical_source_label"],
+        "recovery_scope": spec["recovery_scope"],
+        "content_origin": "conversation_derived_recovery",
+        "source_kind": "conversation_recovery_supplement",
+        "conversation_derived": True,
+        "original_standalone_artifact_present": False,
+        "original_standalone_artifact_identity_established": False,
+        "supplement_bytes_are_not_original_artifact_bytes": True,
+        "source_identity_applies_to": "supplement_bytes_only",
+        "may_masquerade_as_original_artifact": False,
+        "may_claim_original_artifact_hash": False,
+        "may_claim_original_artifact_timestamp": False,
+        "may_create_direct_evidence_by_provenance_alone": False,
+        "semantic_promotion_requires_owner_review": True,
+        "derived_engines_may_relabel_as_original": False,
+    }
 
 
 def _find_member(names: Iterable[str], basename: str) -> str | None:
@@ -591,19 +635,39 @@ def parse_learning_thor_package(zf: Any) -> dict[str, Any] | None:
         base = PurePosixPath(name).name
         if base in {LT_MANIFEST}:
             continue
-        artifacts.append({
-            "path": name,
-            "domain": "archive",
-            "artifact_type": "package_control_artifact",
-            "destination": "project/learning-thor/package-control",
-            "project_scoped": True,
-            "trusted_package_manifest": True,
-            "package_version": version,
-            "artifact_class": "PACKAGE_CONTROL",
-            "source_tier": "CONTROL_ARTIFACT",
-            "related_person_refs": [],
-            "evidence_credit": "none",
-        })
+        conversation_recovery = _conversation_recovery_descriptor(base)
+        if conversation_recovery:
+            artifacts.append({
+                "path": name,
+                "domain": "archive",
+                "artifact_type": "conversation_derived_supplement",
+                "destination": "project/learning-thor/conversation-recovery",
+                "project_scoped": True,
+                "trusted_package_manifest": True,
+                "package_version": version,
+                "artifact_class": "CONVERSATION_DERIVED_SUPPLEMENT",
+                "source_tier": "CONVERSATION_DERIVED_SUPPLEMENT",
+                "source_kind": "conversation_recovery_supplement",
+                "content_origin": "conversation_derived_recovery",
+                "raw_source": False,
+                "related_person_refs": [],
+                "evidence_credit": "none",
+                "conversation_recovery": conversation_recovery,
+            })
+        else:
+            artifacts.append({
+                "path": name,
+                "domain": "archive",
+                "artifact_type": "package_control_artifact",
+                "destination": "project/learning-thor/package-control",
+                "project_scoped": True,
+                "trusted_package_manifest": True,
+                "package_version": version,
+                "artifact_class": "PACKAGE_CONTROL",
+                "source_tier": "CONTROL_ARTIFACT",
+                "related_person_refs": [],
+                "evidence_credit": "none",
+            })
 
     return {
         "schema": "MSC-INGEST-MANIFEST-1.0",

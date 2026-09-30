@@ -2488,6 +2488,11 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("daily_state"), dict)
             else None
         )
+        artifact_resolution_meta = (
+            run_metadata.get("artifact_resolution")
+            if isinstance(run_metadata.get("artifact_resolution"), dict)
+            else None
+        )
         canonical_heads_meta = (
             run_metadata.get("canonical_heads")
             if isinstance(run_metadata.get("canonical_heads"), dict)
@@ -2602,6 +2607,73 @@ class RelationalRuntimeController:
                 or invalid_day_packet
             ):
                 errors.append("MSC-RC-EVENT-REGISTER-001")
+        accepted_artifact_statuses = {
+            "COMPLETE",
+            "PROMOTED",
+            "CURRENT",
+            "VALIDATED",
+        }
+        if (
+            artifact_resolution_meta is None
+            or artifact_resolution_meta.get("schema")
+            != ARTIFACT_RESOLVER_SCHEMA
+            or artifact_resolution_meta.get("owner") != "ArtifactResolver"
+            or artifact_resolution_meta.get("relation_id") != relation_id
+            or str(artifact_resolution_meta.get("local_date") or "")
+            != str(run["local_date"] or "")
+            or artifact_resolution_meta.get("status") == "BLOCKED"
+            or artifact_resolution_meta.get("blocking_keys")
+            not in ([], None)
+            or artifact_resolution_meta.get("filesystem_mtime_used")
+            is not False
+            or artifact_resolution_meta.get(
+                "registration_time_is_not_version_authority"
+            )
+            is not True
+            or artifact_resolution_meta.get(
+                "missing_required_artifact_falls_back_to_stale"
+            )
+            is not False
+            or artifact_resolution_meta.get(
+                "stale_runtime_pointer_rewritten"
+            )
+            is not False
+            or artifact_resolution_meta.get(
+                "stale_runtime_head_self_heal_performed"
+            )
+            is not False
+        ):
+            errors.append("MSC-RC-ARTIFACT-STALE-001")
+        else:
+            selected_artifacts = (
+                artifact_resolution_meta.get("selected") or {}
+            )
+            with self.store.connect() as c:
+                for artifact_key, selected in selected_artifacts.items():
+                    artifact_id = str(
+                        (selected or {}).get("artifact_id") or ""
+                    )
+                    persisted = c.execute(
+                        """
+                        SELECT * FROM relational_runtime_artifact_catalog
+                        WHERE artifact_id=? AND relation_id=?
+                        """,
+                        (artifact_id, relation_id),
+                    ).fetchone()
+                    if (
+                        persisted is None
+                        or str(persisted["artifact_key"])
+                        != str(artifact_key)
+                        or str(persisted["version"])
+                        != str((selected or {}).get("version") or "")
+                        or str(persisted["compatibility_marker"])
+                        != "COMPATIBLE"
+                        or str(persisted["status"])
+                        not in accepted_artifact_statuses
+                    ):
+                        errors.append("MSC-RC-ARTIFACT-STALE-001")
+                        break
+
         required_head_keys = {
             "formal_eod",
             "current_timeline",
@@ -2886,6 +2958,26 @@ class RelationalRuntimeController:
                     if persisted_event_register
                     else 0
                 ),
+                "artifact_resolver_schema": (
+                    artifact_resolution_meta.get("schema")
+                    if artifact_resolution_meta
+                    else None
+                ),
+                "artifact_resolver_status": (
+                    artifact_resolution_meta.get("status")
+                    if artifact_resolution_meta
+                    else None
+                ),
+                "artifact_selected_count": (
+                    len(artifact_resolution_meta.get("selected") or {})
+                    if artifact_resolution_meta
+                    else None
+                ),
+                "artifact_rejected_count": (
+                    len(artifact_resolution_meta.get("rejected") or [])
+                    if artifact_resolution_meta
+                    else None
+                ),
                 "canonical_heads_schema": (
                     canonical_heads_meta.get("schema")
                     if canonical_heads_meta
@@ -2956,7 +3048,15 @@ class RelationalRuntimeController:
         local_date = day_rollover["target_local_date"]
         run_id = "rel-run-" + uuid.uuid4().hex
         started = utcnow()
-        heads = self._latest_heads(relation_id, local_date)
+        artifact_resolution = self._resolve_runtime_artifacts(
+            relation_id,
+            local_date,
+        )
+        heads = self._latest_heads(
+            relation_id,
+            local_date,
+            artifact_resolution=artifact_resolution,
+        )
         daily_state = self._load_or_create_daily_state(
             relation_id,
             local_date,
@@ -2983,6 +3083,7 @@ class RelationalRuntimeController:
         run_metadata["day_rollover"] = day_rollover
         run_metadata["daily_state"] = daily_state
         run_metadata["event_register"] = event_register
+        run_metadata["artifact_resolution"] = artifact_resolution
         run_metadata["canonical_heads"] = heads["canonical_heads"]
         with self.store.connect() as c:
             c.execute(
@@ -3015,6 +3116,9 @@ class RelationalRuntimeController:
             if stage == "RESOLVE_LOCAL_DATE":
                 status = "PASS"
                 detail = day_rollover
+            elif stage == "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK":
+                status = artifact_resolution["status"]
+                detail = artifact_resolution
             elif stage == "RESOLVE_PREVIOUS_FORMAL_EOD":
                 prior_resolution = heads["prior_formal_eod_resolution"]
                 status = (
@@ -3119,8 +3223,36 @@ class RelationalRuntimeController:
                 status = "PASS"
                 detail = {}
             pre_results.append(
-                self._record_stage(run_id, "pre_analytic", ordinal, stage, status, detail)
+                self._record_stage(
+                    run_id,
+                    "pre_analytic",
+                    ordinal,
+                    stage,
+                    status,
+                    detail,
+                )
             )
+            if (
+                stage == "RUN_ARTIFACT_RESOLVER_ANTI_STALENESS_CHECK"
+                and status == "BLOCKED"
+            ):
+                with self.store.connect() as c:
+                    c.execute(
+                        """
+                        UPDATE relational_runtime_runs
+                        SET status='FAIL',error_code=?,completed_at=?
+                        WHERE run_id=?
+                        """,
+                        (
+                            "MSC-RC-ARTIFACT-STALE-001",
+                            utcnow(),
+                            run_id,
+                        ),
+                    )
+                raise RuntimeError(
+                    "MSC-RC-ARTIFACT-STALE-001: required runtime "
+                    "artifact has no compatible promoted/current version"
+                )
 
         with self.store.connect() as c:
             c.execute(
@@ -3171,6 +3303,7 @@ class RelationalRuntimeController:
             ],
             "daily_state": daily_state,
             "event_register": event_register,
+            "artifact_resolution": artifact_resolution,
             "canonical_heads": heads["canonical_heads"],
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
@@ -3461,6 +3594,7 @@ class RelationalRuntimeController:
                 "prior_formal_eod_resolution"
             ],
             "daily_state": daily_state,
+            "artifact_resolution": artifact_resolution,
             "canonical_heads": heads["canonical_heads"],
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
@@ -3635,7 +3769,12 @@ class RelationalRuntimeController:
                 "head_initial_assignment_is_not_supersession": True,
                 "head_same_id_reboot_does_not_duplicate_history": True,
                 "head_no_head_result_does_not_erase_prior_lineage": True,
-                "artifact_anti_staleness_owned_by_later_transaction": True,
+                "artifact_anti_staleness_owned_by_later_transaction": False,
+                "artifact_resolver_uses_explicit_version_markers": True,
+                "artifact_resolver_filesystem_mtime_is_not_authority": True,
+                "artifact_resolver_rejects_incompatible_newer_versions": True,
+                "artifact_resolver_never_falls_back_to_stale_required_artifact": True,
+                "artifact_resolver_does_not_rewrite_runtime_pointers": True,
                 "stale_runtime_head_self_heal_owned_by_later_transaction": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,

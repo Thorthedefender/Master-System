@@ -22,6 +22,7 @@ WRITEBACK_SCHEMA = "MSC-RELATIONAL-WRITEBACK-RECEIPT-1.0"
 SOURCE_HORIZON_SCHEMA = "MSC-SOURCE-HORIZON-1.0"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
+DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
 
 ALLOWED_STAGE_STATUSES = {
     "PASS",
@@ -223,6 +224,26 @@ class RelationalRuntimeController:
                     updated_at TEXT NOT NULL
                 );
 
+                CREATE TABLE IF NOT EXISTS relational_daily_states (
+                    daily_state_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    prior_formal_eod_close_id TEXT,
+                    morning_telemetry_json TEXT NOT NULL,
+                    objectives_json TEXT NOT NULL,
+                    observations_json TEXT NOT NULL,
+                    unknowns_json TEXT NOT NULL,
+                    created_by_run_id TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(relation_id,local_date)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_daily_state
+                    ON relational_daily_states(
+                        relation_id,local_date DESC,status
+                    );
+
                 CREATE TABLE IF NOT EXISTS relational_runtime_runs (
                     run_id TEXT PRIMARY KEY,
                     relation_id TEXT NOT NULL,
@@ -407,6 +428,107 @@ class RelationalRuntimeController:
             "source_error_code_if_pinned": "GE2-ROLLOVER-001",
             "native_error_code_if_invalid": "MSC-RC-DAY-ROLLOVER-001",
         }
+
+
+    @staticmethod
+    def _daily_state_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["morning_telemetry"] = _decode(
+            item.pop("morning_telemetry_json"),
+            {},
+        )
+        item["objectives"] = _decode(item.pop("objectives_json"), [])
+        item["observations"] = _decode(
+            item.pop("observations_json"),
+            [],
+        )
+        item["unknowns"] = _decode(item.pop("unknowns_json"), [])
+        item["schema"] = DAILY_STATE_SCHEMA
+        return item
+
+    def _load_or_create_daily_state(
+        self,
+        relation_id: str,
+        local_date: str,
+        *,
+        run_id: str,
+        prior_formal_eod: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        with self.store.connect() as c:
+            existing = c.execute(
+                """
+                SELECT * FROM relational_daily_states
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+            if existing is not None:
+                item = self._daily_state_item(existing)
+                if item["status"] not in {"OPEN", "CLOSED"}:
+                    raise RuntimeError(
+                        "MSC-RC-DAILY-STATE-001: invalid persisted status"
+                    )
+                item.update(
+                    {
+                        "created": False,
+                        "loaded": True,
+                        "fresh_observation_window": False,
+                        "prior_baseline_rebound_on_load": False,
+                        "prior_day_observations_copied": False,
+                    }
+                )
+                return item
+
+            daily_state_id = "rel-daily-state-" + uuid.uuid4().hex
+            created_at = utcnow()
+            prior_close_id = (
+                str(prior_formal_eod.get("close_id") or "").strip()
+                if isinstance(prior_formal_eod, dict)
+                else ""
+            ) or None
+            c.execute(
+                """
+                INSERT INTO relational_daily_states(
+                    daily_state_id,relation_id,local_date,status,
+                    prior_formal_eod_close_id,morning_telemetry_json,
+                    objectives_json,observations_json,unknowns_json,
+                    created_by_run_id,created_at,updated_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    daily_state_id,
+                    relation_id,
+                    local_date,
+                    "OPEN",
+                    prior_close_id,
+                    _json({}),
+                    _json([]),
+                    _json([]),
+                    _json([]),
+                    run_id,
+                    created_at,
+                    created_at,
+                ),
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_daily_states
+                WHERE daily_state_id=?
+                """,
+                (daily_state_id,),
+            ).fetchone()
+
+        item = self._daily_state_item(row)
+        item.update(
+            {
+                "created": True,
+                "loaded": False,
+                "fresh_observation_window": True,
+                "prior_baseline_rebound_on_load": False,
+                "prior_day_observations_copied": False,
+            }
+        )
+        return item
 
 
     def register_migration_checkpoint(
@@ -1265,6 +1387,33 @@ class RelationalRuntimeController:
             if isinstance(run_metadata.get("day_rollover"), dict)
             else None
         )
+        daily_state_meta = (
+            run_metadata.get("daily_state")
+            if isinstance(run_metadata.get("daily_state"), dict)
+            else None
+        )
+        with self.store.connect() as c:
+            daily_state_row = c.execute(
+                """
+                SELECT * FROM relational_daily_states
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, str(run["local_date"] or "")),
+            ).fetchone()
+        if daily_state_row is None:
+            errors.append("MSC-RC-DAILY-STATE-001")
+            persisted_daily_state = None
+        else:
+            persisted_daily_state = self._daily_state_item(daily_state_row)
+            if (
+                daily_state_meta is None
+                or daily_state_meta.get("schema") != DAILY_STATE_SCHEMA
+                or str(daily_state_meta.get("daily_state_id") or "")
+                != str(persisted_daily_state.get("daily_state_id") or "")
+                or persisted_daily_state.get("status")
+                not in {"OPEN", "CLOSED"}
+            ):
+                errors.append("MSC-RC-DAILY-STATE-001")
         resolved_heads = self._latest_heads(
             relation_id,
             str(run["local_date"] or ""),
@@ -1348,6 +1497,16 @@ class RelationalRuntimeController:
                     if prior_resolution
                     else None
                 ),
+                "daily_state_id": (
+                    persisted_daily_state.get("daily_state_id")
+                    if persisted_daily_state
+                    else None
+                ),
+                "daily_state_status": (
+                    persisted_daily_state.get("status")
+                    if persisted_daily_state
+                    else None
+                ),
                 "feature_count": feature_count,
                 "expected_feature_count": len(FEATURE_REGISTRY),
                 "dashboard_section_count": dashboard_count,
@@ -1377,6 +1536,12 @@ class RelationalRuntimeController:
         run_id = "rel-run-" + uuid.uuid4().hex
         started = utcnow()
         heads = self._latest_heads(relation_id, local_date)
+        daily_state = self._load_or_create_daily_state(
+            relation_id,
+            local_date,
+            run_id=run_id,
+            prior_formal_eod=heads.get("prior_formal_eod"),
+        )
         source_horizon = int(
             ((heads.get("latest_event") or {}).get("ingest_sequence") or 0)
         )
@@ -1387,6 +1552,7 @@ class RelationalRuntimeController:
         run_metadata = dict(metadata or {})
         run_metadata["source_horizon"] = source_horizon_stamp
         run_metadata["day_rollover"] = day_rollover
+        run_metadata["daily_state"] = daily_state
         with self.store.connect() as c:
             c.execute(
                 """
@@ -1436,18 +1602,8 @@ class RelationalRuntimeController:
                 status = "PASS" if heads["formal_eod"] else "NO_OP"
                 detail = {"formal_eod": heads["formal_eod"]}
             elif stage == "CREATE_OR_LOAD_CURRENT_DAY_DAILY_STATE":
-                status = "PARTIAL"
-                detail = {
-                    "local_date": local_date,
-                    "current_day_status": "OPEN",
-                    "fresh_observation_window": day_rollover[
-                        "fresh_observation_window"
-                    ],
-                    "prior_state_role": day_rollover["prior_state_role"],
-                    "prior_day_evidence_backfilled": False,
-                    "materialization_deferred": True,
-                    "scope_owner": "transaction_43",
-                }
+                status = "PASS"
+                detail = daily_state
             elif stage == "CREATE_OR_LOAD_CURRENT_DAY_EVENT_REGISTER":
                 status = "PARTIAL"
                 detail = {
@@ -1528,6 +1684,7 @@ class RelationalRuntimeController:
             "prior_formal_eod_resolution": heads[
                 "prior_formal_eod_resolution"
             ],
+            "daily_state": daily_state,
             "analytics_forbidden_before_receipt": True,
             "stage_count": len(pre_results),
         }
@@ -1816,6 +1973,7 @@ class RelationalRuntimeController:
             "prior_formal_eod_resolution": heads[
                 "prior_formal_eod_resolution"
             ],
+            "daily_state": daily_state,
             "feature_count": len(feature_results),
             "dashboard_section_count": len(dashboard),
             "all_features_emitted": set(feature_results) == set(FEATURE_REGISTRY),
@@ -1976,10 +2134,14 @@ class RelationalRuntimeController:
                 "local_day_monotonicity_required": True,
                 "prior_day_evidence_backfill_forbidden": True,
                 "unresolved_branches_preserved_across_rollover": True,
-                "daily_state_store_owned_by_later_transaction": True,
+                "daily_state_store_owned_by_later_transaction": False,
                 "event_register_store_owned_by_later_transaction": True,
                 "prior_formal_eod_must_precede_local_day": True,
                 "prior_formal_eod_is_frozen_reference": True,
                 "late_evidence_cannot_rewrite_prior_formal_eod": True,
+                "daily_state_one_per_relation_local_day": True,
+                "daily_state_load_does_not_reopen_closed_day": True,
+                "daily_state_prior_observations_not_copied": True,
+                "daily_state_baseline_lineage_frozen_at_creation": True,
             },
         }

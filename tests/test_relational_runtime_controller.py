@@ -8315,6 +8315,308 @@ class RelationalRuntimeControllerTests(unittest.TestCase):
         self.assertFalse(result["branch_resolution_performed"])
 
 
+    def _work_training_event(
+        self,
+        tag,
+        event_time,
+        available_to_engine_at=None,
+        *,
+        actor_person_id="person-a",
+        source_tier="tier1",
+        channel="The Squad",
+        summary="explicit work/training schedule context",
+    ):
+        return self.store.record_event(
+            relation_id=self.relation_id,
+            source_kind="learning_thor_interaction",
+            source_ref=f"work-training-{tag}",
+            source_revision_id="regime-v1",
+            evidence_unit_id=tag,
+            event_time=event_time,
+            available_to_engine_at=(
+                available_to_engine_at or event_time
+            ),
+            source_tier=source_tier,
+            modality="message",
+            channel=channel,
+            actor_person_id=actor_person_id,
+            target_person_id="person-b",
+            summary=summary,
+        )
+
+    def test_work_training_regime_matches_first_day_training_fixture(self):
+        start = self._work_training_event(
+            "sept14-training-start",
+            "2026-09-14T07:04:00-05:00",
+            summary="Welp, here goes my first day of training. Wish me luck",
+        )
+        end = self._work_training_event(
+            "sept14-training-end",
+            "2026-09-14T16:59:00-05:00",
+            source_tier="tier2",
+            summary="I just got home from my first day of training",
+        )
+        with self.store.connect() as con:
+            start_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (start["event_id"],),
+                ).fetchone()
+            )
+            end_before = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (end["event_id"],),
+                ).fetchone()
+            )
+            availability_before = int(
+                con.execute(
+                    "SELECT COUNT(*) AS n FROM relational_availability_boundaries"
+                ).fetchone()["n"]
+            )
+
+        regime = self.runtime.record_work_training_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            regime_kind="TRAINING",
+            start_kind="EXPLICIT_TRAINING_START",
+            end_event_id=end["event_id"],
+            end_kind="EXPLICIT_TRAINING_END",
+        )
+        result = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-14T08:13:00-05:00",
+            interval_end="2026-09-14T15:00:00-05:00",
+            knowledge_cutoff="2026-09-14T17:00:00-05:00",
+            channel="The Squad",
+        )
+        repeat = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-14T08:13:00-05:00",
+            interval_end="2026-09-14T15:00:00-05:00",
+            knowledge_cutoff="2026-09-14T17:00:00-05:00",
+            channel="The Squad",
+        )
+
+        self.assertEqual(regime["status"], "CLOSED")
+        self.assertEqual(regime["regime_kind"], "TRAINING")
+        self.assertEqual(regime["derived_source_tier"], "tier2")
+        self.assertEqual(
+            result["status"],
+            "WORK_TRAINING_REGIME_CONTEXT",
+        )
+        self.assertTrue(result["regime_context_known"])
+        self.assertEqual(result["context_regime"], "training")
+        self.assertFalse(
+            result["cross_regime_latency_comparison_eligible"]
+        )
+        self.assertFalse(
+            result["negative_nonresponse_from_timing_eligible"]
+        )
+        self.assertFalse(result["availability_censoring_performed"])
+        self.assertTrue(
+            result["metadata"]["raw_timing_observation_preserved"]
+        )
+        self.assertFalse(
+            result["metadata"]["work_training_implies_unavailable"]
+        )
+        self.assertIn(regime["regime_id"], result["regime_ids"])
+        self.assertEqual(
+            repeat["assessment_id"],
+            result["assessment_id"],
+        )
+        self.assertTrue(repeat["deduplicated"])
+
+        with self.store.connect() as con:
+            start_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (start["event_id"],),
+                ).fetchone()
+            )
+            end_after = dict(
+                con.execute(
+                    "SELECT * FROM evidence_events WHERE event_id=?",
+                    (end["event_id"],),
+                ).fetchone()
+            )
+            availability_after = int(
+                con.execute(
+                    "SELECT COUNT(*) AS n FROM relational_availability_boundaries"
+                ).fetchone()["n"]
+            )
+        self.assertEqual(start_before, start_after)
+        self.assertEqual(end_before, end_after)
+        self.assertEqual(availability_before, availability_after)
+
+    def test_work_training_regime_respects_knowledge_horizon(self):
+        start = self._work_training_event(
+            "late-known-training-start",
+            "2026-09-15T11:57:00-05:00",
+            "2026-09-15T12:05:00-05:00",
+            summary="I gotta go to the classroom now",
+        )
+        self.runtime.record_work_training_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            regime_kind="TRAINING",
+            start_kind="EXPLICIT_TRAINING_START",
+        )
+        before_known = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-15T12:00:00-05:00",
+            interval_end="2026-09-15T12:30:00-05:00",
+            knowledge_cutoff="2026-09-15T12:00:00-05:00",
+            channel="DM",
+        )
+        after_known = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-15T12:00:00-05:00",
+            interval_end="2026-09-15T12:30:00-05:00",
+            knowledge_cutoff="2026-09-15T12:05:00-05:00",
+            channel="DM",
+        )
+
+        self.assertEqual(before_known["status"], "UNKNOWN_REGIME_CONTEXT")
+        self.assertFalse(before_known["regime_context_known"])
+        self.assertEqual(before_known["regime_ids"], [])
+        self.assertEqual(
+            after_known["status"],
+            "WORK_TRAINING_REGIME_CONTEXT",
+        )
+        self.assertTrue(after_known["regime_context_known"])
+
+    def test_work_training_regime_requires_explicit_matching_classification(self):
+        start = self._work_training_event(
+            "uncategorized-work-text",
+            "2026-09-15T08:00:00-05:00",
+            summary="ordinary status text that mentions work",
+        )
+        with self.assertRaisesRegex(
+            ValueError,
+            "explicit start_kind does not match regime_kind",
+        ):
+            self.runtime.record_work_training_regime(
+                relation_id=self.relation_id,
+                start_event_id=start["event_id"],
+                regime_kind="TRAINING",
+                start_kind="EXPLICIT_WORK_START",
+            )
+        result = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-15T08:00:00-05:00",
+            interval_end="2026-09-15T09:00:00-05:00",
+            knowledge_cutoff="2026-09-15T09:00:00-05:00",
+            channel="DM",
+        )
+        self.assertEqual(result["status"], "UNKNOWN_REGIME_CONTEXT")
+        self.assertFalse(result["regime_context_known"])
+        self.assertFalse(
+            result["metadata"]["message_text_auto_classified"]
+        )
+        self.assertFalse(
+            result["metadata"]["silence_inferred_work_training"]
+        )
+        self.assertFalse(
+            result["metadata"]["availability_state_inferred"]
+        )
+
+    def test_work_training_open_to_closed_version_is_idempotent(self):
+        start = self._work_training_event(
+            "versioned-training-start",
+            "2026-09-14T07:04:00-05:00",
+            source_tier="tier1",
+        )
+        end = self._work_training_event(
+            "versioned-training-end",
+            "2026-09-14T16:59:00-05:00",
+            source_tier="tier2",
+        )
+        opened = self.runtime.record_work_training_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            regime_kind="TRAINING",
+            start_kind="EXPLICIT_TRAINING_START",
+        )
+        closed = self.runtime.record_work_training_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            regime_kind="TRAINING",
+            start_kind="EXPLICIT_TRAINING_START",
+            end_event_id=end["event_id"],
+            end_kind="EXPLICIT_TRAINING_END",
+        )
+        closed_repeat = self.runtime.record_work_training_regime(
+            relation_id=self.relation_id,
+            start_event_id=start["event_id"],
+            regime_kind="TRAINING",
+            start_kind="EXPLICIT_TRAINING_START",
+            end_event_id=end["event_id"],
+            end_kind="EXPLICIT_TRAINING_END",
+        )
+        result = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-14T12:00:00-05:00",
+            interval_end="2026-09-14T12:30:00-05:00",
+            knowledge_cutoff="2026-09-14T17:00:00-05:00",
+        )
+
+        self.assertEqual(opened["status"], "OPEN")
+        self.assertEqual(closed["status"], "CLOSED")
+        self.assertEqual(closed["derived_source_tier"], "tier2")
+        self.assertEqual(
+            closed_repeat["regime_id"],
+            closed["regime_id"],
+        )
+        self.assertTrue(closed_repeat["deduplicated"])
+        self.assertIn(closed["regime_id"], result["regime_ids"])
+        self.assertNotIn(opened["regime_id"], result["regime_ids"])
+
+    def test_work_training_contradictory_end_evidence_stays_unknown(self):
+        start = self._work_training_event(
+            "contradictory-training-start",
+            "2026-09-14T07:04:00-05:00",
+        )
+        for tag, at in (
+            ("training-end-a", "2026-09-14T16:45:00-05:00"),
+            ("training-end-b", "2026-09-14T16:59:00-05:00"),
+        ):
+            end = self._work_training_event(tag, at)
+            self.runtime.record_work_training_regime(
+                relation_id=self.relation_id,
+                start_event_id=start["event_id"],
+                regime_kind="TRAINING",
+                start_kind="EXPLICIT_TRAINING_START",
+                end_event_id=end["event_id"],
+                end_kind="EXPLICIT_TRAINING_END",
+            )
+
+        result = self.runtime.assess_work_training_regime(
+            relation_id=self.relation_id,
+            subject_person_id="person-a",
+            interval_start="2026-09-14T12:00:00-05:00",
+            interval_end="2026-09-14T12:30:00-05:00",
+            knowledge_cutoff="2026-09-14T17:30:00-05:00",
+        )
+        self.assertEqual(result["status"], "UNKNOWN_REGIME_CONTEXT")
+        self.assertFalse(result["regime_context_known"])
+        self.assertEqual(
+            result["reason"],
+            "contradictory_explicit_work_training_regime_evidence",
+        )
+        self.assertEqual(len(result["regime_ids"]), 2)
+        self.assertFalse(
+            result["negative_nonresponse_from_timing_eligible"]
+        )
+        self.assertFalse(result["availability_censoring_performed"])
+
+
 
 if __name__ == "__main__":
     unittest.main()

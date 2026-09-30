@@ -531,6 +531,24 @@ Earlier PR 33 transactions 00–13 remain foundation work. `Foundation` below is
   - execution validation: three implementation/test/contract files changed before this receipt; route contract JSON parsed successfully at v1.12.0; the old static feature loop and placeholder dispatch count are absent; loaded-registry authority is active only at the declared analytic dispatch stage; transaction-53 missing-data synthesis remains out of scope; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
 
 
+
+- [x] **Transaction 53 / LT-AUDIT-MIG-031 / CAP-031 — Explicit no-data status emission**
+  - source contract: recovered `GE_Dashboard_Schema.json` / `LT-GE-DASHBOARD-SCHEMA-1.2` requires every dashboard section, forbids silent omission and prose-only substitution, and requires missing data to render explicitly as `UNKNOWN`, `NO_OP`, `NOT_APPLICABLE`, or `PARTIAL`.
+  - native schemas: `MSC-RELATIONAL-NO-DATA-STATUS-1.0` is the per-feature/per-dashboard status envelope; `MSC-RELATIONAL-NO-DATA-REPORT-1.0` is the persisted run-level reconciliation report owned by `MissingDataPolicy`.
+  - source error mapping: recovered silent-omission failure `FAIL_GE2_DASH_CONTRACT_015`; native status/readback failure `MSC-RC-NO-DATA-001`; native required-section omission remains `MSC-RC-DASH-CONTRACT-015`.
+  - feature semantics: each dispatched feature result carries a machine-readable `missing_data_status` with source schema, status, required value, availability, missing-data boolean, reason, and explicit no-silent-omission/prose-substitution flags.
+  - semantic distinction: legitimate `NO_OP` conditions are not automatically labeled missing. Example: no cross-channel condition remains `NO_OP` with required data available, while absent master-wall/calibration/weekly inputs surface explicit unavailable-data envelopes.
+  - dashboard semantics: every required native dashboard section persists a `missing_data_status` envelope. Feature-backed section status is aggregated deterministically as PASS → PARTIAL → UNKNOWN → NOT_APPLICABLE → NO_OP rather than collapsing all non-PASS states to generic PARTIAL.
+  - generic required-section behavior: sections without a complete native value persist `PARTIAL` plus explicit required-value/reason metadata instead of the previous bare `{"explicit": true}` placeholder or silent disappearance.
+  - lifecycle boundary: `FINAL_RUN_RECEIPT` is marked lifecycle-deferred while post-commit is in progress, excluded from the pre-final no-data report to avoid circularity, and must finish as a durable PASS row with an available writeback receipt.
+  - run-level persistence: `no_data_status_emission` reconciles all persisted feature envelopes and all non-final dashboard envelopes, records missing feature/section keys and counts, preserves the four allowed statuses, and is included in runtime metadata plus the final writeback receipt.
+  - readback enforcement: consistency verification requires exact feature/dashboard envelope schema/status coherence, all required dashboard keys, no silent omission/prose-only substitution, report-to-row equality, correct missing counts, and the final lifecycle exception. Violations emit `MSC-RC-NO-DATA-001`.
+  - authority boundary: transaction 53 completes explicit status/coverage enforcement only. It preserves the recovered requirement that a broader field-by-field dashboard semantic audit is required, but does not claim that wider semantic audit as completed in this transaction.
+  - representative fixtures: empty runtime state distinguishes unavailable `DC_OBS10`/RC/calibration/ETA/weekly inputs from legitimate cross-channel `NO_OP`; relationship wall emits explicit UNKNOWN; generic actor runtime emits explicit PARTIAL; final receipt ends PASS; deleting one dashboard status envelope causes readback failure.
+  - implementation/test/contract chain: `cf60a16`, `a0f97fd`, `971aaf3`, `fd67bdc`, `8042365`.
+  - execution validation: three implementation/test/contract files changed before this receipt; route contract JSON parsed successfully at v1.13.0; old dispatch no-data deferral flags and generic `{"explicit": true}` placeholder are absent; required status envelopes/report are readback-verified; broader field-by-field semantic audit remains out of scope; PR remained mergeable; zero GitHub Actions runs were created across all five commits because each used `[skip ci]`. Executable checkout validation remains deferred in this connector-only environment.
+
+
 ## B — Runtime, heads, persistence, EOD lifecycle
 
 | Txn | Audit Unit | Capability | Owner | Work | MSC destination | Foundation | Source evidence | Unit parity test |

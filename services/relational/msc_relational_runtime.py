@@ -81,6 +81,8 @@ SENT_REPLY_LATENCY_SCHEMA = "MSC-RELATIONAL-SENT-REPLY-LATENCY-1.0"
 SENT_REPLY_LATENCY_ERROR = "MSC-RC-SENT-REPLY-LATENCY-001"
 SEEN_REPLY_LATENCY_SCHEMA = "MSC-RELATIONAL-SEEN-REPLY-LATENCY-1.0"
 SEEN_REPLY_LATENCY_ERROR = "MSC-RC-SEEN-REPLY-LATENCY-001"
+AVAILABILITY_CENSORING_SCHEMA = "MSC-RELATIONAL-AVAILABILITY-CENSORING-1.0"
+AVAILABILITY_CENSORING_ERROR = "MSC-RC-AVAILABILITY-CENSORING-001"
 DAY_ROLLOVER_SCHEMA = "MSC-RELATIONAL-DAY-ROLLOVER-1.0"
 PRIOR_FORMAL_EOD_SCHEMA = "MSC-RELATIONAL-PRIOR-FORMAL-EOD-1.0"
 DAILY_STATE_SCHEMA = "MSC-RELATIONAL-DAILY-STATE-1.0"
@@ -986,6 +988,61 @@ class RelationalRuntimeController:
                 CREATE INDEX IF NOT EXISTS idx_rel_seen_reply_latency
                     ON relational_seen_reply_latency_samples(
                         relation_id,channel,context_regime,observed_at
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_availability_boundaries (
+                    boundary_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    subject_person_id TEXT NOT NULL,
+                    evidence_event_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    boundary_at TEXT NOT NULL,
+                    availability_state TEXT NOT NULL,
+                    boundary_kind TEXT NOT NULL,
+                    source_use TEXT,
+                    source_tier TEXT NOT NULL,
+                    observed_at TEXT NOT NULL,
+                    note TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,evidence_event_id)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_availability_boundaries
+                    ON relational_availability_boundaries(
+                        relation_id,subject_person_id,channel,boundary_at
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_availability_censoring (
+                    assessment_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    subject_person_id TEXT NOT NULL,
+                    channel TEXT NOT NULL,
+                    context_regime TEXT NOT NULL,
+                    interval_start TEXT NOT NULL,
+                    interval_end TEXT NOT NULL,
+                    knowledge_cutoff TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    censored INTEGER NOT NULL,
+                    latency_eligible INTEGER NOT NULL,
+                    effective_state_at_start TEXT NOT NULL,
+                    censored_from TEXT,
+                    reason TEXT NOT NULL,
+                    boundary_ids_json TEXT NOT NULL,
+                    censoring_boundary_ids_json TEXT NOT NULL,
+                    boundary_fingerprint TEXT NOT NULL,
+                    derived_source_tier TEXT NOT NULL,
+                    metadata_json TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(
+                        relation_id,subject_person_id,channel,context_regime,
+                        interval_start,interval_end,knowledge_cutoff,
+                        boundary_fingerprint
+                    )
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_availability_censoring
+                    ON relational_availability_censoring(
+                        relation_id,subject_person_id,channel,interval_start,
+                        interval_end,created_at
                     );
                 """
             )
@@ -10102,6 +10159,605 @@ class RelationalRuntimeController:
             "intent_inferred_from_latency": False,
             "timing_overrides_gates": False,
         }
+
+    @staticmethod
+    def _availability_boundary_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = AVAILABILITY_CENSORING_SCHEMA
+        item["owner"] = "TemporalEngine/AvailabilityModel"
+        return item
+
+    @staticmethod
+    def _availability_assessment_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        item["censored"] = bool(item["censored"])
+        item["latency_eligible"] = bool(item["latency_eligible"])
+        item["boundary_ids"] = _decode(
+            item.pop("boundary_ids_json"), []
+        )
+        item["censoring_boundary_ids"] = _decode(
+            item.pop("censoring_boundary_ids_json"), []
+        )
+        item["metadata"] = _decode(item.pop("metadata_json"), {})
+        item["schema"] = AVAILABILITY_CENSORING_SCHEMA
+        item["owner"] = "TemporalEngine/AvailabilityModel"
+        return item
+
+    def record_availability_boundary(
+        self,
+        *,
+        relation_id: str,
+        evidence_event_id: str,
+        availability_state: str,
+        subject_person_id: str | None = None,
+        channel: str | None = None,
+        boundary_kind: str = "EXPLICIT_AVAILABILITY_BOUNDARY",
+        source_use: str | None = None,
+        note: str = "",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        evidence_event_id = str(evidence_event_id or "").strip()
+        state = str(availability_state or "").strip().upper()
+        boundary_kind = str(
+            boundary_kind or "EXPLICIT_AVAILABILITY_BOUNDARY"
+        ).strip().upper()
+        if not relation_id or not evidence_event_id:
+            raise ValueError(
+                AVAILABILITY_CENSORING_ERROR
+                + ": relation_id and evidence_event_id are required"
+            )
+        if state not in {"OPEN", "CLOSED"}:
+            raise ValueError(
+                AVAILABILITY_CENSORING_ERROR
+                + ": availability_state must be OPEN or CLOSED"
+            )
+        if not boundary_kind:
+            raise ValueError(
+                AVAILABILITY_CENSORING_ERROR
+                + ": boundary_kind is required"
+            )
+
+        relation = self.store.get_relation(relation_id)
+        with self.store.connect() as c:
+            event = c.execute(
+                """
+                SELECT * FROM evidence_events
+                WHERE event_id=?
+                """,
+                (evidence_event_id,),
+            ).fetchone()
+            if event is None:
+                raise KeyError(evidence_event_id)
+            if str(event["relation_id"]) != relation_id:
+                raise ValueError(
+                    AVAILABILITY_CENSORING_ERROR
+                    + ": boundary evidence belongs to another relation"
+                )
+            subject = str(
+                subject_person_id
+                or event["actor_person_id"]
+                or ""
+            ).strip()
+            if not subject:
+                raise ValueError(
+                    AVAILABILITY_CENSORING_ERROR
+                    + ": explicit availability subject is required"
+                )
+            if subject not in {
+                str(relation.get("person_a_id") or ""),
+                str(relation.get("person_b_id") or ""),
+            }:
+                raise ValueError(
+                    AVAILABILITY_CENSORING_ERROR
+                    + ": availability subject is outside the relation"
+                )
+            event_actor = str(event["actor_person_id"] or "").strip()
+            if event_actor and subject != event_actor:
+                raise ValueError(
+                    AVAILABILITY_CENSORING_ERROR
+                    + ": boundary subject conflicts with evidence actor"
+                )
+
+            existing = c.execute(
+                """
+                SELECT * FROM relational_availability_boundaries
+                WHERE relation_id=? AND evidence_event_id=?
+                """,
+                (relation_id, evidence_event_id),
+            ).fetchone()
+            if existing is not None:
+                item = self._availability_boundary_item(existing)
+                if item["availability_state"] != state:
+                    raise ValueError(
+                        AVAILABILITY_CENSORING_ERROR
+                        + ": existing boundary state conflicts with retry"
+                    )
+                item["deduplicated"] = True
+                return item
+
+            boundary_at = str(event["event_time"])
+            observed_at = str(event["available_to_engine_at"])
+            self._temporal_instant(
+                boundary_at,
+                "availability boundary EventTime",
+                AVAILABILITY_CENSORING_ERROR,
+            )
+            self._temporal_instant(
+                observed_at,
+                "availability boundary AvailableToEngineAt",
+                AVAILABILITY_CENSORING_ERROR,
+            )
+            boundary_id = "rel-availability-" + uuid.uuid4().hex
+            resolved_channel = str(channel or "").strip()
+            metadata = {
+                "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+                "source_capability": "CAP-075",
+                "source_artifact": "GE_Temporal_Learning.json",
+                "evidence_source_kind": str(event["source_kind"]),
+                "evidence_source_ref": str(event["source_ref"]),
+                "evidence_source_revision_id": str(
+                    event["source_revision_id"]
+                ),
+                "evidence_unit_id": str(event["evidence_unit_id"]),
+                "event_origin": str(event["event_origin"]),
+                "runtime_eligible": bool(event["runtime_eligible"]),
+                "classification_requires_explicit_source": True,
+                "boundary_time_inferred": False,
+                "silence_alone_inferred_unavailable": False,
+                "sleep_window_inferred": False,
+                "work_training_regime_inferred": False,
+                "travel_regime_inferred": False,
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+                "intent_inferred": False,
+                "timing_overrides_gates": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_availability_boundaries(
+                    boundary_id,relation_id,subject_person_id,
+                    evidence_event_id,channel,boundary_at,
+                    availability_state,boundary_kind,source_use,
+                    source_tier,observed_at,note,metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    boundary_id,
+                    relation_id,
+                    subject,
+                    evidence_event_id,
+                    resolved_channel,
+                    boundary_at,
+                    state,
+                    boundary_kind,
+                    str(source_use or "").strip() or None,
+                    str(event["source_tier"] or "").strip().lower(),
+                    observed_at,
+                    str(note or "").strip()[:8000],
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "AVAILABILITY_BOUNDARY_RECORDED",
+                "temporal_availability_boundary",
+                boundary_id,
+                actor=actor,
+                payload={
+                    "evidence_event_id": evidence_event_id,
+                    "subject_person_id": subject,
+                    "availability_state": state,
+                    "boundary_at": boundary_at,
+                    "channel": resolved_channel or None,
+                    "silence_inference_performed": False,
+                    "sleep_window_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_availability_boundaries
+                WHERE boundary_id=?
+                """,
+                (boundary_id,),
+            ).fetchone()
+        item = self._availability_boundary_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_availability_boundaries(
+        self,
+        relation_id: str,
+        *,
+        subject_person_id: str | None = None,
+        channel: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if subject_person_id:
+            where.append("subject_person_id=?")
+            params.append(str(subject_person_id).strip())
+        if channel is not None:
+            where.append("channel=?")
+            params.append(str(channel).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_availability_boundaries
+                WHERE {" AND ".join(where)}
+                ORDER BY boundary_at,created_at,boundary_id
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            self._availability_boundary_item(row)
+            for row in rows
+        ]
+
+    def assess_availability_censoring(
+        self,
+        *,
+        relation_id: str,
+        subject_person_id: str,
+        interval_start: str,
+        interval_end: str,
+        knowledge_cutoff: str,
+        channel: str | None = None,
+        context_regime: str = "unknown",
+        actor: str = "system",
+    ) -> dict[str, Any]:
+        relation_id = str(relation_id or "").strip()
+        subject = str(subject_person_id or "").strip()
+        context_regime = str(context_regime or "unknown").strip().lower()
+        resolved_channel = str(channel or "").strip()
+        if not relation_id or not subject:
+            raise ValueError(
+                AVAILABILITY_CENSORING_ERROR
+                + ": relation_id and subject_person_id are required"
+            )
+        relation = self.store.get_relation(relation_id)
+        if subject not in {
+            str(relation.get("person_a_id") or ""),
+            str(relation.get("person_b_id") or ""),
+        }:
+            raise ValueError(
+                AVAILABILITY_CENSORING_ERROR
+                + ": availability subject is outside the relation"
+            )
+
+        start_utc = self._temporal_instant(
+            interval_start,
+            "interval_start",
+            AVAILABILITY_CENSORING_ERROR,
+        )
+        end_utc = self._temporal_instant(
+            interval_end,
+            "interval_end",
+            AVAILABILITY_CENSORING_ERROR,
+        )
+        cutoff_utc = self._temporal_instant(
+            knowledge_cutoff,
+            "knowledge_cutoff",
+            AVAILABILITY_CENSORING_ERROR,
+        )
+        if end_utc < start_utc:
+            raise ValueError(
+                AVAILABILITY_CENSORING_ERROR
+                + ": interval_end precedes interval_start"
+            )
+
+        with self.store.connect() as c:
+            rows = c.execute(
+                """
+                SELECT b.*,e.available_to_engine_at,e.event_origin,
+                       e.runtime_eligible
+                FROM relational_availability_boundaries b
+                JOIN evidence_events e
+                  ON e.event_id=b.evidence_event_id
+                WHERE b.relation_id=? AND b.subject_person_id=?
+                ORDER BY b.boundary_at,b.created_at,b.boundary_id
+                """,
+                (relation_id, subject),
+            ).fetchall()
+
+            known: list[dict[str, Any]] = []
+            for row in rows:
+                item = dict(row)
+                boundary_channel = str(item.get("channel") or "")
+                if resolved_channel:
+                    if boundary_channel not in {"", resolved_channel}:
+                        continue
+                elif boundary_channel:
+                    continue
+                available_utc = self._temporal_instant(
+                    str(item["available_to_engine_at"]),
+                    "boundary AvailableToEngineAt",
+                    AVAILABILITY_CENSORING_ERROR,
+                )
+                if available_utc > cutoff_utc:
+                    continue
+                boundary_utc = self._temporal_instant(
+                    str(item["boundary_at"]),
+                    "boundary EventTime",
+                    AVAILABILITY_CENSORING_ERROR,
+                )
+                if boundary_utc > end_utc:
+                    continue
+                item["_boundary_utc"] = boundary_utc
+                known.append(item)
+
+            by_time: dict[datetime.datetime, list[dict[str, Any]]] = {}
+            for item in known:
+                by_time.setdefault(item["_boundary_utc"], []).append(item)
+
+            conflicting_times = [
+                moment
+                for moment, group in by_time.items()
+                if len({
+                    str(item["availability_state"])
+                    for item in group
+                }) > 1
+            ]
+
+            status = "UNKNOWN"
+            censored = False
+            latency_eligible = False
+            effective_state_at_start = "UNKNOWN"
+            censored_from: str | None = None
+            reason = "insufficient_explicit_availability_context"
+            censoring_ids: list[str] = []
+
+            if conflicting_times:
+                reason = "contradictory_explicit_availability_boundaries"
+            else:
+                prior_times = [
+                    moment
+                    for moment in by_time
+                    if moment <= start_utc
+                ]
+                current_state = "UNKNOWN"
+                if prior_times:
+                    latest_prior = max(prior_times)
+                    prior_group = by_time[latest_prior]
+                    current_state = str(
+                        prior_group[-1]["availability_state"]
+                    )
+                    effective_state_at_start = current_state
+
+                if current_state == "CLOSED":
+                    status = "CENSORED"
+                    censored = True
+                    latency_eligible = False
+                    censored_from = str(interval_start)
+                    reason = "explicit_availability_closed_at_interval_start"
+                    latest_prior = max(prior_times)
+                    censoring_ids.extend(
+                        str(item["boundary_id"])
+                        for item in by_time[latest_prior]
+                        if str(item["availability_state"]) == "CLOSED"
+                    )
+                else:
+                    later_times = sorted(
+                        moment
+                        for moment in by_time
+                        if start_utc < moment <= end_utc
+                    )
+                    for moment in later_times:
+                        group = by_time[moment]
+                        state = str(group[-1]["availability_state"])
+                        current_state = state
+                        if state == "CLOSED":
+                            status = "CENSORED"
+                            censored = True
+                            latency_eligible = False
+                            censored_from = str(group[-1]["boundary_at"])
+                            reason = "explicit_availability_closure_within_interval"
+                            censoring_ids.extend(
+                                str(item["boundary_id"])
+                                for item in group
+                                if str(item["availability_state"]) == "CLOSED"
+                            )
+                            break
+
+                    if not censored:
+                        if effective_state_at_start == "OPEN":
+                            status = "UNCENSORED_EXPLICITLY_AVAILABLE"
+                            latency_eligible = True
+                            reason = "explicit_availability_open_for_interval"
+                        else:
+                            status = "UNKNOWN"
+                            latency_eligible = False
+                            reason = (
+                                "insufficient_explicit_availability_context"
+                            )
+
+            boundary_ids = [
+                str(item["boundary_id"])
+                for item in known
+            ]
+            boundary_fingerprint = hashlib.sha256(
+                _json(
+                    {
+                        "relation_id": relation_id,
+                        "subject_person_id": subject,
+                        "channel": resolved_channel,
+                        "interval_start": str(interval_start),
+                        "interval_end": str(interval_end),
+                        "knowledge_cutoff": str(knowledge_cutoff),
+                        "boundaries": [
+                            {
+                                "boundary_id": str(item["boundary_id"]),
+                                "boundary_at": str(item["boundary_at"]),
+                                "availability_state": str(
+                                    item["availability_state"]
+                                ),
+                                "source_tier": str(item["source_tier"]),
+                                "available_to_engine_at": str(
+                                    item["available_to_engine_at"]
+                                ),
+                            }
+                            for item in known
+                        ],
+                    }
+                ).encode("utf-8")
+            ).hexdigest()
+            derived_tier = (
+                self._conservative_source_tier(
+                    *[
+                        str(item["source_tier"])
+                        for item in known
+                    ]
+                )
+                if known
+                else "unknown"
+            )
+            existing = c.execute(
+                """
+                SELECT * FROM relational_availability_censoring
+                WHERE relation_id=? AND subject_person_id=?
+                  AND channel=? AND context_regime=?
+                  AND interval_start=? AND interval_end=?
+                  AND knowledge_cutoff=? AND boundary_fingerprint=?
+                """,
+                (
+                    relation_id,
+                    subject,
+                    resolved_channel,
+                    context_regime,
+                    str(interval_start),
+                    str(interval_end),
+                    str(knowledge_cutoff),
+                    boundary_fingerprint,
+                ),
+            ).fetchone()
+            if existing is not None:
+                item = self._availability_assessment_item(existing)
+                item["deduplicated"] = True
+                return item
+
+            assessment_id = (
+                "rel-availability-censor-" + uuid.uuid4().hex
+            )
+            metadata = {
+                "source_schema": "LT-GE-TEMPORAL-LEARNING-1.2",
+                "source_capability": "CAP-075",
+                "source_artifact": "GE_Temporal_Learning.json",
+                "source_fixture_use": "CENSOR_LATER_LATENCY_INTERPRETATION",
+                "knowledge_cutoff_enforced": True,
+                "boundary_event_time_places_state": True,
+                "available_to_engine_at_gates_knowledge": True,
+                "future_known_boundary_used": False,
+                "silence_alone_inferred_unavailable": False,
+                "sleep_window_inferred": False,
+                "work_training_regime_inferred": False,
+                "travel_regime_inferred": False,
+                "raw_evidence_mutated": False,
+                "source_tier_upgraded": False,
+                "intent_inferred": False,
+                "timing_overrides_gates": False,
+                "availability_proves_willingness": False,
+                "availability_proves_relational_contraction": False,
+            }
+            c.execute(
+                """
+                INSERT INTO relational_availability_censoring(
+                    assessment_id,relation_id,subject_person_id,channel,
+                    context_regime,interval_start,interval_end,
+                    knowledge_cutoff,status,censored,latency_eligible,
+                    effective_state_at_start,censored_from,reason,
+                    boundary_ids_json,censoring_boundary_ids_json,
+                    boundary_fingerprint,derived_source_tier,
+                    metadata_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    assessment_id,
+                    relation_id,
+                    subject,
+                    resolved_channel,
+                    context_regime,
+                    str(interval_start),
+                    str(interval_end),
+                    str(knowledge_cutoff),
+                    status,
+                    1 if censored else 0,
+                    1 if latency_eligible else 0,
+                    effective_state_at_start,
+                    censored_from,
+                    reason,
+                    _json(boundary_ids),
+                    _json(censoring_ids),
+                    boundary_fingerprint,
+                    derived_tier,
+                    _json(metadata),
+                    utcnow(),
+                ),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "AVAILABILITY_CENSORING_ASSESSED",
+                "temporal_availability_censoring",
+                assessment_id,
+                actor=actor,
+                payload={
+                    "subject_person_id": subject,
+                    "status": status,
+                    "censored": censored,
+                    "latency_eligible": latency_eligible,
+                    "knowledge_cutoff": str(knowledge_cutoff),
+                    "censoring_boundary_ids": censoring_ids,
+                    "silence_inference_performed": False,
+                    "sleep_window_inferred": False,
+                },
+            )
+            row = c.execute(
+                """
+                SELECT * FROM relational_availability_censoring
+                WHERE assessment_id=?
+                """,
+                (assessment_id,),
+            ).fetchone()
+
+        item = self._availability_assessment_item(row)
+        item["deduplicated"] = False
+        return item
+
+    def list_availability_censoring_assessments(
+        self,
+        relation_id: str,
+        *,
+        subject_person_id: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        self.store.get_relation(relation_id)
+        where = ["relation_id=?"]
+        params: list[Any] = [str(relation_id).strip()]
+        if subject_person_id:
+            where.append("subject_person_id=?")
+            params.append(str(subject_person_id).strip())
+        params.append(max(1, min(5000, int(limit))))
+        with self.store.connect() as c:
+            rows = c.execute(
+                f"""
+                SELECT * FROM relational_availability_censoring
+                WHERE {" AND ".join(where)}
+                ORDER BY created_at,assessment_id
+                LIMIT ?
+                """,
+                tuple(params),
+            ).fetchall()
+        return [
+            self._availability_assessment_item(row)
+            for row in rows
+        ]
 
     def record_temporal_sample(
         self,

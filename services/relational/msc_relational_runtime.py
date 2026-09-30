@@ -4175,7 +4175,11 @@ class RelationalRuntimeController:
             ).fetchall()
             dashboard_count = len(dashboard_rows)
             stage_rows = c.execute(
-                "SELECT phase,stage,status FROM relational_stage_results WHERE run_id=?",
+                """
+                SELECT phase,ordinal,stage,status,detail_json,created_at
+                FROM relational_stage_results
+                WHERE run_id=?
+                """,
                 (target_run,),
             ).fetchall()
 
@@ -4215,6 +4219,14 @@ class RelationalRuntimeController:
             run_metadata.get("boot_receipt_verification")
             if isinstance(
                 run_metadata.get("boot_receipt_verification"),
+                dict,
+            )
+            else None
+        )
+        analytics_boot_gate_meta = (
+            run_metadata.get("analytics_boot_gate")
+            if isinstance(
+                run_metadata.get("analytics_boot_gate"),
                 dict,
             )
             else None
@@ -4425,6 +4437,116 @@ class RelationalRuntimeController:
                 is not False
             ):
                 errors.append("MSC-RC-BOOT-RECEIPT-001")
+
+        gate_stage = next(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "boot_extension"
+                and str(row["stage"])
+                == "ENFORCE_ANALYTICS_BOOT_GATE"
+            ),
+            None,
+        )
+        registry_stage = next(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "boot_extension"
+                and str(row["stage"]) == "LOAD_FEATURE_REGISTRY"
+            ),
+            None,
+        )
+        first_analytic_stage = min(
+            (
+                row
+                for row in stage_rows
+                if str(row["phase"]) == "analytic"
+            ),
+            key=lambda row: int(row["ordinal"]),
+            default=None,
+        )
+        gate_stage_detail = (
+            _decode(gate_stage["detail_json"], {})
+            if gate_stage is not None
+            else None
+        )
+        if analytics_boot_gate_meta is None or gate_stage is None:
+            errors.append(ANALYTICS_BOOT_GATE_ERROR)
+        else:
+            gate_checks = analytics_boot_gate_meta.get("checks") or {}
+            hard_gate = analytics_boot_gate_meta.get("hard_gate") or {}
+            required_steps = list(
+                (execution_plan_meta or {})
+                .get("hard_gate", {})
+                .get("required_steps")
+                or []
+            )
+            if (
+                analytics_boot_gate_meta.get("schema")
+                != ANALYTICS_BOOT_GATE_SCHEMA
+                or analytics_boot_gate_meta.get("owner")
+                != "ExecutionGate"
+                or analytics_boot_gate_meta.get("status") != "PASS"
+                or analytics_boot_gate_meta.get("error_code")
+                is not None
+                or analytics_boot_gate_meta.get("relation_id")
+                != relation_id
+                or analytics_boot_gate_meta.get("run_id")
+                != target_run
+                or analytics_boot_gate_meta.get("boot_receipt_id")
+                != str(run["boot_receipt_id"] or "")
+                or analytics_boot_gate_meta.get(
+                    "execution_plan_schema"
+                )
+                != (execution_plan_meta or {}).get("schema")
+                or analytics_boot_gate_meta.get(
+                    "execution_plan_source_schema"
+                )
+                != (execution_plan_meta or {}).get("source_schema")
+                or hard_gate.get("name")
+                != "PRE_ANALYTIC_BOOT_COMMIT"
+                or hard_gate.get("analytics_blocked_until_pass")
+                is not True
+                or hard_gate.get("failure_behavior")
+                != "STOP_BEFORE_ANALYTICS_AND_REPORT_FAIL"
+                or hard_gate.get("required_steps") != required_steps
+                or not gate_checks
+                or not all(bool(value) for value in gate_checks.values())
+                or analytics_boot_gate_meta.get("analytics_allowed")
+                is not True
+                or analytics_boot_gate_meta.get("gate_enforced")
+                is not True
+                or analytics_boot_gate_meta.get(
+                    "evaluated_before_feature_registry_load"
+                )
+                is not True
+                or analytics_boot_gate_meta.get(
+                    "evaluated_before_analytics"
+                )
+                is not True
+                or analytics_boot_gate_meta.get(
+                    "feature_registry_loaded"
+                )
+                is not False
+                or analytics_boot_gate_meta.get("analytics_started")
+                is not False
+                or analytics_boot_gate_meta.get(
+                    "ordered_analytic_execution_performed"
+                )
+                is not False
+                or str(gate_stage["status"]) != "PASS"
+                or int(gate_stage["ordinal"]) != 1
+                or gate_stage_detail != analytics_boot_gate_meta
+                or registry_stage is None
+                or int(registry_stage["ordinal"]) != 2
+                or str(gate_stage["created_at"])
+                > str(registry_stage["created_at"])
+                or first_analytic_stage is None
+                or str(gate_stage["created_at"])
+                > str(first_analytic_stage["created_at"])
+            ):
+                errors.append(ANALYTICS_BOOT_GATE_ERROR)
 
         if boot_manifest_meta is None:
             errors.append("MSC-RC-BOOT-MANIFEST-001")
@@ -5433,6 +5555,28 @@ class RelationalRuntimeController:
                 "boot_readback_status": (
                     boot_state_readback_meta.get("status")
                     if boot_state_readback_meta
+                    else None
+                ),
+                "analytics_boot_gate_schema": (
+                    analytics_boot_gate_meta.get("schema")
+                    if analytics_boot_gate_meta
+                    else None
+                ),
+                "analytics_boot_gate_status": (
+                    analytics_boot_gate_meta.get("status")
+                    if analytics_boot_gate_meta
+                    else None
+                ),
+                "analytics_boot_gate_allowed": (
+                    analytics_boot_gate_meta.get(
+                        "analytics_allowed"
+                    )
+                    if analytics_boot_gate_meta
+                    else None
+                ),
+                "analytics_boot_gate_stage_ordinal": (
+                    int(gate_stage["ordinal"])
+                    if gate_stage is not None
                     else None
                 ),
                 "boot_manifest_schema": (

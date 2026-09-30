@@ -18,6 +18,8 @@ from services.relational.msc_relational_runtime import FEATURE_REGISTRY
 
 FORMAL_EOD_FREEZE_SCHEMA = "MSC-RELATIONAL-FORMAL-EOD-FREEZE-1.0"
 FORMAL_EOD_FREEZE_ERROR = "MSC-RC-FORMAL-EOD-FREEZE-001"
+NEXT_DAY_BOOT_CHECKPOINT_SCHEMA = "MSC-RELATIONAL-NEXT-DAY-BOOT-CHECKPOINT-1.0"
+NEXT_DAY_BOOT_CHECKPOINT_ERROR = "MSC-RC-NEXT-DAY-CHECKPOINT-001"
 
 
 def _json(value: Any) -> str:
@@ -104,6 +106,37 @@ class RelationalEODCoordinator:
                 CREATE INDEX IF NOT EXISTS idx_rel_formal_eod_freezes
                     ON relational_formal_eod_freezes(
                         relation_id,close_date DESC
+                    );
+
+                CREATE TABLE IF NOT EXISTS relational_next_day_boot_checkpoints (
+                    checkpoint_id TEXT PRIMARY KEY,
+                    relation_id TEXT NOT NULL,
+                    local_date TEXT NOT NULL,
+                    prior_formal_eod_close_id TEXT NOT NULL,
+                    prior_formal_eod_close_date TEXT NOT NULL,
+                    formal_freeze_id TEXT NOT NULL,
+                    formal_freeze_sha256 TEXT NOT NULL,
+                    formal_snapshot_id TEXT NOT NULL,
+                    formal_snapshot_sha256 TEXT NOT NULL,
+                    prior_source_horizon_json TEXT NOT NULL,
+                    required_boot_actions_json TEXT NOT NULL,
+                    carry_forward_json TEXT NOT NULL,
+                    open_cross_day_branches_json TEXT NOT NULL,
+                    unresolved_items_json TEXT NOT NULL,
+                    heads_json TEXT NOT NULL,
+                    opening_instruction TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    checkpoint_sha256 TEXT NOT NULL,
+                    consumed_run_id TEXT,
+                    consumed_boot_receipt_id TEXT,
+                    consumed_at TEXT,
+                    boot_result_json TEXT,
+                    created_at TEXT NOT NULL,
+                    UNIQUE(relation_id,local_date)
+                );
+                CREATE INDEX IF NOT EXISTS idx_rel_next_day_checkpoint
+                    ON relational_next_day_boot_checkpoints(
+                        relation_id,local_date DESC
                     );
 
                 CREATE TABLE IF NOT EXISTS relational_day_checkpoints (
@@ -500,6 +533,421 @@ class RelationalEODCoordinator:
             ).fetchone()
         return str(row["horizon"]) if row and row["horizon"] else None
 
+    @staticmethod
+    def _checkpoint_item(row: Any) -> dict[str, Any]:
+        item = dict(row)
+        for key in (
+            "prior_source_horizon_json",
+            "required_boot_actions_json",
+            "carry_forward_json",
+            "open_cross_day_branches_json",
+            "unresolved_items_json",
+            "heads_json",
+            "boot_result_json",
+        ):
+            item[key[:-5]] = _decode(item.pop(key), None)
+        item["schema"] = NEXT_DAY_BOOT_CHECKPOINT_SCHEMA
+        item["owner"] = "CheckpointBuilder"
+        return item
+
+    def _read_next_day_checkpoint(
+        self,
+        relation_id: str,
+        local_date: str,
+    ) -> dict[str, Any] | None:
+        with self.store.connect() as c:
+            row = c.execute(
+                """
+                SELECT * FROM relational_next_day_boot_checkpoints
+                WHERE relation_id=? AND local_date=?
+                """,
+                (relation_id, local_date),
+            ).fetchone()
+        return (
+            self._checkpoint_item(row)
+            if row is not None
+            else None
+        )
+
+    def _checkpoint_core(
+        self,
+        *,
+        checkpoint_id: str,
+        relation_id: str,
+        local_date: str,
+        prior_formal_eod_close_id: str,
+        prior_formal_eod_close_date: str,
+        formal_freeze_id: str,
+        formal_freeze_sha256: str,
+        formal_snapshot_id: str,
+        formal_snapshot_sha256: str,
+        prior_source_horizon: dict[str, Any],
+        required_boot_actions: list[str],
+        carry_forward: dict[str, Any],
+        open_cross_day_branches: list[dict[str, Any]],
+        unresolved_items: list[str],
+        heads: dict[str, Any],
+        opening_instruction: str,
+    ) -> dict[str, Any]:
+        return {
+            "schema": NEXT_DAY_BOOT_CHECKPOINT_SCHEMA,
+            "owner": "CheckpointBuilder",
+            "checkpoint_id": checkpoint_id,
+            "relation_id": relation_id,
+            "local_date": local_date,
+            "prior_formal_eod_close_id":
+                prior_formal_eod_close_id,
+            "prior_formal_eod_close_date":
+                prior_formal_eod_close_date,
+            "formal_freeze_id": formal_freeze_id,
+            "formal_freeze_sha256": formal_freeze_sha256,
+            "formal_snapshot_id": formal_snapshot_id,
+            "formal_snapshot_sha256": formal_snapshot_sha256,
+            "prior_source_horizon": prior_source_horizon,
+            "required_boot_actions": required_boot_actions,
+            "carry_forward": carry_forward,
+            "open_cross_day_branches":
+                open_cross_day_branches,
+            "unresolved_items": unresolved_items,
+            "heads": heads,
+            "opening_instruction": opening_instruction,
+            "status": "READY",
+        }
+
+    def _build_next_day_boot_checkpoint(
+        self,
+        *,
+        checkpoint_id: str,
+        relation_id: str,
+        close_date: str,
+        next_date: str,
+        formal_eod_freeze: dict[str, Any],
+        source_horizon_stamp: dict[str, Any],
+        run_metadata: dict[str, Any],
+        weekly_goal_state: dict[str, Any],
+        calibration_candidates: list[dict[str, Any]],
+        unresolved_items: list[str],
+        open_cross_day_branches: list[dict[str, Any]],
+        actor: str,
+    ) -> dict[str, Any]:
+        existing = self._read_next_day_checkpoint(
+            relation_id, next_date
+        )
+        if existing is not None:
+            verified = self.verify_next_day_boot_checkpoint(
+                relation_id=relation_id,
+                local_date=next_date,
+            )
+            if not verified["ok"]:
+                raise RuntimeError(
+                    NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                    + ": existing checkpoint failed verification"
+                )
+            existing["deduplicated"] = True
+            return existing
+
+        canonical_heads = (
+            run_metadata.get("canonical_heads") or {}
+        )
+        source_heads = canonical_heads.get("heads") or {}
+        heads = {
+            "formal_eod": {
+                "status": "RESOLVED",
+                "head_id":
+                    formal_eod_freeze["close_id"],
+                "close_date": close_date,
+                "snapshot_id":
+                    formal_eod_freeze["snapshot_id"],
+                "freeze_id":
+                    formal_eod_freeze["freeze_id"],
+                "freeze_sha256":
+                    formal_eod_freeze["freeze_sha256"],
+            },
+            "current_timeline":
+                source_heads.get("current_timeline"),
+            "current_live_wall":
+                source_heads.get("current_live_wall"),
+            "weekly_goal": source_heads.get("weekly_goal"),
+            "calibration": source_heads.get("calibration"),
+        }
+        required_boot_actions = [
+            "resolve current heads",
+            "verify prior formal EOD head and immutable freeze",
+            "initialize current-day daily state and event register",
+            "initialize or explicitly resolve current timeline and live wall heads",
+            "carry weekly goal and calibration context without copying prior-day observations",
+            "carry only open cross-day branches without inventing late prior-day non-contact",
+        ]
+        carry_forward = {
+            "weekly_goal_state": weekly_goal_state,
+            "calibration_candidates": calibration_candidates,
+            "prior_day_observations_copied": False,
+            "frozen_prior_day_reopened": False,
+            "late_prior_day_noncontact_invented": False,
+        }
+        opening_instruction = (
+            "Boot from the "
+            + close_date
+            + " formal EOD state. Do not reopen or reinterpret "
+            + close_date
+            + " unless later-recovered source is supplied through "
+              "the versioned addendum path."
+        )
+        core = self._checkpoint_core(
+            checkpoint_id=checkpoint_id,
+            relation_id=relation_id,
+            local_date=next_date,
+            prior_formal_eod_close_id=
+                formal_eod_freeze["close_id"],
+            prior_formal_eod_close_date=close_date,
+            formal_freeze_id=
+                formal_eod_freeze["freeze_id"],
+            formal_freeze_sha256=
+                formal_eod_freeze["freeze_sha256"],
+            formal_snapshot_id=
+                formal_eod_freeze["snapshot_id"],
+            formal_snapshot_sha256=
+                formal_eod_freeze["snapshot_sha256"],
+            prior_source_horizon=source_horizon_stamp,
+            required_boot_actions=required_boot_actions,
+            carry_forward=carry_forward,
+            open_cross_day_branches=
+                open_cross_day_branches,
+            unresolved_items=unresolved_items,
+            heads=heads,
+            opening_instruction=opening_instruction,
+        )
+        checkpoint_sha256 = hashlib.sha256(
+            _json(core).encode("utf-8")
+        ).hexdigest()
+        created_at = now()
+        with self.store.connect() as c:
+            c.execute(
+                """
+                INSERT INTO relational_next_day_boot_checkpoints(
+                    checkpoint_id,relation_id,local_date,
+                    prior_formal_eod_close_id,
+                    prior_formal_eod_close_date,
+                    formal_freeze_id,formal_freeze_sha256,
+                    formal_snapshot_id,formal_snapshot_sha256,
+                    prior_source_horizon_json,
+                    required_boot_actions_json,carry_forward_json,
+                    open_cross_day_branches_json,
+                    unresolved_items_json,heads_json,
+                    opening_instruction,status,checkpoint_sha256,
+                    consumed_run_id,consumed_boot_receipt_id,
+                    consumed_at,boot_result_json,created_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,NULL,NULL,?)
+                """,
+                (
+                    checkpoint_id,
+                    relation_id,
+                    next_date,
+                    formal_eod_freeze["close_id"],
+                    close_date,
+                    formal_eod_freeze["freeze_id"],
+                    formal_eod_freeze["freeze_sha256"],
+                    formal_eod_freeze["snapshot_id"],
+                    formal_eod_freeze["snapshot_sha256"],
+                    _json(source_horizon_stamp),
+                    _json(required_boot_actions),
+                    _json(carry_forward),
+                    _json(open_cross_day_branches),
+                    _json(unresolved_items),
+                    _json(heads),
+                    opening_instruction,
+                    "READY",
+                    checkpoint_sha256,
+                    created_at,
+                ),
+            )
+            c.execute(
+                """
+                UPDATE relational_day_checkpoints
+                SET status='READY'
+                WHERE checkpoint_id=? AND relation_id=?
+                """,
+                (checkpoint_id, relation_id),
+            )
+            self.store._audit(
+                c,
+                relation_id,
+                "NEXT_DAY_BOOT_CHECKPOINT_READY",
+                "next_day_boot_checkpoint",
+                checkpoint_id,
+                actor=actor,
+                payload={
+                    "local_date": next_date,
+                    "prior_formal_eod_close_id":
+                        formal_eod_freeze["close_id"],
+                    "open_cross_day_branch_count":
+                        len(open_cross_day_branches),
+                    "silent_prior_day_rewrite_allowed":
+                        False,
+                },
+            )
+        item = {
+            **core,
+            "checkpoint_sha256": checkpoint_sha256,
+            "consumed_run_id": None,
+            "consumed_boot_receipt_id": None,
+            "consumed_at": None,
+            "boot_result": None,
+            "created_at": created_at,
+            "deduplicated": False,
+        }
+        verified = self.verify_next_day_boot_checkpoint(
+            relation_id=relation_id,
+            local_date=next_date,
+        )
+        if not verified["ok"]:
+            raise RuntimeError(
+                NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                + ": checkpoint durable readback failed"
+            )
+        return item
+
+    def verify_next_day_boot_checkpoint(
+        self,
+        *,
+        relation_id: str,
+        local_date: str,
+    ) -> dict[str, Any]:
+        checkpoint = self._read_next_day_checkpoint(
+            relation_id, local_date
+        )
+        if checkpoint is None:
+            return {
+                "ok": False,
+                "schema": NEXT_DAY_BOOT_CHECKPOINT_SCHEMA,
+                "errors": ["missing_next_day_checkpoint"],
+            }
+        with self.store.connect() as c:
+            freeze = c.execute(
+                """
+                SELECT * FROM relational_formal_eod_freezes
+                WHERE freeze_id=? AND relation_id=?
+                """,
+                (
+                    checkpoint["formal_freeze_id"],
+                    relation_id,
+                ),
+            ).fetchone()
+            close_row = c.execute(
+                """
+                SELECT close_id,close_date,snapshot_id,frozen
+                FROM eod_closes
+                WHERE close_id=? AND relation_id=?
+                """,
+                (
+                    checkpoint["prior_formal_eod_close_id"],
+                    relation_id,
+                ),
+            ).fetchone()
+            legacy = c.execute(
+                """
+                SELECT checkpoint_id,status,consumed_at
+                FROM relational_day_checkpoints
+                WHERE checkpoint_id=? AND relation_id=?
+                """,
+                (checkpoint["checkpoint_id"], relation_id),
+            ).fetchone()
+        errors: list[str] = []
+        core = self._checkpoint_core(
+            checkpoint_id=checkpoint["checkpoint_id"],
+            relation_id=checkpoint["relation_id"],
+            local_date=checkpoint["local_date"],
+            prior_formal_eod_close_id=
+                checkpoint["prior_formal_eod_close_id"],
+            prior_formal_eod_close_date=
+                checkpoint["prior_formal_eod_close_date"],
+            formal_freeze_id=checkpoint["formal_freeze_id"],
+            formal_freeze_sha256=
+                checkpoint["formal_freeze_sha256"],
+            formal_snapshot_id=
+                checkpoint["formal_snapshot_id"],
+            formal_snapshot_sha256=
+                checkpoint["formal_snapshot_sha256"],
+            prior_source_horizon=
+                checkpoint["prior_source_horizon"],
+            required_boot_actions=
+                checkpoint["required_boot_actions"],
+            carry_forward=checkpoint["carry_forward"],
+            open_cross_day_branches=
+                checkpoint["open_cross_day_branches"],
+            unresolved_items=checkpoint["unresolved_items"],
+            heads=checkpoint["heads"],
+            opening_instruction=
+                checkpoint["opening_instruction"],
+        )
+        expected_hash = hashlib.sha256(
+            _json(core).encode("utf-8")
+        ).hexdigest()
+        if checkpoint["checkpoint_sha256"] != expected_hash:
+            errors.append("checkpoint_hash_mismatch")
+        if checkpoint["status"] not in {
+            "READY",
+            "CONSUMED_PASS",
+        }:
+            errors.append("checkpoint_not_boot_usable")
+        if (
+            freeze is None
+            or str(freeze["status"]) != "FROZEN"
+            or str(freeze["freeze_sha256"])
+            != checkpoint["formal_freeze_sha256"]
+            or str(freeze["snapshot_id"])
+            != checkpoint["formal_snapshot_id"]
+            or str(freeze["snapshot_sha256"])
+            != checkpoint["formal_snapshot_sha256"]
+        ):
+            errors.append("formal_freeze_mismatch")
+        if (
+            close_row is None
+            or str(close_row["close_date"])
+            != checkpoint["prior_formal_eod_close_date"]
+            or str(close_row["snapshot_id"])
+            != checkpoint["formal_snapshot_id"]
+            or not bool(close_row["frozen"])
+        ):
+            errors.append("prior_formal_close_mismatch")
+        if not (
+            checkpoint["prior_formal_eod_close_date"]
+            < checkpoint["local_date"]
+        ):
+            errors.append("checkpoint_date_not_after_close")
+        carry = checkpoint["carry_forward"] or {}
+        if (
+            carry.get("prior_day_observations_copied")
+            is not False
+            or carry.get("frozen_prior_day_reopened")
+            is not False
+            or carry.get(
+                "late_prior_day_noncontact_invented"
+            )
+            is not False
+        ):
+            errors.append("carry_forward_policy_mismatch")
+        if legacy is None:
+            errors.append("legacy_checkpoint_marker_missing")
+        elif checkpoint["status"] == "READY" and str(
+            legacy["status"]
+        ) != "READY":
+            errors.append("legacy_checkpoint_marker_mismatch")
+        elif checkpoint["status"] == "CONSUMED_PASS" and str(
+            legacy["status"]
+        ) != "CONSUMED_PASS":
+            errors.append("legacy_checkpoint_consumption_mismatch")
+        return {
+            "ok": not errors,
+            "schema": NEXT_DAY_BOOT_CHECKPOINT_SCHEMA,
+            "owner": "CheckpointBuilder",
+            "checkpoint_id": checkpoint["checkpoint_id"],
+            "status": checkpoint["status"],
+            "checkpoint_sha256":
+                checkpoint["checkpoint_sha256"],
+            "errors": errors,
+        }
+
     def _read_record(self, relation_id: str, close_date: str) -> dict[str, Any] | None:
         with self.store.connect() as c:
             row = c.execute(
@@ -793,10 +1241,34 @@ class RelationalEODCoordinator:
                     FORMAL_EOD_FREEZE_ERROR
                     + ": existing formal freeze failed verification"
                 )
+            checkpoint_date = self._next_date(close_date)
+            checkpoint = self._read_next_day_checkpoint(
+                relation_id, checkpoint_date
+            )
+            checkpoint_verification = (
+                self.verify_next_day_boot_checkpoint(
+                    relation_id=relation_id,
+                    local_date=checkpoint_date,
+                )
+                if checkpoint is not None
+                else {
+                    "ok": False,
+                    "errors": ["missing_next_day_checkpoint"],
+                }
+            )
+            if not checkpoint_verification["ok"]:
+                raise RuntimeError(
+                    NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                    + ": existing formal close lacks verified checkpoint"
+                )
             existing["formal_eod_freeze"] = freeze
             existing["formal_eod_freeze_verification"] = (
                 verification
             )
+            existing["next_day_boot_checkpoint"] = checkpoint
+            existing[
+                "next_day_boot_checkpoint_verification"
+            ] = checkpoint_verification
             existing["deduplicated"] = True
             return existing
 
@@ -1005,6 +1477,47 @@ class RelationalEODCoordinator:
             actor=actor,
         )
 
+        next_day_checkpoint = (
+            self._build_next_day_boot_checkpoint(
+                checkpoint_id=checkpoint_id,
+                relation_id=relation_id,
+                close_date=close_date,
+                next_date=next_date,
+                formal_eod_freeze=formal_eod_freeze,
+                source_horizon_stamp=source_horizon_stamp,
+                run_metadata=run_metadata,
+                weekly_goal_state=weekly_goal_state,
+                calibration_candidates=calibration_candidates,
+                unresolved_items=unresolved_items,
+                open_cross_day_branches=open_cross_day_branches,
+                actor=actor,
+            )
+        )
+        next_day_checkpoint_verification = (
+            self.verify_next_day_boot_checkpoint(
+                relation_id=relation_id,
+                local_date=next_date,
+            )
+        )
+        if not next_day_checkpoint_verification["ok"]:
+            raise RuntimeError(
+                NEXT_DAY_BOOT_CHECKPOINT_ERROR
+                + ": next-day checkpoint verification failed"
+            )
+        with self.store.connect() as c:
+            c.execute(
+                """
+                UPDATE relational_eod_records
+                SET next_day_boot_checkpoint_json=?
+                WHERE relation_id=? AND close_date=?
+                """,
+                (
+                    _json(next_day_checkpoint),
+                    relation_id,
+                    close_date,
+                ),
+            )
+
         record = self._read_record(relation_id, close_date)
         if record is None:
             raise RuntimeError("EOD readback failed")
@@ -1029,6 +1542,8 @@ class RelationalEODCoordinator:
         )
         readback_ok = (
             freeze_verification["ok"]
+            and next_day_checkpoint_verification["ok"]
+            and next_day_checkpoint["status"] == "READY"
             and head_readback is not None
             and head_readback["formal_eod_close_id"] == close_id
             and head_readback["status"] == "FORMAL_EOD_CLOSED"
@@ -1054,12 +1569,20 @@ class RelationalEODCoordinator:
         record["formal_eod_freeze_verification"] = (
             freeze_verification
         )
+        record["next_day_boot_checkpoint"] = (
+            next_day_checkpoint
+        )
+        record[
+            "next_day_boot_checkpoint_verification"
+        ] = next_day_checkpoint_verification
         record["close_rules"] = {
             "formal_head_promoted": True,
             "feature_state_committed": True,
             "temporal_learning_committed": True,
             "open_cross_day_branches_preserved": True,
             "next_day_checkpoint_prepared": True,
+            "next_day_checkpoint_ready": True,
+            "next_day_checkpoint_hash_verified": True,
             "every_write_readback_verified": True,
             "close_can_pass_with_failed_writeback": False,
             "simulation_output_promotes_wall": False,
@@ -1068,7 +1591,9 @@ class RelationalEODCoordinator:
             "formal_close_immutable": True,
             "later_same_day_evidence_addendum_only": True,
             "silent_same_day_rewrite_allowed": False,
-            "next_day_checkpoint_owned_by_transaction_67": True,
+            "next_day_checkpoint_owned_by_transaction_67": False,
+            "next_day_checkpoint_owner": "CheckpointBuilder",
+            "next_day_checkpoint_consumed_by_runtime_boot": True,
             "late_evidence_addendum_owned_by_transaction_68": True,
         }
         return record
@@ -1086,6 +1611,13 @@ class RelationalEODCoordinator:
                 """
                 SELECT * FROM relational_formal_eod_freezes
                 WHERE relation_id=? ORDER BY close_date DESC LIMIT ?
+                """,
+                (relation_id, max(1, min(100, int(limit)))),
+            ).fetchall()
+            next_day_checkpoints = c.execute(
+                """
+                SELECT * FROM relational_next_day_boot_checkpoints
+                WHERE relation_id=? ORDER BY local_date DESC LIMIT ?
                 """,
                 (relation_id, max(1, min(100, int(limit)))),
             ).fetchall()
@@ -1114,7 +1646,7 @@ class RelationalEODCoordinator:
             ).fetchall()
         return {
             "ok": True,
-            "schema": "MSC-RELATIONAL-EOD-1.3",
+            "schema": "MSC-RELATIONAL-EOD-1.4",
             "relation_id": relation_id,
             "closes": [self._record(row) for row in records],
             "formal_freezes": [
@@ -1135,6 +1667,10 @@ class RelationalEODCoordinator:
                     ),
                 }
                 for row in freezes
+            ],
+            "next_day_boot_checkpoints": [
+                self._checkpoint_item(row)
+                for row in next_day_checkpoints
             ],
             "checkpoints": [dict(row) for row in checkpoints],
             "migration_closes": [

@@ -390,8 +390,16 @@ Transactions **14–40**. Exact source evidence, MSC destination, foundation hin
   - implementation chain: `19176ad`, `6607229`, `48878ba`, `a31e0fb`, `98c9543`, `be39af7`, `dd71e28`, `5cf8a34`, `8560bd5` (all `[skip ci]`).
   - regression fixtures: `tests/test_learning_thor_context.py`, `tests/ingest/test_ingest_content_analysis.py`, and `tests/test_learning_thor_adapters.py`.
   - verification: exact eight-file implementation/test/contract diff; PR mergeable; zero Actions runs across all nine commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
-- [ ] **40 — LT-AUDIT-MIG-261 — Conversation-derived supplement preservation**
-  - foundation to reconcile, not auto-close: transaction(s) 08
+- [x] **40 — LT-AUDIT-MIG-261 — Conversation-derived supplement preservation**
+  - foundation reconciled: transaction 08 preserved split-package/control-source bytes and provenance, transaction 14 supplied immutable content-addressed archive identity, and transaction 18 supplied source-tier authority. The missing capability was a durable provenance distinction between a conversation-reconstructed supplement and the absent original standalone artifact.
+  - **2026-09-30 result:** added `MSC-LT-CONVERSATION-RECOVERY-1.0`. Recognized Learning Thor conversation-recovery controls are staged as `CONVERSATION_DERIVED_SUPPLEMENT` under `project/learning-thor/conversation-recovery`, with explicit recovery scope/canonical source label, `raw_source=false`, and `evidence_credit=none`.
+  - identity disposition: the content hash/source identity belongs only to the supplement bytes. Metadata explicitly records that the original standalone artifact is absent/unidentified, the supplement bytes are not original artifact bytes, and the supplement may not claim the original artifact hash or timestamp.
+  - source-tier disposition: conversation-recovery supplements are authoritative Tier 3 derived provenance (`derived_or_model_source`) even inside a trusted repaired package; trusted package membership does not upgrade them to direct evidence.
+  - downstream disposition: the recovery descriptor persists through artifact metadata, World state, Learning source metadata, extracted Memory tagging, and generic Learning document/structure candidates. Recovery supplements do not create training candidates or System Definition candidates merely because recovered conversation text contains architecture-like language.
+  - split-repair disposition: optional growth-repair/cross-era conversation supplements remain preserved when a verified split package is rebuilt, while the repaired artifact continues to state that no original standalone identity was established.
+  - implementation chain: `e4b4706`, `b828668`, `5c3a454`, `a85d1b5`, `475656d`, `bc83610`, `9304467`, `82d2839`, `127abe7`, `b2fbe14` (all `[skip ci]`).
+  - regression fixtures: `tests/ingest/test_learning_thor_package.py`, `tests/ingest/test_learning_thor_split_package_repair.py`, `tests/ingest/test_source_tier_assignment.py`, and `tests/test_learning_runtime.py`.
+  - verification: exact eight-file implementation/test/contract diff; Ingest route contract parses as valid JSON; PR mergeable; zero Actions runs across all ten commits. Executable checkout validation remains deferred in this connector-only environment rather than falsely claimed.
 
 ### Wave — B — Runtime, heads, persistence, EOD lifecycle
 
